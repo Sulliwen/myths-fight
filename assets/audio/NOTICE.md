@@ -1,0 +1,94 @@
+# Audio — attributions & organisation
+
+```
+assets/audio/
+  *.mp3            # thèmes musicaux (un par faction + menu), chargés via MUSIC_FILES (js/data.js)
+  sfx/   *.wav     # pouvoirs divins (tonnerre, rayon de Rê), chargés via SAMPLES (js/data.js)
+  sfx/   *.ogg     # bruitages CC0 (UI, combat, destructions), banques SFX_BANKS (js/data.js)
+  NOTICE.md
+```
+
+Les thèmes de repli des factions sans fichier, les *stings* victoire/défaite et les replis des SFX
+(tant qu'un échantillon n'est pas décodé) sont **synthétisés à la volée** (WebAudio) dans l'objet
+`Sound` de `js/data.js`. Voir [`docs/07`](../../docs/07-direction-artistique.md) §Audio.
+
+---
+
+## SFX enregistrés
+
+### `sfx/thunder.wav` — coup de tonnerre (Foudre d'Olympe)
+- **Source** : *Nosferatu thunderclap* par **Richard Humphries**, via Wikimedia Commons.
+  <https://commons.wikimedia.org/wiki/File:Nosferatu_thunderclap_-_Richard_Humphries.wav>
+- **Licence** : **CC BY 4.0** — <https://creativecommons.org/licenses/by/4.0/>.
+  Attribution requise (présente ici) ; redistribuable, y compris commercialement.
+- **Traitement maison** : extrait de la fenêtre du *crack* (≈ 3,28–6,05 s de l'original), passage en
+  mono, normalisation crête et fondu de sortie ; rééchantillonné à 44,1 kHz (`audioop`, lib standard
+  Python). Le clip final fait ~2,77 s. À la lecture, le moteur applique une variation de hauteur/pan
+  et une version courte pour les éclairs en rafale (orage/ultime).
+
+### `sfx/ra_beam.wav` — rayon solaire (Protection de Rê, Khemet)
+- **Source** : *Laser Beam* par **frosty ham**, via OpenGameArt.
+  <https://opengameart.org/content/laser-beam>
+- **Licence** : **CC0 1.0** (domaine public, aucune attribution requise) —
+  <https://creativecommons.org/publicdomain/zero/1.0/>. Tracé ici par convention.
+- **Traitement maison** : extrait d'une fenêtre soutenue (≈ 0,20–1,00 s de l'original), passage en
+  mono (downmix L/R), normalisation crête (~0,97), fondu de sortie (~120 ms) puis rééchantillonné à
+  44,1 kHz (`wave` + `audioop`, lib standard Python). Le clip final fait ~0,80 s, calé sur la phase
+  FLUX du pouvoir (`CFG.raProtection.fluxDur`). À la lecture, le moteur applique une légère variation
+  de hauteur/pan. Sert d'échantillon pour le flux solaire ; le télégraphe (charge) reste synthétisé.
+
+### `sfx/*.ogg` — bruitages d'interface, de combat et de destruction (ajout 2026-12-15)
+
+**Toutes ces sources sont CC0 1.0** (domaine public, aucune attribution requise —
+<https://creativecommons.org/publicdomain/zero/1.0/>), téléchargées depuis **OpenGameArt.org** ; elles
+sont tracées ici par convention. Licence vérifiée sur chaque page (champ « License(s) : CC0 »).
+
+**Traitement maison, identique pour tous** (Python + numpy + libsndfile) : passage en mono, découpe
+calée sur le transitoire (préroulage 4 ms), durée plafonnée (0,1–1,1 s ; 2,5 s pour l'explosion),
+suppression de la queue silencieuse, fondu d'entrée 2 ms et de sortie ≤ 80 ms, normalisation
+RMS ≈ -17 dBFS avec crête plafonnée à -1,5 dBFS, encodage **OGG Vorbis**. Fréquence d'origine
+conservée (44,1 / 48 / 96 kHz). En jeu : variation aléatoire de hauteur (±7 %) et de volume.
+
+| Fichier(s) | Source (fichier d'origine) | Auteur | URL |
+|---|---|---|---|
+| `hit_blade_1`, `hit_blade_2` | `sword_clash.2`, `.5` — *20 Sword Sound Effects (Attacks and Clashes)* | StarNinjas | <https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes> |
+| `hit_blade_3`, `hit_pierce_1..3` | `sword-clash-03`, `apple-cut-01..03` — *Fantasy Sound Effects (Tinysized SFX)* | Vehicle | <https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx> |
+| `hit_blade_4`, `hit_pierce_4`, `hit_bite_4`, `imp_arrow_4`, `imp_rock_1` | `qubodupImpactMetal`, `…Meat02`, `…Meat01`, `…Wood`, `…Stone` — *Impact* | Iwan « qubodup » Gabovitch | <https://opengameart.org/content/impact> |
+| `hit_blunt_1..4` | `hit34`, `hit02`, `hit26`, `hit33` — *37 hits/punches* | Independent.nu (déposé par qubodup) | <https://opengameart.org/content/37-hitspunches> |
+| `hit_bite_1..3`, `shot_rock_1..2`, `death_beast_1..4`, `death_monster_1..3`, `ui_select`, `ui_error`, `ui_build_1`, `ui_upgrade`, `ui_evolve`, `spawn_1..2` | `NPC/beetle/bite-small{,2,3}`, `battle/swing{,2}`, `NPC/misc/wolfman`, `NPC/gutteral beast/mnstr{1,12,15}`, `NPC/giant/giant{1,4}`, `NPC/ogre/ogre3`, `interface/interface{1,6}`, `inventory/wood-small`, `inventory/coin`, `battle/magic1`, `inventory/armor-light`, `inventory/chainmail1` — *RPG Sound Pack* | artisticdude | <https://opengameart.org/content/rpg-sound-pack> |
+| `shot_bow_1..3` | `swish-3`, `swish-7`, `swish-1` — *Swishes Sound Pack* | artisticdude | <https://opengameart.org/content/swishes-sound-pack> |
+| `shot_spit_1..3`, `death_monster_4`, `death_flyer_2` | `spit_01..03`, `troll_02`, `scream_01` — *80 CC0 creature SFX* | rubberduck | <https://opengameart.org/content/80-cc0-creature-sfx> |
+| `imp_spit_1..2`, `death_human_2..3` | `slime_07`, `slime_02`, `human_06`, `human_08` — *80 CC0 creature SFX #2* | rubberduck | <https://opengameart.org/content/80-cc0-creture-sfx-2> |
+| `shot_magic_1..2` | `spell_01`, `spell_02` — *80 CC0 RPG SFX* | rubberduck | <https://opengameart.org/content/80-cc0-rpg-sfx> |
+| `imp_arrow_1..3`, `imp_rock_2`, `ui_build_2`, `bld_destroy_1..2`, `sanct_rubble` | `bfh1_wood_hit_01..03`, `bfh1_rock_breaking_02`, `bfh1_wood_hit_02`, `bfh1_breaking_01`, `bfh1_falling_04`, `bfh1_rock_breaking_01` — *75 CC0 breaking / falling / hit sfx* | rubberduck | <https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx> |
+| `death_human_1`, `death_human_4` | `die1`, `hit4` — *5 Hit Sounds + Dying* | TinyWorlds | <https://opengameart.org/content/5-hit-sounds-dying> |
+| `death_flyer_1` | `crow_caw` — *Crow caw* | zeroisnotnull | <https://opengameart.org/content/crow-caw> |
+| `sanct_destroy` | *Muffled Distant Explosion* (5,1 s → 2,5 s) | NenadSimic | <https://opengameart.org/content/muffled-distant-explosion> |
+
+## Musique
+
+- `menu-theme-1.mp3`, `menu-theme-2.mp3` (thèmes de menu interchangeables, « Thème 1 » / « Thème 2 »
+  dans Options), `olympe.mp3` (« L'Aube d'Olympe », faction Olympe), `asgard.mp3` (« Nordic theme »,
+  faction Asgard) et les trois pistes Khemet `khemet.mp3` (« Khemet Rising »), `khemet-rising-2.mp3`
+  (« Khemet Rising 2 ») et `khemet-throne.mp3` (« Throne of Khemet ») sélectionnables en jeu : thèmes
+  **composés pour le projet**.
+  Les autres factions utilisent pour l'instant un **thème procédural** de repli (cf. `js/data.js`).
+</content>
+</invoke>
+
+### `menu-theme-3.mp3` — « Thème 3 » du menu (réarrangement orchestral du thème 1, 2026-12-16)
+
+Composition : réarrangement du `menu-theme-1.mp3` du projet (motif, harmonie et forme transcrits),
+écrit en MIDI et rendu hors ligne par script. Sources (partition MIDI, `compose.py`, `render.py`,
+README) : [`sources/menu-theme-1-arr/`](sources/menu-theme-1-arr/). Les banques d'instruments ne sont
+**pas** dans le dépôt (trop volumineuses) ; seul l'audio rendu l'est.
+
+| Banque | Auteur | Licence | Utilisée pour | URL |
+|---|---|---|---|---|
+| **VS Chamber Orchestra 2 : Community Edition** (VSCO-2 CE) | **Versilian Studios** (Sam Gossner, Simon Dalzell ; découpe Elan Hickler / Soundemote) | **CC0 1.0** (domaine public ; usage libre, y compris commercial — l'auteur demande de ne pas revendre les échantillons bruts et apprécie le crédit, donné ici) | violons, altos, violoncelles (tenues, spiccato), contrebasse, harpe, cor, trompette, trombone, tuba, flûte, hautbois, timbales (coups et roulements), grand tambour « ethnic giant » (taiko), grosse caisse, cymbales, cymbale suspendue en crescendo, gong | <https://github.com/sgossner/VSCO-2-CE> · <https://vis.versilstudios.net/vsco-community.html> |
+| **GeneralUser GS v2.0.3** (SoundFont) | **S. Christian Collins** | Licence GeneralUser GS v2.0 : « You may use GeneralUser GS without restriction for your own music creation, private or commercial » ; échantillons utilisables en production musicale, y compris commerciale | chœur (presets 52 *Concert Choir* et 53 *Voice Oohs*) | <https://github.com/mrbumpy409/GeneralUser-GS> · <https://www.schristiancollins.com> |
+
+Moteur de rendu : TinySoundFont (liaison Python `tinysoundfont`, licence MIT) pour le SoundFont ; le
+reste (lecteur d'échantillons, réverbes à réponse impulsionnelle **synthétique**, compression,
+limiteur) est écrit dans `render.py`. Aucune réponse impulsionnelle ni boucle tierce.
+

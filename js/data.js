@@ -1,0 +1,2676 @@
+/* =====================================================================
+ * Myths Fight — data.js
+ * Constantes d'équilibrage, palettes, données de créatures & bâtiments.
+ * (Valeurs de départ — voir docs/02, docs/03, docs/04, docs/05.)
+ * ===================================================================== */
+
+/* --- PRNG seedé (déterministe, voir docs/08) --- */
+function makeRNG(seed) {
+  let s = seed >>> 0;
+  return function () {
+    s |= 0; s = (s + 0x6D2B79F5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function rr(rng, a, b) { return a + (b - a) * rng(); }
+function ri(rng, a, b) { return Math.floor(rr(rng, a, b + 1)); }
+
+/* --- Lissage d'affichage de la barre de vie (RENDER-ONLY, partagé 2D/3D) --- voir docs/07.
+ * La sim peut retirer des PV par paliers (DoT de Rê en chunks de 0,2 s) ou en un gros coup ;
+ * pour que la barre « draine » en continu plutôt que par à-coups, on garde une valeur de PV
+ * AFFICHÉE (`entity.hpShown`) qui fond progressivement vers `entity.hp` à chaque frame de rendu.
+ * - DOWN : lerp framerate-indépendant (catch-up ~0,18 s) borné pour ne jamais passer sous hp.
+ * - UP (soin/regen) : on recale instantanément (pas d'animation montante trompeuse).
+ * Ne touche jamais hp/maxHp ni la simulation : zéro impact déterminisme. `dt` = temps de RENDU. */
+const HP_DRAIN_TAU = 0.09;   // constante de temps (s) ; ~0,18 s pour combler ~86 % d'un trou
+function hpShownRatio(e, dt) {
+  if (e.hpShown === undefined || e.hpShown < e.hp) { e.hpShown = e.hp; }   // init + snap UP
+  else if (e.hpShown > e.hp) {
+    const k = 1 - Math.exp(-Math.max(0, dt) / HP_DRAIN_TAU);   // facteur framerate-indépendant
+    e.hpShown += (e.hp - e.hpShown) * k;
+    if (e.hpShown < e.hp) e.hpShown = e.hp;                     // clamp : jamais sous hp réel
+  }
+  return e.maxHp > 0 ? e.hpShown / e.maxHp : 0;
+}
+
+/* --- BARRE UNIQUE DU PELOTON (Défense ultime, docs/14 §9.1 + docs/07) — RENDER-ONLY, partagé 2D/3D.
+ * Quand le carré est formé, le peloton (Champion + escortes) est UNE créature à UN seul pool de PV : la sim expose
+ * platoonPool(u) → { hp, maxHp } (null hors carré formé). On réutilise le LISSAGE de hpShownRatio en stockant un
+ * objet-barre PERSISTANT sur le chef (L._poolBar) → la barre unique draine comme une barre normale. Renvoie le ratio
+ * lissé [0..1], ou null si `u` n'est pas dans un peloton formé. Ne touche jamais la sim. `dt` = temps de RENDU. */
+function platoonBarRatio(u, dt) {
+  if (typeof platoonPool !== 'function') return null;
+  const pool = platoonPool(u);
+  if (!pool) return null;
+  const L = (u.squad && u.squareOn) ? u : u.squadLeaderRef;   // barre ancrée sur le CHEF (source du pool)
+  if (!L) return null;
+  let bar = L._poolBar;
+  if (!bar) bar = L._poolBar = { hp: pool.hp, maxHp: pool.maxHp, hpShown: pool.hp };
+  bar.hp = pool.hp; bar.maxHp = pool.maxHp;
+  return hpShownRatio(bar, dt);
+}
+
+/* --- Résolution interne (pixel art) — backbuffer ADAPTATIF au ratio d'écran (voir docs/07
+ * « Échelle & cadrage mobile »). Référence desktop 16:9 = 480×270 (inchangé). `MFView2D.refresh()`
+ * recalcule VIEW.w/VIEW.h pour coller au ratio de l'écran (pas de letterbox en portrait) :
+ * paysage → hauteur ancrée à 270, largeur suit ; portrait → largeur ancrée à 480, hauteur suit. */
+const VIEW = { w: 480, h: 270 };
+const VIEW_WREF = 480, VIEW_HREF = 270;   // référence desktop 16:9
+
+/* --- Longueur du champ de simulation (couloir entre les deux bases) — voir docs/01.
+ * MAP_W est l'axe X de la simulation (les bases sont à ses extrémités). Il est découplé
+ * de VIEW.w (backbuffer 2D) : le rendu 2D compresse horizontalement pour tout afficher,
+ * le rendu 3D mappe ces coordonnées dans le monde et gère zoom + déplacement de caméra. */
+const MAP_W = 920;                       // était 480 → couloir ~2× plus long
+/* WORLD_SX = compression horizontale du rendu 2D = VIEW.w / (largeur monde visible). Sur desktop la
+ * largeur visible = MAP_W (carte entière, pas de pan) → valeur historique. En mobile, `MFView2D` réduit
+ * la largeur visible (zoom) et active le PAN horizontal → unités lisibles (cf. docs/07). RECALCULÉ. */
+let WORLD_SX = VIEW.w / MAP_W;
+
+/* --- Caméra 2D adaptative (zoom + pan), miroir de la caméra 3D — voir docs/07 « Échelle & cadrage mobile »
+ * `zoomW` = largeur monde (sim) visible dans le backbuffer ; `panX` = bord gauche visible (coords sim).
+ * Sur desktop : zoomW = MAP_W (carte entière, panX = 0 → aucun changement). En mobile/compact : zoomW
+ * réduit pour garder ~TARGET_PXU px-écran par unité monde, et le pan parcourt la longueur du couloir. */
+const MFView2D = (function () {
+  const TARGET_PXU = 1.5;     // pixels-écran visés par unité monde (réf. desktop ≈ 1,0–1,6) — « à équilibrer »
+  const MIN_W = 240;          // largeur monde visible minimale (ne pas trop zoomer)
+  const v = { zoomW: MAP_W, panX: 0, auto: true };
+  // Recalcule VIEW (backbuffer) au ratio écran + le zoom de la caméra 2D selon largeur d'écran/compacité.
+  v.refresh = function (screenW, screenH) {
+    screenW = screenW || (typeof window !== 'undefined' ? window.innerWidth : VIEW_WREF);
+    screenH = screenH || (typeof window !== 'undefined' ? window.innerHeight : VIEW_HREF);
+    const a = screenW / Math.max(1, screenH);
+    if (a >= VIEW_WREF / VIEW_HREF) { VIEW.h = VIEW_HREF; VIEW.w = Math.round(VIEW_HREF * a); }  // paysage
+    else { VIEW.w = VIEW_WREF; VIEW.h = Math.round(VIEW_WREF / a); }                              // portrait
+    // Adapté sur appareil TACTILE (mobile/tablette, paysage compris) ; la formule s'auto-limite (≤ MAP_W)
+    // → sur grand écran tactile, zoomW = MAP_W (carte entière) comme sur desktop, sans régression.
+    const touch = (typeof MFEnv !== 'undefined' && MFEnv.touch);
+    if (v.auto) v.zoomW = touch ? Math.max(MIN_W, Math.min(MAP_W, screenW / TARGET_PXU)) : MAP_W;
+    else v.zoomW = Math.max(MIN_W, Math.min(MAP_W, v.zoomW));
+    WORLD_SX = VIEW.w / v.zoomW;
+    v.clampPan();
+    return v;
+  };
+  // borne le pan pour ne pas sortir du couloir ; recentre quand toute la carte tient (zoomW ≥ MAP_W)
+  v.clampPan = function () {
+    const maxPan = Math.max(0, MAP_W - v.zoomW);
+    v.panX = v.zoomW >= MAP_W ? 0 : (v.panX < 0 ? 0 : v.panX > maxPan ? maxPan : v.panX);
+  };
+  v.canPan = function () { return v.zoomW < MAP_W - 1; };
+  v.panBy = function (dxWorld) { v.panX += dxWorld; v.clampPan(); };
+  // cadre sur le camp du joueur au démarrage (gauche → début du couloir, droite → fin)
+  v.reset = function (side) { v.auto = true; v.panX = side === 'right' ? MAP_W : 0; v.clampPan(); };
+  return v;
+})();
+
+/* Aplatissement vertical des zones d'effet circulaires (réticule + grilles d'éclairs) pour qu'un AOE
+ * « rond » en simulation apparaisse comme un DISQUE posé au sol. Le mapping sim→rendu est anisotrope :
+ * l'axe Y (nord-sud / profondeur) est plus étiré que l'axe X, donc un vrai cercle paraîtrait un ovale
+ * vertical. On comprime donc l'étendue Y de l'AOE de ce facteur ≈ sx/sz du rendu 3D (= 0,105/0,18). */
+const AOE_YSCALE = 0.58;
+
+/* --- Détection d'environnement (tactile / petit écran), partagé 2D & 3D — voir docs/07 ---
+ * MFEnv.touch : appareil tactile (active la couche d'entrées doigt + boutons à l'écran).
+ * MFEnv.compact : petit écran (largeur CSS faible) → HUD agrandi pour des cibles ~44 px.
+ * Recalculé à la demande (resize) car la largeur change avec l'orientation/le redimensionnement. */
+const MFEnv = (function () {
+  const COMPACT_MAX_W = 820;   // largeur CSS au-delà de laquelle on reste en HUD desktop (portrait)
+  const COMPACT_MAX_H = 560;   // hauteur CSS : un téléphone EN PAYSAGE (large mais bas) est aussi « compact »
+  function detectTouch() {
+    try {
+      return (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0) ||
+             (typeof window !== 'undefined' && 'ontouchstart' in window);
+    } catch (e) { return false; }
+  }
+  const o = { touch: detectTouch(), compact: false };
+  o.refresh = function () {
+    const w = (typeof window !== 'undefined') ? (window.innerWidth || 9999) : 9999;
+    const h = (typeof window !== 'undefined') ? (window.innerHeight || 9999) : 9999;
+    o.touch = detectTouch();
+    // « compact » = tactile ET (écran étroit EN LARGEUR — portrait — OU bas EN HAUTEUR — paysage mobile).
+    o.compact = o.touch && (w <= COMPACT_MAX_W || h <= COMPACT_MAX_H);
+    o.portrait = h >= w;   // exposé pour le cadrage adaptatif (orientation)
+    // facteur d'agrandissement du HUD pour le doigt (1 = desktop) ; borné [1 ; 1,45] pour rester lisible
+    // sans clipper les panneaux/menus. Calé sur la PLUS PETITE dimension d'écran → vaut aussi en paysage.
+    const s = 760 / Math.max(360, Math.min(w, h));
+    o.uiScale = o.compact ? (s < 1 ? 1 : s > 1.45 ? 1.45 : s) : 1;
+    return o;
+  };
+  if (typeof window !== 'undefined') o.refresh();
+  return o;
+})();
+
+/* --- Réglages joueur (persistés, partagés par les rendus 2D et 3D) — voir docs/07 --- */
+const SPEED_STEPS = [1, 1.5, 2];   // vitesse de jeu sélectionnable
+// Environnement local de dev (localhost/127.0.0.1, hôtes *.local, ou ouverture en file://) vs
+// version déployée (Render, domaine public). Sert à choisir des défauts différents (ex. debug).
+function isLocalEnv() {
+  try {
+    if (typeof location === 'undefined') return false;
+    if (location.protocol === 'file:') return true;
+    const h = location.hostname || '';
+    return h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '' || h.endsWith('.local');
+  } catch (e) { return false; }
+}
+const MFSettings = (function () {
+  const KEY = 'mythfight_settings';
+  const defaults = {
+    showHealthBars: true,   // barre de vie des créatures & bâtiments
+    gameSpeed: 1,           // multiplicateur de tempo de la simulation (solo)
+    debugMode: isLocalEnv(),    // INTERRUPTEUR MAÎTRE des outils de dev (toggle Options, TweakPane en sandbox,
+                                // bouton « sortir maintenant », bouton MAX). Défaut = ACTIVÉ en local, DÉSACTIVÉ en prod.
+    debugSpells: false,         // GOD‑MODE (sorts illimités/niveau max + or illimité) — activé via le bouton MAX en jeu
+                                // (visible seulement quand debugMode). Opt‑in : OFF par défaut, même en local.
+    menuTheme: 1,           // thème musical du menu : 1 (premier, défaut), 2 (second) ou 3 (réarrangement orchestral du 1) — voir MENU_THEMES
+  };
+  let s = Object.assign({}, defaults);
+  try { const raw = localStorage.getItem(KEY); if (raw) s = Object.assign(s, JSON.parse(raw)); } catch (e) {}
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
+  return {
+    get: function (k) { return s[k]; },
+    set: function (k, v) { s[k] = v; save(); return v; },
+    toggle: function (k) { s[k] = !s[k]; save(); return s[k]; },
+    cycle: function (k, steps) { const i = steps.indexOf(s[k]); s[k] = steps[(i + 1) % steps.length]; save(); return s[k]; },
+  };
+})();
+
+/* --- Raccourcis personnalisables (docs/07). Stockés par POSITION physique (`e.code`) → indépendants
+ * de la disposition : KeyB = B partout ; KeyQ/W/E/R = la rangée « A Z E R » (AZERTY) / « Q W E R »
+ * (QWERTY). Le libellé affiché est résolu via l'API Keyboard Layout (repli = lettre du code).
+ * Le son [M], les cases de construction [1-8] et [Échap] restent fixes. */
+const KEYBIND_DEFS = [
+  { id: 'build',       label: 'Ouvrir la construction',   def: 'KeyB' },
+  { id: 'power1',      label: 'Pouvoir divin 1',          def: 'KeyQ' },
+  { id: 'power2',      label: 'Pouvoir divin 2',          def: 'KeyW' },
+  { id: 'power3',      label: 'Pouvoir divin 3',          def: 'KeyE' },
+  { id: 'power4',      label: 'Pouvoir divin 4',          def: 'KeyR' },
+  { id: 'evolve',      label: 'Évoluer la demeure',       def: 'KeyU' },
+  { id: 'sacrifice',   label: 'Sacrifier la sélection',   def: 'Delete' },
+  { id: 'pauseProd',   label: 'Pause de production',      def: 'Space' },
+  { id: 'raAim',       label: 'Visée manuelle de Rê',     def: 'KeyA' },
+  { id: 'sandboxSide', label: 'Camp contrôlé (bac à sable)', def: 'Tab' },
+  { id: 'mute',        label: 'Couper le son',            def: 'KeyM' },
+];
+const Keybinds = (function () {
+  const KEY = 'mythfight_keybinds';
+  const def = {}; for (const a of KEYBIND_DEFS) def[a.id] = a.def;
+  let s = Object.assign({}, def);
+  try { const raw = localStorage.getItem(KEY); if (raw) s = Object.assign(s, JSON.parse(raw)); } catch (e) {}
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
+  return {
+    get: function (id) { return s[id]; },
+    // assigne `code` à `id` ; si une autre action utilisait `code`, on échange (pas d'action orpheline)
+    set: function (id, code) { for (const a in s) if (s[a] === code && a !== id) s[a] = s[id]; s[id] = code; save(); },
+    reset: function () { s = Object.assign({}, def); save(); },
+    actionForCode: function (code) { for (const a in s) if (s[a] === code) return a; return null; },
+  };
+})();
+let _layoutMap = null;
+(function () { try { if (navigator.keyboard && navigator.keyboard.getLayoutMap) navigator.keyboard.getLayoutMap().then(function (m) { _layoutMap = m; }).catch(function () {}); } catch (e) {} })();
+function keyLabel(code) {
+  if (!code) return '—';
+  if (_layoutMap) { const v = _layoutMap.get(code); if (v) return v.toUpperCase(); }
+  const m = /^(?:Key|Digit)(.)$/.exec(code); if (m) return m[1];
+  return ({ Space: 'Espace', Escape: 'Échap', Enter: 'Entrée', Tab: 'Tab', Delete: 'Suppr', Backspace: '⌫' })[code] || code;
+}
+
+/* --- Configuration / tempo (docs/02 : tempo équilibré, raccourci pour le MVP) --- */
+const CFG = {
+  startGold: 250,
+  sandboxGold: 999999,    // or « illimité » en mode Bac à sable (maintenu chaque frame, voir updateWorld)
+  incomeBase: 12,         // or de base par tick
+  incomeTick: 5,          // secondes par tick d'income
+  faveurMax: 120,         // capacité de Faveur de base (améliorable au Sanctuaire)
+  // Régénération de Faveur = POURCENTAGE de la Faveur MAX du joueur (voir docs/02 + faveurRegenVal dans sim.js).
+  // Améliorer la Faveur max (faveurLvl au Sanctuaire) augmente donc AUSSI la vitesse de régén (x/s).
+  // 0.0667 ≈ 8/120 → conserve la régén de base historique (~8/s au faveurLvl 0). « à équilibrer »
+  faveurRegenPct: 0.0667, // fraction de la Faveur max régénérée par seconde
+  unitCap: 130,           // borne anti-explosion (perf)
+  vision: 80,             // champ de vision par défaut (rayon d'acquisition de cible) — voir docs/01
+  evolve: { 2: 100, 3: 180, 4: 260, 5: 360, 6: 480, 7: 640 },   // coût PAR DEMEURE pour atteindre ce rang (docs/03) « à équilibrer »
+  rankQuota: { 2: 6, 3: 5, 4: 4, 5: 3, 6: 2, 7: 1 },            // demeures max par joueur à ce rang ; rang 1 illimité (docs/03)
+  demolishRefund: 0.5,                                          // part de l'or investi rendue au sacrifice d'un bâtiment « à équilibrer »
+  bounty: { mortel: 2, mythique: 6, legendaire: 14 },   // or gagné en tuant une créature ennemie (par rang)
+  // améliorations du Sanctuaire (payées en or) :
+  divineUp: { baseCost: 130, growth: 1.5, cdStep: 0.1, minCd: 8, maxCdLvl: 6 },   // puissance/cooldown
+  faveurUp: { baseCost: 150, growth: 1.6, step: 40, maxLvl: 6 },                   // +capacité de Faveur
+  // Améliorations de caractéristiques par demeure (bâtiment recrutement) — payées en or, infinies, par stat.
+  // Coût du prochain achat = baseCost × growth^(niveau actuel) ; chaque niveau ajoute step×100 % à la stat. « à équilibrer »
+  statUpgrade: {
+    baseCost: 60,   // or pour le 1er niveau (0→1)
+    growth: 1.5,    // coût ×growth par niveau déjà acheté
+    step: 0.06,     // +6 % de la stat par niveau (cumul multiplicatif)
+    stats: ['hp', 'dmg', 'atkSpeed', 'range', 'speed', 'vision'],
+  },
+  sanctuaire: { hp: 1000, armor: 'batiment' },
+  buildingArmor: 'batiment',
+  // Tsunami (Colère de Poséidon) — vague balayant le couloir. « à équilibrer »
+  tsunami: { speed: 280, thickness: 16, slowDur: 30, slowMul: 0.5 },   // px/s · demi-épaisseur · durée du ralentissement (s) · facteur de vitesse
+  // --- Pouvoirs à BASCULE de Khemet (auras à drain de Faveur continu, voir docs/04). « à équilibrer » ---
+  // Protection de Rê : rayon solaire AUTO-CIBLANT tiré depuis le centre du Sanctuaire. Tant qu'actif,
+  // se TÉLÉGRAPHIE une fois (charge) puis tire un FLUX CONTINU sur l'ennemi le plus proche du Sanctuaire
+  // dans la portée — ou, en mode manuel (niv ≥ manualReqLvl), au point visé par le joueur (clampé à la
+  // portée). Portée SPHÉRIQUE sol+air autour du Sanctuaire. Machine à états (cf. raPhase dans sim.js) :
+  //   · charge (chargeDur) = pur télégraphe INITIAL : ni dégâts ni drain (montée d'énergie au sommet de la
+  //     pyramide), jouée seulement à l'entrée en combat (idle → fire). Pas de re-charge entre deux cibles.
+  //   · fire = faisceau soutenu SANS durée fixe : DoT continu aux ennemis dans aoeRadius du point visé ET
+  //     drain de Faveur, jusqu'à ce qu'il n'y ait PLUS de cible en portée (→ idle) ou que la Faveur soit
+  //     épuisée (→ coupure du toggle). Re-ciblage TRANSPARENT (sans re-charge) quand la cible meurt et
+  //     qu'une autre est en portée.
+  // Dégâts : dps = divineDmgVal(p, 0) interprété en DÉGÂTS PAR SECONDE (≈ 18/s au niv 1, monte sur 13 niveaux),
+  // appliqué par petits pas dmgTick (≈ 0,1 s) via un accumulateur (≠ par frame → indépendant du framerate ;
+  // évite l'inflation du plancher Math.max(1,…) de damage()). NOTE D'ÉQUILIBRAGE : sans les pauses de re-charge
+  // de l'ancien modèle intermittent, le DPS EFFECTIF augmente — « à équilibrer » (non re-nerfé volontairement).
+  // Le drain (raDrain) ne court QUE pendant le flux (pas de cible / charge / repos → AUCUN drain : la Faveur
+  // se régénère entre les engagements).
+  // drainBase 14/s + drainPerLvl 2/s par niveau : à faveurLvl bas le drain dépasse la régén (faveurRegenVal),
+  // mais un joueur ayant monté sa Faveur max (régén ∝ max) peut soutenir/compenser le toggle → autonomie qui se
+  // resserre quand le pouvoir monte mais s'élargit quand la Faveur max monte.
+  // baseRange 210 = |centre Sanctuaire (x=20) → bord avant zone alliée (x~230)| ; +rangePerLvl par niveau.
+  // Visée manuelle (niv ≥ manualReqLvl) : le point visé RATTRAPE le curseur avec de la « lourdeur » — on
+  // simule l'inertie d'orientation du pyramidion. Taux de rattrapage (1/s) interpolé du déblocage (aimRateBase,
+  // lourd) au niveau juste avant l'ultime (aimRateTop, quasi instantané), puis INSTANTANÉ au niveau ultime (maxLvl).
+  raProtection: { drainBase: 14, drainPerLvl: 2, chargeDur: 0.5, dmgTick: 0.1, aoeRadius: 34, baseRange: 210, rangePerLvl: 14, manualReqLvl: 6, aimRateBase: 3.5, aimRateTop: 18 },
+  // Bouclier d'Osiris : résistance globale des bâtiments + Sanctuaire (tous types d'attaque). drain 12/s → ~40 s d'autonomie.
+  osiris: { drain: 12, resist: 0.5 },
+  // séparation douce des unités (anti-empilement) — voir docs/01. « à équilibrer »
+  // radius < portée de mêlée (≈12) : ne pousse que les unités réellement superposées.
+  separation: { radius: 7, strength: 0.5, laneHalf: 16 },
+  // Recrutement groupé (« muster ») par demeure — voir docs/04. « à équilibrer »
+  // b.musterSize (0 = off, une unité par cycle = comportement normal ; 1..maxSize = retient la production
+  // puis LIBÈRE le lot d'un coup, étalé en formation déterministe près de la demeure). Générique à toute
+  // demeure de recrutement (défaut OFF → aucune régression). maxSize 7 = un groupe de formation complet (4 avant + 3 interstices).
+  //   cols     = largeur du bloc (unités par rang, aligné sur formCap de la Phalange).
+  //   rowStep  = profondeur (u-sim) entre deux rangs successifs, vers l'avant de la demeure.
+  //   stagger  = décalage X d'une colonne sur deux (brise l'alignement → pas de chevauchement au spawn).
+  muster: { maxSize: 7, cols: 4, rowStep: 16, stagger: 12 },
+  // Nichée d'Échidna (docs/14 §9.3) — morsure multiple + tétanie. « à équilibrer »
+  //   reach       = marge d'adjacence (u-sim) AU-DELÀ de la portée d'attaque : rayon de sélection des cibles de
+  //                 morsure/tétanie autour du chien (adjacence = u.range + reach).
+  //   tetanyLeash = « laisse » du statut maintenu (s) : la tétanie expire ce délai après le dernier pas où Cerbère
+  //                 mord (→ libérée peu après un changement de cible / une sortie de portée / la mort du chien).
+  echidna: { reach: 6, tetanyLeash: 0.25 },
+  // ENGEANCE DE LERNE (docs/14 §9.4) — Constriction (Python), + multi-têtes / Repousse / Venin (Hydre). « à équilibrer »
+  //   reach     = marge d'adjacence (u-sim) au-delà de la portée d'attaque : rayon pour ENGAGER/MAINTENIR une
+  //               constriction autour de la tête du serpent (adjacence = u.range + reach).
+  //   leash     = « laisse » (s) des statuts de constriction MAINTENUS (immobilisation/étouffement), rafraîchis
+  //               chaque pas par le constricteur → libérés vite si le canal rompt (mort du constricteur).
+  //   choke     = par rang de la CIBLE : n = durée (s) de décroissance de cadence → ÉTOUFFEMENT ; m = durée (s)
+  //               d'étouffement → MORT (timer létal du socle §9.7). Rang 3 (légendaire) ABSENT = IMMUNISÉ.
+  //               L'Hydre divise n ET m par `hydraChokeDiv` (étouffement/mort 2× plus rapides).
+  //   slowFloor = plancher du facteur de cadence en fin de phase 1 (évite un cooldown quasi infini avant l'étouffement).
+  //   Hydre : headStart→headMax têtes (5→9) ; maxConstrict canaux simultanés ; repousse au TRANCHANT (headLossChance
+  //           → -1 tête, +regrowCount en regrowDelay s, plafond headMax, + heal healFrac × PV max) ; venin (DoT léger).
+  lerne: {
+    reach: 10, leash: 0.3, slowFloor: 0.05,
+    choke: { mortel: { n: 5, m: 5 }, mythique: { n: 7, m: 7 } },   // legendaire absent = immunisé
+    headStart: 5, headMax: 9, maxConstrict: 3, hydraChokeDiv: 2,
+    headLossChance: 0.2, regrowDelay: 5, regrowCount: 2, healFrac: 0.2,
+    venom: { dps: 4, dur: 3 },   // filet de poison : DoT léger (magie), rester léger (la constriction reste l'outil de kill)
+  },
+  // SŒURS GORGONES (docs/14 §9.6) — Le Cri d'Euryale (entrave empilable → racine) + Regard pétrifiant (cône). « à équilibrer »
+  //   PROPRE à Olympe (lignée `gorgone`) : rien sur l'archétype ARCH partagé → aucune contamination des autres factions.
+  //   Toute la géométrie (angles/portées de cône), les paliers d'empilement et les durées de pétrification vivent ICI.
+  gorgone: {
+    // LE CRI (Euryale, auto/mana) — onde sonore en CÔNE devant Euryale. Chaque onde AJOUTE un stack d'entrave
+    //   (slowMove+slowAttack croissants) ; à `maxStacks` (par rang de la CIBLE) → rooted (peut encore ATTAQUER).
+    //   Les stacks décroissent 1 à 1 (stackDecay s chacun) faute de rafraîchissement. Sans kill.
+    cri: {
+      coneAngle: 55,     // demi-angle du cône (deg) devant Euryale
+      portee: 130,       // portée de l'onde (u-sim)
+      slowStep: 0.22,    // ralenti ajouté par stack : facteur = max(slowFloor, 1 − stacks×step) sur slowMove ET slowAttack
+      slowFloor: 0.20,   // plancher du facteur de ralenti (avant la racine)
+      stackDecay: 5.0,   // s avant de perdre 1 stack sans nouvelle onde (doit > cadence de tir du cri, sinon jamais de cumul)
+      hardCap: 6,        // plafond dur de stacks (sécurité — ex. légendaire qui empile sans jamais s'enraciner)
+      // Par RANG DE LA CIBLE : maxStacks (ondes nécessaires pour enraciner) + canRoot. Rang supérieur = plafond atteint
+      //   plus tard (empilement « plus lent ») ; LÉGENDAIRE = ralenti seul, JAMAIS de racine (canRoot false).
+      rank: {
+        mortel:     { maxStacks: 3, canRoot: true },
+        mythique:   { maxStacks: 5, canRoot: true },
+        legendaire: { maxStacks: 5, canRoot: false },
+      },
+    },
+    // REGARD PÉTRIFIANT (Méduse, activable/mana) — le regard balaie un CÔNE vers un point visé. Effet par rang de la CIBLE :
+    //   mortel → statue LONGUE (rooted+disarmed+immuneRanged+vulnMelee) ; mythique → statue COURTE ; légendaire → PARTIEL
+    //   (fort ralenti seul, ni statue ni bris). La statue est inerte aux tirs/magie et ne meurt que BRISÉE en mêlée/siège/tranchant.
+    petrify: {
+      coneAngle: 45,        // demi-angle du cône du regard (deg)
+      portee: 150,          // portée du cône (u-sim) — repli/alignement sur cap.portee
+      durMortel: 8.0,       // pétrification LONGUE (s) sur les mortels (statue en AoE)
+      durMythique: 3.5,     // pétrification COURTE (s) sur les mythiques
+      durLegendaire: 4.0,   // durée de l'effet PARTIEL sur un légendaire
+      slowLegendaire: 0.35, // facteur de ralenti (slowMove/slowAttack) d'un légendaire touché (pas de statue, pas de bris)
+    },
+  },
+  // CHASSERESSES D'ARTÉMIS (docs/14 §9.2) — Esquive (passive, Nymphe/Atalante) + Trait d'Atalante (activable, légendaire).
+  //   PROPRE à Olympe (lignée `chasseur`) : rien sur l'archétype ARCH partagé → aucune contamination des autres factions.
+  //   traitDmgMult = « dégât massif » du Trait sur une cible LÉGENDAIRE (pas de kill) = round(dmg d'Atalante × mult). Sur
+  //   une cible mortelle/mythique le Trait TUE (pas de dégât chiffré). « à équilibrer ».
+  //   (Les % d'esquive par rang vivent sur la lignée : `rankDodge`, comme rankBite/rankConstrict.)
+  //   CONTRAT DU PROJECTILE SUBLIMÉ (combat-sync, docs/10 & 14 §9.2) : le Trait n'est PLUS un kill instantané au cast.
+  //   Séquence = geste de tir (verrou `u.traitLock` = `cap.duration`), flèche décochée à `cap.releaseFrac × duration`
+  //   (`world.pendingTraits`), effet DIFFÉRÉ à l'IMPACT de la flèche (marqueur `pr.trait` sur le projectile). Ci-dessous :
+  //   vitesse de vol pleine carte + couleurs de la traînée radiante (or solaire d'Artémis). « à équilibrer ».
+  chasseresse: { traitDmgMult: 12, traitProjSpeed: 620,
+    traitFx: { core: '#fff6d8', glow: '#ffcf5a', trail: '#ffe49a' } },   // éclat blanc-doré : cœur, halo, traînée
+  // PHALANGE (docs/14 §9.1) — Synaspismos (passive de formation) + Charge d'Arès (activable, Champion). « à équilibrer »
+  //   PROPRE à Olympe (lignée `hoplite`) : rien sur l'archétype ARCH partagé → aucune contamination des autres tanks.
+  //   SYNASPISMOS — scan déterministe (sim.js updateFormations) : compte les alliés Phalange (oly_hoplite vivants, même
+  //     camp) dans `formRadius` ; u.formCount = min(count, formCap). Bénéficient les seuls porteurs (u.formation).
+  //       drPerAlly = réduction de dégât par allié (mur de boucliers) ; drCap = plafond (reste un %, JAMAIS une annulation
+  //                   → l'AoE/venin punit encore le regroupement). Appliquée dans damage() (multiplicatif).
+  //       spearRangeBonus = portée d'engagement AJOUTÉE (mur de lances) quand un allié Phalange s'interpose vers la cible.
+  //   CHARGE D'ARÈS — le Champion fonce en LIGNE (applyChargeAres) et, le long du couloir `chargeWidth` × `portee` :
+  //       dmgMult   = dégâts de piétinement (type `attack` de la capacité = Percée) = round(u.dmg × dmgMult) ;
+  //       knockback = repousse (déplacement le long de l'axe de charge) des ennemis traversés (u-sim) ;
+  //       stunDur   = durée d'étourdissement (rooted+disarmed, statut 'fixed' du socle §9.7).
+  phalange: {
+    formRadius: 40, formCap: 4, drPerAlly: 0.06, drCap: 0.30, spearRangeBonus: 26,
+    charge: { dmgMult: 1.5, width: 18, knockback: 12, stunDur: 1.0, dur: 0.24 },   // dur = durée du DASH (s, « à équilibrer ») : la Charge n'est plus instantanée, le Champion GLISSE le long du couloir sur dur et piétine au passage (docs/14 §9.1)
+    // DÉFENSE ULTIME (docs/14 §9.1) — ESCOUADE + BASCULE. Le Champion d'Arès (oly_hoplite légendaire) est PRODUIT avec
+    //   une ESCOUADE de `squadCount` Myrmidons (mythiques) liés, disposés en CARRÉ TROUÉ (grille 3×3 sans le centre :
+    //   le trou = la place du Champion). Escorte GRATUITE, one-shot (morts non remplacés), unitCap respecté. La capacité
+    //   'defense-ultime' est une BASCULE gratuite (u.squareOn) : ON → le Champion rejoint le trou central, le carré se
+    //   resserre (tightMul), le peloton gagne une PARADE (chance de blocage) + un ralenti ; OFF → le carré se défait.
+    //     squadCount  = nb d'escortes Myrmidon (carré troué = 8 max, cf. SQUAD_SLOTS) ;
+    //     blockMortal = PROBABILITÉ que le peloton FORMÉ PARE (annule NET, 0 dégât) une attaque d'un attaquant MORTEL
+    //                   (0 = jamais). Une parade n'inflige RIEN (ni pool, ni PV), ne crédite AUCUNE Faveur (les 2 camps) et
+    //                   ne déclenche aucun effet de dégât (venin, Repousse) — l'attaque n'a pas eu lieu ; une NON-parade passe à PLEIN dégât ;
+    //     blockMythic = PROBABILITÉ de parade face à un attaquant MYTHIQUE (légendaire → 0 ; pouvoir divin / dégât sans
+    //                   source-créature → 0 : l'AoE punit le regroupement, contre-jeu) ;
+    //     slowMul     = facteur de vitesse du Champion quand le carré est formé (ralenti de posture) ;
+    //     rowGap      = profondeur (X, axe d'avance) entre deux rangs du carré ; colGap = largeur (Y) entre deux colonnes ;
+    //     leadGap     = avance (X) du Champion DEVANT le centre du carré quand la bascule est OFF ;
+    //     tightMul    = facteur d'espacement quand le carré est formé (< 1 = resserré).
+    //     sectorHalfAngle = CIBLAGE PAR POSTE (sim.js acquireTarget) : quand le carré est FORMÉ, chaque escorte ne défend
+    //       QUE son secteur angulaire (l'azimut vers lequel son poste est tourné, vers l'extérieur ; 8 postes = 8 azimuts
+    //       à 45°). Une escorte n'engage un ennemi que si son azimut — mesuré depuis le CENTRE du carré (le chef) — tombe
+    //       dans ±sectorHalfAngle (degrés).
+    //       45° (retenu) = « TOUT UN CÔTÉ ENGAGE, JAMAIS LE CÔTÉ OPPOSÉ » : un ennemi plein avant (0°) tombe dans les
+    //       secteurs des postes à −45°, 0° et +45° → les 3 postes du FRONT le prennent ; le poste arrière-centre (180°)
+    //       couvre 135°–225° et ne voit donc JAMAIS l'avant (idem pour les flancs). Les postes d'angle couvrent leur
+    //       face ET leur flanc, ce qui est le rôle d'un coin. Baisser à 22.5° = pavage strict (un seul poste par
+    //       direction, dégâts très dilués) ; monter au-delà = les côtés commencent à se chevaucher. « à équilibrer ».
+    defenseUltime: { squadCount: 8, blockMortal: 0.40, blockMythic: 0.10, slowMul: 0.5, rowGap: 16, colGap: 12, leadGap: 34, tightMul: 0.75, sectorHalfAngle: 45, escortRank: 5 },   // « à équilibrer »
+    // RÉALIGNEMENT (sim.js alignFormations) — modèle À CRÉNEAUX déterministe & doux qui compacte les blocs de Phalange. « à équilibrer »
+    //   frontMax = nb de CRÉNEAUX de la 1re ligne (largeur du mur). Les frontMax porteurs les plus AVANCÉS vers l'ennemi
+    //              tiennent la ligne ; ils sont répartis en Y sur ±laneHalf (espacement DYNAMIQUE 2·laneHalf/(frontMax−1)
+    //              → 4 tiennent vraiment, là où l'ancien colGap fixe n'en logeait que ~3). NOTE : formCap=4 sature la DR à
+    //              24 % ⇒ 4 en 1re ligne = plafond de DR ; le surplus (rang arrière) apporte le mur de LANCES, pas plus de DR.
+    //   groupMax = TAILLE MAX d'un groupe de formation = frontMax + interstices (4 + 3 = 7). Le bloc local est PARTITIONNÉ
+    //              en groupes de ≤ groupMax : les 7 plus avancés = groupe 0 (ligne de combat), les 7 suivants = groupe 1
+    //              positionné DERRIÈRE (décalé de 2 rangs), etc. Un 8ᵉ porteur n'épaissit PAS un groupe plein : il amorce
+    //              le groupe suivant. Défaut = frontMax + (frontMax−1) si absent. NOTE : le bloc de partition reste borné par
+    //              formRadius (couplé à la DR) → jusqu'à ~2 groupes tiennent dans un scan ; au-delà (15+ porteurs TRÈS serrés),
+    //              le surplus sature derrière le 2ᵉ groupe (jamais dans le groupe 0, qui reste plafonné à 7). Limite assumée du modèle local.
+    //   rowGap   = profondeur (X, axe d'avance) entre deux rangs successifs ; un groupe occupe 2 rangs (front + interstices),
+    //              le groupe suivant recule de 2·rowGap. Garder 2·rowGap ≲ formRadius pour que le groupe 1 reste dans le scan.
+    //   strength = poids de relaxation par frame (fraction de l'écart comblée) ; FAIBLE pour ne pas casser pathing/séparation.
+    //   frontEps = MARGE D'HYSTÉRÉSIS (X, axe d'avance) : un porteur déjà en 1re ligne le reste tant qu'un traînard ne le
+    //              dépasse pas de plus de frontEps → pas de clignotement des rôles front/arrière au contact.
+    //   groupEps = MARGE D'HYSTÉRÉSIS DE GROUPE (X) : un porteur déjà dans un groupe arrière garde une pénalité de rang
+    //              −formGroup·groupEps → il s'ENGAGE dans le groupe arrière au lieu de se disputer la dernière place du
+    //              groupe avant (anti-oscillation quand des traînards sont agglutinés). Garder ≲ rowGap.
+    //   maxRow   = (legacy) borne d'ancien empilement en colonne ; superseded par la partition en groupes (2 rangs/groupe), plus consulté par alignFormations.
+    //   holdMax  = plafond (s) du temps d'ATTENTE d'un porteur de 1re ligne du GROUPE 0 (ralentit son avance pour laisser un
+    //              traînard combler un créneau latéral libre). Au-delà, ou si aucun traînard proche, le bloc reprend sa marche → anti-stall.
+    //   holdReach= portée (unités-sim) de détection d'un traînard rattrapable qui déclenche l'attente (borne la coalescence).
+    //   holdSlow = facteur de vitesse d'avance pendant l'attente (0 = arrêt, 1 = pleine vitesse).
+    //   slotEps  = MARGE D'HYSTÉRÉSIS D'ASSIGNATION DE CRÉNEAU (Y) : un porteur GARDE le créneau (1re ligne OU interstice) qu'il
+    //              occupait (u.formSlot) et ne le cède à un rival que si celui-ci est plus proche du créneau de PLUS de slotEps
+    //              → deux porteurs ne se disputent jamais le même interstice frame après frame (anti-oscillation de la 2ᵉ ligne
+    //              d'un bloc serré, docs/14 §9.1). ≈ rayon de séparation ; trop grand = un porteur s'accroche à un créneau lointain.
+    align: { frontMax: 4, groupMax: 7, rowGap: 13, strength: 0.06, frontEps: 7, groupEps: 10, slotEps: 6, maxRow: 2, holdMax: 1.5, holdReach: 60, holdSlow: 0.2 },
+  },
+};
+
+/* =====================================================================
+ * Niveaux d'IA (docs/06) — noms thématiques calqués sur les rangs (docs/03).
+ * Ces réglages FONT FOI pour le comportement de l'IA ; ai.js les consomme.
+ * « à équilibrer ».
+ *   difficulty : 1 = 100 % (Mythique, référence). La cadence de construction
+ *                est inversement proportionnelle : 50 % → ×2 plus lent, 25 % → ×4.
+ *   evolve     : rang maximal (1..7) jusqu'où l'IA fait évoluer ses lignées
+ *   sanctuary  : améliore-t-elle son Sanctuaire (puissance/cooldown/faveur) ?
+ *   cast       : lance-t-elle des pouvoirs divins ? (false → jamais, ex. Débutant)
+ *   castMin    : amas minimal d'unités ennemies pour déclencher le pouvoir divin
+ *   castWait   : délai de réessai quand aucune cible (s)
+ *   castPad    : délai imposé après un lancer de pouvoir (s)
+ * ===================================================================== */
+const AI_BUILD_BASE = [2.4, 4.2];   // cadence de construction à 100 % (Mythique) — ai.js la divise par difficulty
+const AI_LEVELS = {
+  debutant: {
+    nom: 'Débutant', desc: 'Apprentissage (25 %) : très lent, n\'évolue pas, pas de pouvoir divin.',
+    difficulty: 0.25, evolve: 1, sanctuary: false, cast: false,
+  },
+  mortelle: {
+    nom: 'Mortelle', desc: 'Difficulté moyenne (50 %) : évolue en Mythique (pas de Légendaire).',
+    difficulty: 0.5, evolve: 4, sanctuary: true,
+    cast: true, castMin: 5, castWait: 2.0, castPad: 4.0,
+  },
+  mythique: {
+    nom: 'Mythique', desc: 'Difficulté maximale (100 %) : build soutenu, 1 Légendaire, sorts agressifs.',
+    difficulty: 1.0, evolve: 7, sanctuary: true,
+    cast: true, castMin: 4, castWait: 1.5, castPad: 4.0,
+  },
+};
+const AI_LEVEL_IDS = Object.keys(AI_LEVELS);
+function aiLevelDef(id) { return AI_LEVELS[id] || AI_LEVELS.mythique; }
+
+/* --- Rangs & niveaux cachés (docs/03 : mécanique signature) --- */
+const RANK_ORDER = ['mortel', 'mythique', 'legendaire'];
+/* Refonte à 7 rangs (docs/03) : le rang joué est numérique (1..7). Les trois paliers historiques ne servent plus qu'à
+ * adresser le contenu encore écrit pour 3 rangs (noms, modèles, capacités), en attendant les 7 stades de chaque lignée. */
+const RANK_MAX = 7;
+const RANK_TIER_FIRST = { mortel: 1, mythique: 3, legendaire: 7 };
+function rankNum(rank) { return typeof rank === 'number' ? rank : RANK_TIER_FIRST[rank]; }
+function tierOfRank(rank) { const n = rankNum(rank); return n >= 7 ? 'legendaire' : n >= 3 ? 'mythique' : 'mortel'; }
+
+/* Sélection RTS au cliqué-glissé (marquee) — règle « UNE SEULE unité » partagée 2D/3D (docs/01).
+ * `units` = world.units (créatures, pas les bâtiments). `rect` = rectangle écran NORMALISÉ
+ * { x0, y0, x1, y1 } (x0≤x1, y0≤y1). `project(u)` projette la position MONDE d'une unité vers
+ * l'écran et renvoie { x, y, vis } (px écran ; vis=false si derrière la caméra/hors-champ).
+ * Priorité : 1) camp contrôlé > ennemi ; 2) rang le plus élevé (RANK_ORDER) ; 3) le plus proche
+ * du CENTRE du rectangle (distance écran). Renvoie l'unité choisie ou null si le rectangle est vide. */
+function pickOneInMarquee(units, rect, controlledSide, project) {
+  const cx = (rect.x0 + rect.x1) / 2, cy = (rect.y0 + rect.y1) / 2;
+  let best = null, bestScore = null;
+  for (const u of units) {
+    if (u.dead) continue;
+    const p = project(u);
+    if (!p || !p.vis) continue;
+    if (p.x < rect.x0 || p.x > rect.x1 || p.y < rect.y0 || p.y > rect.y1) continue;
+    const score = [
+      u.side === controlledSide ? 0 : 1,                 // 1) camp contrôlé d'abord
+      -RANK_ORDER.indexOf(u.rank || 'mortel'),           // 2) rang le plus élevé (indice grand = mieux → négatif)
+      (p.x - cx) * (p.x - cx) + (p.y - cy) * (p.y - cy),  // 3) plus proche du centre (dist² écran)
+    ];
+    if (!bestScore || _marqueeLess(score, bestScore)) { best = u; bestScore = score; }
+  }
+  return best;
+}
+function _marqueeLess(a, b) {   // ordre lexicographique : a est-il « meilleur » (plus petit) que b ?
+  for (let i = 0; i < a.length; i++) { if (a[i] < b[i]) return true; if (a[i] > b[i]) return false; }
+  return false;
+}
+const GAUGE_REF_MULT = { mortel: 1.0, mythique: 2.4, legendaire: 5.5 };   // échelle de dégâts de référence des coeffs de jauge onDealt/onTaken
+const RANK_MULT = { 1: 1.0, 2: 1.6, 3: 2.7, 4: 4.5, 5: 7.4, 6: 12.1, 7: 20.0 };  // ×1,65 par rang (docs/03) « à équilibrer »
+
+/* Table des types d'attaque × armure (façon Castle Fight / WC3, docs/01) : 6 attaques × 7 armures.
+ * Fort = 1.5 (150 %) · Normal = 1.0 (100 %) · Faible = 0.5 (50 %). « à équilibrer ».
+ * Attaques : tranchant · perce · contondant · magie · siege · divine
+ * Armures  : sansArmure · rembourre (léger) · maille (moyen) · plaque (lourd) · ecaille (bestiale) · batiment · divine
+ * Contres physiques nets : Rembourré ↔ Tranchant, Plaque ↔ Contondant, Maille ↔ Percée, Écaille ↔ Percée. */
+const TYPE_MULT = {
+  // tranchant (lames/griffes) : déchire chair et armure souple ; glisse sur le métal et l'écaille.
+  tranchant:  { sansArmure: 1.5, rembourre: 1.5, maille: 0.5, plaque: 0.5, ecaille: 0.5, batiment: 0.5, divine: 0.5 },
+  // perce (pointes/flèches) : perfore chair, maille et entre-écailles ; arrêtée par le rembourrage et déviée par la plaque.
+  perce:      { sansArmure: 1.5, rembourre: 0.5, maille: 1.5, plaque: 0.5, ecaille: 1.5, batiment: 0.5, divine: 0.5 },
+  // contondant (masses/marteaux) : la concussion traverse le métal rigide ; absorbée par le souple et la chair.
+  contondant: { sansArmure: 1.0, rembourre: 0.5, maille: 1.5, plaque: 1.5, ecaille: 1.0, batiment: 0.5, divine: 0.5 },
+  // magie : ignore le métal ouvragé ; la chair nue et les bêtes ont une résistance naturelle.
+  magie:      { sansArmure: 0.5, rembourre: 1.0, maille: 1.5, plaque: 1.5, ecaille: 0.5, batiment: 1.0, divine: 0.5 },
+  // siege : anti-structure pur.
+  siege:      { sansArmure: 0.5, rembourre: 0.5, maille: 0.5, plaque: 1.0, ecaille: 0.5, batiment: 1.5, divine: 0.5 },
+  // divine : bat tout ; seule l'armure divine tient (100 %).
+  divine:     { sansArmure: 1.5, rembourre: 1.5, maille: 1.5, plaque: 1.5, ecaille: 1.5, batiment: 1.5, divine: 1.0 },
+};
+function typeMult(atk, armor) {
+  return (TYPE_MULT[atk] && TYPE_MULT[atk][armor]) != null ? TYPE_MULT[atk][armor] : 1.0;
+}
+/* Libellés FR pour l'affichage (dashboard). Clés internes en anglais ci-dessus. */
+const ATK_LABELS = { contondant: 'Contondant', perce: 'Percée', magie: 'Magique', tranchant: 'Tranchant', siege: 'Siège', divine: 'Divine' };
+const ARM_LABELS = { sansArmure: 'Sans armure', rembourre: 'Rembourré', maille: 'Maillé', plaque: 'Plaque', ecaille: 'Écaille', batiment: 'Bâtiment', divine: 'Divine' };
+/* Glyphe encodant DIRECTEMENT la valeur catégorielle (cf. docs/07 « texte → icône+tooltip »).
+ * On ne dessine plus « bouclier générique + texte ŒÉcaille » : le type est lu dans le dessin
+ * (shield-* / blade-*), le libellé complet ne vit que dans le tooltip (ARM_LABELS/ATK_LABELS).
+ * Repli sûr : 'armor' / 'atktype' si une valeur inconnue arrive (le renderer tolère aussi meta.label). */
+const ARMOR_ICONS = {
+  sansArmure: 'armBare', rembourre: 'armPadded', maille: 'armMail', plaque: 'armPlate',
+  ecaille: 'armScale', batiment: 'armWall', divine: 'armDivine',
+};
+const ATTACK_ICONS = {
+  tranchant: 'atkSlash', perce: 'atkPierce', contondant: 'atkBlunt',
+  magie: 'atkMagic', siege: 'atkSiege', divine: 'atkDivine',
+};
+function armorIcon(v) { return ARMOR_ICONS[v] || 'armor'; }
+function attackIcon(v) { return ATTACK_ICONS[v] || 'atktype'; }
+
+/* --- Archétypes de rôle (stats de base partagées ; cf. docs/05 « factions symétriques ») --- */
+const ARCH = {
+  tank:   { kind: 'soldat', attack: 'contondant', armor: 'maille',    base: { hp: 58, dmg: 8, range: 12, speed: 16, atkSpeed: 0.95, vision: 78 }, build: { cost: 100, income: 3, interval: 8.0 } },
+  melee:  { kind: 'soldat', attack: 'tranchant',  armor: 'rembourre', base: { hp: 46, dmg: 9, range: 12, speed: 20, atkSpeed: 1.05, vision: 82 }, build: { cost: 90, income: 3, interval: 7.6 } },
+  ranged: { kind: 'archer', attack: 'perce',      armor: 'sansArmure', base: { hp: 30, dmg: 9, range: 58, speed: 15, atkSpeed: 1.05, vision: 105, projectile: true }, build: { cost: 120, income: 3, interval: 9.2 } },
+  fast:   { kind: 'bete',   attack: 'tranchant',  armor: 'rembourre', base: { hp: 42, dmg: 7, range: 12, speed: 30, atkSpeed: 1.25, vision: 90 }, build: { cost: 90, income: 2, interval: 7.0 } },
+  aoe:    { kind: 'soldat', attack: 'magie',      armor: 'ecaille',   base: { hp: 52, dmg: 12, range: 16, speed: 15, atkSpeed: 0.8, vision: 85 }, build: { cost: 130, income: 3, interval: 10.0 } },
+  flyer:  { kind: 'archer', attack: 'perce',      armor: 'sansArmure', base: { hp: 34, dmg: 8, range: 42, speed: 26, atkSpeed: 1.1, vision: 100, projectile: true }, build: { cost: 125, income: 3, interval: 9.6 } },
+  heavy:  { kind: 'soldat', attack: 'contondant', armor: 'ecaille',   base: { hp: 92, dmg: 14, range: 14, speed: 12, atkSpeed: 0.7, vision: 74 }, build: { cost: 150, income: 4, interval: 11.0 } },
+};
+const ROLE_COMP = {
+  tank: ['Encaisse les coups', 'Armure lourde', 'Fantassin de ligne'],
+  melee: ['Combat de mêlée', 'Polyvalent', 'Bonne cadence'],
+  ranged: ['Tir à distance (perçant)', 'Fragile au corps à corps', 'Grande vision'],
+  fast: ['Très rapide', 'Charge', 'Harcèlement'],
+  aoe: ['Frappe lourde (magique)', 'Brise les blindés', 'Lent'],
+  flyer: ['Volant', 'Mobile', 'Harcèle à distance'],
+  heavy: ['Tank de siège', 'Très résistant', 'Lent mais dévastateur'],
+  // 'heavy' = preset PARTAGÉ de mêlée lourde (Troll d'Asgard, Sobek de Khemet, Éléphant de Svarga, et désormais
+  // les 3 rangs du Cyclope d'Olympe — cf. réconciliation 2026-06-29, attaque de base en mêlée).
+  // 'heavySiege' = preset de traits « lanceur de rochers » — RÉSERVÉ / actuellement inutilisé (le Cyclope, son
+  // ancien porteur, est repassé en mêlée ; le lancer de rochers est désormais la capacité Catapulter). Conservé
+  // pour un futur lanceur de siège (clé sérialisée + traduite). Sélection par L.comp/L.rankComp.
+  heavySiege: ['Lanceur de rochers à distance', 'Tir de siège lourd', 'Lent mais dévastateur'],
+};
+
+/* --- Les 4 panthéons : bestiaire, bâtiments, pouvoir divin (docs/05, fidèle aux mythes) --- */
+const FACTIONS = {
+  olympe: {
+    nom: 'Olympe', accent: '#88d6ff', banner: '#ffd54a', sanctuaire: 'Parthénon',
+    powers: [
+      { id: 'foudre', nom: 'Foudre de Zeus', cost: 110, cooldown: 30, radius: 34, dmg: 60, unlock: 0, leveled: true, maxLvl: 13, behavior: 'foudre', up: { baseCost: 130, growth: 1.28, faveurStep: 8, dmgStep: 0.35 } },
+      // Orage/Tempête : débloqués par le NIVEAU de la Foudre (reqLvl), non-nivelables ; leurs dégâts PAR ÉCLAIR
+      // dérivent de la Foudre au niveau courant (voir divineDmgVal). Cooldowns proportionnellement plus longs.
+      { id: 'orage', nom: 'Orage de Zeus', cost: 150, cooldown: 52, radius: 30, unlock: 0, leveled: false, behavior: 'orage', reqLvl: 6 },
+      { id: 'tempete', nom: 'Tempête de Zeus', cost: 240, cooldown: 90, radius: 150, unlock: 0, leveled: false, behavior: 'tempete', reqLvl: 13, critChance: 0.2 },   // radius = zone de dispersion (= réticule) ; 5× l'Orage (30)
+      // Colère de Poséidon : tsunami NON ciblé (part du sanctuaire allié vers l'ennemi) → lancé immédiatement (targeted:false).
+      { id: 'poseidon', nom: 'Colère de Poséidon', cost: 120, cooldown: 35, radius: 0, dmg: 40, unlock: 700, leveled: false, behavior: 'tsunami', targeted: false },
+    ],
+    tower: { nom: 'Colonne de bronze', lore: "Gardien automate de bronze, façon Talos, qui veille sur le sanctuaire." },
+    lineages: [
+      // meleeImpactFrac : instant de CONTACT de l'estoc, en FRACTION du cycle d'attaque (0–1) — pas en secondes,
+      //   donc le coup reste calé sous bonus de cadence (le dégât tombe à meleeImpactFrac × cycleEffectif). Mesuré
+      //   sur le clip Attack du modèle (1,233 s) : la lance (Spear, enfant de mixamorig:RightHand) atteint son
+      //   extension maximale vers l'avant (+Z monde, leading edge de l'apex) à t≈0,53 s → ≈0,43 du clip
+      //   (cf. impactSocket/impactFrac/clipDuration dans js3d/models.js). Sans cette fraction, une mêlée applique
+      //   son dégât au tick d'attaque (comportement historique, inchangé pour toutes les autres créatures).
+      // PHALANGE (docs/14 §9.1) — kit REMPLACÉ le 2026-07-05 : Othismos (parade, rankBlock) + Dromos (ciblage,
+      //   rankPriorityTarget) RETIRÉES au profit de Synaspismos (passive de formation) + Charge d'Arès (activable).
+      //   SYNASPISMOS (passive, Myrmidon MYTHIQUE uniquement) : chaque allié Phalange (oly_hoplite) proche
+      //     confère, cumulatif jusqu'à un plafond, une RÉDUCTION DE DÉGÂT (mur de boucliers) + un MUR DE LANCES (portée
+      //     d'engagement étendue quand un allié s'interpose vers la cible). rankFormation = flag par rang → st.formation
+      //     → u.formation ; le SCAN (u.formCount) et les effets vivent dans sim.js (updateFormations/damage/boucle).
+      //     Tunables dans CFG.phalange. SURVIT à la couche Balance (comme rankBite). Le CHEVALIER D'ARÈS (légendaire)
+      //     N'AGGLUTINE PAS : Synaspismos (rang 2) ÉVOLUE en Défense ultime (rang 3, activable) — il commande le bloc
+      //     depuis la tête au lieu d'y être fondu (rankFormation legendaire=false → pas de u.formation ; le scan sim.js
+      //     l'EXCLUT aussi comme membre du mur des Myrmidons via u.rank==='legendaire').
+      //   CHARGE D'ARÈS (activable, jauge FAVEUR de créature, Champion légendaire) : le Champion
+      //     FONCE en ligne vers un point visé, PIÉTINE (Percée) + REPOUSSE + ÉTOURDIT les ennemis traversés, puis engage.
+      //     behavior 'charge' (id 'charge-ares') dispatché par fireZoneAbility → applyChargeAres (sim.js). CC via le
+      //     socle de statuts (§9.7). Tunables dans CFG.phalange.charge. API testable : castAbility(world,u,'charge-ares',x,y).
+      { id: 'hoplite', role: 'tank', attack: 'perce', armor: 'maille', rankBase: { legendaire: { armor: 'plaque' } },
+        rankFormation: { mythique: true, legendaire: false },   // Synaspismos : formation au seul Mythique (Myrmidon). Le Champion (légendaire) N'agglutine PAS — Synaspismos évolue en Défense ultime (activable) ; il commande le bloc en tête. PAS au Mortel
+        rankCapacites: { legendaire: [
+          {
+            // L'APPEL AUX ARMES (docs/14 §9.1) — capacité AUTO one-shot, jauge CHARISME (régén passive PURE, se remplit
+            //   dès le recrutement). Le Champion arrive SEUL ; à jauge pleine il LÈVE SA LANCE (verrou d'anim 'rally') et,
+            //   à releaseFrac × duration, son escouade de Myrmidons APPARAÎT DERRIÈRE lui (spawnSquad différé, déterministe).
+            //   ONE-SHOT : après l'appel la jauge Charisme est retirée (n'apparaît plus au HUD) et l'appel ne se relance jamais.
+            //   Contrat combat-sync (docs/10, motif de Catapulter/Rayon) : duration = verrou d'anim, releaseFrac = instant
+            //   d'apparition (lance au sommet). Nom de travail — à ciseler par le Conteur.
+            id: 'appel', nom: 'Appel aux armes', type: 'auto', gauge: 'charisme', cost: 100,   // cost = charismeMax → jauge PLEINE requise
+            // CONTRAT DE SYNCHRO (combat-sync, docs/10) : duration = durée RÉELLE du clip 'Rally' (mesurée dans le binaire
+            //   champion_ares.glb : 1,167 s) → le verrou d'anim se lève PILE à la fin du geste (pas de frame gelée).
+            //   releaseFrac = APEX MESURÉ de la lance (os Spear à la verticale, dir 0/0.998/−0.05) = 0,479 du clip →
+            //   l'escouade apparaît à 0,479 × 1,167 ≈ 0,559 s, au sommet exact du geste. NE PAS arrondir à 1,2/0,5 :
+            //   l'escouade se poserait 41 ms après le sommet. Cadence de l'appel « à équilibrer » ; ces deux valeurs, non.
+            behavior: 'rally', cible: 'self', duration: 1.167, releaseFrac: 0.479,
+          },
+          {
+            id: 'charge-ares', nom: "Charge d'Arès", type: 'activable', gauge: 'faveur', cost: 100,   // cost = faveurMax → jauge PLEINE requise
+            // behavior 'charge' : FONCE en ligne vers le point visé (clampé à `portee`). Piétinement (dégâts `attack`) +
+            //   repousse + étourdissement le long du couloir (paramètres CFG.phalange.charge). Le mode visée + réticule = ui-ux (différé).
+            behavior: 'charge', cible: 'zone', portee: 160, attack: 'perce',
+          },
+          {
+            // DÉFENSE ULTIME (docs/14 §9.1) — capacité activable du Champion : BASCULE (toggle) GRATUITE, sans jauge
+            //   ni cooldown (posture de commandement). behavior 'defense-ultime' (sim.js) TOGGLE u.squareOn : ON → le
+            //   Champion rejoint le trou central du CARRÉ de son escouade (peloton resserré, DR + ralenti) ; OFF → il
+            //   repart EN AVANT. cible 'self' → pas de point visé. cost 0 sur 'faveur' (n'entame pas la Charge).
+            //   ⚠️ CONDITIONNÉE à la PRÉSENCE DE L'ESCOUADE (abilityReady → capExtraReady, sim.js) : NON activable tant que
+            //   l'Appel n'a pas fait apparaître l'escouade (u.squad vide/absent → bouton grisé côté ui-ux).
+            id: 'defense-ultime', nom: 'Défense ultime', type: 'activable', gauge: 'faveur', cost: 0,
+            behavior: 'defense-ultime', cible: 'self', mode: 'toggle',   // BASCULE on/off (u.squareOn) → le bouton reflète l'état ALLUMÉ/éteint (ui-ux)
+          },
+        ] },
+        rankGauges: { legendaire: {
+          faveur: { max: 100, onDealt: 0.5, onTaken: 0.4, regen: 3, start: 0 },   // Faveur de combat du Champion (alimente la Charge) — « à équilibrer »
+          // CHARISME (docs/14 §9.1) : jauge de l'Appel, régén passive PURE (regen seul, pas d'onDealt/onTaken → elle ne
+          //   dépend PAS du combat). start:0 → vide au spawn ; regen calibrée pour un 1er appel ~10 s après recrutement
+          //   (100/10). One-shot : retirée après l'appel (fireRally). « à équilibrer ».
+          charisme: { max: 100, regen: 10, start: 0 },
+        } },
+        b: 'Gymnase', lignee: 'Phalange', meleeImpactFrac: 0.43,
+        noms: { mortel: 'Hoplite', mythique: 'Myrmidon', legendaire: "Champion d'Arès" },
+        // rankLore = fiche PAR RANG (dashboard créature). `lore` ci-dessous = fiche de LIGNÉE (bâtiment). Voix d'Olympe, cf. docs/15 §8.
+        rankLore: {
+          mortel: "Soldat-citoyen de la cité, casqué de bronze : il tient le rang, l'hoplon serré contre l'épaule de son voisin. Sa force n'est pas dans le bras mais dans la ligne — un mur d'hommes qui jamais n'ouvre sa faille.",
+          mythique: "Guerrier-fourmi d'Achille, né du peuple qu'Éaque tira des fourmis d'Égine : jamais seul, toujours en essaim. Serrés boucliers contre boucliers — le Synaspismos —, les Myrmidons dressent une seule carapace de bronze où les lances se répondent.",
+          legendaire: "Héros voué au dieu de la guerre, il ne se fond pas dans le rang : il le commande, en tête. À son ordre l'escouade se referme en carré hérissé ; à son cri elle s'ouvre et il fonce, la Charge d'Arès brisant la ligne d'en face.",
+        },
+        lore: "Soldat-citoyen grec combattant en phalange ; au Mythique, le Myrmidon, guerrier-fourmi d'Achille ; au Légendaire, le Champion d'Arès, héros à pied du dieu de la guerre." },
+      // CHASSERESSES D'ARTÉMIS (archères, projectile) — projReleaseFrac = instant de DÉCOCHE en FRACTION du cycle
+      //   (0–1), mesuré sur le clip Attack (la main de corde lâche ; cf. launchBone = main d'arc dans js3d/models.js).
+      //   Les 3 rangs PARTAGENT le rig + les clips de la base (toxotes.glb) → décoche UNIFORME 0,62, aucun override
+      //   par rang. Méta projectile = défaut `arrow`. ⚠️ Refonte 2026-07-03 : l'ancienne lignée Toxotès → Centaure →
+      //   Chiron est réalignée sur Chasseresse → Nymphe → Atalante (archères d'Artémis) ; les CENTAURES (Centaure/
+      //   Chiron, modèles préservés) partent dans une future lignée Centaure séparée. Audit mythologue ✅, lore conteur.
+      // CHASSERESSES D'ARTÉMIS (docs/14 §9.2) — passives/capacités de rang, câblées comme rankBite (survivent à la couche Balance) :
+      //   rankDodge = proba d'ESQUIVE (annulation totale) d'un TIR ennemi (projectile/à distance ; la mêlée n'est PAS esquivée),
+      //               par rang (Nymphe 20 %, Atalante 40 %). Résolu par rang dans computeStats (st.dodge → u.dodge), tiré dans damage().
+      //   rankCapacites.legendaire = TRAIT D'ATALANTE (activable, jauge Faveur) : tir INFAILLIBLE pleine carte (pas de clamp de portée)
+      //               → cible mortelle/mythique = MORT instantanée, légendaire = DÉGÂT MASSIF (CFG.chasseresse.traitDmgMult). Ne cible que des créatures.
+      { id: 'chasseur', role: 'ranged', b: "Bois sacré d'Artémis", lignee: 'Chasseresses d\'Artémis', projReleaseFrac: 0.62,
+        rankDodge: { mythique: 0.20, legendaire: 0.40 },   // esquive des TIRS par rang (0 % au Mortel : absent) — « à équilibrer »
+        rankCapacites: { legendaire: [{
+          id: 'trait', nom: "Trait d'Atalante", type: 'activable', gauge: 'faveur', cost: 100,   // cost = faveurMax → jauge PLEINE requise
+          // behavior 'trait' : tir INFAILLIBLE mono-cible, PORTÉE = toute la carte (aucun `portee`/clamp — cf. fireZoneAbility → fireTraitShot).
+          //   `cible: 'creature'` = ne vise QUE des créatures ennemies (résolution : la plus proche du point désigné). Le dézoom/visée = ui-ux.
+          // CONTRAT DE SYNCHRO (combat-sync, docs/10) : geste de tir à l'arc décoché → flèche SUBLIMÉE → effet DIFFÉRÉ à l'impact.
+          //   duration = verrou d'anim (= clip Attack d'Atalante 1,6 s) ; releaseFrac 0,62 = DÉCOCHE (aligné sur le contrat modèle
+          //   `oly_chasseur`, models.js) → la flèche (projKind 'trait-arrow') part de l'arc (launchBone main gauche) à releaseFrac × duration.
+          behavior: 'trait', cible: 'creature', attack: 'perce',   // attack = type du dégât massif (cible légendaire) ; kill direct sinon (pas de type)
+          duration: 1.6, releaseFrac: 0.62, projKind: 'trait-arrow',   // verrou d'anim + instant de décoche (fraction du cycle) + kind du projectile sublimé
+        }] },
+        rankGauges: { legendaire: { faveur: { max: 100, onDealt: 0.5, onTaken: 0.4, regen: 3, start: 0 } } },   // Faveur de combat d'Atalante (alimente le Trait) — « à équilibrer »
+        rankLore: {
+          mortel: "Fille vouée à Artémis, qui enfant dansa l'ourse à Brauron pour la déesse. L'arc bandé sous la lune, elle guette la lisière et décoche de loin : le gibier tombe avant même d'avoir flairé le danger.",
+          mythique: "Naïade du cortège de la déesse, liée par le vœu de chasteté, si prompte qu'aucun trait ennemi ne l'atteint : elle danse hors de leur vol. Et son propre trait, lui, ne manque jamais sa cible.",
+          legendaire: "Exposée au berceau, une ourse d'Artémis l'allaita ; première à ensanglanter le sanglier de Calydon, nul jamais ne la devança à la course. Son Trait ne connaît ni distance ni merci : où qu'il vise, à travers toute l'arène, il tue.",
+        },
+        noms: { mortel: 'Chasseresse', mythique: 'Nymphe', legendaire: 'Atalante' }, lore: "La chasseresse vouée à Artémis, qui enfant dansa l'ourse à Brauron ; puis la nymphe de son cortège, naïade au vœu de chasteté qui jamais ne manque son trait ; enfin Atalante, qu'une ourse de la déesse allaita au berceau, première à percer le sanglier de Calydon et que nul ne devança jamais à la course." },
+      // LIMIER (morsure, mêlée) — meleeImpactFrac = frame de CLAQUEMENT de la gueule (tête à l'extension max vers la
+      //   cible). Mortel = rig maison (clip Attack 1,333 s, socket Jaw) ; Orthros/Cerbère = clip Bite Mesh2Motion (0,867 s,
+  //   socket Head). Claquement à 0,525 dans les deux cas → frac PARTAGÉE 0,525 (cf. models.js).
+      // NICHÉE D'ÉCHIDNA (docs/14 §9.3) — passives de rang câblées comme rankBite (survivent à la couche Balance) :
+      //   rankBite   = nb de gueules mordantes par rang → MORSURE MULTIPLE (Orthros 2, Cerbère 3 ; Molosse : simple).
+      //   rankTetany = Cerbère (légendaire) TÉTANISE ses cibles mordues (rooted+disarmed, maintenu tant qu'il mord).
+      //   Résolus par rang dans computeStats (st.heads / st.tetany), posés sur l'unité (u.heads / u.tetany). « à équilibrer »
+      { id: 'limier', role: 'fast', b: 'Chenil de guerre', lignee: 'Nichée d\'Échidna', meleeImpactFrac: 0.525, rankBite: { mythique: 2, legendaire: 3 }, rankTetany: { legendaire: true },
+        rankLore: {
+          mortel: "Chien de guerre de Molossie, en Épire : une seule gueule, mais taillée pour la meute et la traque. Il fond sur les flancs, mord et ne lâche plus — le maillon mortel de la portée d'Échidna.",
+          mythique: "Chien bicéphale né d'Échidna, gardien des bœufs rouges de Géryon jusqu'à ce que la massue d'Héraclès l'abatte. Deux gueules qui claquent d'un même élan : sa morsure frappe double, frère de l'Hydre et de Cerbère.",
+          legendaire: "Le veilleur tricéphale des Enfers, à la voix d'airain, dont nul mort ne ressort. Ses trois gueules saisissent la proie et la clouent au seuil : figée, désarmée, elle n'ira pas plus loin — comme les morts qu'il retient.",
+        },
+        noms: { mortel: 'Molosse', mythique: 'Orthros', legendaire: 'Cerbère' }, lore: "Le molosse d'Épire, chien de guerre à tête unique ; puis Orthros le bicéphale, gardien des bœufs rouges de Géryon jusqu'à ce que la massue d'Héraclès l'abatte ; enfin Cerbère aux trois gueules et à la voix d'airain, veilleur des Enfers dont nul mort ne ressort. Une tête, deux, trois : toute la nichée d'Échidna, frères de l'Hydre — plus la lignée gagne de gueules, plus elle s'enfonce chez les morts." },
+      // SERPENT (Olympe = morsure, mêlée — role 'aoe' à portée de contact, PAS de projectile) — meleeImpactFrac =
+      //   frame de FRAPPE (tête/gueule à l'extension max vers la cible). Clips DISTINCTS par rang → override PAR RANG
+      //   via rankBase : Serpent 0,475 (base), Python 0,40, Hydre 0,45. impactSocket = tête (cf. models.js).
+      // ENGEANCE DE LERNE (docs/14 §9.4) — CONSTRICTION, capacité PROPRE à Olympe (NE PAS mettre sur l'archétype
+      //   'aoe' partagé : les serpents d'Asgard/Khemet ont le même rôle mais NE constrictent pas).
+      //   - Python (mythique) & Hydre (légendaire) portent la même capacité auto « Constriction » (jauge FAVEUR de
+      //     créature, se charge au combat comme Catapulter) ; le COMPORTEMENT diffère via `rankConstrict` (slots/venin…).
+      //   - rankConstrict (résolu par rang → st.constrict → u.constrict, survit à la couche Balance comme rankBite) :
+      //       slots    = nb de canaux simultanés (Python 1 ; Hydre 3, bridé par le nb de têtes courant, cf. CFG.lerne).
+      //       chokeDiv = diviseur de n/m (Python 1 ; Hydre 2 → 2× plus rapide).
+      //       venom    = les morsures/constrictions appliquent le DoT de venin (Hydre seule).
+      //       regrow   = têtes dynamiques 5→9 + Repousse au tranchant (Hydre seule).
+      { id: 'serpent', role: 'aoe', b: 'Marais de Lerne', lignee: 'Engeance de Lerne', meleeImpactFrac: 0.475,
+        rankBase: { mythique: { meleeImpactFrac: 0.40 }, legendaire: { meleeImpactFrac: 0.45 } },
+        rankCapacites: (function () {
+          const constriction = { id: 'constriction', nom: 'Constriction', type: 'auto', gauge: 'faveur', cost: 100, behavior: 'constrict' };
+          return { mythique: [constriction], legendaire: [constriction] };
+        })(),
+        rankGauges: (function () {
+          const faveur = { max: 100, onDealt: 0.6, onTaken: 0.4, regen: 5, start: 0 };   // se charge au combat (start 0) ; régén-filet pour re-prendre pendant le canal — « à équilibrer »
+          return { mythique: { faveur: faveur }, legendaire: { faveur: faveur } };
+        })(),
+        rankConstrict: { mythique: { slots: 1, chokeDiv: 1, venom: false, regrow: false },
+                         legendaire: { slots: 3, chokeDiv: 2, venom: true, regrow: true } },
+        rankLore: {
+          mortel: "Le serpent des marais, bas dans les roseaux, froid et patient. Il ne charge pas : il attend, se love et frappe au ras du sol quiconque s'approche trop — le premier anneau de l'engeance de Lerne.",
+          mythique: "Python, le grand serpent qui gardait l'oracle de Delphes avant qu'Apollon ne le perce de ses flèches. Colosse d'écailles, il enroule ses anneaux autour d'une proie et l'étouffe — une seule prise, mais implacable.",
+          legendaire: "L'Hydre du marais de Lerne : tranchez une tête, deux repoussent au moignon. Ses multiples gueules venimeuses enserrent plusieurs proies à la fois et distillent leur poison — on ne l'épuise pas, on s'y enlise.",
+        },
+        noms: { mortel: 'Serpent', mythique: 'Python', legendaire: 'Hydre de Lerne' }, lore: "Le serpent, puis Python le grand serpent de Delphes, enfin l'Hydre de Lerne qui repousse sans cesse ses têtes tranchées." },
+      // CYCLOPE d'Olympe : lignée de MÊLÉE lourde aux 3 rangs (Berger → Artisan → Ouranien). L'attaque de BASE est un
+      //   écrasement de CONTACT, identique au Berger pour les 3 rangs (même clip Attack, même meleeImpactFrac).
+      //   ⚠️ Réconciliation 2026-06-29 : les rangs 2-3 étaient des LANCEURS DE ROCHERS à distance (rankBase
+      //   projectile:true) — repassés en mêlée à la demande design, alignés sur le rang 1. Cf. docs/CHANGELOG + docs/05.
+      //  - Les 3 rangs partagent le profil `base` (MÊLÉE), montés par RANK_MULT → Artisan/Ouranien sont des
+      //    Bergers plus massifs (hp/dmg ∝ rang). Plus de `rankBase` (aucun override de profil de combat) ni de
+      //    `rankComp` (les traits dashboard retombent sur le rôle 'heavy' = tank de siège mêlée pour les 3 rangs).
+      //  - Le LANCER DE ROCHERS subsiste, mais UNIQUEMENT comme capacité activable « Catapulter » (rankCapacites, clip
+      //    Throw, jauge de Faveur) portée par Artisan + Ouranien : frappe de zone à longue portée déclenchée par le
+      //    joueur, ≠ attaque de base. Voir `rankCapacites` plus bas (portée propre `portee`, découplée de la mêlée).
+      //  - Le Troll d'Asgard (même rôle 'heavy') reste un tank de mêlée identique — aucun changement.
+      { id: 'geant', role: 'heavy', b: 'Forge des Cyclopes', lignee: 'Cyclope',
+        // Profil de MÊLÉE lourde PARTAGÉ par les 3 rangs : portée de contact 14, gros dégât d'écrasement, cadence
+        //   lente, hp de tank. PAS de projectile. « à équilibrer ».
+        // meleeImpactFrac : frame d'ÉCRASEMENT (main RightHand à l'extension max avant, apex du geste à ~50 % du clip
+        //   Attack). Le dégât tombe au contact, pas au tick. S'applique aux 3 rangs (même clip/rig Mixamo, cf. models.js).
+        base: { range: 14, atkSpeed: 0.62, dmg: 20, hp: 100, vision: 76, meleeImpactFrac: 0.50 },
+        build: { cost: 170, income: 3, interval: 11.6 },
+        // CAPACITÉ DE CRÉATURE — Catapulter (docs/14 §5) : portée par Cyclope Artisan (mythique) + Cyclope Ouranien (légendaire).
+        // Activable, alimentée par la FAVEUR DE CRÉATURE (jauge locale par unité, ≠ Faveur joueur — docs/14 §2) :
+        // le colosse charge en frappant/encaissant, puis relâche une frappe lourde longue portée sur une ZONE.
+        // Depuis le passage des rangs 2-3 en mêlée (2026-06-29), Catapulter est leur SEULE frappe à distance — une
+        // frappe séparée déclenchée par le joueur, jusqu'à sa PORTÉE PROPRE `portee` 250 (≫ vision → zone d'incertitude
+        // qui s'élargit au-delà de la vision, cf. docs/14 §4 / docs/01 portée vs vision). La zone de visée suit `portee`
+        // (édition live incluse). Toutes les valeurs « à équilibrer ».
+        // Catapulter est portée par Artisan (mythique, rang 2) ET Ouranien (légendaire, rang 3) ; PAS le Berger mortel.
+        //   Les dégâts sont ∝ aux dégâts d'ATTAQUE `u.dmg` (× dmgMult 1,8) → l'Artisan (dmg plus bas) catapulte
+        //   automatiquement plus faiblement que l'Ouranien, par rang, sans réglage dédié. Capacité quasi identique sur
+        //   les 2 rangs SAUF le LUNGE (`lunge`), PAR RANG (échelle de rendu, cf. ci-dessous) → un objet par rang.
+        rankCapacites: (function () {
+          // Base commune (tout sauf `lunge`, qui dépend de l'échelle de rendu du rang).
+          const base = {
+            id: 'catapulter', nom: 'Catapulter', type: 'activable', gauge: 'faveur', cost: 100,
+            // PORTÉE PROPRE `portee: 250` : depuis le passage de l'attaque de BASE en mêlée (range 14, 2026-06-29),
+            //   Catapulter ne peut plus indexer la portée d'attaque (sinon réduite à 14). On FIGE donc la portée de la
+            //   capacité à 250 (l'ancienne portée des rangs lanceurs) → frappe longue portée préservée. La zone de visée
+            //   suit `portee` (édition live incluse) ; `abilityRange()` lit `cap.portee` en priorité (cf. js/sim.js).
+            behavior: 'catapult', cible: 'zone', portee: 250, aoeRadius: 42, spreadMax: 250, dmgMult: 1.8, attack: 'siege',   // spreadMax = rayon MAX de la zone d'incertitude (à portée max, hors vision) — « à équilibrer »
+            // ===== SYNCHRO ANIM/SIM (combat-sync, docs/10 & 14) — paramètres consommés par la SIM (foi côté sim).
+            //   Le tir n'est plus instantané : le Cyclope joue le clip 'Throw' (geste de jet, durée naturelle 2,8 s),
+            //   LÂCHE le rocher à releaseFrac du clip (pas au cast). L'AVANCE est ANIM-DRIVEN (le clip porte son
+            //   root-motion → l'anim déplace le corps ; la sim gèle puis recale, cf. `lunge` plus bas).
+            //   duration   : durée du verrou d'anim, en s — calée sur la durée naturelle du clip Throw (models.js
+            //                catapultDuration 2,800). Source de vérité SIM ici ; le rendu lit catapultDuration côté models.js.
+            //   releaseFrac: fraction du clip (0–1) où le rocher quitte la main → délai de spawn = releaseFrac × duration
+            //                (= 0,58 × 2,8 ≈ 1,624 s). Aligné sur models.js catapultReleaseFrac (geste partagé).
+            duration: 2.8, releaseFrac: 0.58,
+          };
+          // ----- LUNGE PAR RANG (anim-driven, combat-sync docs/10 & 14 §6) -----
+          //   `lunge` = déplacement NET du root sur tout le clip 'Throw', dans le repère LOCAL du modèle, en
+          //   MÈTRES Blender (mesuré headless FK, scratchpad combat-sync), + l'échelle de RENDU du rang. La SIM
+          //   tourne ce vecteur par le yaw de visée puis convertit en u-sim (sim.js applyCatapultLunge) — c'est
+          //   l'anim qui PORTE l'avance, la sim ne fait que RECALER la position à la fin du verrou.
+          //     forward = +Z_local = +3.057 m (avance) ; lateral = +X_local = −0.385 m (dérive latérale).
+          //     scale   = def.scale × RANK_SCALE[rank] (models.js / render3d.js) :
+          //       Artisan  (mythique)  : 1.89 × 1.32 = 2.495  (→ lancer droit : u.x += 72.6, u.y += 5.3)
+          //       Ouranien (legendaire): 1.62 × 1.70 = 2.754  (→ lancer droit : u.x += 80.2, u.y += 5.9)
+          //   La composante avant (72.6 / 80.2 u-sim) recolle aux anciens `advance` (73 / 80) — cohérent. « à équilibrer ».
+          const lungeLocal = { forward: 3.057, lateral: -0.385 };   // vecteur LOCAL net du root (mètres Blender), commun aux 2 rangs
+          const artisan  = Object.assign({}, base, { lunge: Object.assign({}, lungeLocal, { scale: 2.495 }) });   // Cyclope Artisan (mythique)
+          const ouranien = Object.assign({}, base, { lunge: Object.assign({}, lungeLocal, { scale: 2.754 }) });   // Cyclope Ouranien (legendaire)
+          // ===== CAPACITÉ AUTO — « Rayon de l'œil » (docs/14 §6), première capacité de type 'auto' livrée. =====
+          //   ⚠️ PORTÉE PAR LE SEUL CYCLOPE OURANIEN (légendaire, rang 3) — PAS l'Artisan (mythique, rang 2). Décision
+          //   design 2026-06-29 : le rayon oculaire est l'apanage des trois Cyclopes d'Hésiode (Brontès/Stéropès/Argès,
+          //   forgerons de la foudre de Zeus) ; l'Artisan maçon ne l'a pas (il garde Catapulter seul).
+          //   Attaque MAGIQUE auto-déclenchée : dès que la jauge de MANA est PLEINE et qu'un ennemi est en vision, le
+          //   Cyclope incline la tête vers le bas et projette de son œil unique un RAYON PERÇANT (`cible: 'ligne'`) qui
+          //   traverse tous les ennemis alignés sur sa trajectoire. La mana se recharge en PASSIF (regen, cf. rankGauges)
+          //   → le rayon part périodiquement, indépendamment du combat.
+          //   - `cible: 'ligne'` : la direction = vers l'ennemi le plus proche en vue (figée au cast, déterministe) ; les
+          //     dégâts touchent TOUTE unité ennemie dans un couloir de demi-largeur `beamWidth` jusqu'à `portee`.
+          //   - SYNCHRO ANIM/SIM (combat-sync) : `duration` = verrou d'anim (la tête s'incline de `headPitchDeg` vers le
+          //     bas puis revient) ; `releaseFrac` = fraction du verrou où le rayon PART (tête à l'inclinaison max). Le
+          //     renderer lit `headPitchDeg`/`color` ; la SIM applique les dégâts à `releaseFrac × duration`. « à équilibrer ».
+          const rayon = {
+            id: 'oeil-fulgurant', nom: "Rayon de l'œil", type: 'auto', gauge: 'mana', cost: 100,   // cost = manaMax → tire jauge PLEINE
+            // beamWidth = demi-largeur du couloir touché. ≈ laneHalf (16, CFG.separation) + marge corps → le rayon balaie
+            //   TOUTE la largeur du couloir devant l'œil (les unités sont confinées à LANE_Y ± laneHalf). « à équilibrer ».
+            behavior: 'beam', cible: 'ligne', attack: 'magie', portee: 250, beamWidth: 20, dmgMult: 1.5,   // dégâts = u.dmg × dmgMult (magie) — « à équilibrer »
+            duration: 1.3, releaseFrac: 0.5, headPitchDeg: 60, color: '#b388ff',   // headPitchDeg/color = contrat VISUEL (renderer) ; duration/releaseFrac = foi SIM
+          };
+          // Artisan (mythique) = Catapulter SEUL ; Ouranien (légendaire) = Catapulter + Rayon de l'œil.
+          return { mythique: [artisan], legendaire: [ouranien, rayon] };   // rayon = Cyclope Ouranien (rang 3) UNIQUEMENT
+        })(),
+        // Config des jauges de créature (docs/14 §3.1). Jauges PAR RANG, absentes au Berger :
+        //   - FAVEUR (combat) alimente Catapulter (Artisan + Ouranien) : démarre à 80 % + régén passive LENTE.
+        //   - MANA (passive) alimente le Rayon de l'œil (Ouranien SEUL) : régén continue, démarre bas → le rayon part
+        //     périodiquement. resolveGauges ne retient QUE les jauges utilisées par les capacités du rang → l'Artisan
+        //     (sans capacité à mana) n'a pas de jauge mana même si on la déclarait ; on ne la déclare donc qu'au légendaire.
+        rankGauges: (function () {
+          const faveur = { max: 100, onDealt: 0.6, onTaken: 0.4, regen: 4, start: 0.8 };
+          const mana = { max: 100, regen: 8, start: 0.25 };   // ~9-10 s pour le 1er rayon, ~12,5 s ensuite — « à équilibrer »
+          return { mythique: { faveur: faveur }, legendaire: { faveur: faveur, mana: mana } };   // mana = Ouranien seul
+        })(),
+        rankLore: {
+          mortel: "Pâtre à l'œil unique, tel Polyphème gardant ses troupeaux au fond de sa caverne : une brute sans malice, qui broie du gourdin et de la masse de pierre tout ce qui passe à portée de bras.",
+          mythique: "Gastérocheire, « mains-au-ventre », maçon des murs cyclopéens de Mycènes et de Tirynthe, dont chaque bloc pèse plus qu'un attelage. Ce qu'il sait bâtir, il sait le jeter : il ramasse un rocher et le catapulte au loin.",
+          legendaire: "Brontès, Stéropès, Argès — les trois grands Cyclopes d'Hésiode, fils d'Ouranos, forgerons de la foudre de Zeus. Leur jet de pierre est le plus dévastateur, et de leur œil unique jaillit un rai de feu forgé à la source de l'éclair.",
+        },
+        noms: { mortel: 'Cyclope Berger', mythique: 'Cyclope Artisan', legendaire: 'Cyclope Ouranien' },
+        lore: "Cyclope Berger : pâtre à l'œil unique façon Polyphème, brute de mêlée qui broie au gourdin et à la masse de pierre. Cyclope Artisan : gastérocheire (« mains-au-ventre »), bâtisseur des murs cyclopéens de Mycènes, Tirynthe et Argos ; il lance d'énormes blocs ramassés au sol. Cyclope Ouranien : Brontès, Stéropès et Argès, les trois grands Cyclopes d'Hésiode, fils d'Ouranos, forgerons de la foudre de Zeus — leur jet est le plus dévastateur." },
+      // GORGONE (regard pétrifiant, projectile) — le « tir » est le RAYON DE REGARD projeté depuis la TÊTE (pas un objet
+      //   lancé d'une main). launchBone = tête (cf. js3d/models.js). projReleaseFrac = frame où le regard/les serpents se
+      //   PROJETTENT vers l'avant (apex du geste de tête/chevelure) : Gorgone & Euryale 0,58 (même rig Mixamo, geste de
+      //   présentation main/serpents), Méduse 0,75 (la tête s'avance dans l'axe du regard, serpents projetés). Override
+      //   PAR RANG via rankBase. projColor verdâtre = teinte de pétrification (méta projectile, repli projKind 'arrow').
+      { id: 'gorgone', role: 'ranged', b: 'Antre des Gorgones', lignee: 'Sœurs Gorgones', projReleaseFrac: 0.57, projColor: '#9fe6a0',
+        rankBase: { mythique: { projReleaseFrac: 0.57 }, legendaire: { projReleaseFrac: 0.75 } },
+        // CAPACITÉS DE CRÉATURE (docs/14 §9.6) — jauge MANA partagée (régén passive), résolue par rang :
+        //   - Euryale (mythique) : « Le Cri d'Euryale » — AUTO, onde en cône qui empile une entrave (→ racine au plafond).
+        //   - Méduse (légendaire) : cumule Le Cri + « Regard pétrifiant » — ACTIVABLE en cône (pétrifie par rang de la cible).
+        //   MANA partagée : le Cri (auto) tire à mana PLEINE (cost = manaMax) ; Regard pétrifiant coûte MOINS (cost 50) →
+        //   le joueur dispose d'une fenêtre de tir manuel entre 50 et 100 de mana, tandis qu'au plein le Cri part seul.
+        //   Le COMPORTEMENT en cône (angles/portées/durées) vit dans CFG.gorgone (foi sim) ; le mode visée + réticule de
+        //   cône + dézoom + FX/anneaux = ressort de `ui-ux` (différé). PROPRE à Olympe (aucune contamination ARCH). « à équilibrer ».
+        rankCapacites: (function () {
+          const cri = { id: 'cri-euryale', nom: "Le Cri d'Euryale", type: 'auto', gauge: 'mana', cost: 100, behavior: 'cri', cible: 'cone' };
+          // CONTRAT DE SYNCHRO (combat-sync, docs/10 & 14 §9.6) : le Regard n'est PLUS instantané. Méduse présente son
+          //   visage (verrou d'anim `duration`), le faisceau part + la pétrification tombe à `releaseFrac × duration`
+          //   (file `world.pendingGazes`). duration = durée du geste (clip 'attack' de Méduse) ; releaseFrac = instant de
+          //   PROJECTION du regard, aligné sur le contrat modèle de Méduse (oly_gorgone rang legendaire : releaseFrac 0.75,
+          //   clipDuration 1.250 → launchBone 'head'). « à équilibrer ».
+          const petrify = { id: 'regard-petrifiant', nom: 'Regard pétrifiant', type: 'activable', gauge: 'mana', cost: 50, behavior: 'petrify', cible: 'cone', portee: 150, duration: 1.25, releaseFrac: 0.75 };
+          return { mythique: [cri], legendaire: [cri, petrify] };
+        })(),
+        rankGauges: (function () {
+          const mana = { max: 100, regen: 24, start: 0.3 };   // régén passive (Mana) : 1er cri ~2,9 s puis ~4,2 s ; petrify dispo dès ~0,8 s — « à équilibrer »
+          return { mythique: { mana: mana }, legendaire: { mana: mana } };
+        })(),
+        rankLore: {
+          mortel: "Sœur au front ceint de serpents, dont le seul regard glace le sang. De loin, sans lever la main, elle darde vers l'ennemi un trait de son œil — et la chair, lentement, prend le froid de la pierre.",
+          mythique: "Euryale l'immortelle, dont le hurlement de rage — quand tomba sa sœur — retentit sur toute la terre. Son Cri déferle en onde sur ceux d'en face, et leurs membres, saisis d'effroi, se figent sur place.",
+          legendaire: "Méduse, seule mortelle des trois sœurs, la plus redoutée : quiconque croise son regard se change en pierre. À son Cri les rangs vacillent ; sous son Regard, ils se dressent statues — figés pour toujours au champ.",
+        },
+        noms: { mortel: 'Gorgone', mythique: 'Euryale', legendaire: 'Méduse' }, lore: "Les Gorgones au regard pétrifiant ; Méduse, la plus célèbre, change en pierre quiconque croise son regard." },
+    ],
+  },
+  asgard: {
+    nom: 'Asgard', accent: '#9fe0ff', banner: '#cfe8ff', sanctuaire: 'Valhalla', locked: true,
+    powers: [{ id: 'thor', nom: 'Marteau de Thor', cost: 50, cooldown: 7, radius: 34, dmg: 60, unlock: 0, leveled: true, maxLvl: 6, behavior: 'strike', up: { baseCost: 130, growth: 1.5, faveurStep: 6, dmgStep: 0.4 } }],
+    tower: { nom: 'Veille de Heimdall', lore: "Tour de guet du gardien du Bifröst, qui voit et entend tout." },
+    // CONTRAT DE TIMING (combat-sync, docs/10) — fractions MESURÉES sur le clip Attack des nouveaux modèles 2026-12
+    //   (cf. asg_* dans js3d/models.js et docs/12 « Cas du … »). meleeImpactFrac = frame de CONTACT (dégât différé à
+    //   frac × cycle via pendingHits) ; projReleaseFrac = frame où le projectile quitte le bec (Corbeau). Pas de `ranks:`
+    //   côté modèle → même clip, donc même fraction pour les 3 paliers. Timing seulement ; stats « à équilibrer ».
+    lineages: [
+      { id: 'berserker', role: 'melee', b: "Hall d'hydromel", lignee: 'Guerrier viking', meleeImpactFrac: 0.489, noms: { mortel: 'Raider', mythique: 'Berserker', legendaire: 'Einherjar' }, lore: "Le pillard viking, puis le berserker en transe de fureur, enfin l'Einherjar, élu mort au combat et accueilli au Valhalla." },
+      { id: 'loup', role: 'fast', b: 'Tanière des Úlfheðnar', lignee: 'Loups du Ragnarök', meleeImpactFrac: 0.4375, noms: { mortel: 'Loup', mythique: 'Vargr', legendaire: 'Fenrir' }, lore: "Le loup, le Vargr (loup-hors-la-loi), puis Fenrir, le loup monstrueux fils de Loki qui dévorera Odin au Ragnarök." },
+      { id: 'geant', role: 'heavy', b: 'Glacier de Niflheim', lignee: 'Géant de givre', meleeImpactFrac: 0.667, noms: { mortel: 'Troll', mythique: 'Jötunn', legendaire: 'Ymir' }, lore: "Le troll, le Jötunn (géant de givre), puis Ymir, géant primordial né du gel d'où fut façonné le monde." },
+      { id: 'valkyrie', role: 'flyer', b: 'Bosquet des corbeaux', lignee: 'Aile d\'Odin', projReleaseFrac: 0.476, noms: { mortel: 'Corbeau', mythique: 'Valkyrie', legendaire: 'Brynhild' }, lore: "Le corbeau messager d'Odin, la Valkyrie qui choisit les morts au combat, puis Brynhild, la plus illustre des Valkyries." },
+      { id: 'draugr', role: 'tank', b: 'Tertre funéraire', lignee: 'Mort-vivant de Hel', meleeImpactFrac: 0.556, noms: { mortel: 'Draugr', mythique: 'Haugbúi', legendaire: 'Élu de Hel' }, lore: "Le draugr (mort-vivant), le haugbúi qui hante son tertre, puis le champion de Hel, déesse du royaume des morts." },
+      { id: 'serpent', role: 'aoe', b: 'Fjord de Midgard', lignee: 'Engeance de Midgard', meleeImpactFrac: 0.528, noms: { mortel: 'Serpent', mythique: 'Lindorm', legendaire: 'Jörmungandr' }, lore: "Le serpent, le Lindorm, puis Jörmungandr, le serpent-monde si grand qu'il ceint Midgard en se mordant la queue." },
+    ],
+  },
+  khemet: {
+    nom: 'Khemet', accent: '#ffd166', banner: '#7fe3d4', sanctuaire: 'Grande Pyramide', locked: false,
+    // Pouvoirs à BASCULE (mode:'toggle') : auras non ciblées à drain de Faveur continu (voir docs/04).
+    // Protection de Rê = analogue de la Foudre (slot 0, leveled → profite de l'amélioration « puissance » du Sanctuaire) ;
+    // Bouclier d'Osiris = analogue de la Colère de Poséidon (slot 1, débloqué à l'or).
+    powers: [
+      // Protection de Rê (rayon solaire auto-ciblant) : `dmg` = DÉGÂTS PAR SECONDE du flux au niveau 1 — volontairement FAIBLE (chip défensif),
+      //   qui monte sur les 13 niveaux via up.dmgStep (niv 1 = 18/s ; niv 13 = round(18×5.2) = 94/s). divineDmgVal(p,0) = dps du flux continu ;
+      //   le DoT applique dps par petits pas de raProtection.dmgTick via accumulateur (cf. raProtection). « à équilibrer »
+      // `drain` statique = seuil d'allumage (garde de toggleDivine) ; aligné sur raProtection.drainBase. La source de vérité du drain réel reste raDrain() (drainBase + drainPerLvl×niveau).
+      { id: 're', nom: 'Protection de Rê', cost: 0, cooldown: 0, radius: 0, dmg: 18, unlock: 0, leveled: true, maxLvl: 13, mode: 'toggle', behavior: 'ra_burn', drain: 14, up: { baseCost: 130, growth: 1.28, faveurStep: 0, dmgStep: 0.35 } },
+      // Bouclier d'Osiris : réduit tous les dégâts subis par les bâtiments + Sanctuaire du joueur (tous types).
+      // resist : la valeur qui fait foi vit dans CFG.osiris.resist (lue par damage()).
+      { id: 'osiris', nom: "Bouclier d'Osiris", cost: 0, cooldown: 0, radius: 0, unlock: 700, leveled: false, mode: 'toggle', behavior: 'osiris_ward', drain: 12 },
+    ],
+    // Tour : le SPHINX (remplace l'Obélisque). 3 stades à corps de lion, fidèles à Karnak.
+    // `stages` = données « à équilibrer » pour l'étape modélisation + future évolution de tour
+    // (la sim n'évolue pas encore les tours : stade de base = Criosphinx, cf. BUILDING_DEFS tour).
+    tower: {
+      nom: 'Sphinx', lore: "Gardien à corps de lion des allées de Karnak ; son regard canalise le feu de Rê sur les intrus.",
+      stages: [
+        { key: 'criosphinx',   nom: 'Criosphinx',   tete: 'bélier (Amon)',     range: 74, dmg: 18, atkSpeed: 0.85, hp: 280, lore: "Sphinx à tête de bélier d'Amon, gardien terrestre des allées processionnelles : stade d'entrée." },
+        { key: 'hieracosphinx', nom: 'Hiéracosphinx', tete: 'faucon (Horus/Rê)', range: 92, dmg: 26, atkSpeed: 1.0,  hp: 360, lore: "Sphinx à tête de faucon solaire : son rayon gagne en portée et en cadence (palier offensif)." },
+        { key: 'androsphinx',   nom: 'Androsphinx',   tete: 'humaine (Gizeh)',   range: 110, dmg: 36, atkSpeed: 1.1, hp: 460, lore: "Sphinx à tête humaine royale, le grand gardien de la nécropole : apogée de portée, dégâts et PV." },
+      ],
+    },
+    lineages: [
+      // 1. Soldats de Montou — tank ; infanterie lourde à bouclier, dieu-faucon de la guerre.
+      { id: 'montou', role: 'tank', b: 'Caserne de Montou', lignee: 'Soldat du Pharaon', noms: { mortel: 'Conscrit', mythique: 'Medjaÿ', legendaire: 'Montou' }, lore: "Le conscrit de la levée d'infanterie, lance et bouclier au poing ; le Medjaÿ, guerrier-éclaireur d'élite du corps paramilitaire le plus redouté d'Égypte ; puis Montou, le dieu-faucon de la guerre qui couronne l'armée du pharaon." },
+      // 2. Serpopard — mêlée/contrôle ; signature Enlacement mortel (immobilise + dégâts).
+      { id: 'serpopard', role: 'melee', b: 'Antre du Serpopard', lignee: 'Félin prédynastique', noms: { mortel: 'Léopard du Nil', mythique: 'Lion au cou de serpent', legendaire: 'Serpopard' }, lore: "Le léopard du Nil, le lion au cou de serpent, enfin le Serpopard des palettes prédynastiques, dont les longs cous enlacés disent le chaos ployé sous la main du roi. Enlacement mortel : son étreinte fige une cible clé." },
+      // 3. Chacal/Anubis — rapide mêlée ; signature Charge de meute.
+      { id: 'chacal', role: 'fast', b: "Sanctuaire d'Anubis", lignee: 'Chacal d\'Anubis', noms: { mortel: 'Chacal du désert', mythique: "Gardien d'Anubis", legendaire: 'Anubis' }, lore: "Le chacal du désert, le gardien à tête de chacal, puis Anubis, passeur des morts. Charge de meute : harcèle les arrières." },
+      // 4. Scorpion — zone/poison ; signature Piqûre venimeuse (DoT empilable).
+      { id: 'scorpion', role: 'aoe', b: 'Nid de Serket', lignee: 'Scorpion de Serket', noms: { mortel: 'Scorpion noir', mythique: 'Scorpion géant de Serket', legendaire: 'Serket' }, lore: "Le scorpion noir du désert, le scorpion géant de Serket, puis Serket, la dame du venin. Piqûre venimeuse : dégâts sur la durée empilables." },
+      // 5. Serpent — distance ; signature Crachat de venin (anti-faction : Apophis menace le soleil de Rê).
+      { id: 'serpent', role: 'ranged', b: 'Marais du Nil', lignee: 'Serpent du chaos', noms: { mortel: 'Cobra cracheur', mythique: 'Uræus', legendaire: 'Apophis' }, lore: "Le cobra cracheur, l'Uræus (cobra royal du diadème), puis Apophis, serpent du chaos qui menace chaque nuit le soleil de Rê. Crachat de venin à distance." },
+      // 6. Sobek — lourd/siège ; signature Terreur (repousse à l'engagement).
+      { id: 'sobek', role: 'heavy', b: 'Bassin de Sobek', lignee: 'Crocodile de Sobek', noms: { mortel: 'Crocodile du Nil', mythique: 'Crocodile sacré de Sobek', legendaire: 'Sobek' }, lore: "Le crocodile du Nil, le crocodile sacré de Sobek, puis Sobek, le rageur des eaux. Terreur : effraie et repousse brièvement les mêlées légères à l'engagement." },
+      // 7. Faucon de Rê — volant ; signature Éclair solaire (tir perçant, anti-aérien).
+      { id: 'aigle', role: 'flyer', b: 'Pic de Rê', lignee: 'Faucon de Rê', noms: { mortel: 'Faucon du désert', mythique: 'Faucon solaire de Rê', legendaire: 'Rê-Horakhty' }, lore: "Le faucon du désert qui fend l'aube ; le faucon solaire de Rê, le disque ardent ceint sur le front ; enfin Rê-Horakhty, le faucon des deux horizons, le soleil même fait oiseau. Éclair solaire : tir perçant à distance, couvre l'anti-aérien." },
+    ],
+  },
+  svarga: {
+    nom: 'Svarga', accent: '#ffb066', banner: '#7f9bff', sanctuaire: 'Mont Meru', locked: true,
+    powers: [{ id: 'vajra', nom: "Vajra d'Indra", cost: 50, cooldown: 7, radius: 34, dmg: 60, unlock: 0, leveled: true, maxLvl: 6, behavior: 'strike', up: { baseCost: 130, growth: 1.5, faveurStep: 6, dmgStep: 0.4 } }],
+    tower: { nom: 'Vajra-stupa', lore: "Stûpa surmonté du vajra (foudre) d'Indra, qui frappe les intrus." },
+    lineages: [
+      { id: 'naga', role: 'ranged', b: 'Patala', lignee: 'Peuple Naga', noms: { mortel: 'Naga', mythique: 'Nagaraja', legendaire: 'Vasuki' }, lore: "Le naga (être-serpent), le Nagaraja (roi-serpent), puis Vasuki, serpent cosmique qui servit de corde au barattage de l'océan de lait." },
+      { id: 'garuda', role: 'flyer', b: 'Aire de Garuda', lignee: 'Oiseau céleste', noms: { mortel: 'Suparna', mythique: 'Garuda', legendaire: 'Garuda de Vishnu' }, lore: "L'oiseau Suparna, le Garuda (homme-aigle), puis Garuda monture de Vishnu — ennemi juré et dévoreur des Naga." },
+      { id: 'rakshasa', role: 'melee', b: 'Lanka', lignee: 'Démon de Lanka', noms: { mortel: 'Rakshasa', mythique: 'Asura', legendaire: 'Ravana' }, lore: "Le rakshasa (démon), l'asura (anti-dieu), puis Ravana, le roi-démon à dix têtes de Lanka du Ramayana." },
+      { id: 'vanara', role: 'fast', b: 'Forêt de Kishkindha', lignee: 'Peuple Vanara', noms: { mortel: 'Vanara', mythique: 'Garde de Kishkindha', legendaire: 'Hanuman' }, lore: "Le vanara (homme-singe), le garde du royaume de Kishkindha, puis Hanuman, dieu-singe fils du vent, héros du Ramayana." },
+      { id: 'elephant', role: 'heavy', b: "Étable d'Airavata", lignee: 'Éléphant d\'Indra', noms: { mortel: 'Éléphant de guerre', mythique: 'Gaja', legendaire: 'Airavata' }, lore: "L'éléphant de guerre, le Gaja sacré, puis Airavata, l'éléphant blanc à plusieurs défenses, monture du roi des dieux Indra." },
+      { id: 'gandharva', role: 'ranged', b: 'Cour des Gandharvas', lignee: 'Musicien céleste', noms: { mortel: 'Kinnara', mythique: 'Gandharva', legendaire: 'Chitraratha' }, lore: "Le kinnara (mi-homme mi-oiseau), le Gandharva (musicien-guerrier céleste), puis Chitraratha, roi des Gandharvas." },
+    ],
+  },
+};
+
+/* Résout une map rang→clé de ROLE_COMP en map rang→liste de traits (copie, retombe sur la clé brute). */
+function buildRankComp(rankCompKeys) {
+  const out = {};
+  for (const r of RANK_ORDER) {
+    const key = rankCompKeys[r];
+    out[r] = (ROLE_COMP[key] || []).slice();
+  }
+  return out;
+}
+
+/* Dérivation : construit les maps plates CREATURES / BUILDING_DEFS + l'ordre de build par faction. */
+const CREATURES = {};
+const BUILDING_DEFS = {};
+const FACTION_IDS = Object.keys(FACTIONS);
+// Ordre d'AFFICHAGE des boutons dans l'écran « Choisissez votre faction » (uniquement présentation —
+// FACTION_IDS reste l'ordre canonique pour le reste de la logique). Ordre voulu : Olympe, Khemet, Asgard, Svarga.
+const FACTION_MENU_IDS = ['olympe', 'khemet', 'asgard', 'svarga'];
+// Factions jouables : seule l'Olympe l'est au proto ; les autres sont « en développement » et seront
+// débloquées une à une dans le jeu final (cf. docs/06). Source de vérité = flag `locked` ci-dessus.
+function factionLocked(fid) { return !!(FACTIONS[fid] && FACTIONS[fid].locked); }
+
+/* Les structures ci-dessus restent la SOURCE FRANÇAISE (canonique). La localisation FR/EN/ZH est
+ * appliquée EN PLACE par localizeData() (bas de fichier), re-jouable à chaud depuis un instantané
+ * français → changer de langue ne recharge pas la page (cf. js/i18n.js, hook onLangChange). */
+(function deriveFactionData() {
+  for (const fid of FACTION_IDS) {
+    const F = FACTIONS[fid]; F.id = fid; F.divine = F.powers[0]; const order = [];
+    for (const L of F.lineages) {
+      const A = ARCH[L.role];
+      const cid = fid.slice(0, 3) + '_' + L.id;
+      L.creatureId = cid;
+      // base = preset de rôle (partagé) + override PAR-LIGNÉE (L.base) : permet à une lignée de dévier
+      // sans muter ARCH (ex. Cyclope d'Olympe = preset 'heavy' mais projectile/range/atkSpeed propres).
+      const base = Object.assign({}, A.base, L.base || {});
+      // comp = liste de traits affichés : par défaut celle du rôle, sinon override par clé (L.comp) ou liste explicite.
+      const comp = Array.isArray(L.comp) ? L.comp.slice() : (ROLE_COMP[L.comp] || ROLE_COMP[L.role] || []).slice();
+      // compByRank = traits de dashboard PAR RANG (pour une lignée dont les traits varient d'un rang à l'autre).
+      // L.rankComp mappe rang → clé de ROLE_COMP ; getInfo() choisit la liste selon e.rank, sinon retombe sur `comp`.
+      const compByRank = L.rankComp ? buildRankComp(L.rankComp) : null;
+      // build = coûts de recrutement du rôle + override par-lignée (L.build) éventuel.
+      const build = Object.assign({}, A.build, L.build || {});
+      CREATURES[cid] = {
+        nom: L.noms, kind: A.kind, base: base, attack: L.attack || A.attack, armor: L.armor || A.armor,
+        // lignee = nom de la LIGNÉE (≠ noms par rang) : la famille dont les 3 rangs sont des membres
+        // (ex. lignée « Cyclope » → Cyclope Berger / Artisan / Ouranien). Repli sur le nom Mortel si absent.
+        lignee: L.lignee || L.noms.mortel,
+        // rankBase = overrides de stats PAR RANG (fusionnés sur `base` dans computeStats selon le rang).
+        rankBase: L.rankBase || null,
+        // rankFormation (docs/14 §9.1, capacité passive « Synaspismos ») = flag par rang → la lignée bénéficie du mur
+        // de boucliers/lances en formation (Myrmidon + Champion). Résolu par rang dans computeStats (st.formation).
+        // SURVIT à la couche Balance (non capturé/édité — cf. capture(), comme rankBite). (Remplace rankBlock/rankPriorityTarget, retirés 2026-07-05.)
+        rankFormation: L.rankFormation || null,
+        // NICHÉE D'ÉCHIDNA (docs/14 §9.3) — passives de rang, résolues par rang (st.heads/st.tetany), SURVIVENT à la
+        // couche Balance (non capturées/éditées, comme rankCapacites) : rankBite = nb de têtes ; rankTetany = tétanie (bool).
+        rankBite: L.rankBite || null,
+        rankTetany: L.rankTetany || null,
+        // ENGEANCE DE LERNE (docs/14 §9.4) — config de CONSTRICTION par rang (slots/chokeDiv/venom/regrow), résolue
+        // par rang (st.constrict → u.constrict). PROPRE à Olympe (les serpents d'Asgard/Khemet ne la déclarent pas →
+        // null). SURVIT à la couche Balance (non capturée/éditée, comme rankBite).
+        rankConstrict: L.rankConstrict || null,
+        // CHASSERESSES D'ARTÉMIS (docs/14 §9.2) — proba d'ESQUIVE des TIRS par rang (Nymphe/Atalante). Résolue par rang
+        // (st.dodge → u.dodge). PROPRE à Olympe (les autres archers `ranged` ne la déclarent pas → 0). SURVIT à la couche Balance.
+        rankDodge: L.rankDodge || null,
+        faction: fid, role: L.role, competences: comp, compByRank: compByRank, lore: L.lore || '',
+        // rankLore = fiche culturelle PAR RANG (mortel/mythique/legendaire). `lore` reste la fiche de LIGNÉE
+        // (les 3 rangs d'un coup), consommée par le bâtiment de recrutement et par les lignées qui n'ont pas
+        // encore de fiches par rang. getInfo() sert rankLore[rank] en priorité, avec repli sur `lore`.
+        rankLore: L.rankLore || null,
+        // Contrat projectile pour le RENDU/ANIM (cf. spawnProjectile dans sim.js) : forme du projectile,
+        // couleur, délai d'armement « ramasser → lever → lancer ». La sim reste déterministe (aucun état rendu).
+        projKind: L.projKind || 'arrow', projColor: L.projColor || null, projWindup: L.projWindup || 0,
+        projReleaseFrac: L.projReleaseFrac != null ? L.projReleaseFrac : null,
+        // Mêlée : instant de CONTACT en fraction du cycle (0–1). Si défini, le dégât mêlée est retardé à
+        // meleeImpactFrac × cycleEffectif (frame de l'estoc) au lieu du tick d'attaque. Cf. sim.js (pendingHits).
+        meleeImpactFrac: L.meleeImpactFrac != null ? L.meleeImpactFrac : null,
+        // CAPACITÉS DE CRÉATURE (docs/14) : déclarations brutes portées par la lignée, résolues PAR RANG dans
+        // computeStats (st.capacites / st.gauges). `capacites` = valable à tous les rangs ; `rankCapacites[rank]`
+        // = réservé à un rang (ex. Catapulter au seul légendaire). `gauges` = config de jauge (mana/faveur), surchargée
+        // par rang via `rankGauges`. Ces champs SURVIVENT à la couche Balance (non capturés/édités — cf. capture()).
+        capacites: L.capacites || null,
+        rankCapacites: L.rankCapacites || null,
+        gauges: L.gauges || null,
+        rankGauges: L.rankGauges || null,
+      };
+      BUILDING_DEFS[cid] = {
+        id: cid, nom: L.b, type: 'recruit', cost: build.cost, income: build.income, interval: build.interval,
+        creatureId: cid, faction: fid, role: L.role,
+        competences: ['Produit : ' + L.noms.mortel, 'Évoluable (rangs 2 à 7)', 'Génère du revenu'],
+        lore: 'Bâtiment de recrutement (' + F.nom + '). ' + (L.lore || ''),
+      };
+      order.push(cid);
+    }
+    const tid = fid.slice(0, 3) + '_tour';
+    BUILDING_DEFS[tid] = {
+      id: tid, nom: F.tower.nom, type: 'tower', cost: 150, range: 74, dmg: 18, atkSpeed: 0.85, attack: 'perce', faction: fid,
+      competences: ['Attaque les ennemis à portée', 'Défensive', 'Ne génère pas de revenu'], lore: F.tower.lore || '',
+    };
+    order.push(tid);
+    F.buildOrder = order;
+  }
+})();
+
+/* Capacités de créature résolues pour un rang (docs/14 §3) : capacites (tous rangs) ∪ rankCapacites[rank].
+ * Renvoie TOUJOURS un tableau (vide si aucune). Les défs sont partagées par référence (pas de mutation runtime). */
+function resolveCapacites(c, rank) {
+  const out = [];
+  if (Array.isArray(c.capacites)) for (const cap of c.capacites) out.push(cap);
+  if (c.rankCapacites && Array.isArray(c.rankCapacites[rank])) for (const cap of c.rankCapacites[rank]) out.push(cap);
+  return out;
+}
+
+/* Config de jauge effective d'un rang (docs/14 §3.1) : gauges de lignée + override rankGauges[rank], MAIS ne
+ * retient QUE les jauges réellement utilisées par les capacités du rang (`cap.gauge`). {} si aucune capacité à jauge. */
+function resolveGauges(c, rank, caps) {
+  const used = {};
+  for (const cap of caps) if (cap && cap.gauge) used[cap.gauge] = true;
+  if (!Object.keys(used).length) return {};   // aucune capacité à jauge → pas de jauge (supporte tout nom de jauge, ex. `defense`)
+  const merged = {};
+  if (c.gauges) for (const g in c.gauges) merged[g] = Object.assign({}, c.gauges[g]);
+  if (c.rankGauges && c.rankGauges[rank]) for (const g in c.rankGauges[rank]) merged[g] = Object.assign({}, merged[g] || {}, c.rankGauges[rank][g]);
+  const out = {};
+  for (const g in merged) if (used[g]) out[g] = merged[g];
+  return out;
+}
+
+/* Calcul des stats finales : base × rang (docs/03). `rank` : 1..7, ou un palier historique (son premier rang). */
+function computeStats(cid, rank) {
+  const c = CREATURES[cid];
+  const m = RANK_MULT[rankNum(rank)];
+  rank = tierOfRank(rank);   // le contenu (rankBase, capacités…) reste adressé par palier
+  // base effective = base de lignée + override PAR RANG éventuel (rankBase[rank]). Permet à une lignée d'ajuster
+  // ses stats par rang (ex. Hoplite d'Olympe : armure 'plaque' au Légendaire ; Serpent : meleeImpactFrac par rang),
+  // voire de changer de profil de combat. La méta projectile (projKind/projColor/projWindup) peut aussi y être surchargée.
+  const eb = (c.rankBase && c.rankBase[rank]) ? Object.assign({}, c.base, c.rankBase[rank]) : c.base;
+  // Capacités de créature (docs/14) résolues pour ce rang + config de jauge effective (seules les jauges
+  // réellement utilisées par les capacités du rang). `range` de rang sert de repli à `cap.portee` côté sim.
+  const capacites = resolveCapacites(c, rank);
+  const gauges = resolveGauges(c, rank, capacites);
+  return {
+    hp: Math.round(eb.hp * m),
+    dmg: Math.round(eb.dmg * m),
+    range: eb.range,
+    speed: eb.speed,
+    atkSpeed: eb.atkSpeed,
+    vision: eb.vision || CFG.vision,
+    projectile: !!eb.projectile,
+    // attack/armor résolus PAR RANG : override rankBase[rank] (porté par eb) sinon valeur de lignée.
+    attack: eb.attack || c.attack, armor: eb.armor || c.armor, kind: c.kind,
+    // métadonnées de projectile (forme/couleur/délai d'armement) — consommées par spawnUnit puis spawnProjectile.
+    // La méta projectile suit le rang : si rankBase[rank] la fournit, elle prime sur celle de la lignée.
+    projKind: eb.projKind || c.projKind || 'arrow',
+    projColor: eb.projColor || c.projColor || null,
+    projWindup: eb.projWindup != null ? eb.projWindup : (c.projWindup || 0),
+    // Instant de lancer en FRACTION du cycle (0–1) — prime sur projWindup (secondes) côté sim s'il est défini.
+    projReleaseFrac: eb.projReleaseFrac != null ? eb.projReleaseFrac : (c.projReleaseFrac != null ? c.projReleaseFrac : null),
+    // Vitesse de LANCER imposée (unités-sim/s) — calée sur la vitesse de la MAIN au frame de release (cf. docs/10).
+    // null → modèle temps-de-vol borné (refSpeed). Suit le rang (eb prime sur la lignée).
+    projSpeed: eb.projSpeed != null ? eb.projSpeed : (c.projSpeed != null ? c.projSpeed : null),
+    // Mêlée : instant de CONTACT en FRACTION du cycle (0–1) — le dégât mêlée est retardé à cette frame (estoc).
+    // Peut être surchargé par rang (eb) ; null → dégât mêlée appliqué au tick (comportement historique).
+    meleeImpactFrac: eb.meleeImpactFrac != null ? eb.meleeImpactFrac : (c.meleeImpactFrac != null ? c.meleeImpactFrac : null),
+    // Capacités de créature (docs/14) : tableau des défs résolues pour le rang ([] si aucune) + config de jauge
+    // effective ({} si aucune). spawnUnit (sim.js) en dérive l'état runtime (u.capacites, u.mana/u.faveur…).
+    capacites: capacites,
+    gauges: gauges,
+    // Synaspismos (docs/14 §9.1) : flag de formation pour CE rang (Myrmidon/Champion → true ; Hoplite/mortel → false).
+    // Consommé par spawnUnit (u.formation) puis updateFormations()/damage()/boucle d'unités (mur de lances) dans sim.js.
+    formation: !!(c.rankFormation && c.rankFormation[rank]),
+    // Nichée d'Échidna (docs/14 §9.3) : nb de têtes mordantes pour CE rang (0 = attaque simple) et
+    // tétanie (bool). Consommés par spawnUnit (u.heads / u.tetany) puis la boucle d'unités (collectBites/maintainTetany).
+    heads: (c.rankBite && c.rankBite[rank]) || 0,
+    tetany: !!(c.rankTetany && c.rankTetany[rank]),
+    // Engeance de Lerne (docs/14 §9.4) : config de constriction pour CE rang (slots/chokeDiv/venom/regrow) ou null.
+    // Consommée par spawnUnit (u.constrict) puis updateConstriction() dans sim.js.
+    constrict: (c.rankConstrict && c.rankConstrict[rank]) || null,
+    // Chasseresses d'Artémis (docs/14 §9.2) : proba d'ESQUIVE des TIRS pour CE rang (0 = ne pare aucun tir).
+    // Consommée par spawnUnit (u.dodge) puis le tirage d'esquive dans damage().
+    dodge: (c.rankDodge && c.rankDodge[rank]) || 0,
+  };
+}
+
+/* Économie de la DEMEURE (bâtiment de recrutement) résolue PAR RANG (docs/04) : production (`interval`, s),
+ * revenu (`income`) et `cost`. Le `cost` change de sens selon le rang :
+ *   - rang 1   : prix de CONSTRUCTION (BUILDING_DEFS[cid].cost) ;
+ *   - rang 2-7 : coût d'ÉVOLUTION PAR DEMEURE pour atteindre ce rang (défaut CFG.evolve[rang]).
+ * Overrides dans BUILDING_DEFS[cid].rankBuild[palier] (partagés par les rangs du palier) ; sinon valeurs de base/défaut. */
+function demeureParams(cid, rank) {
+  const bd = BUILDING_DEFS[cid]; if (!bd) return null;
+  const n = rankNum(rank);
+  const ov = (bd.rankBuild && bd.rankBuild[tierOfRank(n)]) || {};
+  const defCost = n === 1 ? bd.cost : CFG.evolve[n];
+  return {
+    interval: ov.interval != null ? ov.interval : bd.interval,
+    income:   ov.income   != null ? ov.income   : bd.income,
+    cost:     ov.cost     != null ? ov.cost     : defCost,
+  };
+}
+
+/* =====================================================================
+ * Balance — couche d'OVERRIDE des chiffres d'équilibrage (docs/03).
+ *
+ * Les défauts canoniques vivent en clair dans CREATURES.base / .rankBase et dans les
+ * multiplicateurs globaux (RANK_MULT / CFG.statUpgrade). Ce module pose PAR-DESSUS une
+ * couche d'ajustements éditables à chaud (panneau Tweakpane debug, js/debug-stats.js), sans toucher
+ * au code source. Workflow voulu : tweaker en live → exporter le DIFF (data/balance.json) → committer
+ * ce fichier → il est ré-appliqué au boot. Cf. CLAUDE.md (« les chiffres qui font foi vivent en data »).
+ *
+ * Précédence au boot : défauts (source) → data/balance.json (baseline committée) → tweaks locaux
+ * (localStorage `mythfight_balance`, session de travail en cours). L'export combine les deux derniers
+ * en un seul diff autoportant, committable tel quel.
+ * ===================================================================== */
+const Balance = (function () {
+  const KEY = 'mythfight_balance';
+  const STAT_KEYS = ['hp', 'dmg', 'range', 'speed', 'atkSpeed', 'vision'];
+  // Paramètres de la DEMEURE (bâtiment de recrutement, BUILDING_DEFS[cid]) : vitesse de production
+  // (`interval`, secondes entre deux spawns → plus petit = plus rapide), coût et revenu. « à équilibrer ».
+  const BUILD_KEYS = ['interval', 'cost', 'income'];
+  const num = function (v) { return typeof v === 'number' && isFinite(v); };
+  // ne garde que les champs numériques d'un objet (filet de sécurité à l'import d'un JSON arbitraire)
+  const numOnly = function (o) { const r = {}; if (o) for (const k in o) if (num(o[k])) r[k] = o[k]; return r; };
+
+  // Applique un override d'économie de demeure. Forme attendue (par rang) : { mortel:{interval,cost,income},
+  // mythique:{…}, legendaire:{…} } → Mortel écrit la base de BUILDING_DEFS[cid], Mythique/Légendaire écrivent rankBuild[rank].
+  // Tolère l'ANCIEN format plat ({interval,cost,income}) → traité comme le rang Mortel.
+  const applyBuild = function (cid, b) {
+    const bd = BUILDING_DEFS[cid]; if (!bd || !b) return;
+    if (num(b.interval) || num(b.cost) || num(b.income)) { Object.assign(bd, numOnly(b)); return; }   // ancien format plat
+    for (const rank in b) {
+      const p = numOnly(b[rank]);
+      if (rank === 'mortel') { Object.assign(bd, p); continue; }
+      if (!bd.rankBuild) bd.rankBuild = {};
+      if (!bd.rankBuild[rank]) bd.rankBuild[rank] = {};
+      Object.assign(bd.rankBuild[rank], p);
+    }
+  };
+
+  // Instantané profond des SEULS champs numériques éditables (capturé APRÈS deriveFactionData → base déjà fusionnée).
+  function capture() {
+    const creatures = {};
+    for (const cid in CREATURES) {
+      const c = CREATURES[cid];
+      // attack/armor : types de combat (enum string, par créature — communs aux 3 rangs). Cf. TYPE_MULT / ATK_LABELS / ARM_LABELS.
+      const e = { base: {}, rankBase: {}, build: {}, attack: c.attack, armor: c.armor };
+      for (const k of STAT_KEYS) if (num(c.base[k])) e.base[k] = c.base[k];
+      if (c.rankBase) for (const r in c.rankBase) {
+        e.rankBase[r] = {};
+        for (const k of STAT_KEYS) if (num(c.rankBase[r][k])) e.rankBase[r][k] = c.rankBase[r][k];
+        // types de combat surchargés PAR RANG (enum string) — cf. computeStats (eb.attack/armor).
+        if (typeof c.rankBase[r].attack === 'string') e.rankBase[r].attack = c.rankBase[r].attack;
+        if (typeof c.rankBase[r].armor === 'string') e.rankBase[r].armor = c.rankBase[r].armor;
+      }
+      // Demeure (recrutement) : économie capturée PAR RANG (interval/cost/income effectifs par rang via demeureParams).
+      const bd = BUILDING_DEFS[cid];
+      if (bd) for (const r of RANK_ORDER) {
+        const ep = demeureParams(cid, r); if (!ep) continue;
+        e.build[r] = {};
+        for (const k of BUILD_KEYS) if (num(ep[k])) e.build[r][k] = ep[k];
+      }
+      creatures[cid] = e;
+    }
+    return {
+      globals: {
+        rankMult: Object.assign({}, RANK_MULT),
+        statUpgrade: { baseCost: CFG.statUpgrade.baseCost, growth: CFG.statUpgrade.growth, step: CFG.statUpgrade.step },
+      },
+      creatures: creatures,
+    };
+  }
+
+  // DÉFAUTS de référence — instantané servant de base au diff et au reset. Normalement figé ; le bloc de
+  // BALANCE BAKÉE (généré dans js/data.js, cf. tools/bake-balance.js) le « rebase » après application pour
+  // que les valeurs bakées DEVIENNENT la nouvelle référence (diff vide au reload, reset → valeurs bakées).
+  let DEFAULTS = capture();
+
+  // Applique un override (forme = sous-ensemble de capture()) EN PLACE sur les structures vivantes.
+  function apply(ov) {
+    if (!ov || typeof ov !== 'object') return;
+    if (ov.globals) {
+      const g = ov.globals;
+      if (g.rankMult) Object.assign(RANK_MULT, numOnly(g.rankMult));
+      if (g.statUpgrade) Object.assign(CFG.statUpgrade, numOnly(g.statUpgrade));
+    }
+    if (ov.creatures) for (const cid in ov.creatures) {
+      const c = CREATURES[cid]; if (!c) continue;
+      const e = ov.creatures[cid]; if (!e) continue;
+      if (e.base) Object.assign(c.base, numOnly(e.base));
+      if (e.rankBase) for (const r in e.rankBase) {
+        if (!c.rankBase) c.rankBase = {};
+        if (!c.rankBase[r]) c.rankBase[r] = {};
+        Object.assign(c.rankBase[r], numOnly(e.rankBase[r]));
+        // types de combat par rang : on n'accepte qu'un enum connu (numOnly ci-dessus a ignoré les strings).
+        const er = e.rankBase[r];
+        if (typeof er.attack === 'string' && ATK_LABELS[er.attack]) c.rankBase[r].attack = er.attack;
+        if (typeof er.armor === 'string' && ARM_LABELS[er.armor]) c.rankBase[r].armor = er.armor;
+      }
+      if (e.build) applyBuild(cid, e.build);
+      // types de combat : on n'accepte qu'une valeur d'enum connue (clé d'ATK_LABELS / ARM_LABELS).
+      if (typeof e.attack === 'string' && ATK_LABELS[e.attack]) c.attack = e.attack;
+      if (typeof e.armor === 'string' && ARM_LABELS[e.armor]) c.armor = e.armor;
+    }
+  }
+
+  // Remet les structures vivantes aux défauts pristine (utilisé par reset avant ré-application).
+  function restoreDefaults() { apply(DEFAULTS); }
+
+  // Diff minimal entre l'état VIVANT et les défauts pristine → objet committable (uniquement les champs changés).
+  function diff() {
+    const cur = capture(), out = { version: 1, globals: {}, creatures: {} };
+    const dg = DEFAULTS.globals, cg = cur.globals;
+    for (const grp of ['rankMult', 'statUpgrade']) {
+      const sub = {};
+      for (const k in cg[grp]) if (cg[grp][k] !== dg[grp][k]) sub[k] = cg[grp][k];
+      if (Object.keys(sub).length) out.globals[grp] = sub;
+    }
+    if (!Object.keys(out.globals).length) delete out.globals;
+    for (const cid in cur.creatures) {
+      const d = DEFAULTS.creatures[cid], c = cur.creatures[cid]; if (!d) continue;
+      const e = {};
+      const baseD = {}; for (const k in c.base) if (c.base[k] !== d.base[k]) baseD[k] = c.base[k];
+      if (Object.keys(baseD).length) e.base = baseD;
+      const rbD = {};
+      for (const r in c.rankBase) {
+        const sub = {}; const dr = d.rankBase[r] || {};
+        for (const k in c.rankBase[r]) if (c.rankBase[r][k] !== dr[k]) sub[k] = c.rankBase[r][k];
+        if (Object.keys(sub).length) rbD[r] = sub;
+      }
+      if (Object.keys(rbD).length) e.rankBase = rbD;
+      const buildD = {}, db = d.build || {}, cb = c.build || {};   // build PAR RANG : { mortel:{…}, mythique:{…}, legendaire:{…} }
+      for (const r in cb) {
+        const sub = {}, dr = db[r] || {};
+        for (const k in cb[r]) if (cb[r][k] !== dr[k]) sub[k] = cb[r][k];
+        if (Object.keys(sub).length) buildD[r] = sub;
+      }
+      if (Object.keys(buildD).length) e.build = buildD;
+      if (c.attack !== d.attack) e.attack = c.attack;
+      if (c.armor !== d.armor) e.armor = c.armor;
+      if (Object.keys(e).length) out.creatures[cid] = e;
+    }
+    return out;
+  }
+
+  // Persistance locale (session de travail) — le diff vivant, re-appliqué au boot par-dessus balance.json.
+  function saveLocal() { try { localStorage.setItem(KEY, JSON.stringify(diff())); } catch (e) {} }
+  function clearLocal() { try { localStorage.removeItem(KEY); } catch (e) {} }
+  function loadLocal() { try { const raw = localStorage.getItem(KEY); return raw ? JSON.parse(raw) : null; } catch (e) { return null; } }
+
+  let _committed = null;   // contenu de data/balance.json (baseline committée), pour le reset
+
+  // Boot : défauts (déjà en place) → balance.json (async) → tweaks locaux par-dessus.
+  function bootApply() {
+    const local = loadLocal();
+    let done = false;
+    const finish = function () { if (done) return; done = true; if (local) apply(local); };
+    try {
+      fetch('data/balance.json', { cache: 'no-store' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (ov) { if (ov) { _committed = ov; apply(ov); } finish(); })
+        .catch(finish);
+    } catch (e) { finish(); }
+  }
+
+  return {
+    STAT_KEYS: STAT_KEYS,
+    apply: apply, diff: diff, capture: capture,
+    saveLocal: saveLocal, clearLocal: clearLocal,
+    bootApply: bootApply,
+    // Rebase la référence sur l'état courant — utilisé par le bloc de BALANCE BAKÉE pour que les valeurs
+    // bakées deviennent les nouveaux défauts (diff vide ensuite ; reset y revient).
+    rebaseDefaults: function () { DEFAULTS = capture(); },
+    // Reset complet : défauts de référence + baseline committée (balance.json), oublie la session locale.
+    reset: function () { clearLocal(); restoreDefaults(); if (_committed) apply(_committed); },
+  };
+})();
+
+/* Zones de construction de chaque joueur (placement libre, façon RTS). Coords sim.
+ * Deux rectangles par camp : au-dessus ET en dessous du chemin (lane centrale = y 180). */
+// Zones de construction : 2 rectangles par camp (au-dessus / en dessous du couloir). « à équilibrer ».
+// Dimensions doublées (196 large × 68 haut) : largeur étendue vers le centre (bord-base x0=34 conservé),
+// hauteur étendue vers l'extérieur (bords intérieurs y=162 / y=198 conservés pour ne pas empiéter la lane).
+const BUILD_ZONE = {
+  left:  [ { x0: 34, x1: 230, y0: 94, y1: 162 }, { x0: 34, x1: 230, y0: 198, y1: 266 } ],
+  // côté droit : miroir de la gauche autour de MAP_W
+  right: [ { x0: MAP_W - 230, x1: MAP_W - 34, y0: 94, y1: 162 }, { x0: MAP_W - 230, x1: MAP_W - 34, y0: 198, y1: 266 } ],
+};
+const BUILD_MIN_DIST = 19;   // espacement minimal entre centres de bâtiments
+
+/* --- Modes de jeu (docs/06). Seul « Joueur vs IA » est développé pour l'instant. --- */
+const GAME_MODES = [
+  { id: 'ia',      nom: 'Joueur vs IA',      available: true },
+  { id: 'multi',   nom: 'Multijoueur 1v1',   available: false },
+  { id: 'sandbox', nom: 'Bac à sable',       available: true },
+  { id: 'editeur', nom: 'Éditeur de cartes',  available: false },
+];
+
+/* =====================================================================
+ * Système d'icônes UI (docs/07). Métadonnées partagées par les deux rendus :
+ * chaque renderer DESSINE l'icône (pixel-art en 2D, formes vectorielles en 3D)
+ * à partir de l'identifiant `icon` ci-dessous ; le `label` sert de tooltip
+ * (nom complet de la stat) ou de repli texte. Aucune icône emoji couleur en
+ * 2D (rendu non garanti à 6-8px) : les renderers tracent des glyphes pixel.
+ *
+ * STAT_ICONS : clé = libellé FR de la stat tel que produit par getInfo().
+ * POWER_ICONS : clé = `icon` d'un pouvoir (dérivé de behavior/id, voir powerIcon).
+ * ===================================================================== */
+const STAT_ICONS = {
+  'PV':       { icon: 'hp',     label: 'Points de vie' },
+  'Dégâts':   { icon: 'dmg',    label: 'Dégâts par attaque' },
+  'Cadence':  { icon: 'rate',   label: "Cadence d'attaque (coups/s)" },
+  'Portée':   { icon: 'range',  label: "Portée d'attaque" },
+  'Vision':   { icon: 'vision', label: "Rayon de vision (acquisition de cible)" },
+  'Vitesse':  { icon: 'speed',  label: 'Vitesse de déplacement' },
+  'Attaque':  { icon: 'atktype',label: "Type d'attaque" },
+  'Armure':   { icon: 'armor',  label: 'Type d\'armure' },
+  'Produit':  { icon: 'spawn',  label: 'Créature produite' },
+  'Rang':     { icon: 'rank',   label: 'Rang actuel' },
+  'Revenu':   { icon: 'gold',   label: 'Revenu par tick' },
+  'Production':{ icon: 'prod',   label: 'État de la production' },
+};
+/* Icônes de pouvoirs divins par identifiant visuel. Le mapping pouvoir→icon
+ * vit dans powerIcon() (dérivé de behavior/id pour rester data-driven). */
+const POWER_ICONS = {
+  foudre:  { icon: 'bolt',    label: 'Foudre' },
+  orage:   { icon: 'storm',   label: 'Orage' },
+  tempete: { icon: 'tempest', label: 'Tempête' },
+  tsunami: { icon: 'wave',    label: 'Vague' },
+  strike:  { icon: 'hammer',  label: 'Frappe divine' },
+  // Pouvoirs à bascule de Khemet (auras à drain de Faveur). Icônes `sun`/`shield` à dessiner par les
+  // deux renderers (nouveaux glyphes) ; repli sûr sur 'bolt' si non encore implémentés (cf. powerIcon).
+  ra_burn:     { icon: 'sun',    label: 'Protection de Rê' },
+  osiris_ward: { icon: 'shield', label: "Bouclier d'Osiris" },
+};
+/* Identifiant d'icône d'un pouvoir (data-driven, jamais en dur dans le rendu). */
+function powerIcon(power) {
+  if (!power) return 'bolt';
+  if (POWER_ICONS[power.behavior]) return POWER_ICONS[power.behavior].icon;
+  if (POWER_ICONS[power.id]) return POWER_ICONS[power.id].icon;
+  return 'bolt';
+}
+/* Icônes de CAPACITÉS de créature (docs/14) par identifiant visuel. Comme POWER_ICONS, le mapping
+ * capacité→icon est dérivé du `behavior` puis de l'`id` (data-driven) ; repli sûr sur 'ability'
+ * (glyphe générique d'éclat). Les glyphes vivent dans drawIcon2D/3D (parité 2D/3D). */
+const ABILITY_ICONS = {
+  catapult: 'catapult',   // Catapulter (Cyclope Ouranien) : bras de catapulte + rocher en cloche
+  cri: 'cri',             // Le Cri d'Euryale (Gorgone, docs/14 §9.6) : onde sonore — PLACEHOLDER (glyphe HUD = ui-ux)
+  petrify: 'petrify',     // Regard pétrifiant (Méduse, docs/14 §9.6) : cône de regard — PLACEHOLDER (glyphe HUD = ui-ux)
+  trait: 'trait',         // Trait d'Atalante (Chasseresse, docs/14 §9.2) : flèche infaillible (glyphe HUD + mode visée pleine carte + dézoom)
+  charge: 'charge',       // Charge d'Arès (Phalange Champion, docs/14 §9.1) : charge de ligne (glyphe HUD + réticule en couloir)
+  rally: 'charisme',      // Appel aux armes (Phalange Champion, docs/14 §9.1) : étendard de ralliement — même glyphe que la jauge Charisme
+  appel: 'charisme',      // (fallback par id, nom de travail — glyphe partagé avec la jauge Charisme)
+  'defense-ultime': 'defense-ultime',   // Défense ultime (Phalange Champion, docs/14 §9.1) : bouclier + muster de lances (cast direct, cible:'self' → pas de réticule)
+  constrict: 'constrict', // Constriction (Engeance de Lerne, docs/14 §9.4) : serpent qui enserre (auto — icône informative)
+};
+/* Icônes de PASSIVES / effets de rang « informatifs » (docs/14 §9) — pas des capacités jouables (aucune
+ * jauge/mode visée) mais des effets permanents résolus par rang. Rendues comme icônes+tooltip à côté des
+ * capacités dans le dashboard. Glyphes dessinés dans drawIcon2D/3D (parité 2D/3D). */
+const PASSIVE_ICONS = {
+  synaspismos: 'synaspismos',  // mur de boucliers/lances (Phalange en formation)
+  dodge: 'dodge',              // Esquive des tirs (Chasseresses)
+  bite: 'bite',               // Double/Triple morsure (Nichée d'Échidna)
+  tetany: 'tetany',           // Tétanie (Cerbère)
+  venom: 'venom',             // Venin (Hydre de Lerne)
+  regrow: 'regrow',           // Repousse des têtes (Hydre de Lerne)
+};
+function abilityIcon(cap) {
+  if (!cap) return 'ability';
+  if (cap.behavior && ABILITY_ICONS[cap.behavior]) return ABILITY_ICONS[cap.behavior];
+  if (cap.id && ABILITY_ICONS[cap.id]) return ABILITY_ICONS[cap.id];
+  return 'ability';
+}
+
+/* --- Fiches culturelles (aspect éducatif) : lore/compétences vivent dans CREATURES/BUILDING_DEFS. --- */
+const SANCTUAIRE_LORE = "Cœur spirituel et militaire de votre civilisation : le détruire met fin à la partie. Il canalise la Faveur des dieux pour invoquer des pouvoirs divins et financer des améliorations globales.";
+function facNom(fid) { return FACTIONS[fid] ? FACTIONS[fid].nom : ''; }
+
+function rankLabel(r) { return tr('Rang') + ' ' + rankNum(r); }
+function entityKind(e) {
+  if (e.type === 'recruit' || e.type === 'tower') return 'batiment';
+  if (e.kind === 'sanctuaire') return 'sanctuaire';
+  return 'creature';
+}
+
+/* Jauges de RESSOURCE d'une créature (Mana / Faveur de créature, docs/14 §2) présentes sur l'entité.
+ * Forme partagée par les deux renderers : { kind, label, icon, cur, max, color }.
+ * Garde `!= null` : une jauge n'est posée sur l'unité que si une de ses capacités l'utilise. */
+/* Registre des JAUGES DE CRÉATURE (docs/14 §3.1). Chaque jauge = pool séparé sur l'unité :
+ *   cur/max/regen = noms des CHAMPS runtime (u[cur], u[max], u[regen]) ; color/label/icon = présentation HUD.
+ * Ajouter une jauge = UNE entrée ici : gaugeOf/consumeGauge/initGauges/la régén du tick (sim.js) et creatureGauges
+ * itèrent cette table — plus de cascade de `if`. L'ORDRE d'insertion = ordre d'affichage au HUD (mana, faveur, charisme).
+ *   - mana    : jauge magique (régén passive) — Rayon de l'œil, Cri d'Euryale.
+ *   - faveur  : jauge de COMBAT (se charge en frappant/encaissant, coeffs onDealt/onTaken) — Charge d'Arès, Trait.
+ *   - charisme: régén passive PURE (regen seul, pas de coeffs de combat) — l'Appel aux armes du Champion (docs/14 §9.1). */
+const GAUGE_DEFS = {
+  mana:     { cur: 'mana',     max: 'manaMax',     regen: 'manaRegen',     color: '#5b8cff', label: 'Mana',     icon: 'mana' },
+  faveur:   { cur: 'faveur',   max: 'faveurMax',   regen: 'faveurRegen',   color: '#ffb347', label: 'Faveur',   icon: 'faveur' },
+  charisme: { cur: 'charisme', max: 'charismeMax', regen: 'charismeRegen', color: '#c77dff', label: 'Charisme', icon: 'charisme' },
+};
+function creatureGauges(e) {
+  const out = [];
+  for (const kind in GAUGE_DEFS) {
+    const d = GAUGE_DEFS[kind], max = e[d.max];
+    if (max != null && max > 0) out.push({ kind: kind, label: tr(d.label), icon: d.icon, cur: e[d.cur] || 0, max: max, color: d.color });
+  }
+  return out;
+}
+/* Descripteur d'FX de STATUT visuel (UI, LECTURE SEULE — docs/14 §7). Lit l'état de statut exposé par la
+ * sim (`u.statuses`, tableau paresseux) + les états composites (`u.constrictLock`, `u.hydraHeads`,
+ * `u.formCount`) et renvoie ce que le rendu doit MONTRER (2D + 3D, parité). Ne modifie RIEN (pas de gameplay).
+ * Renvoie `null` s'il n'y a rien à afficher — CHEMIN RAPIDE : l'immense majorité des unités ont
+ * `statuses:null` et aucun de ces états, donc coût ~nul et zéro allocation. Classification par le `kind`
+ * SÉMANTIQUE posé par la sim (petrifie / etouffement / constriction / etourdi / tetany / entrave / venin).
+ * Priorité de lisibilité : STATUE > étouffement > immobilisé > enraciné (une seule affliction « primaire »). */
+function statusFX(u) {
+  const st = u.statuses, hasSt = !!(st && st.length);
+  const constricting = !!u.constrictLock;                        // constricteur en canal (Python/Hydre)
+  const heads = (typeof u.hydraHeads === 'number' && u.hydraHeads > 0) ? u.hydraHeads : null;   // Hydre : 5 → 9 têtes (0 = pas une Hydre → pas de compteur)
+  const form = u.formCount || 0;                                 // Synaspismos : membres de la formation
+  if (!hasSt && !constricting && heads == null && form <= 0) return null;
+  let statue = false, poison = false, choke = false, immob = false, root = false, slowed = false, slowStacks = 0;
+  if (hasSt) for (const s of st) {
+    if (s.dot > 0) poison = true;                                // venin (DoT) — orthogonal au reste
+    if (s.kind === 'petrifie' && s.immuneRanged) { statue = true; continue; }   // STATUE (mortel/mythique) ≠ pétrif. partielle légendaire
+    if (s.kind === 'etouffement') { choke = true; continue; }    // étouffement (constriction phase 2 / timer létal)
+    if (s.kind === 'constriction') { immob = true; continue; }   // enserré (phase 1) → immobilisé
+    if (s.kind === 'etourdi' || s.kind === 'tetany') { immob = true; continue; }   // étourdi (Charge) / tétanisé (Cerbère)
+    if (s.kind === 'entrave') { if (s.rooted) root = true; else if (s.stacks > 0) { slowed = true; slowStacks = Math.max(slowStacks, s.stacks); } continue; }   // Cri : ralenti empilable → racine
+    if (s.rooted && s.disarmed) { immob = true; continue; }      // repli générique : ni bouger ni attaquer
+    if (s.rooted) { root = true; continue; }                     // enraciné seul (peut encore attaquer)
+    if (s.slowMove < 1 || s.slowAttack < 1) slowed = true;       // ralenti seul (ex. pétrif. partielle légendaire)
+  }
+  return {
+    statue: statue,
+    poison: poison && !statue,                                   // la statue est inerte au venin
+    choke: choke && !statue,
+    immob: immob && !statue && !choke,
+    root: root && !statue && !choke && !immob,
+    slowed: slowed && !statue,
+    slowStacks: slowStacks,
+    constricting: constricting,
+    heads: heads,
+    form: form,
+    // Synaspismos (docs/14 §9.1) — état VIVANT du mur, lu par le rendu (2D + 3D, parité) :
+    //   shieldWallDR = réduction de dégâts réellement appliquée ce frame (0..drCap) → intensité du halo de mur de boucliers ;
+    //   spearWall    = ce porteur frappe par-dessus le rang avant ce frame (mur de lances) → glyphe de pointe distinct.
+    shieldWallDR: u.shieldWallDR || 0,
+    spearWall: !!u.spearWall,
+  };
+}
+/* Badge « Synaspismos actif » (docs/14 §9.1) du dashboard d'inspection : état VIVANT de la formation
+ * (lu chaque frame, ≠ getInfo statique). Renvoie null hors formation. `face` = nombre décisif (réduction
+ * en cours) posé SUR la pastille ; le détail complet va dans le `tooltip` (préférence projet icône+nombre).
+ * FR source (wrappé tr()) — l'i18n traduira. Forme partagée par les deux renderers (parité 2D/3D). */
+function formationBadge(e) {
+  if (!e || !(e.formCount > 0)) return null;
+  const drPct = Math.round((e.shieldWallDR || 0) * 100);
+  const spear = !!e.spearWall;
+  let tip = tr('Synaspismos actif') + ' ×' + e.formCount + '\n-' + drPct + '% ' + tr('dégâts subis');
+  if (spear) tip += '\n+ ' + tr('portée (mur de lances)');
+  return { count: e.formCount, drPct: drPct, spearWall: spear, face: '-' + drPct + '%', icon: 'synaspismos', tooltip: tip };
+}
+/* Capacités d'une créature pour le dashboard (docs/14 §7) : nom, type, état prêt/charge, déf brute.
+ * Forme partagée : { def, nom, type, gauge, ready, cost, cur, portee, aoeRadius }. `def` permet à l'UI
+ * d'armer le mode visée ; `cur`/`cost` donnent la fraction de charge (jauge en cours / coût) à afficher. */
+/* État ALLUMÉ d'une capacité-bascule (docs/14 §9.1). LECTURE SEULE de l'état sim exposé sur l'unité.
+ * Défense ultime (Champion d'Arès) → u.squareOn (carré resserré actif). Autres bascules à brancher ici. */
+function capToggled(e, cap) {
+  if (cap.behavior === 'defense-ultime') return !!e.squareOn;
+  return false;
+}
+/* Raison FR (wrappée tr()) qu'une capacité NON prête ne l'est PAS pour une cause NON liée à sa jauge
+ * (docs/14 §9.1) : le HUD l'affiche en tooltip à la place du générique « En charge » / « Inactif ».
+ * Retourne null quand le blocage vient (ou pourrait venir) de la jauge — l'anneau de charge suffit alors. */
+function capBlockReason(cap) {
+  if (cap.behavior === 'defense-ultime') return tr('Nécessite l’escouade — lance d’abord l’Appel aux armes');
+  return null;
+}
+function creatureCaps(e) {
+  const out = [];
+  if (Array.isArray(e.capacites)) {
+    for (const cap of e.capacites) {
+      const isToggle = cap.mode === 'toggle';   // BASCULE (posture on/off) : le bouton reflète un ÉTAT allumé/éteint
+      const rdy = abilityReady(e, cap);
+      // Blocage NON lié à la jauge (ex. Défense ultime tant que l'escouade n'est pas appelée) : on n'expose la
+      // raison que si la jauge est PLEINE (ou absente) — sinon c'est un simple manque de charge (anneau suffit).
+      const gaugeOk = !cap.cost || gaugeOf(e, cap.gauge) >= cap.cost;
+      out.push({
+        def: cap, nom: cap.nom, type: cap.type, gauge: cap.gauge, ready: rdy,
+        reason: (!rdy && gaugeOk) ? capBlockReason(cap) : null,   // tooltip « pourquoi indisponible » (null = c'est la jauge)
+        cost: cap.cost, cur: gaugeOf(e, cap.gauge), portee: abilityRange(e, cap), aoeRadius: cap.aoeRadius,
+        icon: abilityIcon(cap),   // glyphe encodant la capacité (icône+tooltip, plus de bouton texte)
+        isToggle: isToggle, toggled: isToggle ? capToggled(e, cap) : false,   // état ON de la bascule (ex. Défense ultime → u.squareOn)
+      });
+    }
+  }
+  // Passives / effets de rang INFORMATIFS (docs/14 §9) : icône pleine (ready), pas de jauge/mode visée.
+  for (const p of creaturePassives(e)) out.push(p);
+  return out;
+}
+/* Passives d'une créature (docs/14 §9) dérivées de ses champs runtime résolus par rang (u.formation/dodge/
+ * heads/tetany/constrict). Ce ne sont PAS des capacités activables : rendues comme icônes informatives
+ * (type 'passive' → non cliquables, sans anneau de charge, tooltip seul). FR source (wrappé tr()). */
+function creaturePassives(e) {
+  const out = [];
+  function add(id, icon, nom, desc) {
+    out.push({ def: { id: id }, nom: nom, type: 'passive', gauge: null, ready: true,
+      cost: 0, cur: 0, portee: null, aoeRadius: null, icon: icon, desc: desc });
+  }
+  if (e.formation) add('synaspismos', 'synaspismos', tr('Synaspismos'), tr('Formation : mur de boucliers et de lances'));
+  if (e.dodge > 0) add('dodge', 'dodge', tr('Esquive'), tr('Esquive') + ' ' + Math.round(e.dodge * 100) + '% ' + tr('des tirs ennemis'));
+  if (e.heads >= 3) add('bite', 'bite', tr('Triple morsure'), tr('Frappe jusqu’à 3 cibles adjacentes'));
+  else if (e.heads >= 2) add('bite', 'bite', tr('Double morsure'), tr('Frappe jusqu’à 2 cibles adjacentes'));
+  if (e.tetany) add('tetany', 'tetany', tr('Tétanie'), tr('Fige la cible tant qu’elle est mordue'));
+  if (e.constrict && e.constrict.venom) add('venom', 'venom', tr('Venin'), tr('Poison persistant sur les cibles'));
+  if (e.constrict && e.constrict.regrow) add('regrow', 'regrow', tr('Repousse des têtes'), tr('Tranchée, l’Hydre repousse ses têtes'));
+  return out;
+}
+
+/* Fiche d'information d'une entité (créature, bâtiment ou sanctuaire) pour le dashboard.
+ * NB : le niveau caché n'est jamais révélé (cf. docs/03) — seules les stats observables. */
+/* Icône CATÉGORIELLE ACCOLÉE à une stat numérique (4e élément d'une entrée de stat) : le glyphe
+ * d'armure se colle à droite de l'icône PV, l'attaque à droite de l'icône Dégâts (l'armure est une
+ * « extension » des PV, l'attaque une extension des dégâts). Forme : { icon, tooltip } — hitbox/tooltip
+ * propres, aucune valeur texte. Les deux renderers dessinent ce 4e élément juste après l'icône de tête. */
+function armorAdj(v) { const l = ARM_LABELS[v] || v; return { icon: armorIcon(v), tooltip: tr("Type d'armure") + ' : ' + l }; }
+function attackAdj(v) { const l = ATK_LABELS[v] || v; return { icon: attackIcon(v), tooltip: tr("Type d'attaque") + ' : ' + l }; }
+/* Séparateur de groupe dans la liste de stats (intertitre compact dans le bandeau). */
+function statGroup(name) { return ['§', name]; }
+/* Disposition partagée du bandeau de caractéristiques (parité 2D/3D). Découpe la liste `stats`
+ * (entrées normales + séparateurs ['§', titre]) en 2 colonnes équilibrées SANS couper un groupe :
+ * une colonne contient des groupes entiers (titre + ses stats). Renvoie [[items col0], [items col1]]
+ * où chaque item est { group } (intertitre) ou { stat } (ligne de stat). Si aucun séparateur n'est
+ * présent (bâtiments/tours/sanctuaire), répartit simplement les stats moitié/moitié. */
+function layoutStats(stats) {
+  const hasGroups = stats.some(function (s) { return s[0] === '§'; });
+  if (!hasGroups) {
+    const half = Math.ceil(stats.length / 2), col0 = [], col1 = [];
+    stats.forEach(function (s, i) { (i < half ? col0 : col1).push({ stat: s }); });
+    return [col0, col1];
+  }
+  // Regroupe en blocs { title, stats:[…] } puis remplit la colonne 0 jusqu'à ~moitié des lignes.
+  const blocks = []; let cur = null;
+  stats.forEach(function (s) {
+    if (s[0] === '§') { cur = { title: s[1], stats: [] }; blocks.push(cur); }
+    else if (cur) cur.stats.push(s);
+    else { cur = { title: null, stats: [s] }; blocks.push(cur); }
+  });
+  // Choisit la frontière (entre blocs) qui minimise la hauteur de la plus grande colonne.
+  const costs = blocks.map(function (b) { return 1 + b.stats.length; });
+  const total = costs.reduce(function (a, b) { return a + b; }, 0);
+  let bestSplit = 1, bestMax = Infinity;
+  for (let s = 1; s < blocks.length; s++) {
+    let left = 0; for (let i = 0; i < s; i++) left += costs[i];
+    const mx = Math.max(left, total - left);
+    if (mx < bestMax) { bestMax = mx; bestSplit = s; }
+  }
+  if (blocks.length < 2) bestSplit = blocks.length;   // un seul bloc → tout en colonne 0
+  const col0 = [], col1 = [];
+  blocks.forEach(function (b, i) {
+    const dest = i < bestSplit ? col0 : col1;
+    if (b.title) dest.push({ group: b.title });
+    b.stats.forEach(function (s) { dest.push({ stat: s }); });
+  });
+  return [col0, col1];
+}
+function getInfo(e) {
+  const k = entityKind(e);
+  if (k === 'creature') {
+    const c = CREATURES[e.creatureId];
+    // DÉFENSE ULTIME (docs/14 §9.1) : un membre d'un peloton FORMÉ n'a de PV qu'EN COMMUN (pool unique) — ses hp
+    //   individuels sont GELÉS. Le dashboard affiche donc les PV DU PELOTON (foi sim platoonPool) plutôt qu'un chiffre
+    //   figé trompeur. Hors carré (ou pool fermé) → PV individuels classiques.
+    const pp = (typeof platoonPool === 'function') ? platoonPool(e) : null;
+    const pvLine = pp ? (Math.max(0, Math.round(pp.hp)) + ' / ' + pp.maxHp + tr(' (peloton)'))
+      : (Math.max(0, Math.round(e.hp)) + ' / ' + e.maxHp);
+    return {
+      titre: c.nom[e.rank], rank: e.rank,
+      sousTitre: tr('Créature') + ' · ' + rankLabel(e.rankNum || e.rank) + ' · ' + facNom(c.faction),
+      // Bandeau en 3 groupes (défense / mobilité / offense). Les stats catégorielles ne sont PLUS des
+      // lignes à part : l'icône d'ARMURE est ACCOLÉE à l'icône PV (4e élément `adj`), l'icône d'ATTAQUE
+      // accolée à l'icône Dégâts. Glyphe encodant la valeur + tooltip propre, sans valeur texte.
+      stats: [
+        statGroup(tr('DÉFENSE')),
+        ['PV', pvLine, null, armorAdj(e.armor)],
+        statGroup(tr('MOBILITÉ')),
+        ['Vitesse', e.speed], ['Vision', e.vision],
+        statGroup(tr('OFFENSE')),
+        ['Dégâts', e.dmg, null, attackAdj(e.attack)],
+        ['Cadence', e.atkSpeed.toFixed(2) + '/s'], ['Portée', e.range + (e.projectile ? tr(' (dist.)') : tr(' (mêlée)'))],
+      ],
+      // Compétences (traits descriptifs) RETIRÉES du bandeau créature (aucune info utile) : la colonne B
+      // affiche désormais les CAPACITÉS en icônes cliquables. Le modèle garde competences/compByRank
+      // (consommés par les tests / d'éventuels autres usages) ; on ne les expose juste plus à l'UI.
+      competences: [], recrutement: null, lore: (c.rankLore && c.rankLore[e.rank]) || c.lore || '',
+      // Jauges & capacités de créature (docs/14 §7) — lus directement sur l'entité vivante par les deux renderers.
+      gauges: creatureGauges(e), capacites: creatureCaps(e),
+    };
+  }
+  if (k === 'batiment') {
+    const def = BUILDING_DEFS[e.defId];
+    if (e.type === 'recruit') {
+      return {
+        titre: def.nom, rank: e.rank, sousTitre: tr('Bâtiment de recrutement') + ' · ' + facNom(def.faction),
+        stats: [
+          ['PV', Math.max(0, Math.round(e.hp)) + ' / ' + e.maxHp, null, armorAdj(e.armor)],
+          ['Produit', CREATURES[e.creatureId].nom[e.rank]], ['Rang', rankLabel(e.rankNum || e.rank)],
+          ['Revenu', '+' + e.income + tr(' or/tick')], ['Production', e.paused ? tr('⏸ en pause') : tr('active')],
+        ],
+        competences: def.competences || [],
+        recrutement: tr('Temps de recrutement :') + ' ' + e.interval.toFixed(1) + tr(' s par vague'),
+        lore: def.lore || '',
+      };
+    }
+    return {
+      titre: def.nom, rank: null, sousTitre: tr('Tour de défense') + ' · ' + facNom(def.faction),
+      stats: [
+        ['PV', Math.max(0, Math.round(e.hp)) + ' / ' + e.maxHp, null, armorAdj(e.armor)],
+        ['Dégâts', e.dmg, null, attackAdj(e.attack)],
+        ['Portée', e.range], ['Cadence', e.atkSpeed.toFixed(2) + '/s'],
+      ],
+      competences: def.competences || [], recrutement: null, lore: def.lore || '',
+    };
+  }
+  const F = FACTIONS[e.faction];
+  return {
+    titre: (F ? F.sanctuaire : tr('Sanctuaire')) + ' — ' + facNom(e.faction), rank: null, sousTitre: tr('Bâtiment principal (objectif)'),
+    stats: [['PV', Math.max(0, Math.round(e.hp)) + ' / ' + e.maxHp, null, armorAdj(e.armor)]],
+    competences: [tr('Pouvoir divin :') + ' ' + (F ? F.divine.nom : '—'), tr('Améliorations globales')], recrutement: null, lore: tr(SANCTUAIRE_LORE),
+  };
+}
+
+/* =====================================================================
+ * CODEX (docs/07) — contenus encyclopédiques affichés dans le menu.
+ * Textes joueur en FRANÇAIS (CLAUDE.md). Structure data-driven : le rendu
+ * (2D et 3D) lit ces tableaux et ne contient aucun texte en dur.
+ *
+ * Le « Guide » DÉCRIT les règles, il ne les recode pas : les chiffres qui
+ * font foi (or de départ, income, évolutions…) sont lus depuis CFG via
+ * codexGuide() — ils restent synchronisés avec l'équilibrage.
+ * ===================================================================== */
+
+// Entrées du hub Codex — extensible (on pourra ajouter Pouvoirs, Crédits…).
+const CODEX_ENTRIES = [
+  { id: 'histoire', glyph: '📜', label: 'Histoire', desc: 'Le monde de Myths Fight et le choc des panthéons.' },
+  { id: 'bestiaire', glyph: '🏛️', label: 'Galerie 3D', desc: 'Tous les modèles 3D : créatures, bâtiments, sanctuaires.' },
+  { id: 'guide',    glyph: '📖', label: 'Guide',     desc: 'Apprenez à jouer : règles, économie, contrôles.' },
+];
+
+// Récit fondateur du Codex — lore & introspection (le « comment jouer » est dans codexGuide()).
+// Source narrative : docs/00-vision.md (« Récit fondateur »). Textes joueur en français (CLAUDE.md).
+const CODEX_HISTOIRE = [
+  "Il y a toujours eu des dieux. Avant la première aube, avant que la première vague ne vienne",
+  "mourir sur le premier rivage, ils étaient déjà là — immenses, patients, dressés au-dessus du",
+  "monde comme les montagnes au-dessus des plaines. Le ciel n'a jamais été vide ; il ne l'a pas été",
+  "un seul instant. Les dieux ne sont pas venus après les choses : ils sont la trame sur laquelle",
+  "les choses ont été tissées, la loi secrète qui fait lever le soleil et tomber la pluie. Leur",
+  "règne n'a ni commencement que l'on puisse dater, ni fin que l'on puisse craindre. Ils étaient",
+  "avant nous ; ils seront après nous. C'est la première vérité de ce monde, et toutes les autres",
+  "en découlent.",
+  "",
+  "L'homme, lui, est né tard, et il est né sous les dieux comme on naît sous un ciel. Jamais, en",
+  "aucun lieu, en aucun âge, il n'a vécu sans eux. Partout où un peuple a planté ses tentes ou",
+  "dressé ses murs, il a d'abord levé les yeux et reconnu, au-dessus de lui, des puissances plus",
+  "vastes que lui ; et il leur a donné des noms dans sa langue, des visages selon son cœur, des",
+  "temples à la mesure de sa peur et de son espérance. Mais qu'on ne s'y trompe pas : l'homme n'a",
+  "pas inventé les dieux. On n'invente pas ce qui vous précède. Il les a rencontrés. Il les a",
+  "nommés comme on nomme une étoile que l'on n'a pas allumée, une mer que l'on n'a pas creusée. Les",
+  "noms changent d'un peuple à l'autre ; ce qu'ils désignent était là bien avant le premier nom, et",
+  "le demeurera bien après le dernier.",
+  "",
+  "Car voici ce qui a varié au fil des siècles — non l'existence des dieux, qui ne varie jamais,",
+  "mais le visage de ceux que les hommes ont servis. Il fut un âge où l'on jurait par le tonnerre",
+  "de l'Olympe, et des cités entières s'élevaient en colonnes blanches à la gloire de ses maîtres.",
+  "Il fut un âge où, sous des cieux glacés, on levait la corne en l'honneur des seigneurs d'Asgard.",
+  "Il fut un âge où, le long d'un fleuve sans fin, on embaumait les morts pour les dieux de Khemet",
+  "; et un âge où, sur les pentes du monde, on offrait le feu et le lait aux innombrables divinités",
+  "du Svarga. Les empires montaient sous un panthéon, puis tombaient ; et tandis qu'ils tombaient,",
+  "d'autres dieux montaient ailleurs, dans d'autres bouches, sur d'autres autels. Ce ne sont pas",
+  "les dieux qui passent : ce sont les hommes, et la mémoire des hommes.",
+  "",
+  "Et c'est pourquoi, d'un bout à l'autre de la terre, les mêmes grandes puissances reviennent sous",
+  "des noms différents. Là où les Grecs voyaient Zeus brandir la foudre, les hommes du Nord",
+  "reconnaissaient Thor et son marteau, et ceux de l'Inde, Indra et son tonnerre : trois noms,",
+  "trois visages, pour la même force qui gronde dans l'orage. Partout l'homme a salué un maître du",
+  "soleil, une dame de l'amour, un passeur des morts, un forgeron d'armes divines. Faut-il s'en",
+  "étonner ? Si les dieux précèdent les peuples, il est naturel que les peuples, en levant les",
+  "yeux, aient aperçu les mêmes hauteurs et balbutié, chacun dans sa langue, le même",
+  "émerveillement. Mais ces familles de dieux, pour se répondre ainsi de loin en loin, n'en sont",
+  "pas moins distinctes, jalouses chacune de son ciel et de sa loi ; et lorsque vient l'heure de",
+  "régner sur un même âge, ce qui les rapproche ne pèse plus rien devant ce qui les oppose.",
+  "",
+  "Et lorsqu'un peuple s'éteint, lorsque sa langue se tait et que ses temples se couvrent de",
+  "ronces, ses dieux ne meurent pas pour autant. Comprends bien cela, car c'est ici que tout se",
+  "joue : un dieu ne peut pas mourir. Il peut seulement cesser de régner. Privé d'autels, de chants",
+  "et de mains jointes, il perd son emprise sur le monde des hommes ; il se retire au-delà du",
+  "voile, dans une grandeur silencieuse, et là il attend — patient comme la pierre, sûr de lui",
+  "comme l'est l'éternité — qu'une voix nouvelle le rappelle au règne. Les dieux endormis ne rêvent",
+  "pas leur fin, car ils n'en ont pas. Ils attendent leur retour.",
+  "",
+  "Telle est en effet la seule chose que les dieux, dans toute leur puissance, ne peuvent se donner",
+  "à eux-mêmes : le règne. Ils n'ont pas besoin de nous pour exister — ils existaient quand nul œil",
+  "ne les voyait, ils existeront quand toute mémoire se sera éteinte. Mais c'est par nous qu'ils",
+  "gouvernent. C'est la ferveur des hommes qui plie le monde à leur image, qui fait d'une puissance",
+  "lointaine le maître d'un âge, qui change une présence en empire. La prière n'allume pas le dieu",
+  "; elle ouvre la porte par laquelle il entre dans le monde et le façonne. Voilà pourquoi les",
+  "dieux veulent les hommes comme un roi veut un royaume : non pour être, mais pour régner. Et",
+  "voilà pourquoi, lorsqu'un peuple hésite entre ses dieux, c'est tout l'équilibre du ciel qui se",
+  "met à trembler.",
+  "",
+  "Devant quoi, d'abord, l'homme s'est-il agenouillé ? Devant la mort. C'est elle qui a creusé le",
+  "premier autel ; c'est devant le corps froid d'un être aimé que l'homme, refusant le néant, s'est",
+  "tourné vers les puissances d'en haut pour leur demander : que devient-on, après ? Et à cette",
+  "même question, chaque panthéon a répondu autrement, car chaque famille de dieux porte sur le",
+  "monde, sur la vie et sur la fin un regard qui n'appartient qu'à elle. Servir des dieux, ce n'est",
+  "pas seulement les craindre : c'est épouser leur réponse, faire sienne leur façon de regarder le",
+  "gouffre. En choisissant ses dieux, l'homme ne choisit pas seulement des maîtres. Il choisit un",
+  "sens à donner à sa vie, et une manière de mourir.",
+  "",
+  "Or il vient, dans l'histoire du monde, des heures où plusieurs de ces grands règnes, longtemps",
+  "tenus à distance par les mers et par les siècles, se trouvent soudain rappelés ensemble. Un âge",
+  "s'achève ; un autre hésite à naître ; et l'humanité, sur ce seuil, ne sait plus quels dieux elle",
+  "servira. Alors les puissances anciennes, tirées de leur sommeil par ce grand vacillement,",
+  "convergent vers un lieu qui n'est sur aucune carte. Elles laissent derrière elles les ruines de",
+  "leurs empires perdus, et elles viennent, intactes et terribles, disputer ce qui ne se partage",
+  "pas. Les hommes croient se battre pour des trônes et des frontières ; ils ne savent pas que,",
+  "bien au-dessus de leurs guerres, les cieux eux-mêmes sont entrés en lice.",
+  "",
+  "Ce lieu, c'est l'Arène. Elle n'a ni sol ni saison, ni nord ni midi : elle est le seuil où tous",
+  "les cieux se touchent, le point unique où le firmament de l'Olympe, celui d'Asgard, celui de",
+  "Khemet et celui du Svarga se rejoignent enfin face à face. Là se dressent quatre demeures que",
+  "les mers du monde avaient toujours séparées : le Parthénon de marbre, où la foudre dort au creux",
+  "des colonnes ; le Valhalla aux innombrables portes, d'où monte sans fin le fracas d'un festin de",
+  "guerriers ; la Grande Pyramide de Khemet, lourde du silence des morts et de la promesse obstinée",
+  "du matin ; et le Mont Meru, l'axe du monde, dont le sommet se perd là-haut, où les dieux dansent",
+  "par-dessus les étoiles. Quatre Sanctuaires. Quatre cieux. Et, pour le règne qui vient, une seule",
+  "place.",
+  "",
+  "Car telle est la loi de l'Arène, et elle est sans appel : un âge des hommes ne peut",
+  "s'agenouiller que devant un seul ciel. Les dieux le savent, eux qui ne se battent pas ici pour",
+  "survivre — l'éternité leur est acquise — mais pour régner sur ce qui vient. Le panthéon",
+  "vainqueur deviendra le ciel sous lequel l'humanité vivra, aimera, mourra et espérera ; sa vision",
+  "deviendra la forme même du monde et la mesure de toute chose. Les vaincus, eux, sans mourir,",
+  "retourneront derrière le voile attendre un autre tournant, fût-ce dans mille ans. Ce n'est donc",
+  "pas une guerre pour un territoire, ni même pour la gloire. C'est une guerre pour le droit de",
+  "répondre, devant l'éternité, à la seule question qui vaille : qu'est-ce qu'un homme, et quels",
+  "dieux est-il digne de servir ?",
+  "",
+  "Écoute d'abord les dieux de l'Olympe, car leur règne est celui de l'ordre. Avant eux béait le",
+  "Chaos, informe et sans loi ; ils l'ont vaincu, et de cette victoire ils ont tiré le cosmos — un",
+  "monde mesuré, gouverné par des lois, où chaque chose a sa juste place. Ces dieux-là aiment, dans",
+  "l'homme, ce qui leur ressemble : l'audace de bâtir, la soif de connaître, le courage de se tenir",
+  "droit et de porter, parfois, le défi jusqu'aux portes du ciel. Sous l'Olympe, l'homme est appelé",
+  "à la grandeur, à se faire presque l'égal des dieux par ses œuvres et ses exploits. Mais ces",
+  "dieux sont jaloux de leur ordre, et celui qui ose franchir la mesure, ils le brisent sans pitié.",
+  "Leur réponse à la question est d'une clarté terrible : l'homme est digne quand il se dresse,",
+  "lucide et fier, maître de ses actes, et qu'il assume jusqu'au bout le destin que les dieux lui",
+  "ont mesuré.",
+  "",
+  "Écoute maintenant les seigneurs d'Asgard, et tu entendras tout autre chose. Ces dieux-là ne",
+  "promettent pas le salut, car eux-mêmes ne seront pas sauvés : il est écrit depuis l'origine que",
+  "viendra le Ragnarök, le crépuscule où le loup dévorera le soleil et où les dieux, l'un après",
+  "l'autre, tomberont dans la dernière bataille. Voilà l'effroyable grandeur d'Asgard : ses dieux",
+  "connaissent l'heure de leur fin, et ils la regardent sans ciller. Ils honorent l'homme qui leur",
+  "ressemble — celui qui rit au festin, qui ne ploie pas sous la peur, qui meurt l'arme au poing",
+  "plutôt que de vivre courbé. Sous leurs bannières, la valeur d'un être ne se mesure pas à ce",
+  "qu'il remporte, puisque tout sera finalement perdu, mais à la manière dont il fait face. Leur",
+  "réponse à la question, c'est : l'homme est digne quand il regarde sa propre fin dans les yeux",
+  "sans une plainte, et qu'il aime assez son destin pour le porter debout.",
+  "",
+  "Écoute les dieux de Khemet, et le vertige change de sens. Là où le Nord embrasse la fin, eux ne",
+  "la connaissent pas. Chaque nuit, leur soleil descend au royaume des morts ; chaque matin, contre",
+  "toute raison, il en triomphe et renaît. Sous leur règne, rien ne s'achève vraiment : tout",
+  "revient, tout se transforme, et la mort n'est qu'un seuil étroit entre deux salles d'une même",
+  "demeure sans bornes. Mais cette éternité a une condition, et elle porte un nom : la Maât —",
+  "l'ordre juste, la vérité, l'équilibre du monde. À la porte des morts, ces dieux pèsent le cœur",
+  "de l'homme contre une plume : qu'il soit alourdi de mensonges et de violences, et il est dévoré",
+  "; qu'il soit léger, et il vit à jamais. Leur réponse à la question, c'est : l'homme est digne",
+  "par sa droiture, lorsqu'il accorde sa vie à un ordre plus grand que lui, afin que le matin,",
+  "toujours, garde le droit de se lever.",
+  "",
+  "Écoute enfin les dieux du Svarga, et prépare-toi à voir la question elle-même se dissoudre. Ils",
+  "sont innombrables ; ils ont mille bras et mille visages, et leur règne est une danse — le grand",
+  "jeu, la lîlâ, par lequel l'Un se fait multiple pour la seule joie d'être. Le monde,",
+  "enseignent-ils, est un voile : la maya, l'illusion somptueuse derrière laquelle ne veille qu'une",
+  "seule et même réalité. Tu crois affronter un ennemi ? Regarde mieux. Derrière le masque du héros",
+  "et derrière celui du monstre, derrière le visage du dieu comme derrière le tien, c'est le même",
+  "Soi qui se contemple, déguisé en mille formes pour ne pas s'ennuyer dans son éternité. Pour ces",
+  "dieux, l'homme n'est pas digne par ce qu'il accomplit, mais par ce qu'il finit par comprendre :",
+  "le jour où il perce le voile, où il cesse de prendre ses masques pour lui-même, il touche au",
+  "divin qui l'habitait depuis toujours — et la guerre, soudain, n'est plus qu'un songe dont on",
+  "s'éveille.",
+  "",
+  "Voilà les quatre cieux, et les quatre réponses qu'ils tendent à l'humanité. Ils ne s'affrontent",
+  "pas seulement par les armes : ils s'affrontent par le sens. Car l'enjeu de l'Arène n'a jamais",
+  "été de savoir quel dieu frappe le plus fort — la force, parfois, n'a pas raison. L'enjeu, c'est",
+  "de savoir sous quel ciel l'homme devient le plus pleinement lui-même. Faut-il qu'il se dresse,",
+  "fier et tragique, sous l'ordre de l'Olympe ? Qu'il rie de sa propre mort sous les bannières",
+  "d'Asgard ? Qu'il cherche la justice éternelle sous le soleil de Khemet ? Ou qu'il s'éveille du",
+  "rêve, sous le voile du Svarga, et se découvre lui-même divin ? Aucune réponse n'est écrite",
+  "d'avance. Il y a celle que l'on embrasse, celle pour laquelle on accepte de se battre. Et c'est",
+  "en cela que l'Arène, sous ses dehors de champ de bataille, est tout autre chose : elle est le",
+  "miroir où l'humanité, en choisissant ses dieux, finit par apprendre qui elle est.",
+  "",
+  "Qui donc tranchera, demandes-tu ? Les dieux sont éternels, et nul d'entre eux ne s'inclinera de",
+  "bon gré devant un autre. Le fléau de la balance, ce sont les hommes. C'est leur ferveur qui",
+  "donne à un panthéon le poids d'un monde ; c'est vers qui ils se tournent, à l'heure du choix,",
+  "que penche le ciel tout entier. Les dieux peuvent tout, sauf se passer de ceux qui les servent.",
+  "Et c'est pourquoi, dans cette guerre des cieux, le rôle le plus humble est en vérité le plus",
+  "décisif : celui de la main mortelle qui, en bas, relève un autel tombé et rappelle des dieux au",
+  "règne.",
+  "",
+  "Cette main, c'est la tienne. Te voici au seuil de l'Arène, devant un Sanctuaire où sommeillent",
+  "des dieux qui n'attendent qu'un appel pour reprendre le monde. Tu n'es pas leur égal, et tu n'es",
+  "pas non plus un simple général qui aligne des pions : tu es leur champion, la voix qui les",
+  "réveille et le bras par lequel ils rentrent dans le monde des vivants. En posant ta main sur le",
+  "Parthénon, le Valhalla, la Pyramide ou le Meru, tu relèves un règne tombé et tu te fais le",
+  "porteur de sa réponse. Tes choix sont une prière ; tout ce que tu dresses et lances au combat en",
+  "est la parole vivante ; et la chute du Sanctuaire adverse en sera l'exaucement. Souviens-t'en",
+  "quand tu croiras ne livrer qu'une guerre : à chaque assaut, c'est à la question que tu réponds.",
+  "Tu dis quels dieux tu sers, et donc ce que tu crois, ce que tu veux être, qui tu es au plus",
+  "profond. Et si ton panthéon l'emporte, tu n'auras pas seulement gagné une bataille — tu auras",
+  "choisi, pour tout un âge du monde, sous quel ciel l'humanité lèvera les yeux.",
+];
+
+/* =====================================================================
+ * i18n — localisation des données AFFICHÉES, re-jouable à chaud.
+ *
+ * `I18N_SRC` = instantané FRANÇAIS (source canonique) de toutes les chaînes data-driven, capturé une
+ * fois pendant que les structures sont encore en français. `localizeData()` re-dérive chaque champ
+ * EN PLACE depuis cet instantané via tr() : on peut donc la rappeler à n'importe quel moment pour
+ * changer de langue SANS recharger la page (→ la musique n'est pas réinitialisée). Repli FR transparent.
+ * NB : pour STAT_ICONS, seul le `label` (tooltip) est traduit ; la CLÉ reste française (clé de lookup).
+ * ===================================================================== */
+const I18N_SRC = (function captureFrenchSource() {
+  const fac = {};
+  for (const fid of FACTION_IDS) {
+    const F = FACTIONS[fid];
+    fac[fid] = {
+      nom: F.nom, sanctuaire: F.sanctuaire,
+      towerNom: F.tower ? F.tower.nom : '', towerLore: F.tower ? (F.tower.lore || '') : '',
+      powers: F.powers.map(function (p) { return p.nom; }),
+      lineages: F.lineages.map(function (L) {
+        return {
+          b: L.b, lore: L.lore || '', lignee: L.lignee || L.noms.mortel,
+          mortel: L.noms.mortel, mythique: L.noms.mythique, legendaire: L.noms.legendaire,
+          // rankLore : fiche par rang (peut être absente → null, repli sur `lore` côté getInfo).
+          rankLore: L.rankLore ? { mortel: L.rankLore.mortel || '', mythique: L.rankLore.mythique || '', legendaire: L.rankLore.legendaire || '' } : null,
+        };
+      }),
+    };
+  }
+  const copyVals = function (o) { const r = {}; for (const k in o) r[k] = o[k]; return r; };
+  const copyLabels = function (o) { const r = {}; for (const k in o) r[k] = o[k].label; return r; };
+  return {
+    fac: fac,
+    roleComp: (function () { const r = {}; for (const k in ROLE_COMP) r[k] = ROLE_COMP[k].slice(); return r; })(),
+    aiLevels: (function () { const r = {}; for (const id in AI_LEVELS) r[id] = { nom: AI_LEVELS[id].nom, desc: AI_LEVELS[id].desc }; return r; })(),
+    gameModes: GAME_MODES.map(function (m) { return m.nom; }),
+    keybinds: KEYBIND_DEFS.map(function (k) { return k.label; }),
+    atk: copyVals(ATK_LABELS), arm: copyVals(ARM_LABELS),
+    statIcons: copyLabels(STAT_ICONS), powerIcons: copyLabels(POWER_ICONS),
+    codexEntries: CODEX_ENTRIES.map(function (e) { return { label: e.label, desc: e.desc }; }),
+    codexHistoire: CODEX_HISTOIRE.slice(),
+  };
+})();
+
+function localizeData() {
+  const S = I18N_SRC;
+  // 1) Atomes par panthéon (traduits depuis la source FR).
+  for (const fid of FACTION_IDS) {
+    const F = FACTIONS[fid], s = S.fac[fid];
+    F.nom = tr(s.nom); F.sanctuaire = tr(s.sanctuaire);
+    if (F.tower) { F.tower.nom = tr(s.towerNom); F.tower.lore = tr(s.towerLore); }
+    for (let i = 0; i < F.powers.length; i++) F.powers[i].nom = tr(s.powers[i]);
+    for (let j = 0; j < F.lineages.length; j++) {
+      const L = F.lineages[j], ls = s.lineages[j];
+      L.b = tr(ls.b); L.lore = tr(ls.lore); L.lignee = tr(ls.lignee);
+      L.noms.mortel = tr(ls.mortel); L.noms.mythique = tr(ls.mythique); L.noms.legendaire = tr(ls.legendaire);
+      if (ls.rankLore) L.rankLore = { mortel: tr(ls.rankLore.mortel), mythique: tr(ls.rankLore.mythique), legendaire: tr(ls.rankLore.legendaire) };
+    }
+  }
+  for (const k in ROLE_COMP) ROLE_COMP[k] = S.roleComp[k].map(tr);
+  // 2) Dérivés : CREATURES.nom est une réf vers L.noms (déjà traduit) ; on re-bâtit competences/lore
+  //    et les bâtiments (chaînes composées) à partir des atomes fraîchement traduits.
+  for (const fid of FACTION_IDS) {
+    const F = FACTIONS[fid];
+    for (const L of F.lineages) {
+      const cid = L.creatureId;
+      // re-bâtit les traits en respectant l'override par-lignée (L.comp = clé d'une autre liste, ou liste explicite).
+      CREATURES[cid].competences = Array.isArray(L.comp)
+        ? L.comp.map(tr)
+        : (ROLE_COMP[L.comp] || ROLE_COMP[L.role] || []).slice();
+      // ROLE_COMP est déjà re-traduit ci-dessus → re-bâtir les traits PAR RANG depuis les clés de la lignée.
+      if (L.rankComp) CREATURES[cid].compByRank = buildRankComp(L.rankComp);
+      CREATURES[cid].lore = L.lore || '';
+      CREATURES[cid].rankLore = L.rankLore || null;       // fiches par rang re-synchronisées après localisation
+      CREATURES[cid].lignee = L.lignee || L.noms.mortel;  // nom de lignée re-synchronisé après localisation
+      const B = BUILDING_DEFS[cid];
+      B.nom = L.b;
+      B.competences = [tr('Produit :') + ' ' + L.noms.mortel, tr('Évoluable (rangs 2 à 7)'), tr('Génère du revenu')];
+      B.lore = tr('Bâtiment de recrutement') + ' (' + F.nom + '). ' + (L.lore || '');
+    }
+    const T = BUILDING_DEFS[fid.slice(0, 3) + '_tour'];
+    T.nom = F.tower.nom;
+    T.competences = [tr('Attaque les ennemis à portée'), tr('Défensive'), tr('Ne génère pas de revenu')];
+    T.lore = F.tower.lore || '';
+  }
+  // 3) Données d'UI.
+  for (const id in AI_LEVELS) { AI_LEVELS[id].nom = tr(S.aiLevels[id].nom); AI_LEVELS[id].desc = tr(S.aiLevels[id].desc); }
+  for (let i = 0; i < GAME_MODES.length; i++) GAME_MODES[i].nom = tr(S.gameModes[i]);
+  for (let i = 0; i < KEYBIND_DEFS.length; i++) KEYBIND_DEFS[i].label = tr(S.keybinds[i]);
+  for (const k in ATK_LABELS) ATK_LABELS[k] = tr(S.atk[k]);
+  for (const k in ARM_LABELS) ARM_LABELS[k] = tr(S.arm[k]);
+  for (const k in STAT_ICONS) STAT_ICONS[k].label = tr(S.statIcons[k]);
+  for (const k in POWER_ICONS) POWER_ICONS[k].label = tr(S.powerIcons[k]);
+  for (let i = 0; i < CODEX_ENTRIES.length; i++) { CODEX_ENTRIES[i].label = tr(S.codexEntries[i].label); CODEX_ENTRIES[i].desc = tr(S.codexEntries[i].desc); }
+  for (let i = 0; i < CODEX_HISTOIRE.length; i++) CODEX_HISTOIRE[i] = tr(S.codexHistoire[i]);
+}
+
+// Localise au chargement (langue persistée), puis re-localise À CHAUD à chaque changement de langue
+// (hook onLangChange de js/i18n.js) — sans reload, donc sans couper la musique.
+if (typeof MFI18N !== 'undefined') {
+  localizeData();
+  if (MFI18N.onLangChange) MFI18N.onLangChange(localizeData);
+}
+
+// Applique au boot la couche d'équilibrage (data/balance.json committé + tweaks locaux). Async, mais
+// terminé bien avant tout spawn (l'utilisateur passe par le menu). N'altère que des chiffres → indépendant de la langue.
+Balance.bootApply();
+
+// Guide « comment jouer » — construit dynamiquement pour citer CFG (pas de chiffres figés).
+function codexGuide() {
+  const inc = CFG.incomeBase, tick = CFG.incomeTick, gold = CFG.startGold;
+  // Raccourcis affichés via keyLabel : restent justes même après réassignation.
+  const kb = (typeof Keybinds !== 'undefined') ? Keybinds.get('build') : 'KeyB';
+  const kl = (typeof keyLabel === 'function') ? keyLabel : (c => c);
+  const p1 = kl((typeof Keybinds !== 'undefined') ? Keybinds.get('power1') : 'KeyA');
+  const p2 = kl((typeof Keybinds !== 'undefined') ? Keybinds.get('power2') : 'KeyZ');
+  const p3 = kl((typeof Keybinds !== 'undefined') ? Keybinds.get('power3') : 'KeyE');
+  const p4 = kl((typeof Keybinds !== 'undefined') ? Keybinds.get('power4') : 'KeyR');
+  // tpl(clé, …valeurs) : traduit la clé FR puis substitue {0},{1}… (garde les dictionnaires propres).
+  const tpl = function (s) { const a = arguments; return tr(s).replace(/\{(\d+)\}/g, function (_, i) { return a[+i + 1]; }); };
+  return [
+    { h: tr('But du jeu') },
+    tr("Détruisez le Sanctuaire adverse, à l'autre bout du couloir. Le vôtre doit tenir : s'il tombe, vous perdez."),
+    "",
+    { h: tr('Économie : or & Faveur') },
+    tpl("Vous démarrez avec {0} or. L'or rentre passivement (income) toutes les {1} s", gold, tick),
+    tpl("(base : +{0} or). Chaque bâtiment de recrutement augmente aussi votre income : construire,", inc),
+    tr("c'est investir. La Faveur est une ressource séparée qui se régénère seule et finance les pouvoirs divins."),
+    "",
+    { h: tr('Recruter') },
+    tpl("Ouvrez la grille de construction (touche [{0}]) ou choisissez une case avec [1]–[8].", kl(kb)),
+    tr("Posez le bâtiment dans votre zone de construction. Il fait apparaître ses créatures par vagues, toutes seules."),
+    tr("Vous ne déplacez jamais vos unités : elles avancent et engagent l'ennemi le plus proche dans leur vision."),
+    "",
+    { h: tr('Évoluer : Mortel → Mythique → Légendaire') },
+    tpl("Sélectionnez un bâtiment pour faire monter toute sa lignée. Le rang 2 coûte ~{0} or par demeure, le rang 7 ~{1} or.", CFG.evolve[2], CFG.evolve[7]),
+    tr("Vous pouvez faire évoluer autant de lignées que vous voulez en Mythique, mais UNE SEULE pourra atteindre le Légendaire."),
+    tr("Choisissez bien : c'est votre stratégie de fin de partie."),
+    "",
+    { h: tr('Pouvoirs divins') },
+    tpl("Dépensez la Faveur en sorts à cooldown pour renverser un échange ou défendre. Raccourcis : [{0}] [{1}] [{2}] [{3}].", p1, p2, p3, p4),
+    tr("Selon votre faction : Foudre, Orage et Tempête de Zeus, Colère de Poséidon, Marteau de Thor…"),
+    "",
+    { h: tr('Contrôles') },
+    tpl("[{0}] construire · [1]–[8] cases de construction · [{1}] pouvoirs divins.", kl(kb), p1 + p2 + p3 + p4),
+    tr("Clic gauche : poser / sélectionner / cibler un sort. Clic droit ou [Échap] : annuler."),
+    tr("3D : molette = zoom · souris au bord = défilement · ALT + clic glissé = angle de vue."),
+    tr("[M] coupe le son · [Échap] met en pause."),
+  ];
+}
+
+// Overlay Galerie 3D : iframe plein écran (viewer.html) par-dessus le canvas du jeu.
+// Partagé par les deux rendus (2D/3D) — la page viewer est autonome. Au Retour : revient au Codex.
+function openBestiaireOverlay() {
+  if (typeof document === 'undefined') return;
+  let ov = document.getElementById('mf-bestiaire-overlay');
+  if (!ov) {
+    ov = document.createElement('div');
+    ov.id = 'mf-bestiaire-overlay';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#0c1020;display:none;';
+    const frame = document.createElement('iframe');
+    frame.id = 'mf-bestiaire-frame';
+    frame.title = tr('Galerie 3D');
+    frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;';
+    const back = document.createElement('button');
+    back.id = 'mf-bestiaire-back';
+    back.type = 'button';
+    back.style.cssText = 'position:absolute;bottom:14px;right:14px;z-index:1;padding:8px 16px;'
+      + 'font:bold 15px monospace;color:#e6edff;background:rgba(24,34,58,0.92);'
+      + 'border:1.5px solid #7a5cff;border-radius:4px;cursor:pointer;';
+    back.onmouseenter = function () { back.style.background = 'rgba(74,98,150,0.96)'; back.style.borderColor = '#a9caff'; };
+    back.onmouseleave = function () { back.style.background = 'rgba(24,34,58,0.92)'; back.style.borderColor = '#7a5cff'; };
+    back.onclick = closeBestiaireOverlay;
+    ov.appendChild(frame);
+    ov.appendChild(back);
+    document.body.appendChild(ov);
+  }
+  const frame = document.getElementById('mf-bestiaire-frame');
+  // Rafraîchit les libellés à CHAQUE ouverture (la langue a pu changer à chaud entre deux ouvertures,
+  // l'overlay étant créé une seule fois) → le bouton « Retour » suit la langue active.
+  frame.title = tr('Galerie 3D');
+  const back = document.getElementById('mf-bestiaire-back');
+  if (back) back.textContent = '← ' + tr('Retour');
+  // (re)charge le viewer à chaque ouverture (état frais)
+  frame.src = 'viewer.html';
+  ov.style.display = 'block';
+}
+function bestiaireOpen() {
+  if (typeof document === 'undefined') return false;
+  const ov = document.getElementById('mf-bestiaire-overlay');
+  return !!ov && ov.style.display !== 'none';
+}
+function closeBestiaireOverlay() {
+  if (typeof document === 'undefined') return;
+  const ov = document.getElementById('mf-bestiaire-overlay');
+  if (ov) {
+    ov.style.display = 'none';
+    const frame = document.getElementById('mf-bestiaire-frame');
+    if (frame) frame.src = 'about:blank';   // libère le contexte WebGL du viewer
+  }
+  // de retour au Codex (le hub), quel que soit le rendu
+  if (typeof MFUI !== 'undefined') MFUI.mode = 'codex';
+}
+
+/* --- Palette / direction artistique (docs/07) --- */
+const SIDE_COL = {
+  left:  { name: 'Olympe', cloak: '#2f6fd0', accent: '#88d6ff', metal: '#c2ccd8', skin: '#f0c089', banner: '#ffd54a' },
+  right: { name: 'Asgard', cloak: '#b83b2e', accent: '#ff9d6e', metal: '#cdbfa6', skin: '#e8bd86', banner: '#9fe0ff' },
+};
+const RANK_AURA = { mortel: null, mythique: '#d4ecff', legendaire: '#ffd24a' };
+
+/* =====================================================================
+ * Audio procédural (WebAudio) — SFX + musique par faction (docs/07).
+ * Tout est synthétisé : aucun asset binaire à charger. Tolérant aux erreurs
+ * (sur serveur ou navigateur sans WebAudio, tous les appels sont inertes).
+ *
+ * API SFX   : build · evolve · divine · divineCrit · win · lose · error ·
+ *             spawn(side) · buildingDestroy() · sanctuaryDestroy()
+ * API musique : musicFor(mode, faction) — appelé chaque frame, idempotent ;
+ *               toggleMute() · isMuted() · setVolume(0..1) · getVolume() · resume()
+ * ===================================================================== */
+/* FAMILLES SONORES DE COMBAT par lignée (docs/07 §Audio — « Bruits de combat »). Purement COSMÉTIQUE :
+ * lu par Sound (unitHit/unitShot/unitImpact/unitDeath), jamais par la sim. Clé = creatureId.
+ *   hit   : impact de mêlée  — 'blade' (lame) · 'blunt' (massue/poing/contondant) · 'pierce' (lance/estoc/dard) · 'bite' (morsure/griffe)
+ *   shot  : tir (au lâcher)   — 'bow' (arc/javelot) · 'spit' (crachat de venin) · 'rock' (rocher) · 'magic' (regard/sort)
+ *   death : cri de mort       — 'human' (humanoïde) · 'beast' (bête) · 'monster' (monstre/géant) · 'flyer' (volant)
+ * Lignée absente / champ omis → repli par type d'attaque, projKind et kind (cf. Sound.cmbFamily). */
+const COMBAT_SFX = {
+  // Olympe
+  oly_hoplite:  { hit: 'pierce', death: 'human' },
+  oly_chasseur: { hit: 'blade',  shot: 'bow',   death: 'human' },
+  oly_limier:   { hit: 'bite',   death: 'beast' },
+  oly_serpent:  { hit: 'bite',   death: 'monster' },
+  oly_geant:    { hit: 'blunt',  shot: 'rock',  death: 'monster' },
+  oly_gorgone:  { hit: 'bite',   shot: 'magic', death: 'monster' },
+  // Asgard
+  asg_berserker: { hit: 'blade', death: 'human' },
+  asg_loup:      { hit: 'bite',  death: 'beast' },
+  asg_geant:     { hit: 'blunt', death: 'monster' },
+  asg_valkyrie:  { hit: 'pierce', shot: 'bow', death: 'flyer' },
+  asg_draugr:    { hit: 'blade', death: 'human' },
+  asg_serpent:   { hit: 'bite',  death: 'monster' },
+  // Khemet
+  khe_montou:    { hit: 'pierce', death: 'human' },
+  khe_serpopard: { hit: 'bite',   death: 'beast' },
+  khe_chacal:    { hit: 'bite',   death: 'beast' },
+  khe_scorpion:  { hit: 'pierce', death: 'monster' },
+  khe_serpent:   { hit: 'bite',   shot: 'spit', death: 'monster' },
+  khe_sobek:     { hit: 'bite',   death: 'monster' },
+  khe_aigle:     { hit: 'bite',   shot: 'bow',  death: 'flyer' },
+  // Svarga
+  sva_naga:      { hit: 'blade', shot: 'bow',   death: 'monster' },
+  sva_garuda:    { hit: 'bite',  shot: 'bow',   death: 'flyer' },
+  sva_rakshasa:  { hit: 'blade', death: 'monster' },
+  sva_vanara:    { hit: 'blunt', death: 'beast' },
+  sva_elephant:  { hit: 'blunt', death: 'beast' },
+  sva_gandharva: { hit: 'blade', shot: 'magic', death: 'human' },
+};
+
+const Sound = (function () {
+  const SEMI = i => Math.pow(2, i / 12);          // ratio de fréquence pour i demi-tons
+  const SFX_VOL = 0.9, MUSIC_VOL = 0.5;
+  const COMBAT_VOL = 0.55, COMBAT_DUCK = 0.35;   // bus combat (relatif à SFX_VOL) + niveau pendant un pouvoir divin — à équilibrer
+
+  let ac = null, master = null, sfxBus = null, musBus = null, cmbBus = null, noiseBuf = null;
+  let muted = false, lastSpawn = 0, lastThunder = 0, vol = 1;   // vol = volume maître (0..1), persisté
+  let raLoop = null;   // handle de la boucle SOUTENUE du rayon de Rê (flux continu) — un seul à la fois
+  /* Échantillons audio enregistrés (SFX trop crédibles pour être synthétisés).
+     Décodés en AudioBuffer au démarrage, joués via sfxBus. Voir assets/audio/NOTICE.md. */
+  const SAMPLES = { thunder: 'assets/audio/sfx/thunder.wav', ra_beam: 'assets/audio/sfx/ra_beam.wav' };
+  /* Banques de bruitages enregistrés (CC0, cf. NOTICE.md) : groupe → nb de variantes. Fichiers
+     assets/audio/sfx/<groupe>_<i>.ogg (ou <groupe>.ogg si 1 seule variante). Une variante est tirée
+     au hasard (Math.random, jamais world.rng) à chaque déclenchement, sans répéter la précédente. */
+  const SFX_BANKS = {
+    hit_blade: 4, hit_blunt: 4, hit_pierce: 4, hit_bite: 4,             // impacts de mêlée par arme
+    shot_bow: 3, shot_spit: 3, shot_rock: 2, shot_magic: 2,             // tirs (au lâcher)
+    imp_arrow: 4, imp_rock: 2, imp_spit: 2,                             // impacts de projectile
+    death_human: 4, death_beast: 4, death_monster: 4, death_flyer: 2,   // morts d'unité
+    ui_select: 1, ui_error: 1, ui_build: 2, ui_upgrade: 1, ui_evolve: 1, spawn: 2,
+    bld_destroy: 2, sanct_destroy: 1, sanct_rubble: 1,
+  };
+  for (const g in SFX_BANKS) {
+    const n = SFX_BANKS[g];
+    if (n === 1) SAMPLES[g] = 'assets/audio/sfx/' + g + '.ogg';
+    else for (let i = 1; i <= n; i++) SAMPLES[g + '_' + i] = 'assets/audio/sfx/' + g + '_' + i + '.ogg';
+  }
+  const sampleBuf = {};
+  const lastVariant = {};
+  // Tire le nom d'une variante d'une banque (évite de rejouer la même deux fois de suite).
+  function variant(g) {
+    const n = SFX_BANKS[g] || 0; if (n <= 1) return g;
+    let i = 1 + Math.floor(Math.random() * n);
+    if (i === lastVariant[g]) i = 1 + (i % n);
+    lastVariant[g] = i; return g + '_' + i;
+  }
+  try { muted = localStorage.getItem('mythfight_muted') === '1'; } catch (e) {}
+  try { const v = parseFloat(localStorage.getItem('mythfight_volume')); if (!isNaN(v)) vol = Math.max(0, Math.min(1, v)); } catch (e) {}
+
+  let noAudio = false;                                   // headless/tests : pas d'AudioContext → on ne réessaie plus
+  function ensure() {
+    if (ac) return ac;
+    if (noAudio) return null;
+    try {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      master = ac.createGain(); master.gain.value = vol; master.connect(ac.destination);
+      sfxBus = ac.createGain(); sfxBus.gain.value = muted ? 0 : SFX_VOL; sfxBus.connect(master);
+      musBus = ac.createGain(); musBus.gain.value = 0; musBus.connect(master);
+      // Bus COMBAT (sous-bus de sfxBus → mute/volume maître respectés) : nettement sous la musique et
+      // les pouvoirs divins ; atténué temporairement (ducking) quand un pouvoir divin frappe.
+      cmbBus = ac.createGain(); cmbBus.gain.value = COMBAT_VOL; cmbBus.connect(sfxBus);
+      for (const k in SAMPLES) loadSample(k);            // décodage anticipé (prêt avant le 1er sort)
+    } catch (e) { ac = null; noAudio = true; }
+    return ac;
+  }
+  function loadSample(name) {
+    if (!ac || sampleBuf[name] || typeof fetch !== 'function') return;
+    fetch(SAMPLES[name]).then(function (r) { return r.arrayBuffer(); })
+      .then(function (b) { return ac.decodeAudioData(b); })
+      .then(function (buf) { sampleBuf[name] = buf; })
+      .catch(function () {});                            // échec → repli synthétique au moment de jouer
+  }
+  /* Joue un échantillon décodé : variation de hauteur (rate), volume, pan, et
+     fenêtre (offset/dur) + fondu de sortie optionnels. Renvoie false si non prêt. */
+  function playSample(name, opt) {
+    opt = opt || {}; const buf = sampleBuf[name]; if (!ac || !buf) return false;
+    const s = ac.createBufferSource(); s.buffer = buf; s.playbackRate.value = opt.rate || 1;
+    const g = ac.createGain(); g.gain.value = opt.vol == null ? 1 : opt.vol;
+    s.connect(g);
+    let out = g; const pn = panNode(opt.pan); if (pn) { g.connect(pn); out = pn; }
+    out.connect(opt.bus || sfxBus);
+    const t = now() + (opt.delay || 0);
+    if (opt.fade && opt.dur) { g.gain.setValueAtTime(g.gain.value, t + opt.dur - opt.fade); g.gain.linearRampToValueAtTime(0.0001, t + opt.dur); }
+    s.start(t, opt.offset || 0, opt.dur);                // dur indéfini = jusqu'à la fin
+    return t + (opt.dur || buf.duration) / (opt.rate || 1);   // instant de fin (vérité : true)
+  }
+  // Joue une variante d'une banque avec légère variation hauteur/volume (cosmétique, Math.random).
+  function playBank(g, opt) {
+    opt = opt || {};
+    const r = opt.rate || 1, v = opt.vol == null ? 1 : opt.vol;
+    return playSample(variant(g), { rate: r * (0.93 + Math.random() * 0.14), vol: v * (0.82 + Math.random() * 0.18),
+      pan: opt.pan, bus: opt.bus, delay: opt.delay, dur: opt.dur, fade: opt.fade });
+  }
+  function now() { return ac ? ac.currentTime : 0; }
+  function noise() {
+    if (noiseBuf) return noiseBuf;
+    const n = (ac.sampleRate * 1.2) | 0, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    noiseBuf = b; return b;
+  }
+  function panNode(pan) {
+    if (pan == null || !ac.createStereoPanner) return null;
+    const p = ac.createStereoPanner(); p.pan.value = pan; return p;
+  }
+  /* Voix oscillateur enveloppée (attaque exp. + déclin exp.), avec balayage
+     de fréquence optionnel (f→f2) et panoramique. */
+  function tone(t, opt) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = opt.type || 'sine';
+    o.frequency.setValueAtTime(opt.f, t);
+    if (opt.f2) o.frequency.exponentialRampToValueAtTime(Math.max(1, opt.f2), t + opt.dur);
+    const peak = opt.vol == null ? 0.2 : opt.vol, atk = opt.atk == null ? 0.005 : opt.atk;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + atk);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + opt.dur);
+    o.connect(g);
+    let out = g; const pn = panNode(opt.pan); if (pn) { g.connect(pn); out = pn; }
+    out.connect(opt.bus || sfxBus);
+    o.start(t); o.stop(t + opt.dur + 0.02);
+  }
+  /* Bruit filtré (impacts, effondrements, percussions). */
+  function hit(t, opt) {
+    const s = ac.createBufferSource(); s.buffer = noise();
+    const f = ac.createBiquadFilter(); f.type = opt.ftype || 'lowpass';
+    f.frequency.setValueAtTime(opt.f || 1200, t);
+    if (opt.f2) f.frequency.exponentialRampToValueAtTime(Math.max(40, opt.f2), t + opt.dur);
+    if (opt.q) f.Q.value = opt.q;
+    const g = ac.createGain();
+    g.gain.setValueAtTime(opt.vol == null ? 0.2 : opt.vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + opt.dur);
+    s.connect(f); f.connect(g);
+    let out = g; const pn = panNode(opt.pan); if (pn) { g.connect(pn); out = pn; }
+    out.connect(opt.bus || sfxBus);
+    s.start(t); s.stop(t + opt.dur + 0.02);
+  }
+
+  /* --- Combat : familles, limitation de voix, spatialisation, ducking --------------------------
+     Des dizaines d'unités se battent en même temps : chaque déclenchement passe par combat(), qui
+     (1) impose un écart minimal par banque (CMB_GAP), (2) plafonne les voix simultanées par catégorie
+     (CMB_LIMIT) et au total (CMB_TOTAL), (3) panoramique + atténue selon la distance au centre de la
+     vue (listen), (4) route sur cmbBus (sous la musique/les pouvoirs). Variation hauteur/volume et
+     choix de variante : Math.random (cosmétique, jamais world.rng). Valeurs « à équilibrer ». */
+  const CMB_LIMIT = { hit: 6, shot: 4, imp: 4, death: 4 }, CMB_TOTAL = 12, CMB_GAP = 0.035;
+  const CMB_VOL = {   // gain de base par banque (compense l'énergie des fichiers + hiérarchie du mix)
+    hit_blade: 0.45, hit_blunt: 0.5, hit_pierce: 0.7, hit_bite: 0.6,
+    shot_bow: 0.3, shot_spit: 0.45, shot_rock: 0.55, shot_magic: 0.35,
+    imp_arrow: 0.32, imp_rock: 0.65, imp_spit: 0.4,
+    death_human: 0.5, death_beast: 0.5, death_monster: 0.6, death_flyer: 0.5,
+  };
+  const SHOT_IMPACT = { bow: 'imp_arrow', rock: 'imp_rock', spit: 'imp_spit', magic: null };
+  const voices = { hit: [], shot: [], imp: [], death: [] }, lastBankT = {};
+  let listenX = (typeof MAP_W !== 'undefined' ? MAP_W : 920) / 2, listenHalf = listenX;
+  let duckUntil = 0;
+  function spatial(x) {
+    if (x == null || !isFinite(x)) return { pan: 0, gain: 1 };
+    const d = x - listenX, h = Math.max(40, listenHalf), over = Math.abs(d) - h;
+    return { pan: Math.max(-1, Math.min(1, d / h)) * 0.6, gain: over <= 0 ? 1 : Math.max(0.1, 1 - over / h) };
+  }
+  // Famille sonore d'une unité (table COMBAT_SFX, repli par attaque/projKind/kind).
+  function cmbFamily(u) {
+    const e = (u && u.creatureId && typeof COMBAT_SFX !== 'undefined' && COMBAT_SFX[u.creatureId]) || {};
+    const atk = u && u.attack, beast = u && u.kind === 'bete';
+    return {
+      hit: e.hit || (atk === 'contondant' || atk === 'siege' ? 'blunt' : atk === 'perce' ? 'pierce' : beast ? 'bite' : 'blade'),
+      shot: e.shot || (u && u.projKind === 'rock' ? 'rock' : atk === 'magie' ? 'magic' : 'bow'),
+      death: e.death || (beast ? 'beast' : 'human'),
+    };
+  }
+  // Rang → un légendaire sonne plus grave et un peu plus fort.
+  function rankRate(u) { return !u ? 1 : u.rank === 'legendaire' ? 0.86 : u.rank === 'mythique' ? 0.94 : 1; }
+  function rankVol(u)  { return u && u.rank === 'legendaire' ? 1.2 : 1; }
+  function combat(cat, bank, x, u, extra) {
+    if (!ensure() || ac.state !== 'running' || muted || !bank) return false;
+    const t = now();
+    if (lastBankT[bank] != null && t - lastBankT[bank] < CMB_GAP) return false;
+    let total = 0;
+    for (const k in voices) { const l = voices[k]; let n = 0; for (const e of l) if (e > t) l[n++] = e; l.length = n; total += n; }
+    if (voices[cat].length >= CMB_LIMIT[cat] || total >= CMB_TOTAL) return false;
+    const sp = spatial(x), g = (CMB_VOL[bank] || 0.4) * rankVol(u) * sp.gain;
+    if (g < 0.02) return false;
+    let end = playBank(bank, { vol: g, pan: sp.pan, bus: cmbBus, rate: rankRate(u) });
+    if (!end) {                                     // échantillon pas encore décodé → clic synthétique discret
+      hit(t, { f: 1600, f2: 300, q: 0.8, vol: 0.05 * g, dur: 0.07, pan: sp.pan, bus: cmbBus });
+      end = t + 0.07;
+    }
+    if (extra) extra(t, g, sp.pan);
+    lastBankT[bank] = t; voices[cat].push(end);
+    return true;
+  }
+  // Ducking : le combat s'efface sous un pouvoir divin / l'effondrement du Sanctuaire.
+  function duckCombat(dur) {
+    if (!cmbBus) return; const t = now(); duckUntil = Math.max(duckUntil, t + dur);
+    cmbBus.gain.cancelScheduledValues(t);
+    cmbBus.gain.setTargetAtTime(COMBAT_DUCK, t, 0.03);
+    cmbBus.gain.setTargetAtTime(COMBAT_VOL, duckUntil, 0.35);
+  }
+
+  /* --- Musique procédurale ------------------------------------------------
+     Une piste = tempo + gamme (offsets en demi-tons évoquant la culture) +
+     progression d'accords (degrés de la gamme) + timbres. Le séquenceur
+     planifie des doubles-croches en avance (lookahead) ; le changement de
+     piste se fait par fondu enchaîné. */
+  const TRACKS = {
+    // ambiance neutre mythologique (menus)
+    menu:   { bpm: 68,  root: 220.00, scale: [0, 2, 4, 5, 7, 9, 11], prog: [[0, 2, 4], [5, 0, 2], [3, 5, 0], [4, 6, 1]], lead: 'triangle', pad: 'sine',     plead: 0.40, drone: false },
+    // ⚡ Olympe — majeur lumineux, héroïque
+    olympe: { bpm: 104, root: 261.63, scale: [0, 2, 4, 5, 7, 9, 11], prog: [[0, 2, 4], [4, 6, 1], [5, 0, 2], [3, 5, 0]], lead: 'triangle', pad: 'sawtooth', plead: 0.70, drone: false },
+    // ❄️ Asgard — mineur naturel, froid et lourd
+    asgard: { bpm: 74,  root: 196.00, scale: [0, 2, 3, 5, 7, 8, 10], prog: [[0, 2, 4], [5, 0, 2], [3, 5, 0], [6, 1, 3]], lead: 'sine',     pad: 'sawtooth', plead: 0.48, drone: true },
+    // ☀️ Khemet — gamme double harmonique (b2, b6), drone solaire
+    khemet: { bpm: 92,  root: 233.08, scale: [0, 1, 4, 5, 7, 8, 11], prog: [[0, 2, 4], [0, 2, 4], [6, 1, 3], [0, 2, 4]], lead: 'square',   pad: 'triangle', plead: 0.60, drone: true },
+    // 🔱 Svarga — couleur raga (Bhairav), bourdon de tanpura
+    svarga: { bpm: 84,  root: 246.94, scale: [0, 1, 4, 5, 7, 8, 11], prog: [[0, 2, 4], [3, 5, 0], [0, 2, 4], [4, 6, 1]], lead: 'sawtooth', pad: 'sine',     plead: 0.66, drone: true },
+  };
+  /* Pistes audio composées (priment sur la version procédurale de même nom).
+     Une faction sans fichier ici retombe sur son thème synthétisé ci-dessus.
+     (Ajouter les autres factions au fur et à mesure de leur composition.) */
+  // Thèmes de menu interchangeables (réglage MFSettings.menuTheme, toggle dans Options).
+  const MENU_THEMES = {
+    1: 'assets/audio/menu-theme-1.mp3',      // Thème 1 — premier thème composé (Suno)
+    2: 'assets/audio/menu-theme-2.mp3',      // Thème 2 — second thème (croppé 1:12 → fin)
+    3: 'assets/audio/menu-theme-3.mp3',      // Thème 3 — réarrangement orchestral du thème 1 (sources : assets/audio/sources/menu-theme-1-arr/)
+  };
+  // Variantes de thème par faction, choisies en jeu (menu pause). Index 0 = thème par défaut.
+  // Une faction absente d'ici garde un thème unique (MUSIC_FILES) ou son repli procédural (TRACKS).
+  const FACTION_THEMES = {
+    khemet: [
+      { src: 'assets/audio/khemet.mp3',          label: 'Khemet Rising' },
+      { src: 'assets/audio/khemet-rising-2.mp3', label: 'Khemet Rising 2' },
+      { src: 'assets/audio/khemet-throne.mp3',   label: 'Throne of Khemet' },
+    ],
+  };
+  // Index de variante choisi par faction (persisté). Lu/écrit via cycleFactionTheme.
+  const factionThemeIdx = {};
+  try { const raw = localStorage.getItem('mythfight_faction_themes'); if (raw) Object.assign(factionThemeIdx, JSON.parse(raw)); } catch (e) {}
+  function themeIdx(faction) {
+    const list = FACTION_THEMES[faction]; if (!list) return 0;
+    return ((factionThemeIdx[faction] | 0) % list.length + list.length) % list.length;
+  }
+  const MUSIC_FILES = {
+    menu:   MENU_THEMES[1],                  // présence = piste fichier ; src réelle résolue par musicSrc()
+    olympe: 'assets/audio/olympe.mp3',       // « L'Aube d'Olympe »
+    asgard: 'assets/audio/asgard.mp3',       // « Nordic theme »
+    khemet: FACTION_THEMES.khemet[0].src,    // présence = piste fichier ; variante résolue par musicSrc()
+  };
+  // Source réelle d'une piste : le menu et les factions à variantes dépendent du choix courant ; les autres sont fixes.
+  function musicSrc(name) {
+    if (name === 'menu') return MENU_THEMES[MFSettings.get('menuTheme')] || MENU_THEMES[1];
+    if (FACTION_THEMES[name]) return FACTION_THEMES[name][themeIdx(name)].src;
+    return MUSIC_FILES[name];
+  }
+  function degFreq(tk, deg, oct) {
+    const len = tk.scale.length; let d = deg, o = oct || 0;
+    while (d >= len) { d -= len; o++; }
+    while (d < 0)    { d += len; o--; }
+    return tk.root * SEMI(tk.scale[d] + 12 * o);
+  }
+  let mus = null, ducked = false;     // piste courante : { name, kind:'proc'|'file', gain, ... }
+
+  function applyMusVol() {
+    if (!musBus) return;
+    const target = muted ? 0 : (ducked ? MUSIC_VOL * 0.4 : MUSIC_VOL);
+    musBus.gain.setTargetAtTime(target, now(), 0.15);
+  }
+  function newTrackGain() {
+    const g = ac.createGain(); g.gain.value = 0;
+    g.gain.linearRampToValueAtTime(1, now() + 1.2);     // fondu d'entrée
+    g.connect(musBus); return g;
+  }
+  /* Piste audio composée (fichier mp3/ogg) jouée en streaming et bouclée. */
+  function startFileTrack(name) {
+    const g = newTrackGain();
+    const st = { name: name, kind: 'file', gain: g, el: null };
+    try {
+      const el = new Audio(musicSrc(name));
+      el.loop = true; el.preload = 'auto';
+      ac.createMediaElementSource(el).connect(g);        // routé via musBus (mute/duck respectés)
+      const pr = el.play(); if (pr && pr.catch) pr.catch(function () {});
+      st.el = el;
+    } catch (e) { /* échec de lecture → piste silencieuse, on n'interrompt pas le jeu */ }
+    mus = st;
+  }
+  /* Piste procédurale (séquenceur WebAudio). */
+  function startProcTrack(name) {
+    const tk = TRACKS[name]; if (!tk) return;
+    const st = { tk: tk, name: name, kind: 'proc', gain: newTrackGain(), step: 0, nextT: now() + 0.06 };
+    st.timer = setInterval(function () { schedule(st); }, 25);
+    mus = st;
+  }
+  function startTrack(name) {
+    if (MUSIC_FILES[name]) startFileTrack(name);
+    else startProcTrack(name);
+  }
+  function stopTrack(st, fade) {
+    if (!st) return; fade = fade || 0.8;
+    try {
+      st.gain.gain.cancelScheduledValues(now());
+      st.gain.gain.setValueAtTime(st.gain.gain.value, now());
+      st.gain.gain.linearRampToValueAtTime(0.0001, now() + fade);
+    } catch (e) {}
+    if (st.timer) clearInterval(st.timer);
+    setTimeout(function () {
+      try { st.gain.disconnect(); } catch (e) {}
+      if (st.el) { try { st.el.pause(); st.el.src = ''; } catch (e) {} }   // libère l'élément audio
+    }, (fade + 0.3) * 1000);
+  }
+  function schedule(st) {
+    if (!ac || ac.state !== 'running' || mus !== st) return;
+    const stepDur = (60 / st.tk.bpm) / 4;               // double-croche
+    while (st.nextT < now() + 0.12) { playStep(st, st.step, st.nextT); st.step++; st.nextT += stepDur; }
+  }
+  function playStep(st, step, t) {
+    const tk = st.tk, bus = st.gain, spb = 60 / tk.bpm, stepDur = spb / 4;
+    const s16 = step % 16, bar = (step >> 4) % tk.prog.length, chord = tk.prog[bar];
+    if (s16 === 0) {                                    // pad : accord tenu sur la mesure
+      for (let i = 0; i < chord.length; i++)
+        tone(t, { f: degFreq(tk, chord[i], 0), type: tk.pad, vol: 0.045, atk: spb * 0.5, dur: spb * 4.2, bus: bus });
+      if (tk.drone) tone(t, { f: degFreq(tk, 0, -1), type: 'sawtooth', vol: 0.05, atk: 0.4, dur: spb * 4.2, bus: bus });
+    }
+    if (s16 % 4 === 0) tone(t, { f: degFreq(tk, chord[0], -1), type: 'triangle', vol: 0.11, dur: spb * 0.85, bus: bus });   // basse
+    if (Math.random() < tk.plead) {                     // arpège mélodique
+      const note = chord[(s16 + (step >> 2)) % chord.length];
+      tone(t, { f: degFreq(tk, note, 1), type: tk.lead, vol: 0.055, dur: stepDur * 3, bus: bus });
+    }
+    if (s16 % 8 === 4) hit(t, { f: 2600, f2: 500, q: 1, vol: 0.035, dur: 0.1,  ftype: 'bandpass', bus: bus });   // contretemps
+    if (s16 % 4 === 0) hit(t, { f: 150,  f2: 55,  q: 2, vol: 0.07,  dur: 0.15, ftype: 'lowpass',  bus: bus });   // grosse caisse
+  }
+
+  /* Pilote l'état musical depuis la boucle de jeu (idempotent). */
+  function musicFor(mode, faction) {
+    if (!ensure() || ac.state !== 'running') return;    // attend le 1er geste utilisateur (resume)
+    let want = null;
+    if (mode === 'menu' || mode === 'faction' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext') want = 'menu';
+    else if (mode === 'play' || mode === 'pause') want = TRACKS[faction] ? faction : 'olympe';
+    // 'over' → want = null : on coupe la musique pour laisser sonner le sting de fin.
+    ducked = (mode === 'pause');
+    applyMusVol();
+    if (want === (mus && mus.name)) return;
+    const old = mus; mus = null;
+    if (old) stopTrack(old, 0.8);
+    if (want) startTrack(want);
+  }
+  function toggleMute() {
+    muted = !muted;
+    try { localStorage.setItem('mythfight_muted', muted ? '1' : '0'); } catch (e) {}
+    if (ac) { if (sfxBus) sfxBus.gain.setTargetAtTime(muted ? 0 : SFX_VOL, now(), 0.05); applyMusVol(); }
+    return muted;
+  }
+  function setVolume(v) {
+    vol = Math.max(0, Math.min(1, v));
+    try { localStorage.setItem('mythfight_volume', String(vol)); } catch (e) {}
+    if (master) master.gain.setTargetAtTime(vol, now(), 0.03);
+    return vol;
+  }
+
+  return {
+    resume: function () { if (ensure() && ac.state === 'suspended') ac.resume(); },
+    toggleMute: toggleMute,
+    isMuted: function () { return muted; },
+    setVolume: setVolume,
+    getVolume: function () { return vol; },
+    musicFor: musicFor,
+    // Rejoue immédiatement la musique de menu (après changement de thème dans Options).
+    reloadMenu: function () {
+      if (mus && mus.name === 'menu') { const old = mus; mus = null; stopTrack(old, 0.4); startTrack('menu'); }
+    },
+    // Nombre de variantes de thème d'une faction (>1 ⇒ sélecteur affiché en jeu).
+    factionThemeCount: function (faction) { return (FACTION_THEMES[faction] || []).length; },
+    // Libellé de la variante de thème couramment choisie pour une faction.
+    factionThemeLabel: function (faction) { const l = FACTION_THEMES[faction]; return l ? l[themeIdx(faction)].label : ''; },
+    // Passe à la variante suivante (persisté) ; relance la piste à chaud si cette faction joue.
+    cycleFactionTheme: function (faction) {
+      const list = FACTION_THEMES[faction]; if (!list) return null;
+      factionThemeIdx[faction] = (themeIdx(faction) + 1) % list.length;
+      try { localStorage.setItem('mythfight_faction_themes', JSON.stringify(factionThemeIdx)); } catch (e) {}
+      if (mus && mus.name === faction) { const old = mus; mus = null; stopTrack(old, 0.4); startTrack(faction); }
+      return list[themeIdx(faction)].label;
+    },
+
+    // Sélection RTS (marquee) : court blip discret confirmant qu'une unité a été retenue.
+    // Échantillons enregistrés (CC0) en priorité ; repli synthé si pas encore décodés.
+    select: function () { if (!ensure()) return; const t = now();
+      if (!playBank('ui_select', { vol: 0.32 })) tone(t, { f: 660, f2: 880, type: 'triangle', vol: 0.06, dur: 0.07 });
+    },
+    build: function () { if (!ensure()) return; const t = now();
+      if (playBank('ui_build', { vol: 0.7 })) { tone(t, { f: 120, f2: 70, type: 'sine', vol: 0.12, dur: 0.18 }); return; }   // + socle grave (poids)
+      hit(t, { f: 700, f2: 120, q: 1, vol: 0.16, dur: 0.18 });
+      tone(t + 0.02, { f: 360, type: 'triangle', vol: 0.10, dur: 0.14 });
+      tone(t + 0.08, { f: 540, type: 'square',   vol: 0.05, dur: 0.12 });
+    },
+    evolve: function () { if (!ensure()) return; const t = now(), seq = [0, 4, 7, 12];   // arpège majeur ascendant + brillance
+      const rec = playBank('ui_evolve', { vol: 0.6 });   // scintillement magique enregistré ; l'arpège reste (musical, épique)
+      const k = rec ? 0.6 : 1;
+      for (let i = 0; i < seq.length; i++) { const f = 392 * SEMI(seq[i]);
+        tone(t + i * 0.085, { f: f,     type: 'triangle', vol: 0.12 * k, dur: 0.5 });
+        tone(t + i * 0.085, { f: f * 2, type: 'sine',     vol: 0.04 * k, dur: 0.4 });
+      }
+      if (!rec) hit(t, { f: 3000, f2: 1200, q: 0.7, vol: 0.05, dur: 0.5, ftype: 'bandpass' });
+    },
+    // Amélioration (stat, pouvoir, déblocage) : pièces d'or dépensées — distinct de l'évolution de rang.
+    upgrade: function () { if (!ensure()) return;
+      if (!playBank('ui_upgrade', { vol: 0.5 })) this.evolve();
+    },
+    divine: function () { if (!ensure()) return; const t = now(); duckCombat(0.8);
+      tone(t, { f: 150, f2: 42, type: 'sine',     vol: 0.32, dur: 0.7 });    // chute sub
+      tone(t, { f: 220, f2: 70, type: 'sawtooth', vol: 0.12, dur: 0.45 });
+      hit(t,  { f: 5000, f2: 300, q: 0.6, vol: 0.22, dur: 0.5 });            // craquement
+    },
+    divineCrit: function () { if (!ensure()) return; const t = now(); duckCombat(1.1);
+      tone(t, { f: 170, f2: 36, type: 'sine',     vol: 0.40, dur: 1.0 });
+      tone(t, { f: 240, f2: 60, type: 'sawtooth', vol: 0.16, dur: 0.6 });
+      hit(t,  { f: 6500, f2: 250, q: 0.5, vol: 0.30, dur: 0.7 });
+      tone(t + 0.04, { f: 1200, f2: 200, type: 'square', vol: 0.10, dur: 0.3 });
+    },
+    /* Foudre d'Olympe : vrai coup de tonnerre enregistré (échantillon) + socle sub
+       synthétique pour le poids. Calé sur le flash de l'éclair (appelé depuis applyStrike).
+       Variation de hauteur/pan à chaque coup ; les coups rapprochés d'un orage jouent une
+       version courte et plus douce pour ne pas saturer. Repli synthétique si non chargé. */
+    thunder: function (opt) {
+      if (!ensure()) return; opt = opt || {};
+      const t = now(), crit = !!opt.crit;
+      duckCombat(crit ? 1.4 : 1.0);
+      const rapid = (t - lastThunder) < 0.45;   // un clap complet a-t-il déjà sonné récemment ? (orage/ultime)
+      const rate = (crit ? 0.86 : 1.0) * (0.94 + Math.random() * 0.12);   // crit plus grave ; léger random
+      const pan = (Math.random() - 0.5) * 0.5;
+      let ok;
+      if (rapid) {                              // coup rapproché → crack court (évite d'empiler les roulements)
+        ok = playSample('thunder', { rate: rate * 1.06, vol: crit ? 0.6 : 0.42, offset: 0, dur: 0.5, fade: 0.12, pan: pan });
+      } else {                                  // clap complet + roulement, + socle sub pour le poids
+        ok = playSample('thunder', { rate: rate, vol: crit ? 1.0 : 0.82, pan: pan });
+        lastThunder = t;                        // n'arme le throttle que sur un clap complet
+        if (ok) tone(t, { f: crit ? 80 : 95, f2: crit ? 30 : 40, type: 'sine', vol: crit ? 0.34 : 0.22, dur: crit ? 0.9 : 0.6 });
+      }
+      if (!ok) (crit ? this.divineCrit : this.divine)();   // échantillon pas prêt → repli synthé
+    },
+    /* Protection de Rê (Khemet) — montée d'énergie solaire au sommet de la pyramide (phase CHARGE,
+       ~chargeDur). Balayage ascendant + scintillement brillant, sans impact : c'est le télégraphe.
+       100 % synthétisé (pas d'échantillon Commons solaire crédible). Volumes « à équilibrer ». */
+    raCharge: function () { if (!ensure()) return; const t = now();
+      tone(t, { f: 220, f2: 660, type: 'sine',     vol: 0.10, atk: 0.08, dur: 0.5 });   // montée d'énergie
+      tone(t, { f: 440, f2: 1320, type: 'triangle', vol: 0.05, atk: 0.1,  dur: 0.5 });   // harmonique brillante
+      hit(t,  { f: 1800, f2: 5200, q: 0.7, vol: 0.04, dur: 0.5, ftype: 'bandpass' });     // souffle d'air chaud qui s'ouvre
+    },
+    /* Rayon solaire SOUTENU (phase FIRE) — flux CONTINU. API IDEMPOTENTE pilotée chaque frame par l'état de
+       la sim depuis les boucles de rendu : Sound.raBeam(true) tant que raFiring(joueur) est vrai, false sinon.
+       - raBeam(true)  : DÉMARRE la boucle si pas déjà en cours (fondu d'entrée court, anti-clic).
+       - raBeam(false) : ARRÊTE la boucle si en cours (fondu de sortie court, anti-clic).
+       Un SEUL son de flux à la fois (handle interne raLoop). Source BOUCLÉE :
+       · échantillon CC0 « laser beam » (frosty ham, OpenGameArt) traité maison (mono / normalisé / 44,1 kHz),
+         bouclé sur sa portion soutenue interne (loopStart/loopEnd) pour éviter la couture du transitoire/de la queue ;
+       · repli SYNTHÉ si le sample n'est pas encore décodé : deux voix désaccordées (battement « énergie »)
+         + sifflement de chaleur filtré, le tout en boucle continue.
+       Pas un tonnerre (réservé à Zeus) : laser/chaleur solaire. Volume DISCRET (boucle soutenue → moins fort
+       qu'un one-shot pour ne pas fatiguer ni couvrir le tonnerre/les autres SFX), « à équilibrer ». */
+    raBeam: function (on) {
+      if (!ensure()) return;
+      const t = now();
+      if (on) {
+        if (raLoop) return;                                          // déjà en cours → idempotent
+        const VOL = 0.30;                                            // boucle soutenue, discrète — à équilibrer (one-shot était 0,55)
+        const FADE_IN = 0.12;
+        const out = ac.createGain();                                 // gain commun (fondus d'entrée/sortie)
+        out.gain.setValueAtTime(0.0001, t);
+        out.gain.linearRampToValueAtTime(1, t + FADE_IN);
+        const pn = panNode((Math.random() - 0.5) * 0.4); let tail = out;
+        if (pn) { out.connect(pn); tail = pn; }
+        tail.connect(sfxBus);
+        const nodes = [];                                            // voix à arrêter au stop
+        const buf = sampleBuf['ra_beam'];
+        if (buf) {                                                   // --- échantillon CC0 bouclé sur sa portion soutenue ---
+          const s = ac.createBufferSource(); s.buffer = buf;
+          s.loop = true; s.loopStart = buf.duration * 0.25; s.loopEnd = buf.duration * 0.75;   // évite transitoire/queue → pas de clic à la couture
+          s.playbackRate.value = 0.96 + Math.random() * 0.08;        // légère variation, purement cosmétique
+          const g = ac.createGain(); g.gain.value = VOL;
+          s.connect(g); g.connect(out); s.start(t);
+          nodes.push(s);
+        } else {                                                     // --- repli synthé bouclé (sample pas prêt) ---
+          const beam = function (f, type, v) {
+            const o = ac.createOscillator(), g = ac.createGain();
+            o.type = type; o.frequency.value = f; g.gain.value = v;
+            const lfo = ac.createOscillator(), lg = ac.createGain();   // trémolo solaire (pulsation d'intensité)
+            lfo.frequency.value = 11; lg.gain.value = v * 0.18;
+            lfo.connect(lg); lg.connect(g.gain);
+            o.connect(g); g.connect(out); o.start(t); lfo.start(t);
+            nodes.push(o, lfo);
+          };
+          beam(680, 'sawtooth', VOL * 0.55);
+          beam(686, 'sine',     VOL * 0.40);                         // léger désaccord → battement « énergie »
+          const s = ac.createBufferSource(); s.buffer = noise(); s.loop = true;   // sifflement de chaleur
+          const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3600; bp.Q.value = 2.5;
+          const ng = ac.createGain(); ng.gain.value = VOL * 0.45;
+          s.connect(bp); bp.connect(ng); ng.connect(out); s.start(t);
+          nodes.push(s);
+        }
+        raLoop = { out: out, nodes: nodes };
+      } else {
+        if (!raLoop) return;                                         // déjà arrêté → idempotent
+        const FADE_OUT = 0.18, l = raLoop; raLoop = null;
+        l.out.gain.cancelScheduledValues(t);
+        l.out.gain.setValueAtTime(Math.max(0.0001, l.out.gain.value), t);
+        l.out.gain.linearRampToValueAtTime(0.0001, t + FADE_OUT);    // fondu de sortie → pas de clic
+        for (const n of l.nodes) { try { n.stop(t + FADE_OUT + 0.03); } catch (e) {} }
+      }
+    },
+    win: function () { if (!ensure()) return; const t = now(), seq = [0, 4, 7, 12, 16];   // fanfare majeure
+      for (let i = 0; i < seq.length; i++) { const f = 523.25 * SEMI(seq[i]);
+        tone(t + i * 0.13, { f: f,       type: 'triangle', vol: 0.14, dur: 0.6 });
+        tone(t + i * 0.13, { f: f * 1.5, type: 'sine',     vol: 0.04, dur: 0.5 });
+      }
+    },
+    lose: function () { if (!ensure()) return; const t = now(), seq = [0, -2, -3, -5];   // descente mineure
+      for (let i = 0; i < seq.length; i++) tone(t + i * 0.22, { f: 311.13 * SEMI(seq[i]), type: 'sawtooth', vol: 0.13, atk: 0.01, dur: 0.7 });
+    },
+    error: function () { if (!ensure()) return;
+      if (!playBank('ui_error', { vol: 0.45 })) tone(now(), { f: 160, f2: 90, type: 'square', vol: 0.07, dur: 0.12 });
+    },
+    spawn: function (side) { if (!ensure()) return; const t = now();
+      if (t - lastSpawn < 0.06) return; lastSpawn = t;   // anti-mitraillage quand plusieurs unités sortent ensemble
+      const pan = side === 'left' ? -0.35 : side === 'right' ? 0.35 : 0;
+      if (playBank('spawn', { vol: 0.28, pan: pan })) return;   // cliquetis d'équipement (armure/maille) enregistré
+      hit(t,  { f: 1800, f2: 600, q: 1, vol: 0.05, dur: 0.1, ftype: 'bandpass', pan: pan });
+      tone(t, { f: side === 'right' ? 300 : 330, f2: side === 'right' ? 360 : 400, type: 'triangle', vol: 0.05, dur: 0.1, pan: pan });
+    },
+    buildingDestroy: function () { if (!ensure()) return; const t = now();
+      if (playBank('bld_destroy', { vol: 0.75 })) { tone(t, { f: 110, f2: 40, type: 'sine', vol: 0.18, dur: 0.6 }); return; }   // effondrement enregistré + socle sub
+      hit(t,  { f: 800, f2: 80, q: 0.7, vol: 0.20, dur: 0.5 });
+      tone(t, { f: 120, f2: 50, type: 'square', vol: 0.12, dur: 0.4 });
+    },
+    sanctuaryDestroy: function () { if (!ensure()) return; const t = now();   // l'événement décisif : long et grave
+      duckCombat(2.5);
+      if (playSample('sanct_destroy', { vol: 0.95 })) {                     // explosion sourde enregistrée + éboulis + sub
+        playSample('sanct_rubble', { vol: 0.7, delay: 0.25 });
+        tone(t, { f: 80, f2: 28, type: 'sine', vol: 0.3, dur: 1.6 });
+        return;
+      }
+      tone(t, { f: 90,  f2: 30, type: 'sine',     vol: 0.42, dur: 1.6 });    // boom profond
+      tone(t, { f: 160, f2: 40, type: 'sawtooth', vol: 0.16, dur: 1.0 });
+      hit(t,  { f: 4000, f2: 120, q: 0.5, vol: 0.28, dur: 1.4 });            // effondrement
+      tone(t + 0.2, { f: 300, f2: 60, type: 'triangle', vol: 0.10, dur: 0.8 });
+    },
+
+    /* --- Bruits de combat (déclenchés par la sim, gardés typeof Sound) --------------------------
+       Cosmétique pur : lit des champs d'unité, ne modifie rien, n'utilise jamais world.rng. */
+    // Centre de la vue (x sim) + demi-largeur visible : panoramique/atténuation. Appelé par les boucles de rendu.
+    listen: function (cx, halfW) { if (isFinite(cx)) listenX = cx; if (isFinite(halfW) && halfW > 0) listenHalf = halfW; },
+    cmbFamily: cmbFamily,
+    // Impact de mêlée — appelé À L'INSTANT où le dégât est appliqué (frame de contact).
+    unitHit: function (src, tgt) {
+      combat('hit', 'hit_' + cmbFamily(src).hit, tgt ? tgt.x : (src && src.x), src);
+    },
+    // Tir — appelé au LÂCHER du projectile (spawnProjectile). src = unité ou tour.
+    unitShot: function (src, kind) {
+      const f = kind === 'rock' ? 'rock' : cmbFamily(src).shot;
+      combat('shot', 'shot_' + f, src && src.x, src, f === 'bow' ? function (t, g, pan) {
+        tone(t, { f: 230, f2: 150, type: 'triangle', vol: 0.05 * g, dur: 0.07, pan: pan, bus: cmbBus });   // claquement de corde
+      } : null);
+    },
+    // Impact de projectile — appelé quand le projectile touche (dégât appliqué).
+    unitImpact: function (pr) {
+      if (!pr) return;
+      const f = pr.kind === 'rock' ? 'rock' : cmbFamily(pr.src).shot;
+      combat('imp', SHOT_IMPACT[f], pr.x, pr.src);
+    },
+    // Mort d'une unité (handleDeath).
+    unitDeath: function (u) {
+      combat('death', 'death_' + cmbFamily(u).death, u && u.x, u);
+    },
+  };
+})();

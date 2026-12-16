@@ -1,0 +1,1482 @@
+/* =====================================================================
+ * Myths Fight 3D — render3d.js
+ * Rendu Three.js (low-poly procédural) façon RTS Warcraft 3.
+ * Réutilise la simulation 2D (data.js / sim.js / ai.js) — seul le rendu change.
+ * Fournit aussi les fonctions FX & utilitaires dont sim.js dépend.
+ * ===================================================================== */
+
+/* --- Utilitaires partagés (repris de render.js, requis par sim.js) --- */
+function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+const fxr = makeRNG(7);
+
+/* --- Mapping coordonnées simulation (x:0..MAP_W, y:~150..210) → monde 3D --- */
+const MAP = { cx: MAP_W / 2, cy: LANE_Y, sx: 0.105, sz: 0.18 };   // cx = centre du couloir, cy = lane centrale
+const MAP_WORLD_W = MAP_W * MAP.sx;     // largeur du champ en unités monde (bases aux extrémités, ≈ ±48)
+function wx(x) { return (x - MAP.cx) * MAP.sx; }
+function wz(y) { return (y - MAP.cy) * MAP.sz; }
+function toWorld(x, y, h) { return new THREE.Vector3(wx(x), h || 0, wz(y)); }
+// Demi-PROFONDEUR du contenu sur l'axe Z (monde) : dérivée des zones de construction (qui flanquent le
+// couloir au-dessus/en dessous) → c'est l'étendue verticale réelle à révéler par le pan vertical. Data-driven
+// (reste synchro si les zones changent dans data.js). ≈ ±15,5 u pour les zones y:94..266 autour de LANE_Y.
+const MAP_WORLD_D_HALF = (function () {
+  let m = 0;
+  for (const side of ['left', 'right']) for (const z of BUILD_ZONE[side]) m = Math.max(m, Math.abs(wz(z.y0)), Math.abs(wz(z.y1)));
+  return m;
+})();
+
+/* --- Caméra : zoom (= largeur visible en unités monde) + déplacement latéral (panX) & vertical (panZ) --- */
+const ZOOM_MIN = 26;                         // vue rapprochée (tactique)
+const ZOOM_MAX = MAP_WORLD_W + 12;           // dézoom max : encadre les deux bases + marge
+let panX = 0;                                // décalage latéral de la caméra (axe X monde)
+let panZ = 0;                                // décalage vertical (profondeur, axe Z monde) — pan vertical
+let _visD = 0;                               // PROFONDEUR sol réellement visible (axe Z), calculée par fitCamera
+/* --- Cadrage adaptatif au ratio d'écran (paysage + portrait) — voir docs/07 « Échelle & cadrage mobile »
+ * Deux leviers indépendants gardent les unités/bâtiments à une taille LISIBLE quel que soit le ratio :
+ *  1. ZOOM PAR DÉFAUT ∝ largeur d'écran (`defaultZoom`) → px/unité ≈ constant (cible CAM_TARGET_PXU).
+ *     Sur écran très étroit (portrait), borné par ZOOM_MIN → on ne montre qu'un tronçon du couloir
+ *     et le PAN horizontal parcourt la longueur (comportement type RTS, cohérent avec le 2D).
+ *  2. PLAFOND DE HAUTEUR VISIBLE (`CAM_LANE_VIEW_H`) → en portrait, le « fit largeur » montrerait une
+ *     immense bande verticale vide (le couloir est mince) ; on borne donc la hauteur visible pour
+ *     resserrer sur le couloir. La valeur est calée AU-DESSUS de la hauteur visible du desktop 16:9
+ *     au zoom par défaut → le desktop reste STRICTEMENT inchangé (le plafond ne mord jamais là). */
+const CAM_TARGET_PXU = 20;        // pixels-écran par unité monde visés (réf. desktop 1440px @ zoom 72)
+const CAM_LANE_VIEW_H = 42;       // hauteur visible max (unités monde) ; > visH desktop 16:9 → no-op desktop
+let _visW = ZOOM_MAX;             // largeur réellement visible après plafonnement (lue par clampPan/pan tactile)
+let _zoomAuto = true;             // vrai tant que le joueur n'a pas zoomé à la main → le resize re-cale le défaut
+const CAM_DEFAULT_ZOOM = 72;      // zoom desktop historique (largeur visible) — préservé tel quel sur grand écran
+/* Zoom par défaut adapté au ratio. Sur desktop (non compact) → zoom historique inchangé (aucune
+ * régression grand écran 16:9). Sur écran compact/étroit (mobile, portrait) → largeur visible réduite
+ * pour que px/unité reste ≥ CAM_TARGET_PXU (unités lisibles), sans jamais dézoomer au-delà du défaut. */
+function defaultZoom(w) {
+  w = w || VW;
+  // Adapté sur appareil TACTILE (mobile/tablette, paysage compris) ; la formule s'auto-limite (≤ défaut)
+  // donc sur grand écran tactile elle retombe sur le zoom historique → aucune régression desktop/tablette large.
+  const touch = (typeof MFEnv !== 'undefined' && MFEnv.touch);
+  if (!touch) return CAM_DEFAULT_ZOOM;                          // desktop souris : strictement inchangé
+  return clamp(Math.min(CAM_DEFAULT_ZOOM, w / CAM_TARGET_PXU), ZOOM_MIN, ZOOM_MAX);
+}
+// Orbite (ALT + clic gauche glissé). Lacet (yaw) LIBRE 360° (l'anneau d'horizon masque le tour) ;
+// tangage (pitch) borné (jamais à plat ni à la verticale). Défaut = vue RTS d'origine.
+const CAM_PITCH_DEF = 51 * Math.PI / 180, CAM_PITCH_MIN = 30 * Math.PI / 180, CAM_PITCH_MAX = 72 * Math.PI / 180;
+let camYaw = 0, camPitch = CAM_PITCH_DEF;
+
+/* --- Caches géométrie / matériaux (perf : partage entre unités) --- */
+const _geo = {}, _mat = {}, _emat = {};
+function boxG(w, h, d) { const k = w + '_' + h + '_' + d; if (!_geo[k]) _geo[k] = new THREE.BoxGeometry(w, h, d); return _geo[k]; }
+function mat(c) { if (!_mat[c]) _mat[c] = new THREE.MeshLambertMaterial({ color: new THREE.Color(c) }); return _mat[c]; }
+function emat(c, o) { const k = c + (o || 0.6); if (!_emat[k]) _emat[k] = new THREE.MeshBasicMaterial({ color: new THREE.Color(c), transparent: true, opacity: o || 0.6 }); return _emat[k]; }
+// Matériau LUMINEUX ADDITIF (halo/traînée radiante) — cf. FX « sublimé » du Trait d'Atalante (or solaire). Mélange
+//   additif (les couches s'éclaircissent), sans écriture de profondeur (ne masque pas ce qu'il y a derrière).
+const _gmat = {};
+function gmat(c, o) { const k = c + '|' + (o || 0.7); if (!_gmat[k]) _gmat[k] = new THREE.MeshBasicMaterial({ color: new THREE.Color(c), transparent: true, opacity: o || 0.7, blending: THREE.AdditiveBlending, depthWrite: false }); return _gmat[k]; }
+function box(w, h, d, c, x, y, z) { const m = new THREE.Mesh(boxG(w, h, d), mat(c)); m.position.set(x || 0, y || 0, z || 0); return m; }
+// Matériau PIERRE partagé (docs/14 §7 — pétrification). Gris froid, double-face (comme les meshes de créature).
+// Un seul matériau pour toutes les statues : look identique → aucune allocation par unité (les originaux sont
+// sauvegardés par mesh et restaurés à la fin de la pétrification, cf. setPetrified3D).
+let _stoneMat = null;
+function stoneMat() { if (!_stoneMat) _stoneMat = new THREE.MeshLambertMaterial({ color: new THREE.Color('#8d8d95'), emissive: new THREE.Color('#3a3a40'), side: THREE.DoubleSide }); return _stoneMat; }
+/* Bascule l'unité modèle en PIERRE (swap des matériaux) ou restaure ses matériaux d'origine. Idempotent.
+ * Les meshes d'une créature partagent leurs matériaux entre clones (SkeletonUtils.clone) : on ne mute donc
+ * JAMAIS le matériau d'origine — on remplace la référence sur CE mesh et on garde l'original en userData. */
+function setPetrified3D(o, on) {
+  if (!o.model || o.petrified === on) return;
+  o.petrified = on;
+  if (!o.meshList) { o.meshList = []; o.model.traverse(function (m) { if (m.isMesh) o.meshList.push(m); }); }
+  const sm = stoneMat();
+  for (const m of o.meshList) {
+    if (on) { if (m.userData._origMat === undefined) m.userData._origMat = m.material; m.material = sm; }
+    else if (m.userData._origMat !== undefined) { m.material = m.userData._origMat; m.userData._origMat = undefined; }
+  }
+}
+
+/* --- État Three.js --- */
+let scene, camera, renderer, groundMesh, sunLight;
+let VW = 960, VH = 540, zoom = 72;   // zoom = largeur visible en unités monde (voir ZOOM_MIN/MAX)
+let _camBase = new THREE.Vector3(), _camTarget = new THREE.Vector3(0, 0, 0);
+const U3 = new Map(), B3 = new Map(), P3 = new Map();   // id sim → objet 3D (unités / bâtiments / projectiles)
+const BEAM3 = new Map();                                // id sim (world.beams) → mesh du Rayon de l'œil (transitoire)
+const CRI3 = new Map();                                 // id sim (world.cries) → onde du Cri d'Euryale (anneaux dans le cône, transitoire)
+const GAZE3 = new Map();                                // id sim (world.gazes) → faisceau du Regard pétrifiant de Méduse (cône, transitoire)
+const COIL3 = new Map();                                // clé 'constricteur:proie' → spirale d'enlacement (Python/Hydre, persistante tant que le canal dure)
+let sanc3 = {};
+/* Définitions des modèles (UNIT_MODELS / BUILDING_MODELS / SANCTUARY_MODELS) → js3d/models.js
+ * (chargé avant ce fichier). Ici, uniquement les caches runtime. */
+const loadedModels = {};                // creatureId -> { scene, animations, def }
+const loadedBuildingModels = {};        // defId -> { scene, def } ; sanctuaire: clé 'sanc_<faction>'
+
+const selectables = [];                 // groupes raycastables (unités, bâtiments, sanctuaires)
+
+const RANK_SCALE = { mortel: 1.0, mythique: 1.32, legendaire: 1.7 };
+
+function makeSkyTexture() {
+  const c = document.createElement('canvas'); c.width = 8; c.height = 256;
+  const g = c.getContext('2d'); const grd = g.createLinearGradient(0, 0, 0, 256);
+  grd.addColorStop(0, '#22325c'); grd.addColorStop(0.45, '#52719f'); grd.addColorStop(0.8, '#9fb6d6'); grd.addColorStop(1, '#cdd9e8');
+  g.fillStyle = grd; g.fillRect(0, 0, 8, 256);
+  return new THREE.CanvasTexture(c);
+}
+
+/* Horizon : anneau de montagnes (toutes directions) + nuages, pour masquer le vide quand la caméra
+ * tourne librement. Décor statique ajouté une fois (placement pseudo-aléatoire déterministe par index). */
+function buildHorizon() {
+  const mtn = [new THREE.MeshLambertMaterial({ color: new THREE.Color('#7e93b6') }),
+               new THREE.MeshLambertMaterial({ color: new THREE.Color('#6a7f9d') }),
+               new THREE.MeshLambertMaterial({ color: new THREE.Color('#8aa0c0') })];
+  const N = 64;
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2;
+    const rr = 102 + (i * 13 % 22) - 11;                 // rayon varié → ligne de crête irrégulière
+    const h = 16 + (i * 37 % 26), rad = 9 + (i * 7 % 8);
+    const m = new THREE.Mesh(new THREE.ConeGeometry(rad, h, 6), mtn[i % 3]);
+    m.position.set(Math.cos(a) * rr, h / 2 - 3, Math.sin(a) * rr);
+    m.rotation.y = i * 1.7;
+    scene.add(m);
+  }
+  // nuages : amas de sphères aplaties, plus haut et plus loin, semi-transparents
+  const cloudMat = new THREE.MeshLambertMaterial({ color: new THREE.Color('#e3edf7'), transparent: true, opacity: 0.85 });
+  for (let i = 0; i < 30; i++) {
+    const a = (i / 30) * Math.PI * 2 + (i % 5) * 0.12;
+    const rr = 128 + (i * 17 % 34);
+    const grp = new THREE.Group(), puffs = 3 + (i % 3);
+    for (let j = 0; j < puffs; j++) {
+      const s = new THREE.Mesh(new THREE.SphereGeometry(6 + (i + j) % 5, 8, 6), cloudMat);
+      s.position.set((j - puffs / 2) * 7, ((i + j) % 3) * 2, ((i * j) % 3) * 5);
+      s.scale.set(1.5, 0.55, 1.1);
+      grp.add(s);
+    }
+    grp.position.set(Math.cos(a) * rr, 28 + (i * 11 % 20), Math.sin(a) * rr);
+    scene.add(grp);
+  }
+}
+
+function init3D(canvas) {
+  renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  scene = new THREE.Scene();
+  scene.background = makeSkyTexture();
+  scene.fog = new THREE.Fog(new THREE.Color('#9fb3d4'), 50, 200);   // far étendu : bases visibles d'un bout à l'autre
+
+  camera = new THREE.PerspectiveCamera(44, VW / VH, 0.5, 400);
+
+  // lumières
+  scene.add(new THREE.HemisphereLight(0xbcd2ff, 0x4a5a38, 0.85));
+  sunLight = new THREE.DirectionalLight(0xfff2d6, 0.95);
+  sunLight.position.set(-26, 44, 22); sunLight.castShadow = true;
+  sunLight.shadow.mapSize.set(1024, 1024);
+  const sc = sunLight.shadow.camera; sc.left = -MAP_WORLD_W / 2 - 4; sc.right = MAP_WORLD_W / 2 + 4; sc.top = 22; sc.bottom = -22; sc.near = 1; sc.far = 130;
+  scene.add(sunLight); scene.add(sunLight.target);
+
+  // sol (recouvre tout le couloir + marge de part et d'autre)
+  const gMat = new THREE.MeshLambertMaterial({ color: new THREE.Color('#5f8a3c') });
+  groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(360, 360), gMat);   // grand sol : porte l'anneau d'horizon, bord lointain noyé dans le brouillard
+  groundMesh.rotation.x = -Math.PI / 2; groundMesh.receiveShadow = true;
+  scene.add(groundMesh);
+  // route (lane) — longueur calée sur la carte (les bases sont à ses extrémités)
+  const roadW = MAP_WORLD_W + 12;
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(roadW, 5.8), new THREE.MeshLambertMaterial({ color: new THREE.Color('#9c8156') }));
+  road.rotation.x = -Math.PI / 2; road.position.set(0, 0.02, wz(LANE_Y)); road.receiveShadow = true;
+  scene.add(road);
+  // bordures d'herbe foncée
+  for (const zz of [wz(LANE_Y) - 2.9, wz(LANE_Y) + 2.9]) {
+    const e = new THREE.Mesh(new THREE.PlaneGeometry(roadW, 0.25), new THREE.MeshLambertMaterial({ color: new THREE.Color('#4f6f2c') }));
+    e.rotation.x = -Math.PI / 2; e.position.set(0, 0.03, zz); scene.add(e);
+  }
+  buildHorizon();   // anneau de montagnes + nuages tout autour (masque le vide quel que soit l'angle de caméra)
+
+  loadModels();
+  resize3D(window.innerWidth, window.innerHeight);
+}
+
+/* Charge le modèle de test (Fox — CC0 / CC-BY, voir assets/models/NOTICE.md).
+ * Asynchrone : les unités créées avant le chargement utilisent le modèle procédural. */
+function loadModels() {
+  if (!THREE.GLTFLoader) return;
+  const loader = new THREE.GLTFLoader();
+  function loadUnit(key, def) {
+    loader.load(def.url,
+      function (gltf) {
+        // Créatures = meshes low-poly « shell soup » hand-editées (greffes, fills, recombinaisons) :
+        // leurs normales sont peu fiables -> on rend les matériaux DOUBLE-FACE pour qu'aucune face
+        // (normale inversée ou paroi) ne disparaisse par backface culling (sinon « trous » en jeu/galerie).
+        gltf.scene.traverse(function (o) {
+          if (!o.isMesh) return;
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          for (const mat of mats) if (mat) mat.side = THREE.DoubleSide;
+        });
+        loadedModels[key] = { scene: gltf.scene, animations: gltf.animations, def: def };
+      },
+      undefined,
+      function () { console.warn('Myths Fight: modèle non chargé', def.url, '(servir via http, pas file://)'); });
+  }
+  for (const id in UNIT_MODELS) {
+    const base = UNIT_MODELS[id];
+    loadUnit(id, base);                                   // modèle de base (rang Mortel par défaut)
+    if (base.ranks) for (const rk in base.ranks) {        // variantes par rang (héritent du base, surchargent url/clips/scale…)
+      const rdef = Object.assign({}, base, base.ranks[rk]); delete rdef.ranks;
+      loadUnit(id + '@' + rk, rdef);
+    }
+  }
+  // bâtiments (recrutement + tour)
+  for (const id in BUILDING_MODELS) {
+    (function (def, key) {
+      loader.load(def.url,
+        function (gltf) { loadedBuildingModels[key] = { scene: gltf.scene, def: def }; invalidateBuildings(key); },
+        undefined,
+        function () { console.warn('Myths Fight: bâtiment non chargé', def.url); });
+    })(BUILDING_MODELS[id], id);
+  }
+  // sanctuaires (par faction)
+  for (const fac in SANCTUARY_MODELS) {
+    (function (def, key) {
+      loader.load(def.url,
+        function (gltf) { loadedBuildingModels[key] = { scene: gltf.scene, def: def }; invalidateSanctuaires(); },
+        undefined,
+        function () { console.warn('Myths Fight: sanctuaire non chargé', def.url); });
+    })(SANCTUARY_MODELS[fac], 'sanc_' + fac);
+  }
+}
+
+/* Modèle chargé après coup : purge les instances bâties en repli procédural
+ * pour qu'elles soient reconstruites avec le vrai modèle au prochain syncScene. */
+function invalidateBuildings(defId) {
+  for (const [id, o] of B3) {
+    const ref = o.base && o.base.userData && o.base.userData.simRef;
+    if (ref && ref.defId === defId) { scene.remove(o.group); B3.delete(id); }
+  }
+}
+function invalidateSanctuaires() {
+  for (const side of ['left', 'right']) if (sanc3[side]) scene.remove(sanc3[side].group);
+  sanc3 = {};
+}
+
+/* Instancie un modèle de bâtiment : clone, mise à l'échelle (def.height), pose au sol. */
+function instBuildingModel(entry) {
+  const clone = entry.scene.clone(true);
+  let bb = new THREE.Box3().setFromObject(clone), sz = new THREE.Vector3(); bb.getSize(sz);
+  clone.scale.setScalar((entry.def.height || 2.5) / (sz.y || 1));
+  bb = new THREE.Box3().setFromObject(clone); clone.position.y = -bb.min.y;
+  const g = new THREE.Group(); g.add(clone);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+
+function resize3D(w, h) {
+  VW = w; VH = h;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  // Sur changement d'orientation/de taille, re-cale le zoom par défaut adapté au nouveau ratio tant que
+  // le joueur n'a pas zoomé à la main → l'ouverture reste bien cadrée en portrait comme en paysage.
+  if (_zoomAuto) zoom = defaultZoom(w);
+  fitCamera(); clampPan(); fitCamera();
+}
+
+function fitCamera() {
+  const vfov = camera.fov * Math.PI / 180;
+  const hfov = 2 * Math.atan(Math.tan(vfov / 2) * camera.aspect);
+  // Cadrage « contain » : on respecte la largeur demandée (zoom) et, EN PORTRAIT SEULEMENT, un plafond de
+  // hauteur visible (CAM_LANE_VIEW_H) ; on prend alors la distance la PLUS PROCHE des deux → le plafond
+  // resserre sur le couloir (visW < zoom) au lieu de montrer une bande verticale vide. En paysage/desktop,
+  // seule la largeur contraint à toute échelle (zoom comme dézoom) → cadrage historique strictement préservé.
+  const distW = (zoom / 2) / Math.tan(hfov / 2);            // distance pour fitter la largeur = zoom
+  // Plafond de hauteur visible : UNIQUEMENT en portrait (écran plus haut que large). En paysage/desktop le
+  // « fit largeur » ne crée jamais de bande verticale vide → le plafond ne doit JAMAIS mordre (cf. docs/07),
+  // sinon le dézoom est bridé : la caméra ne recule plus assez pour cadrer toute la carte (les deux bases
+  // sortent du champ) et le pan latéral reste coincé sur un tronçon. Hors portrait → distH = ∞ (sans effet).
+  const portrait = camera.aspect < 1;
+  const distH = portrait ? (CAM_LANE_VIEW_H / 2) / Math.tan(vfov / 2) : Infinity; // distance pour fitter la hauteur de couloir
+  const dist = Math.min(distW, distH);
+  _visW = 2 * dist * Math.tan(hfov / 2);               // largeur réellement visible (≤ zoom) → pan horizontal
+  // PROFONDEUR sol visible (axe Z) : la caméra plonge au pitch → le champ vertical (vfov) couvre, projeté au
+  // sol, une bande [near, far] d'autant plus PROFONDE que la plongée est rasante. Sert au clamp du pan vertical.
+  // Le sommet de l'image regarde plus à l'horizontale (élévation pitch−vfov/2) → si quasi-horizon, on borne.
+  const cot = a => Math.cos(a) / Math.sin(a);
+  const hCam = dist * Math.sin(camPitch);              // hauteur caméra au-dessus du sol (cible en y=0)
+  const elTop = camPitch - vfov / 2;                   // élévation du rayon « haut d'écran » (plus rasant)
+  const far = elTop > 0.05 ? hCam * (cot(elTop) - cot(camPitch)) : MAP_WORLD_D_HALF * 4;   // profondeur au-delà de la cible
+  const near = hCam * (cot(camPitch) - cot(camPitch + vfov / 2));                          // profondeur en deçà
+  _visD = far + near;
+  const horiz = dist * Math.cos(camPitch);             // orbite sphérique autour de la cible (yaw + pitch bornés)
+  _camTarget.x = panX;
+  _camTarget.z = panZ;
+  _camBase.set(
+    _camTarget.x + Math.sin(camYaw) * horiz,
+    _camTarget.y + dist * Math.sin(camPitch),
+    _camTarget.z + Math.cos(camYaw) * horiz
+  );
+}
+// fait pivoter la caméra (radians) autour de la cible ; angles bornés pour garder le couloir lisible
+function orbitCamera(dYaw, dPitch) {
+  camYaw += dYaw;   // rotation est-ouest LIBRE (360°) — sin/cos gèrent n'importe quel angle
+  camPitch = clamp(camPitch + dPitch, CAM_PITCH_MIN, CAM_PITCH_MAX);
+  fitCamera();
+}
+// borne le pan pour ne jamais sortir de la carte (X) ni des zones de construction (Z) ; recentre quand tout
+// est visible (maxPan = 0 → l'axe ne bouge plus). Le pan vertical n'a d'effet que zoomé (profondeur visible
+// < contenu) ; dézoomé, tout le couloir tient à l'écran → panZ revient à 0.
+function clampPan() {
+  const visHalf = _visW / 2, mapHalf = MAP_WORLD_W / 2, margin = 5;   // _visW = largeur RÉELLE (plafond hauteur en portrait)
+  const maxPan = Math.max(0, mapHalf - visHalf + margin);
+  panX = clamp(panX, -maxPan, maxPan);
+  const visDHalf = _visD / 2, marginZ = 3;
+  const maxPanZ = Math.max(0, MAP_WORLD_D_HALF - visDHalf + marginZ);
+  panZ = clamp(panZ, -maxPanZ, maxPanZ);
+}
+function setZoom(z) { zoom = clamp(z, ZOOM_MIN, ZOOM_MAX); _zoomAuto = false; fitCamera(); clampPan(); }
+// pan caméra : dxWorld le long du couloir (X), dzWorld en profondeur (Z, +Z = vers la caméra / bas d'écran)
+function panCamera(dxWorld, dzWorld) { panX += dxWorld; if (dzWorld) panZ += dzWorld; clampPan(); fitCamera(); }
+// Cadre sur le camp du joueur au démarrage (gauche pour J1, droite pour J2) ; le zoom par défaut est
+// (re)calé sur le ratio courant pour une ouverture bien cadrée en portrait comme en paysage.
+function resetCamera(side) { zoom = defaultZoom(VW); _zoomAuto = true; camYaw = 0; camPitch = CAM_PITCH_DEF; panZ = 0; fitCamera(); panX = (side === 'right') ? wx(MAP_W - 20) : wx(20); clampPan(); fitCamera(); }
+// vrai quand la largeur visible ne montre pas toute la carte (→ le pan horizontal a un effet)
+function canPan() { return _visW / 2 < MAP_WORLD_W / 2 - 5; }
+// vrai quand la profondeur visible ne montre pas tout le contenu (→ le pan vertical a un effet, surtout zoomé)
+function canPanV() { return _visD / 2 < MAP_WORLD_D_HALF - 1; }
+// largeur monde réellement visible (≤ zoom à cause du plafond de hauteur en portrait) — pour le pan tactile
+function visibleWorldW() { return _visW; }
+// profondeur sol réellement visible (axe Z) — pour la vitesse du pan vertical tactile
+function visibleWorldD() { return _visD; }
+
+/* --- Modèles : unités --- */
+function auraRing(rank, scale) {
+  const a = RANK_AURA[rank]; if (!a) return null;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.85, 20), emat(a, 0.5));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; ring.scale.setScalar(scale);
+  return ring;
+}
+function buildModelUnit(creatureId, side, rank, kind) {
+  // modèle par rang si fourni (ex. Mythique → Myrmidon, Légendaire → Champion d'Arès) ; sinon le modèle de base
+  const M = loadedModels[creatureId + '@' + rank] || loadedModels[creatureId];
+  const g = new THREE.Group();
+  const clone = THREE.SkeletonUtils.clone(M.scene);
+  const sc = RANK_SCALE[rank], def = M.def;
+  // échelle (def.scale explicite, sinon calée sur def.height) + pose au sol + orientation
+  let bb = new THREE.Box3().setFromObject(clone), szv = new THREE.Vector3(); bb.getSize(szv);
+  clone.scale.setScalar(def.scale ? def.scale * sc : ((def.height || 2.6) * sc) / (szv.y || 1));
+  // yOffsetRankScaled (volants qui réutilisent le MÊME modèle aux 3 rangs, ex. Corbeau d'Asgard) : l'altitude de vol suit
+  //   l'échelle de rang (yOffset × RANK_SCALE) → le clip Death, qui descend de yOffset/scale en unités MODÈLE, finit
+  //   PILE au sol à tous les rangs (sinon il s'enfoncerait de (sc−1)·yOffset au Mythique/Légendaire).
+  bb = new THREE.Box3().setFromObject(clone); clone.position.y = -bb.min.y + (def.yOffset || 0) * (def.yOffsetRankScaled ? sc : 1);
+  clone.rotation.y = (side === 'left' ? Math.PI / 2 : -Math.PI / 2) + (def.faceOffset || 0);   // faceOffset = corrige l'axe avant du modèle
+  clone.traverse(function (m) { if (m.isMesh) m.castShadow = false; });
+  g.add(clone);
+  // anneau d'équipe (le modèle n'est pas teinté par camp) + aura de rang
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.72, 18), emat(SIDE_COL[side].accent, 0.6));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; g.add(ring);
+  const aura = auraRing(rank, 1); if (aura) g.add(aura);
+  // mixer + une action par état d'animation (via la clip map)
+  const mixer = new THREE.AnimationMixer(clone);
+  const byName = {}; for (const c of M.animations) byName[c.name] = c;
+  const actions = {};
+  for (const state in M.def.clips) { const c = byName[M.def.clips[state]]; if (c) { const a = mixer.clipAction(c); a._dur = c.duration; actions[state] = a; } }
+  // ===== RETARGETING D'ATTAQUE (combat-sync, docs/10) — POING DE LIGNÉE PARTAGÉ =====
+  // (l'état initial est joué par le 1er switchAction, déclenché par updateUnit — cf. activeAction:null plus bas)
+  // Contrat de synchro combat (cf. docs/10) : os de jet d'où NAÎT le projectile (position monde échantillonnée
+  // au lancer). On résout le bone une fois ici (le clone est skinné) ; null si la créature n'a pas de launchBone.
+  // ⚠️ GLTFLoader ASSAINIT les noms (retire ':' → 'mixamorig:RightHand' devient 'mixamorigRightHand') : on compare
+  //    donc les noms NORMALISÉS (caractères non alphanumériques retirés) pour retrouver l'os quel que soit le rig.
+  let launchBone = null;
+  if (def.launchBone) {
+    const want = def.launchBone.replace(/[^a-zA-Z0-9]/g, '');
+    clone.traverse(function (n) { if (!launchBone && n.isBone && n.name.replace(/[^a-zA-Z0-9]/g, '') === want) launchBone = n; });
+  }
+  // OS RACINE (Hips Mixamo) — sert à faire SUIVRE les éléments visuels (anneaux + HUD projeté) le déplacement
+  //   root-motion du modèle pendant une capacité ANIM-DRIVEN (ex. Catapulter : le groupe est figé à wx(u.x) et
+  //   c'est l'anim qui avance le corps). null si introuvable (rig non-Mixamo) → suivi désactivé, ancrage sim (avant).
+  let rootBone = null;
+  clone.traverse(function (n) { if (!rootBone && n.isBone && n.name.replace(/[^a-zA-Z0-9]/g, '').toLowerCase() === 'mixamorighips') rootBone = n; });
+  // CONTRAT « Rayon de l'œil » (combat-sync, docs/10) : os de TÊTE (inclinaison procédurale + origine du rayon) +
+  //   ancre de l'ŒIL. Résolus UNE fois (clone skinné). Le rayon n'existe que pour le Cyclope myth/lég, mais l'os est
+  //   résolu pour les 3 rangs (contrat hérité) — inerte tant que u.anim n'est pas 'cast'. Noms d'os NORMALISÉS (le
+  //   GLTFLoader retire ':') comme launchBone. L'ancre d'œil est un Object3D enfant de l'os de tête, à un offset
+  //   LOCAL constant (forward/up de la face, calculé depuis la pose de repos) → elle suit lacet + inclinaison.
+  let headBone = null, eyeAnchor = null;
+  if (def.beamHeadBone) {
+    const wantH = def.beamHeadBone.replace(/[^a-zA-Z0-9]/g, '');
+    clone.traverse(function (n) { if (!headBone && n.isBone && n.name.replace(/[^a-zA-Z0-9]/g, '') === wantH) headBone = n; });
+    if (headBone) {
+      clone.updateWorldMatrix(true, true);
+      // forward MONDE de la face au repos = direction du facing par défaut (baseYaw = ±π/2 + faceOffset), exprimée
+      //   dans le repère LOCAL de l'os de tête (invariant rig-agnostique : marche gauche/droite, faceOffset inclus).
+      const baseYaw = clone.rotation.y;
+      const inv = headBone.getWorldQuaternion(new THREE.Quaternion()).invert();
+      const fwd = new THREE.Vector3(Math.sin(baseYaw), 0, Math.cos(baseYaw)).applyQuaternion(inv);
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(inv);
+      const ms = clone.scale.x || 1;   // offset donné en unités MONDE → ÷ scale pour l'exprimer en LOCAL d'os
+      const ef = (def.beamEyeForward != null ? def.beamEyeForward : 0.95) / ms;
+      const eu = (def.beamEyeUp != null ? def.beamEyeUp : 0.15) / ms;
+      eyeAnchor = new THREE.Object3D();
+      eyeAnchor.position.copy(fwd.multiplyScalar(ef).add(up.multiplyScalar(eu)));
+      headBone.add(eyeAnchor);
+    }
+  }
+  const pitchAxis = def.beamPitchAxis === 'y' ? new THREE.Vector3(0, 1, 0)
+    : def.beamPitchAxis === 'z' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
+  // ⚠️ État d'anim initial NON résolu (current/activeAction = null) : le PREMIER updateUnit force alors un
+  //   switchAction(o, u.anim||'walk', u) qui applique la cadence correcte (clamp speed + walkRate). Si on
+  //   initialisait current:'walk', updateUnit court-circuiterait switchAction (want===current) et la marche
+  //   resterait au timeScale par défaut 1 (walkRate jamais appliqué) jusqu'à la 1re transition (bug : Cyclope
+  //   rang 2/3 marchait trop vite au spawn puis ralentissait après le 1er throw/idle/attaque).
+  return { group: g, kind: kind || 'bete', side: side, rank: rank, sc: sc, animated: true, mixer: mixer, actions: actions, activeAction: null, current: null, launchBone: launchBone,
+    // suivi visuel root-motion (cf. updateUnit) : os racine + anneaux au sol à décaler + position VISUELLE (coords sim)
+    rootBone: rootBone, rings: [ring, aura].filter(Boolean), throwBase: null, vx: null, vy: null,
+    // « Rayon de l'œil » : os de tête (pitch procédural), ancre de l'œil (origine du rayon), axe/sens de pitch,
+    //   échelle du modèle (pour les rayons de l'œil / offsets monde). beamPitchDeg = magnitude résolue à la 1re
+    //   frame de cast depuis u.capacites (foi data.js), mise en cache. Cf. updateUnit (pitch) + buildBeam (origine).
+    headBone: headBone, eyeAnchor: eyeAnchor, beamPitchAxis: pitchAxis, beamPitchSign: (def.beamPitchSign || 1),
+    beamPitchDeg: null, modelScale: (clone.scale.x || 1),
+    // walkRate = calibration anti foot-sliding (cf. switchAction) : multiplicateur de la cadence de marche
+    //   propre à CETTE créature/CE rang (défaut 1 → cadence inchangée). Reporté depuis def.walkRate.
+    //   walkRateRankScaled : modèle UNIQUE réutilisé aux 3 rangs (pas de `ranks:`) → la foulée-monde grandit avec RANK_SCALE,
+    //   donc la cadence anti-glissement se divise par sc (sinon le Légendaire patine ×1,7). Ex. créatures d'Asgard (docs/10).
+    walkRate: (def.walkRate || 1) / (def.walkRateRankScaled ? sc : 1),
+    // orientation : `model` = mesh tourné (≠ groupe), `baseYaw` = facing par défaut vers l'ennemi (restauré hors lancer),
+    //   `faceOffset` = correction d'axe avant du modèle (reportée quand on vise une cible — cf. Catapulter).
+    model: clone, baseYaw: clone.rotation.y, faceOffset: (def.faceOffset || 0) };
+}
+// TRAIT D'ATALANTE (combat-sync, docs/10 & 14 §9.2) : fraction du clip 'Attack' où l'on FIGE l'arc bandé pendant la VISÉE
+//   ('aim'). Juste avant la décoche (releaseFrac 0,62 du contrat modèle) → tension max, corde tirée. Purement RENDU.
+const AIM_DRAW_FRAC = 0.5;
+// DÉFENSE ULTIME — MARCHE EN FORMATION (docs/07, docs/14 §9.1). Le Myrmidon (rang mythique d'oly_hoplite) porte
+//   4 clips de pas chassé directionnels (braceWalkF/B/L/R) EN PLUS de 'brace'. Quand le carré AVANCE, l'escorte
+//   ne doit pas glisser : on choisit le clip selon la direction de déplacement MESURÉE, exprimée dans le repère
+//   de l'escorte (elle regarde radialement DEHORS depuis le chef). Repli en cascade si les clips manquent
+//   (Hoplite mortel / Champion légendaire ne les ont pas) — cf. switchAction.
+const BRACE_WALK = { braceWalkF: 1, braceWalkB: 1, braceWalkL: 1, braceWalkR: 1 };
+// Seuil « immobile » en unités MONDE/s (vitesse lissée) : sous ce seuil l'escorte tient la ligne statique ('brace').
+//   Un carré qui avance donne ~0.6–0.9 u-monde/s (vitesse ralentie × MAP.sx) ; 0.2 sépare franchement l'arrêt du pas.
+const BRACE_MOVE_EPS = 0.2;
+// Choisit le pas chassé d'une escorte selon sa vitesse MONDE lissée (o.velSX/velSY en sim/s → ×MAP) projetée sur son
+//   facing EFFECTIF (dehors OU vers la cible). Octant à plus grande |composante| : avant/arrière (F/B) vs gauche/droite
+//   (L/R). Repère Mixamo : gauche du perso = +X local → Gauche_monde = (fz, -fx). Immobile ou pas d'axe → 'brace'.
+//   Le facing effectif DOIT coïncider avec la rotation du modèle (contrat de regard, docs/01) : cible acquise
+//   (u.faceTgt) → vecteur de regard sim (u.faceX/Y) ; sinon radial DEHORS depuis le chef (trou central quand squareOn).
+function pickBraceWalk(o, u) {
+  const mWX = (o.velSX || 0) * MAP.sx, mWZ = (o.velSY || 0) * MAP.sz;   // déplacement monde (échelles X≠Z)
+  if (Math.hypot(mWX, mWZ) < BRACE_MOVE_EPS) return 'brace';           // tenue de ligne à l'arrêt
+  let fxw, fzw;
+  if (u.faceTgt) { fxw = (u.faceX || 0) * MAP.sx; fzw = (u.faceY || 0) * MAP.sz; }   // cible acquise → regard sim
+  else { const L = u.squadLeaderRef; fxw = (u.x - L.x) * MAP.sx; fzw = (u.y - L.y) * MAP.sz; }   // sinon radial dehors
+  const r = Math.hypot(fxw, fzw); if (r < 1e-4) return 'brace';        // pas d'axe (escorte au trou central sans cible)
+  const fx = fxw / r, fz = fzw / r;
+  const fwd = mWX * fx + mWZ * fz;                                     // + = vers l'avant (regard), − = arrière
+  const lft = mWX * fz - mWZ * fx;                                     // + = vers SA gauche, − = vers SA droite
+  if (Math.abs(fwd) >= Math.abs(lft)) return fwd >= 0 ? 'braceWalkF' : 'braceWalkB';
+  return lft >= 0 ? 'braceWalkL' : 'braceWalkR';
+}
+// Cadence des clips de pas chassé (anti foot-sliding) : MÊME mécanique que 'walk' (clamp(speed/18) × walkRate), mais
+//   pilotée par la vitesse RÉELLE mesurée — le carré est ralenti (slowMul) donc u.speed surestimerait la cadence.
+//   ⚠️ Les clips braceWalk ont leur PROPRE foulée (≠ 'Walk') : calibration fine du sliding = lot séparé (harnais ToeBase).
+function braceWalkRate(o) {
+  return clamp(Math.hypot(o.velSX || 0, o.velSY || 0) / 18, 0.6, 2.2) * (o.walkRate || 1);
+}
+// ROTATION VISUELLE DOUCE DU FACING (contrat de regard, docs/01/07) : le regard d'une unité peut basculer d'un pas à
+//   l'autre (cible acquise ↔ direction de marche ↔ radial du carré). On INTERPOLE le yaw vers sa cible par le plus court
+//   chemin, borné par une vitesse de rotation en rad/s → pas de « claquement ». Purement RENDU (aucune incidence sim).
+//   Les poses VERROUILLÉES (charge/cast/throw/enlacement) gardent le calage INSTANTANÉ (elles pilotent un effet calé).
+const YAW_TURN_RATE = 9;   // rad/s (~515°/s) : un demi-tour (π) se joue en ~0,35 s
+function approachYaw(cur, tgt, maxStep) {
+  let d = tgt - cur;
+  d = Math.atan2(Math.sin(d), Math.cos(d));   // repli sur [-π, π] → plus court chemin
+  if (!(maxStep > 0) || Math.abs(d) <= maxStep) return tgt;
+  return cur + (d > 0 ? maxStep : -maxStep);
+}
+// Machine d'états : fondu enchaîné vers le clip correspondant à u.anim
+function switchAction(o, want, u) {
+  // TRAIT D'ATALANTE : deux états réutilisent le MÊME clip 'attack' (tir à l'arc), gérés explicitement AVANT le garde
+  //   d'égalité d'action générique (qui empêcherait la reconfiguration aim→trait sur la même action) :
+  //   - 'aim'   : arc BANDÉ figé (visée) — clip 'attack' mis en pause à AIM_DRAW_FRAC (phase de tension) ;
+  //   - 'trait' : DÉCOCHE — clip 'attack' joué UNE fois à sa durée naturelle (= verrou sim u.traitLock = cap.duration),
+  //               la flèche part à releaseFrac × duration (spawnTraitArrow). clampWhenFinished gèle la dernière frame.
+  if (want === 'aim' || want === 'trait') {
+    const act = o.actions.attack || o.actions.idle || o.actions.walk;
+    if (!act) return;
+    if (o.activeAction && o.activeAction !== act) o.activeAction.fadeOut(0.12);
+    act.reset(); act.setLoop(THREE.LoopOnce, 1); act.clampWhenFinished = true; act.timeScale = 1;
+    if (want === 'aim') { act.time = AIM_DRAW_FRAC * (act._dur || 1.6); act.paused = true; }   // arc bandé, figé
+    else { act.paused = false; act.time = 0; }                                                  // décoche : joue depuis le début
+    act.setEffectiveWeight(1); act.play();
+    o.activeAction = act;
+    return;
+  }
+  // 'cast' (Rayon de l'œil) n'a PAS de clip dédié : on tient la pose IDLE figée (le corps reste planté, seule la
+  //   TÊTE s'incline par procédure — cf. updateUnit). Sans ce repli, le fallback walk/idle ferait MARCHER sur place
+  //   le Cyclope pendant la canalisation.
+  // 'brace' (Synaspismos, docs/14 §9.1) = TENUE DE LIGNE : clip 'Brace' (boucle « mur planté », cadence naturelle).
+  //   Fallback propre sur IDLE si la créature n'a pas de clip Brace (porteur sans GLB régénéré → il reste planté,
+  //   ne MARCHE pas sur place). Passe par la voie générique en boucle ci-dessous (LoopRepeat, timeScale 1).
+  // Pas chassé de formation (braceWalkF/B/L/R) : repli en CASCADE braceWalkX → brace → idle → walk (une créature
+  //   sans ces clips, Hoplite/Champion, ne casse rien — elle retombe sur la tenue de ligne puis idle).
+  // 'shieldWalk' (Champion d'Arès qui avance en carré, docs/10 & 14 §9.1) = MARCHE aspis LEVÉ au-dessus de la tête
+  //   (anti-aérien PUREMENT VISUEL). Repli PROPRE sur 'walk' tant que le clip ShieldWalk n'est pas dans le GLB (item
+  //   Blender différé) → le Champion marche normalement, rien ne casse. Même motif que 'brace' → 'idle'.
+  const next = (want === 'cast' ? (o.actions.idle || o.actions.walk)
+    : want === 'brace' ? (o.actions.brace || o.actions.idle || o.actions.walk)
+    : want === 'shieldWalk' ? (o.actions.shieldWalk || o.actions.walk || o.actions.idle)
+    : BRACE_WALK[want] ? (o.actions[want] || o.actions.brace || o.actions.idle || o.actions.walk)
+    : o.actions[want]) || o.actions.walk || o.actions.idle;
+  if (!next || next === o.activeAction) return;
+  next.reset();
+  // CATAPULTER (combat-sync, docs/10) — HANDOFF SANS POP. Le clip 'Throw' porte son ROOT-MOTION : pendant le geste,
+  //   le modèle avance DANS le groupe (figé à wx(u.x)), pieds plantés. À la FIN, la sim RECALE u.x/u.y en avant (le
+  //   groupe saute du même déplacement-monde que celui que l'anim a appliqué localement). Pour que le MONDE reste
+  //   continu, on COUPE NET la transition throw→idle/walk (pas de crossfade) : sur la frame du recalage, le groupe
+  //   saute de +Δ pendant que l'offset LOCAL du root retombe de +Δ à ~0 (Walk/Idle sont in-place) → somme constante.
+  //   Un crossfade ici garderait l'offset local +Δ en fondu PENDANT que le groupe a déjà sauté → glissement arrière.
+  const hardCut = (o.current === 'throw' && want !== 'throw');
+  if (want === 'throw' || want === 'rally') {
+    // Gestes PONCTUELS verrouillés par la sim : ils jouent UNE SEULE FOIS, à leur durée naturelle (timeScale 1) → le
+    // clip cale exactement le verrou sim (throwLock = catapultDuration ; rallyLock = cap.duration, alignée sur la durée
+    // RÉELLE du clip 'Rally'). clampWhenFinished gèle la dernière frame jusqu'à ce que la sim rende la main.
+    //   'throw'  (Catapulter) : le clip porte son root-motion → coupe nette au retour (cf. hardCut ci-dessus).
+    //   'rally'  (Appel aux armes, docs/14 §9.1) : la lance monte à la verticale ; l'escouade apparaît à l'APEX
+    //            (releaseFrac × duration) — un LoopRepeat rejouerait le geste sous le verrou. In-place, pas de hardCut.
+    next.setLoop(THREE.LoopOnce, 1); next.clampWhenFinished = true; next.timeScale = 1;
+  } else {
+    next.setLoop(THREE.LoopRepeat, Infinity); next.clampWhenFinished = false;
+    if (want === 'attack') next.timeScale = clamp((next._dur || 1) * u.atkSpeed, 0.7, 3);
+    else if (want === 'walk' || want === 'shieldWalk') {
+      // Cadence de marche ∝ vitesse de déplacement (heuristique globale). `walkRate` (défaut 1, donc
+      // AUCUN effet pour la quasi-totalité des créatures) la corrige PAR CRÉATURE/RANG contre le FOOT
+      // SLIDING : un modèle réutilisant un cycle Mixamo humanoïde mais mis à une grande échelle (Cyclope
+      // ~4–5 m) a une vitesse-monde de pied au contact qui ne colle plus à sa vitesse de déplacement → ses
+      // pieds patinent. On AJUSTE la cadence du clip (la vitesse de DÉPLACEMENT, pilotée par la sim, reste
+      // IDENTIQUE) pour que la vitesse-monde du pied posé ≈ la vitesse-monde de locomotion. Pour les rangs
+      // mythique/légendaire du Cyclope ce facteur RALENTIT (pied trop rapide) ; pour le mortel il l'accélère un
+      // peu (clip à foulée courte). Cf. js3d/models.js (oly_geant) pour les valeurs et leur calibration.
+      // ⚠️ `walkRate` est appliqué APRÈS le clamp(…,0.6,2.2) : un facteur < 1 doit pouvoir descendre sous la
+      //    borne basse 0.6 (les rangs myth/légendaire visent ~0.32–0.39 absolu), sinon le clamp mangerait le
+      //    ralentissement voulu ; un facteur > 1 (mortel) peut aussi dépasser 0.667 sans toucher au clamp.
+      next.timeScale = clamp(u.speed / 18, 0.6, 2.2) * (o.walkRate || 1);
+    }
+    // Pas chassé de formation : même rate-fit que 'walk' mais sur la vitesse mesurée. Le rate-fit ne vaut QUE si le
+    //   vrai clip braceWalk est présent ; en repli (brace/idle), cadence naturelle (timeScale 1).
+    else if (BRACE_WALK[want]) next.timeScale = (next === o.actions[want]) ? braceWalkRate(o) : 1;
+    else next.timeScale = 1;
+  }
+  if (hardCut) {
+    // Coupe nette : on arrête immédiatement 'Throw' (son offset root cesse d'être appliqué) et on démarre la
+    // cible à plein poids le MÊME frame que le saut de groupe → continuité monde (ni pop avant, ni glissement arrière).
+    if (o.activeAction) o.activeAction.stop();
+    next.setEffectiveWeight(1); next.play();
+  } else if (o.activeAction) {
+    o.activeAction.fadeOut(0.15);
+    next.fadeIn(0.15).play();
+  } else {
+    // Premier état (spawn) : aucune action active → on joue à plein poids sans fondu depuis le néant.
+    next.setEffectiveWeight(1); next.play();
+  }
+  o.activeAction = next;
+}
+function buildUnit(kind, side, rank, creatureId) {
+  if (loadedModels[creatureId]) { try { return buildModelUnit(creatureId, side, rank, kind); } catch (e) { console.error('buildModelUnit a échoué, repli procédural:', e && e.message); } }
+  const g = new THREE.Group();
+  const t = SIDE_COL[side];
+  if (kind === 'soldat') {
+    g.add(box(0.22, 0.6, 0.22, '#2c2c33', -0.16, 0.3, 0));
+    g.add(box(0.22, 0.6, 0.22, '#2c2c33', 0.16, 0.3, 0));
+    g.add(box(0.62, 0.8, 0.42, t.cloak, 0, 1.0, 0));
+    g.add(box(0.4, 0.4, 0.4, t.skin, 0, 1.6, 0));
+    g.add(box(0.46, 0.22, 0.46, t.metal, 0, 1.86, 0));
+    g.add(box(0.14, 0.34, 0.42, t.banner, 0, 2.08, 0));
+    g.add(box(0.14, 0.62, 0.5, t.accent, 0.5, 1.05, 0));     // bouclier (devant = +x)
+    g.add(box(0.08, 1.8, 0.08, '#cfd6de', 0.62, 1.2, 0));    // lance
+  } else if (kind === 'archer') {
+    g.add(box(0.4, 0.7, 0.34, '#cdae6a', 0, 0.55, 0));
+    g.add(box(0.36, 0.36, 0.36, t.skin, 0, 1.18, 0));
+    g.add(box(0.34, 0.2, 0.34, t.cloak, 0, 1.34, 0));        // capuche
+    const bow = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.05, 6, 10, Math.PI * 1.3), mat('#7a4a22'));
+    bow.position.set(0.42, 0.95, 0); bow.rotation.y = Math.PI / 2; g.add(bow);
+  } else { // bete (centaure)
+    g.add(box(1.2, 0.5, 0.42, '#7a5230', 0, 0.7, 0));        // corps
+    for (const lx of [-0.45, 0.45]) for (const lz of [-0.16, 0.16]) g.add(box(0.16, 0.5, 0.16, '#5a3c22', lx, 0.25, lz));
+    g.add(box(0.5, 0.85, 0.4, t.cloak, 0.5, 1.35, 0));       // torse
+    g.add(box(0.36, 0.36, 0.36, t.skin, 0.55, 1.85, 0));     // tête
+    g.add(box(0.08, 1.4, 0.08, '#cfd6de', 0.72, 1.5, 0));    // lance
+  }
+  const sc = RANK_SCALE[rank];
+  g.scale.setScalar(sc);
+  if (rank === 'legendaire') { const crown = box(0.5, 0.18, 0.5, '#ffd24a', 0, 2.25, 0); g.add(crown); }
+  const ring = auraRing(rank, 1); if (ring) g.add(ring);
+  g.rotation.y = side === 'left' ? 0 : Math.PI;   // orienter vers l'ennemi
+  g.traverse(o => { if (o.isMesh && o.geometry.type === 'BoxGeometry') o.castShadow = false; });
+  return { group: g, kind: kind, side: side, rank: rank, sc: sc, phase: fxr() * 6.28 };
+}
+
+// ===== MORT JOUÉE EN JEU (docs/10) — purement RENDU, la sim a déjà retiré l'unité (déterminisme intact) =====
+//   Death joué UNE fois (LoopOnce + clamp), tenu DEATH_HOLD s, puis le corps s'ENFONCE dans le sol en DEATH_SINK s et
+//   est retiré (mixer arrêté + uncacheRoot ; géométries/matériaux PARTAGÉS avec le modèle chargé → non disposés).
+const DEAD3 = [];
+const DEATH_HOLD = 0.7, DEATH_SINK = 1.0, DEATH_MAX = 80;   // plafond de corps simultanés (bataille de masse)
+function startDeath(o) {
+  const act = o.animated && o.actions && o.actions.death;
+  if (!act || o.petrified) return false;
+  if (DEAD3.length >= DEATH_MAX) finishDeath(0);
+  if (o.activeAction && o.activeAction !== act) o.activeAction.fadeOut(0.12);
+  act.reset(); act.setLoop(THREE.LoopOnce, 1); act.clampWhenFinished = true; act.timeScale = 1;
+  act.setEffectiveWeight(1); act.fadeIn(0.12).play();
+  o.activeAction = act; o.current = 'death';
+  if (o.rings) for (const r of o.rings) r.visible = false;   // anneau d'équipe / aura de rang : plus une unité active
+  DEAD3.push({ o: o, t: 0, dur: act._dur || 1, sink: null });
+  return true;
+}
+function finishDeath(i) {
+  const o = DEAD3[i].o;
+  scene.remove(o.group); o.mixer.stopAllAction(); o.mixer.uncacheRoot(o.model);
+  DEAD3.splice(i, 1);
+}
+function updateDying(dt) {
+  const d0 = dt || 0;   // dt de sim : pause → les corps se figent aussi
+  for (let i = DEAD3.length - 1; i >= 0; i--) {
+    const d = DEAD3[i], o = d.o;
+    o.mixer.update(d0); d.t += d0;
+    const ts = d.t - d.dur - DEATH_HOLD;
+    if (ts <= 0) continue;
+    if (d.sink == null) { const bb = new THREE.Box3().setFromObject(o.model); d.sink = Math.max(0.4, bb.max.y - o.group.position.y) + 0.1; }
+    o.group.position.y = -d.sink * Math.min(1, ts / DEATH_SINK);
+    if (ts >= DEATH_SINK) finishDeath(i);
+  }
+}
+
+function updateUnit(o, u, t, dt) {
+  const g = o.group;
+  if (o.animated) {
+    // STATUT PÉTRIFIÉ (docs/14 §7/§9.6) : l'unité vire PIERRE (matériaux gris) et se FIGE (le mixer n'avance
+    //   plus → la pose reste gelée dans son geste). Détecté via le descripteur partagé statusFX(u) (lecture seule).
+    const _sfx = (typeof statusFX === 'function') ? statusFX(u) : null;
+    const petri = !!(_sfx && _sfx.statue);
+    setPetrified3D(o, petri);
+    // ENLACEMENT (constriction Python/Hydre, docs/14 §9.4) : le constricteur tient une POSE DE PRISE — le clip existant
+    //   est RALENTI (0,18×) plutôt que joué en idle plein → tension de la prise, sans nouveau clip. Combiné au facing proie.
+    const gripping = !!(u.constrictLock && u.constrictTargets && u.constrictTargets.length);
+    const arate = petri ? 0 : (gripping ? 0.18 : 1);
+    if (o.mixer) o.mixer.update((dt || 0) * arate);   // gelé si statue ; ralenti si enlacement
+    g.position.set(wx(u.x), 0, wz(u.y));
+    // VITESSE SIM LISSÉE (unités sim/s) — pilote le CHOIX et la CADENCE du pas chassé de formation (Défense ultime).
+    //   Lissage exponentiel léger : absorbe l'à-coup du resserrement (updateSquad replace l'escorte d'un bloc à la bascule).
+    if (o.pSimX == null) { o.pSimX = u.x; o.pSimY = u.y; o.velSX = 0; o.velSY = 0; }
+    if (dt > 0) { o.velSX += ((u.x - o.pSimX) / dt - o.velSX) * 0.18; o.velSY += ((u.y - o.pSimY) / dt - o.velSY) * 0.18; }
+    o.pSimX = u.x; o.pSimY = u.y;
+    // TRAIT D'ATALANTE — VISÉE (combat-sync, docs/14 §9.2) : tant que ce tireur est la SOURCE du mode visée (flag client
+    //   `u.aimingAbility`, posé par la couche UI — purement visuel), on FIGE l'arc bandé ('aim') au lieu de la pose sim
+    //   (idle/walk/attack). Dès la décoche, la sim pose u.traitLock (u.anim='trait') → l'override s'efface de lui-même.
+    let want = u.anim || 'walk';
+    if (u.aimingAbility && !u.traitLock && !u.throwLock && !u.castLock && !u.chargeLock) want = 'aim';
+    // GESTE DE REGARD PÉTRIFIANT (Méduse, wind-up combat-sync docs/10 & 14 §9.6) : la sim pose u.anim='gaze' pendant le
+    //   verrou gazeLock → Méduse présente son visage (clip 'attack'). Le faisceau + la pétrification tombent à
+    //   releaseFrac × duration (naissance du marqueur world.gazes) → la statue ne « tombe » jamais avant le regard.
+    if (want === 'gaze') want = (!u.throwLock && !u.castLock && !u.chargeLock && !u.traitLock && !u.constrictLock) ? 'attack' : 'idle';
+    // GESTE DE CRI / DE REGARD (Gorgones, docs/14 §9.6) — client-only : à la naissance d'un marqueur world.cries/gazes,
+    //   syncScene arme o.gestureT ; tant qu'il court, Euryale/Méduse jouent leur clip 'attack' (cri lancé / regard projeté).
+    //   Aucun verrou sim (≠ Rayon/Catapulter) → n'altère ni la position ni le timing de l'effet (déjà appliqué par la sim).
+    if (o.gestureT > 0) {
+      o.gestureT -= (dt || 0);
+      if (!u.throwLock && !u.castLock && !u.chargeLock && !u.traitLock && !u.constrictLock) want = 'attack';
+    }
+    // DÉFENSE ULTIME (docs/14 §9.1) : peloton FORMÉ (carré resserré, u.squareOn). La SIM pose déjà l'état du Champion
+    //   ('brace' à l'arrêt, 'shieldWalk' en avance : aspis LEVÉ au-dessus de la tête, anti-aérien PUREMENT VISUEL). Les
+    //   ESCORTES, elles, reçoivent l'état neutre (walk/idle) de la sim → le renderer les convertit en tenue de ligne
+    //   ('brace') à l'arrêt ou en pas chassé directionnel (braceWalkF/B/L/R) en mouvement, pour qu'elles ne glissent pas.
+    const chiefFormed = !!(u.squad && u.squareOn);
+    const escortFormed = !!(u.squadLeaderRef && !u.squadLeaderRef.dead && u.squadLeaderRef.squareOn);
+    // Chef : shieldWalk/brace viennent de la sim ; ce repli (→ tenue plantée) ne joue que sur une frame de désync.
+    if (chiefFormed && (want === 'walk' || want === 'idle')) want = 'brace';
+    // Escorte : à l'arrêt → 'brace' (mur planté) ; en mouvement → pas chassé directionnel (braceWalkF/B/L/R) → ne glisse pas.
+    else if (escortFormed && (want === 'walk' || want === 'idle')) want = pickBraceWalk(o, u);
+    if (want !== o.current) { switchAction(o, want, u); o.current = want; }
+    // Cadence du pas chassé rafraîchie chaque frame (la vitesse du carré varie) → évite un timeScale figé au 1er frame.
+    else if (BRACE_WALK[o.current] && o.actions[o.current] && o.activeAction) o.activeAction.timeScale = braceWalkRate(o);
+    // RECALAGE DE PHASE D'ATTAQUE (combat-sync, docs/10) : à CHAQUE coup sim (u.atkTimer rechargé), le clip Attack
+    //   repart de 0 → la frame de contact (impactFrac × clip / timeScale) tombe pile sur le dégât différé
+    //   (meleeImpactFrac × 1/atkSpeed), même si le cooldown réel ≠ 1/atkSpeed (slowAttack) ou après une dérive de boucle.
+    if (o.current === 'attack' && o.activeAction === o.actions.attack && u.atkTimer > (o.prevAtkT || 0) + 1e-4) o.activeAction.time = 0;
+    o.prevAtkT = u.atkTimer || 0;
+    // SUIVI VISUEL DU ROOT-MOTION (docs/10) : pendant une capacité anim-driven (Catapulter), le groupe reste figé
+    //   à wx(u.x) et c'est l'ANIM qui avance le corps (Hips). On reporte ce déplacement-MONDE net (a) sur les
+    //   anneaux au sol (enfants du groupe → repère identité, donc position locale = delta monde) et (b) sur une
+    //   position VISUELLE en coords sim (o.vx/o.vy, lue par le HUD via unitVis()), pour que barre de vie / jauges /
+    //   cercle de sélection SUIVENT le Cyclope au lieu de rester au point de départ puis sauter au recalage final.
+    if (o.rootBone && o.current === 'throw') {
+      o.rootBone.updateWorldMatrix(true, false);
+      o.rootBone.getWorldPosition(_rootWorld);
+      if (!o.throwBase) o.throwBase = { x: _rootWorld.x, z: _rootWorld.z };   // baseline = pose de départ du clip → delta nul à la 1re frame
+      const fwdX = _rootWorld.x - o.throwBase.x, fwdZ = _rootWorld.z - o.throwBase.z;
+      for (const r of o.rings) { r.position.x = fwdX; r.position.z = fwdZ; }
+      o.vx = u.x + fwdX / MAP.sx; o.vy = u.y + fwdZ / MAP.sz;                  // delta monde → delta sim (échelles X/Z distinctes)
+    } else if (o.throwBase) {   // capacité terminée → recale les anneaux et la position visuelle sur la sim
+      o.throwBase = null; o.vx = null; o.vy = null;
+      for (const r of o.rings) { r.position.x = 0; r.position.z = 0; }
+    }
+    // ORIENTATION (contrat de regard, docs/01/07). On calcule un yaw CIBLE + un flag `snap` (pose instantanée), puis on
+    //   l'applique — instantané pour les poses VERROUILLÉES qui pilotent un effet calé (throw/charge/cast/enlacement,
+    //   pétrification), interpolé (approachYaw) sinon pour éviter le claquement. yaw = atan2(dxMonde, dzMonde)+faceOffset
+    //   (wx/wz ont des échelles X≠Z ; généralise le ±π/2 de construction). PRIORITÉ : regards spéciaux verrouillés >
+    //   escorte de carré SANS cible (radial dehors) > vecteur de regard par défaut u.faceX/faceY (cible acquise, y
+    //   compris DERRIÈRE > déplacement effectif > base ennemie). `o.baseYaw` n'est plus qu'un repli si le vecteur est nul.
+    if (o.model) {
+      let targetYaw = null, snap = false;
+      if (petri) {
+        // PÉTRIFIÉ : figé dans son geste → on ne retouche plus le facing (aucune rotation lente sur une statue).
+        targetYaw = null;
+      } else if (want === 'throw' && u.throwTx != null) {
+        const dxw = (u.throwTx - u.x) * MAP.sx, dzw = (u.throwTy - u.y) * MAP.sz;
+        if (dxw || dzw) targetYaw = Math.atan2(dxw, dzw) + (o.faceOffset || 0);
+        snap = true;
+      } else if (u.chargeLock > 0 && (u.chargeUx || u.chargeUy)) {
+        // CHARGE D'ARÈS (docs/14 §9.1, combat-sync) : le Champion FAIT FACE à l'axe de charge figé u.chargeUx/Uy.
+        const dxw = u.chargeUx * MAP.sx, dzw = u.chargeUy * MAP.sz;
+        if (dxw || dzw) targetYaw = Math.atan2(dxw, dzw) + (o.faceOffset || 0);
+        snap = true;
+      } else if (want === 'cast' && u.beamDir) {
+        // RAYON DE L'ŒIL : corps figé FACE à la direction du rayon (beamDir figée au cast) → la tête pique dans l'axe.
+        const dxw = u.beamDir.x * MAP.sx, dzw = u.beamDir.y * MAP.sz;
+        if (dxw || dzw) targetYaw = Math.atan2(dxw, dzw) + (o.faceOffset || 0);
+        snap = true;
+      } else if (u.gazeLock > 0 && u.gazeDir) {
+        // REGARD PÉTRIFIANT : Méduse fait FACE à la direction du cône (gazeDir figée au cast) → le regard part dans l'axe.
+        const dxw = u.gazeDir.x * MAP.sx, dzw = u.gazeDir.y * MAP.sz;
+        if (dxw || dzw) targetYaw = Math.atan2(dxw, dzw) + (o.faceOffset || 0);
+        snap = true;
+      } else if (gripping) {
+        // ENLACEMENT (constriction, docs/14 §9.4) : le constricteur ORIENTE SON CORPS vers la proie qu'il enserre.
+        const prey = u.constrictTargets[0] && u.constrictTargets[0].prey;
+        if (prey) {
+          const dxw = (prey.x - u.x) * MAP.sx, dzw = (prey.y - u.y) * MAP.sz;
+          if (dxw || dzw) targetYaw = Math.atan2(dxw, dzw) + (o.faceOffset || 0);
+        }
+        snap = true;
+      } else if (escortFormed && !u.faceTgt) {
+        // DÉFENSE ULTIME — CARRÉ (docs/14 §9.1) : une escorte SANS cible en vue « protège une face » → elle regarde
+        //   VERS L'EXTÉRIEUR (bouclier dehors), càd radialement depuis le CENTRE (= le chef, au trou central quand
+        //   squareOn). Vaut dans TOUS les états d'anim. Dès qu'elle acquiert une cible (u.faceTgt), on retombe sur le
+        //   regard par défaut ci-dessous (u.faceX/faceY = direction de la cible) → elle fait face à qui l'attaque.
+        const L = u.squadLeaderRef;
+        const dxw = (u.x - L.x) * MAP.sx, dzw = (u.y - L.y) * MAP.sz;
+        targetYaw = (dxw || dzw) ? Math.atan2(dxw, dzw) + (o.faceOffset || 0) : o.baseYaw;
+      } else {
+        // DÉFAUT : vecteur de regard sim u.faceX/faceY (unitaire, déterministe). Repli baseYaw si nul.
+        const dxw = (u.faceX || 0) * MAP.sx, dzw = (u.faceY || 0) * MAP.sz;
+        targetYaw = (dxw || dzw) ? Math.atan2(dxw, dzw) + (o.faceOffset || 0) : o.baseYaw;
+      }
+      if (targetYaw != null) {
+        o.model.rotation.y = snap ? targetYaw : approachYaw(o.model.rotation.y, targetYaw, YAW_TURN_RATE * (dt || 0));
+      }
+    }
+    // INCLINAISON DE TÊTE PROCÉDURALE (Rayon de l'œil, combat-sync docs/10). Appliquée APRÈS mixer.update (qui a posé
+    //   la pose idle ce frame) : on POST-MULTIPLIE le quaternion LOCAL de l'os de tête par un pitch autour de son axe
+    //   latéral → la face pique vers le BAS+AVANT. Profil temporel calé sur le verrou : 0→releaseFrac la tête descend
+    //   jusqu'à headPitchDeg (atteint PILE à la frame de release = apparition de world.beams), releaseFrac→1 remonte.
+    //   Pas d'accumulation : mixer.update réécrit le quaternion chaque frame. La magnitude (headPitchDeg) est lue UNE
+    //   fois sur la capacité (foi data.js) ; l'axe/sens viennent du contrat modèle (résolus headless).
+    if (o.headBone && want === 'cast' && u.castDur > 0) {
+      if (o.beamPitchDeg == null) {
+        o.beamPitchDeg = 60;
+        if (Array.isArray(u.capacites)) { const bc = u.capacites.find(c => c && c.behavior === 'beam'); if (bc && bc.headPitchDeg != null) o.beamPitchDeg = bc.headPitchDeg; }
+      }
+      const rf = (u.castReleaseFrac != null) ? u.castReleaseFrac : 0.5;
+      const frac = clamp((u.castDur - u.castLock) / u.castDur, 0, 1);   // progression 0→1 du verrou
+      const pT = frac <= rf ? (rf > 0 ? frac / rf : 1) : (rf < 1 ? (1 - frac) / (1 - rf) : 0);   // 0→1→0 (apex au release)
+      const ang = pT * (o.beamPitchDeg * Math.PI / 180) * (o.beamPitchSign || 1);
+      o.headBone.quaternion.multiply(_qPitch.setFromAxisAngle(o.beamPitchAxis, ang));
+    }
+    return;
+  }
+  const bob = Math.sin(t * 7 + o.phase) * 0.06 * o.sc;
+  // Fente d'attaque : décalage EN AVANT selon le facing (signe de u.faceX, contrat de regard) et non le camp — sinon
+  //   une unité qui frappe une cible À REBOURS (derrière) se déporterait du mauvais côté. Repli sur le camp si nul.
+  const lungeSign = ((u.faceX != null ? u.faceX : (u.side === 'left' ? 1 : -1)) >= 0) ? 1 : -1;
+  const lunge = u.lunge > 0 ? lungeSign * 0.18 : 0;
+  g.position.set(wx(u.x) + lunge, bob, wz(u.y));
+  g.scale.setScalar(o.sc);   // (pas de « pulse » de taille quand l'unité est touchée)
+}
+
+/* --- Modèles : bâtiments --- */
+function makeAura() {
+  const aura = new THREE.Mesh(new THREE.RingGeometry(1.4, 1.9, 24), emat('#ffffff', 0.4));
+  aura.rotation.x = -Math.PI / 2; aura.position.y = 0.04; aura.visible = false; return aura;
+}
+function buildRecruit(defId, side) {
+  const bm = loadedBuildingModels[defId];
+  if (bm) {   // modèle 3D (Olympe)
+    const g = instBuildingModel(bm); const aura = makeAura(); g.add(aura);
+    return { group: g, type: 'recruit', roofMat: null, aura: aura, rank: 'mortel', base: g.children[0] };
+  }
+  const g = new THREE.Group(); const t = SIDE_COL[side];
+  g.add(box(1.7, 1.5, 1.5, '#b9a888', 0, 0.75, 0));
+  const roofMat = new THREE.MeshLambertMaterial({ color: new THREE.Color('#7a6a55') });
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(1.45, 0.95, 4), roofMat);
+  roof.position.y = 1.95; roof.rotation.y = Math.PI / 4; g.add(roof);
+  g.add(box(0.45, 0.8, 0.1, '#5a4630', 0, 0.4, 0.76));       // porte
+  if (defId === 'archerie') g.add(box(1.0, 1.4, 1.0, '#a89a78', 0, 1.9, 0));  // étage
+  if (defId === 'ecurie') g.add(box(1.9, 0.9, 1.7, '#a89a78', 0, 0.45, 0));   // large & bas
+  // bannière
+  g.add(box(0.06, 1.1, 0.06, '#6a5535', 0.85, 1.7, 0.7));
+  const flag = box(0.5, 0.4, 0.06, t.banner, 1.05, 2.0, 0.7); g.add(flag);
+  const aura = new THREE.Mesh(new THREE.RingGeometry(1.4, 1.9, 24), emat('#ffffff', 0.4));
+  aura.rotation.x = -Math.PI / 2; aura.position.y = 0.04; aura.visible = false; g.add(aura);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return { group: g, type: 'recruit', roofMat: roofMat, aura: aura, rank: 'mortel', base: g.children[0] };
+}
+function buildTower(side, defId) {
+  const bm = defId && loadedBuildingModels[defId];
+  if (bm) {   // modèle 3D (Colonne de bronze)
+    const g = instBuildingModel(bm);
+    return { group: g, type: 'tower', crystal: null, base: g.children[0] };
+  }
+  const g = new THREE.Group(); const t = SIDE_COL[side];
+  g.add(box(1.4, 0.4, 1.4, '#6a6a72', 0, 0.2, 0));
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 2.6, 8), mat('#8a8a98')); shaft.position.y = 1.5; g.add(shaft);
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; g.add(box(0.3, 0.4, 0.3, '#9aa0ac', Math.cos(a) * 0.6, 2.9, Math.sin(a) * 0.6)); }
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.4), emat(t.accent, 0.95)); crystal.position.y = 3.2; g.add(crystal);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return { group: g, type: 'tower', crystal: crystal, base: g.children[0] };
+}
+function buildBuilding(b) {
+  const o = b.type === 'tower' ? buildTower(b.side, b.defId) : buildRecruit(b.defId, b.side);
+  o.group.rotation.y = b.side === 'left' ? 0 : Math.PI;
+  o.base.userData.simRef = b; o.base.userData.side = b.side;
+  return o;
+}
+function applyRank(o, rank) {
+  if (o.type !== 'recruit' || o.rank === rank) return;
+  o.rank = rank;
+  const trim = rank === 'legendaire' ? '#ffd24a' : rank === 'mythique' ? '#d4ecff' : '#7a6a55';
+  if (o.roofMat) o.roofMat.color = new THREE.Color(trim);   // modèle 3D : pas de toit procédural à teinter
+  if (rank !== 'mortel') { o.aura.visible = true; o.aura.material = emat(RANK_AURA[rank], 0.45); }
+  o.group.scale.setScalar(rank === 'legendaire' ? 1.18 : rank === 'mythique' ? 1.08 : 1.0);
+}
+function updateBuilding(o, b, t) {
+  o.group.position.set(wx(b.x), 0, wz(b.y));
+  applyRank(o, b.rank);
+  if (o.crystal) o.crystal.rotation.y += 0.04;
+  const pulse = b.flash > 0 ? 1 + b.flash * 0.6 : 1;
+  if (b.flash > 0) o.group.position.y = (fxr() - 0.5) * 0.05;
+}
+
+/* --- Sanctuaire (temple) --- */
+function buildSanctuaire(side, faction) {
+  const sm = faction && loadedBuildingModels['sanc_' + faction];
+  if (sm) {   // modèle 3D (Parthénon)
+    const g = instBuildingModel(sm); const t = SIDE_COL[side];
+    const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55), emat(t.accent, 0.9));
+    core.position.set(0, 1.7, 0); g.add(core);
+    return { group: g, core: core };
+  }
+  const g = new THREE.Group(); const t = SIDE_COL[side];
+  g.add(box(4.4, 0.5, 3.6, '#cfc8b6', 0, 0.25, 0));         // socle
+  g.add(box(3.8, 0.4, 3.0, '#ddd6c4', 0, 0.6, 0));
+  for (let i = -2; i <= 2; i++) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 2.4, 8), mat('#e7e3d6')); c.position.set(i * 0.85, 1.95, 1.2); c.castShadow = true; g.add(c); }
+  g.add(box(4.0, 0.6, 1.2, '#e7e3d6', 0, 3.3, 1.2));        // architrave
+  const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 2.2, 1.1, 4), mat(t.banner)); ped.position.set(0, 4.0, 1.2); ped.rotation.y = Math.PI / 4; g.add(ped);
+  g.add(box(3.6, 2.6, 2.0, '#d8d2c0', 0, 1.6, -0.6));       // cella
+  const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.6), emat(t.accent, 0.95)); core.position.set(0, 2.1, 0.2); g.add(core);
+  g.add(box(0.1, 1.2, 0.1, t.banner, 0, 4.9, 1.2));
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return { group: g, core: core };
+}
+
+/* --- Synchro scène ← état simulation --- */
+function ensureSanctuaires(world) {
+  if (sanc3.left) return;
+  for (const side of ['left', 'right']) {
+    const o = buildSanctuaire(side, world.players[side].faction); const s = world.players[side].sanctuaire;
+    o.group.position.set(wx(s.x), 0, wz(s.y)); o.group.rotation.y = side === 'left' ? 0 : Math.PI;
+    o.group.userData.simRef = s;
+    scene.add(o.group); sanc3[side] = o;
+  }
+}
+function syncScene(world, t, dt) {
+  ensureSanctuaires(world);
+  selectables.length = 0;
+  selectables.push(sanc3.left.group, sanc3.right.group);
+  // unités
+  const seen = new Set();
+  for (const u of world.units) {
+    seen.add(u.id);
+    let o = U3.get(u.id);
+    if (!o) { o = buildUnit(u.kind, u.side, u.rank, u.creatureId); o.group.userData.simRef = u; scene.add(o.group); U3.set(u.id, o); }
+    updateUnit(o, u, t, dt);
+    selectables.push(o.group);
+  }
+  // MORT JOUÉE (docs/10 « Mort jouée en jeu ») : une unité retirée de la sim dont le modèle porte clips.death reste en
+  //   scène le temps du clip Death (hors selectables/HUD : elle n'est plus dans world.units), puis s'enfonce et disparaît.
+  //   Sans clip death (ou statue pétrifiée) → retrait immédiat (comportement historique). Purement visuel.
+  for (const [id, o] of U3) if (!seen.has(id)) { if (!startDeath(o)) scene.remove(o.group); U3.delete(id); }
+  updateDying(dt);
+  // bâtiments
+  const seenB = new Set();
+  for (const b of world.buildings) {
+    seenB.add(b.id);
+    let o = B3.get(b.id);
+    if (!o) { o = buildBuilding(b); o.group.userData.simRef = b; scene.add(o.group); B3.set(b.id, o); }
+    updateBuilding(o, b, t);
+    selectables.push(o.group);
+  }
+  for (const [id, o] of B3) if (!seenB.has(id)) { scene.remove(o.group); B3.delete(id); }
+  // projectiles (flèches / rochers) — poolés par id, arc + orientation purement RENDU (la sim vole à plat)
+  const seenP = new Set();
+  for (const pr of world.projectiles) {
+    seenP.add(pr.id);
+    let o = P3.get(pr.id);
+    if (!o) { o = buildProjectile(pr); scene.add(o.group); P3.set(pr.id, o); }
+    updateProjectile(o, pr, dt);
+  }
+  for (const [id, o] of P3) if (!seenP.has(id)) { scene.remove(o.group); P3.delete(id); spawnProjImpact(o.lastPos, o.kind, o.color); }
+  // RAYONS DE L'ŒIL (world.beams) — poolés par id ; origine échantillonnée à l'ŒIL à la naissance, fondu sur t/life.
+  const seenBeam = new Set();
+  for (const bm of world.beams) {
+    seenBeam.add(bm.id);
+    let o = BEAM3.get(bm.id);
+    if (!o) { o = buildBeam(bm); scene.add(o.group); BEAM3.set(bm.id, o); }
+    updateBeam(o, bm);
+  }
+  for (const [id, o] of BEAM3) if (!seenBeam.has(id)) { scene.remove(o.group); disposeBeam(o); BEAM3.delete(id); }
+  // ONDES DU CRI D'EURYALE (world.cries) — anneaux concentriques se propageant dans le cône, poolés par id, fondu t/life.
+  //   À la naissance d'un marqueur, on arme un geste de CRI côté source (client-only, aucun impact sim).
+  const seenCri = new Set();
+  if (world.cries) for (const cm of world.cries) {
+    seenCri.add(cm.id);
+    let o = CRI3.get(cm.id);
+    if (!o) { o = buildCriWave(cm); scene.add(o.group); CRI3.set(cm.id, o); const su = U3.get(cm.srcId); if (su) su.gestureT = cm.life; }
+    updateCriWave(o, cm);
+  }
+  for (const [id, o] of CRI3) if (!seenCri.has(id)) { scene.remove(o.group); disposeFxGroup(o); CRI3.delete(id); }
+  // FAISCEAUX DU REGARD PÉTRIFIANT (world.gazes) — cône de lumière depuis les yeux de Méduse, poolés par id, fondu t/life.
+  const seenGaze = new Set();
+  if (world.gazes) for (const gm of world.gazes) {
+    seenGaze.add(gm.id);
+    let o = GAZE3.get(gm.id);
+    if (!o) { o = buildGazeCone(gm); scene.add(o.group); GAZE3.set(gm.id, o); const su = U3.get(gm.srcId); if (su) su.gestureT = gm.life; }
+    updateGazeCone(o, gm);
+  }
+  for (const [id, o] of GAZE3) if (!seenGaze.has(id)) { scene.remove(o.group); disposeFxGroup(o); GAZE3.delete(id); }
+  // SPIRALES D'ENLACEMENT (constriction Python/Hydre) — lues DIRECTEMENT sur l'état sim persistant (u.constrictTargets) :
+  //   une spirale par proie enserrée, resserrement ∝ avancement de l'étouffement (t vs n+m). Disparaît net au relâchement.
+  const seenCoil = new Set();
+  for (const u of world.units) {
+    if (!u.constrictTargets || !u.constrictTargets.length) continue;
+    for (const c of u.constrictTargets) {
+      const prey = c.prey; if (!prey || prey.dead || prey.hp <= 0) continue;
+      const key = u.id + ':' + prey.id; seenCoil.add(key);
+      let o = COIL3.get(key);
+      if (!o) { o = buildCoil(u); scene.add(o.group); COIL3.set(key, o); }
+      const cp = c.params || { n: 5, m: 5 };
+      const prog = clamp(c.t / ((cp.n + cp.m) || 1), 0, 1);
+      updateCoil(o, prey, prog, t);
+    }
+  }
+  for (const [id, o] of COIL3) if (!seenCoil.has(id)) { scene.remove(o.group); disposeFxGroup(o); COIL3.delete(id); }
+  // sanctuaires (flash / dégâts)
+  for (const side of ['left', 'right']) {
+    const s = world.players[side].sanctuaire, o = sanc3[side];
+    const ratio = Math.max(0, s.hp / s.maxHp);
+    o.core.material = emat(SIDE_COL[side].accent, 0.3 + 0.65 * ratio);
+    o.group.position.y = s.flash > 0 ? (fxr() - 0.5) * 0.08 : 0;
+  }
+}
+
+/* --- Bâtiment fantôme + zone de construction (placement façon RTS) --- */
+let ghostGroup = null, ghostMeshes = [], ghostType = null, zonePlanes = null, zonePlanesSide = null;
+const ghostMatOk = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffffff'), transparent: true, opacity: 0.5, depthWrite: false });
+const ghostMatBad = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff4444'), transparent: true, opacity: 0.5, depthWrite: false });
+
+function ensureZonePlanes(side) {
+  side = BUILD_ZONE[side] ? side : 'left';   // Bac à sable : la zone affichée suit le camp contrôlé (player().side)
+  if (zonePlanes && zonePlanesSide === side) return;
+  if (zonePlanes) { for (const m of zonePlanes) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } }
+  zonePlanes = []; zonePlanesSide = side;
+  for (const z of BUILD_ZONE[side]) {
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry((z.x1 - z.x0) * MAP.sx, (z.y1 - z.y0) * MAP.sz),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color('#7fd2ff'), transparent: true, opacity: 0.16, depthWrite: false })
+    );
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(wx((z.x0 + z.x1) / 2), 0.03, wz((z.y0 + z.y1) / 2));
+    m.visible = false; scene.add(m); zonePlanes.push(m);
+  }
+}
+function setGhost(type) {
+  if (type === ghostType) return;
+  if (ghostGroup) { scene.remove(ghostGroup); ghostGroup = null; ghostMeshes = []; }
+  ghostType = type;
+  if (!type) return;
+  const o = buildBuilding({ type: BUILDING_DEFS[type].type, defId: type, side: 'left', rank: 'mortel' });
+  ghostGroup = o.group; ghostGroup.rotation.y = 0;
+  ghostGroup.traverse(function (m) { if (m.isMesh) { m.castShadow = false; ghostMeshes.push(m); } });
+  scene.add(ghostGroup);
+}
+function showGhost(simx, simy, valid, side) {
+  ensureZonePlanes(side); for (const m of zonePlanes) m.visible = true;
+  if (!ghostGroup) return;
+  ghostGroup.visible = true;
+  ghostGroup.position.set(wx(simx), 0, wz(simy));
+  const mm = valid ? ghostMatOk : ghostMatBad;
+  for (const m of ghostMeshes) m.material = mm;
+}
+function hideGhost() { if (ghostGroup) ghostGroup.visible = false; if (zonePlanes) for (const m of zonePlanes) m.visible = false; }
+
+/* --- Rendu (avec screen shake caméra) --- */
+function renderScene() {
+  const sh = FX.shake * 0.05;
+  camera.position.set(_camBase.x + (fxr() - 0.5) * sh, _camBase.y + (fxr() - 0.5) * sh, _camBase.z + (fxr() - 0.5) * sh);
+  camera.lookAt(_camTarget);
+  sunLight.target.position.set(0, 0, 0);
+  renderer.render(scene, camera);
+}
+
+/* --- Raycast (sélection bâtiment / cible du sort) --- */
+const _ray = new THREE.Raycaster(), _ndc = new THREE.Vector2();
+function pickGround(nx, ny) {
+  _ndc.set(nx, ny); _ray.setFromCamera(_ndc, camera);
+  const hit = _ray.intersectObject(groundMesh, false);
+  if (!hit.length) return null;
+  const p = hit[0].point;
+  return { x: p.x / MAP.sx + MAP.cx, y: p.z / MAP.sz + MAP.cy };
+}
+function pickEntity(nx, ny) {   // unité, bâtiment ou sanctuaire sous le curseur
+  _ndc.set(nx, ny); _ray.setFromCamera(_ndc, camera);
+  const hits = _ray.intersectObjects(selectables, true);
+  for (const h of hits) {
+    let o = h.object;
+    while (o) { if (o.userData && o.userData.simRef) return o.userData.simRef; o = o.parent; }
+  }
+  return null;
+}
+
+/* =====================================================================
+ * FX (écran) — requis par sim.js. Projetés depuis les coords sim.
+ * ===================================================================== */
+const FX = { parts: [], floaters: [], bolts: [], rings: [], shake: 0 };
+function project(x, y, h) {
+  const v = toWorld(x, y, h || 0.5).project(camera);
+  return { x: (v.x + 1) / 2 * VW, y: (1 - (v.y + 1) / 2) * VH, vis: v.z < 1 };
+}
+// Position VISUELLE d'une entité en coords sim : = sa position-sim, SAUF pendant une capacité anim-driven où le
+//   corps avance par root-motion (le renderer pose alors o.vx/o.vy — cf. updateUnit). Le HUD projeté l'utilise
+//   pour suivre l'unité. Sans rendu (bâtiment, projectile, fallback procédural) → repli sur la position-sim.
+function unitVis(u) { const o = U3.get(u.id); return (o && o.vx != null) ? { x: o.vx, y: o.vy } : { x: u.x, y: u.y }; }
+function addShake(a) { FX.shake = Math.min(7, FX.shake + a); }
+function fxBurst(x, y, color, n, spread) {
+  const p = project(x, y); if (!p.vis) return; n = n || 8; spread = (spread || 40) * 0.9;
+  for (let i = 0; i < n; i++) { const a = fxr() * 6.28, s = rr(fxr, spread * 0.2, spread); FX.parts.push({ x: p.x, y: p.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 14, life: rr(fxr, 0.3, 0.7), max: 0.7, c: color, s: ri(fxr, 2, 4) }); }
+}
+function fxHit(x, y, color) {
+  const p = project(x, y); if (!p.vis) return;
+  for (let i = 0; i < 4; i++) { const a = fxr() * 6.28, s = rr(fxr, 14, 48); FX.parts.push({ x: p.x, y: p.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 16, life: rr(fxr, 0.15, 0.35), max: 0.35, c: color || '#fff', s: 2 }); }
+}
+function fxFloat(x, y, s, color) { const p = project(x, y); if (!p.vis) return; FX.floaters.push({ x: p.x, y: p.y, s: s, c: color || '#fff', life: 0.85 }); }
+function fxRing(x, y, color, r) { const p = project(x, y); if (!p.vis) return; FX.rings.push({ x: p.x, y: p.y, c: color, r: 4, max: r || 26, life: 0.45 }); }
+function fxBolt(x, y, crit) { const p = project(x, y); if (!p.vis) return; const s = crit ? 1.7 : 1; FX.bolts.push({ x: p.x, y: p.y, life: crit ? 0.5 : 0.38, crit: !!crit }); fxRing(x, y, '#ffffff', 60 * s); fxRing(x, y, crit ? '#ff8a6a' : '#fff6c0', 44 * s); if (crit) fxRing(x, y, '#ff2a18', 80); fxBurst(x, y, crit ? '#ff6a4a' : '#fff2b0', crit ? 36 : 20, crit ? 120 : 80); }
+function updateFX(dt) {
+  FX.shake = Math.max(0, FX.shake - dt * 18);
+  for (let i = FX.parts.length - 1; i >= 0; i--) { const p = FX.parts[i]; p.life -= dt; if (p.life <= 0) { FX.parts.splice(i, 1); continue; } p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 90 * dt; }
+  for (let i = FX.floaters.length - 1; i >= 0; i--) { const f = FX.floaters[i]; f.life -= dt; f.y -= 22 * dt; if (f.life <= 0) FX.floaters.splice(i, 1); }
+  for (let i = FX.bolts.length - 1; i >= 0; i--) { FX.bolts[i].life -= dt; if (FX.bolts[i].life <= 0) FX.bolts.splice(i, 1); }
+  for (let i = FX.rings.length - 1; i >= 0; i--) { const r = FX.rings[i]; r.life -= dt; r.r += (r.max - r.r) * Math.min(1, dt * 9); if (r.life <= 0) FX.rings.splice(i, 1); }
+  updateProjFX(dt);   // FX d'impact 3D des projectiles (anneaux + débris en monde, pas en overlay écran)
+}
+function drawFXOverlay(g) {
+  for (const r of FX.rings) { g.globalAlpha = clamp(r.life / 0.45, 0, 1); g.strokeStyle = r.c; g.lineWidth = 2; g.beginPath(); g.arc(r.x, r.y, r.r, 0, 7); g.stroke(); }
+  g.globalAlpha = 1;
+  for (const b of FX.bolts) { const w = b.crit ? 5 : 3, jit = b.crit ? 30 : 18; if (b.crit) { g.shadowColor = '#ff5a3a'; g.shadowBlur = 16; } g.strokeStyle = b.crit ? (b.life > 0.2 ? '#ff6a4a' : '#d01404') : (b.life > 0.2 ? '#ffffff' : '#ffd24a'); g.lineWidth = b.life > 0.2 ? w : w - 1; g.beginPath(); let yy = 0, xx = b.x; g.moveTo(xx, 0); while (yy < b.y) { yy += 22; xx = b.x + (fxr() - 0.5) * jit; g.lineTo(xx, Math.min(yy, b.y)); } g.stroke(); g.shadowBlur = 0; }
+  for (const p of FX.parts) { g.globalAlpha = clamp(p.life / p.max, 0, 1); g.fillStyle = p.c; g.fillRect(p.x, p.y, p.s, p.s); }
+  g.globalAlpha = 1;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const f of FX.floaters) { g.globalAlpha = clamp(f.life / 0.85, 0, 1); g.font = 'bold 15px monospace'; g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillText(f.s, f.x + 1, f.y + 1); g.fillStyle = f.c; g.fillText(f.s, f.x, f.y); }
+  g.globalAlpha = 1;
+}
+
+/* =====================================================================
+ * PROJECTILES 3D (flèches / rochers) — rendu pur. Lecture seule de
+ * world.projectiles (cf. CONTRAT DU PROJECTILE dans js/sim.js). La sim vole
+ * à plat et applique les dégâts ; ICI on ajoute l'arc balistique VISUEL en Y,
+ * l'orientation (flèche le long de sa vélocité, rocher qui culbute) et un FX
+ * d'impact à la disparition. Géométries/matériaux construits UNE fois ; les
+ * meshes sont poolés par pr.id (Map P3) → zéro alloc par frame en régime établi.
+ * ===================================================================== */
+const PROJ_LAUNCH_Y = 1.6;                       // hauteur de lancer (torse/main de l'unité), en unités monde Y-up
+// Trajectoire VISUELLE en Y : vraie PARABOLE BALISTIQUE paramétrée par un ANGLE DE LANCER constant θ.
+//   La main de jet est HAUTE (créature ~5 m → main ~4,5 u) et la cible BASSE (torse ~1,6 u) : une décomposition
+//   « ligne droite main→cible + bosse symétrique » fait MONTER le rocher tout droit depuis une main déjà haute
+//   (bug : « pique vers le haut dès le début »). On pose donc une parabole qui PART de la main à l'angle θ et
+//   ATTERRIT pile sur la cible, et on l'évalue sur la distance horizontale RÉELLEMENT parcourue (xh) →
+//   l'angle de départ vaut exactement θ image par image, quelle que soit la hauteur de main.
+//   Le RYTHME horizontal est en ease-out (cf. plus bas) : départ à pleine vitesse puis décélération (frottement).
+//   - 'rock'  : hurl tendu (~20°) — trajectoire qui monte à peine (cf. choix joueur, fini le « pique vers le haut »).
+//   - 'arrow' : tir tendu (~15°).
+const ROCK_LAUNCH_DEG = 20, ARROW_LAUNCH_DEG = 15;
+const ROCK_TAN  = Math.tan(ROCK_LAUNCH_DEG  * Math.PI / 180);                // pente initiale (monte) du rocher
+const ARROW_TAN = Math.tan(ARROW_LAUNCH_DEG * Math.PI / 180);               // pente initiale de la flèche
+// Géométries partagées (construites une seule fois).
+let _projGeo = null;
+function projGeo() {
+  if (_projGeo) return _projGeo;
+  // Flèche : hampe (cylindre fin), pointe (cône), empennage (3 ailettes plates) — orientée +Z (avant).
+  const shaft = new THREE.CylinderGeometry(0.05, 0.05, 1.4, 6); shaft.rotateX(Math.PI / 2);   // axe Y → axe Z
+  const head = new THREE.ConeGeometry(0.11, 0.34, 6); head.rotateX(Math.PI / 2); head.translate(0, 0, 0.85);
+  const fletch = new THREE.PlaneGeometry(0.26, 0.3); fletch.rotateX(Math.PI / 2); fletch.translate(0, 0, -0.62);
+  // Rocher : icosaèdre basse-poly légèrement déformé (caillou irrégulier).
+  const rock = new THREE.IcosahedronGeometry(0.42, 0);
+  const pos = rock.attributes.position; const rng = makeRNG(31);
+  for (let i = 0; i < pos.count; i++) {
+    const k = 0.78 + rng() * 0.42;
+    pos.setXYZ(i, pos.getX(i) * k, pos.getY(i) * k, pos.getZ(i) * k);
+  }
+  rock.computeVertexNormals();
+  _projGeo = { shaft, head, fletch, rock };
+  return _projGeo;
+}
+// Géométries LUMINEUSES du Trait d'Atalante (flèche sublimée) — construites une seule fois, partagées par toutes les flèches.
+let _traitHaloGeo = null, _traitTrailGeo = null;
+function traitHaloGeo() { if (!_traitHaloGeo) _traitHaloGeo = new THREE.SphereGeometry(0.32, 10, 8); return _traitHaloGeo; }
+function traitTrailGeo() {   // cône effilé (comète) orienté vers l'arrière (−Z) : base à l'arrière de la hampe, pointe qui s'estompe
+  if (!_traitTrailGeo) { const c = new THREE.ConeGeometry(0.18, 1.7, 8); c.rotateX(-Math.PI / 2); c.translate(0, 0, -0.85); _traitTrailGeo = c; }
+  return _traitTrailGeo;
+}
+const _boneWorld = new THREE.Vector3();
+const _rootWorld = new THREE.Vector3();   // temp : position monde de l'os racine (suivi visuel root-motion, updateUnit)
+const _headWorld = new THREE.Vector3();   // temp : position monde de l'ŒIL (origine du Rayon de l'œil, buildBeam)
+const _qPitch = new THREE.Quaternion();   // temp : rotation de pitch additive de la tête (Rayon de l'œil, updateUnit)
+function buildProjectile(pr) {
+  const G = projGeo();
+  const g = new THREE.Group();
+  // On PRÉSERVE le kind exact ('rock' / 'arrow' / 'trait-arrow') : le Trait d'Atalante est une flèche SUBLIMÉE, distincte
+  //   du tir de base (halo radiant + traînée cométaire + pointe lumineuse). updateProjectile la traite comme une flèche
+  //   (arc tendu, orientée vélocité) car o.kind !== 'rock'.
+  const kind = (pr.kind === 'rock') ? 'rock' : (pr.kind === 'trait-arrow') ? 'trait-arrow' : 'arrow';
+  const tint = pr.c || '#ffe9a0';
+  if (kind === 'rock') {
+    const m = new THREE.Mesh(G.rock, mat(pr.c || '#8a8276'));
+    m.castShadow = true; g.add(m);
+  } else if (kind === 'trait-arrow') {
+    // FLÈCHE SUBLIMÉE (Trait d'Atalante, docs/14 §9.2) — or solaire d'Artémis, éclat blanc-doré. Hampe/pointe LUMINEUSES
+    //   (émissif additif) + HALO sphérique + TRAÎNÉE cométaire additive dans l'axe de vol (−Z du groupe = arrière, le
+    //   groupe est orienté le long de la vélocité). Purement RENDU (aucun impact sim).
+    const core = (typeof CFG !== 'undefined' && CFG.chasseresse && CFG.chasseresse.traitFx) ? CFG.chasseresse.traitFx : { core: '#fff6d8', glow: '#ffcf5a', trail: '#ffe49a' };
+    g.add(new THREE.Mesh(G.shaft, gmat(core.trail, 0.9)));                 // hampe radiante
+    const head = new THREE.Mesh(G.head, gmat(core.core, 0.95)); g.add(head);   // pointe blanc-doré éclatante
+    const fl = new THREE.Mesh(G.fletch, gmat(core.glow, 0.85)); fl.material.side = THREE.DoubleSide; g.add(fl);   // empennage doré
+    const halo = new THREE.Mesh(traitHaloGeo(), gmat(core.glow, 0.5)); g.add(halo);   // halo sphérique doux
+    const trail = new THREE.Mesh(traitTrailGeo(), gmat(core.trail, 0.55));            // comète effilée vers l'arrière (−Z)
+    trail.position.z = -0.9; g.add(trail);
+  } else {
+    g.add(new THREE.Mesh(G.shaft, mat('#8a6a3c')));         // hampe bois
+    const head = new THREE.Mesh(G.head, mat('#d8c690')); g.add(head);   // pointe bronze
+    const fl = new THREE.Mesh(G.fletch, emat(tint, 0.85)); fl.material.side = THREE.DoubleSide; g.add(fl);  // empennage teinté
+  }
+  // spin variée par id (le rocher culbute ; ça désuniformise aussi le rendu d'une volée)
+  const spin = ((pr.id * 2654435761) % 1000) / 1000;       // [0,1) déterministe par id
+  // ORIGINE VISUELLE = position MONDE de l'os de jet (launchBone) de l'unité lanceuse, au lancer (contrat docs/10).
+  //   Le rocher NAÎT à la main, pas à une hauteur de torse fixe. On échantillonne l'os UNE fois, au birth du
+  //   projectile (= la frame de lancer, puisque la sim crée le projectile à releaseFrac × cycle). x/z restent
+  //   pilotés par la sim (vérité de gameplay) ; on n'override que l'origine visuelle + la hauteur de départ Y.
+  let launchX = wx(pr.x), launchZ = wz(pr.y), launchY = PROJ_LAUNCH_Y;
+  const su = (pr.srcId != null) ? U3.get(pr.srcId) : null;
+  if (su && su.launchBone) {
+    su.launchBone.updateWorldMatrix(true, false);
+    su.launchBone.getWorldPosition(_boneWorld);
+    launchX = _boneWorld.x; launchY = Math.max(0.3, _boneWorld.y); launchZ = _boneWorld.z;
+  }
+  return {
+    group: g, kind: kind, color: tint,
+    spinAxis: new THREE.Vector3(0.4 + spin * 0.6, 1, 0.3 - spin * 0.6).normalize(),
+    spinSpeed: 5 + spin * 7,
+    lastPos: g.position,                                    // dernière position monde (pour le FX d'impact)
+    launchX: launchX, launchY: launchY, launchZ: launchZ,   // origine visuelle figée (main au lancer)
+    px: launchX, pz: launchZ, py: launchY, hasPrev: false,
+  };
+}
+const _projTmp = new THREE.Vector3(), _projUp = new THREE.Vector3(0, 1, 0);
+function updateProjectile(o, pr, dt) {
+  // Progression le long du segment départ→cible (en sim-space), bornée [0,1].
+  const dx0 = pr.x - pr.x0, dy0 = pr.y - pr.y0;
+  const dxT = pr.tx - pr.x0, dyT = pr.ty - pr.y0;
+  const segLen = Math.hypot(dxT, dyT) || 1;
+  const p = clamp(Math.hypot(dx0, dy0) / segLen, 0, 1);
+  // Origine VISUELLE = la MAIN (launchBone, figée à la naissance) ; cible = position-sim courante (pr.tx/ty, homing).
+  const lx = (o.launchX != null) ? o.launchX : wx(pr.x0);
+  const lz = (o.launchZ != null) ? o.launchZ : wz(pr.y0);
+  const tX = wx(pr.tx), tZ = wz(pr.ty);
+  const Dhand = Math.hypot(tX - lx, tZ - lz) || 1;          // distance horizontale MAIN→cible = distance de vol RÉELLE
+  const Dbody = Math.hypot(tX - wx(pr.x0), tZ - wz(pr.y0)) || 1;  // distance corps→cible (porte la vitesse-sim de réf.)
+  // Profil horizontal EASE-OUT (rocher) : il quitte la main à PLEINE vitesse (= vitesse de la main / sim) puis
+  // DÉCÉLÈRE (frottement de l'air) et atterrit pile à temps — fini le « démarrage mou qui accélère ». La main étant
+  // EN AVANT du corps, un profil linéaire aurait une vitesse moyenne < vitesse-main ; on relève donc la pente de
+  // départ via a = (Dbody−Dhand)/Dhand → vitesse de départ = vitesse-sim, avec s(p) = p + a·p·(1−p). a borné à 0,8
+  // (la vitesse de fin reste > 0). a=0 pour la flèche (tir tendu = vitesse constante).
+  const aEase = (o.kind === 'rock') ? clamp((Dbody - Dhand) / Dhand, 0, 0.8) : 0;
+  const s = p + aEase * p * (1 - p);                        // progression horizontale (0→1), ease-out
+  const nx = lx + (tX - lx) * s;
+  const nz = lz + (tZ - lz) * s;
+  // Y : parabole BALISTIQUE main (h0) → cible (PROJ_LAUNCH_Y), sur la distance horizontale RÉELLEMENT parcourue
+  // (xh = s·Dhand) → angle de départ = θ exactement. c calé pour atterrir pile à xh = Dhand.
+  const h0 = (o.launchY != null ? o.launchY : PROJ_LAUNCH_Y);
+  const slope0 = (o.kind === 'rock') ? ROCK_TAN : ARROW_TAN;
+  const cQuad = (PROJ_LAUNCH_Y - h0 - slope0 * Dhand) / (Dhand * Dhand);
+  const xh = s * Dhand;                                     // distance horizontale parcourue depuis la main
+  const ny = h0 + slope0 * xh + cQuad * xh * xh;
+  if (o.kind === 'rock') {
+    o.group.position.set(nx, ny, nz);
+    o.group.rotateOnAxis(o.spinAxis, o.spinSpeed * (dt || 0));   // culbute continue
+  } else {
+    // Orientation = vélocité 3D (déplacement depuis la frame précédente, inclut la composante verticale de l'arc).
+    let vx = nx - o.px, vy = ny - o.py, vz = nz - o.pz;
+    if (!o.hasPrev || (vx * vx + vy * vy + vz * vz) < 1e-6) { // 1ʳᵉ frame ou immobile : se rabattre sur dx/dy + pente de l'arc
+      vx = wx(pr.x0 + pr.dx) - wx(pr.x0); vz = wz(pr.y0 + pr.dy) - wz(pr.y0);
+      // pente de la parabole en MONDE (dy/dxh = slope0 + 2·cQuad·xh) × pas horizontal monde → vy cohérent
+      vy = (slope0 + 2 * cQuad * xh) * Math.hypot(vx, vz);
+    }
+    _projTmp.set(nx + vx, ny + vy, nz + vz);
+    o.group.position.set(nx, ny, nz);
+    o.group.up.copy(_projUp);
+    o.group.lookAt(_projTmp);                               // la flèche (axe +Z) pointe le long de sa vélocité
+  }
+  o.px = nx; o.py = ny; o.pz = nz; o.hasPrev = true;
+  o.lastPos = o.group.position;
+}
+
+/* --- FX d'impact 3D (poof flèche / éclat de poussière rocher) — meshes éphémères poolés, recyclés à mort --- */
+const PFX = { ring: [], debris: [] };
+let _ringGeo = null, _debrisGeo = null;
+function ringGeo() { if (!_ringGeo) _ringGeo = new THREE.RingGeometry(0.2, 0.55, 16); return _ringGeo; }
+function debrisGeo() { if (!_debrisGeo) _debrisGeo = new THREE.IcosahedronGeometry(0.12, 0); return _debrisGeo; }
+function spawnProjImpact(posVec, kind, color) {
+  const x = posVec.x, y = Math.max(0.1, posVec.y), z = posVec.z;
+  if (kind === 'trait-arrow') {
+    // FLASH SUBLIMÉ (Trait d'Atalante) : éclat radiant blanc-doré à l'impact — halo additif qui s'étend + gerbe d'étincelles
+    //   dorées. Distinct du poof de flèche/rocher standard. Purement RENDU.
+    const fx = (typeof CFG !== 'undefined' && CFG.chasseresse && CFG.chasseresse.traitFx) ? CFG.chasseresse.traitFx : { core: '#fff6d8', glow: '#ffcf5a' };
+    const flash = new THREE.Mesh(traitHaloGeo(), gmat(fx.core, 0.9)); flash.material = flash.material.clone();
+    flash.position.set(x, y, z); flash.scale.setScalar(0.6); scene.add(flash);
+    PFX.ring.push({ mesh: flash, life: 0.4, max: 0.4, grow: 9 });
+    for (let i = 0; i < 10; i++) {
+      const m = new THREE.Mesh(debrisGeo(), gmat(i % 2 ? fx.core : fx.glow, 0.9));   // matériau additif PARTAGÉ (pas de mutation par instance)
+      m.position.set(x, y, z); const a = fxr() * 6.28, sp = rr(fxr, 2.5, 6.5);
+      scene.add(m);
+      PFX.debris.push({ mesh: m, vx: Math.cos(a) * sp, vy: rr(fxr, 3, 7), vz: Math.sin(a) * sp, life: rr(fxr, 0.3, 0.6), max: 0.6 });
+    }
+    return;
+  }
+  // anneau de poussière qui s'étend (au sol sous l'impact)
+  const ring = new THREE.Mesh(ringGeo(), emat(kind === 'rock' ? '#b8a888' : (color || '#ffe9a0'), 0.6));
+  ring.material = ring.material.clone(); ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, 0.06, z); ring.scale.setScalar(0.5); scene.add(ring);
+  PFX.ring.push({ mesh: ring, life: kind === 'rock' ? 0.5 : 0.32, max: kind === 'rock' ? 0.5 : 0.32, grow: kind === 'rock' ? 5 : 3 });
+  // débris/poussière éphémères (plus généreux pour le rocher)
+  const n = kind === 'rock' ? 7 : 4;
+  const mcol = kind === 'rock' ? '#9a8e78' : (color || '#ffe9a0');
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(debrisGeo(), mat(mcol));
+    m.position.set(x, y, z); const a = fxr() * 6.28, sp = rr(fxr, 1.6, 4.2);
+    scene.add(m);
+    PFX.debris.push({ mesh: m, vx: Math.cos(a) * sp, vy: rr(fxr, 3, 6), vz: Math.sin(a) * sp, life: rr(fxr, 0.25, 0.5), max: 0.5 });
+  }
+}
+function updateProjFX(dt) {
+  for (let i = PFX.ring.length - 1; i >= 0; i--) {
+    const r = PFX.ring[i]; r.life -= dt;
+    if (r.life <= 0) { scene.remove(r.mesh); r.mesh.material.dispose(); PFX.ring.splice(i, 1); continue; }
+    const s = r.mesh.scale.x + r.grow * dt; r.mesh.scale.setScalar(s);
+    r.mesh.material.opacity = 0.6 * (r.life / r.max);
+  }
+  for (let i = PFX.debris.length - 1; i >= 0; i--) {
+    const d = PFX.debris[i]; d.life -= dt;
+    if (d.life <= 0) { scene.remove(d.mesh); PFX.debris.splice(i, 1); continue; }
+    d.mesh.position.x += d.vx * dt; d.mesh.position.y += d.vy * dt; d.mesh.position.z += d.vz * dt;
+    d.vy -= 18 * dt;                                        // gravité
+    if (d.mesh.position.y < 0.08) { d.mesh.position.y = 0.08; d.vy = 0; d.vx *= 0.5; d.vz *= 0.5; }
+    const k = Math.max(0.2, d.life / d.max); d.mesh.scale.setScalar(k);
+  }
+}
+
+/* =====================================================================
+ * RAYON DE L'ŒIL (capacité 'auto' beam — docs/10 & 14 §6, combat-sync).
+ * Consomme world.beams (marqueur transitoire posé par la sim à la frame de
+ * RELEASE = releaseFrac × duration, t décroît de life=BEAM_FX_LIFE→0). La sim
+ * applique les dégâts perçants sur le couloir (hit-line au SOL x0,y0→x1,y1) ;
+ * ICI on dessine le rayon ARCANE qui PART de l'ŒIL (os de tête échantillonné
+ * au release, tête à l'inclinaison max) vers le bout du couloir, et le fait
+ * FONDRE sur t/life. Origine FIGÉE à la naissance (flash bref) ; pooling par id.
+ * ===================================================================== */
+const BEAM_GROUND_Y = 0.8;   // hauteur monde de l'extrémité basse du rayon (niveau torse/sol → le rayon « perce » le couloir)
+function buildBeam(bm) {
+  const su = (bm.srcId != null) ? U3.get(bm.srcId) : null;
+  // ORIGINE = l'ŒIL (ancre enfant de l'os de tête, échantillonnée au release → la tête est à l'inclinaison max).
+  //   Repli (source morte / rig sans os de tête) : base de la hit-line, hauteur de torse.
+  let ox, oy, oz, rScale;
+  if (su && su.eyeAnchor) {
+    su.eyeAnchor.updateWorldMatrix(true, false);   // remonte la chaîne (os de tête incliné inclus) puis l'ancre
+    su.eyeAnchor.getWorldPosition(_headWorld);
+    ox = _headWorld.x; oy = _headWorld.y; oz = _headWorld.z; rScale = su.modelScale || 2.5;
+  } else {
+    ox = wx(bm.x0); oy = PROJ_LAUNCH_Y; oz = wz(bm.y0); rScale = 2.5;
+  }
+  // DIRECTION = de l'œil vers le bout du couloir figé (extrémité de la hit-line sim), abaissé au sol → le rayon
+  //   plonge depuis l'œil haut et balaie le couloir (cohérent avec la tête piquée vers le bas).
+  const ex = wx(bm.x1), ez = wz(bm.y1);
+  const dir = new THREE.Vector3(ex - ox, BEAM_GROUND_Y - oy, ez - oz);
+  const len = dir.length() || 1; dir.normalize();
+  const col = new THREE.Color(bm.color || '#b388ff');
+  const g = new THREE.Group();
+  const mids = [];
+  // cœur émissif fin (clair) + halo (teinté) — cylindres orientés (axe Y → dir), centrés à mi-longueur.
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.09 * rScale, 0.09 * rScale, len, 10), emat('#eee3ff', 0.95));
+  const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * rScale, 0.24 * rScale, len, 10), emat(col.getStyle(), 0.4));
+  for (const m of [glow, core]) {   // glow d'abord (dessous), cœur ensuite
+    m.material = m.material.clone();
+    m.quaternion.setFromUnitVectors(_projUp, dir);
+    m.position.set(ox + dir.x * len / 2, oy + dir.y * len / 2, oz + dir.z * len / 2);
+    g.add(m); mids.push(m);
+  }
+  // flash à l'ŒIL (éclat de départ).
+  const flash = new THREE.Mesh(new THREE.SphereGeometry(0.28 * rScale, 12, 12), emat(col.getStyle(), 0.85));
+  flash.material = flash.material.clone(); flash.position.set(ox, oy, oz); g.add(flash);
+  return { group: g, core: core, glow: glow, flash: flash };
+}
+function updateBeam(o, bm) {
+  const op = clamp(bm.t / (bm.life || BEAM_FX_LIFE), 0, 1);
+  o.core.material.opacity = 0.95 * op;
+  o.glow.material.opacity = 0.4 * op;
+  o.flash.material.opacity = 0.85 * op;
+  o.flash.scale.setScalar(0.7 + 0.6 * op);   // l'éclat de départ se resserre en fondant
+}
+function disposeBeam(o) {
+  o.group.traverse(function (n) { if (n.isMesh) { n.geometry.dispose(); n.material.dispose(); } });
+}
+function disposeFxGroup(o) {
+  o.group.traverse(function (n) { if (n.isMesh) { n.geometry.dispose(); if (n.material.dispose) n.material.dispose(); } });
+}
+
+/* =====================================================================
+ * ONDE DU CRI D'EURYALE (world.cries — docs/14 §9.6). Marqueur transitoire
+ * posé par la sim à l'instant où l'entrave est appliquée. On dessine une
+ * série d'ARCS concentriques (portions d'anneau couvrant le demi-angle du
+ * cône) qui NAISSENT à Euryale et se PROPAGENT vers l'avant en fondant sur
+ * t/life → une onde sonore visible balayant le cône. Origine ~tête/torse.
+ * ===================================================================== */
+const _criUp = new THREE.Vector3(0, 1, 0);
+function buildCriWave(cm) {
+  const g = new THREE.Group();
+  const col = new THREE.Color(cm.color || '#c8a0e0');
+  const half = (cm.ang || 30) * Math.PI / 180;                 // demi-angle du cône (rad)
+  const arcs = [];
+  const N = 4;                                                  // nombre d'anneaux successifs de l'onde
+  for (let i = 0; i < N; i++) {
+    // anneau fin (tore partiel) couvrant [-half, +half] autour de l'axe, à plat au sol (rotation.x = -PI/2).
+    const tor = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 6, 20, half * 2), emat(col.getStyle(), 0.5));
+    tor.material = tor.material.clone();
+    tor.rotation.x = -Math.PI / 2;
+    g.add(tor); arcs.push(tor);
+  }
+  return { group: g, arcs: arcs, col: col, half: half };
+}
+function updateCriWave(o, cm) {
+  const su = U3.get(cm.srcId);
+  // ORIGINE au niveau ~poitrine de la source (ou repli sur la position sim projetée).
+  const ox = su ? su.group.position.x : wx(cm.x);
+  const oz = su ? su.group.position.z : wz(cm.y);
+  const oy = 1.2;
+  const rangeW = (cm.range || 76) * MAP.sx;                     // portée du cône en unités monde
+  const axis = Math.atan2(cm.dx * MAP.sx, cm.dy * MAP.sz);      // yaw de l'axe du cône (monde)
+  const op = clamp(cm.t / (cm.life || CRI_FX_LIFE), 0, 1);      // 1 → 0 en fondant
+  const prog = 1 - op;                                          // 0 → 1 : avancement de l'onde
+  for (let i = 0; i < o.arcs.length; i++) {
+    const a = o.arcs[i];
+    const ph = (prog + i / o.arcs.length) % 1;                  // chaque anneau part décalé → train d'ondes
+    const rad = 0.4 + ph * rangeW;                              // rayon croît de la source vers la portée
+    a.scale.set(rad, rad, rad);
+    a.position.set(ox, oy, oz);
+    // le TorusGeometry (arc [0..half*2]) est centré sur +X local : on tourne pour centrer sur l'axe du cône.
+    a.rotation.z = 0;
+    a.quaternion.setFromAxisAngle(_criUp, axis);
+    a.rotateX(-Math.PI / 2);                                    // remettre à plat après le yaw
+    a.rotateZ(-o.half);                                         // centrer l'arc sur l'axe (torus part de 0 → décale de -half)
+    a.material.opacity = 0.55 * (1 - ph) * op;                  // s'estompe en s'éloignant ET avec la vie du marqueur
+  }
+}
+
+/* =====================================================================
+ * FAISCEAU DU REGARD PÉTRIFIANT (world.gazes — docs/14 §9.6). Marqueur
+ * transitoire posé au MÊME instant que la pétrification. On projette un
+ * CÔNE de lumière depuis les YEUX de Méduse (os de tête échantillonné via
+ * launchBone) vers la direction visée, + un flash aux yeux. Fond sur t/life.
+ * ===================================================================== */
+function buildGazeCone(gm) {
+  const su = (gm.srcId != null) ? U3.get(gm.srcId) : null;
+  const col = new THREE.Color(gm.color || '#9be8b0');
+  const g = new THREE.Group();
+  const half = (gm.ang || 32) * Math.PI / 180;
+  const lenW = (gm.range || 120) * MAP.sx;                      // longueur du cône (portée) en unités monde
+  const radW = Math.tan(half) * lenW;                           // rayon de la base du cône
+  // CÔNE ouvert, translucide : ConeGeometry(radius, height) — apex en +Y, base en -Y ; on l'orientera axe→dir.
+  //   Halo (teinte émeraude) + LISERÉ clair du bord (wireframe) → lisible même sur le sol vert (contraste).
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(radW, lenW, 24, 1, true), emat(col.getStyle(), 0.42));
+  cone.material = cone.material.clone(); cone.material.side = THREE.DoubleSide;
+  g.add(cone);
+  const edge = new THREE.Mesh(new THREE.ConeGeometry(radW, lenW, 24, 1, true), new THREE.MeshBasicMaterial({ color: new THREE.Color('#eafff0'), transparent: true, opacity: 0.5, wireframe: true }));
+  g.add(edge);
+  // flash aux yeux (éclat de départ).
+  const flash = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 12), emat('#eafff0', 0.9));
+  flash.material = flash.material.clone(); g.add(flash);
+  return { group: g, cone: cone, edge: edge, flash: flash, len: lenW, col: col };
+}
+function updateGazeCone(o, gm) {
+  const su = (gm.srcId != null) ? U3.get(gm.srcId) : null;
+  // ORIGINE = les YEUX (os de tête launchBone échantillonné) ; repli hauteur tête sur la position sim.
+  let ox, oy, oz;
+  if (su && su.launchBone) {
+    su.launchBone.updateWorldMatrix(true, false); su.launchBone.getWorldPosition(_headWorld);
+    ox = _headWorld.x; oy = _headWorld.y; oz = _headWorld.z;
+  } else { ox = su ? su.group.position.x : wx(gm.x); oy = 1.7; oz = su ? su.group.position.z : wz(gm.y); }
+  // direction MONDE (échelles X≠Z) → yaw de l'axe du cône, légèrement plongeant.
+  const dir = new THREE.Vector3(gm.dx * MAP.sx, -0.35, gm.dy * MAP.sz).normalize();
+  // le cône a son APEX en +Y·len/2 et sa base en −Y·len/2 : positionner l'apex à l'œil, centre à mi-longueur.
+  const cx = ox + dir.x * o.len / 2, cy = oy + dir.y * o.len / 2, cz = oz + dir.z * o.len / 2;
+  for (const m of [o.cone, o.edge]) { m.quaternion.setFromUnitVectors(_projUp, dir); m.position.set(cx, cy, cz); }   // apex (+Y) → dir
+  o.flash.position.set(ox, oy, oz);
+  const op = clamp(gm.t / (gm.life || GAZE_FX_LIFE), 0, 1);
+  o.cone.material.opacity = 0.44 * op;
+  o.edge.material.opacity = 0.5 * op;
+  o.flash.material.opacity = 0.9 * op;
+  o.flash.scale.setScalar(0.7 + 0.7 * op);
+}
+
+/* =====================================================================
+ * SPIRALE D'ENLACEMENT (constriction Python/Hydre — docs/14 §9.4). Lue sur
+ * l'état sim PERSISTANT (u.constrictTargets), pas un marqueur transitoire :
+ * des anneaux empilés autour de la proie qui SE RESSERRENT (rayon ↓, opacité
+ * ↑, coil qui tourne) à mesure que l'étouffement progresse. Disparaît net au
+ * relâchement (le pool retire la clé non revue). Vert-serpent.
+ * ===================================================================== */
+function buildCoil(u) {
+  const g = new THREE.Group();
+  const venom = !!(u.constrict && u.constrict.venom);
+  const col = new THREE.Color(venom ? '#8fd14f' : '#7ab648');   // Hydre venimeuse = vert acide ; Python = vert olive
+  const rings = [];
+  const N = 5;
+  for (let i = 0; i < N; i++) {
+    const tor = new THREE.Mesh(new THREE.TorusGeometry(1, 0.08, 6, 16), emat(col.getStyle(), 0.6));
+    tor.material = tor.material.clone();
+    tor.rotation.x = Math.PI / 2;                               // anneau horizontal (axe vertical) → boucle autour du corps
+    g.add(tor); rings.push(tor);
+  }
+  return { group: g, rings: rings, col: col };
+}
+function updateCoil(o, prey, prog, t) {
+  const pu = U3.get(prey.id);
+  const bx = pu ? pu.group.position.x : wx(prey.x);
+  const bz = pu ? pu.group.position.z : wz(prey.y);
+  const sf = prey.rank === 'legendaire' ? 1.5 : prey.rank === 'mythique' ? 1.2 : 1;   // proie plus grosse → spirale plus large
+  const N = o.rings.length;
+  const R0 = 0.95 * sf, hTop = 2.3 * sf;
+  for (let i = 0; i < N; i++) {
+    const r = o.rings[i];
+    const fy = i / (N - 1);
+    const rad = R0 * (1 - 0.5 * prog) * (0.78 + 0.28 * Math.sin(fy * Math.PI));   // resserrement ∝ étouffement + galbe « tonneau »
+    r.scale.set(rad, rad, rad);
+    r.position.set(bx, 0.4 + fy * hTop, bz);
+    r.rotation.z = t * (1.6 + prog * 2.5) + i * 0.7;           // coil qui tourne, plus vite quand ça serre
+    r.material.opacity = 0.4 + 0.5 * prog;                     // plus opaque à mesure que ça étouffe
+  }
+}
