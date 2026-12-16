@@ -1311,16 +1311,24 @@ const Balance = (function () {
 })();
 
 /* Zones de construction de chaque joueur (placement libre, façon RTS). Coords sim.
- * Deux rectangles par camp : au-dessus ET en dessous du chemin (lane centrale = y 180). */
-// Zones de construction : 2 rectangles par camp (au-dessus / en dessous du couloir). « à équilibrer ».
-// Dimensions doublées (196 large × 68 haut) : largeur étendue vers le centre (bord-base x0=34 conservé),
-// hauteur étendue vers l'extérieur (bords intérieurs y=162 / y=198 conservés pour ne pas empiéter la lane).
+ * Deux rectangles par camp : au-dessus ET en dessous du chemin (lane centrale = y 180). « à équilibrer ».
+ * Refonte du terrain (2026-12-16, docs/01 « Dimensions du terrain ») : le rendu 3D mappe la sim de façon
+ * ANISOTROPE (1 sim = 0,105 u-monde en X, 0,18 en Z — cf. MAP dans js3d/render3d.js). Les dimensions
+ * ci-dessous sont donc calées en unités-MONDE :
+ *  - bord intérieur à 36 sim du centre (6,5 u) → un bâtiment (≤ 4,4 u de côté) posé au ras de la zone ne
+ *    déborde plus sur la route (route dessinée ±4,2 u = ±laneHalf + corps des unités) ;
+ *  - 52 sim de profondeur → 3 rangées de bâtiments (pas BUILD_MIN_DY) ; 218 sim de long → 6 colonnes
+ *    (pas BUILD_MIN_DX). 36 emplacements « grille » par camp (l'IA), davantage en placement libre. */
 const BUILD_ZONE = {
-  left:  [ { x0: 34, x1: 230, y0: 94, y1: 162 }, { x0: 34, x1: 230, y0: 198, y1: 266 } ],
+  left:  [ { x0: 34, x1: 252, y0: 92, y1: 144 }, { x0: 34, x1: 252, y0: 216, y1: 268 } ],
   // côté droit : miroir de la gauche autour de MAP_W
-  right: [ { x0: MAP_W - 230, x1: MAP_W - 34, y0: 94, y1: 162 }, { x0: MAP_W - 230, x1: MAP_W - 34, y0: 198, y1: 266 } ],
+  right: [ { x0: MAP_W - 252, x1: MAP_W - 34, y0: 92, y1: 144 }, { x0: MAP_W - 252, x1: MAP_W - 34, y0: 216, y1: 268 } ],
 };
-const BUILD_MIN_DIST = 19;   // espacement minimal entre centres de bâtiments
+/* Espacement minimal entre centres de bâtiments, PAR AXE (rectangle d'emprise, pas un cercle) : deux bâtiments
+ * sont trop proches si |dx| < BUILD_MIN_DX ET |dy| < BUILD_MIN_DY. 42 sim × 0,105 = 4,4 u ; 24 × 0,18 = 4,3 u
+ * = emprise des plus gros bâtiments → plus aucun chevauchement visuel (l'ancien cercle de 19 sim ne valait que
+ * 2 u en X : les bâtiments de ~4 u s'interpénétraient). « à équilibrer ». */
+const BUILD_MIN_DX = 42, BUILD_MIN_DY = 24;
 
 /* --- Modes de jeu (docs/06). Seul « Joueur vs IA » est développé pour l'instant. --- */
 const GAME_MODES = [

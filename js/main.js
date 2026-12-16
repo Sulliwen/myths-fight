@@ -693,7 +693,7 @@ function drawGhost2D(g) {
   const valid = canPlaceBuilding(world, player(), type, x, y).ok && !buildBlocked(world, player(), type);
   // empreinte
   g.strokeStyle = valid ? 'rgba(255,255,255,0.9)' : 'rgba(255,90,90,0.95)'; g.lineWidth = 1;
-  g.beginPath(); g.ellipse(x, y, BUILD_MIN_DIST / 2, BUILD_MIN_DIST / 4, 0, 0, 7); g.stroke();
+  g.strokeRect(x - BUILD_MIN_DX / 2 + 0.5, y - BUILD_MIN_DY / 2 + 0.5, BUILD_MIN_DX, BUILD_MIN_DY);
   // bâtiment fantôme + teinte blanche (valide) / rouge (invalide)
   const ghost = { type: BUILDING_DEFS[type].type, defId: type, side: side, x: x, y: y, flash: 0, rank: tierOfRank(lineageRank(player(), type)), hp: 1, maxHp: 1 };
   g.globalAlpha = 0.5; drawBuilding(g, ghost, gt); g.globalAlpha = 1;

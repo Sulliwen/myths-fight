@@ -108,46 +108,9 @@ const selectables = [];                 // groupes raycastables (unités, bâtim
 
 const RANK_SCALE = { mortel: 1.0, mythique: 1.32, legendaire: 1.7 };
 
-function makeSkyTexture() {
-  const c = document.createElement('canvas'); c.width = 8; c.height = 256;
-  const g = c.getContext('2d'); const grd = g.createLinearGradient(0, 0, 0, 256);
-  grd.addColorStop(0, '#22325c'); grd.addColorStop(0.45, '#52719f'); grd.addColorStop(0.8, '#9fb6d6'); grd.addColorStop(1, '#cdd9e8');
-  g.fillStyle = grd; g.fillRect(0, 0, 8, 256);
-  return new THREE.CanvasTexture(c);
-}
-
-/* Horizon : anneau de montagnes (toutes directions) + nuages, pour masquer le vide quand la caméra
- * tourne librement. Décor statique ajouté une fois (placement pseudo-aléatoire déterministe par index). */
-function buildHorizon() {
-  const mtn = [new THREE.MeshLambertMaterial({ color: new THREE.Color('#7e93b6') }),
-               new THREE.MeshLambertMaterial({ color: new THREE.Color('#6a7f9d') }),
-               new THREE.MeshLambertMaterial({ color: new THREE.Color('#8aa0c0') })];
-  const N = 64;
-  for (let i = 0; i < N; i++) {
-    const a = (i / N) * Math.PI * 2;
-    const rr = 102 + (i * 13 % 22) - 11;                 // rayon varié → ligne de crête irrégulière
-    const h = 16 + (i * 37 % 26), rad = 9 + (i * 7 % 8);
-    const m = new THREE.Mesh(new THREE.ConeGeometry(rad, h, 6), mtn[i % 3]);
-    m.position.set(Math.cos(a) * rr, h / 2 - 3, Math.sin(a) * rr);
-    m.rotation.y = i * 1.7;
-    scene.add(m);
-  }
-  // nuages : amas de sphères aplaties, plus haut et plus loin, semi-transparents
-  const cloudMat = new THREE.MeshLambertMaterial({ color: new THREE.Color('#e3edf7'), transparent: true, opacity: 0.85 });
-  for (let i = 0; i < 30; i++) {
-    const a = (i / 30) * Math.PI * 2 + (i % 5) * 0.12;
-    const rr = 128 + (i * 17 % 34);
-    const grp = new THREE.Group(), puffs = 3 + (i % 3);
-    for (let j = 0; j < puffs; j++) {
-      const s = new THREE.Mesh(new THREE.SphereGeometry(6 + (i + j) % 5, 8, 6), cloudMat);
-      s.position.set((j - puffs / 2) * 7, ((i + j) % 3) * 2, ((i * j) % 3) * 5);
-      s.scale.set(1.5, 0.55, 1.1);
-      grp.add(s);
-    }
-    grp.position.set(Math.cos(a) * rr, 28 + (i * 11 % 20), Math.sin(a) * rr);
-    scene.add(grp);
-  }
-}
+/* Sol, route, décor, horizon, ciel et brouillard : js3d/terrain3d.js (terrain procédural par faction, reconstruit
+ * à chaque partie par ensureTerrain(world), appelé depuis syncScene). Ici : uniquement le PLAN DE PICK invisible. */
+let hemiLight = null;
 
 function init3D(canvas) {
   renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
@@ -155,35 +118,27 @@ function init3D(canvas) {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   scene = new THREE.Scene();
-  scene.background = makeSkyTexture();
-  scene.fog = new THREE.Fog(new THREE.Color('#9fb3d4'), 50, 200);   // far étendu : bases visibles d'un bout à l'autre
+  scene.background = null;                                            // ciel : dégradé posé par ensureTerrain (biomes)
+  scene.fog = new THREE.Fog(new THREE.Color('#c9d7e3'), 70, 210);    // couleur/portée recalées par ensureTerrain
 
   camera = new THREE.PerspectiveCamera(44, VW / VH, 0.5, 400);
 
   // lumières
-  scene.add(new THREE.HemisphereLight(0xbcd2ff, 0x4a5a38, 0.85));
+  hemiLight = new THREE.HemisphereLight(0xbcd2ff, 0x5a5a3a, 0.85);
+  scene.add(hemiLight);
   sunLight = new THREE.DirectionalLight(0xfff2d6, 0.95);
   sunLight.position.set(-26, 44, 22); sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(1024, 1024);
-  const sc = sunLight.shadow.camera; sc.left = -MAP_WORLD_W / 2 - 4; sc.right = MAP_WORLD_W / 2 + 4; sc.top = 22; sc.bottom = -22; sc.near = 1; sc.far = 130;
+  // Ombres : boîte calée sur la zone JOUABLE (couloir + zones de construction + lisière de décor), carte 2:1
+  // (le champ est ~2× plus long que profond) → même densité de texels qu'avant en X, meilleure en Z.
+  sunLight.shadow.mapSize.set(2048, 1024);
+  const sc = sunLight.shadow.camera; sc.left = -MAP_WORLD_W / 2 - 12; sc.right = MAP_WORLD_W / 2 + 12; sc.top = MAP_WORLD_D_HALF + 10; sc.bottom = -MAP_WORLD_D_HALF - 10; sc.near = 1; sc.far = 140;
   scene.add(sunLight); scene.add(sunLight.target);
 
-  // sol (recouvre tout le couloir + marge de part et d'autre)
-  const gMat = new THREE.MeshLambertMaterial({ color: new THREE.Color('#5f8a3c') });
-  groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(360, 360), gMat);   // grand sol : porte l'anneau d'horizon, bord lointain noyé dans le brouillard
-  groundMesh.rotation.x = -Math.PI / 2; groundMesh.receiveShadow = true;
+  // PLAN DE PICK : plat (y=0), invisible, large. pickGround() raycaste dessus → la pose des bâtiments et la visée
+  // des sorts ignorent le relief décoratif du terrain (qui n'existe de toute façon que hors de la zone jouable).
+  groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ visible: false }));
+  groundMesh.rotation.x = -Math.PI / 2; groundMesh.name = 'pickPlane';
   scene.add(groundMesh);
-  // route (lane) — longueur calée sur la carte (les bases sont à ses extrémités)
-  const roadW = MAP_WORLD_W + 12;
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(roadW, 5.8), new THREE.MeshLambertMaterial({ color: new THREE.Color('#9c8156') }));
-  road.rotation.x = -Math.PI / 2; road.position.set(0, 0.02, wz(LANE_Y)); road.receiveShadow = true;
-  scene.add(road);
-  // bordures d'herbe foncée
-  for (const zz of [wz(LANE_Y) - 2.9, wz(LANE_Y) + 2.9]) {
-    const e = new THREE.Mesh(new THREE.PlaneGeometry(roadW, 0.25), new THREE.MeshLambertMaterial({ color: new THREE.Color('#4f6f2c') }));
-    e.rotation.x = -Math.PI / 2; e.position.set(0, 0.03, zz); scene.add(e);
-  }
-  buildHorizon();   // anneau de montagnes + nuages tout autour (masque le vide quel que soit l'angle de caméra)
 
   loadModels();
   resize3D(window.innerWidth, window.innerHeight);
@@ -887,6 +842,7 @@ function ensureSanctuaires(world) {
   }
 }
 function syncScene(world, t, dt) {
+  if (typeof ensureTerrain === 'function') ensureTerrain(world);   // terrain par faction (terrain3d.js), reconstruit si les factions changent
   ensureSanctuaires(world);
   selectables.length = 0;
   selectables.push(sanc3.left.group, sanc3.right.group);
@@ -986,14 +942,19 @@ function ensureZonePlanes(side) {
   if (zonePlanes && zonePlanesSide === side) return;
   if (zonePlanes) { for (const m of zonePlanes) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } }
   zonePlanes = []; zonePlanesSide = side;
+  // Remplissage + LISERÉ (4 bandes) : le liseré reste lisible sur tous les biomes (sable clair de Khemet compris).
+  const fillMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#7fd2ff'), transparent: true, opacity: 0.2, depthWrite: false });
+  const edgeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#bdeaff'), transparent: true, opacity: 0.9, depthWrite: false });
+  const add = function (w, d, x, z, m) {
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m);
+    p.rotation.x = -Math.PI / 2; p.position.set(x, 0.11, z); p.renderOrder = 2;
+    p.visible = false; scene.add(p); zonePlanes.push(p);
+  };
   for (const z of BUILD_ZONE[side]) {
-    const m = new THREE.Mesh(
-      new THREE.PlaneGeometry((z.x1 - z.x0) * MAP.sx, (z.y1 - z.y0) * MAP.sz),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color('#7fd2ff'), transparent: true, opacity: 0.16, depthWrite: false })
-    );
-    m.rotation.x = -Math.PI / 2;
-    m.position.set(wx((z.x0 + z.x1) / 2), 0.03, wz((z.y0 + z.y1) / 2));
-    m.visible = false; scene.add(m); zonePlanes.push(m);
+    const W = (z.x1 - z.x0) * MAP.sx, D = (z.y1 - z.y0) * MAP.sz, cx = wx((z.x0 + z.x1) / 2), cz = wz((z.y0 + z.y1) / 2), e = 0.16;
+    add(W, D, cx, cz, fillMat);
+    add(W, e, cx, cz - D / 2, edgeMat); add(W, e, cx, cz + D / 2, edgeMat);
+    add(e, D, cx - W / 2, cz, edgeMat); add(e, D, cx + W / 2, cz, edgeMat);
   }
 }
 function setGhost(type) {
@@ -1003,6 +964,10 @@ function setGhost(type) {
   if (!type) return;
   const o = buildBuilding({ type: BUILDING_DEFS[type].type, defId: type, side: 'left', rank: 'mortel' });
   ghostGroup = o.group; ghostGroup.rotation.y = 0;
+  // Emprise au sol (= rectangle d'espacement BUILD_MIN_DX × BUILD_MIN_DY de la sim) : montre la place réellement
+  // occupée → le joueur voit d'avance où le prochain bâtiment pourra (ou non) se poser.
+  const fp = new THREE.Mesh(new THREE.PlaneGeometry(BUILD_MIN_DX * MAP.sx, BUILD_MIN_DY * MAP.sz), ghostMatOk);
+  fp.rotation.x = -Math.PI / 2; fp.position.y = 0.12; fp.renderOrder = 3; ghostGroup.add(fp);
   ghostGroup.traverse(function (m) { if (m.isMesh) { m.castShadow = false; ghostMeshes.push(m); } });
   scene.add(ghostGroup);
 }

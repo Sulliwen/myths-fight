@@ -63,17 +63,28 @@ function canPlaceBuilding(world, p, type, x, y) {
   if (!inBuildZone(p.side, x, y)) return { ok: false, why: 'Hors de ta zone' };
   for (const b of world.buildings) {
     if (b.dead || b.side !== p.side) continue;
-    if (Math.hypot(b.x - x, b.y - y) < BUILD_MIN_DIST) return { ok: false, why: "Trop proche d'un bâtiment" };
+    // emprise rectangulaire (axes X/Y indépendants, cf. BUILD_MIN_DX/DY dans data.js) → pas de chevauchement
+    if (Math.abs(b.x - x) < BUILD_MIN_DX && Math.abs(b.y - y) < BUILD_MIN_DY) return { ok: false, why: "Trop proche d'un bâtiment" };
   }
   return { ok: true };
 }
-function findFreeSpot(world, p, type) {   // pour l'IA (placement automatique, depuis sa base vers l'avant)
-  for (const z of BUILD_ZONE[p.side]) {
-    const xs = [];
-    if (p.side === 'left') { for (let x = z.x0 + 4; x <= z.x1 - 4; x += 18) xs.push(x); }
-    else { for (let x = z.x1 - 4; x >= z.x0 + 4; x -= 18) xs.push(x); }
-    for (let y = z.y0 + 4; y <= z.y1 - 4; y += 18) {
-      for (const x of xs) if (canPlaceBuilding(world, p, type, x, y).ok) return { x: x, y: y };
+// Placement automatique (IA) : grille au pas d'emprise, colonne par colonne DEPUIS SA BASE vers l'avant ;
+// dans une colonne, rangées du couloir vers l'extérieur, en alternant zone haute / zone basse (camp équilibré).
+// Déterministe (ordre fixe, aucun aléa).
+function findFreeSpot(world, p, type) {
+  const zs = BUILD_ZONE[p.side], z0 = zs[0], xs = [];
+  if (p.side === 'left') { for (let x = z0.x0 + 4; x <= z0.x1 - 4; x += BUILD_MIN_DX) xs.push(x); }
+  else { for (let x = z0.x1 - 4; x >= z0.x0 + 4; x -= BUILD_MIN_DX) xs.push(x); }
+  for (const x of xs) {
+    for (let k = 0; ; k++) {
+      let any = false;
+      for (const z of zs) {
+        const y = z.y1 <= LANE_Y ? z.y1 - 4 - k * BUILD_MIN_DY : z.y0 + 4 + k * BUILD_MIN_DY;   // bord côté couloir → extérieur
+        if (y < z.y0 || y > z.y1) continue;
+        any = true;
+        if (canPlaceBuilding(world, p, type, x, y).ok) return { x: x, y: y };
+      }
+      if (!any) break;
     }
   }
   return null;

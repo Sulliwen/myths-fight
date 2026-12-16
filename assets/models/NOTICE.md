@@ -19,6 +19,10 @@ Le jeu (`js3d/render3d.js`) ne charge que `*/creatures/*.glb`, `*/buildings/*.gl
 
 ## Maison (création Myths Fight)
 
+### Terrain du rendu 3D (2026-12-16)
+
+- Aucun fichier d’asset : le sol, la route, le dallage, la rivière, le pont, le décor (arbres, rochers, ruines…), les montagnes et les nuages sont **générés par code** à chaque partie (`js3d/terrain3d.js`, création originale Myths Fight, libre). Aucune texture ni modèle tiers.
+
 ### Minotaure d’Olympe (prototype de la galerie)
 
 - `olympe/creatures/minotaure.glb` est une création originale réalisée dans Blender 4.5. Le maillage, l’armature de 26 os et les actions `Idle`, `Walk`, `Attack` et `Death` sont faits pour Myths Fight, sans modèle ni animation de bibliothèque.
