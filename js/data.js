@@ -220,8 +220,8 @@ function keyLabel(code) {
 const CFG = {
   startGold: 250,
   sandboxGold: 999999,    // or « illimité » en mode Bac à sable (maintenu chaque frame, voir updateWorld)
-  incomeBase: 12,         // or de base par tick
-  incomeTick: 5,          // secondes par tick d'income
+  incomeBase: 10,         // or de base par tick (rythme Castle Fight, 2026-12-17 : était 12/5 s)
+  incomeTick: 10,         // secondes par tick d'income (Castle Fight : 10 s ; était 5)
   faveurMax: 120,         // capacité de Faveur de base (améliorable au Sanctuaire)
   // Régénération de Faveur = POURCENTAGE de la Faveur MAX du joueur (voir docs/02 + faveurRegenVal dans sim.js).
   // Améliorer la Faveur max (faveurLvl au Sanctuaire) augmente donc AUSSI la vitesse de régén (x/s).
@@ -540,13 +540,13 @@ function attackIcon(v) { return ATTACK_ICONS[v] || 'atktype'; }
 
 /* --- Archétypes de rôle (stats de base partagées ; cf. docs/05 « factions symétriques ») --- */
 const ARCH = {
-  tank:   { kind: 'soldat', attack: 'contondant', armor: 'maille',    base: { hp: 58, dmg: 8, range: 12, speed: 16, atkSpeed: 0.95, vision: 78 }, build: { cost: 100, income: 3, interval: 8.0 } },
-  melee:  { kind: 'soldat', attack: 'tranchant',  armor: 'rembourre', base: { hp: 46, dmg: 9, range: 12, speed: 20, atkSpeed: 1.05, vision: 82 }, build: { cost: 90, income: 3, interval: 7.6 } },
-  ranged: { kind: 'archer', attack: 'perce',      armor: 'sansArmure', base: { hp: 30, dmg: 9, range: 58, speed: 15, atkSpeed: 1.05, vision: 105, projectile: true }, build: { cost: 120, income: 3, interval: 9.2 } },
-  fast:   { kind: 'bete',   attack: 'tranchant',  armor: 'rembourre', base: { hp: 42, dmg: 7, range: 12, speed: 30, atkSpeed: 1.25, vision: 90 }, build: { cost: 90, income: 2, interval: 7.0 } },
-  aoe:    { kind: 'soldat', attack: 'magie',      armor: 'ecaille',   base: { hp: 52, dmg: 12, range: 16, speed: 15, atkSpeed: 0.8, vision: 85 }, build: { cost: 130, income: 3, interval: 10.0 } },
-  flyer:  { kind: 'archer', attack: 'perce',      armor: 'sansArmure', base: { hp: 34, dmg: 8, range: 42, speed: 26, atkSpeed: 1.1, vision: 100, projectile: true }, build: { cost: 125, income: 3, interval: 9.6 } },
-  heavy:  { kind: 'soldat', attack: 'contondant', armor: 'ecaille',   base: { hp: 92, dmg: 14, range: 14, speed: 12, atkSpeed: 0.7, vision: 74 }, build: { cost: 150, income: 4, interval: 11.0 } },
+  tank:   { kind: 'soldat', attack: 'contondant', armor: 'maille',    base: { hp: 58, dmg: 8, range: 12, speed: 16, atkSpeed: 0.95, vision: 78 }, build: { cost: 100, income: 3, interval: 20.0 } },
+  melee:  { kind: 'soldat', attack: 'tranchant',  armor: 'rembourre', base: { hp: 46, dmg: 9, range: 12, speed: 20, atkSpeed: 1.05, vision: 82 }, build: { cost: 90, income: 3, interval: 19.0 } },
+  ranged: { kind: 'archer', attack: 'perce',      armor: 'sansArmure', base: { hp: 30, dmg: 9, range: 58, speed: 15, atkSpeed: 1.05, vision: 105, projectile: true }, build: { cost: 120, income: 3, interval: 23.0 } },
+  fast:   { kind: 'bete',   attack: 'tranchant',  armor: 'rembourre', base: { hp: 42, dmg: 7, range: 12, speed: 30, atkSpeed: 1.25, vision: 90 }, build: { cost: 90, income: 2, interval: 17.5 } },
+  aoe:    { kind: 'soldat', attack: 'magie',      armor: 'ecaille',   base: { hp: 52, dmg: 12, range: 16, speed: 15, atkSpeed: 0.8, vision: 85 }, build: { cost: 130, income: 3, interval: 25.0 } },
+  flyer:  { kind: 'archer', attack: 'perce',      armor: 'sansArmure', base: { hp: 34, dmg: 8, range: 42, speed: 26, atkSpeed: 1.1, vision: 100, projectile: true }, build: { cost: 125, income: 3, interval: 24.0 } },
+  heavy:  { kind: 'soldat', attack: 'contondant', armor: 'ecaille',   base: { hp: 92, dmg: 14, range: 14, speed: 12, atkSpeed: 0.7, vision: 74 }, build: { cost: 150, income: 4, interval: 27.5 } },
 };
 const ROLE_COMP = {
   tank: ['Encaisse les coups', 'Armure lourde', 'Fantassin de ligne'],
@@ -741,7 +741,7 @@ const FACTIONS = {
         // meleeImpactFrac : frame d'ÉCRASEMENT (main RightHand à l'extension max avant, apex du geste à ~50 % du clip
         //   Attack). Le dégât tombe au contact, pas au tick. S'applique aux 3 rangs (même clip/rig Mixamo, cf. models.js).
         base: { range: 14, atkSpeed: 0.62, dmg: 20, hp: 100, vision: 76, meleeImpactFrac: 0.50 },
-        build: { cost: 170, income: 3, interval: 11.6 },
+        build: { cost: 170, income: 3, interval: 29.0 },
         // CAPACITÉ DE CRÉATURE — Catapulter (docs/14 §5) : portée par Cyclope Artisan (mythique) + Cyclope Ouranien (légendaire).
         // Activable, alimentée par la FAVEUR DE CRÉATURE (jauge locale par unité, ≠ Faveur joueur — docs/14 §2) :
         // le colosse charge en frappant/encaissant, puis relâche une frappe lourde longue portée sur une ZONE.
