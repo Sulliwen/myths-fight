@@ -905,20 +905,47 @@ const FACTIONS = {
       ],
     },
     lineages: [
-      // 1. Soldats de Montou — tank ; infanterie lourde à bouclier, dieu-faucon de la guerre.
-      { id: 'montou', role: 'tank', b: 'Caserne de Montou', lignee: 'Soldat du Pharaon', noms: { mortel: 'Conscrit', mythique: 'Medjaÿ', legendaire: 'Montou' }, lore: "Le conscrit de la levée d'infanterie, lance et bouclier au poing ; le Medjaÿ, guerrier-éclaireur d'élite du corps paramilitaire le plus redouté d'Égypte ; puis Montou, le dieu-faucon de la guerre qui couronne l'armée du pharaon." },
+      // 1. Légion du Bia — tank ; lignée HORS MYTHOLOGIE (licence assumée, docs/05 « Refonte Khemet pour les 7 rangs », docs/15 §8),
+      //   remplace les Soldats de Montou (2026-12-21) ; Montou à tête de faucon passe en réserve (aucune donnée).
+      //   7 paliers (conteur) : Conscrit · Porte-Éclat · Veilleur du Seuil · Lance d'Aube · Fils des Étoiles · Porteur du Disque · L'Impérissable.
+      //   Format de transition à 3 contenus (tierOfRank) : mortel = rang 1 (Conscrit, rangs 1-2), mythique = rang 3 (Veilleur du Seuil,
+      //   premier rang du palier 3-6), legendaire = rang 7 (L'Impérissable). Pas encore de champ « nom par rang 1-7 » en data.
+      //   CAPACITÉS À VENIR (pas implémentées) : tir à courte portée d'un globe solaire chargé (dès le Porte-Éclat), puis lance ;
+      //   réduction des dégâts subis croissante avec l'armure de bia. Pour l'instant : archétype tank pur.
+      // SOLDAT (estoc de lance, mêlée) — meleeImpactFrac = frame de CONTACT de l'estoc, en fraction du cycle (dégât différé via pendingHits).
+      //   Les 7 rangs partagent l'armature et le clip Attack du Conscrit (soldat_montou.glb, bia_r2..r7.glb) : pointe à l'extension max à
+      //   l'image 19/45 → 0,422 à TOUS les rangs (MESURÉ glb-check --contact SpearTip, 2026-12-21) ; plus de rankBase.
+      //   Miroir du contrat khe_bia (js3d/models.js).
+      { id: 'bia', role: 'tank', b: 'Caserne du Bia', lignee: 'Légion du Bia', meleeImpactFrac: 0.422,
+        noms: { mortel: 'Conscrit', mythique: 'Veilleur du Seuil', legendaire: "L'Impérissable" }, lore: "Au Premier Temps, quand les dieux régnaient sur la terre, le ciel était de bia, le métal ; ce qui en tombait, on l'appela l'os de Seth, et Horus le dompta. Le conscrit n'en porte qu'un reflet sous la peau : rang après rang, le métal monte des os à la chair, jusqu'à l'Impérissable, dont les membres sont des étoiles du nord qui ne se couchent jamais." },
       // 2. Serpopard — mêlée/contrôle ; signature Enlacement mortel (immobilise + dégâts).
-      { id: 'serpopard', role: 'melee', b: 'Antre du Serpopard', lignee: 'Félin prédynastique', noms: { mortel: 'Léopard du Nil', mythique: 'Lion au cou de serpent', legendaire: 'Serpopard' }, lore: "Le léopard du Nil, le lion au cou de serpent, enfin le Serpopard des palettes prédynastiques, dont les longs cous enlacés disent le chaos ployé sous la main du roi. Enlacement mortel : son étreinte fige une cible clé." },
+      // Contrat de mêlée du Léopard du Nil, rang Mortel seul (leopard.glb, corps IA + rig maison 2026-12-21) : la gueule claque à l'image 16/32 du clip Attack
+      //   (extension max de l'os Jaw mesurée à la fraction 0,484) → 0,5. Le Lion à queue de serpent et le Serpopard jouent d'autres clips : sans fraction, dégât au tick.
+      //   Miroir du contrat khe_serpopard (js3d/models.js).
+      { id: 'serpopard', role: 'melee', b: 'Antre du Serpopard', lignee: 'Félin prédynastique', rankBase: { mortel: { meleeImpactFrac: 0.5 } }, noms: { mortel: 'Léopard du Nil', mythique: 'Lion au cou de serpent', legendaire: 'Serpopard' }, lore: "Le léopard du Nil, le lion au cou de serpent, enfin le Serpopard des palettes prédynastiques, dont les longs cous enlacés disent le chaos ployé sous la main du roi. Enlacement mortel : son étreinte fige une cible clé." },
       // 3. Chacal/Anubis — rapide mêlée ; signature Charge de meute.
-      { id: 'chacal', role: 'fast', b: "Sanctuaire d'Anubis", lignee: 'Chacal d\'Anubis', noms: { mortel: 'Chacal du désert', mythique: "Gardien d'Anubis", legendaire: 'Anubis' }, lore: "Le chacal du désert, le gardien à tête de chacal, puis Anubis, passeur des morts. Charge de meute : harcèle les arrières." },
-      // 4. Scorpion — zone/poison ; signature Piqûre venimeuse (DoT empilable).
-      { id: 'scorpion', role: 'aoe', b: 'Nid de Serket', lignee: 'Scorpion de Serket', noms: { mortel: 'Scorpion noir', mythique: 'Scorpion géant de Serket', legendaire: 'Serket' }, lore: "Le scorpion noir du désert, le scorpion géant de Serket, puis Serket, la dame du venin. Piqûre venimeuse : dégâts sur la durée empilables." },
-      // 5. Serpent — distance ; signature Crachat de venin (anti-faction : Apophis menace le soleil de Rê).
-      { id: 'serpent', role: 'ranged', b: 'Marais du Nil', lignee: 'Serpent du chaos', noms: { mortel: 'Cobra cracheur', mythique: 'Uræus', legendaire: 'Apophis' }, lore: "Le cobra cracheur, l'Uræus (cobra royal du diadème), puis Apophis, serpent du chaos qui menace chaque nuit le soleil de Rê. Crachat de venin à distance." },
+      // CHACAL (morsure, mêlée) — meleeImpactFrac = image où la gueule CLAQUE, en fraction du cycle (dégât différé via pendingHits).
+      //   Mortel seul (chacal.glb, corps IA + rig maison 2026-12-21) : image 16/32 du clip Attack = extension max de l'os Jaw → 0,5, posé dans
+      //   rankBase.mortel pour NE PAS toucher les deux autres rangs : le Gardien d'Anubis et Anubis jouent d'autres clips dont le contact n'est pas
+      //   mesurable de façon fiable (glb-check --contact : portée 0,02) → ils restent sans fraction (dégât au tick, comme avant). Miroir du contrat khe_chacal (js3d/models.js).
+      { id: 'chacal', role: 'fast', b: "Sanctuaire d'Anubis", lignee: 'Chacal d\'Anubis', rankBase: { mortel: { meleeImpactFrac: 0.5 } }, noms: { mortel: 'Chacal du désert', mythique: "Gardien d'Anubis", legendaire: 'Anubis' }, lore: "Le chacal du désert qui rôde aux lisières des nécropoles ; le gardien d'Anubis, couché en sentinelle sur le coffre des tombes ; puis Anubis lui-même, dressé en homme à tête de chacal, qui veille sur la balance et conduit les morts. Charge de meute : harcèle les arrières." },
+      // 4. Scorpions d'Isis — zone/poison ; signature Piqûre venimeuse (DoT empilable). Les Sept scorpions qui escortent Isis
+      //   (stèle Metternich) : Mythique = Befen, Légendaire = Tefen, chef des Sept (2026-12-21, audit mythologue). Serket retirée
+      //   de la lignée : son lien avec les Sept n'est pas dans la stèle (interprétation moderne). Cf. docs/15 §4.
+      // Contrat de mêlée du Scorpion noir, rang Mortel seul (scorpion.glb, corps IA + rig maison 2026-12-21) : le dard est planté à l'image 18/36 du clip Attack
+      //   = extension max de l'os Stinger (glb-check --contact Stinger : frac 0,5) → 0,5, posé dans rankBase.mortel pour NE PAS toucher les deux autres rangs
+      //   (Scorpion géant et Tefen gardent le dégât au tick). Miroir du contrat khe_scorpion (js3d/models.js).
+      { id: 'scorpion', role: 'aoe', b: 'Nid des Sept', lignee: "Scorpions d'Isis", rankBase: { mortel: { meleeImpactFrac: 0.5 } }, noms: { mortel: 'Scorpion noir', mythique: 'Befen', legendaire: 'Tefen, chef des Sept' }, lore: "Le scorpion noir du désert ; Befen, qui marche derrière Isis quand elle fuit Seth ; puis Tefen, chef des Sept, au dard de qui ses frères versèrent tout leur venin le soir où l'on ferma une porte à la déesse. Piqûre venimeuse : dégâts sur la durée empilables." },
+      // 5. Serpent — distance ; signature Crachat de venin. Forme de serpent constante (règle 15, docs/03) : Serpent des sables → Rerek
+      //   (Livre des Morts ch. 39) → Apophis, l'ennemi de Rê (2026-12-21, audit mythologue ; l'Uræus/Ouadjet sort de la lignée).
+      //   Licence (docs/15 §4) : Apophis ne sert personne, Khemet le lâche contre l'ennemi ; jamais « allié », jamais « Seigneur du Chaos ».
+      { id: 'serpent', role: 'ranged', b: 'Marais du Nil', lignee: 'Serpent du chaos', rankBase: { mortel: { projReleaseFrac: 0.467 } }, noms: { mortel: 'Serpent des sables', mythique: 'Rerek', legendaire: "Apophis, l'ennemi de Rê" }, lore: "Le serpent des sables qui guette sous la dune ; Rerek, le frappeur venu d'Apophis, que le Livre des Morts repousse au nom de Rê ; puis Apophis, l'ennemi de Rê. Apophis ne sert personne : Khemet le lâche contre ses ennemis comme on ouvre une digue ; ce chaos que le soleil terrasse chaque nuit, on le tourne une fois contre ceux qui viennent du dehors. Crachat de venin à distance." },
       // 6. Sobek — lourd/siège ; signature Terreur (repousse à l'engagement).
-      { id: 'sobek', role: 'heavy', b: 'Bassin de Sobek', lignee: 'Crocodile de Sobek', noms: { mortel: 'Crocodile du Nil', mythique: 'Crocodile sacré de Sobek', legendaire: 'Sobek' }, lore: "Le crocodile du Nil, le crocodile sacré de Sobek, puis Sobek, le rageur des eaux. Terreur : effraie et repousse brièvement les mêlées légères à l'engagement." },
+      // Contrat de mêlée du Crocodile du Nil, rang Mortel seul (sobek.glb, corps IA + rig maison 2026-12-21) : la gueule claque à l'image 18/36 du clip Attack
+      //   (extension max de l'os Jaw, fraction 0,5). Le Crocodile sacré et Sobek jouent d'autres clips : sans fraction, dégât au tick. Miroir du contrat khe_sobek (js3d/models.js).
+      { id: 'sobek', role: 'heavy', b: 'Bassin de Sobek', lignee: 'Crocodile de Sobek', rankBase: { mortel: { meleeImpactFrac: 0.5 } }, noms: { mortel: 'Crocodile du Nil', mythique: 'Crocodile sacré de Sobek', legendaire: 'Sobek, fils de Neith' }, lore: "Le crocodile du Nil ; le crocodile sacré, paré d'or et nourri au lac de Shedet ; puis Sobek, fils de Neith, seigneur de Shedet, au visage vigilant. Terreur : effraie et repousse brièvement les mêlées légères à l'engagement." },
       // 7. Faucon de Rê — volant ; signature Éclair solaire (tir perçant, anti-aérien).
-      { id: 'aigle', role: 'flyer', b: 'Pic de Rê', lignee: 'Faucon de Rê', noms: { mortel: 'Faucon du désert', mythique: 'Faucon solaire de Rê', legendaire: 'Rê-Horakhty' }, lore: "Le faucon du désert qui fend l'aube ; le faucon solaire de Rê, le disque ardent ceint sur le front ; enfin Rê-Horakhty, le faucon des deux horizons, le soleil même fait oiseau. Éclair solaire : tir perçant à distance, couvre l'anti-aérien." },
+      { id: 'aigle', role: 'flyer', b: 'Pic de Rê', lignee: 'Faucon de Rê', rankBase: { mortel: { projReleaseFrac: 0.476 } }, noms: { mortel: 'Faucon du désert', mythique: 'Faucon solaire de Rê', legendaire: 'Rê-Horakhty' }, lore: "Le faucon du désert qui fend l'aube ; le faucon solaire de Rê, aux ailes brûlées de lumière ; enfin Rê-Horakhty, le faucon des deux horizons, couronné du disque que ceint l'uræus : le soleil même fait oiseau, du levant au couchant. Éclair solaire : tir perçant à distance, couvre l'anti-aérien." },
     ],
   },
   svarga: {
@@ -2090,7 +2117,11 @@ const RANK_AURA = { mortel: null, mythique: '#d4ecff', legendaire: '#ffd24a' };
  *   hit   : impact de mêlée  — 'blade' (lame) · 'blunt' (massue/poing/contondant) · 'pierce' (lance/estoc/dard) · 'bite' (morsure/griffe)
  *   shot  : tir (au lâcher)   — 'bow' (arc/javelot) · 'spit' (crachat de venin) · 'rock' (rocher) · 'magic' (regard/sort)
  *   death : cri de mort       — 'human' (humanoïde) · 'beast' (bête) · 'monster' (monstre/géant) · 'flyer' (volant)
- * Lignée absente / champ omis → repli par type d'attaque, projKind et kind (cf. Sound.cmbFamily). */
+ * Lignée absente / champ omis → repli par type d'attaque, projKind et kind (cf. Sound.cmbFamily).
+ * Une famille peut être une LISTE de candidates (['leopard', 'bite']) : la première dont la banque existe dans
+ * SFX_BANKS est jouée, sinon la dernière (qui doit donc toujours être une banque présente) — une banque pas
+ * encore livrée retombe ainsi sur l'ancien son, jamais sur un silence. `rank` surcharge par rang
+ * (mortel / mythique / legendaire) : un dieu à forme humaine ne mord pas comme la bête du rang Mortel. */
 const COMBAT_SFX = {
   // Olympe
   oly_hoplite:  { hit: 'pierce', death: 'human' },
@@ -2107,13 +2138,21 @@ const COMBAT_SFX = {
   asg_draugr:    { hit: 'blade', death: 'human' },
   asg_serpent:   { hit: 'bite',  death: 'monster' },
   // Khemet
-  khe_montou:    { hit: 'pierce', death: 'human' },
-  khe_serpopard: { hit: 'bite',   death: 'beast' },
-  khe_chacal:    { hit: 'bite',   death: 'beast' },
-  khe_scorpion:  { hit: 'pierce', death: 'monster' },
-  khe_serpent:   { hit: 'bite',   shot: 'spit', death: 'monster' },
-  khe_sobek:     { hit: 'bite',   death: 'monster' },
-  khe_aigle:     { hit: 'bite',   shot: 'bow',  death: 'flyer' },
+  // Khemet — every sound must come from the faction's OWN AI-generated set (cf. assets/audio/NOTICE.md).
+  //   All banks are delivered (2026-12-21). The candidate lists are kept as a safety net : if a bank is ever
+  //   removed from SFX_BANKS the next candidate plays instead of silence. Cf. docs/07 §Audio « Khemet ».
+  //   Only Anubis (rank 7, standing) gets a weapon + a god's death ; L'Impérissable hits with a weapon but dies as a man.
+  //   khe_bia : L'Impérissable is a man, not a god, and fights with a spear at every rank (spear-sceptre at rank 7).
+  khe_bia:       { hit: ['spear', 'pierce'], death: 'soldier' },
+  khe_serpopard: { hit: ['leopard', 'bite'], death: ['leopard', 'beast'] },
+  khe_chacal:    { hit: 'jackal', death: 'jackal',
+                   rank: { legendaire: { hit: ['khopesh', 'jackal'], death: ['god', 'jackal'] } } },
+  khe_scorpion:  { hit: 'scorpion', death: ['scorpion', 'monster'],
+                   rank: { legendaire: { death: ['scorpion', 'monster'] } } },   // Tefen is a scorpion (provisional model: enlarged ornate scorpion)
+  khe_serpent:   { hit: 'bite',   shot: 'cobra', death: ['cobra', 'monster'] },   // ranged only : `hit` is never triggered
+  khe_sobek:     { hit: 'croc',   death: 'croc' },   // Sobek, fils de Neith, is a crocodile at every rank (rule 15)
+  khe_aigle:     { hit: 'bite',   shot: 'falcon', death: ['falcon', 'flyer'],     // ranged only : `hit` is never triggered
+                   rank: { legendaire: { shot: ['sunbolt', 'falcon'], death: ['falcon', 'flyer'] } } },   // Rê-Horakhty in falcon form
   // Svarga
   sva_naga:      { hit: 'blade', shot: 'bow',   death: 'monster' },
   sva_garuda:    { hit: 'bite',  shot: 'bow',   death: 'flyer' },
@@ -2121,6 +2160,17 @@ const COMBAT_SFX = {
   sva_vanara:    { hit: 'blunt', death: 'beast' },
   sva_elephant:  { hit: 'blunt', death: 'beast' },
   sva_gandharva: { hit: 'blade', shot: 'magic', death: 'human' },
+};
+/* Tir des TOURS par faction (même format que COMBAT_SFX, clé = faction). Faction absente → famille 'bow'. */
+const TOWER_SFX = {
+  khemet: { shot: 'sphinx' },   // Sphinx : jet de feu solaire, pas une flèche
+};
+/* Bascules de pouvoir (mode:'toggle') et de visée : behavior → banque à l'allumage / à l'extinction.
+ * Banque absente de SFX_BANKS → « boum » générique Sound.divine() (cf. Sound.divineToggle). */
+const TOGGLE_SFX = {
+  osiris_ward: { on: 'osiris_ward', off: 'osiris_off' },
+  ra_burn:     { on: 'ra_on',       off: 'ra_off' },
+  ra_aim:      { on: 'ra_aim',      off: 'ra_aim' },   // visée manuelle / automatique du rayon de Rê
 };
 
 const Sound = (function () {
@@ -2133,7 +2183,7 @@ const Sound = (function () {
   let raLoop = null;   // handle de la boucle SOUTENUE du rayon de Rê (flux continu) — un seul à la fois
   /* Échantillons audio enregistrés (SFX trop crédibles pour être synthétisés).
      Décodés en AudioBuffer au démarrage, joués via sfxBus. Voir assets/audio/NOTICE.md. */
-  const SAMPLES = { thunder: 'assets/audio/sfx/thunder.wav', ra_beam: 'assets/audio/sfx/ra_beam.wav' };
+  const SAMPLES = { thunder: 'assets/audio/sfx/thunder.wav' };
   /* Banques de bruitages enregistrés (CC0, cf. NOTICE.md) : groupe → nb de variantes. Fichiers
      assets/audio/sfx/<groupe>_<i>.ogg (ou <groupe>.ogg si 1 seule variante). Une variante est tirée
      au hasard (Math.random, jamais world.rng) à chaque déclenchement, sans répéter la précédente. */
@@ -2144,7 +2194,19 @@ const Sound = (function () {
     death_human: 4, death_beast: 4, death_monster: 4, death_flyer: 2,   // morts d'unité
     ui_select: 1, ui_error: 1, ui_build: 2, ui_upgrade: 1, ui_evolve: 1, spawn: 2,
     bld_destroy: 2, sanct_destroy: 1, sanct_rubble: 1,
+    // Khemet, générés par IA (fal / ElevenLabs SFX v3, cf. NOTICE.md) : banques propres à une lignée + pouvoirs
+    hit_jackal: 2, hit_croc: 2, hit_scorpion: 2, shot_cobra: 2, shot_falcon: 2, shot_sphinx: 2,
+    death_jackal: 2, death_croc: 2, death_soldier: 2,
+    osiris_ward: 2, ra_charge: 1, ra_beam: 1,
+    // Khemet, second lot (2026-12-21) : plus aucune banque CC0 ne joue pour la faction (docs/07 §Audio « Khemet »).
+    hit_spear: 2, hit_khopesh: 2, hit_leopard: 2, shot_sunbolt: 2, imp_venom: 2, imp_sunbolt: 2,
+    death_leopard: 2, death_scorpion: 2, death_cobra: 2, death_falcon: 2, death_god: 2, death_goddess: 2,
+    spawn_khemet: 2, build_khemet: 2, bld_destroy_khemet: 2, sanct_destroy_khemet: 2,
+    ra_on: 2, ra_off: 2, ra_aim: 2, ra_beam_end: 1, osiris_off: 2,
   };
+  /* Rayon de Rê : points de boucle (s) de ra_beam.ogg. Le fichier est PÉRIODIQUE de part et d'autre des deux
+     points (marge de 0,15 s recopiée avant et après le corps de 3,4 s) → couture sans clic. Liés au fichier. */
+  const RA_BEAM_LOOP = { start: 0.15, end: 3.55 };
   for (const g in SFX_BANKS) {
     const n = SFX_BANKS[g];
     if (n === 1) SAMPLES[g] = 'assets/audio/sfx/' + g + '.ogg';
@@ -2261,8 +2323,32 @@ const Sound = (function () {
     shot_bow: 0.3, shot_spit: 0.45, shot_rock: 0.55, shot_magic: 0.35,
     imp_arrow: 0.32, imp_rock: 0.65, imp_spit: 0.4,
     death_human: 0.5, death_beast: 0.5, death_monster: 0.6, death_flyer: 0.5,
+    hit_jackal: 0.5, hit_croc: 0.6, hit_scorpion: 0.6, shot_cobra: 0.45,   // banques par lignée (Khemet) — à équilibrer
+    death_jackal: 0.5, death_croc: 0.6, death_soldier: 0.5,
+    shot_falcon: 0.3, shot_sphinx: 0.5,
+    hit_spear: 0.55, hit_khopesh: 0.5, hit_leopard: 0.5, shot_sunbolt: 0.4, imp_venom: 0.4, imp_sunbolt: 0.35,
+    death_leopard: 0.5, death_scorpion: 0.55, death_cobra: 0.5, death_falcon: 0.4, death_god: 0.6, death_goddess: 0.55,
   };
-  const SHOT_IMPACT = { bow: 'imp_arrow', rock: 'imp_rock', spit: 'imp_spit', magic: null };
+  // Famille de tir → banque d'impact du projectile (liste de candidates : même règle que COMBAT_SFX).
+  const SHOT_IMPACT = { bow: 'imp_arrow', rock: 'imp_rock', spit: 'imp_spit', magic: null,
+    cobra: ['imp_venom', 'imp_spit'], falcon: ['imp_sunbolt', 'imp_arrow'], sunbolt: ['imp_sunbolt', 'imp_arrow'], sphinx: ['imp_sunbolt', 'imp_arrow'] };
+  // Première candidate dont la banque (prefix + nom) existe ; à défaut la dernière (ancien son, jamais un silence).
+  function firstBank(prefix, v) {
+    if (!Array.isArray(v)) return v;
+    for (const f of v) if (SFX_BANKS[prefix + f]) return f;
+    return v[v.length - 1];
+  }
+  // Faction d'une entité de sim (Sanctuaire : champ direct ; bâtiment/tour : BUILDING_DEFS ; créature : CREATURES).
+  function factionOf(e) {
+    if (!e) return null;
+    if (e.faction) return e.faction;
+    const d = (e.defId && typeof BUILDING_DEFS !== 'undefined' && BUILDING_DEFS[e.defId])
+      || (e.creatureId && typeof CREATURES !== 'undefined' && CREATURES[e.creatureId]);
+    return (d && d.faction) || null;
+  }
+  // Banque propre à une faction (<base>_<faction>) si elle existe, sinon la banque commune.
+  function facBank(base, faction) { return faction && SFX_BANKS[base + '_' + faction] ? base + '_' + faction : base; }
+  let curFaction = null;   // faction du joueur (posée par musicFor, chaque frame) → son de construction propre
   const voices = { hit: [], shot: [], imp: [], death: [] }, lastBankT = {};
   let listenX = (typeof MAP_W !== 'undefined' ? MAP_W : 920) / 2, listenHalf = listenX;
   let duckUntil = 0;
@@ -2273,12 +2359,14 @@ const Sound = (function () {
   }
   // Famille sonore d'une unité (table COMBAT_SFX, repli par attaque/projKind/kind).
   function cmbFamily(u) {
-    const e = (u && u.creatureId && typeof COMBAT_SFX !== 'undefined' && COMBAT_SFX[u.creatureId]) || {};
+    const e = (u && u.type === 'tower' ? (typeof TOWER_SFX !== 'undefined' && TOWER_SFX[factionOf(u)])
+      : (u && u.creatureId && typeof COMBAT_SFX !== 'undefined' && COMBAT_SFX[u.creatureId])) || {};
+    const r = (e.rank && u.rank && e.rank[u.rank]) || {};   // surcharge de rang (dieu à forme humaine ≠ bête)
     const atk = u && u.attack, beast = u && u.kind === 'bete';
     return {
-      hit: e.hit || (atk === 'contondant' || atk === 'siege' ? 'blunt' : atk === 'perce' ? 'pierce' : beast ? 'bite' : 'blade'),
-      shot: e.shot || (u && u.projKind === 'rock' ? 'rock' : atk === 'magie' ? 'magic' : 'bow'),
-      death: e.death || (beast ? 'beast' : 'human'),
+      hit: firstBank('hit_', r.hit || e.hit) || (atk === 'contondant' || atk === 'siege' ? 'blunt' : atk === 'perce' ? 'pierce' : beast ? 'bite' : 'blade'),
+      shot: firstBank('shot_', r.shot || e.shot) || (u && u.projKind === 'rock' ? 'rock' : atk === 'magie' ? 'magic' : 'bow'),
+      death: firstBank('death_', r.death || e.death) || (beast ? 'beast' : 'human'),
     };
   }
   // Rang → un légendaire sonne plus grave et un peu plus fort.
@@ -2340,7 +2428,10 @@ const Sound = (function () {
   // Une faction absente d'ici garde un thème unique (MUSIC_FILES) ou son repli procédural (TRACKS).
   const FACTION_THEMES = {
     khemet: [
-      { src: 'assets/audio/khemet.mp3',          label: 'Khemet Rising' },
+      // `chain` : pistes jouées À LA SUITE de `src`, puis retour à `src` (liste de lecture en boucle).
+      //   `vol` (0..1, sur `src` comme sur une piste de `chain`) aligne les niveaux : Dawn est 3,3 dB plus forte (RMS) que Rising → 0.68. À équilibrer.
+      //   Ordre (2026-12-21, demande du concepteur) : Dawn of Khemet d'abord, puis Khemet Rising, en boucle.
+      { src: 'assets/audio/khemet-dawn.mp3',     label: 'Khemet Rising', vol: 0.68, chain: [{ src: 'assets/audio/khemet.mp3' }] },
       { src: 'assets/audio/khemet-rising-2.mp3', label: 'Khemet Rising 2' },
       { src: 'assets/audio/khemet-throne.mp3',   label: 'Throne of Khemet' },
     ],
@@ -2364,6 +2455,14 @@ const Sound = (function () {
     if (FACTION_THEMES[name]) return FACTION_THEMES[name][themeIdx(name)].src;
     return MUSIC_FILES[name];
   }
+  // Liste de lecture d'une piste : [{ src, vol }]. Une seule entrée = boucle simple ; plusieurs = enchaînement
+  // (thème de faction avec `chain`), rejoué en boucle dans l'ordre.
+  function musicList(name) {
+    const th = FACTION_THEMES[name] && FACTION_THEMES[name][themeIdx(name)];
+    const list = [{ src: musicSrc(name), vol: th && th.vol != null ? th.vol : 1 }];
+    if (th && th.chain) for (const c of th.chain) list.push({ src: c.src, vol: c.vol == null ? 1 : c.vol });
+    return list;
+  }
   function degFreq(tk, deg, oct) {
     const len = tk.scale.length; let d = deg, o = oct || 0;
     while (d >= len) { d -= len; o++; }
@@ -2382,13 +2481,25 @@ const Sound = (function () {
     g.gain.linearRampToValueAtTime(1, now() + 1.2);     // fondu d'entrée
     g.connect(musBus); return g;
   }
-  /* Piste audio composée (fichier mp3/ogg) jouée en streaming et bouclée. */
+  /* Piste audio composée (fichier mp3/ogg) jouée en streaming et bouclée. Une liste de lecture de plusieurs
+     pistes (musicList) s'enchaîne sur le MÊME élément audio : à la fin d'une piste, la suivante démarre, et
+     la dernière renchaîne sur la première. */
   function startFileTrack(name) {
     const g = newTrackGain();
     const st = { name: name, kind: 'file', gain: g, el: null };
     try {
-      const el = new Audio(musicSrc(name));
-      el.loop = true; el.preload = 'auto';
+      const list = musicList(name);
+      const el = new Audio(list[0].src);
+      el.loop = list.length === 1; el.preload = 'auto'; el.volume = list[0].vol;
+      if (list.length > 1) {
+        let i = 0;
+        el.addEventListener('ended', function () {
+          if (mus !== st) return;                          // piste remplacée entre-temps → ne relance rien
+          i = (i + 1) % list.length;
+          el.src = list[i].src; el.volume = list[i].vol;
+          const p = el.play(); if (p && p.catch) p.catch(function () {});
+        });
+      }
       ac.createMediaElementSource(el).connect(g);        // routé via musBus (mute/duck respectés)
       const pr = el.play(); if (pr && pr.catch) pr.catch(function () {});
       st.el = el;
@@ -2443,6 +2554,7 @@ const Sound = (function () {
 
   /* Pilote l'état musical depuis la boucle de jeu (idempotent). */
   function musicFor(mode, faction) {
+    curFaction = faction || curFaction;
     if (!ensure() || ac.state !== 'running') return;    // attend le 1er geste utilisateur (resume)
     let want = null;
     if (mode === 'menu' || mode === 'faction' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext') want = 'menu';
@@ -2498,7 +2610,8 @@ const Sound = (function () {
       if (!playBank('ui_select', { vol: 0.32 })) tone(t, { f: 660, f2: 880, type: 'triangle', vol: 0.06, dur: 0.07 });
     },
     build: function () { if (!ensure()) return; const t = now();
-      if (playBank('ui_build', { vol: 0.7 })) { tone(t, { f: 120, f2: 70, type: 'sine', vol: 0.12, dur: 0.18 }); return; }   // + socle grave (poids)
+      const fb = facBank('build', curFaction);   // build_<faction> si livrée, sinon le coup de bois commun
+      if (playBank(fb === 'build' ? 'ui_build' : fb, { vol: 0.7 })) { if (fb === 'build') tone(t, { f: 120, f2: 70, type: 'sine', vol: 0.12, dur: 0.18 }); return; }   // + socle grave (poids) sous le son commun seulement
       hit(t, { f: 700, f2: 120, q: 1, vol: 0.16, dur: 0.18 });
       tone(t + 0.02, { f: 360, type: 'triangle', vol: 0.10, dur: 0.14 });
       tone(t + 0.08, { f: 540, type: 'square',   vol: 0.05, dur: 0.12 });
@@ -2527,6 +2640,15 @@ const Sound = (function () {
       hit(t,  { f: 6500, f2: 250, q: 0.5, vol: 0.30, dur: 0.7 });
       tone(t + 0.04, { f: 1200, f2: 200, type: 'square', vol: 0.10, dur: 0.3 });
     },
+    /* Bascule d'un pouvoir mode:'toggle' (auras de Khemet) ou de la visée de Rê ('ra_aim'), appelée par l'UI
+       quand toggleDivine / toggleRaManual réussit. La banque vient de TOGGLE_SFX (allumage / extinction) ;
+       livrée aujourd'hui : l'allumage du Bouclier d'Osiris (`osiris_ward`, gong + verrou de pierre). Banque
+       pas encore livrée ou échantillon pas prêt → « boum » générique divine(). */
+    divineToggle: function (behavior, active) { if (!ensure()) return;
+      const e = typeof TOGGLE_SFX !== 'undefined' && TOGGLE_SFX[behavior], bank = e && (active ? e.on : e.off);
+      if (bank && SFX_BANKS[bank] && playBank(bank, { vol: 0.8 })) { if (behavior !== 'ra_aim') duckCombat(0.8); return; }
+      this.divine();
+    },
     /* Foudre d'Olympe : vrai coup de tonnerre enregistré (échantillon) + socle sub
        synthétique pour le poids. Calé sur le flash de l'éclair (appelé depuis applyStrike).
        Variation de hauteur/pan à chaque coup ; les coups rapprochés d'un orage jouent une
@@ -2550,8 +2672,15 @@ const Sound = (function () {
     },
     /* Protection de Rê (Khemet) — montée d'énergie solaire au sommet de la pyramide (phase CHARGE,
        ~chargeDur). Balayage ascendant + scintillement brillant, sans impact : c'est le télégraphe.
-       100 % synthétisé (pas d'échantillon Commons solaire crédible). Volumes « à équilibrer ». */
+       Échantillon généré (`ra_charge`, ~1,2 s) ACCÉLÉRÉ pour tenir dans la charge (chargeDur + 0,3 s de
+       recouvrement avec le début du flux, plafonné à ×1,6) ; repli synthétisé si pas encore décodé.
+       Volumes « à équilibrer ». */
     raCharge: function () { if (!ensure()) return; const t = now();
+      const rb = sampleBuf['ra_charge'];
+      if (rb) {
+        const span = ((typeof CFG !== 'undefined' && CFG.raProtection && CFG.raProtection.chargeDur) || 0.5) + 0.3;
+        if (playSample('ra_charge', { rate: Math.max(1, Math.min(1.6, rb.duration / span)), vol: 0.5 })) return;
+      }
       tone(t, { f: 220, f2: 660, type: 'sine',     vol: 0.10, atk: 0.08, dur: 0.5 });   // montée d'énergie
       tone(t, { f: 440, f2: 1320, type: 'triangle', vol: 0.05, atk: 0.1,  dur: 0.5 });   // harmonique brillante
       hit(t,  { f: 1800, f2: 5200, q: 0.7, vol: 0.04, dur: 0.5, ftype: 'bandpass' });     // souffle d'air chaud qui s'ouvre
@@ -2561,18 +2690,21 @@ const Sound = (function () {
        - raBeam(true)  : DÉMARRE la boucle si pas déjà en cours (fondu d'entrée court, anti-clic).
        - raBeam(false) : ARRÊTE la boucle si en cours (fondu de sortie court, anti-clic).
        Un SEUL son de flux à la fois (handle interne raLoop). Source BOUCLÉE :
-       · échantillon CC0 « laser beam » (frosty ham, OpenGameArt) traité maison (mono / normalisé / 44,1 kHz),
-         bouclé sur sa portion soutenue interne (loopStart/loopEnd) pour éviter la couture du transitoire/de la queue ;
+       · échantillon GÉNÉRÉ `ra_beam` (rayon de soleil soutenu, grésillement de chaleur ; cf. NOTICE.md), bouclé
+         entre RA_BEAM_LOOP.start et .end : le fichier est périodique autour des deux points (fondu enchaîné fait
+         hors ligne) → pas de clic à la couture. Départ à un instant aléatoire de la boucle (Math.random, cosmétique) ;
        · repli SYNTHÉ si le sample n'est pas encore décodé : deux voix désaccordées (battement « énergie »)
          + sifflement de chaleur filtré, le tout en boucle continue.
-       Pas un tonnerre (réservé à Zeus) : laser/chaleur solaire. Volume DISCRET (boucle soutenue → moins fort
+       À l'arrêt : échantillon `ra_beam_end` (extinction du rayon), SAUF si `quiet` est vrai — les boucles de rendu
+       passent quiet = (mode ≠ 'play') : pause, retour menu et fin de partie coupent le flux par simple fondu.
+       Pas un tonnerre (réservé à Zeus) : chaleur solaire. Volume DISCRET (boucle soutenue → moins fort
        qu'un one-shot pour ne pas fatiguer ni couvrir le tonnerre/les autres SFX), « à équilibrer ». */
-    raBeam: function (on) {
+    raBeam: function (on, quiet) {
       if (!ensure()) return;
       const t = now();
       if (on) {
         if (raLoop) return;                                          // déjà en cours → idempotent
-        const VOL = 0.30;                                            // boucle soutenue, discrète — à équilibrer (one-shot était 0,55)
+        const VOL = 0.45;                                            // boucle soutenue, discrète — à équilibrer (fichier à -17 dBFS RMS)
         const FADE_IN = 0.12;
         const out = ac.createGain();                                 // gain commun (fondus d'entrée/sortie)
         out.gain.setValueAtTime(0.0001, t);
@@ -2582,12 +2714,13 @@ const Sound = (function () {
         tail.connect(sfxBus);
         const nodes = [];                                            // voix à arrêter au stop
         const buf = sampleBuf['ra_beam'];
-        if (buf) {                                                   // --- échantillon CC0 bouclé sur sa portion soutenue ---
+        if (buf) {                                                   // --- échantillon généré, bouclé sans couture ---
           const s = ac.createBufferSource(); s.buffer = buf;
-          s.loop = true; s.loopStart = buf.duration * 0.25; s.loopEnd = buf.duration * 0.75;   // évite transitoire/queue → pas de clic à la couture
+          const ls = Math.min(RA_BEAM_LOOP.start, buf.duration * 0.25), le = Math.min(RA_BEAM_LOOP.end, buf.duration - ls);   // bornes sûres si le fichier change
+          s.loop = true; s.loopStart = ls; s.loopEnd = le;
           s.playbackRate.value = 0.96 + Math.random() * 0.08;        // légère variation, purement cosmétique
           const g = ac.createGain(); g.gain.value = VOL;
-          s.connect(g); g.connect(out); s.start(t);
+          s.connect(g); g.connect(out); s.start(t, ls + Math.random() * (le - ls));   // entre dans la boucle à un instant aléatoire
           nodes.push(s);
         } else {                                                     // --- repli synthé bouclé (sample pas prêt) ---
           const beam = function (f, type, v) {
@@ -2615,6 +2748,7 @@ const Sound = (function () {
         l.out.gain.setValueAtTime(Math.max(0.0001, l.out.gain.value), t);
         l.out.gain.linearRampToValueAtTime(0.0001, t + FADE_OUT);    // fondu de sortie → pas de clic
         for (const n of l.nodes) { try { n.stop(t + FADE_OUT + 0.03); } catch (e) {} }
+        if (!quiet && SFX_BANKS.ra_beam_end) playBank('ra_beam_end', { vol: 0.4 });   // extinction du rayon : seulement quand le flux s'arrête EN JEU
       }
     },
     win: function () { if (!ensure()) return; const t = now(), seq = [0, 4, 7, 12, 16];   // fanfare majeure
@@ -2629,23 +2763,24 @@ const Sound = (function () {
     error: function () { if (!ensure()) return;
       if (!playBank('ui_error', { vol: 0.45 })) tone(now(), { f: 160, f2: 90, type: 'square', vol: 0.07, dur: 0.12 });
     },
-    spawn: function (side) { if (!ensure()) return; const t = now();
+    spawn: function (side, u) { if (!ensure()) return; const t = now();   // u (optionnel) = unité sortie → banque propre à sa faction
       if (t - lastSpawn < 0.06) return; lastSpawn = t;   // anti-mitraillage quand plusieurs unités sortent ensemble
       const pan = side === 'left' ? -0.35 : side === 'right' ? 0.35 : 0;
-      if (playBank('spawn', { vol: 0.28, pan: pan })) return;   // cliquetis d'équipement (armure/maille) enregistré
+      if (playBank(facBank('spawn', factionOf(u)), { vol: 0.28, pan: pan })) return;   // cliquetis d'équipement (armure/maille) enregistré
       hit(t,  { f: 1800, f2: 600, q: 1, vol: 0.05, dur: 0.1, ftype: 'bandpass', pan: pan });
       tone(t, { f: side === 'right' ? 300 : 330, f2: side === 'right' ? 360 : 400, type: 'triangle', vol: 0.05, dur: 0.1, pan: pan });
     },
-    buildingDestroy: function () { if (!ensure()) return; const t = now();
-      if (playBank('bld_destroy', { vol: 0.75 })) { tone(t, { f: 110, f2: 40, type: 'sine', vol: 0.18, dur: 0.6 }); return; }   // effondrement enregistré + socle sub
+    buildingDestroy: function (b) { if (!ensure()) return; const t = now();   // b (optionnel) = bâtiment détruit → banque propre à sa faction
+      const db = facBank('bld_destroy', factionOf(b));              // bld_destroy_<faction> si livrée (jouée seule, sans socle synthé)
+      if (playBank(db, { vol: 0.75 })) { if (db === 'bld_destroy') tone(t, { f: 110, f2: 40, type: 'sine', vol: 0.18, dur: 0.6 }); return; }   // effondrement enregistré + socle sub
       hit(t,  { f: 800, f2: 80, q: 0.7, vol: 0.20, dur: 0.5 });
       tone(t, { f: 120, f2: 50, type: 'square', vol: 0.12, dur: 0.4 });
     },
-    sanctuaryDestroy: function () { if (!ensure()) return; const t = now();   // l'événement décisif : long et grave
+    sanctuaryDestroy: function (sanc) { if (!ensure()) return; const t = now();   // l'événement décisif : long et grave
       duckCombat(2.5);
-      if (playSample('sanct_destroy', { vol: 0.95 })) {                     // explosion sourde enregistrée + éboulis + sub
-        playSample('sanct_rubble', { vol: 0.7, delay: 0.25 });
-        tone(t, { f: 80, f2: 28, type: 'sine', vol: 0.3, dur: 1.6 });
+      const sb = facBank('sanct_destroy', factionOf(sanc));   // sanct_destroy_<faction> si livrée : jouée seule (elle porte son éboulis et son grave)
+      if (playSample(variant(sb), { vol: 0.95 })) {            // explosion sourde enregistrée + éboulis + sub
+        if (sb === 'sanct_destroy') { playSample('sanct_rubble', { vol: 0.7, delay: 0.25 }); tone(t, { f: 80, f2: 28, type: 'sine', vol: 0.3, dur: 1.6 }); }
         return;
       }
       tone(t, { f: 90,  f2: 30, type: 'sine',     vol: 0.42, dur: 1.6 });    // boom profond
@@ -2674,7 +2809,7 @@ const Sound = (function () {
     unitImpact: function (pr) {
       if (!pr) return;
       const f = pr.kind === 'rock' ? 'rock' : cmbFamily(pr.src).shot;
-      combat('imp', SHOT_IMPACT[f], pr.x, pr.src);
+      combat('imp', firstBank('', SHOT_IMPACT[f]), pr.x, pr.src);
     },
     // Mort d'une unité (handleDeath).
     unitDeath: function (u) {

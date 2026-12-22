@@ -115,7 +115,17 @@ function buildCatalogue() {
       const r = def.ranks[rk];
       ranks.push({ rank: rk, cid: key, label: nm[rk] || capFirst(stem(r.url)), url: r.url, clips: r.clips || def.clips });
     }
-    ranks.sort((a, b) => RANK_SEQ.indexOf(a.rank) - RANK_SEQ.indexOf(b.rank));
+    // Modèles PAR RANG 1-7 (byRank, cf. js3d/models.js) : une entrée par rang déclaré, résolue comme en jeu (unitModelDef).
+    //   rank reste le PALIER (fiche de stats, RANK_SEQ) ; rankNum porte le rang exact (tri, badge, stats du rang).
+    if (def.byRank) {
+      const FIRST = { mortel: 1, mythique: 3, legendaire: 7 };
+      for (const e of ranks) e.rankNum = FIRST[e.rank];
+      for (const n of Object.keys(def.byRank)) {
+        const tier = tierOfRank(+n), d = unitModelDef(def, tier, +n);
+        ranks.push({ rank: tier, rankNum: +n, cid: key, label: (nm[tier] || capFirst(stem(d.url))) + ' · ' + tr('Rang') + ' ' + n, url: d.url, clips: d.clips });
+      }
+    }
+    ranks.sort((a, b) => (RANK_SEQ.indexOf(a.rank) - RANK_SEQ.indexOf(b.rank)) || ((a.rankNum || 0) - (b.rankNum || 0)));
     // en-tête de lignée = nom de la LIGNÉE (data.js `lignee`, distinct des noms de rang),
     // repli sur le nom Mortel puis sur le nom de fichier.
     const ligneeNm = ligneeByCid[key] ? tr(ligneeByCid[key]) : '';
@@ -168,7 +178,7 @@ let unitButtons = [];
 function renderStats(entry) {
   const isCreature = entry && typeof CREATURES !== 'undefined' && CREATURES[entry.cid] && RANK_SEQ.includes(entry.rank);
   if (!isCreature) { statsEl.style.display = 'none'; statsEl.innerHTML = ''; return; }
-  const st = computeStats(entry.cid, entry.rank);
+  const st = computeStats(entry.cid, entry.rankNum || entry.rank);   // rang exact 1-7 si l'entrée en porte un
   // pseudo-entité au format attendu par getInfo (branche « créature »).
   const pseudo = {
     creatureId: entry.cid, rank: entry.rank, hp: st.hp, maxHp: st.hp, dmg: st.dmg,
@@ -194,7 +204,7 @@ listEl.textContent = tr('Chargement de models.js…');
 function unitBtn(e, parent) {
   const b = document.createElement('button');
   b.className = 'unit';
-  b.innerHTML = `${e.label}<span class="rank">${e.rank}</span>`;
+  b.innerHTML = `${e.label}<span class="rank">${e.rankNum ? e.rank + ' ' + e.rankNum : e.rank}</span>`;
   b.onclick = () => (e.power ? loadFavor(e, b) : loadEntry(e, b));
   parent.appendChild(b); unitButtons.push(b);
   return b;
@@ -334,6 +344,13 @@ function loadEntry(entry, btn) {
 
   loader.load(entry.url, (gltf) => {
     model = gltf.scene;
+    // Même traitement des textures originales que dans render3d.js.
+    if (renderer.outputEncoding === THREE.LinearEncoding) model.traverse(o => {
+      if (!o.isMesh) return;
+      for (const mat of Array.isArray(o.material) ? o.material : [o.material]) {
+        if (mat.userData.mfDisplayTexture && mat.map) mat.map.encoding = THREE.LinearEncoding;
+      }
+    });
     scene.add(model);
 
     mixer = new THREE.AnimationMixer(model);

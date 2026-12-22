@@ -158,7 +158,13 @@ function loadModels() {
         gltf.scene.traverse(function (o) {
           if (!o.isMesh) return;
           const mats = Array.isArray(o.material) ? o.material : [o.material];
-          for (const mat of mats) if (mat) mat.side = THREE.DoubleSide;
+          for (const mat of mats) if (mat) {
+            mat.side = THREE.DoubleSide;
+            // Le rendu sort en linéaire. Garder les couleurs du JPEG 2K sans réencoder le fichier.
+            if (mat.userData.mfDisplayTexture && mat.map && renderer.outputEncoding === THREE.LinearEncoding) {
+              mat.map.encoding = THREE.LinearEncoding;
+            }
+          }
         });
         loadedModels[key] = { scene: gltf.scene, animations: gltf.animations, def: def };
       },
@@ -168,9 +174,11 @@ function loadModels() {
   for (const id in UNIT_MODELS) {
     const base = UNIT_MODELS[id];
     loadUnit(id, base);                                   // modèle de base (rang Mortel par défaut)
-    if (base.ranks) for (const rk in base.ranks) {        // variantes par rang (héritent du base, surchargent url/clips/scale…)
-      const rdef = Object.assign({}, base, base.ranks[rk]); delete rdef.ranks;
-      loadUnit(id + '@' + rk, rdef);
+    if (base.ranks) for (const rk in base.ranks) {        // variantes par PALIER (héritent du base, surchargent url/clips/scale…)
+      loadUnit(id + '@' + rk, unitModelDef(base, rk));
+    }
+    if (base.byRank) for (const n in base.byRank) {       // variantes par RANG 1-7 (fusionnées par-dessus leur palier, cf. models.js)
+      loadUnit(id + '#' + n, unitModelDef(base, tierOfRank(+n), +n));
     }
   }
   // bâtiments (recrutement + tour)
@@ -209,6 +217,7 @@ function invalidateSanctuaires() {
 /* Instancie un modèle de bâtiment : clone, mise à l'échelle (def.height), pose au sol. */
 function instBuildingModel(entry) {
   const clone = entry.scene.clone(true);
+  if (entry.def.yaw) clone.rotation.y = entry.def.yaw;   // def.yaw = model authored with its front on another axis (e.g. Great Pyramid portal on Z → turned to face the road)
   let bb = new THREE.Box3().setFromObject(clone), sz = new THREE.Vector3(); bb.getSize(sz);
   clone.scale.setScalar((entry.def.height || 2.5) / (sz.y || 1));
   bb = new THREE.Box3().setFromObject(clone); clone.position.y = -bb.min.y;
@@ -300,12 +309,14 @@ function auraRing(rank, scale) {
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; ring.scale.setScalar(scale);
   return ring;
 }
-function buildModelUnit(creatureId, side, rank, kind) {
-  // modèle par rang si fourni (ex. Mythique → Myrmidon, Légendaire → Champion d'Arès) ; sinon le modèle de base
-  const M = loadedModels[creatureId + '@' + rank] || loadedModels[creatureId];
+function buildModelUnit(creatureId, side, rank, kind, rankNum) {
+  // modèle du RANG 1-7 s'il est déclaré (byRank, ex. Légion du Bia), sinon celui du PALIER (ex. Mythique → Myrmidon), sinon le modèle de base
+  let M = null;
+  for (const k of unitModelKeys(creatureId, rank, rankNum)) if (loadedModels[k]) { M = loadedModels[k]; break; }
   const g = new THREE.Group();
   const clone = THREE.SkeletonUtils.clone(M.scene);
-  const sc = RANK_SCALE[rank], def = M.def;
+  // def.rankScale (facultatif) = échelle propre à CE rang (croissance progressive, docs/03 règle 15) ; sinon l'échelle du palier.
+  const def = M.def, sc = def.rankScale != null ? def.rankScale : RANK_SCALE[rank];
   // échelle (def.scale explicite, sinon calée sur def.height) + pose au sol + orientation
   let bb = new THREE.Box3().setFromObject(clone), szv = new THREE.Vector3(); bb.getSize(szv);
   clone.scale.setScalar(def.scale ? def.scale * sc : ((def.height || 2.6) * sc) / (szv.y || 1));
@@ -314,7 +325,13 @@ function buildModelUnit(creatureId, side, rank, kind) {
   //   PILE au sol à tous les rangs (sinon il s'enfoncerait de (sc−1)·yOffset au Mythique/Légendaire).
   bb = new THREE.Box3().setFromObject(clone); clone.position.y = -bb.min.y + (def.yOffset || 0) * (def.yOffsetRankScaled ? sc : 1);
   clone.rotation.y = (side === 'left' ? Math.PI / 2 : -Math.PI / 2) + (def.faceOffset || 0);   // faceOffset = corrige l'axe avant du modèle
-  clone.traverse(function (m) { if (m.isMesh) m.castShadow = false; });
+  let soles = null;
+  clone.traverse(function (m) {
+    if (m.isMesh) m.castShadow = false;
+    if (m.isSkinnedMesh && m.userData.mfSoles) {
+      soles = { mesh: m, indices: m.userData.mfSoles, baseY: clone.position.y, until: 0 };
+    }
+  });
   g.add(clone);
   // anneau d'équipe (le modèle n'est pas teinté par camp) + aura de rang
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.72, 18), emat(SIDE_COL[side].accent, 0.6));
@@ -374,6 +391,7 @@ function buildModelUnit(creatureId, side, rank, kind) {
   //   resterait au timeScale par défaut 1 (walkRate jamais appliqué) jusqu'à la 1re transition (bug : Cyclope
   //   rang 2/3 marchait trop vite au spawn puis ralentissait après le 1er throw/idle/attaque).
   return { group: g, kind: kind || 'bete', side: side, rank: rank, sc: sc, animated: true, mixer: mixer, actions: actions, activeAction: null, current: null, launchBone: launchBone,
+    nockedArrow: clone.getObjectByName('NockedArrow'), soles: soles,
     // suivi visuel root-motion (cf. updateUnit) : os racine + anneaux au sol à décaler + position VISUELLE (coords sim)
     rootBone: rootBone, rings: [ring, aura].filter(Boolean), throwBase: null, vx: null, vy: null,
     // « Rayon de l'œil » : os de tête (pitch procédural), ancre de l'œil (origine du rayon), axe/sens de pitch,
@@ -518,14 +536,31 @@ function switchAction(o, want, u) {
   } else if (o.activeAction) {
     o.activeAction.fadeOut(0.15);
     next.fadeIn(0.15).play();
+    if (o.soles) o.soles.until = o.mixer.time + 0.15;
   } else {
     // Premier état (spawn) : aucune action active → on joue à plein poids sans fondu depuis le néant.
     next.setEffectiveWeight(1); next.play();
   }
   o.activeAction = next;
 }
-function buildUnit(kind, side, rank, creatureId) {
-  if (loadedModels[creatureId]) { try { return buildModelUnit(creatureId, side, rank, kind); } catch (e) { console.error('buildModelUnit a échoué, repli procédural:', e && e.message); } }
+
+// Le fondu des rotations peut allonger la jambe d'appui entre deux poses
+// calées au sol. Ne relever que le modèle pendant ce fondu, sans déplacer l'unité.
+function groundBlendedPose(o) {
+  const s = o.soles;
+  o.model.position.y = s.baseY;
+  if (o.mixer.time >= s.until) { s.until = 0; return; }
+  o.group.updateMatrixWorld(true);
+  let minY = 0;
+  for (const i of s.indices) {
+    s.mesh.boneTransform(i, _boneWorld).applyMatrix4(s.mesh.matrixWorld);
+    minY = Math.min(minY, _boneWorld.y);
+  }
+  o.model.position.y -= minY;
+}
+
+function buildUnit(kind, side, rank, creatureId, rankNum) {
+  if (loadedModels[creatureId]) { try { return buildModelUnit(creatureId, side, rank, kind, rankNum); } catch (e) { console.error('buildModelUnit a échoué, repli procédural:', e && e.message); } }
   const g = new THREE.Group();
   const t = SIDE_COL[side];
   if (kind === 'soldat') {
@@ -571,6 +606,7 @@ function startDeath(o) {
   if (o.activeAction && o.activeAction !== act) o.activeAction.fadeOut(0.12);
   act.reset(); act.setLoop(THREE.LoopOnce, 1); act.clampWhenFinished = true; act.timeScale = 1;
   act.setEffectiveWeight(1); act.fadeIn(0.12).play();
+  if (o.soles) o.soles.until = o.mixer.time + 0.12;
   o.activeAction = act; o.current = 'death';
   if (o.rings) for (const r of o.rings) r.visible = false;   // anneau d'équipe / aura de rang : plus une unité active
   DEAD3.push({ o: o, t: 0, dur: act._dur || 1, sink: null });
@@ -586,6 +622,7 @@ function updateDying(dt) {
   for (let i = DEAD3.length - 1; i >= 0; i--) {
     const d = DEAD3[i], o = d.o;
     o.mixer.update(d0); d.t += d0;
+    if (o.soles && o.soles.until) groundBlendedPose(o);
     const ts = d.t - d.dur - DEATH_HOLD;
     if (ts <= 0) continue;
     if (d.sink == null) { const bb = new THREE.Box3().setFromObject(o.model); d.sink = Math.max(0.4, bb.max.y - o.group.position.y) + 0.1; }
@@ -608,6 +645,7 @@ function updateUnit(o, u, t, dt) {
     const arate = petri ? 0 : (gripping ? 0.18 : 1);
     if (o.mixer) o.mixer.update((dt || 0) * arate);   // gelé si statue ; ralenti si enlacement
     g.position.set(wx(u.x), 0, wz(u.y));
+    if (o.soles && o.soles.until) groundBlendedPose(o);
     // VITESSE SIM LISSÉE (unités sim/s) — pilote le CHOIX et la CADENCE du pas chassé de formation (Défense ultime).
     //   Lissage exponentiel léger : absorbe l'à-coup du resserrement (updateSquad replace l'escorte d'un bloc à la bascule).
     if (o.pSimX == null) { o.pSimX = u.x; o.pSimY = u.y; o.velSX = 0; o.velSY = 0; }
@@ -645,7 +683,11 @@ function updateUnit(o, u, t, dt) {
     // RECALAGE DE PHASE D'ATTAQUE (combat-sync, docs/10) : à CHAQUE coup sim (u.atkTimer rechargé), le clip Attack
     //   repart de 0 → la frame de contact (impactFrac × clip / timeScale) tombe pile sur le dégât différé
     //   (meleeImpactFrac × 1/atkSpeed), même si le cooldown réel ≠ 1/atkSpeed (slowAttack) ou après une dérive de boucle.
-    if (o.current === 'attack' && o.activeAction === o.actions.attack && u.atkTimer > (o.prevAtkT || 0) + 1e-4) o.activeAction.time = 0;
+    if (o.current === 'attack' && o.activeAction === o.actions.attack && u.atkTimer > (o.prevAtkT || 0) + 1e-4) {
+      // sim.js décompte déjà dt du délai de tir au premier tick. Pour un arc
+      // avec flèche intégrée, la masquer au même instant que le départ du projectile.
+      o.activeAction.time = o.nockedArrow ? (dt || 0) * arate * o.activeAction.timeScale : 0;
+    }
     o.prevAtkT = u.atkTimer || 0;
     // SUIVI VISUEL DU ROOT-MOTION (docs/10) : pendant une capacité anim-driven (Catapulter), le groupe reste figé
     //   à wx(u.x) et c'est l'ANIM qui avance le corps (Hips). On reporte ce déplacement-MONDE net (a) sur les
@@ -851,7 +893,7 @@ function syncScene(world, t, dt) {
   for (const u of world.units) {
     seen.add(u.id);
     let o = U3.get(u.id);
-    if (!o) { o = buildUnit(u.kind, u.side, u.rank, u.creatureId); o.group.userData.simRef = u; scene.add(o.group); U3.set(u.id, o); }
+    if (!o) { o = buildUnit(u.kind, u.side, u.rank, u.creatureId, u.rankNum); o.group.userData.simRef = u; scene.add(o.group); U3.set(u.id, o); }
     updateUnit(o, u, t, dt);
     selectables.push(o.group);
   }

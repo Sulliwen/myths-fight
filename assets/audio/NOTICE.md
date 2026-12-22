@@ -3,8 +3,8 @@
 ```
 assets/audio/
   *.mp3            # thèmes musicaux (un par faction + menu), chargés via MUSIC_FILES (js/data.js)
-  sfx/   *.wav     # pouvoirs divins (tonnerre, rayon de Rê), chargés via SAMPLES (js/data.js)
-  sfx/   *.ogg     # bruitages CC0 (UI, combat, destructions), banques SFX_BANKS (js/data.js)
+  sfx/   *.wav     # tonnerre (Foudre d'Olympe), chargé via SAMPLES (js/data.js)
+  sfx/   *.ogg     # bruitages CC0 (UI, combat, destructions) et générés par IA (Khemet), banques SFX_BANKS (js/data.js)
   NOTICE.md
 ```
 
@@ -26,7 +26,11 @@ Les thèmes de repli des factions sans fichier, les *stings* victoire/défaite e
   Python). Le clip final fait ~2,77 s. À la lecture, le moteur applique une variation de hauteur/pan
   et une version courte pour les éclairs en rafale (orage/ultime).
 
-### `sfx/ra_beam.wav` — rayon solaire (Protection de Rê, Khemet)
+### `sfx/ra_beam.wav` — ancien rayon solaire (Protection de Rê, Khemet) — **plus référencé**
+
+> Depuis le 2026-12-21 le flux de Rê joue `sfx/ra_beam.ogg` (généré, voir plus bas). Ce fichier n'est plus
+> chargé par le jeu ; il reste dans le dépôt en attendant la décision de le retirer.
+
 - **Source** : *Laser Beam* par **frosty ham**, via OpenGameArt.
   <https://opengameart.org/content/laser-beam>
 - **Licence** : **CC0 1.0** (domaine public, aucune attribution requise) —
@@ -65,6 +69,63 @@ conservée (44,1 / 48 / 96 kHz). En jeu : variation aléatoire de hauteur (±7 %
 | `death_flyer_1` | `crow_caw` — *Crow caw* | zeroisnotnull | <https://opengameart.org/content/crow-caw> |
 | `sanct_destroy` | *Muffled Distant Explosion* (5,1 s → 2,5 s) | NenadSimic | <https://opengameart.org/content/muffled-distant-explosion> |
 
+### `sfx/*.ogg` générés par IA — essai Khemet (ajout 2026-12-21)
+
+Sons **générés**, sans source tierce : modèle **ElevenLabs Sound Effects v3** appelé via **fal.ai**
+(`elevenlabs/sound-effects/v3`, `prompt_influence` 0,4, sortie MP3 44,1 kHz 192 kb/s), 2 prises par son.
+**Conditions d'usage commercial des sorties à vérifier** (fal.ai et ElevenLabs) avant toute diffusion
+commerciale : non contrôlées au moment de l'essai. Les prises brutes et les prompts complets sont hors
+dépôt (`~/MythFight/sfx-test/khemet/`, `requests.json`).
+
+**Traitement maison** (Node : `mpg123-decoder` + `wasm-media-encoders`) : même chaîne que les CC0
+ci-dessus (mono, découpe sur le transitoire avec préroulage 4 ms, queue silencieuse retirée, fondu
+d'entrée 2 ms et de sortie ≤ 80 ms, RMS ≈ -17 dBFS avec crête ≤ -1,5 dBFS, OGG Vorbis 44,1 kHz).
+Les deux prises de `hit_croc` étaient très faibles à la source (crête ≈ -20 dBFS, gain de +19 à +22 dB).
+
+| Fichier(s) | Prompt (résumé) | Durée demandée |
+|---|---|---|
+| `ra_charge` | montée d'énergie solaire, bourdonnement scintillant jusqu'à un pic doré, sans impact | 1,2 s |
+| `osiris_ward_1..2` | sort de protection : gong de bronze, bourdon éthéré, bouclier de pierre qui se verrouille | 2,5 s |
+| `hit_jackal_1..2` | chacal qui attaque : grognement bref et claquement de mâchoire | 0,8 s |
+| `death_jackal_1..2` | chacal mourant : jappement aigu puis gémissement | 1,2 s |
+| `hit_croc_1..2` | mâchoires de crocodile qui claquent, sifflement guttural | 1,0 s |
+| `death_croc_1..2` | grand crocodile mourant : mugissement grave puis long sifflement | 1,8 s |
+| `shot_cobra_1..2` | cobra qui siffle puis crache son venin | 0,8 s |
+| `hit_scorpion_1..2` | piqûre de scorpion géant : cliquetis de chitine puis dard | 0,7 s |
+| `death_soldier_1..2` | râle de mort d'un guerrier, sans paroles | 1,0 s |
+| `shot_falcon_1..2` | cri de faucon, bref et perçant (tir du Faucon de Rê) | 1,2 s |
+| `shot_sphinx_1..2` | jet de lumière solaire tiré par une statue de pierre (tir du Sphinx) | 1,0 s |
+| `ra_beam` (boucle) | rayon de soleil soutenu, bourdonnement chaud et grésillement de chaleur, intensité constante | 4,0 s |
+
+Précisions sur le lot du 2026-12-21 (second passage) :
+
+- `shot_falcon_1` : le cri n'occupe que ~0,2 s de la prise (0,23 s après découpe). `shot_falcon_2` : la prise 2
+  contient deux cris ; seul le second est gardé (fenêtre 0,29–0,56 s de la source, 0,16 s après découpe), le
+  premier étant tronqué par le début du fichier.
+- `shot_sphinx_1` : crête forte à la source, le plafond de crête limite le gain (RMS final ≈ -27 dBFS) ;
+  `shot_sphinx_2` : source très faible (crête ≈ -25 dBFS, gain de +24 dB, RMS final ≈ -23 dBFS).
+- `ra_beam` : **prise 2** (la prise 1 porte une raie étroite vers 16 kHz). Traitement propre aux boucles :
+  mono, corps de 3,4 s pris à partir de 0,1 s, dont les 0,4 premières secondes sont fondues-enchaînées (à
+  puissance constante) avec les 0,4 s qui suivent la fin du corps, composante continue retirée, RMS ≈ -17 dBFS
+  (gain de +22 dB), puis 0,15 s du corps recopiées avant et après. Fichier de 3,70 s, points de boucle à
+  0,15 s et 3,55 s (`RA_BEAM_LOOP` dans `js/data.js`), OGG Vorbis 44,1 kHz qualité 6. Timbre très aigu
+  (centre de gravité spectral ≈ 12 kHz).
+- Second lot (prises brutes et prompts hors dépôt : `~/MythFight/sfx-test/khemet2/`, `requests.json` ; prompts
+  complets dans `docs/07` §Audio), même chaîne que le premier : `hit_spear_1..2`, `hit_khopesh_1..2`,
+  `hit_leopard_1..2`, `shot_sunbolt_1..2`, `imp_venom_1..2`, `imp_sunbolt_1..2`, `death_leopard_1..2`,
+  `death_scorpion_1..2`, `death_cobra_1..2`, `death_falcon_1..2`, `death_god_1..2`, `death_goddess_1..2`,
+  `spawn_khemet_1..2`, `build_khemet_1..2`, `bld_destroy_khemet_1..2`, `sanct_destroy_khemet_1..2`,
+  `ra_on_1..2`, `ra_off_1..2`, `ra_aim_1..2`, `osiris_off_1..2`, `ra_beam_end` (41 fichiers, ≈ 0,5 Mo).
+  - `ra_beam_end` : **prise 2 écartée** (grésillement constant coupé par la fin du fichier, sans extinction) ;
+    la prise 1 est très faible à la source (crête ≈ -24 dBFS, gain de +22 dB).
+  - Autres sources très faibles, fortement remontées : `spawn_khemet_1` (crête -26 dBFS, +24 dB),
+    `build_khemet_2` (-22 dBFS, +19 dB), `death_cobra_2` (-22 dBFS, +20 dB), `imp_venom_2`, `shot_sunbolt_2`,
+    `ra_off_1..2`, `ra_aim_1..2` (+9 à +12 dB).
+  - La découpe de queue (seuil -40 dB sous la crête) raccourcit nettement plusieurs sons : `death_god`
+    ≈ 1,0 s sur 1,76 s, `bld_destroy_khemet` 1,1–1,2 s, `sanct_destroy_khemet` 2,3–2,5 s sur 3,0 s,
+    `build_khemet_1` 0,13 s (un seul choc).
+- Outils de traitement (hors dépôt) : `~/MythFight/sfx-test/tools/` (`process2.js`, `build_loop.js`, `verify.js`, `seam.js`).
+
 ## Musique
 
 - `menu-theme-1.mp3`, `menu-theme-2.mp3` (thèmes de menu interchangeables, « Thème 1 » / « Thème 2 »
@@ -73,8 +134,21 @@ conservée (44,1 / 48 / 96 kHz). En jeu : variation aléatoire de hauteur (±7 %
   (« Khemet Rising 2 ») et `khemet-throne.mp3` (« Throne of Khemet ») sélectionnables en jeu : thèmes
   **composés pour le projet**.
   Les autres factions utilisent pour l'instant un **thème procédural** de repli (cf. `js/data.js`).
-</content>
-</invoke>
+
+### `khemet-dawn.mp3` — « Dawn of Khemet » (généré par IA, 2026-12-21)
+
+Piste **générée**, sans source tierce : modèle **Mureka 9.5** (instrumental) appelé via **fal.ai**
+(`mureka/v9.5/generate/instrumental`, sortie MP3), une seule prise, fichier non retouché (3 min 29,
+44,1 kHz stéréo, RMS ≈ -12,7 dBFS ; joué à 0,68 pour s'aligner sur `khemet.mp3`). Elle s'enchaîne après
+le thème par défaut de Khemet. **Conditions d'usage commercial des sorties à vérifier** (fal.ai et
+Mureka) avant toute diffusion commerciale. Les rendus WAV et FLAC de la même prise restent disponibles
+chez fal (liens dans `~/MythFight/music-test/khemet/mureka.result.json`, hors dépôt, durée de
+conservation non garantie).
+
+Prompt : *Epic ancient Egyptian orchestral battle theme for a mythology strategy game, instrumental.
+Double harmonic scale, ney flute and oud melody, harp arpeggios, sistrum and frame drums, deep war drums,
+low brass and wordless drone pads, solemn and majestic like a sunrise over the pyramids, steady marching
+pulse around 92 BPM, builds to a heroic climax, cinematic, no vocals.*
 
 ### `menu-theme-3.mp3` — « Thème 3 » du menu (réarrangement orchestral du thème 1, 2026-12-16)
 

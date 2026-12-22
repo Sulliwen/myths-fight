@@ -1289,7 +1289,7 @@ function spawnUnit(world, b, offset) {
   // SEULEMENT les jauges réellement utilisées par ses capacités (pas de pollution sur les unités sans capacité).
   const _spawned = world.units[world.units.length - 1];
   initGauges(_spawned, st);
-  if (typeof Sound !== 'undefined' && Sound) Sound.spawn(b.side);
+  if (typeof Sound !== 'undefined' && Sound) Sound.spawn(b.side, _spawned);   // unité passée pour la banque propre à sa faction (cosmétique)
   // ESCOUADE (docs/14 §9.1) : le Champion d'Arès (oly_hoplite légendaire) arrive désormais SEUL. Sa jauge CHARISME se
   //   remplit dès le recrutement (régén passive, initGauges) ; à jauge pleine l'APPEL AUX ARMES (fireRally, capacité
   //   'auto') fait apparaître l'escouade DERRIÈRE lui. spawnSquad n'est donc PLUS appelé ici.
@@ -1536,14 +1536,14 @@ function handleDeath(world, target) {
   if (target.kind === 'sanctuaire') {
     target.hp = 0; addShake(6);
     fxBurst(target.x, target.y - 10, '#ffd24a', 30, 90);
-    if (typeof Sound !== 'undefined' && Sound) Sound.sanctuaryDestroy();
+    if (typeof Sound !== 'undefined' && Sound) Sound.sanctuaryDestroy(target);
     return;
   }
   if (target.type === 'recruit' || target.type === 'tower') { // bâtiment
     target.dead = true;
     recomputeIncome(world, world.players[target.side]);
     fxBurst(target.x, target.y - 8, '#caa', 22, 70); addShake(3);
-    if (typeof Sound !== 'undefined' && Sound) Sound.buildingDestroy();
+    if (typeof Sound !== 'undefined' && Sound) Sound.buildingDestroy(target);
     return;
   }
   // unité
@@ -1590,7 +1590,7 @@ function playerDestroy(world, target) {
   } else {                                                       // créature
     fxBurst(target.x, target.y - 6, SIDE_COL[target.side].cloak, 9, 45);
   }
-  if (typeof Sound !== 'undefined' && Sound) Sound.buildingDestroy();
+  if (typeof Sound !== 'undefined' && Sound) Sound.buildingDestroy(target);
   return true;
 }
 

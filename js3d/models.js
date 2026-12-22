@@ -10,11 +10,17 @@
 /* Modèles animés par créature (docs/10, docs/11).
  * Champs : url, clips (état logique -> nom EXACT du clip dans le fichier),
  *   height (hauteur cible en u. de jeu)  OU  scale (échelle explicite),
- *   faceOffset (radians, corrige l'axe avant), yOffset (décalage vertical fin). */
+ *   faceOffset (radians, corrige l'axe avant), yOffset (décalage vertical fin).
+ * Variantes : `ranks: { mythique, legendaire }` = modèle par PALIER (rangs 3-6 / rang 7), fusionné par-dessus la racine ;
+ *   `byRank: { 2: {…}, 4: {…}, … }` (facultatif) = modèle par RANG 1-7, fusionné par-dessus l'entrée de son palier
+ *   (racine pour 1-2, ranks.mythique pour 3-6, ranks.legendaire pour 7) ; `rankScale` (facultatif, dans n'importe laquelle
+ *   de ces entrées) remplace l'échelle de palier RANK_SCALE du renderer pour ce rang (croissance progressive, docs/03 règle 15).
+ *   Fusions SUPERFICIELLES : un champ posé à la racine est hérité tant qu'une entrée plus précise ne le ré-énonce pas.
+ *   La résolution est faite par unitModelDef() (bas de ce fichier), partagée par le renderer, le viewer et tools/mf3d. */
 const UNIT_MODELS = {
-  oly_hoplite: {   // Hoplite d'Olympe → modèle maison (Blender mesh + Mixamo rig) : casque corinthien, bouclier (aspis) + lance (doru) ; attaque en estoc (coup d'estoc rectiligne vers l'avant)
-    // 2026-12-16 : GLB d'origine restauré (anims d'origine) ; seul ajout = clip Death retargeté depuis le rig maison (sources/olympe/death_retarget/).
-    url: 'assets/models/olympe/creatures/hoplite.glb', height: 2.8, faceOffset: 0, yOffset: 0, walkRate: 0.86,   // mesh modélisé face −Y → +Z en glTF ; épée levée rallonge la bbox d'où height un peu plus grand
+  oly_hoplite: {   // Corps fal.ai au rang Mortel. Hoplite sur rig Mixamo, aspis conservé, talon du doru raccourci.
+    // Death retargeté depuis le rig maison (sources/olympe/death_retarget/).
+    url: 'assets/models/olympe/creatures/hoplite.glb', height: 2.8, faceOffset: 0, yOffset: 0, walkRate: 0.86,
     // walkRate 0.86 = ANTI FOOT-SLIDING mesuré objectivement (harnais three.js headless, méthode docs/10 §walkRate). Le clip Walk de hoplite.glb
     //   (durée 0.9 s) fait reculer la pointe d'appui (ToeBase) à S≈2.19 u/s à l'échelle mortel (scale 1.47) ; vWorld = speed 16 × MAP.sx 0.105 = 1.68 u/s →
     //   ts* = vWorld/S = 0.766 → walkRate = ts*/clamp(16/18) = 0.86 (patinage résiduel 7.9 cm → ~0). HÉRITÉ par les rangs sauf override (Myrmidon 0.76, Champion 0.67).
@@ -84,32 +90,27 @@ const UNIT_MODELS = {
         clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', brace: 'Brace', braceWalkF: 'BraceWalkF', braceWalkB: 'BraceWalkB', braceWalkL: 'BraceWalkL', braceWalkR: 'BraceWalkR', rally: 'Rally', shieldWalk: 'ShieldWalk' } },   // Champion d'Arès (à pied, estoc de lance) + Appel aux armes (rally) + marche-bouclier (shieldWalk)
     },
   },
-  oly_chasseur: {   // Chasseresse d'Artémis (lignée chasseur) → modèle maison + rig/anims Mixamo D'ORIGINE (arc main gauche + carquois)
-    // 2026-12-16 : retour aux clips Mixamo Idle/Walk/Attack (identiques octet pour octet au GLB d'origine) ; seul ajout = clip `Death`
-    //   (2,80 s, clés 60 i/s) RETARGETÉ depuis le rig maison de chasseresse.blend (source chasseresse_death_retarget.blend, docs/12).
-    //   Arc lâché à l'image 20 (@30), posé à plat au sol ; minY Death ≥ +0,003 (glb-check 1/60 s). Même clip dans nymphe/atalante.glb.
+  oly_chasseur: {   // Mortel : corps et texture 2K Hyper3D, rig adapté à la pose en A (toxotes/build_huntress.py).
+    // Motions Mixamo et chute maison retargetées. Arc lâché à 20/30 s dans Death.
     url: 'assets/models/olympe/creatures/toxotes.glb', height: 2.6, faceOffset: 0, yOffset: 0,
-    clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', death: 'Death' },   // attaque = 2 parties Mixamo blendées (NLA)
-    // CONTRAT DE SYNCHRO COMBAT — distance (cf. docs/10, combat-sync). launchBone = MAIN D'ARC (gauche) : le `Bow` est enfant de
-    //   mixamorig:LeftHand. releaseFrac 0,62 = décoche (ancrage ~0,55, claquement de corde ~0,70). clipDuration 1,600 s.
+    clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', death: 'Death' },
+    // Le projectile part de la main gauche. La flèche de l'arc disparaît à 0,62 × 1,6 s.
     // TRAIT D'ATALANTE (docs/14 §9.2) : réutilise ce contrat (même launchBone, même releaseFrac) ; clip Attack joué en 'aim' puis 'trait'.
     launchBone: 'mixamorig:LeftHand', releaseFrac: 0.62, clipDuration: 1.600,
     ranks: {   // Chasseresses d'Artémis : Mythique = Nymphe (naïade du cortège), Légendaire = Atalante (héroïne de Calydon)
-      // DÉRIVÉES DU MESH DE BASE (toxotes.glb), méthode Myrmidon : MÊME rig Mixamo + MÊMES clips Idle/Walk/Attack (mêmes
+      // DÉRIVÉES DE L'ANCIEN MESH (avant le pilote Hyper3D) : MÊME rig Mixamo + MÊMES clips Idle/Walk/Attack (mêmes
       //   os, mêmes durées 5.133/1.233/1.600 s), tir à l'arc identique. On NE ré-riggue NI ré-anime : elles ne diffèrent que
       //   par le mesh/les matériaux/les accessoires SKINNÉS au rig existant (couronne/fillet pesés 100 % à mixamorig:Head ;
       //   peau de sanglier pesée à la colonne mixamorig:Spine/Spine1/Spine2 + snout à RightShoulder — technique cape/fourrure).
       //   Arc `Bow` (main gauche) + carquois `Quiver` restent bone-parentés → patch Y post-export (round-trip glTF corrompt
-      //   leur translation Y) restauré aux valeurs source de toxotes.glb (scratchpad patchY.js). Contrat de combat (ex-hérité du
-      //   base (Object.assign base→rang, cf. render3d loadUnitModels) : launchBone 'mixamorig:LeftHand', releaseFrac 0.62,
-      //   clipDuration 1.600, clips Idle/Walk/Attack, faceOffset 0 — donc PAS d'override ici. rest-bbox dominé par les
-      //   accessoires scale-100 (Bow/Quiver) → dimensionnement par « height » comme le base (pas de bbox≈0 Mixamo pur).
+      //   leur translation Y) restauré aux valeurs de l'ancien toxotes.glb. Les deux rangs héritent de launchBone,
+      //   releaseFrac, clipDuration, des noms de clips et de faceOffset. La hauteur est réglée par rang.
       // Nymphe (svelte, éthérée) : chitôn diaphane translucide (Tunic alpha 0.55, blend BLEND + émissif aqua doux), peau
       //   lumineuse/pâle, couronne de roseaux (mat. ReedCrown vert argenté, léger glow) skinnée à Head, arc aminci (×0.68 sur
       //   ses axes mineurs), pieds « nus » (faces bottes ré-assignées à Skin), cap dé-rougie en voile pâle. Palette froide.
       //   height 2.12 × RANK_SCALE myth ×1.32 → silhouette Idle ≈ 2.79 m (calé rendu moteur headless ; ~2.8 m visé). yOffset 0
-      //   → pieds au sol (minY≈0.07, comme le base). Contrat combat hérité (arc fonctionnel, flèche part de la main gauche).
-      // 2026-12-16 : rangs = MÊME rig Mixamo et MÊMES clips que la base, Death compris (retargeté) → contrat hérité, aucun override.
+      //   → pieds au sol (minY≈0.07). Flèche lancée depuis la main gauche.
+      // Les deux rangs supérieurs conservent aussi la chute adaptée à leur ancien rig Mixamo.
       mythique: { url: 'assets/models/olympe/creatures/nymphe.glb', height: 2.12, yOffset: 0 },
       // Atalante (héroïne athlétique) : chitôn rouge profond, accents de bronze (Leather bracers/bottes metal 0.12), bandeau
       //   de victoire (mat. BronzeFillet) skinné à Head, peau/hure du SANGLIER de Calydon en trophée jeté sur l'épaule (mat.
@@ -119,7 +120,7 @@ const UNIT_MODELS = {
       legendaire: { url: 'assets/models/olympe/creatures/atalante.glb', height: 2.06, yOffset: 0 },
     },
   },
-  oly_limier: {   // Molosse d'Olympe (Limier) → modèle maison (Blender) + rig/anims Mesh2Motion (quadrupède)
+  oly_limier: {   // Corps fal.ai au rang Mortel. Molosse sur rig Mesh2Motion, mâchoire articulée sur Chin.
     // 2026-12-16 : GLB d'origine restauré (anims d'origine) ; seul ajout = clip Death retargeté depuis le rig maison (sources/olympe/death_retarget/).
     url: 'assets/models/olympe/creatures/molosse.glb', height: 1.6, faceOffset: 0, yOffset: 0,   // Mesh2Motion a gardé l'orientation (face +Z) → faceOffset 0 comme les humanoïdes
     clips: { idle: 'Idle', walk: 'Run', attack: 'Bite', death: 'Death' },   // déplacement = animation Run (limier = unité rapide)
@@ -141,9 +142,9 @@ const UNIT_MODELS = {
         clips: { idle: 'Idle Alert', walk: 'Run', attack: 'Bite' }, impactSocket: 'Head', impactFrac: 0.525, clipDuration: 0.867 },
     },
   },
-  oly_serpent: {   // Serpent d'Olympe (Hydre) → modèle maison (Blender) + rig/anims Mesh2Motion (reptile au sol)
+  oly_serpent: {   // Corps fal.ai au rang Mortel. Serpent sur rig Mesh2Motion, mâchoire articulée sur mouth.
     // 2026-12-16 : GLB d'origine restauré (anims d'origine) ; seul ajout = clip Death retargeté depuis le rig maison (sources/olympe/death_retarget/).
-    url: 'assets/models/olympe/creatures/serpent.glb', scale: 1.3, faceOffset: 0, yOffset: 0,   // ~2.6 m de long, à plat ; faceOffset 0 → tête vers l'ennemi (vérifié)
+    url: 'assets/models/olympe/creatures/serpent.glb', scale: 1.3, faceOffset: 0, yOffset: 0.012,   // ~2.6 m de long, à plat ; faceOffset 0 → tête vers l'ennemi (vérifié)
     clips: { idle: 'Idle', walk: 'Side winding', attack: 'Bite', death: 'Death' },   // déplacement = reptation (Side winding)
     // CONTRAT DE SYNCHRO COMBAT — mêlée/morsure (cf. docs/10, combat-sync). impactSocket = 'head' (gueule). impactFrac =
     //   FRAPPE : la tête/gueule se détend vers l'avant à l'extension max (farthest-from-start) à frac 0,475 sur le clip
@@ -168,14 +169,14 @@ const UNIT_MODELS = {
         impactSocket: 'head1', impactFrac: 0.45, clipDuration: 2.000 },
     },
   },
-  oly_gorgone: {   // Gorgone d'Olympe → modèle maison (Blender) + rig/anims Mixamo (humanoïde T-pose) ; chevelure de serpents, robe
+  oly_gorgone: {   // Corps fal.ai au rang Mortel. Gorgone sur rig Mixamo, chevelure de serpents et péplos.
     // NB : modèle Mixamo skinné « pur » (sans accessoire) → bbox de repos ~0, inexploitable par le height-scaling.
     // On force scale (≈2.7 m de haut au final). Rig Mixamo l'a fortement rétréci (h≈0.22).
     // yOffset 0 (corr. juin 2026) : l'ancien -0.75 ENTERRAIT le modèle jusqu'à la taille (bbox de repos Mixamo ≈0 → posY≈yOffset,
     //   donc un yOffset négatif enfonce tout le corps). Pieds du mesh skinné ≈ origine → yOffset 0 plante les pieds au sol
     //   (point le plus bas Idle/Walk mesuré ≈0 ; faible creux Walk ~3 cm, négligeable). Vérifié au rendu moteur (feet on floor).
     url: 'assets/models/olympe/creatures/gorgone.glb', scale: 12.5, faceOffset: 0, yOffset: 0,
-    clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' },   // marche = "Forward Crossed" (démarche chaloupée)
+    clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', death: 'Death' },   // marche = "Forward Crossed" (démarche chaloupée)
     // CONTRAT DE SYNCHRO COMBAT — distance / REGARD PÉTRIFIANT (cf. docs/10, combat-sync). Le « tir » est le rayon de
     //   regard projeté depuis la TÊTE (pas un objet d'une main) → launchBone = 'mixamorig:Head' (os normalisé côté
     //   renderer). releaseFrac = projection du regard : après le ramassement (tête baissée, mains jointes), la tête se
@@ -203,12 +204,10 @@ const UNIT_MODELS = {
         launchBone: 'head', releaseFrac: 0.75, clipDuration: 1.250 },
     },
   },
-  oly_geant: {   // Cyclope d'Olympe (Géant) → modèle maison (Blender) + rig/anims Mixamo (humanoïde T-pose) ; mono-œil, géant trapu
-    // idem : scale forcé → ≈4.0 m (domine l'hoplite à 2.8). Voir Gorgone (Mixamo pur, bbox de repos ≈0 → posY≈yOffset).
-    // yOffset -0.10 (corr. juin 2026, de -0.14) : l'ancien -0.14 enfonçait légèrement le pas de marche (~6,5 cm sous le sol).
-    //   -0.10 plante le pied de la foulée Walk pile au sol (sans faire flotter l'Idle). Vérifié au rendu moteur.
-    url: 'assets/models/olympe/creatures/cyclope.glb', scale: 2.05, faceOffset: 0, yOffset: -0.10,
-    clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' },
+  oly_geant: {   // Corps fal.ai au rang Mortel. Cyclope Berger sur rig Mixamo.
+    // Échelle explicite pour le rig Mixamo. Le décalage vertical est ajusté aux pieds du Berger fal.ai.
+    url: 'assets/models/olympe/creatures/cyclope.glb', scale: 2.05, faceOffset: 0, yOffset: -0.11,
+    clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', death: 'Death' },
     // walkRate = CALIBRATION ANTI FOOT-SLIDING (défaut 1 ailleurs → aucune créature standard touchée).
     //   Multiplicateur de la cadence de marche (timeScale du clip Walk, appliqué APRÈS le clamp dans
     //   render3d.switchAction). Le Cyclope réutilise un cycle de marche Mixamo humanoïde mais est mis à
@@ -430,31 +429,58 @@ const UNIT_MODELS = {
   //   (embaume/serpopard/chacal/scorpion/serpent/sobek/aigle). Convention Khemet conservée : UN modèle par
   //   lignée (réutilisé pour les 3 rangs Mortel/Mythique/Légendaire). Certains modèles réutilisent un asset
   //   existant à titre PROVISOIRE en attendant un modèle dédié (cf. notes « À CRÉER » ci-dessous).
-  khe_montou: {   // Soldat de Montou (tank) → fantassin égyptien à lance + bouclier (Conscrit → Medjaÿ → Montou, dieu-faucon de la guerre).
-    // Modèle maison Blender greffé sur le rig Mixamo ÉPROUVÉ de l'Hoplite (armature 33 os + Idle/Walk/Attack, incl. l'estoc corrigé) :
-    // corps égyptien neuf en T-pose (torse nu, schenti de lin blanc, large collier-ousekh d'or, coiffe-khat à bandeau lapis + disque
-    // solaire de Montou), peau auto-weights heat-map + nettoyage région tête (z>1.55 → 100 % sur mixamorig:Head pour éviter les îlots qui
-    // s'envolent) ; lance restylée (hampe bois + fer de bronze, bone-parent main droite) + bouclier égyptien à sommet arrondi avec glyphe
-    // faucon (bone-parent avant-bras gauche, mesh re-baké dans le repère local de l'ancien aspis pour rester collé). rest-bbox FIABLE.
-    // height 2.8 comme l'Hoplite (même rig, la lance dressée rallonge la bbox → height un peu plus grand ; corps ≈2.3 m + lance) ;
-    // mesh face −Y → +Z en glTF, faceOffset 0 (lance projetée vers +X à l'estoc, vérifié vue de dessus). minY≈0.02 → yOffset 0 (pieds au sol).
-    // Estoc validé au rendu moteur three.js : bras hors du torse, pieds plantés, genoux fléchis, bouclier en garde, lance vers l'avant.
-    url: 'assets/models/khemet/creatures/soldat_montou.glb', height: 2.8, faceOffset: 0, yOffset: 0,
-    clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' },
-    ranks: {   // Conscrit (Mortel) → Medjaÿ (Mythique) → Montou (Légendaire/Légendaire, dieu-faucon de la guerre)
-      // Mêmes rig Mixamo + estoc que le Conscrit. Medjaÿ = élite (cuirasse écailles, casque bleu, khôpesh + bouclier, arc au dos).
-      mythique: { url: 'assets/models/khemet/creatures/medjay.glb', height: 2.95, faceOffset: 0, yOffset: 0,
-        clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' } },
-      // Montou = dieu-faucon de la guerre (tête de faucon, disque solaire + 2 plumes, khôpesh divin).
-      legendaire: { url: 'assets/models/khemet/creatures/montou.glb', height: 3.4, faceOffset: 0, yOffset: 0,
-        clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' } },
+  khe_bia: {   // Légion du Bia (tank, ex-Soldats de Montou, 2026-12-21), rang Mortel « Conscrit » → NOUVEAU modèle 2026-12 (source assets/models/sources/khemet/montou/soldat.blend, cf. docs/12 « Cas du Soldat de Montou »).
+    // 2026-12-21 : CORPS généré par IA (fal.ai : concept FLUX 3.1 → Hyper3D Low Poly, 2 348 tris, texture 1024 éclaircie pour l'affichage du jeu), reposé dans la pose
+    //   de repos de l'armature maison et pesé par sources/khemet/bia/fal_humanoid_skin.py (2026-12-22 ; appelé par sources/khemet/montou/soldat_fal_graft.py). Deux maillages skinnés :
+    //   `SoldatFal` (corps) + `SoldatProps` (lance et bouclier faits main, 552 tris, couleurs de sommets) = 2 900 tris. Torse nu, pagne de lin à devanteau rayé,
+    //   coiffe de toile. Armature maison 31 os + 4 actions keyframées à 30 i/s INCHANGÉES (soldat.blend). Plus de Mixamo.
+    // Lance = os racine `Spear` (pointe = os `SpearTip`), rigide dans la main droite (`Hand.R`), tenue par-dessous ; bouclier = os racine `Shield`,
+    //   rigide dans le poing gauche (`Hand.L`, poignée centrale) ; les deux tombent au sol pendant Death.
+    // rest-bbox FIABLE (vrai mesh ; au repos la lance est couchée à hauteur de main, elle ne rallonge PAS la bbox en hauteur) → height = hauteur du CORPS :
+    //   2.533 → scale ≈1.265 (corps IA 2,002 u de haut contre 1,976 : height relevé pour GARDER l'échelle, donc walkRate et portée de la lance), pieds à 0 (MESURÉ glb-check). Reste sous le Medjaÿ (2,95 × 1,32) et Montou (3,4 × 1,7).
+    // mesh face −Y → +Z en glTF ; faceOffset 0 → tête vers +X (camp gauche, vérifié glb-check).
+    // walkRate 1.74 = ANTI FOOT-SLIDING (méthode docs/10) : foulée 1,029 u modèle / cycle Walk 1,2 s → pied posé 0,857 u/s ×1,265 = 1,085 u/s ;
+    //   vWorld = 16 · MAP.sx = 1,68 u/s → ts* = 1,549 = clamp(16/18) 0,889 × 1,74. (À équilibrer.)
+    // Contrat combat (BRANCHÉ 2026-12-19 : meleeImpactFrac dans js/data.js + contrat ci-dessous) : extension max de la pointe à l'image 19/45 du clip Attack (1,5 s) →
+    //   impactFrac ≈ 0.422 (t = 0,633 s), os `SpearTip`. Death = LoopOnce + clamp (lecture de mort générique du renderer, docs/10).
+    // RANGS 2 À 7 (2026-12-21) : un modèle PAR RANG, même armature 31 os et mêmes 4 actions que le Conscrit (corps IA greffés par
+    //   sources/khemet/bia/bia_fal_graft.py, cf. docs/12 « Cas de la Légion du Bia ») → tous héritent de la racine : clips (avec death), contrat SpearTip 0.422 / 1,5 s
+    //   (MESURÉ identique aux 7 rangs, glb-check --contact SpearTip), faceOffset, yOffset. Seuls url, height et rankScale changent.
+    //   height = 1,26547 × hauteur du GLB → MÊME échelle de modèle que le Conscrit (hanches, genoux et prises d'armes aux mêmes cotes) ; les 7 corps font ~2,0 depuis l'ajustement membre par membre (2026-12-22).
+    //   rankScale = croissance progressive (docs/03 règle 15), remplace RANK_SCALE de palier : 1 · 1,06 · 1,14 · 1,24 · 1,36 · 1,5 · 1,7 (à équilibrer).
+    //   walkRateRankScaled : la foulée-monde grandit avec rankScale → cadence = 1.74 / rankScale (anti foot-sliding conservé à tous les rangs).
+    //   ranks = modèle du PREMIER rang de chaque palier (rang 3 Veilleur du Seuil, rang 7 L'Impérissable) : sert au viewer, au pipeline et de repli ;
+    //   byRank complète les rangs 2, 4, 5 et 6. Rang 7 : lance-sceptre (talon fourchu en ouas, disque solaire) sur les mêmes os Spear/SpearTip, bouclier de fer.
+    url: 'assets/models/khemet/creatures/soldat_montou.glb', height: 2.533, faceOffset: 0, yOffset: 0, walkRate: 1.74, walkRateRankScaled: true,
+    impactSocket: 'SpearTip', impactFrac: 0.422, clipDuration: 1.5,   // contrat combat-sync (docs/10) — miroir de meleeImpactFrac (js/data.js), valable aux 7 rangs
+    clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', death: 'Death' },
+    ranks: {
+      mythique:   { url: 'assets/models/khemet/creatures/bia_r3.glb', height: 2.517, rankScale: 1.14 },   // rang 3 — Veilleur du Seuil (épaulières, collier)
+      legendaire: { url: 'assets/models/khemet/creatures/bia_r7.glb', height: 2.498, rankScale: 1.7 },    // rang 7 — L'Impérissable (armure intégrale, masque)
+    },
+    byRank: {
+      2: { url: 'assets/models/khemet/creatures/bia_r2.glb', height: 2.512, rankScale: 1.06 },   // Porte-Éclat (brassard, éclat dans la poitrine)
+      4: { url: 'assets/models/khemet/creatures/bia_r4.glb', height: 2.552, rankScale: 1.24 },   // Lance d'Aube (plastron, jambières)
+      5: { url: 'assets/models/khemet/creatures/bia_r5.glb', height: 2.507, rankScale: 1.36 },   // Fils des Étoiles (presque tout couvert, capuche némès)
+      6: { url: 'assets/models/khemet/creatures/bia_r6.glb', height: 2.475, rankScale: 1.5 },    // Porteur du Disque (armure complète, disque au plastron)
     },
   },
-  khe_serpopard: {   // Mortel = vrai Léopard du Nil (grand félin tacheté, cou de longueur normale), rig quadrupède félin maison.
-    // Idle = respiration féline + queue qui balance/fouette + tête vivante ; Walk = prowl félin souple (dos qui ondule, queue) ; Attack = bond/coup de griffe + morsure.
-    // (L'ancien serpopard.glb — félin au cou serpentin — n'est plus référencé en base ; il reste le mythique, voir ranks.)
-    url: 'assets/models/khemet/creatures/leopard.glb', height: 1.15, faceOffset: 0, yOffset: 0,   // grand félin ~1.7-1.9 m de long ; reste sous le Lion à queue de serpent mythique pour la gradation
-    clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' },
+  khe_serpopard: {   // Léopard du Nil (melee), rang Mortel → NOUVEAU modèle 2026-12-21 (source assets/models/sources/khemet/serpopard/leopard.blend, cf. docs/12 « Cas du Léopard du Nil »).
+    // CORPS généré par IA (fal.ai : concept FLUX 3.1 → Hyper3D Low Poly, 2 272 tris, texture 1024 éclaircie pour l'affichage du jeu) greffé sur une ARMATURE MAISON de 34 os
+    //   aux noms du Loup d'Asgard + queue de 6 os (sources/khemet/serpopard/leopard_fal_graft.py) : le rig automatique livré (33 os) sert de carte d'articulations et de SOURCE DE POIDS
+    //   (tête générée droite : pas de redressement) ; oreilles pesées par la hauteur ; museau COUPÉ au plan de la gueule en deux moitiés fermées (intérieur `Leopard mouth`) → vraie mâchoire (os `Jaw`).
+    //   2 372 tris, 1 maillage skinné `Leopard`, 2 matériaux. Les os `Tongue`/`Lids` ne déforment rien.
+    // 4 actions du moteur quadrupède du Loup (poses clés + IK DOUCE des 4 pattes + ressorts + queue posée au sol), bakées à 30 i/s : Idle 4,0 s, Walk 0,6 s (TROT félin bas sur place), Attack 1,067 s, Death 2,2 s.
+    // rest-bbox FIABLE (vrai mesh, coussinets à y = 0) → height 1.15 → scale ≈1.319 (longueur ≈2,38, tête à 1,15 ; le Lion mythique fait 2,11 de haut et 4,07 de long).
+    //   minY ≥ +0,001 sur les 4 clips (MESURÉ glb-check 60 Hz). mesh face −Y → +Z en glTF ; faceOffset 0 → tête vers +X (camp gauche, vérifié glb-check).
+    // walkRate 1 = ANTI FOOT-SLIDING (méthode docs/10) : foulée 0,855 u modèle / cycle Walk 0,6 s → coussinet posé 1,425 u/s ×1,319 = 1,879 u/s ;
+    //   vWorld = 20 · MAP.sx = 2,10 u/s → ts* = 1,118 ≈ clamp(20/18) 1,111 × 1. (Calculé, non mesuré en jeu, à équilibrer.)
+    // Contrat combat (rankBase.mortel.meleeImpactFrac dans js/data.js + contrat ci-dessous) : la gueule claque à l'image 16/32 du clip Attack (1,067 s) ; extension max de l'os `Jaw`
+    //   MESURÉE glb-check --contact Jaw : frac 0,484 → impactFrac 0.5 (t = 0,533 s). Death = LoopOnce + clamp (lecture de mort générique du renderer, docs/10).
+    // ⚠️ Les rangs gardent leur modèle et leur rig : ils RÉ-ÉNONCENT clips (sans death), walkRate neutre et l'ABSENCE de contrat (Object.assign superficiel ; null = dégât au tick, comme avant).
+    url: 'assets/models/khemet/creatures/leopard.glb', height: 1.15, faceOffset: 0, yOffset: 0, walkRate: 1,
+    impactSocket: 'Jaw', impactFrac: 0.5, clipDuration: 1.067,   // contrat combat-sync (docs/10) — miroir de rankBase.mortel.meleeImpactFrac (js/data.js)
+    clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', death: 'Death' },
     ranks: {   // Léopard du Nil (Mortel) → Lion à queue de serpent (Mythique) → Serpopard (Légendaire/Légendaire, félin au long cou serpentin)
       // Mythique = Lion à queue de serpent : chimère lion noble (corps musclé, crinière dorée, tête/crocs de lion, 4 pattes) dont la QUEUE
       // est un SERPENT écailleux vert se terminant par une tête de cobra (capuchon, crochets, langue fourchue). Modèle maison Blender + rig
@@ -464,49 +490,89 @@ const UNIT_MODELS = {
       // fouette avec la foulée ; Attack = DOUBLE menace (le lion bondit/mord ET la queue-serpent se cabre puis frappe vers l'avant par-dessus
       // le dos). Clips QUATERNION force-samplés → NLA. rest-bbox FIABLE (rig maison) → height (le jeu multiplie par RANK_SCALE myth ×1.32).
       // height 1.6 × 1.32 ≈ 2.1 m de haut, empreinte ~4.4 m de long : nettement au-dessus du Léopard mortel (~1.15), sous le Serpopard légendaire.
-      mythique: { url: 'assets/models/khemet/creatures/lion_serpent.glb', height: 1.6, faceOffset: 0, yOffset: 0,
+      mythique: { url: 'assets/models/khemet/creatures/lion_serpent.glb', height: 1.6, faceOffset: 0, yOffset: 0, walkRate: 1,
+        impactSocket: null, impactFrac: null, clipDuration: null,   // ré-énoncé : pas de contrat (dégât au tick)
         clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' } },
       // Légendaire = Serpopard : félin au LONG cou serpentin de l'art prédynastique (regalia égyptienne : ousekh, coiffe-crête). Réaffecté du slot
       // Mythique au Légendaire → recalibré : passe de height 2.4 ×1.32 (≈3.2) à height 2.15 ×1.7 (≈3.66) pour rester l'APEX (le plus grand) sans
       // être démesuré, au-dessus du Lion à queue de serpent (~2.1). rest-bbox fiable → height. (L'ancien Mafdet sort de la lignée — non branché.)
-      legendaire: { url: 'assets/models/khemet/creatures/serpopard_myth.glb', height: 2.15, faceOffset: 0, yOffset: 0,
+      legendaire: { url: 'assets/models/khemet/creatures/serpopard_myth.glb', height: 2.15, faceOffset: 0, yOffset: 0, walkRate: 1,
+        impactSocket: null, impactFrac: null, clipDuration: null,   // ré-énoncé : pas de contrat (dégât au tick)
         clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' } },
     },
   },
-  khe_chacal: {   // Chacal/Anubis (fast) → quadrupède canin du désert, rig quadrupède maison ; déplacement = trot diagonal, attaque = morsure en fente
-    url: 'assets/models/khemet/creatures/chacal.glb', height: 1.6, faceOffset: 0, yOffset: 0,   // ≈1.6 m de long (comme le Molosse/Loup)
-    clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' },   // walk = trot brisk (créature rapide)
+  khe_chacal: {   // Chacal du désert (fast), rang Mortel → NOUVEAU modèle 2026-12-21 (source assets/models/sources/khemet/chacal/chacal.blend, cf. docs/12 « Cas du Chacal du désert »).
+    // CORPS généré par IA (fal.ai : concept FLUX 3.1 → Hyper3D Low Poly, 2 044 tris, texture 1024 éclaircie pour l'affichage du jeu) greffé sur une ARMATURE MAISON de 32 os
+    //   aux noms du Loup d'Asgard (sources/khemet/chacal/chacal_fal_graft.py) : le rig automatique livré (33 os) sert à redresser la tête (générée tournée de 18°), à placer
+    //   nos os sur ses articulations et de SOURCE DE POIDS (groupes fusionnés sur nos os) ; oreilles pesées par la hauteur ; museau COUPÉ au plan de la gueule en deux moitiés
+    //   fermées (intérieur `Chacal mouth`) → vraie mâchoire (os `Jaw`). 2 124 tris, 1 maillage skinné `Chacal`, 2 matériaux. Les os `Tongue`/`Lids` ne déforment rien.
+    // 4 actions du moteur quadrupède du Loup (poses clés + IK des 4 pattes + ressorts), bakées à 30 i/s : Idle 3,2 s, Walk 0,6 s (GALOP rotatoire sur place), Attack 1,067 s, Death 2,0 s.
+    // rest-bbox FIABLE (vrai mesh, coussinets à y = 0) → height = hauteur aux POINTES DES OREILLES : 1.6 → scale ≈1.109 (garrot ≈0,9, longueur ≈2,03 ; l'ancien chacal faisait 2,63 de long,
+    //   le Gardien d'Anubis fait 2,05 de haut et 3,69 de long). minY ≥ +0,002 sur Idle/Walk/Attack, −0,002 un instant dans Death (MESURÉ glb-check).
+    // mesh face −Y → +Z en glTF ; faceOffset 0 → tête vers +X (camp gauche, vérifié glb-check).
+    // walkRate 0.71 = ANTI FOOT-SLIDING (méthode docs/10) : foulée 1,44 u modèle / cycle Walk 0,6 s → coussinet posé 2,40 u/s ×1,109 = 2,66 u/s ;
+    //   vWorld = 30 · MAP.sx = 3,15 u/s → ts* = 1,184 = clamp(30/18) 1,667 × 0,71. (À équilibrer.)
+    // Contrat combat (BRANCHÉ 2026-12-21 : rankBase.mortel.meleeImpactFrac dans js/data.js + contrat ci-dessous) : la gueule claque à l'image 16/32 du clip Attack (1,067 s), qui est aussi
+    //   l'extension max de l'os `Jaw` (MESURÉ glb-check --contact Jaw : frac 0,5) → impactFrac 0.5 (t = 0,533 s). Death = LoopOnce + clamp (lecture de mort générique du renderer, docs/10).
+    // ⚠️ Les rangs gardent leur modèle et leur rig : ils RÉ-ÉNONCENT clips (sans death), walkRate neutre et l'ABSENCE de contrat (Object.assign superficiel ; null = pas de socket,
+    //   pas de fraction : leur dégât reste au tick, comme avant — leur contact n'est pas mesurable de façon fiable par glb-check, cf. docs/12).
+    url: 'assets/models/khemet/creatures/chacal.glb', height: 1.6, faceOffset: 0, yOffset: 0, walkRate: 0.71,
+    impactSocket: 'Jaw', impactFrac: 0.5, clipDuration: 1.067,   // contrat combat-sync (docs/10) — miroir de rankBase.mortel.meleeImpactFrac (js/data.js)
+    clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', death: 'Death' },
     ranks: {   // Chacal du désert (Mortel) → Gardien d'Anubis (Mythique) → Anubis (Légendaire/Légendaire, dieu-chacal anthropomorphe)
-      // Mythique = chacal sacré funéraire noir + parures d'or (quadrupède, rig maison) ; rest-bbox fiable → height.
-      mythique: { url: 'assets/models/khemet/creatures/gardien_anubis.glb', height: 1.55, faceOffset: 0, yOffset: 0,
+      // Mythique = chacal sacré funéraire noir + parures d'or (quadrupède, rig maison 21 os, clips à 24 i/s, pas de Death) ; rest-bbox fiable → height.
+      mythique: { url: 'assets/models/khemet/creatures/gardien_anubis.glb', height: 1.55, faceOffset: 0, yOffset: 0, walkRate: 1,
+        impactSocket: null, impactFrac: null, clipDuration: null,
         clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' } },
       // Légendaire = Anubis : dieu humanoïde à tête de chacal noir (nemes, ousekh, schenti, was-sceptre) ; rig biped maison → height.
-      legendaire: { url: 'assets/models/khemet/creatures/anubis.glb', height: 2.3, faceOffset: 0, yOffset: 0,
+      legendaire: { url: 'assets/models/khemet/creatures/anubis.glb', height: 2.3, faceOffset: 0, yOffset: 0, walkRate: 1,
+        impactSocket: null, impactFrac: null, clipDuration: null,
         clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' } },
     },
   },
-  khe_scorpion: {   // Scorpion (aoe poison) → scorpion de désert (chitine sombre, dard ambré) ; rig MANUEL maison :
-    // armature bpy (corps + chaîne de queue 7 segments + dard, bras/pinces L/R, 8 pattes fémur/tibia) +
-    // skinning GÉOMÉTRIQUE par chaîne (distance au segment d'os, gating anatomique → pas de bave sur la queue fine).
-    // Idle = pattes/pinces qui frémissent, queue qui oscille, dard relevé menaçant ; Walk = scuttle (alternance
-    // tétrapode des 8 pattes) + queue qui se balance ; Attack = Piqûre venimeuse (la queue se cabre puis claque
-    // vers l'avant par-dessus la tête, dard plongeant ; les pinces s'ouvrent puis se referment). rest-bbox fiable.
-    url: 'assets/models/khemet/creatures/scorpion.glb', scale: 1.15, faceOffset: 0, yOffset: 0,   // ~1.7 m de long (créature AoE au sol), corps posé pieds à z=0
-    clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' },
+  khe_scorpion: {   // Scorpion noir (aoe poison), rang Mortel → NOUVEAU modèle 2026-12-21 (source assets/models/sources/khemet/scorpion/scorpion.blend, cf. docs/12 « Cas du Scorpion noir »).
+    // CORPS généré par IA (fal.ai : concept FLUX 3.1 → Hyper3D Low Poly, 3 040 tris, AUCUN rig livré, texture 1024 éclaircie pour l'affichage du jeu) greffé sur une ARMATURE MAISON de 43 os
+    //   (sources/khemet/scorpion/scorpion_fal_graft.py) : Abdomen (racine) + Thorax, queue Tail.1-6 + Telson + Aculeus + socket `Stinger` (pointe du dard, non déformant),
+    //   2 pinces à 4 os (Arm/Forearm/Claw/Finger, doigt mobile = branche haute de la pince), 8 pattes à 3 os (Femur/Tibia/Tarsus). Poids 100 % géométriques, segments rigides.
+    //   Le corps généré avait DIX pattes : la paire avant est coupée et bouchée par la greffe. 2 832 tris, 1 maillage skinné `Scorpion`, 1 matériau.
+    // 4 actions d'un moteur arthropode (queue et pinces en FK, IK douce des 8 pattes, tarses à plat, poses de frappe résolues), bakées à 30 i/s :
+    //   Idle 3,0 s, Walk 0,4 s (tétrapodes alternés sur place), Attack 1,2 s, Death 2,0 s.
+    // rest-bbox FIABLE mais dominée par la queue dressée → scale explicite 0.963 = MÊME longueur en jeu que l'ancien (1,73 u contre 1,725 ; largeur 1,45, hauteur 1,02).
+    //   minY +0,002 sur les 4 clips (MESURÉ glb-check 60 Hz). mesh face −Y → +Z en glTF ; faceOffset 0 → pinces vers +X (camp gauche, vu sur planches et en jeu).
+    // walkRate 2.16 = ANTI FOOT-SLIDING (méthode docs/10) : appui 0,20 u modèle en 0,22 s → 0,909 u/s ×0,963 = 0,875 u/s ;
+    //   vWorld = 15 · MAP.sx = 1,575 u/s → ts* = 1,80 = clamp(15/18) 0,833 × 2,16. (Calculé, non mesuré en jeu, à équilibrer.)
+    // Contrat combat (rankBase.mortel.meleeImpactFrac dans js/data.js + contrat ci-dessous) : extension max de l'os `Stinger` à l'image 18/36 du clip Attack (1,2 s),
+    //   MESURÉE glb-check --contact Stinger : frac 0,5, portée 0,832 u → impactFrac 0.5 (t = 0,6 s). Death = LoopOnce + clamp (lecture de mort générique du renderer, docs/10).
+    // ⚠️ Les rangs gardent leur modèle et leur rig : ils RÉ-ÉNONCENT clips (sans death), walkRate neutre et l'ABSENCE de contrat (Object.assign superficiel ; null = dégât au tick, comme avant).
+    url: 'assets/models/khemet/creatures/scorpion.glb', scale: 0.963, faceOffset: 0, yOffset: 0, walkRate: 2.16,
+    impactSocket: 'Stinger', impactFrac: 0.5, clipDuration: 1.2,   // contrat combat-sync (docs/10) — miroir de rankBase.mortel.meleeImpactFrac (js/data.js)
+    clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', death: 'Death' },
     ranks: {   // Scorpion noir (Mortel) → Scorpion géant de Serket (Mythique) → Serket (Légendaire/Légendaire, déesse-scorpion anthropomorphe)
       // Mythique = scorpion géant orné d'or (mesh/rig/anims du mortel + ornements pesés rigides) ; rest-bbox fiable → scale.
-      mythique: { url: 'assets/models/khemet/creatures/scorpion_myth.glb', scale: 1.05, faceOffset: 0, yOffset: 0,
+      mythique: { url: 'assets/models/khemet/creatures/scorpion_myth.glb', scale: 1.05, faceOffset: 0, yOffset: 0, walkRate: 1,
+        impactSocket: null, impactFrac: null, clipDuration: null,   // ré-énoncé : pas de contrat (dégât au tick)
         clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' } },
-      // Légendaire = Serket : corps humanoïde (rig Mixamo) + scorpion sur la coiffe + sceptre-ankh ; scale explicite.
-      legendaire: { url: 'assets/models/khemet/creatures/serket.glb', scale: 1.13, faceOffset: 0, yOffset: 0,
+      // Légendaire = Tefen (chef des sept scorpions d'Isis, 2026-12-21) : un SCORPION (règle 15). Provisoire : scorpion orné du Mythique agrandi.
+      //   serket.glb (déesse humanoïde) n'est plus affiché. À remodéliser.
+      legendaire: { url: 'assets/models/khemet/creatures/scorpion_myth.glb', scale: 1.3, faceOffset: 0, yOffset: 0, walkRate: 1,
+        impactSocket: null, impactFrac: null, clipDuration: null,   // ré-énoncé : pas de contrat (dégât au tick)
         clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' } },
     },
   },
-  khe_serpent: {   // Serpent (ranged) → cobra cracheur dressé à capuchon, rig MANUEL maison (chaîne épine 11 segments suivant la courbe tail→hood + tête)
-    // posé : coil au sol (+Y) qui s'élève en buste dressé, capuchon déployé vers +X (vérifié). Idle = dressé, oscillation hypnotique du buste/tête ;
-    // Walk = reptation par onde latérale voyageuse ; Attack = recul/coil → frappe rapide vers l'avant (tête menée, gueule en avant).
-    url: 'assets/models/khemet/creatures/cobra.glb', scale: 1.55, faceOffset: 0, yOffset: 0,   // ~1.7 m de haut dressé, empreinte ~3 m (corps d'origine restauré → scale d'origine ; SEULE la coiffe a été arrondie en éventail, galbe type Uræus)
-    clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' },
+  khe_serpent: {   // Cobra cracheur (ranged), rang Mortel → NOUVEAU modèle 2026-12-21 (source assets/models/sources/khemet/cobra/cobra.blend, cf. docs/12 « Cas du Cobra cracheur »).
+    // CORPS généré par IA (fal.ai : concept FLUX 3.1 → Hyper3D Low Poly, 2 250 tris, SANS rig livré, texture 1024 éclaircie pour l'affichage du jeu) greffé sur une ARMATURE MAISON de 27 os
+    //   (sources/khemet/cobra/cobra_fal_graft.py) : chaîne d'os posée sur la LIGNE MÉDIANE lue sur le maillage (Tail.11..Tail.1, Body, Neck.1..Neck.8, Head), poids par abscisse le long du corps,
+    //   tête COUPÉE au plan de la gueule (os `Jaw`, intérieur `Cobra mouth`), langue (`Tongue`), capuchon (`Hood.L`/`Hood.R`), os `Mouth` entre les lèvres. 2 450 tris, 1 maillage skinné `Cobra`, 3 matériaux.
+    // 4 actions d'un moteur « serpent dressé » bakées à 30 i/s : Idle 4,0 s (balancement, langue), Walk 0,8 s (onde latérale qui descend le corps au sol, avant dressé stable),
+    //   Attack 1,0 s (recul, capuchon gonflé, détente, crachat gueule ouverte), Death 2,2 s (se cabre, capuchon replié, tombe en vrille ventre en l'air, le corps se déroule).
+    // rest-bbox fiable (1,006 de haut) → scale EXPLICITE 1.495 : 1,50 de haut (inchangé), 2,71 de long (3,01 avant). minY ≥ +0,002 sur les 4 clips (MESURÉ glb-check 60 Hz).
+    // mesh face −Y → +Z en glTF ; faceOffset 0 → tête vers +X (camp gauche, vérifié glb-check).
+    // walkRate 1.09 (CALCULÉ, à équilibrer) : le motif de l'onde recule de 0,926 u par cycle de 0,8 s = 1,158 u/s modèle ×1,495 = 1,731 u/s ; vWorld = 15 · MAP.sx = 1,575 u/s → 0,910 = clamp(15/18) × 1,09.
+    // Contrat combat : l'os `Mouth` atteint son extension max à l'image 14/30 du clip Attack, gueule ouverte à 40° (MESURÉ glb-check --contact Mouth : frac 0,4667) → releaseFrac 0.467 (t = 0,467 s).
+    // ⚠️ Les rangs gardent leur modèle et leur rig : ils RÉ-ÉNONCENT clips (sans death), walkRate neutre et l'ABSENCE de contrat (Object.assign superficiel).
+    url: 'assets/models/khemet/creatures/cobra.glb', scale: 1.495, faceOffset: 0, yOffset: 0, walkRate: 1.09,
+    launchBone: 'Mouth', releaseFrac: 0.467, clipDuration: 1.0,   // contrat combat-sync (docs/10) — miroir de rankBase.mortel.projReleaseFrac (js/data.js)
+    clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', death: 'Death' },
     ranks: {   // évolution de la lignée Serpent : Cobra cracheur (Mortel) → Uræus (Mythique) → Apophis (Légendaire/Légendaire).
       // Modèles maison Blender (bpy procédural) + rig MANUEL maison « chaîne d'épine » (root + spineNN + head) posée sur la VRAIE centerline
       // du tube, ROLL aligné (local X = +X latéral) → bend local Z = ondulation latérale propre, local X = frappe avant ; skinning géométrique
@@ -515,45 +581,69 @@ const UNIT_MODELS = {
       // Uræus (Mythique) : cobra ROYAL dressé — capuchon largement déployé, disque solaire couronnant la tête, bande d'or + collier de lapis,
       //   marque de capuchon en lapis. Idle = oscillation hypnotique du buste/tête (dressé, régal) ; Walk = reptation par onde latérale (le buste
       //   reste dressé, le capuchon ondule) ; Attack = recul puis frappe/crachat de venin (tête + capuchon projetés vers l'avant -Y → +X en jeu).
-      mythique: { url: 'assets/models/khemet/creatures/uraeus.glb', scale: 0.70, yOffset: 0,
+      mythique: { url: 'assets/models/khemet/creatures/uraeus.glb', scale: 0.70, yOffset: 0, walkRate: 1,
+        launchBone: null, releaseFrac: null, clipDuration: null,   // ré-énoncé : pas de contrat (projectile au tick)
         clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' } },
       // Apophis (Légendaire) : serpent GÉANT du chaos — corps long et épais en plusieurs ondulations au sol, écailles sombres + marques de braise,
       //   tête redoutable (gueule, crochets, yeux ardents, cornes du chaos). Le plus imposant. Idle = ondulation/respiration du corps lové + tête
       //   menaçante ; Walk = reptation serpentine (onde latérale voyageuse sur tout le long corps) ; Attack = morsure puissante (l'avant du corps
       //   se cabre puis plonge tête en avant — frappe/envenimation). faceOffset 0 (museau vers +X, vérifié).
-      legendaire: { url: 'assets/models/khemet/creatures/apophis.glb', scale: 0.85, yOffset: 0,
+      legendaire: { url: 'assets/models/khemet/creatures/apophis.glb', scale: 0.85, yOffset: 0, walkRate: 1,
+        launchBone: null, releaseFrac: null, clipDuration: null,   // ré-énoncé : pas de contrat (projectile au tick)
         clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' } },
     },
   },
-  khe_sobek: {   // Sobek (heavy/siège) → crocodile du Nil massif, modèle maison (Blender) + rig MANUEL maison
-    // (épine spine1/2→neck→head→snout + MÂCHOIRE mobile + 4 pattes cuisse/tibia sprawled + chaîne de QUEUE 6 segments).
-    // Skinning GÉOMÉTRIQUE par chaîne (distance au segment d'os + gating par région → pas de bave queue↔corps↔pattes ; mâchoire = îlot dédié).
-    // Long museau denté, dos cuirassé (rangées d'ostéodermes/scutes), queue épaisse qui s'effile. ≈3,0 m de LONG, ~0,5 m de haut, posé ventre/pattes à z=0.
-    // Idle = respiration + légère oscillation de queue + gueule entrouverte ; Walk = démarche basse de croco (pattes écartées en gait diagonal, ondulation latérale de la queue) ;
-    // Attack = morsure/charge : recul/armé (gueule s'ouvre) → LUNGE avant + gape max → SNAP (claquement de la gueule + tête plongeante + coup de queue). rest-bbox fiable → scale explicite calé au rendu.
-    url: 'assets/models/khemet/creatures/sobek.glb', scale: 0.82, faceOffset: 0, yOffset: 0,   // museau vers +X (vérifié vue de dessus), ventre au sol
-    clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' },
+  khe_sobek: {   // Crocodile du Nil (heavy), rang Mortel → NOUVEAU modèle 2026-12-21 (source assets/models/sources/khemet/sobek/crocodile.blend, cf. docs/12 « Cas du Crocodile du Nil »).
+    // CORPS généré par IA (fal.ai : concept FLUX 3.1 → Hyper3D Low Poly, 2 542 tris, texture 1024 éclaircie pour l'affichage du jeu) greffé sur une ARMATURE MAISON de 25 os
+    //   (sources/khemet/sobek/crocodile_fal_graft.py) : le rig automatique livré (gabarit quadruped) ne sert que pour les PATTES (articulations + poids) ; tronc, cou, tête et
+    //   queue (6 segments) sont pesés par la position le long du corps ; queue générée courbe → dépliée ; museau COUPÉ au plan de la gueule en deux moitiés fermées
+    //   (intérieur `Crocodile mouth`) → vraie mâchoire (os `Jaw`). 2 754 tris, 1 maillage skinné `Crocodile`, 2 matériaux.
+    // 4 actions d'un moteur reptile à pattes écartées (chaîne axiale FK + IK des 4 pattes, mains à plat, épaules/hanches tenues sur l'axe), bakées à 30 i/s :
+    //   Idle 4,0 s, Walk 1,0 s (trot diagonal bas, ondulation latérale du tronc et de la queue, sur place), Attack 1,2 s, Death 2,4 s (sursaut, roulade, finit sur le dos).
+    // rest-bbox fiable mais très basse (0,214) → scale EXPLICITE : 1.59 → 2,99 de long (inchangé), 0,90 de large, 0,34 de haut. minY ≥ +0,003 sur les 4 clips (MESURÉ glb-check 60 Hz).
+    // mesh face −Y → +Z en glTF ; faceOffset 0 → museau vers +X (camp gauche, vérifié glb-check).
+    // walkRate 2.4 = COMPROMIS (à équilibrer) : appui 0,333 u/s modèle ×1,59 = 0,530 u/s ; vWorld = 12 · MAP.sx = 1,26 u/s → sans glissement il faudrait 3.57
+    //   (cycle 0,42 s, trottinement). À 2.4 : cycle 0,625 s, un tiers de glissement. Foulée bornée par la longueur des pattes.
+    // Contrat combat : la gueule claque à l'image 18/36 du clip Attack (1,2 s), extension max de l'os `Jaw` (MESURÉ glb-check --contact Jaw : frac 0,5) → impactFrac 0.5 (t = 0,6 s).
+    // ⚠️ Les rangs gardent leur modèle et leur rig : ils RÉ-ÉNONCENT clips (sans death), walkRate neutre et l'ABSENCE de contrat (Object.assign superficiel).
+    url: 'assets/models/khemet/creatures/sobek.glb', scale: 1.59, faceOffset: 0, yOffset: 0, walkRate: 2.4,
+    impactSocket: 'Jaw', impactFrac: 0.5, clipDuration: 1.2,   // contrat combat-sync (docs/10) — miroir de rankBase.mortel.meleeImpactFrac (js/data.js)
+    clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', death: 'Death' },
     ranks: {   // Crocodile du Nil (Mortel) → Crocodile sacré de Sobek (Mythique) → Sobek (Légendaire/Légendaire, dieu-crocodile anthropomorphe)
       // Mythique = crocodile sacré cuirassé/doré, plus imposant ; rest-bbox fiable → scale.
-      mythique: { url: 'assets/models/khemet/creatures/crocodile_sacre.glb', scale: 0.80, faceOffset: 0, yOffset: 0,
+      mythique: { url: 'assets/models/khemet/creatures/crocodile_sacre.glb', scale: 0.80, faceOffset: 0, yOffset: 0, walkRate: 1,
+        impactSocket: null, impactFrac: null, clipDuration: null,   // ré-énoncé : pas de contrat (dégât au tick)
         clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' } },
-      // Légendaire = Sobek : corps humanoïde à tête de crocodile, couronne atef + was-sceptre ; rig biped maison, rest-bbox fiable → height.
-      legendaire: { url: 'assets/models/khemet/creatures/sobek_dieu.glb', height: 2.3, faceOffset: 0, yOffset: 0,
-        clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' } },
+      // Légendaire = Sobek, fils de Neith, en CROCODILE (règle 15, 2026-12-21). Provisoire : le crocodile du Mortel (sobek.glb), que l'échelle de rang agrandit ;
+      //   sobek_dieu.glb (dieu humanoïde) n'est plus affiché. Pas de contrat (dégât au tick, rankBase.mortel seul porte meleeImpactFrac). À remodéliser (crocodile paré, couronne).
+      legendaire: { url: 'assets/models/khemet/creatures/sobek.glb', scale: 1.59, faceOffset: 0, yOffset: 0, walkRate: 2.4,
+        impactSocket: null, impactFrac: null, clipDuration: null,
+        clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', death: 'Death' } },
     },
   },
-  khe_aigle: {   // Aigle solaire de Rê (flyer) → modèle maison Blender (rapace doré, bec crochu, serres, queue en éventail + disque solaire de Rê couronnant la tête), rig ailé MANUEL maison (corps/cou/tête-bec + 2 ailes 3 segments + 2 pattes/serres + queue)
-    // FLYER : posé EN L'AIR (yOffset surélevé). Walk = battement d'ailes complet (locomotion aérienne, glisse vers l'avant) ; Idle = vol stationnaire (flutter lent + balancement cou/queue + bob du root) ;
-    // Attack = Éclair solaire (PIQUÉ : ailes ramenées en flèche vers l'arrière, corps qui pique vers l'avant-bas, tête/bec qui plonge, serres projetées en avant — frappe perçante à distance).
-    // Skinning géométrique (distance-à-la-chaîne-d'os) sur les ailes/queue (pas de bave inter-aile) ; régions anatomiques pour corps/tête/pattes. Vérifié à l'œil sur les 3 clips (ailes qui battent proprement, pas de palmure).
-    url: 'assets/models/khemet/creatures/aigle.glb', height: 1.7, faceOffset: 0, yOffset: 1.3,   // ≈1.7 m de haut, envergure large (rapace imposant) ; hauteur de vol 1.3 (flotte, vérifié vue de côté)
-    clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' },
+  khe_aigle: {   // Faucon du désert (flyer), rang Mortel → NOUVEAU modèle 2026-12-21 (source assets/models/sources/khemet/aigle/faucon.blend, cf. docs/12 « Cas du Faucon du désert »).
+    // CORPS généré par IA (fal.ai : concept FLUX 3.1 → Hyper3D Low Poly, 2 438 tris, SANS rig livré, texture 1024 éclaircie pour l'affichage du jeu) greffé sur une ARMATURE AILÉE MAISON
+    //   de 21 os aux noms du Corbeau d'Asgard (sources/khemet/aigle/faucon_fal_graft.py) : articulations posées à la main, poids par POSITION (station le long de l'envergure pour les ailes,
+    //   le long du corps pour l'axe, hauteur sous le ventre pour les pattes). Pas de mâchoire (bec de 4 cm). 1 maillage skinné `Faucon`, 1 matériau. ⚠️ Silhouette d'AIGLE (concept à refaire en faucon).
+    // 4 actions du moteur de vol du Corbeau (retard en cascade le long de l'aile), bakées à 30 i/s : Idle 2,8 s (vol stationnaire), Walk 1,467 s (deux battements + plané), Attack 1,4 s (piqué, serres en avant), Death 2,2 s (vrille, finit sur le dos).
+    // FLYER : rest = vol plané, serres pendantes, point bas à 0, surélevé par yOffset. Boîte de repos fiable mais très plate (0,318 de haut) → scale EXPLICITE 2.45 :
+    //   envergure 4,46 (ancien modèle : 4,47), longueur 2,10. Death descend de yOffset/scale = 0,5306 u modèle → se pose au sol (si yOffset ou scale changent : rebaker avec le nouveau H).
+    //   PAS de yOffsetRankScaled : chaque rang a son modèle et son yOffset.
+    // walkRate 0.7 : pas de pied à caler (vol) → cadence choisie pour un cycle Walk joué à ≈×1,01 : clamp(26/18) × 0.7. À équilibrer.
+    // Contrat combat : lâcher du projectile (tête projetée en avant, serres jetées) à l'image 20/42 du clip Attack → releaseFrac 0.476, miroir de rankBase.mortel.projReleaseFrac (js/data.js).
+    // ⚠️ Les rangs gardent leur modèle et leur rig : ils RÉ-ÉNONCENT scale null (sinon le scale du Mortel l'emporte sur leur height), clips (sans death), walkRate neutre et l'ABSENCE de contrat (Object.assign superficiel).
+    url: 'assets/models/khemet/creatures/aigle.glb', scale: 2.45, faceOffset: 0, yOffset: 1.3, walkRate: 0.7,
+    launchBone: 'Head', releaseFrac: 0.476, clipDuration: 1.4,   // contrat combat-sync (docs/10) — miroir de rankBase.mortel.projReleaseFrac (js/data.js)
+    clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', death: 'Death' },
     ranks: {   // Faucon du désert (Mortel) → Aigle solaire de Rê (Mythique) → Horus (Légendaire/Légendaire, dieu-faucon anthropomorphe)
       // Mythique = aigle solaire doré rayonnant, FLYER (vole → yOffset 1.3) ; rig ailé maison → height.
-      mythique: { url: 'assets/models/khemet/creatures/aigle_solaire.glb', height: 2.0, faceOffset: 0, yOffset: 1.3,
+      mythique: { url: 'assets/models/khemet/creatures/aigle_solaire.glb', scale: null, height: 2.0, faceOffset: 0, yOffset: 1.3, walkRate: 1,
+        launchBone: null, releaseFrac: null, clipDuration: null,   // ré-énoncé : pas de contrat (projectile au tick)
         clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' } },
-      // Légendaire = Horus : dieu humanoïde à tête de faucon (pschent + disque solaire, ousekh, sceptre-ouas), posé AU SOL (yOffset 0).
-      legendaire: { url: 'assets/models/khemet/creatures/horus.glb', height: 2.6, faceOffset: 0, yOffset: 0,
+      // Légendaire = Rê-Horakhty sous forme de FAUCON (règle 15, 2026-12-21). Provisoire : faucon solaire du Mythique agrandi, en vol.
+      //   horus.glb (dieu humanoïde) n'est plus affiché. À remodéliser.
+      legendaire: { url: 'assets/models/khemet/creatures/aigle_solaire.glb', scale: null, height: 2.6, faceOffset: 0, yOffset: 1.3, walkRate: 1,
+        launchBone: null, releaseFrac: null, clipDuration: null,   // ré-énoncé : pas de contrat (projectile au tick)
         clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' } },
     },
   },
@@ -616,7 +706,7 @@ const BUILDING_MODELS = {
   asg_serpent:  { url: 'assets/models/asgard/buildings/fjord_midgard.glb',     height: 2.8 },   // Fjord de Midgard
   asg_tour:     { url: 'assets/models/asgard/buildings/veille_heimdall.glb',   height: 4.0 },   // Veille de Heimdall
   // Khemet — kit de faction (assets/models/sources/khemet/buildings/, cf. LISEZMOI_kit_khemet.txt) : grès doré, enduit blanc, polychromie lapis/turquoise/rouge/or.
-  khe_montou:   { url: 'assets/models/khemet/buildings/caserne_montou.glb',     height: 3.0 },   // Caserne de Montou (porte à pylônes + oriflammes, cour d'exercice, statue de Montou à tête de faucon)
+  khe_bia:      { url: 'assets/models/khemet/buildings/caserne_montou.glb',     height: 3.0 },   // Caserne du Bia — PROVISOIRE : ancienne Caserne de Montou (sa statue de dieu-faucon ne convient plus) (porte à pylônes + oriflammes, cour d'exercice, statue de Montou à tête de faucon)
   khe_chacal:   { url: 'assets/models/khemet/buildings/sanctuaire_anubis.glb', height: 2.8 },   // Sanctuaire d'Anubis (chapelle, chacal couché sur coffre doré, gardiens à tête de chacal)
   khe_serpopard:{ url: 'assets/models/khemet/buildings/antre_serpopard.glb',   height: 2.8 },   // Antre du Serpopard (grotte de grès + portail sculpté, 2 serpopards aux cous enlacés)
   khe_scorpion: { url: 'assets/models/khemet/buildings/nid_serket.glb',        height: 3.0 },   // Nid de Serket (naos couronné d'un scorpion géant, terriers, statue de Serket)
@@ -640,6 +730,27 @@ const SANCTUARY_MODELS = {
   asgard: { url: 'assets/models/asgard/buildings/valhalla.glb',  height: 5.0 },              // Valhalla
   // apex = pyramidion mesuré : bbox Y∈[0,5.4], sommet (0,5.4,0), scale 1 → h=5.4, dx=dy=0 (refonte 2026-12).
   // Sert d'ancre à l'origine du rayon solaire de Protection de Rê (js3d/main3d.js).
-  khemet: { url: 'assets/models/khemet/buildings/grande_pyramide.glb', height: 5.4, apex: { dx: 0, dy: 0, h: 5.4 } },  // Grande Pyramide
+  // yaw π/2 : le portail (et ses braseros) est modélisé sur l'axe Z ; on le tourne vers l'axe de la route (X), face à l'ennemi. Apex centré → inchangé.
+  khemet: { url: 'assets/models/khemet/buildings/grande_pyramide.glb', height: 5.4, yaw: Math.PI / 2, apex: { dx: 0, dy: 0, h: 5.4 } },  // Grande Pyramide
   svarga: { url: 'assets/models/svarga/buildings/mont_meru.glb', height: 5.4 },             // Mont Meru
 };
+
+/* Résolution d'un modèle d'unité : racine ← ranks[tier] ← byRank[rankNum] (fusion superficielle, cf. en-tête de UNIT_MODELS).
+ *   tier    : 'mortel' | 'mythique' | 'legendaire' (palier du rang, tierOfRank de js/data.js) ; absent → racine seule.
+ *   rankNum : 1..7 (facultatif). Sans entrée byRank pour ce rang, le résultat est celui du palier (comportement historique).
+ * Fonctions PURES (aucun accès au DOM ni à three.js) : appelées par render3d.js, viewer.html et tools/mf3d/lib/three-node.js. */
+function unitModelDef(base, tier, rankNum) {
+  const d = Object.assign({}, base,
+    (tier && base.ranks && base.ranks[tier]) || null,
+    (rankNum != null && base.byRank && base.byRank[rankNum]) || null);
+  delete d.ranks; delete d.byRank;
+  return d;
+}
+// Clé de cache du renderer : '<id>#<n>' pour un rang déclaré dans byRank, '<id>@<tier>' pour un palier, '<id>' pour la racine.
+function unitModelKeys(creatureId, tier, rankNum) {
+  const keys = [];
+  if (rankNum != null) keys.push(creatureId + '#' + rankNum);
+  if (tier) keys.push(creatureId + '@' + tier);
+  keys.push(creatureId);
+  return keys;
+}

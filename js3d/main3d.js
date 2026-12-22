@@ -387,7 +387,7 @@ window.addEventListener('keydown', e => {
     const p = player();
     if (FACTIONS[p.faction].powers.some(pw => pw.behavior === 'ra_burn')) {
       const r = toggleRaManual(world, p);
-      if (r.ok) { Sound.divine(); toast(r.manual ? tr('Visée manuelle de Rê') : tr('Visée automatique de Rê')); }
+      if (r.ok) { Sound.divineToggle('ra_aim', r.manual); toast(r.manual ? tr('Visée manuelle de Rê') : tr('Visée automatique de Rê')); }
       else { toast(tr(r.why)); Sound.error(); }
       e.preventDefault(); return;
     }
@@ -429,7 +429,7 @@ function tryDivineMode(idx) {
   if (powerDef(p, idx).mode === 'toggle') {
     cancelPlacing(); MFUI.divineMode = null; MFUI.abilityMode = null;
     const r = toggleDivine(world, p, idx);
-    if (r.ok) Sound.divine(); else { toast(tr(r.why)); Sound.error(); }
+    if (r.ok) Sound.divineToggle(powerDef(p, idx).behavior, r.active); else { toast(tr(r.why)); Sound.error(); }
     return;
   }
   if (!powerUnlocked(p, idx)) { toast(tr('Pouvoir verrouillé')); Sound.error(); return; }
@@ -1164,7 +1164,7 @@ function drawHUD(g, W, H) {
       g.fillStyle = manual ? 'rgba(96,72,18,0.92)' : mhot ? 'rgba(74,98,150,0.96)' : 'rgba(24,34,58,0.92)'; g.fillRect(mx, my, mw, dh);
       g.strokeStyle = manual ? '#ffd24a' : mhot ? '#a9caff' : '#7a5cff'; g.lineWidth = manual ? 2.5 : 1.5; g.strokeRect(mx + 0.5, my + 0.5, mw - 1, dh - 1); g.lineWidth = 1.5;
       drawIcon3D(g, 'aim', mx + (mw - 24) / 2, my + (dh - 24) / 2, 24, manual ? '#fff0c0' : '#ffe08a');
-      registerButton({ x: mx, y: my, w: mw, h: dh, action: function () { const r = toggleRaManual(world, player()); if (r.ok) Sound.divine(); else { toast(tr(r.why)); Sound.error(); } },
+      registerButton({ x: mx, y: my, w: mw, h: dh, action: function () { const r = toggleRaManual(world, player()); if (r.ok) Sound.divineToggle('ra_aim', r.manual); else { toast(tr(r.why)); Sound.error(); } },
         tooltip: tr('Contrôle manuel') + ' [Maj+A]' + '\n' + (manual ? tr('Actif — cliquer pour repasser en auto') : tr('Cliquer pour viser manuellement')) });
     }
     ddy += dh + 4;
@@ -2142,7 +2142,7 @@ function frame(now) {
   }
   // Boucle SOUTENUE du rayon de Rê pilotée par l'état (joueur humain) : suit raFiring tant qu'on est en jeu,
   // coupée (fondu) hors 'play' (pause/menu/fin) — l'API est idempotente.
-  Sound.raBeam(MFUI.mode === 'play' && raFiring(player()));
+  Sound.raBeam(MFUI.mode === 'play' && raFiring(player()), MFUI.mode !== 'play');   // 2e arg : hors jeu (pause/menu/fin) → coupe sans le son d'extinction
   if (MFUI.mode !== 'pause') updateFX(dt);
   if (MFUI.toastT > 0) MFUI.toastT -= dt;
   if (MFUI.selected && MFUI.selected.dead) MFUI.selected = null;
