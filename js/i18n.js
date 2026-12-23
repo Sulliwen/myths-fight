@@ -20,7 +20,14 @@
   const KEY = 'mythfight_lang';
   const CODES = LANGS.map(function (l) { return l.code; });
 
-  let lang = 'fr';
+  /* First visit: the first browser language the game speaks, English when it speaks none of them.
+     No browser at all (tests, tools) = French, the source. Only an explicit choice (setLang) is stored. */
+  function guessLang(wanted) {
+    wanted = (wanted || []).filter(Boolean).map(function (w) { return String(w).slice(0, 2).toLowerCase(); });
+    return wanted.find(function (w) { return CODES.indexOf(w) >= 0; }) || (wanted.length ? 'en' : 'fr');
+  }
+  const nav = global.navigator;
+  let lang = guessLang(nav && (nav.languages && nav.languages.length ? nav.languages : [nav.language]));
   try { const v = localStorage.getItem(KEY); if (v && CODES.indexOf(v) >= 0) lang = v; } catch (e) {}
 
   // Dictionnaires : { en: { 'chaîne FR': 'translation', … }, zh: { … } }.
@@ -74,7 +81,7 @@
   function dictKeys(code) { return DICT[code] ? Object.keys(DICT[code]) : []; }
   function hasTranslation(code, key) { return !!(DICT[code] && Object.prototype.hasOwnProperty.call(DICT[code], key)); }
 
-  const API = { tr: tr, getLang: getLang, setLang: setLang, cycleLang: cycleLang, langLabel: langLabel, register: register, onLangChange: onLangChange, LANGS: LANGS, dictKeys: dictKeys, hasTranslation: hasTranslation };
+  const API = { tr: tr, guessLang: guessLang, getLang: getLang, setLang: setLang, cycleLang: cycleLang, langLabel: langLabel, register: register, onLangChange: onLangChange, LANGS: LANGS, dictKeys: dictKeys, hasTranslation: hasTranslation };
   global.MFI18N = API;
   global.tr = tr;   // raccourci global utilisé par les rendus (jamais ombré : aucun identifiant local `tr`)
 
@@ -109,6 +116,12 @@
     "La Faveur se régénère seule et finance les pouvoirs divins.": "Favor regenerates on its own and pays for divine powers.",
     "Le bâtiment fait apparaître ses créatures par vagues. Elles avancent et combattent seules.": "The building spawns its creatures in waves. They advance and fight on their own.",
     "Le monde et le choc des panthéons": "The world and the clash of the pantheons",
+    "Introduction": "Introduction",
+    "Le film d'ouverture": "The opening film",
+    "Film d'introduction": "Opening film",
+    "Commencer": "Begin",
+    "Cliquer pour passer": "Click to skip",
+    "Toucher pour passer": "Tap to skip",
     "Le vôtre doit tenir : s'il tombe, vous perdez.": "Yours must hold: if it falls, you lose.",
     "Les places sont comptées : {0} demeures au rang 1, {1} au rang 2, une seule au rang 7.": "Slots are limited: {0} dwellings at rank 1, {1} at rank 2, only one at rank 7.",
     "Mêmes panthéons": "Same pantheons",
@@ -964,6 +977,12 @@
     "La Faveur se régénère seule et finance les pouvoirs divins.": "神恩会自动恢复，用于施放神力。",
     "Le bâtiment fait apparaître ses créatures par vagues. Elles avancent et combattent seules.": "建筑会成批产生生物，它们自动前进并战斗。",
     "Le monde et le choc des panthéons": "世界与诸神系的碰撞",
+    "Introduction": "序幕",
+    "Le film d'ouverture": "开场影片",
+    "Film d'introduction": "开场影片",
+    "Commencer": "开始",
+    "Cliquer pour passer": "点击跳过",
+    "Toucher pour passer": "轻触跳过",
     "Le vôtre doit tenir : s'il tombe, vous perdez.": "你的圣殿必须守住：一旦陷落，你就输了。",
     "Les places sont comptées : {0} demeures au rang 1, {1} au rang 2, une seule au rang 7.": "名额有限：1 阶 {0} 座居所，2 阶 {1} 座，7 阶仅一座。",
     "Mêmes panthéons": "相同神系",

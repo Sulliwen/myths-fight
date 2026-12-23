@@ -24,7 +24,7 @@ const MFMenu = (function () {
 
   // Portraits for the end screen: the AI may play any pantheon, even one the player cannot pick yet.
   const PORTRAIT = Object.assign({ asgard: 'card-asgard.jpg', svarga: 'card-svarga.jpg' }, GOD_ART);
-  const OTHER_ART = ['bg-options.jpg', 'bg-codex.jpg', 'card-reprendre.jpg', 'card-refaire.jpg', 'card-menu.jpg', 'card-histoire.jpg', 'card-galerie.jpg', 'card-guide.jpg'];
+  const OTHER_ART = ['bg-options.jpg', 'bg-codex.jpg', 'card-reprendre.jpg', 'card-refaire.jpg', 'card-menu.jpg', 'card-film.jpg', 'card-histoire.jpg', 'card-galerie.jpg', 'card-guide.jpg'];
 
   let ui = null, start = null;          // MFUI and startGame() of the active renderer
   let game = null;                      // 3D only: { world(), player(), restart(), sandbox(left, right) }
@@ -162,7 +162,8 @@ const MFMenu = (function () {
   function codex() {
     const notes = { histoire: tr('Le monde et le choc des panthéons'), bestiaire: tr('Créatures, bâtiments et sanctuaires'), guide: tr('Règles, économie et contrôles') };
     const art = { histoire: 'card-histoire.jpg', bestiaire: 'card-galerie.jpg', guide: 'card-guide.jpg' };
-    return `<div class="mfm-bg">${img('bg-codex.jpg')}</div><div class="mfm-fade"></div><div class="mfm-page">${head(tr('Codex'))}<main class="mfm-trio">`
+    const film = bigCard('film', '', 'card-film.jpg', tr('Introduction'), tr("Le film d'ouverture"));
+    return `<div class="mfm-bg">${img('bg-codex.jpg')}</div><div class="mfm-fade"></div><div class="mfm-page">${head(tr('Codex'))}<main class="mfm-trio">` + film
       + CODEX_ENTRIES.map((c) => bigCard('entry', c.id, art[c.id], c.label, notes[c.id])).join('') + '</main></div>';
   }
   // The story is stored as wrapped lines, one empty line between paragraphs: one page per paragraph.
@@ -306,6 +307,7 @@ const MFMenu = (function () {
     else if (name === 'play' && !factionLocked(god)) start(god);
     // Inner screens (3D)
     else if (name === 'entry') { if (id === 'bestiaire') openBestiaireOverlay(); else { ui.codexPage = id; page = 0; ui.mode = 'codextext'; } }
+    else if (name === 'film') MFIntro.replay();
     else if (name === 'page') { page += +id; paint(); }
     else if (name === 'goto') { page = +id; paint(); }
     else if (name === 'side') { ui[el.dataset.side === 'left' ? 'sandboxLeft' : 'sandboxRight'] = id; paint(); }

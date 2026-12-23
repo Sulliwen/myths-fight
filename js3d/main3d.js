@@ -1339,9 +1339,12 @@ function drawKhemetToggles3D(g) {
 // Tous les écrans de menu sont en HTML au-dessus du canvas (js/menu-ui.js, docs/07).
 MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, sandbox: startSandbox } });
 HUD3D.init();
+MFIntro.launch();   // opening film, over the menu
 function frame(now) {
   let dt = (now - last) / 1000; last = now; if (dt > 0.05) dt = 0.05; gt += dt;
-  Sound.musicFor(MFUI.mode, player().faction);   // musique pilotée par l'état du jeu
+  const film = MFIntro.sync(MFUI.mode);
+  Sound.musicFor(film ? 'film' : MFUI.mode, player().faction);   // musique pilotée par l'état du jeu (le film a la sienne)
+  if (film) { MFMenu.sync(); requestAnimationFrame(frame); return; }   // rien à dessiner derrière le film, sauf le menu qui l'attend
   // Bruits de combat : panoramique/atténuation selon le centre de la vue (x sim) et la demi-largeur visible.
   if (Sound.listen && typeof MAP !== 'undefined' && typeof panX !== 'undefined' && typeof _visW !== 'undefined') Sound.listen(MAP.cx + panX / MAP.sx, _visW / MAP.sx / 2);
   // Éditeur d'équilibrage (Tweakpane) : visible UNIQUEMENT en partie de Bac à sable (idempotent).
