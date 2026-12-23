@@ -73,7 +73,7 @@
 // NB : data.js fournit les VRAIES données FACTIONS/RANK_ORDER (utilisées pour les Faveurs divines).
 // Les libellés courts du viewer sont donc renommés FAC_NAMES / RANK_SEQ pour ne pas les masquer.
 const FAC_NAMES = { oly: tr('Olympe'), asg: tr('Asgard'), khe: tr('Khemet'), sva: tr('Svarga'), neu: tr('Neutre') };
-const RANK_SEQ = ['mortel', 'mythique', 'legendaire'];
+const RANK_SEQ = ['mortel', 'mythique', 'mythologique', 'legendaire'];   // 'mythologique' = rangs 5-6 des lignées à quatre paliers
 // fac3 (oly…) -> id complet de faction dans data.js (olympe…), comme pour les sanctuaires (key.slice(0,3)).
 const FAC3_TO_FID = { oly: 'olympe', asg: 'asgard', khe: 'khemet', sva: 'svarga' };
 const stem = (url) => url.split('/').pop().replace(/\.glb$/i, '');
@@ -112,17 +112,17 @@ function buildCatalogue() {
     // cid = creatureId (clé de la lignée) : porté par chaque entrée de rang pour retrouver les stats (computeStats).
     const ranks = [{ rank: 'mortel', cid: key, label: nm.mortel || capFirst(stem(def.url)), url: def.url, clips: def.clips }];
     if (def.ranks) for (const rk of Object.keys(def.ranks)) {
-      const r = def.ranks[rk];
-      ranks.push({ rank: rk, cid: key, label: nm[rk] || capFirst(stem(r.url)), url: r.url, clips: r.clips || def.clips });
+      const d = unitModelDef(def, rk);   // une variante sans url propre garde le modèle de base
+      ranks.push({ rank: rk, cid: key, label: nm[rk] || capFirst(stem(d.url)), url: d.url, clips: d.clips, rankNum: rk === 'mythologique' ? 5 : undefined });
     }
     // Modèles PAR RANG 1-7 (byRank, cf. js3d/models.js) : une entrée par rang déclaré, résolue comme en jeu (unitModelDef).
     //   rank reste le PALIER (fiche de stats, RANK_SEQ) ; rankNum porte le rang exact (tri, badge, stats du rang).
     if (def.byRank) {
-      const FIRST = { mortel: 1, mythique: 3, legendaire: 7 };
+      const FIRST = { mortel: 1, mythique: def.byRank[3] ? 4 : 3, mythologique: 5, legendaire: 7 };
       for (const e of ranks) e.rankNum = FIRST[e.rank];
       for (const n of Object.keys(def.byRank)) {
         const tier = tierOfRank(+n), d = unitModelDef(def, tier, +n);
-        ranks.push({ rank: tier, rankNum: +n, cid: key, label: (nm[tier] || capFirst(stem(d.url))) + ' · ' + tr('Rang') + ' ' + n, url: d.url, clips: d.clips });
+        ranks.push({ rank: tier, rankNum: +n, cid: key, label: (rankContent(nm, +n) || capFirst(stem(d.url))) + ' · ' + tr('Rang') + ' ' + n, url: d.url, clips: d.clips });
       }
     }
     ranks.sort((a, b) => (RANK_SEQ.indexOf(a.rank) - RANK_SEQ.indexOf(b.rank)) || ((a.rankNum || 0) - (b.rankNum || 0)));
@@ -188,7 +188,7 @@ function renderStats(entry) {
   const st = computeStats(entry.cid, entry.rankNum || entry.rank);   // rang exact 1-7 si l'entrée en porte un
   // pseudo-entité au format attendu par getInfo (branche « créature »).
   const pseudo = {
-    creatureId: entry.cid, rank: entry.rank, hp: st.hp, maxHp: st.hp, dmg: st.dmg,
+    creatureId: entry.cid, rank: tierOfRank(entry.rankNum || entry.rank), rankNum: entry.rankNum, hp: st.hp, maxHp: st.hp, dmg: st.dmg,
     atkSpeed: st.atkSpeed, range: st.range, projectile: st.projectile, vision: st.vision,
     speed: st.speed, attack: st.attack, armor: st.armor,
   };

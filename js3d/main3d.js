@@ -783,6 +783,11 @@ function drawEntityBars(g, rdt) {
     const p = project(b.x, b.y, b.type === 'tower' ? 4.0 * towerScale(b.rankNum) : 3.0); if (!p.vis) continue;
     bars.push({ x: p.x, y: p.y, ratio: hpShownRatio(b, rdt), side: b.side });
   }
+  for (const w of world.walls) {   // murs cyclopéens (docs/14 §9.5)
+    if (w.hp >= w.maxHp) continue;
+    const p = project(w.x, w.y, 2.9); if (!p.vis) continue;
+    bars.push({ x: p.x, y: p.y, ratio: hpShownRatio(w, rdt), side: w.side });
+  }
   // 2) anti-chevauchement (filet de sécurité) : la séparation des unités règle l'essentiel,
   // mais la perspective peut encore empiler deux barres ; on décale vers le haut celles qui se recouvrent.
   const W = 28, H = 6;   // largeur/hauteur de collision (≥ barre 26×4 + marge)
@@ -865,6 +870,12 @@ function drawStatusMarkers(g) {
       const my = p.y - 22;
       g.fillStyle = 'rgba(10,12,22,0.72)'; g.beginPath(); g.arc(p.x, my, 13, 0, 6.2832); g.fill();   // pastille sombre = lisibilité sur fond clair
       g.globalAlpha = 0.9 + 0.1 * pulse; drawIcon3D(g, icon, p.x - 10, my - 10, 20, icol); g.globalAlpha = 1;
+    }
+    // --- états FAVORABLES : Égide (or) et Fureur de l'ourse (orange), à gauche de l'affliction ---
+    if (fx.aegis || fx.fury) {
+      const bx = p.x - (icon ? 26 : 0), by = p.y - 22;
+      g.fillStyle = 'rgba(10,12,22,0.72)'; g.beginPath(); g.arc(bx, by, 11, 0, 6.2832); g.fill();
+      drawIcon3D(g, fx.aegis ? 'armDivine' : 'bite', bx - 9, by - 9, 18, fx.aegis ? '#ffe08a' : '#ff9a5a');
     }
     // --- venin (secondaire) + TICK sim-synchronisé : dotAcc qui retombe = un point de venin vient de frapper ---
     if (fx.poison) {

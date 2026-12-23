@@ -7,21 +7,20 @@
  * sim.js is unchanged. Every card of the deck is always in exactly one place: a pile, a discard, the
  * hand, under a building (`b.cards`) or at the Sanctuary (`p.cards.installed`).
  *
- * card = { uid, kind, ref } ; ref = building id (js/data.js BUILDING_DEFS) or power index for a 'pouvoir'.
+ * card = { uid, kind, ref, rank } ; ref = building id (js/data.js BUILDING_DEFS) or power index for a 'pouvoir' ; rank for a 'rang'.
  * ===================================================================== */
 
-/* pile: where the card is drawn from; target: what it is played on; rank: the rank it gives to a dwelling. */
+/* pile: where the card is drawn from; target: what it is played on. One card per lineage AND per rank (docs/18):
+ * 'lignee' is the rank 1 card, it builds the dwelling; 'rang' raises a dwelling of its lineage to `card.rank` (2 to 7). */
 const CARD_KINDS = {
   lignee:   { pile: 'terre', target: 'sol' },
   tour:     { pile: 'terre', target: 'sol' },
-  surnaturelle: { pile: 'ciel', target: 'demeure', rank: 3 },   // one card per new tier (docs/03): 3, 5, 7
-  mythologique: { pile: 'ciel', target: 'demeure', rank: 5 },
-  divine:   { pile: 'ciel',  target: 'demeure', rank: 7 },
+  rang:     { pile: 'ciel',  target: 'demeure' },
   pouvoir:  { pile: 'ciel',  target: 'sanctuaire' },
 };
 const CARD_PILES = ['terre', 'ciel'];
-/* Refusal shown when a rank needs a card (ranks missing here are paid in gold alone). */
-const CARD_RANK_WHY = { 3: 'Il faut une carte Surnaturelle', 5: 'Il faut une carte Mythologique', 7: 'Il faut la carte Divine' };
+/* The Earth holds the Mortal ranks (1 and 2) and the towers, the Sky everything above. */
+function cardPile(card) { return card.rank === 2 ? 'terre' : CARD_KINDS[card.kind].pile; }
 
 function shuffleCards(list, rng) {
   for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)), t = list[i]; list[i] = list[j]; list[j] = t; }
@@ -34,7 +33,7 @@ function initCards(p, seed) {
   if (!deck) return false;
   const c = { rng: makeRNG(((seed || 1) ^ 0x5CA7D) >>> 0), piles: { terre: [], ciel: [] }, discard: { terre: [], ciel: [] }, hand: [], installed: [], placed: [], next: 'terre', drawT: CFG.cards.drawEvery, bought: 0 };
   let uid = 0;
-  for (const line of deck) for (let i = 0; i < line.n; i++) c.piles[CARD_KINDS[line.kind].pile].push({ uid: ++uid, kind: line.kind, ref: line.ref });
+  for (const line of deck) for (let i = 0; i < line.n; i++) c.piles[cardPile(line)].push({ uid: ++uid, kind: line.kind, ref: line.ref, rank: line.rank });
   for (const pile of CARD_PILES) shuffleCards(c.piles[pile], c.rng);
   p.cards = c;
   const S = CFG.cards.start;   // opening hand: a guaranteed number of lineages, then the top of each pile
@@ -68,7 +67,7 @@ function updateCards(p, dt) {
   const other = c.next === 'terre' ? 'ciel' : 'terre';
   if (drawCard(p, c.next) || drawCard(p, cardsLeft(p, c.next) ? c.next : other)) c.drawT = CFG.cards.drawEvery;
 }
-function discardCard(p, card) { p.cards.discard[CARD_KINDS[card.kind].pile].push(card); }
+function discardCard(p, card) { p.cards.discard[cardPile(card)].push(card); }
 
 function chooseCardPile(p, pile) { if (CARD_PILES.indexOf(pile) >= 0) p.cards.next = pile; }
 
@@ -96,14 +95,14 @@ function burnCard(p, uid) {
 function cardCost(p, card) {
   const K = CARD_KINDS[card.kind];
   if (K.target === 'sol') return BUILDING_DEFS[card.ref].cost;
-  return K.target === 'demeure' ? demeureParams(card.ref, K.rank).cost : CFG.cards.powerCost;
+  return K.target === 'demeure' ? demeureParams(card.ref, card.rank).cost : CFG.cards.powerCost;
 }
 
 /* Dwellings that can receive a rank card: same lineage, exactly one rank below. */
 function cardTargets(world, p, card) {
   const K = CARD_KINDS[card.kind];
   if (K.target !== 'demeure') return [];
-  return world.buildings.filter(b => !b.dead && b.side === p.side && b.type === 'recruit' && b.defId === card.ref && b.rankNum === K.rank - 1);
+  return world.buildings.filter(b => !b.dead && b.side === p.side && b.type === 'recruit' && b.defId === card.ref && b.rankNum === card.rank - 1);
 }
 
 /* Why this card cannot be played anywhere right now, or null. */
@@ -112,7 +111,7 @@ function cardBlocked(world, p, card) {
   if (K.target === 'sol') { const r = buildBlocked(world, p, card.ref); return r && r.why; }
   if (K.target === 'demeure') {
     if (!cardTargets(world, p, card).length) return 'Aucune demeure de cette lignée au bon rang';
-    if (demeuresAtRank(world, p, K.rank) >= rankQuota(K.rank)) return 'Quota du rang visé atteint';
+    if (demeuresAtRank(world, p, card.rank) >= rankQuota(card.rank)) return 'Quota du rang visé atteint';
   } else if (p.unlocked[card.ref]) return 'Déjà débloqué';
   return p.gold < cardCost(p, card) ? "Pas assez d'or" : null;
 }
@@ -125,6 +124,7 @@ function playCard(world, p, uid, target) {
   const K = CARD_KINDS[card.kind], why = cardBlocked(world, p, card);
   if (why) return { ok: false, why: why };
   if (K.target === 'sol') {
+    if (!isFinite(target.x) || !isFinite(target.y)) return { ok: false, why: 'Emplacement invalide' };
     const r = buyBuilding(world, p, card.ref, target.x, target.y, target.facing, true);
     if (!r.ok) return r;
     r.b.cards = [card]; p.cards.placed.push(r.b); takeFromHand(p, card);
@@ -142,8 +142,9 @@ function playCard(world, p, uid, target) {
   return { ok: true };
 }
 
-/* Refusal of a plain gold evolution when this player's rank needs a card (docs/18), or null. Towers are never concerned. */
-function rankNeedsCard(p, b, rank) { return b.type === 'recruit' && CARD_RANK_WHY[rank] || null; }
+/* Refusal of a plain gold evolution: with cards, every rank of a dwelling needs its own card (docs/18). Towers are never concerned. */
+const NO_RANK_CARD = { why: 'Il faut la carte de ce rang' };
+function rankNeedsCard(p, b, rank) { return b.type === 'recruit' && rank >= 2 ? NO_RANK_CARD.why : null; }
 
 /* Magnet: the valid spot closest to (x, y), within `reach` (world units), or null. Tries the point itself, then flush
  * against the edges of the zones and of the neighbouring buildings. `sx`/`sy` convert sim units to world units. */

@@ -20,11 +20,11 @@ const Cards3D = (function () {
   const BORN_T = 1.15, RANK_T = 0.7, BURN_T = 1.3;
   const TITLE = "Macondo, 'Noto Serif SC', 'Songti SC', SimSun, Georgia, serif", BODY = "'Alegreya Sans', 'Segoe UI', 'Noto Sans SC', 'Microsoft YaHei', sans-serif";
   const STYLE = {   // frame, art background (top, bottom)
-    lignee:   { frame: '#E9DEC8', sky: ['#7fb2d9', '#e9cf9f'], label: () => tr('Lignée') },
+    mortel:   { frame: '#E9DEC8', sky: ['#7fb2d9', '#e9cf9f'] },          // cards of a lineage: one frame per tier, the numeral gives the rank
+    mythique: { frame: '#C98A4B', sky: ['#7a4a2c', '#e0a86a'] },
+    mythologique: { frame: '#A9C6E6', sky: ['#33507e', '#a9c8ea'] },
+    legendaire: { frame: '#F2C14E', sky: ['#7a3d10', '#ffe08a'] },
     tour:     { frame: '#B9B7BE', sky: ['#6d7f99', '#c3bfae'], label: () => tr('Tour') },
-    surnaturelle: { frame: '#C98A4B', sky: ['#7a4a2c', '#e0a86a'], label: () => tr('Surnaturelle'), numeral: 'III' },
-    mythologique: { frame: '#A9C6E6', sky: ['#33507e', '#a9c8ea'], label: () => tr('Mythologique'), numeral: 'V' },
-    divine:   { frame: '#F2C14E', sky: ['#7a3d10', '#ffe08a'], label: () => tr('Divine'), numeral: 'VII' },
     pouvoir:  { frame: '#7B5BC7', sky: ['#1c1240', '#6a4bb8'], label: () => tr('Pouvoir divin') },
   };
 
@@ -39,6 +39,9 @@ const Cards3D = (function () {
   const active = () => MFUI.mode === 'play' && !!cards();
   const busy = () => !!grab;
   const kindOf = (card) => CARD_KINDS[card.kind];
+  const NUMERALS = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
+  const rankOf = (card) => (card.kind === 'lignee' ? 1 : card.rank || 0);   // 0: tower or power
+  const styleOf = (card) => { const r = rankOf(card); return STYLE[r === 5 || r === 6 ? 'mythologique' : r ? tierOfRank(r) : card.kind]; };
   const ease = (k, dt) => 1 - Math.exp(-k * dt);
 
   /* --- Card faces (canvas): the same picture serves the HUD and the ground --- */
@@ -46,17 +49,17 @@ const Cards3D = (function () {
     if (card.kind === 'pouvoir') return FACTIONS[player().faction].powers[card.ref].nom;
     const def = BUILDING_DEFS[card.ref];
     if (card.kind === 'tour') return towerIdentity(card.ref, 1).nom;
-    return card.kind === 'lignee' ? def.nom : CREATURES[def.creatureId].nom[tierOfRank(kindOf(card).rank)];
+    return card.kind === 'lignee' ? def.nom : creatureName(def.creatureId, card.rank);
   }
   function fitFont(g, text, max, size, family, weight) {
     do { g.font = (weight || 400) + ' ' + size + 'px ' + family; size -= 1; } while (size > 11 && g.measureText(text).width > max);
   }
   function face(card) {
     const im = card.kind === 'pouvoir' ? null : buildIcon(card.ref), ready = !im || (im.complete && im.naturalWidth > 0);
-    const key = MFI18N.getLang() + '|' + card.kind + '|' + card.ref + '|' + ready + '|' + art;
+    const key = MFI18N.getLang() + '|' + card.kind + '|' + card.ref + '|' + rankOf(card) + '|' + ready + '|' + art;
     let c = faces.get(key);
     if (c) return c;
-    const S = STYLE[card.kind], g = (c = document.createElement('canvas')).getContext('2d');
+    const S = styleOf(card), numeral = NUMERALS[rankOf(card)], g = (c = document.createElement('canvas')).getContext('2d');
     c.width = FACE_W; c.height = FACE_H; c.mfKey = key;
     const round = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
     round(0, 0, FACE_W, FACE_H, 18); g.fillStyle = S.frame; g.fill();
@@ -66,16 +69,16 @@ const Cards3D = (function () {
     if (im && ready) g.drawImage(im, 22, 50, 212, 212);
     else if (card.kind === 'pouvoir') drawIcon3D(g, powerIcon(FACTIONS[player().faction].powers[card.ref]), 63, 78, 130, '#ffe08a');
     g.restore();
-    if (S.numeral) {   // rank given by the card
+    if (numeral) {   // rank given by the card
       g.font = '400 60px ' + TITLE; g.textAlign = 'left'; g.textBaseline = 'alphabetic';   // left side: the next card of the hand covers the right one
-      g.lineWidth = 8; g.lineJoin = 'round'; g.strokeStyle = '#2A1822'; g.strokeText(S.numeral, 26, 136); g.fillStyle = '#FFF3DC'; g.fillText(S.numeral, 26, 136);
+      g.lineWidth = 8; g.lineJoin = 'round'; g.strokeStyle = '#2A1822'; g.strokeText(numeral, 26, 136); g.fillStyle = '#FFF3DC'; g.fillText(numeral, 26, 136);
     }
     const cost = '' + cardCost(player(), card);   // gold cost, top left
     g.fillStyle = '#2A1822'; g.beginPath(); g.arc(46, 46, 33, 0, 7); g.fill(); g.lineWidth = 3; g.strokeStyle = '#F2C14E'; g.stroke();
     g.fillStyle = '#FFD54A'; g.textAlign = 'center'; g.textBaseline = 'middle'; fitFont(g, cost, 50, 31, BODY, 800); g.fillText(cost, 46, 48);
     g.fillStyle = card.kind === 'pouvoir' ? '#FFF3DC' : '#2A1822'; g.textBaseline = 'alphabetic';
     const name = cardName(card); fitFont(g, name, FACE_W - 28, 37, TITLE); g.fillText(name, FACE_W / 2, 319);
-    const label = S.label(); fitFont(g, label, FACE_W - 40, 25, BODY, 700); g.fillText(label, FACE_W / 2, 354);
+    const label = S.label ? S.label() : rankLabel(rankOf(card)); fitFont(g, label, FACE_W - 40, 25, BODY, 700); g.fillText(label, FACE_W / 2, 354);
     faces.set(key, c);
     return c;
   }
@@ -387,7 +390,7 @@ const Cards3D = (function () {
     let hovered = null, dragged = null;
     c.hand.forEach((card, i) => {
       const slot = L.slots[i]; let q = pos.get(card.uid);
-      if (!q) pos.set(card.uid, q = { x: 14 + (kindOf(card).pile === 'terre' ? 0.5 : 1.7) * L.pw, y: H - L.pw, s: L.pw / L.cw, a: 1, r: 0 });   // drawn: comes out of its pile
+      if (!q) pos.set(card.uid, q = { x: 14 + (cardPile(card) === 'terre' ? 0.5 : 1.7) * L.pw, y: H - L.pw, s: L.pw / L.cw, a: 1, r: 0 });   // drawn: comes out of its pile
       if (grab && grab.uid === card.uid && floats()) { dragged = card; return; }
       const hot = over === card, up = (grab && grab.uid === card.uid) || hot, s = hot ? 1.55 : 1, k = ease(14, dt);
       const ty = hot ? H - L.ch * 1.55 / 2 - 8 : slot.y - (up ? L.ch * 0.3 : 0);

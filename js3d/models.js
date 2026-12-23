@@ -12,6 +12,7 @@
  *   height (hauteur cible en u. de jeu)  OU  scale (échelle explicite),
  *   faceOffset (radians, corrige l'axe avant), yOffset (décalage vertical fin).
  * Variantes : `ranks: { mythique, legendaire }` = modèle par PALIER (rangs 3-6 / rang 7), fusionné par-dessus la racine ;
+ *   une lignée à QUATRE paliers (Olympe) ajoute `ranks.mythologique` = rangs 5-6, et `mythique` ne vaut plus que pour 3-4 ;
  *   `byRank: { 2: {…}, 4: {…}, … }` (facultatif) = modèle par RANG 1-7, fusionné par-dessus l'entrée de son palier
  *   (racine pour 1-2, ranks.mythique pour 3-6, ranks.legendaire pour 7) ; `rankScale` (facultatif, dans n'importe laquelle
  *   de ces entrées) remplace l'échelle de palier RANK_SCALE du renderer pour ce rang (croissance progressive, docs/03 règle 15).
@@ -85,6 +86,10 @@ const UNIT_MODELS = {
       //   héros au-dessus du Myrmidon ~3.30 / de l'Hoplite ~2.78, PAS géant — sous les Cyclope/Géants ~4.0). yOffset −0.105 →
       //   pieds au sol (foot skinné ≈ 0, mesuré). mesh face −Y → +Z glTF ; faceOffset 0 → tête vers +X (ennemi du camp gauche).
       // walkRate 0.67 = ANTI FOOT-SLIDING mesuré au rendu moteur (ToeBase monde : Vfoot ≈ 1.368 × scale ; scale 2.04 → 0.67).
+      // Sparte (rangs 5-6) : modèle PROVISOIRE, celui du Myrmidon en plus grand. walkRate recalculé à foulée égale (× ancienne / nouvelle échelle).
+      mythologique: { url: 'assets/models/olympe/creatures/myrmidon.glb', height: 2.58, yOffset: -0.08, walkRate: 0.67, rankScale: 1.5,
+        impactSocket: 'mixamorig:RightHand', impactFrac: 0.43, clipDuration: 1.233,
+        clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', brace: 'Brace', braceWalkF: 'BraceWalkF', braceWalkB: 'BraceWalkB', braceWalkL: 'BraceWalkL', braceWalkR: 'BraceWalkR' } },
       legendaire: { url: 'assets/models/olympe/creatures/champion_ares.glb', height: 2.28, faceOffset: 0, yOffset: -0.105, walkRate: 0.67,
         impactSocket: 'mixamorig:RightHand', impactFrac: 0.43, clipDuration: 1.233,   // contrat EXPLICITE (rig Mixamo, Attack 1,233 s) : n'hérite plus de la racine
         clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', brace: 'Brace', braceWalkF: 'BraceWalkF', braceWalkB: 'BraceWalkB', braceWalkL: 'BraceWalkL', braceWalkR: 'BraceWalkR', rally: 'Rally', shieldWalk: 'ShieldWalk' } },   // Champion d'Arès (à pied, estoc de lance) + Appel aux armes (rally) + marche-bouclier (shieldWalk)
@@ -97,7 +102,7 @@ const UNIT_MODELS = {
     // Le projectile part de la main gauche. La flèche de l'arc disparaît à 0,62 × 1,6 s.
     // TRAIT D'ATALANTE (docs/14 §9.2) : réutilise ce contrat (même launchBone, même releaseFrac) ; clip Attack joué en 'aim' puis 'trait'.
     launchBone: 'mixamorig:LeftHand', releaseFrac: 0.62, clipDuration: 1.600,
-    ranks: {   // Chasseresses d'Artémis : Mythique = Nymphe (naïade du cortège), Légendaire = Atalante (héroïne de Calydon)
+    ranks: {   // Femme-ourse (3-4, PROVISOIRE : corps de la Chasseresse), Atalante (5-6), Callisto (7, PROVISOIRE : corps d'Atalante). nymphe.glb est en réserve.
       // DÉRIVÉES DE L'ANCIEN MESH (avant le pilote Hyper3D) : MÊME rig Mixamo + MÊMES clips Idle/Walk/Attack (mêmes
       //   os, mêmes durées 5.133/1.233/1.600 s), tir à l'arc identique. On NE ré-riggue NI ré-anime : elles ne diffèrent que
       //   par le mesh/les matériaux/les accessoires SKINNÉS au rig existant (couronne/fillet pesés 100 % à mixamorig:Head ;
@@ -111,7 +116,8 @@ const UNIT_MODELS = {
       //   height 2.12 × RANK_SCALE myth ×1.32 → silhouette Idle ≈ 2.79 m (calé rendu moteur headless ; ~2.8 m visé). yOffset 0
       //   → pieds au sol (minY≈0.07). Flèche lancée depuis la main gauche.
       // Les deux rangs supérieurs conservent aussi la chute adaptée à leur ancien rig Mixamo.
-      mythique: { url: 'assets/models/olympe/creatures/nymphe.glb', height: 2.12, yOffset: 0 },
+      mythique: { rankScale: 1.15 },
+      mythologique: { url: 'assets/models/olympe/creatures/atalante.glb', height: 2.06, yOffset: 0, rankScale: 1.6 },
       // Atalante (héroïne athlétique) : chitôn rouge profond, accents de bronze (Leather bracers/bottes metal 0.12), bandeau
       //   de victoire (mat. BronzeFillet) skinné à Head, peau/hure du SANGLIER de Calydon en trophée jeté sur l'épaule (mat.
       //   BoarHide : hide drapé du dos skinné à la colonne + tête/snout/défenses skinnés à RightShoulder). Palette chaude.
@@ -129,7 +135,7 @@ const UNIT_MODELS = {
     //   farthest-from-start) à frac 0,525 sur le clip Bite (0,867 s). MÊME clip/rig pour Orthros & Cerbère (rig canin
     //   multi-têtes) → frac PARTAGÉE. clipDuration 0,867 s.
     impactSocket: 'Head', impactFrac: 0.525, clipDuration: 0.867,
-    ranks: {   // Mythique = Orthros (chien BICÉPHALE, frère de Cerbère), Légendaire = Cerbère (chien des Enfers à 3 têtes + queue-serpent)
+    ranks: {   // Mythique = Orthros (chien BICÉPHALE, frère de Cerbère), rangs 5-6 = Cerbère (3 têtes + queue-serpent), rang 7 = Cerbère déchaîné (PROVISOIRE : même corps)
       // rig/anims canins (quadrupède) Mesh2Motion → rest-bbox FIABLE → on garde « height » (le jeu multiplie ENCORE par RANK_SCALE : myth ×1.32, lég ×1.7).
       // déplacement = Run pour les deux (lignée canine rapide). Orthros & Cerbère nomment leur idle « Idle Alert » (posture de gardien aux aguets).
       // Orthros : ≈1.91 m, 2 têtes qui mordent décalées au Bite (dérivé de Cerbère, tête centrale retirée) → escalade 1→2→3 têtes (Molosse→Orthros→Cerbère).
@@ -137,6 +143,8 @@ const UNIT_MODELS = {
       // ⚠️ 2026-12-16 : la base a son propre rig → chaque rang RÉ-ÉNONCE son ancien contrat (clips Idle Alert/Run/Bite sans Death,
       //   impactSocket 'Head', impactFrac 0.525, clipDuration 0,867 s du clip Bite, walkRate 1 = cadence inchangée, non recalibrée).
       mythique: { url: 'assets/models/olympe/creatures/orthros.glb', height: 1.45, yOffset: 0, walkRate: 1,
+        clips: { idle: 'Idle Alert', walk: 'Run', attack: 'Bite' }, impactSocket: 'Head', impactFrac: 0.525, clipDuration: 0.867 },
+      mythologique: { url: 'assets/models/olympe/creatures/cerbere.glb', height: 1.35, yOffset: 0, walkRate: 1, rankScale: 1.5,
         clips: { idle: 'Idle Alert', walk: 'Run', attack: 'Bite' }, impactSocket: 'Head', impactFrac: 0.525, clipDuration: 0.867 },
       legendaire:    { url: 'assets/models/olympe/creatures/cerbere.glb', height: 1.35, yOffset: 0, walkRate: 1,
         clips: { idle: 'Idle Alert', walk: 'Run', attack: 'Bite' }, impactSocket: 'Head', impactFrac: 0.525, clipDuration: 0.867 },
@@ -150,20 +158,23 @@ const UNIT_MODELS = {
     //   FRAPPE : la tête/gueule se détend vers l'avant à l'extension max (farthest-from-start) à frac 0,475 sur le clip
     //   Bite (1,250 s). Les 3 rangs ont des clips/rigs DISTINCTS → impactSocket/impactFrac/clipDuration PAR RANG ci-dessous.
     impactSocket: 'head', impactFrac: 0.475, clipDuration: 1.250,
-    ranks: {   // rang Mythique : Python, grand serpent de Delphes — rig MANUEL maison (épine→queue le long du corps + tête/mâchoire) → rest-bbox FIABLE → scale explicite.
+    ranks: {   // Jeune Hydre (3-4, PROVISOIRE : corps de l'Hydre, plus petit), Hydre de Lerne (5-6), Hydre immortelle (7). python.glb est en réserve.
       // À scale 1.05 × RANK_SCALE myth ×1.32 → ≈4.2 m de LONG, ~0.6 m de haut : nettement plus imposant que le Serpent Mortel, sans dominer l'Hydre Divine.
       // clips RÉ-ÉNONCÉS (rig maison) : Walk = reptation par ondulation latérale, Idle = corps lové qui respire, Attack = frappe (recul tête → détente avant, gueule ouverte).
       // Python : rig maison, gueule = 'Head' (la 'Jaw' en est l'enfant). Clip Attack 0,800 s : recul puis frappe ; la
       //   mâchoire atteint son apex avant (peakFwdZ/farthest) ~frac 0,375-0,40 → impactFrac 0,40.
-      mythique: { url: 'assets/models/olympe/creatures/python.glb', scale: 1.05, yOffset: 0, walkRate: 1,   // walkRate explicite : n'hérite pas du 1.70 de la racine
-        clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' },
-        impactSocket: 'Head', impactFrac: 0.40, clipDuration: 0.800 },
+      mythique: { url: 'assets/models/olympe/creatures/hydre.glb', scale: 0.68, yOffset: 0, walkRate: 1,
+        clips: { idle: 'Idle', walk: 'Walk', attack: 'Bite' },
+        impactSocket: 'head1', impactFrac: 0.45, clipDuration: 2.000 },
       // rang Légendaire : Hydre de Lerne à 5 têtes vivantes (armature MANUELLE Blender : épine+queue, neckbase, 5 chaînes cou→tête indépendantes) — l'apex de la lignée.
       // À scale 0.92 × RANK_SCALE lég ×1.7 → ≈2.3 m de haut, empreinte ≈4.9 m : la plus imposante (hauteur + 5 têtes vivantes), domine le Python Mythique.
       // clips RÉ-ÉNONCÉS : le rig maison nomme la reptation « Walk » (pas « Side winding » du base Mesh2Motion) → mapping état→clip propre.
       // Hydre : 5 têtes vivantes ; impactSocket = 'head1' (tête représentative de la frappe). Clip Bite 2,000 s : les
       //   têtes se détendent vers l'avant, apex (peakFwdZ ~0,40-0,45) → impactFrac 0,45. clip 2,000 s / interval ~1,25 s
       //   → timeScale ~1,6× (< plafond 3×, OK).
+      mythologique: { url: 'assets/models/olympe/creatures/hydre.glb', scale: 0.92, yOffset: 0, walkRate: 1, rankScale: 1.5,   // Hydre de Lerne ; le rang 7 (Hydre immortelle) garde ce corps à titre PROVISOIRE
+        clips: { idle: 'Idle', walk: 'Walk', attack: 'Bite' },
+        impactSocket: 'head1', impactFrac: 0.45, clipDuration: 2.000 },
       legendaire: { url: 'assets/models/olympe/creatures/hydre.glb', scale: 0.92, yOffset: 0, walkRate: 1,   // walkRate explicite : n'hérite pas du 1.70 de la racine
         clips: { idle: 'Idle', walk: 'Walk', attack: 'Bite' },
         impactSocket: 'head1', impactFrac: 0.45, clipDuration: 2.000 },
@@ -176,7 +187,8 @@ const UNIT_MODELS = {
     url: 'assets/models/olympe/creatures/dame_tresses.glb', scale: 1.45, faceOffset: 0, yOffset: 0,
     clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', death: 'Death' },
     launchBone: 'mixamorig:LeftHand', releaseFrac: 0.62, clipDuration: 1.600,
-    byRank: { 2: { url: 'assets/models/olympe/creatures/dame_tresses_r2.glb' } },   // + diadème, attaches de tresses et bracelets en serpent
+    byRank: { 2: { url: 'assets/models/olympe/creatures/dame_tresses_r2.glb' },   // + diadème, attaches de tresses et bracelets en serpent
+      3: { url: 'assets/models/olympe/creatures/gorgone.glb', scale: 12.5 } },   // Sthéno (rang 3) ; même rig, clips et contrat qu'Euryale (rang 4), hérités de ranks.mythique
     ranks: {   // rang Mythique : Euryale, sœur de Méduse — gorgone humanoïde (corps du source, rig/anims Mixamo comme la Gorgone mortelle), chevelure de serpents.
       // Mixamo skinné pur → scale FORCÉ (cf. Gorgone mortelle). À scale 1.17 → ≈3.0 m (× RANK_SCALE myth ×1.32) : entre la Gorgone mortelle (~2.7 m) et Méduse légendaire (~3.5 m).
       // Contrat de regard ré-énoncé explicitement : même clip Attack complet que la Gorgone mortelle (corr. 2026-12-16,
@@ -190,6 +202,9 @@ const UNIT_MODELS = {
       // Méduse : naga, rig MANUEL maison → tête = 'head' (pas mixamorig). releaseFrac = la tête s'avance dans l'axe du
       //   regard et les serpents se projettent vers l'avant (head z 0,11→0,27 entre frac 0,60 et 0,80) → release ~0,75.
       //   clip Attack 1,250 s.
+      mythologique: { url: 'assets/models/olympe/creatures/meduse.glb', scale: 1.2, yOffset: 0, rankScale: 1.5,   // Méduse ; le rang 7 (Méduse de l'Égide) garde ce corps à titre PROVISOIRE
+        clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' },
+        launchBone: 'head', releaseFrac: 0.75, clipDuration: 1.250 },
       legendaire: { url: 'assets/models/olympe/creatures/meduse.glb', scale: 1.2, yOffset: 0,
         clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' },
         launchBone: 'head', releaseFrac: 0.75, clipDuration: 1.250 },
@@ -281,6 +296,13 @@ const UNIT_MODELS = {
       //   conservé). Réexporté EN PLACE dans titan.glb (l'url ne change pas ; le nom de fichier est conservé car les anims restent celles du Titan).
       // Mixamo skinné, scale FORCÉ calé au rendu moteur (poteaux-repère 1-5 m). À scale 1.62 → ≈5.0 m de haut final (× RANK_SCALE lég ×1.7) :
       //   le plus imposant des 3 Cyclopes (> Artisan ≈4.4 m). yOffset -0.12 plante les pieds de l'idle/walk au sol sans faire flotter (cf. Cyclope r1).
+      // Polyphème (rangs 5-6) : l'ancien Cyclope du rang Mortel. Pas de clip 'Throw' : Catapulter joue l'écrasement sur place
+      //   (duration 2,7 s, releaseFrac 0,5, sans lunge : js/data.js). Échelle entre l'Artisan et l'Ouranien, cadence recalculée à foulée égale.
+      mythologique: { url: 'assets/models/olympe/creatures/cyclope.glb', scale: 2.23, yOffset: -0.18, rankScale: 1.5,
+        clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', throw: 'Attack', death: 'Death' },
+        walkRate: 0.46,
+        launchBone: 'mixamorig:RightHand', clipDuration: 2.700,
+        catapultClip: 'Attack', catapultDuration: 2.700, catapultReleaseFrac: 0.50, catapultAdvanceMeters: 0 },
       legendaire:    { url: 'assets/models/olympe/creatures/titan.glb', scale: 1.62, yOffset: -0.12,
         clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', throw: 'Throw' },
         // walkRate marche = CALIBRATION ANTI FOOT-SLIDING (cf. mortel pour la méthode). RE-MESURÉ 2026-06-26
@@ -740,9 +762,12 @@ const SANCTUARY_MODELS = {
 
 /* Résolution d'un modèle d'unité : racine ← ranks[tier] ← byRank[rankNum] (fusion superficielle, cf. en-tête de UNIT_MODELS).
  *   tier    : 'mortel' | 'mythique' | 'legendaire' (palier du rang, tierOfRank de js/data.js) ; absent → racine seule.
- *   rankNum : 1..7 (facultatif). Sans entrée byRank pour ce rang, le résultat est celui du palier (comportement historique).
+ *             ('mythologique' est aussi accepté pour lire directement l'entrée des rangs 5-6)
+ *   rankNum : 1..7 (facultatif). Rangs 5-6 : ranks.mythologique s'il existe, sinon ranks.mythique. Sans entrée byRank pour ce rang, le résultat est celui du palier (comportement historique).
  * Fonctions PURES (aucun accès au DOM ni à three.js) : appelées par render3d.js, viewer.html et tools/mf3d/lib/three-node.js. */
+function isUpperMid(rankNum) { return rankNum === 5 || rankNum === 6; }   // ranks 5-6: 'mythologique' content of a four-tier lineage
 function unitModelDef(base, tier, rankNum) {
+  if (isUpperMid(rankNum) && base.ranks && base.ranks.mythologique) tier = 'mythologique';
   const d = Object.assign({}, base,
     (tier && base.ranks && base.ranks[tier]) || null,
     (rankNum != null && base.byRank && base.byRank[rankNum]) || null);
@@ -753,6 +778,7 @@ function unitModelDef(base, tier, rankNum) {
 function unitModelKeys(creatureId, tier, rankNum) {
   const keys = [];
   if (rankNum != null) keys.push(creatureId + '#' + rankNum);
+  if (isUpperMid(rankNum)) keys.push(creatureId + '@mythologique');
   if (tier) keys.push(creatureId + '@' + tier);
   keys.push(creatureId);
   return keys;

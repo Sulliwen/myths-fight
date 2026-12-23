@@ -96,6 +96,7 @@ let _camBase = new THREE.Vector3(), _camTarget = new THREE.Vector3(0, 0, 0);
 const U3 = new Map(), B3 = new Map(), P3 = new Map();   // id sim → objet 3D (unités / bâtiments / projectiles)
 const BEAM3 = new Map();                                // id sim (world.beams) → mesh du Rayon de l'œil (transitoire)
 const CRI3 = new Map();                                 // id sim (world.cries) → onde du Cri d'Euryale (anneaux dans le cône, transitoire)
+const WALL3 = new Map();                                // id sim (world.walls) → mur cyclopéen (docs/14 §9.5)
 const GAZE3 = new Map();                                // id sim (world.gazes) → faisceau du Regard pétrifiant de Méduse (cône, transitoire)
 const COIL3 = new Map();                                // clé 'constricteur:proie' → spirale d'enlacement (Python/Hydre, persistante tant que le canal dure)
 let sanc3 = {};
@@ -149,7 +150,10 @@ function init3D(canvas) {
 function loadModels() {
   if (!THREE.GLTFLoader) return;
   const loader = new THREE.GLTFLoader();
+  const users = {};   // url → [key, def]… : a file shared by several ranks is fetched and parsed once
   function loadUnit(key, def) {
+    if (users[def.url]) { users[def.url].push([key, def]); return; }
+    users[def.url] = [[key, def]];
     loader.load(def.url,
       function (gltf) {
         // Créatures = meshes low-poly « shell soup » hand-editées (greffes, fills, recombinaisons) :
@@ -166,7 +170,7 @@ function loadModels() {
             }
           }
         });
-        loadedModels[key] = { scene: gltf.scene, animations: gltf.animations, def: def };
+        for (const [k, d] of users[def.url]) loadedModels[k] = { scene: gltf.scene, animations: gltf.animations, def: d };
       },
       undefined,
       function () { console.warn('Myths Fight: modèle non chargé', def.url, '(servir via http, pas file://)'); });
@@ -504,7 +508,9 @@ function switchAction(o, want, u) {
     : want === 'shieldWalk' ? (o.actions.shieldWalk || o.actions.walk || o.actions.idle)
     : BRACE_WALK[want] ? (o.actions[want] || o.actions.brace || o.actions.idle || o.actions.walk)
     : o.actions[want]) || o.actions.walk || o.actions.idle;
-  if (!next || next === o.activeAction) return;
+  // Polyphème's 'throw' and 'attack' share one clip: that switch must still be configured (LoopOnce ↔ LoopRepeat).
+  const same = next === o.activeAction;
+  if (!next || (same && want !== 'throw' && o.current !== 'throw')) return;
   next.reset();
   // CATAPULTER (combat-sync, docs/10) — HANDOFF SANS POP. Le clip 'Throw' porte son ROOT-MOTION : pendant le geste,
   //   le modèle avance DANS le groupe (figé à wx(u.x)), pieds plantés. À la FIN, la sim RECALE u.x/u.y en avant (le
@@ -548,7 +554,7 @@ function switchAction(o, want, u) {
     // cible à plein poids le MÊME frame que le saut de groupe → continuité monde (ni pop avant, ni glissement arrière).
     if (o.activeAction) o.activeAction.stop();
     next.setEffectiveWeight(1); next.play();
-  } else if (o.activeAction) {
+  } else if (o.activeAction && !same) {
     o.activeAction.fadeOut(0.15);
     next.fadeIn(0.15).play();
     if (o.soles) o.soles.until = o.mixer.time + 0.15;
@@ -981,6 +987,17 @@ function syncScene(world, t, dt) {
     updateGazeCone(o, gm);
   }
   for (const [id, o] of GAZE3) if (!seenGaze.has(id)) { scene.remove(o.group); disposeFxGroup(o); GAZE3.delete(id); }
+  // MURS CYCLOPÉENS (world.walls) : surgissent du sol pendant `rise`, s'y renfoncent à la fin.
+  const seenWall = new Set();
+  for (const w of world.walls) {
+    seenWall.add(w.id);
+    let o = WALL3.get(w.id);
+    if (!o) { o = { group: buildWall3D(w) }; scene.add(o.group); WALL3.set(w.id, o); }
+    const W = CFG.cyclope.wall, k = clamp(Math.min(w.age / W.rise, (W.dur - w.age) / 0.6), 0, 1);
+    o.group.position.y = (k - 1) * WALL_H;
+    o.group.rotation.z = w.flash > 0 ? Math.sin(t * 70) * 0.02 : 0;
+  }
+  for (const [id, o] of WALL3) if (!seenWall.has(id)) { scene.remove(o.group); WALL3.delete(id); }
   // SPIRALES D'ENLACEMENT (constriction Python/Hydre) — lues DIRECTEMENT sur l'état sim persistant (u.constrictTargets) :
   //   une spirale par proie enserrée, resserrement ∝ avancement de l'étouffement (t vs n+m). Disparaît net au relâchement.
   const seenCoil = new Set();
@@ -1462,6 +1479,24 @@ function updateBeam(o, bm) {
 }
 function disposeBeam(o) {
   o.group.traverse(function (n) { if (n.isMesh) { n.geometry.dispose(); n.material.dispose(); } });
+}
+/* Cyclopean wall: courses of rough blocks over the lane width. Block sizes vary with the wall id only (no world.rng);
+ * geometries and materials come from the shared box()/mat() caches, so nothing is disposed. */
+const WALL_H = 2.3;
+function buildWall3D(w) {
+  const g = new THREE.Group(), tones = ['#b9ac92', '#a79a80', '#c6baa0'];
+  const width = 2 * (CFG.separation.laneHalf + 5) * MAP.sz, depth = 2 * CFG.cyclope.wall.half * MAP.sx;
+  for (let row = 0; row < 3; row++) {
+    const h = WALL_H / 3, n = row % 2 ? 4 : 5, len = width / n;
+    for (let i = 0; i < n; i++) {
+      const v = ((w.id * 7 + row * 5 + i * 3) % 5) / 5;   // 0..0.8
+      const b = box(depth * (0.9 + 0.1 * (i % 2)), h * 0.95, len * 0.95, tones[(row + i + w.id) % 3], (v - 0.4) * 0.12, h * (row + 0.5), -width / 2 + len * (i + 0.5));
+      b.rotation.y = (v - 0.4) * 0.12; b.rotation.x = (v - 0.4) * 0.05;
+      g.add(b);
+    }
+  }
+  g.position.set(wx(w.x), -WALL_H, wz(w.y));
+  return g;
 }
 function disposeFxGroup(o) {
   o.group.traverse(function (n) { if (n.isMesh) { n.geometry.dispose(); if (n.material.dispose) n.material.dispose(); } });

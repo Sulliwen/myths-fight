@@ -247,7 +247,7 @@ const CFG = {
   cards: {
     handMax: 7,                                   // cartes en main au plus
     start: { lignee: 2, terre: 1, ciel: 2 },      // main de départ : lignées garanties, puis dessus de chaque pioche
-    drawEvery: 30,                                // secondes entre deux pioches gratuites
+    drawEvery: 20,                                // secondes entre deux pioches gratuites
     buy: { baseCost: 50, growth: 1.35 },          // pioche payante : prix × growth à chaque achat, sans plafond
     burnGold: 10,                                 // or rendu par une carte brûlée
     powerCost: 200,                               // or pour installer un pouvoir divin
@@ -364,6 +364,14 @@ const CFG = {
       durLegendaire: 4.0,   // durée de l'effet PARTIEL sur un légendaire
       slowLegendaire: 0.35, // facteur de ralenti (slowMove/slowAttack) d'un légendaire touché (pas de statue, pas de bris)
     },
+    // ÉGIDE (Méduse de l'Égide, auto) — bouclier divin sur les alliés proches ; qui les frappe AU CONTACT est pétrifié un instant.
+    aegis: { trigger: 60, radius: 60, dur: 4, dr: 0.4,             // ennemi à moins de trigger ; alliés couverts dans radius ; part de dégât retirée
+      durMortel: 2.5, durMythique: 1.5, durLegendaire: 2.0, slowLegendaire: 0.5 },   // pétrification courte (mêmes champs que petrify)
+  },
+  // CYCLOPE (docs/14 §9.5) — Mur cyclopéen (auto, dès le rang 3) : un mur de blocs barre le couloir aux seuls ENNEMIS. « à équilibrer »
+  cyclope: {
+    wall: { minDist: 24, ahead: 0.5, aheadMin: 18, aheadMax: 40,   // ennemi à plus de minDist ; mur posé à ahead × distance, borné
+      half: 5, rise: 0.45, dur: 9, hpMult: 0.8, gap: 60 },         // demi-épaisseur, montée (s), durée (s), PV = part de ceux du Cyclope, écart mini entre deux murs du même camp
   },
   // CHASSERESSES D'ARTÉMIS (docs/14 §9.2) — Esquive (passive, Nymphe/Atalante) + Trait d'Atalante (activable, légendaire).
   //   PROPRE à Olympe (lignée `chasseur`) : rien sur l'archétype ARCH partagé → aucune contamination des autres factions.
@@ -374,7 +382,10 @@ const CFG = {
   //   Séquence = geste de tir (verrou `u.traitLock` = `cap.duration`), flèche décochée à `cap.releaseFrac × duration`
   //   (`world.pendingTraits`), effet DIFFÉRÉ à l'IMPACT de la flèche (marqueur `pr.trait` sur le projectile). Ci-dessous :
   //   vitesse de vol pleine carte + couleurs de la traînée radiante (or solaire d'Artémis). « à équilibrer ».
-  chasseresse: { traitDmgMult: 12, traitProjSpeed: 620,
+  chasseresse: {
+    // FUREUR DE L'OURSE (auto) : un ennemi à moins de trigger → l'arc est lâché, griffes pendant dur secondes. « à équilibrer »
+    fury: { trigger: 26, dur: 5, range: 14, dmgMult: 1.4, rateMult: 1.5, attack: 'tranchant', impactFrac: 0.5 },
+    traitDmgMult: 12, traitProjSpeed: 620,
     traitFx: { core: '#fff6d8', glow: '#ffcf5a', trail: '#ffe49a' } },   // éclat blanc-doré : cœur, halo, traînée
   // PHALANGE (docs/14 §9.1) — Synaspismos (passive de formation) + Charge d'Arès (activable, Champion). « à équilibrer »
   //   PROPRE à Olympe (lignée `hoplite`) : rien sur l'archétype ARCH partagé → aucune contamination des autres tanks.
@@ -485,9 +496,21 @@ const RANK_ORDER = ['mortel', 'mythique', 'legendaire'];
 /* Refonte à 7 rangs (docs/03) : le rang joué est numérique (1..7). Les trois paliers historiques ne servent plus qu'à
  * adresser le contenu encore écrit pour 3 rangs (noms, modèles, capacités), en attendant les 7 stades de chaque lignée. */
 const RANK_MAX = 7;
-const RANK_TIER_FIRST = { mortel: 1, mythique: 3, legendaire: 7 };
+const RANK_TIER_FIRST = { mortel: 1, mythique: 3, mythologique: 5, legendaire: 7 };
 function rankNum(rank) { return typeof rank === 'number' ? rank : RANK_TIER_FIRST[rank]; }
 function tierOfRank(rank) { const n = rankNum(rank); return n >= 7 ? 'legendaire' : n >= 3 ? 'mythique' : 'mortel'; }
+/* Content of a lineage at a rank (docs/03 point 4), from the most precise key to the widest: the exact rank (1..7), then its
+ * tier. A lineage written for FOUR tiers (Olympe) adds the key 'mythologique' for ranks 5-6; 'mythique' then means ranks 3-4.
+ * Without that key, ranks 5-6 read 'mythique', so the other pantheons keep their three tiers.
+ * `u.rank` stays on three values: it is the CATEGORY that rules read on a target (bounty, parry, petrification, choke). */
+function rankContent(map, rank) {
+  if (!map) return undefined;
+  const n = rankNum(rank);
+  if (map[n] !== undefined) return map[n];
+  if ((n === 5 || n === 6) && map.mythologique !== undefined) return map.mythologique;
+  return map[tierOfRank(n)];
+}
+function creatureName(creatureId, rank) { return rankContent(CREATURES[creatureId].nom, rank); }
 
 /* Sélection RTS au cliqué-glissé (marquee) — règle « UNE SEULE unité » partagée 2D/3D (docs/01).
  * `units` = world.units (créatures, pas les bâtiments). `rect` = rectangle écran NORMALISÉ
@@ -593,7 +616,7 @@ function groupInfo(list) {
     if (r) { r.count++; r.hp += Math.max(0, e.hp); r.maxHp += e.maxHp; continue; }
     const isB = !!e.type;
     rows.set(k, {
-      nom: e.type === 'tower' ? towerIdentity(e.defId, e.rankNum).nom : isB ? BUILDING_DEFS[e.defId].nom : CREATURES[e.creatureId].nom[e.rank],
+      nom: e.type === 'tower' ? towerIdentity(e.defId, e.rankNum).nom : isB ? BUILDING_DEFS[e.defId].nom : creatureName(e.creatureId, e.rankNum || e.rank),
       rang: rankLabel(e.rankNum || e.rank), rank: e.rank || null,
       count: 1, hp: Math.max(0, e.hp), maxHp: e.maxHp,
     });
@@ -706,8 +729,13 @@ const FACTIONS = {
       //     behavior 'charge' (id 'charge-ares') dispatché par fireZoneAbility → applyChargeAres (sim.js). CC via le
       //     socle de statuts (§9.7). Tunables dans CFG.phalange.charge. API testable : castAbility(world,u,'charge-ares',x,y).
       { id: 'hoplite', role: 'tank', attack: 'perce', armor: 'maille', rankBase: { legendaire: { armor: 'plaque' } },
-        rankFormation: { mythique: true, legendaire: false },   // Synaspismos : formation au seul Mythique (Myrmidon). Le Champion (légendaire) N'agglutine PAS — Synaspismos évolue en Défense ultime (activable) ; il commande le bloc en tête. PAS au Mortel
-        rankCapacites: { legendaire: [
+        rankFormation: { mythique: true, legendaire: false },   // rangs 3 à 6 (Myrmidon puis Sparte)
+        //   // Synaspismos : formation au seul Mythique (Myrmidon). Le Champion (légendaire) N'agglutine PAS — Synaspismos évolue en Défense ultime (activable) ; il commande le bloc en tête. PAS au Mortel
+        rankCapacites: { mythologique: [
+          // SPARTE (rangs 5-6) : même Appel, mais une petite escorte de Myrmidons (squadCount/escortRank priment sur CFG.phalange.defenseUltime).
+          { id: 'appel', nom: 'Appel aux armes', type: 'auto', gauge: 'charisme', cost: 100, behavior: 'rally', cible: 'self', duration: 1.167, releaseFrac: 0.479,
+            squadCount: 3, escortRank: 3 },
+        ], legendaire: [
           {
             // L'APPEL AUX ARMES (docs/14 §9.1) — capacité AUTO one-shot, jauge CHARISME (régén passive PURE, se remplit
             //   dès le recrutement). Le Champion arrive SEUL ; à jauge pleine il LÈVE SA LANCE (verrou d'anim 'rally') et,
@@ -740,7 +768,7 @@ const FACTIONS = {
             behavior: 'defense-ultime', cible: 'self', mode: 'toggle',   // BASCULE on/off (u.squareOn) → le bouton reflète l'état ALLUMÉ/éteint (ui-ux)
           },
         ] },
-        rankGauges: { legendaire: {
+        rankGauges: { mythologique: { charisme: { max: 100, regen: 10, start: 0 } }, legendaire: {
           faveur: { max: 100, onDealt: 0.5, onTaken: 0.4, regen: 3, start: 0 },   // Faveur de combat du Champion (alimente la Charge) — « à équilibrer »
           // CHARISME (docs/14 §9.1) : jauge de l'Appel, régén passive PURE (regen seul, pas d'onDealt/onTaken → elle ne
           //   dépend PAS du combat). start:0 → vide au spawn ; regen calibrée pour un 1er appel ~10 s après recrutement
@@ -748,14 +776,15 @@ const FACTIONS = {
           charisme: { max: 100, regen: 10, start: 0 },
         } },
         b: 'Gymnase', lignee: 'Phalange', meleeImpactFrac: 0.43,
-        noms: { mortel: 'Hoplite', mythique: 'Myrmidon', legendaire: "Champion d'Arès" },
+        noms: { mortel: 'Hoplite', mythique: 'Myrmidon', mythologique: 'Sparte', legendaire: 'Ényalios' },
         // rankLore = fiche PAR RANG (dashboard créature). `lore` ci-dessous = fiche de LIGNÉE (bâtiment). Voix d'Olympe, cf. docs/15 §8.
         rankLore: {
           mortel: "Soldat-citoyen de la cité, casqué de bronze : il tient le rang, l'hoplon serré contre l'épaule de son voisin. Sa force n'est pas dans le bras mais dans la ligne — un mur d'hommes qui jamais n'ouvre sa faille.",
           mythique: "Guerrier-fourmi d'Achille, né du peuple qu'Éaque tira des fourmis d'Égine : jamais seul, toujours en essaim. Serrés boucliers contre boucliers — le Synaspismos —, les Myrmidons dressent une seule carapace de bronze où les lances se répondent.",
-          legendaire: "Héros voué au dieu de la guerre, il ne se fond pas dans le rang : il le commande, en tête. À son ordre l'escouade se referme en carré hérissé ; à son cri elle s'ouvre et il fonce, la Charge d'Arès brisant la ligne d'en face.",
+          mythologique: "Cadmos sema les dents du dragon d'Arès, et des hommes en armes surgirent du sillon. Le Sparte est né casqué, la lance déjà au poing. Il frappe le sol et d'autres guerriers se lèvent derrière lui.",
+          legendaire: "Son nom est le cri que poussent les hoplites en chargeant. Dieu des combats, il marche devant son escouade, la referme en carré hérissé, puis fonce et brise la ligne d'en face. Un dieu ne meurt pas : vaincu, il se retire.",
         },
-        lore: "Soldat-citoyen grec combattant en phalange ; au Mythique, le Myrmidon, guerrier-fourmi d'Achille ; au Légendaire, le Champion d'Arès, héros à pied du dieu de la guerre." },
+        lore: "L'hoplite, soldat-citoyen qui tient le rang ; le Myrmidon, guerrier-fourmi d'Achille ; le Sparte, né tout armé des dents du dragon d'Arès ; enfin Ényalios, le dieu dont les hoplites crient le nom en chargeant." },
       // CHASSERESSES D'ARTÉMIS (archères, projectile) — projReleaseFrac = instant de DÉCOCHE en FRACTION du cycle
       //   (0–1), mesuré sur le clip Attack (la main de corde lâche ; cf. launchBone = main d'arc dans js3d/models.js).
       //   Les 3 rangs PARTAGENT le rig + les clips de la base (toxotes.glb) → décoche UNIFORME 0,62, aucun override
@@ -768,9 +797,12 @@ const FACTIONS = {
       //   rankCapacites.legendaire = TRAIT D'ATALANTE (activable, jauge Faveur) : tir INFAILLIBLE pleine carte (pas de clamp de portée)
       //               → cible mortelle/mythique = MORT instantanée, légendaire = DÉGÂT MASSIF (CFG.chasseresse.traitDmgMult). Ne cible que des créatures.
       { id: 'chasseur', role: 'ranged', b: "Bois sacré d'Artémis", lignee: 'Chasseresses d\'Artémis', projReleaseFrac: 0.62,
-        rankDodge: { mythique: 0.20, legendaire: 0.40 },   // esquive des TIRS par rang (0 % au Mortel : absent) — « à équilibrer »
-        rankCapacites: { legendaire: [{
-          id: 'trait', nom: "Trait d'Atalante", type: 'activable', gauge: 'faveur', cost: 100,   // cost = faveurMax → jauge PLEINE requise
+        rankDodge: { mythologique: 0.40, legendaire: 0.40 },   // esquive des TIRS par rang (0 % au Mortel : absent) — « à équilibrer »
+        // FUREUR DE L'OURSE (auto, dès le rang 3) : temps mort seul, sans jauge (la Faveur reste au Trait). Chiffres : CFG.chasseresse.fury.
+        rankCapacites: (function () {
+          const fury = { id: 'fureur-ourse', nom: "Fureur de l'ourse", desc: "Un ennemi trop près : elle lâche l'arc et frappe à coups de griffes", type: 'auto', cost: 0, cooldown: 14, behavior: 'fury', cible: 'self' };
+          return { mythique: [fury], mythologique: [fury], legendaire: [fury, {
+          id: 'trait', nom: 'Trait céleste', type: 'activable', gauge: 'faveur', cost: 100,   // cost = faveurMax → jauge PLEINE requise
           // behavior 'trait' : tir INFAILLIBLE mono-cible, PORTÉE = toute la carte (aucun `portee`/clamp — cf. fireZoneAbility → fireTraitShot).
           //   `cible: 'creature'` = ne vise QUE des créatures ennemies (résolution : la plus proche du point désigné). Le dézoom/visée = ui-ux.
           // CONTRAT DE SYNCHRO (combat-sync, docs/10) : geste de tir à l'arc décoché → flèche SUBLIMÉE → effet DIFFÉRÉ à l'impact.
@@ -778,14 +810,16 @@ const FACTIONS = {
           //   `oly_chasseur`, models.js) → la flèche (projKind 'trait-arrow') part de l'arc (launchBone main gauche) à releaseFrac × duration.
           behavior: 'trait', cible: 'creature', attack: 'perce',   // attack = type du dégât massif (cible légendaire) ; kill direct sinon (pas de type)
           duration: 1.6, releaseFrac: 0.62, projKind: 'trait-arrow',   // verrou d'anim + instant de décoche (fraction du cycle) + kind du projectile sublimé
-        }] },
+        }] };
+        })(),
         rankGauges: { legendaire: { faveur: { max: 100, onDealt: 0.5, onTaken: 0.4, regen: 3, start: 0 } } },   // Faveur de combat d'Atalante (alimente le Trait) — « à équilibrer »
         rankLore: {
           mortel: "Fille vouée à Artémis, qui enfant dansa l'ourse à Brauron pour la déesse. L'arc bandé sous la lune, elle guette la lisière et décoche de loin : le gibier tombe avant même d'avoir flairé le danger.",
-          mythique: "Naïade du cortège de la déesse, liée par le vœu de chasteté, si prompte qu'aucun trait ennemi ne l'atteint : elle danse hors de leur vol. Et son propre trait, lui, ne manque jamais sa cible.",
-          legendaire: "Exposée au berceau, une ourse d'Artémis l'allaita ; première à ensanglanter le sanglier de Calydon, nul jamais ne la devança à la course. Son Trait ne connaît ni distance ni merci : où qu'il vise, à travers toute l'arène, il tue.",
+          mythique: "Enfant, elle dansait l'ourse à Brauron. Une nuit, la peau ne s'est plus détachée. De loin elle tire encore ; de près, elle lâche l'arc et ce sont des griffes qui frappent.",
+          mythologique: "Exposée au berceau, une ourse d'Artémis l'allaita. Première à blesser le sanglier de Calydon, nul jamais ne la devança à la course : elle court si vite que les flèches la manquent.",
+          legendaire: "Compagne d'Artémis changée en ourse, puis placée parmi les étoiles : la Grande Ourse. Son trait tombe du ciel et traverse toute l'arène. Les étoiles lui rendent ce que la métamorphose lui avait pris.",
         },
-        noms: { mortel: 'Chasseresse', mythique: 'Nymphe', legendaire: 'Atalante' }, lore: "La chasseresse vouée à Artémis, qui enfant dansa l'ourse à Brauron ; puis la nymphe de son cortège, naïade au vœu de chasteté qui jamais ne manque son trait ; enfin Atalante, qu'une ourse de la déesse allaita au berceau, première à percer le sanglier de Calydon et que nul ne devança jamais à la course." },
+        noms: { mortel: 'Chasseresse', mythique: 'Femme-ourse', mythologique: 'Atalante', legendaire: 'Callisto' }, lore: "La chasseresse vouée à Artémis, qui enfant dansa l'ourse à Brauron ; puis la femme-ourse, dont la peau de fête ne s'est plus détachée ; Atalante, qu'une ourse de la déesse allaita au berceau et que nul ne devança jamais à la course ; enfin Callisto, la Grande Ourse, placée parmi les étoiles." },
       // LIMIER (morsure, mêlée) — meleeImpactFrac = frame de CLAQUEMENT de la gueule (tête à l'extension max vers la
       //   cible). Mortel = rig maison (clip Attack 1,333 s, socket Jaw) ; Orthros/Cerbère = clip Bite Mesh2Motion (0,867 s,
   //   socket Head). Claquement à 0,525 dans les deux cas → frac PARTAGÉE 0,525 (cf. models.js).
@@ -793,13 +827,14 @@ const FACTIONS = {
       //   rankBite   = nb de gueules mordantes par rang → MORSURE MULTIPLE (Orthros 2, Cerbère 3 ; Molosse : simple).
       //   rankTetany = Cerbère (légendaire) TÉTANISE ses cibles mordues (rooted+disarmed, maintenu tant qu'il mord).
       //   Résolus par rang dans computeStats (st.heads / st.tetany), posés sur l'unité (u.heads / u.tetany). « à équilibrer »
-      { id: 'limier', role: 'fast', b: 'Chenil de guerre', lignee: 'Nichée d\'Échidna', meleeImpactFrac: 0.525, rankBite: { mythique: 2, legendaire: 3 }, rankTetany: { legendaire: true },
+      { id: 'limier', role: 'fast', b: 'Chenil de guerre', lignee: 'Nichée d\'Échidna', meleeImpactFrac: 0.525, rankBite: { mythique: 2, mythologique: 3, legendaire: 3 }, rankTetany: { legendaire: true },
         rankLore: {
           mortel: "Chien de guerre de Molossie, en Épire : une seule gueule, mais taillée pour la meute et la traque. Il fond sur les flancs, mord et ne lâche plus — le maillon mortel de la portée d'Échidna.",
           mythique: "Chien bicéphale né d'Échidna, gardien des bœufs rouges de Géryon jusqu'à ce que la massue d'Héraclès l'abatte. Deux gueules qui claquent d'un même élan : sa morsure frappe double, frère de l'Hydre et de Cerbère.",
-          legendaire: "Le veilleur tricéphale des Enfers, à la voix d'airain, dont nul mort ne ressort. Ses trois gueules saisissent la proie et la clouent au seuil : figée, désarmée, elle n'ira pas plus loin — comme les morts qu'il retient.",
+          mythologique: "Le veilleur tricéphale des Enfers, à la voix d'airain, dont nul mort ne ressort. Trois gueules, trois proies : il mord tout ce qui passe le seuil.",
+          legendaire: "Il ne garde plus la porte : la porte est partout où il se couche. Il a retrouvé les cinquante têtes que lui donnait Hésiode, et ce qu'il mord reste cloué sur place, figé et désarmé.",
         },
-        noms: { mortel: 'Molosse', mythique: 'Orthros', legendaire: 'Cerbère' }, lore: "Le molosse d'Épire, chien de guerre à tête unique ; puis Orthros le bicéphale, gardien des bœufs rouges de Géryon jusqu'à ce que la massue d'Héraclès l'abatte ; enfin Cerbère aux trois gueules et à la voix d'airain, veilleur des Enfers dont nul mort ne ressort. Une tête, deux, trois : toute la nichée d'Échidna, frères de l'Hydre — plus la lignée gagne de gueules, plus elle s'enfonce chez les morts." },
+        noms: { mortel: 'Molosse', mythique: 'Orthros', mythologique: 'Cerbère', legendaire: 'Cerbère déchaîné' }, lore: "Le molosse d'Épire, chien de guerre à tête unique ; puis Orthros le bicéphale, gardien des bœufs rouges de Géryon jusqu'à ce que la massue d'Héraclès l'abatte ; Cerbère aux trois gueules et à la voix d'airain, veilleur des Enfers dont nul mort ne ressort ; enfin Cerbère déchaîné, qui a quitté la porte et retrouvé ses cinquante têtes. Une tête, deux, trois, cinquante : toute la nichée d'Échidna, frères de l'Hydre — plus la lignée gagne de gueules, plus elle s'enfonce chez les morts." },
       // SERPENT (Olympe = morsure, mêlée — role 'aoe' à portée de contact, PAS de projectile) — meleeImpactFrac =
       //   frame de FRAPPE (tête/gueule à l'extension max vers la cible). Clips DISTINCTS par rang → override PAR RANG
       //   via rankBase : Serpent 0,475 (base), Python 0,40, Hydre 0,45. impactSocket = tête (cf. models.js).
@@ -813,23 +848,25 @@ const FACTIONS = {
       //       venom    = les morsures/constrictions appliquent le DoT de venin (Hydre seule).
       //       regrow   = têtes dynamiques 5→9 + Repousse au tranchant (Hydre seule).
       { id: 'serpent', role: 'aoe', b: 'Marais de Lerne', lignee: 'Engeance de Lerne', meleeImpactFrac: 0.475,
-        rankBase: { mythique: { meleeImpactFrac: 0.40 }, legendaire: { meleeImpactFrac: 0.45 } },
+        rankBase: { mythique: { meleeImpactFrac: 0.45 }, legendaire: { meleeImpactFrac: 0.45 } },   // rangs 3 à 7 : clip Bite de l'Hydre
         rankCapacites: (function () {
           const constriction = { id: 'constriction', nom: 'Constriction', type: 'auto', gauge: 'faveur', cost: 100, behavior: 'constrict' };
-          return { mythique: [constriction], legendaire: [constriction] };
+          return { mythique: [constriction], legendaire: [constriction] };   // rangs 3 à 6, puis 7
         })(),
         rankGauges: (function () {
           const faveur = { max: 100, onDealt: 0.6, onTaken: 0.4, regen: 5, start: 0 };   // se charge au combat (start 0) ; régén-filet pour re-prendre pendant le canal — « à équilibrer »
           return { mythique: { faveur: faveur }, legendaire: { faveur: faveur } };
         })(),
         rankConstrict: { mythique: { slots: 1, chokeDiv: 1, venom: false, regrow: false },
+                         mythologique: { slots: 3, chokeDiv: 2, venom: true, regrow: false },   // Hydre de Lerne ; la Repousse attend le rang 7
                          legendaire: { slots: 3, chokeDiv: 2, venom: true, regrow: true } },
         rankLore: {
           mortel: "Le serpent des marais, bas dans les roseaux, froid et patient. Il ne charge pas : il attend, se love et frappe au ras du sol quiconque s'approche trop — le premier anneau de l'engeance de Lerne.",
-          mythique: "Python, le grand serpent qui gardait l'oracle de Delphes avant qu'Apollon ne le perce de ses flèches. Colosse d'écailles, il enroule ses anneaux autour d'une proie et l'étouffe — une seule prise, mais implacable.",
-          legendaire: "L'Hydre du marais de Lerne : tranchez une tête, deux repoussent au moignon. Ses multiples gueules venimeuses enserrent plusieurs proies à la fois et distillent leur poison — on ne l'épuise pas, on s'y enlise.",
+          mythique: "Ce qu'on prenait pour un nœud de couleuvres n'avait qu'un seul corps. L'Hydre est encore jeune et mince : elle enlace une proie à la fois, mais ne la lâche plus.",
+          mythologique: "L'Hydre du marais de Lerne et ses neuf têtes, celle qu'affronta Héraclès. Ses gueules venimeuses enserrent plusieurs proies à la fois et distillent leur poison — on ne l'épuise pas, on s'y enlise.",
+          legendaire: "Héraclès n'a pu tuer la tête du milieu : il l'a enterrée sous un rocher, au bord de la route de Lerne. Elle a soulevé la pierre, et un corps a repoussé. Tranchez une tête, deux reviennent.",
         },
-        noms: { mortel: 'Serpent', mythique: 'Python', legendaire: 'Hydre de Lerne' }, lore: "Le serpent, puis Python le grand serpent de Delphes, enfin l'Hydre de Lerne qui repousse sans cesse ses têtes tranchées." },
+        noms: { mortel: 'Serpent', mythique: 'Jeune Hydre', mythologique: 'Hydre de Lerne', legendaire: 'Hydre immortelle' }, lore: "Le serpent des marais ; la jeune Hydre, qu'on prenait pour un nœud de couleuvres ; l'Hydre de Lerne aux neuf têtes ; enfin l'Hydre immortelle, dont la tête enterrée par Héraclès a soulevé son rocher." },
       // CYCLOPE d'Olympe : lignée de MÊLÉE lourde aux 3 rangs (Berger → Artisan → Ouranien). L'attaque de BASE est un
       //   écrasement de CONTACT, identique au Berger pour les 3 rangs (même clip Attack, même meleeImpactFrac).
       //   ⚠️ Réconciliation 2026-06-29 : les rangs 2-3 étaient des LANCEURS DE ROCHERS à distance (rankBase
@@ -889,7 +926,6 @@ const FACTIONS = {
           //       Ouranien (legendaire): 1.62 × 1.70 = 2.754  (→ lancer droit : u.x += 80.2, u.y += 5.9)
           //   La composante avant (72.6 / 80.2 u-sim) recolle aux anciens `advance` (73 / 80) — cohérent. « à équilibrer ».
           const lungeLocal = { forward: 3.057, lateral: -0.385 };   // vecteur LOCAL net du root (mètres Blender), commun aux 2 rangs
-          const artisan  = Object.assign({}, base, { lunge: Object.assign({}, lungeLocal, { scale: 2.495 }) });   // Cyclope Artisan (mythique)
           const ouranien = Object.assign({}, base, { lunge: Object.assign({}, lungeLocal, { scale: 2.754 }) });   // Cyclope Ouranien (legendaire)
           // ===== CAPACITÉ AUTO — « Rayon de l'œil » (docs/14 §6), première capacité de type 'auto' livrée. =====
           //   ⚠️ PORTÉE PAR LE SEUL CYCLOPE OURANIEN (légendaire, rang 3) — PAS l'Artisan (mythique, rang 2). Décision
@@ -911,8 +947,11 @@ const FACTIONS = {
             behavior: 'beam', cible: 'ligne', attack: 'magie', portee: 250, beamWidth: 20, dmgMult: 1.5,   // dégâts = u.dmg × dmgMult (magie) — « à équilibrer »
             duration: 1.3, releaseFrac: 0.5, headPitchDeg: 60, color: '#b388ff',   // headPitchDeg/color = contrat VISUEL (renderer) ; duration/releaseFrac = foi SIM
           };
-          // Artisan (mythique) = Catapulter SEUL ; Ouranien (légendaire) = Catapulter + Rayon de l'œil.
-          return { mythique: [artisan], legendaire: [ouranien, rayon] };   // rayon = Cyclope Ouranien (rang 3) UNIQUEMENT
+          // MUR CYCLOPÉEN (auto, dès le rang 3, docs/14 §9.5) : temps mort seul, sans jauge. Chiffres : CFG.cyclope.wall.
+          const mur = { id: 'mur-cyclopeen', nom: 'Mur cyclopéen', desc: 'Dresse un mur de blocs qui arrête les ennemis', type: 'auto', cost: 0, cooldown: 26, behavior: 'wall', cible: 'self' };
+          // Polyphème (rangs 5-6) : son modèle n'a pas le clip 'Throw' → geste d'écrasement sur place (2,7 s, main tendue à 0,5), sans lunge.
+          const polypheme = Object.assign({}, base, { duration: 2.7, releaseFrac: 0.5 });
+          return { mythique: [mur], mythologique: [mur, polypheme], legendaire: [mur, ouranien, rayon] };   // rayon = Cyclope Ouranien UNIQUEMENT
         })(),
         // Config des jauges de créature (docs/14 §3.1). Jauges PAR RANG, absentes au Berger :
         //   - FAVEUR (combat) alimente Catapulter (Artisan + Ouranien) : démarre à 80 % + régén passive LENTE.
@@ -922,15 +961,16 @@ const FACTIONS = {
         rankGauges: (function () {
           const faveur = { max: 100, onDealt: 0.6, onTaken: 0.4, regen: 4, start: 0.8 };
           const mana = { max: 100, regen: 8, start: 0.25 };   // ~9-10 s pour le 1er rayon, ~12,5 s ensuite — « à équilibrer »
-          return { mythique: { faveur: faveur }, legendaire: { faveur: faveur, mana: mana } };   // mana = Ouranien seul
+          return { mythologique: { faveur: faveur }, legendaire: { faveur: faveur, mana: mana } };   // mana = Ouranien seul
         })(),
         rankLore: {
           mortel: "Pâtre de haute taille, il a trouvé au fond d'une caverne un crâne énorme, percé d'un seul trou au milieu du front. Il s'en coiffe, et les voyageurs jurent avoir vu un géant à l'œil unique. Il a pourtant deux yeux pour viser, et ses poings font le reste.",
-          mythique: "Gastérocheire, « mains-au-ventre », maçon des murs cyclopéens de Mycènes et de Tirynthe, dont chaque bloc pèse plus qu'un attelage. Ce qu'il sait bâtir, il sait le jeter : il ramasse un rocher et le catapulte au loin.",
+          mythique: "Gastérocheire, « mains-au-ventre », maçon des murs de Mycènes et de Tirynthe, dont chaque bloc pèse plus qu'un attelage. L'œil unique qu'on croyait voir sous le crâne est devenu vrai. Il dresse un mur en travers de la route.",
+          mythologique: "Polyphème, fils de Poséidon, le pâtre géant de l'Odyssée : un pic boisé qui se dresse seul, à l'écart des autres. Ulysse n'est pas encore venu, son œil est grand ouvert. Il ne craint pas Zeus, et lance ses rochers sans se pencher.",
           legendaire: "Brontès, Stéropès, Argès — les trois grands Cyclopes d'Hésiode, fils d'Ouranos, forgerons de la foudre de Zeus. Leur jet de pierre est le plus dévastateur, et de leur œil unique jaillit un rai de feu forgé à la source de l'éclair.",
         },
-        noms: { mortel: 'Berger au crâne', mythique: 'Cyclope Artisan', legendaire: 'Cyclope Ouranien' },
-        lore: "Berger au crâne : un colosse à deux yeux, coiffé d'un crâne d'éléphant nain dont le trou passe pour un œil unique ; il broie à mains nues. Cyclope Artisan : gastérocheire (« mains-au-ventre »), bâtisseur des murs cyclopéens de Mycènes, Tirynthe et Argos ; il lance d'énormes blocs ramassés au sol. Cyclope Ouranien : Brontès, Stéropès et Argès, les trois grands Cyclopes d'Hésiode, fils d'Ouranos, forgerons de la foudre de Zeus — leur jet est le plus dévastateur." },
+        noms: { mortel: 'Berger au crâne', mythique: 'Cyclope Artisan', mythologique: 'Polyphème', legendaire: 'Cyclope Ouranien' },
+        lore: "Berger au crâne : un colosse à deux yeux, coiffé d'un crâne d'éléphant nain dont le trou passe pour un œil unique ; il broie à mains nues. Cyclope Artisan : gastérocheire (« mains-au-ventre »), bâtisseur des murs cyclopéens de Mycènes, Tirynthe et Argos. Polyphème : le pâtre géant de l'Odyssée, fils de Poséidon, avant la venue d'Ulysse ; il lance des rochers sans jamais se courber. Cyclope Ouranien : Brontès, Stéropès et Argès, les trois grands Cyclopes d'Hésiode, fils d'Ouranos, forgerons de la foudre de Zeus — leur jet est le plus dévastateur." },
       // GORGONE (regard pétrifiant, projectile) — le « tir » est le RAYON DE REGARD projeté depuis la TÊTE (pas un objet
       //   lancé d'une main). launchBone = tête (cf. js3d/models.js). projReleaseFrac = frame où le regard/les serpents se
       //   PROJETTENT vers l'avant (apex du geste de tête/chevelure) : Gorgone & Euryale 0,58 (même rig Mixamo, geste de
@@ -938,7 +978,7 @@ const FACTIONS = {
       //   PAR RANG via rankBase. projColor verdâtre = teinte de pétrification (méta projectile, repli projKind 'arrow').
       { id: 'gorgone', role: 'ranged', b: 'Antre des Gorgones', lignee: 'Sœurs Gorgones', projReleaseFrac: 0.57, projColor: '#9fe6a0',
         // Mortel (rangs 1-2) = Dame aux tresses : une archère, flèche ordinaire lâchée comme celle de la Chasseresse (0,62).
-        rankBase: { mortel: { projReleaseFrac: 0.62, projColor: '#ffe9a0' }, mythique: { projReleaseFrac: 0.57 }, legendaire: { projReleaseFrac: 0.75 } },
+        rankBase: { mortel: { projReleaseFrac: 0.62, projColor: '#ffe9a0' }, mythique: { projReleaseFrac: 0.57 }, mythologique: { projReleaseFrac: 0.75 }, legendaire: { projReleaseFrac: 0.75 } },
         // CAPACITÉS DE CRÉATURE (docs/14 §9.6) — jauge MANA partagée (régén passive), résolue par rang :
         //   - Euryale (mythique) : « Le Cri d'Euryale » — AUTO, onde en cône qui empile une entrave (→ racine au plafond).
         //   - Méduse (légendaire) : cumule Le Cri + « Regard pétrifiant » — ACTIVABLE en cône (pétrifie par rang de la cible).
@@ -947,14 +987,16 @@ const FACTIONS = {
         //   Le COMPORTEMENT en cône (angles/portées/durées) vit dans CFG.gorgone (foi sim) ; le mode visée + réticule de
         //   cône + dézoom + FX/anneaux = ressort de `ui-ux` (différé). PROPRE à Olympe (aucune contamination ARCH). « à équilibrer ».
         rankCapacites: (function () {
-          const cri = { id: 'cri-euryale', nom: "Le Cri d'Euryale", type: 'auto', gauge: 'mana', cost: 100, behavior: 'cri', cible: 'cone' };
+          const cri = { id: 'cri-euryale', nom: 'Le Cri des Gorgones', type: 'auto', gauge: 'mana', cost: 100, behavior: 'cri', cible: 'cone' };
           // CONTRAT DE SYNCHRO (combat-sync, docs/10 & 14 §9.6) : le Regard n'est PLUS instantané. Méduse présente son
           //   visage (verrou d'anim `duration`), le faisceau part + la pétrification tombe à `releaseFrac × duration`
           //   (file `world.pendingGazes`). duration = durée du geste (clip 'attack' de Méduse) ; releaseFrac = instant de
           //   PROJECTION du regard, aligné sur le contrat modèle de Méduse (oly_gorgone rang legendaire : releaseFrac 0.75,
           //   clipDuration 1.250 → launchBone 'head'). « à équilibrer ».
           const petrify = { id: 'regard-petrifiant', nom: 'Regard pétrifiant', type: 'activable', gauge: 'mana', cost: 50, behavior: 'petrify', cible: 'cone', portee: 150, duration: 1.25, releaseFrac: 0.75 };
-          return { mythique: [cri], legendaire: [cri, petrify] };
+          // ÉGIDE (auto, rang 7) : temps mort seul, sans jauge (le Cri et le Regard se partagent déjà la Mana). Chiffres : CFG.gorgone.aegis.
+          const egide = { id: 'egide', nom: 'Égide', desc: 'Protège les alliés proches ; qui les frappe au contact est pétrifié un instant', type: 'auto', cost: 0, cooldown: 22, behavior: 'aegis', cible: 'self' };
+          return { mythique: [cri], mythologique: [cri, petrify], legendaire: [cri, petrify, egide] };
         })(),
         rankGauges: (function () {
           const mana = { max: 100, regen: 24, start: 0.3 };   // régén passive (Mana) : 1er cri ~2,9 s puis ~4,2 s ; petrify dispo dès ~0,8 s — « à équilibrer »
@@ -962,10 +1004,12 @@ const FACTIONS = {
         })(),
         rankLore: {
           mortel: "Reine des rives du lac Tritonis, elle chasse et mène les Libyens au combat. De loin, on croirait que ses tresses rampent sur ses épaules. Ceux qui l'ont vue en sont restés figés : sa beauté suffit à l'expliquer. Ses flèches, elles, n'ont rien d'une légende.",
+          3: "La première des trois sœurs que nomme Hésiode ; son nom évoque la force. Les tresses qu'on croyait voir ramper sont devenues de vrais serpents. Quand elle crie, les membres de ceux d'en face se figent.",
           mythique: "Euryale l'immortelle, dont le hurlement de rage — quand tomba sa sœur — retentit sur toute la terre. Son Cri déferle en onde sur ceux d'en face, et leurs membres, saisis d'effroi, se figent sur place.",
-          legendaire: "Méduse, seule mortelle des trois sœurs, la plus redoutée : quiconque croise son regard se change en pierre. À son Cri les rangs vacillent ; sous son Regard, ils se dressent statues — figés pour toujours au champ.",
+          mythologique: "Méduse, la plus redoutée des trois sœurs, et la seule qui puisse mourir : quiconque croise son regard se change en pierre. À son Cri les rangs vacillent ; sous son Regard, ils se dressent statues.",
+          legendaire: "Persée offrit sa tête à Athéna, qui la fixa sur son bouclier. À force de vivre parmi les dieux, la tête a retrouvé un corps, et elle a gardé l'égide : qui frappe ceux qu'elle protège devient pierre.",
         },
-        noms: { mortel: 'Dame aux tresses', mythique: 'Euryale', legendaire: 'Méduse' }, lore: "Dame aux tresses : une reine chasseresse, dont les tresses passent de loin pour des serpents. Euryale et Méduse : les Gorgones ; Méduse, la plus célèbre, change en pierre quiconque croise son regard." },
+        noms: { mortel: 'Dame aux tresses', 3: 'Sthéno', mythique: 'Euryale', mythologique: 'Méduse', legendaire: "Méduse de l'Égide" }, lore: "Dame aux tresses : une reine chasseresse, dont les tresses passent de loin pour des serpents. Sthéno, Euryale et Méduse : les trois Gorgones ; Méduse, la plus célèbre, change en pierre quiconque croise son regard. Méduse de l'Égide : revenue parmi les dieux, elle porte le bouclier d'Athéna où l'on avait fixé sa tête." },
     ],
   },
   asgard: {
@@ -1177,7 +1221,8 @@ function factionLocked(fid) { return !!(FACTIONS[fid] && FACTIONS[fid].locked); 
 function resolveCapacites(c, rank) {
   const out = [];
   if (Array.isArray(c.capacites)) for (const cap of c.capacites) out.push(cap);
-  if (c.rankCapacites && Array.isArray(c.rankCapacites[rank])) for (const cap of c.rankCapacites[rank]) out.push(cap);
+  const own = rankContent(c.rankCapacites, rank);
+  if (Array.isArray(own)) for (const cap of own) out.push(cap);
   return out;
 }
 
@@ -1189,7 +1234,8 @@ function resolveGauges(c, rank, caps) {
   if (!Object.keys(used).length) return {};   // aucune capacité à jauge → pas de jauge (supporte tout nom de jauge, ex. `defense`)
   const merged = {};
   if (c.gauges) for (const g in c.gauges) merged[g] = Object.assign({}, c.gauges[g]);
-  if (c.rankGauges && c.rankGauges[rank]) for (const g in c.rankGauges[rank]) merged[g] = Object.assign({}, merged[g] || {}, c.rankGauges[rank][g]);
+  const own = rankContent(c.rankGauges, rank);
+  if (own) for (const g in own) merged[g] = Object.assign({}, merged[g] || {}, own[g]);
   const out = {};
   for (const g in merged) if (used[g]) out[g] = merged[g];
   return out;
@@ -1199,11 +1245,11 @@ function resolveGauges(c, rank, caps) {
 function computeStats(cid, rank) {
   const c = CREATURES[cid];
   const m = RANK_MULT[rankNum(rank)];
-  rank = tierOfRank(rank);   // le contenu (rankBase, capacités…) reste adressé par palier
   // base effective = base de lignée + override PAR RANG éventuel (rankBase[rank]). Permet à une lignée d'ajuster
   // ses stats par rang (ex. Hoplite d'Olympe : armure 'plaque' au Légendaire ; Serpent : meleeImpactFrac par rang),
   // voire de changer de profil de combat. La méta projectile (projKind/projColor/projWindup) peut aussi y être surchargée.
-  const eb = (c.rankBase && c.rankBase[rank]) ? Object.assign({}, c.base, c.rankBase[rank]) : c.base;
+  // At ranks 5-6 the tier override ('mythique', edited by the balance panel) applies first, then the lineage's own one.
+  const eb = c.rankBase ? Object.assign({}, c.base, c.rankBase[tierOfRank(rank)], rankContent(c.rankBase, rank)) : c.base;
   // Capacités de créature (docs/14) résolues pour ce rang + config de jauge effective (seules les jauges
   // réellement utilisées par les capacités du rang). `range` de rang sert de repli à `cap.portee` côté sim.
   const capacites = resolveCapacites(c, rank);
@@ -1237,17 +1283,17 @@ function computeStats(cid, rank) {
     gauges: gauges,
     // Synaspismos (docs/14 §9.1) : flag de formation pour CE rang (Myrmidon/Champion → true ; Hoplite/mortel → false).
     // Consommé par spawnUnit (u.formation) puis updateFormations()/damage()/boucle d'unités (mur de lances) dans sim.js.
-    formation: !!(c.rankFormation && c.rankFormation[rank]),
+    formation: !!rankContent(c.rankFormation, rank),
     // Nichée d'Échidna (docs/14 §9.3) : nb de têtes mordantes pour CE rang (0 = attaque simple) et
     // tétanie (bool). Consommés par spawnUnit (u.heads / u.tetany) puis la boucle d'unités (collectBites/maintainTetany).
-    heads: (c.rankBite && c.rankBite[rank]) || 0,
-    tetany: !!(c.rankTetany && c.rankTetany[rank]),
+    heads: rankContent(c.rankBite, rank) || 0,
+    tetany: !!rankContent(c.rankTetany, rank),
     // Engeance de Lerne (docs/14 §9.4) : config de constriction pour CE rang (slots/chokeDiv/venom/regrow) ou null.
     // Consommée par spawnUnit (u.constrict) puis updateConstriction() dans sim.js.
-    constrict: (c.rankConstrict && c.rankConstrict[rank]) || null,
+    constrict: rankContent(c.rankConstrict, rank) || null,
     // Chasseresses d'Artémis (docs/14 §9.2) : proba d'ESQUIVE des TIRS pour CE rang (0 = ne pare aucun tir).
     // Consommée par spawnUnit (u.dodge) puis le tirage d'esquive dans damage().
-    dodge: (c.rankDodge && c.rankDodge[rank]) || 0,
+    dodge: rankContent(c.rankDodge, rank) || 0,
   };
 }
 
@@ -1478,16 +1524,14 @@ const BUILD_ZONE = {
 };
 /* Decks imposés du prototype (docs/18) : 20 cartes de Terre et 20 de Ciel. `ref` = id de bâtiment, ou rang du pouvoir dans
  * FACTIONS[f].powers. Une faction absente ici n'a pas encore de cartes. Artefacts à venir. « à équilibrer » */
+function rankCards(ref, copies) { return copies.map((n, i) => (i ? { kind: 'rang', ref: ref, rank: i + 1, n: n } : { kind: 'lignee', ref: ref, n: n })).filter(l => l.n); }
 const CARD_DECKS = {
   olympe: [
-    { kind: 'lignee', ref: 'oly_hoplite', n: 5 }, { kind: 'lignee', ref: 'oly_chasseur', n: 4 },
-    { kind: 'lignee', ref: 'oly_limier', n: 4 }, { kind: 'lignee', ref: 'oly_geant', n: 3 },
+    ...rankCards('oly_hoplite',  [3, 2, 2, 2, 1, 1, 1]),   // copies of the rank 1 to 7 cards
+    ...rankCards('oly_chasseur', [3, 2, 2, 1, 1, 1, 0]),
+    ...rankCards('oly_limier',   [2, 1, 1, 1, 1, 1, 0]),
+    ...rankCards('oly_geant',    [2, 1, 1, 1, 1, 0, 0]),
     { kind: 'tour', ref: 'oly_tour', n: 4 },
-    { kind: 'surnaturelle', ref: 'oly_hoplite', n: 4 }, { kind: 'surnaturelle', ref: 'oly_chasseur', n: 3 },
-    { kind: 'surnaturelle', ref: 'oly_limier', n: 3 }, { kind: 'surnaturelle', ref: 'oly_geant', n: 2 },
-    { kind: 'mythologique', ref: 'oly_hoplite', n: 2 }, { kind: 'mythologique', ref: 'oly_chasseur', n: 2 },
-    { kind: 'mythologique', ref: 'oly_limier', n: 1 }, { kind: 'mythologique', ref: 'oly_geant', n: 1 },
-    { kind: 'divine', ref: 'oly_hoplite', n: 1 },
     { kind: 'pouvoir', ref: 3, n: 1 },   // Colère de Poséidon ; la Foudre est le pouvoir d'ouverture
   ],
 };
@@ -1581,6 +1625,9 @@ const ABILITY_ICONS = {
   rally: 'charisme',      // Appel aux armes (Phalange Champion, docs/14 §9.1) : étendard de ralliement — même glyphe que la jauge Charisme
   appel: 'charisme',      // (fallback par id, nom de travail — glyphe partagé avec la jauge Charisme)
   'defense-ultime': 'defense-ultime',   // Défense ultime (Phalange Champion, docs/14 §9.1) : bouclier + muster de lances (cast direct, cible:'self' → pas de réticule)
+  fury: 'bite',           // Fureur de l'ourse (docs/14 §9.2)
+  wall: 'armWall',        // Mur cyclopéen (docs/14 §9.5)
+  aegis: 'armDivine',     // Égide (docs/14 §9.6)
   constrict: 'constrict', // Constriction (Engeance de Lerne, docs/14 §9.4) : serpent qui enserre (auto — icône informative)
 };
 /* Icônes de PASSIVES / effets de rang « informatifs » (docs/14 §9) — pas des capacités jouables (aucune
@@ -1647,9 +1694,11 @@ function statusFX(u) {
   const constricting = !!u.constrictLock;                        // constricteur en canal (Python/Hydre)
   const heads = (typeof u.hydraHeads === 'number' && u.hydraHeads > 0) ? u.hydraHeads : null;   // Hydre : 5 → 9 têtes (0 = pas une Hydre → pas de compteur)
   const form = u.formCount || 0;                                 // Synaspismos : membres de la formation
-  if (!hasSt && !constricting && heads == null && form <= 0) return null;
-  let statue = false, poison = false, choke = false, immob = false, root = false, slowed = false, slowStacks = 0;
+  const fury = u.furyT > 0;                                      // Fureur de l'ourse (docs/14 §9.2)
+  if (!hasSt && !constricting && heads == null && form <= 0 && !fury) return null;
+  let aegis = false, statue = false, poison = false, choke = false, immob = false, root = false, slowed = false, slowStacks = 0;
   if (hasSt) for (const s of st) {
+    if (s.kind === 'egide') { aegis = true; continue; }          // sous l'Égide (docs/14 §9.6)
     if (s.dot > 0) poison = true;                                // venin (DoT) — orthogonal au reste
     if (s.kind === 'petrifie' && s.immuneRanged) { statue = true; continue; }   // STATUE (mortel/mythique) ≠ pétrif. partielle légendaire
     if (s.kind === 'etouffement') { choke = true; continue; }    // étouffement (constriction phase 2 / timer létal)
@@ -1662,6 +1711,8 @@ function statusFX(u) {
   }
   return {
     statue: statue,
+    aegis: aegis,
+    fury: fury,
     poison: poison && !statue,                                   // la statue est inerte au venin
     choke: choke && !statue,
     immob: immob && !statue && !choke,
@@ -1719,6 +1770,7 @@ function creatureCaps(e) {
         def: cap, nom: cap.nom, type: cap.type, gauge: cap.gauge, ready: rdy,
         reason: (!rdy && gaugeOk) ? capBlockReason(cap) : null,   // tooltip « pourquoi indisponible » (null = c'est la jauge)
         cost: cap.cost, cur: gaugeOf(e, cap.gauge), portee: abilityRange(e, cap), aoeRadius: cap.aoeRadius,
+        desc: cap.desc ? tr(cap.desc) : '',
         icon: abilityIcon(cap),   // glyphe encodant la capacité (icône+tooltip, plus de bouton texte)
         isToggle: isToggle, toggled: isToggle ? capToggled(e, cap) : false,   // état ON de la bascule (ex. Défense ultime → u.squareOn)
       });
@@ -1805,7 +1857,7 @@ function getInfo(e) {
     const pvLine = pp ? (Math.max(0, Math.round(pp.hp)) + ' / ' + pp.maxHp + tr(' (peloton)'))
       : (Math.max(0, Math.round(e.hp)) + ' / ' + e.maxHp);
     return {
-      titre: c.nom[e.rank], rank: e.rank,
+      titre: creatureName(e.creatureId, e.rankNum || e.rank), rank: e.rank,
       sousTitre: tr('Créature') + ' · ' + rankLabel(e.rankNum || e.rank) + ' · ' + facNom(c.faction),
       // Bandeau en 3 groupes (défense / mobilité / offense). Les stats catégorielles ne sont PLUS des
       // lignes à part : l'icône d'ARMURE est ACCOLÉE à l'icône PV (4e élément `adj`), l'icône d'ATTAQUE
@@ -1822,7 +1874,7 @@ function getInfo(e) {
       // Compétences (traits descriptifs) RETIRÉES du bandeau créature (aucune info utile) : la colonne B
       // affiche désormais les CAPACITÉS en icônes cliquables. Le modèle garde competences/compByRank
       // (consommés par les tests / d'éventuels autres usages) ; on ne les expose juste plus à l'UI.
-      competences: [], recrutement: null, lore: (c.rankLore && c.rankLore[e.rank]) || c.lore || '',
+      competences: [], recrutement: null, lore: rankContent(c.rankLore, e.rankNum || e.rank) || c.lore || '',
       // Jauges & capacités de créature (docs/14 §7) — lus directement sur l'entité vivante par les deux renderers.
       gauges: creatureGauges(e), capacites: creatureCaps(e),
     };
@@ -1834,7 +1886,7 @@ function getInfo(e) {
         titre: def.nom, rank: e.rank, sousTitre: tr('Bâtiment de recrutement') + ' · ' + facNom(def.faction),
         stats: [
           ['PV', Math.max(0, Math.round(e.hp)) + ' / ' + e.maxHp, null, armorAdj(e.armor)],
-          ['Produit', CREATURES[e.creatureId].nom[e.rank]], ['Rang', rankLabel(e.rankNum || e.rank)],
+          ['Produit', creatureName(e.creatureId, e.rankNum || e.rank)], ['Rang', rankLabel(e.rankNum || e.rank)],
           ['Revenu', '+' + e.income + tr(' or/tick')], ['Production', e.paused ? tr('⏸ en pause') : tr('active')],
         ],
         competences: def.competences || [],
@@ -2074,9 +2126,9 @@ const I18N_SRC = (function captureFrenchSource() {
       lineages: F.lineages.map(function (L) {
         return {
           b: L.b, lore: L.lore || '', lignee: L.lignee || L.noms.mortel,
-          mortel: L.noms.mortel, mythique: L.noms.mythique, legendaire: L.noms.legendaire,
+          noms: Object.assign({}, L.noms),   // one name per tier, or per exact rank (rankContent)
           // rankLore : fiche par rang (peut être absente → null, repli sur `lore` côté getInfo).
-          rankLore: L.rankLore ? { mortel: L.rankLore.mortel || '', mythique: L.rankLore.mythique || '', legendaire: L.rankLore.legendaire || '' } : null,
+          rankLore: L.rankLore ? Object.assign({}, L.rankLore) : null,
         };
       }),
     };
@@ -2107,8 +2159,8 @@ function localizeData() {
     for (let j = 0; j < F.lineages.length; j++) {
       const L = F.lineages[j], ls = s.lineages[j];
       L.b = tr(ls.b); L.lore = tr(ls.lore); L.lignee = tr(ls.lignee);
-      L.noms.mortel = tr(ls.mortel); L.noms.mythique = tr(ls.mythique); L.noms.legendaire = tr(ls.legendaire);
-      if (ls.rankLore) L.rankLore = { mortel: tr(ls.rankLore.mortel), mythique: tr(ls.rankLore.mythique), legendaire: tr(ls.rankLore.legendaire) };
+      for (const k in ls.noms) L.noms[k] = tr(ls.noms[k]);
+      if (ls.rankLore) { L.rankLore = {}; for (const k in ls.rankLore) L.rankLore[k] = tr(ls.rankLore[k]); }
     }
   }
   for (const k in ROLE_COMP) ROLE_COMP[k] = S.roleComp[k].map(tr);

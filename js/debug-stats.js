@@ -378,7 +378,7 @@
         // L'édition est réécrite dans rankBase[rang] (writeBackStat) → aucune stat n'est partagée entre rangs.
         for (let i = 0; i < RANKS.length; i++) {
           const r = RANKS[i];
-          const cname = (c.nom && c.nom[r]) || r;
+          const cname = (c.nom && creatureName(cid, r)) || r;
           const rf = lf.addFolder({ title: RANK_LABEL[r] + ' · ' + cname, expanded: false });
           const eff = finalStats(cid, r);
           effList.push({ cid: cid, rank: r, eff: eff });

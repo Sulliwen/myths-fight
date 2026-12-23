@@ -304,7 +304,7 @@ const HUD3D = (function () {
     html: () => { const k = kindOf(), e = MFUI.selected; return `<div class="mfh-in is-${k}">` + VIEW[k](e) + '</div>' + corner(['home', 'tower', 'temple'].indexOf(k) >= 0); },
     live: (b) => {
       const k = kindOf(), e = MFUI.selected, p = player();
-      if (b.makes) put(b.makes, 'text', fill(tr('{0}, toutes les {1} s'), CREATURES[e.creatureId].nom[tierOfRank(e.rankNum || e.rank)], num(e.interval, 1)));
+      if (b.makes) put(b.makes, 'text', fill(tr('{0}, toutes les {1} s'), creatureName(e.creatureId, e.rankNum || e.rank), num(e.interval, 1)));
       if (b.life) put(b.life, 'text', tr('PV') + ' ' + hpText(e) + (k === 'temple' ? '' : e.type === 'recruit' ? '  ·  ' + fill(tr('+{0} or / {1} s'), num(e.income), CFG.incomeTick) : ''));
       if (b.shp || b.sdmg) {
         const st = statsOf(e), buy = k === 'home' || k === 'tower';

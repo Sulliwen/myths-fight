@@ -128,7 +128,7 @@ function makeWorld(seed, leftFaction, rightFaction, aiLevel, opts) {
       left: makePlayer('left', false, leftFaction || 'olympe'),
       right: makePlayer('right', !sandbox, rightFaction || 'asgard', aiLevel),
     },
-    units: [], buildings: [], projectiles: [], pendingProjectiles: [], pendingStrikes: [], pendingHits: [], pendingCatapults: [], pendingBeams: [], pendingTraits: [], pendingGazes: [], pendingRallies: [], beams: [], cries: [], gazes: [], waves: [], regrows: [],
+    units: [], buildings: [], projectiles: [], pendingProjectiles: [], pendingStrikes: [], pendingHits: [], pendingCatapults: [], pendingBeams: [], pendingTraits: [], pendingGazes: [], pendingRallies: [], beams: [], cries: [], gazes: [], walls: [], waves: [], regrows: [],
     state: 'playing', winner: null,
   };
   if (opts && opts.cards) initCards(world.players.left, seed);   // cartes en partie (docs/18, js/cards.js) : joueur humain seul
@@ -203,7 +203,7 @@ function canEvolve(world, p, b, byCard) {
   const nr = b.rankNum + 1;
   if (nr > RANK_MAX) return null;
   if (b.type === 'recruit' && demeuresAtRank(world, p, nr) >= rankQuota(nr)) return { ok: false, why: 'Quota du rang visé atteint' };
-  const card = p.cards && !byCard && rankNeedsCard(p, b, nr);   // docs/18 : rangs 3, 5 et 7
+  const card = p.cards && !byCard && rankNeedsCard(p, b, nr);   // docs/18 : une carte par montée, à tous les rangs
   if (card) return { ok: false, why: card };
   return { ok: true, rank: tierOfRank(nr), rankNum: nr, cost: demeureParams(b.defId, nr).cost };
 }
@@ -399,6 +399,7 @@ function applyStrike(world, side, x, y, dmg, radius, crit, slow, snd) {
     if (u.side !== side && !u.dead && Math.hypot(u.x - x, u.y - y) <= radius) { damage(world, u, dmg, 'magie'); if (slow && !u.dead) { u.slowT = 3; u.slowMul = 0.5; } }
   }
   for (const b of world.buildings) { if (b.side !== side && !b.dead && Math.hypot(b.x - x, (b.y - 8) - y) <= radius) damage(world, b, dmg, 'magie'); }
+  for (const w of world.walls) if (w.side !== side && !w.dead && Math.abs(w.x - x) <= radius) damage(world, w, dmg, 'magie');
   const sanc = world.players[opposite(side)].sanctuaire;
   if (Math.hypot(sanc.x - x, (sanc.y - 10) - y) <= radius) damage(world, sanc, dmg, 'magie');
 }
@@ -467,6 +468,7 @@ function applyAbilityStrike(world, src, side, x, y, dmg, attack, radius) {
     if (b.side === side || b.dead) continue;
     if (Math.hypot(b.x - x, ((b.y - 8) - y) / ys) <= radius) damage(world, b, dmg, attack, src);
   }
+  for (const w of world.walls) if (w.side !== side && !w.dead && Math.abs(w.x - x) <= radius) damage(world, w, dmg, attack, src);
   const sanc = world.players[opposite(side)].sanctuaire;
   if (Math.hypot(sanc.x - x, ((sanc.y - 10) - y) / ys) <= radius) damage(world, sanc, dmg, attack, src);
 }
@@ -544,7 +546,7 @@ function applyTraitHit(world, u, best, info) {
   if (best.rank === 'legendaire') {
     const mult = (info && info.mult != null) ? info.mult : 1;
     const atk = (info && info.attack) || (u && u.attack) || 'perce';
-    const dmgBase = (u && u.dmg) || 1;
+    const dmgBase = (u && ((u.furyBase && u.furyBase.dmg) || u.dmg)) || 1;
     let dealt = Math.max(1, Math.round(dmgBase * mult * typeMult(atk, best.armor)));
     dealt = Math.min(dealt, best.hp - 1);   // PAS DE KILL : la cible légendaire survit toujours (au moins 1 PV)
     if (dealt > 0) {
@@ -663,7 +665,7 @@ const SQUAD_SLOTS = [
  * en carré troué autour du chef, liés par u.squadLeader / u.squadLeaderRef. Réutilise spawnUnit + un offset DÉTERMINISTE
  * (aucun world.rng propre — comme le muster). Respecte unitCap : s'arrête dès qu'il est plein (spawn ce qui rentre,
  * troncature loguée). Appelé UNE fois par Champion depuis spawnUnit (seul chemin de spawn). */
-function spawnSquad(world, chief) {
+function spawnSquad(world, chief, cap) {
   const C = (typeof CFG !== 'undefined' && CFG.phalange) ? CFG.phalange.defenseUltime : null;
   if (!C) return;
   chief.squad = []; chief.squareOn = false;
@@ -673,8 +675,8 @@ function spawnSquad(world, chief) {
   //   téléportation entre l'apparition et le 1er updateSquad. Le chef reste EN AVANT (il occupera le trou central en ON).
   const cx = chief.x - (C.leadGap || 0) * fx, cy = chief.y;
   // Pseudo-demeure éphémère consommée par spawnUnit (side + creatureId + rang mythique + origine + statUp du chef).
-  const spawner = { side: chief.side, creatureId: chief.creatureId, rankNum: CFG.phalange.defenseUltime.escortRank, x: chief.x, statUp: chief.statUp || null };
-  const n = Math.min(C.squadCount || 0, SQUAD_SLOTS.length);
+  const spawner = { side: chief.side, creatureId: chief.creatureId, rankNum: (cap && cap.escortRank) || C.escortRank, x: chief.x, statUp: chief.statUp || null };
+  const n = Math.min((cap && cap.squadCount) || C.squadCount || 0, SQUAD_SLOTS.length);   // la capacité prime (Sparte : 3 Myrmidons)
   for (let i = 0; i < n; i++) {
     const s = SQUAD_SLOTS[i];
     const tx = cx + s.f * (C.rowGap || 0) * fx;                                  // cible = position OFF de updateSquad
@@ -683,6 +685,7 @@ function spawnSquad(world, chief) {
     if (!spawnUnit(world, spawner, off)) break;   // unitCap plein → tronque l'escouade (spawn ce qui rentre)
     const m = world.units[world.units.length - 1];
     m.squadLeader = chief.id; m.squadLeaderRef = chief;
+    if (m.charismeMax) { m.squadCalled = true; m.charisme = m.charismeMax = m.charismeRegen = 0; m.capacites = m.capacites.filter(c => c.behavior !== 'rally'); }   // une escorte n'appelle pas sa propre escorte
     m.squadSlot = s;   // POSTE de l'escorte (offset {f,l} du carré) : figé à l'appel → azimut de secteur stable (ciblage Défense ultime)
     chief.squad.push(m);
   }
@@ -701,8 +704,8 @@ function fireRally(world, u, cap) {
   const releaseFrac = (cap.releaseFrac != null) ? cap.releaseFrac : 0;
   const releaseDelay = Math.min(releaseFrac * duration, duration);
   if (duration > 0) { u.rallyLock = duration; u.rallyDur = duration; u.anim = 'rally'; }   // verrou d'anim (lance levée) — figé pendant l'appel
-  if (releaseDelay > 0) world.pendingRallies.push({ chief: u, chiefId: u.id, t: releaseDelay });
-  else spawnSquad(world, u);   // pas de verrou → escouade immédiate
+  if (releaseDelay > 0) world.pendingRallies.push({ chief: u, chiefId: u.id, cap: cap, t: releaseDelay });
+  else spawnSquad(world, u, cap);   // pas de verrou → escouade immédiate
   // ONE-SHOT : retire définitivement la jauge Charisme + la capacité 'appel'. abilityReady tombe à false (jauge 0/0) et
   //   la jauge disparaît du HUD (creatureGauges saute charismeMax=0) ; u.squadCalled bloque toute ré-init (recomputeLiveUnits).
   //   La réaffectation de u.capacites (nouvelle liste) N'AFFECTE PAS le for-of en cours dans updateAutoAbilities (itérateur figé).
@@ -965,6 +968,10 @@ function updateAutoAbilities(world, u, atk) {
     if (cap.type !== 'auto' || !abilityReady(u, cap)) continue;
     if (cap.behavior === 'constrict') continue;   // CONSTRICTION (Engeance de Lerne, docs/14 §9.4) : logique de canal dédiée (updateConstriction), pas un tir one-shot
     if (cap.behavior === 'rally') { fireRally(world, u, cap); continue; }   // L'APPEL AUX ARMES (docs/14 §9.1) : cible 'self', AUCUN ennemi requis → traité AVANT le gate de vision. fireRally consomme/retire la jauge (one-shot)
+    if (cap.behavior === 'fury' || cap.behavior === 'wall' || cap.behavior === 'aegis') {   // pouvoirs de palier d'Olympe : chacun a sa condition
+      if ((cap.behavior === 'fury' ? startFury : cap.behavior === 'wall' ? raiseWall : raiseAegis)(world, u)) consumeGauge(u, cap);
+      continue;
+    }
     const res = nearestTarget(u, atk[opposite(u.side)]);
     if (!res.t || res.d > (u.vision || CFG.vision)) continue;   // une cible ennemie EN VISION conditionne le tir
     if (cap.cible === 'cone') {
@@ -982,6 +989,64 @@ function updateAutoAbilities(world, u, atk) {
       consumeGauge(u, cap);
     }
   }
+}
+
+/* Nearest living enemy CREATURE (walls and buildings ignored), or null. */
+function nearestFoe(world, u) { return nearestTarget(u, world.units.filter(e => e.side !== u.side && !e.dead)); }
+
+/* FUREUR DE L'OURSE (docs/14 §9.2) : an enemy too close → she drops the bow and claws for a few seconds. The combat profile is
+ * swapped on the unit itself, so every rule that reads it (contact hit, dodge, statue breaking, HUD) follows. */
+function startFury(world, u) {
+  const F = CFG.chasseresse.fury, n = nearestFoe(world, u);
+  if (u.furyT > 0 || !n.t || n.d > F.trigger) return false;
+  u.furyBase = { projectile: u.projectile, range: u.range, dmg: u.dmg, atkSpeed: u.atkSpeed, attack: u.attack, meleeImpactFrac: u.meleeImpactFrac };
+  u.furyT = F.dur; u.projectile = false; u.range = F.range; u.attack = F.attack; u.meleeImpactFrac = F.impactFrac;
+  u.dmg = Math.round(u.dmg * F.dmgMult); u.atkSpeed *= F.rateMult; u.atkTimer = Math.min(u.atkTimer, 0.2);
+  fxRing(u.x, u.y - 6, '#ff9a5a', 16);
+  return true;
+}
+function endFury(u) { if (u.furyBase) Object.assign(u, u.furyBase); u.furyBase = null; u.furyT = 0; }
+
+/* MUR CYCLOPÉEN (docs/14 §9.5) : blocks across the lane between the Cyclops and the nearest enemy. Only ENEMIES are stopped
+ * (blockByWalls); they can break it (it is in their target list) or wait. No world.rng. */
+function raiseWall(world, u) {
+  const W = CFG.cyclope.wall, fx = u.side === 'left' ? 1 : -1, n = nearestFoe(world, u);
+  if (!n.t || n.d < W.minDist || n.d > u.vision || (n.t.x - u.x) * fx <= 0) return false;   // only an enemy in front
+  const x = u.x + fx * clamp(Math.abs(n.t.x - u.x) * W.ahead, W.aheadMin, W.aheadMax);
+  if (world.walls.some(w => w.side === u.side && Math.abs(w.x - x) < W.gap)) return false;
+  const hp = Math.round(u.maxHp * W.hpMult);
+  world.walls.push({ id: _uid++, type: 'wall', side: u.side, x: x, y: LANE_Y, hp: hp, maxHp: hp, armor: 'batiment', age: 0, flash: 0, dead: false });
+  u.animLock = Math.max(u.animLock, 0.9);
+  addShake(3); fxBurst(x, LANE_Y, '#c8b890', 16, 50);
+  if (typeof Sound !== 'undefined' && Sound && Sound.divine) Sound.divine();
+  return true;
+}
+/* Stops the enemies of each wall on the side they came from. `x0` = positions at the start of the step, so a dash cannot jump it. */
+function blockByWalls(world, x0) {
+  const half = CFG.cyclope.wall.half;
+  for (const w of world.walls) {
+    if (w.dead || w.age < CFG.cyclope.wall.rise) continue;
+    for (const u of world.units) {
+      if (u.dead || u.side === w.side) continue;
+      const fx = u.side === 'left' ? 1 : -1, was = x0.has(u.id) ? x0.get(u.id) : u.x;
+      if ((was - w.x) * fx <= -half + 0.01 && (u.x - w.x) * fx > -half) u.x = w.x - fx * half;
+    }
+  }
+}
+function updateWalls(world, dt) {
+  for (const w of world.walls) { w.age += dt; w.flash = Math.max(0, w.flash - dt); if (w.age >= CFG.cyclope.wall.dur) w.dead = true; }
+  world.walls = world.walls.filter(w => !w.dead);
+}
+
+/* ÉGIDE (docs/14 §9.6) : a divine shield on the allied creatures around her. Read by damage(). */
+function raiseAegis(world, u) {
+  const A = CFG.gorgone.aegis, n = nearestFoe(world, u);
+  if (!n.t || n.d > A.trigger) return false;
+  for (const a of world.units) if (!a.dead && a.side === u.side && Math.hypot(a.x - u.x, a.y - u.y) <= A.radius)
+    applyStatus(a, { tag: 'egide', kind: 'egide', mode: 'fixed', dur: A.dur, source: u });
+  fxRing(u.x, u.y - 6, '#ffe49a', 34); addShake(2);
+  if (typeof Sound !== 'undefined' && Sound && Sound.divine) Sound.divine();
+  return true;
 }
 
 /* RAYON PERÇANT (capacité 'auto', behavior 'beam' — docs/14 §6). NON instantané : au cast on FIGE la direction (vers la
@@ -1032,6 +1097,7 @@ function applyBeamStrike(world, src, dir, portee, beamWidth, dmg, attack) {
     if (Math.abs(ex * nx + ey * ny) > beamWidth) continue; // hors du couloir
     damage(world, e, dmg, attack, src);
   }
+  for (const w of world.walls) if (w.side !== src.side && !w.dead && (w.x - src.x) * dir.x > 0 && Math.abs(w.x - src.x) <= portee) damage(world, w, dmg, attack, src);
 }
 
 /* Tempête de Zeus — 13 cibles en QUADRILLAGE radial du disque (centre + anneau de 4 à 0,5 R + anneau de 8
@@ -1304,6 +1370,7 @@ function spawnUnit(world, b, offset) {
     projSpeed: st.projSpeed,               // vitesse de LANCER imposée (unités-sim/s, calée sur la main) ; null → modèle borné
     meleeImpactFrac: st.meleeImpactFrac,   // mêlée : instant de CONTACT en FRACTION du cycle (0–1) → dégât retardé à la frame d'estoc (null = dégât au tick)
     atkTimer: world.rng() * 0.5, flash: 0, lunge: 0, phase: world.rng() * 6.28, dead: false,
+    furyT: 0, furyBase: null,    // FUREUR DE L'OURSE (docs/14 §9.2) : temps restant + profil de combat à rendre
     slowT: 0, slowMul: 1,        // ralentissement (ex. Colère de Poséidon)
     anim: 'walk', animLock: 0,   // état d'animation (docs/10) : 'walk' | 'attack' | 'idle' | 'throw'
     throwLock: 0, throwDur: 0, throwLunge: null, throwReleaseFrac: 0, throwTx: 0, throwTy: 0,   // verrou + forme de recalage (anim-driven) + cible visée du clip 'Throw' (Catapulter, combat-sync)
@@ -1398,6 +1465,7 @@ function recomputeLiveUnits(world) {
   let n = 0;
   for (const u of world.units) {
     if (u.dead || u.hp <= 0 || !u.creatureId) continue;
+    if (u.furyBase) endFury(u);   // le profil normal d'abord, sinon la fin de la fureur rendrait les anciens chiffres
     const st = computeStats(u.creatureId, u.rankNum || u.rank);
     if (u.statUp) {   // re-applique les améliorations de demeure à l'identique du spawn
       const step = CFG.statUpgrade.step;
@@ -1505,6 +1573,12 @@ function damage(world, target, amount, attack, attacker) {
     return;
   }
   let dealt = Math.max(1, Math.round(amount * typeMult(attack, target.armor)));
+  // ÉGIDE (docs/14 §9.6) : part de dégât retirée ; la créature qui frappe AU CONTACT est pétrifiée un instant.
+  const egide = target.statuses && target.statuses.find(s => s.kind === 'egide');
+  if (egide) {
+    dealt = Math.max(1, Math.round(dealt * (1 - CFG.gorgone.aegis.dr)));
+    if (attacker && attacker.creatureId && !attacker.projectile && !attacker.dead) petrifyTarget(attacker, egide.source, CFG.gorgone.aegis);
+  }
   // Bouclier d'Osiris : bâtiments + Sanctuaire du camp protégé encaissent des dégâts réduits (tous types d'attaque, y c. pouvoir divin).
   const isBuilding = target.type === 'recruit' || target.type === 'tower', isSancT = target.kind === 'sanctuaire';
   if ((isBuilding || isSancT) && osirisActive(world, target.side)) dealt = Math.max(1, Math.round(dealt * (1 - CFG.osiris.resist)));
@@ -1579,6 +1653,7 @@ function handleDeath(world, target) {
     if (typeof Sound !== 'undefined' && Sound) Sound.sanctuaryDestroy(target);
     return;
   }
+  if (target.type === 'wall') { target.dead = true; fxBurst(target.x, target.y, '#c8b890', 22, 70); addShake(3); return; }   // mur cyclopéen : ni prime ni revenu
   if (target.type === 'recruit' || target.type === 'tower') { // bâtiment
     target.dead = true;
     recomputeIncome(world, world.players[target.side]);
@@ -2069,7 +2144,7 @@ function nearestTarget(u, list) {
   let best = null, bd = 1e9;
   for (const e of list) {
     if (e.dead || e.hp <= 0) continue;
-    const dx = e.x - u.x, dy = (e.y - u.y) * 0.7;
+    const dx = e.x - u.x, dy = e.type === 'wall' ? 0 : (e.y - u.y) * 0.7;   // un mur occupe toute la largeur du couloir
     const d = Math.hypot(dx, dy);
     if (d < bd) { bd = d; best = e; }
   }
@@ -2396,6 +2471,8 @@ function updateWorld(world, dt) {
   const atk = { left: [world.players.left.sanctuaire], right: [world.players.right.sanctuaire] };
   for (const u of world.units) if (!u.dead) atk[u.side].push(u);
   for (const b of world.buildings) if (!b.dead) atk[b.side].push(b);
+  for (const w of world.walls) if (!w.dead) atk[w.side].push(w);
+  const wallX0 = world.walls.length ? new Map(world.units.map(u => [u.id, u.x])) : null;   // positions avant le pas (blockByWalls)
 
   // 3) spawns + tours
   for (const b of world.buildings) {
@@ -2430,6 +2507,7 @@ function updateWorld(world, dt) {
     u.spearWall = false;   // Synaspismos : recalculé chaque frame dans la boucle de frappe (false par défaut = pas de mur de lances ce pas)
     u.animLock = Math.max(0, u.animLock - dt);
     u.slowT = Math.max(0, u.slowT - dt);
+    if (u.furyT > 0) { u.furyT -= dt; if (u.furyT <= 0) endFury(u); }   // FUREUR DE L'OURSE (docs/14 §9.2)
     if (u.abilityCds) for (const k in u.abilityCds) if (u.abilityCds[k] > 0) u.abilityCds[k] = Math.max(0, u.abilityCds[k] - dt);   // cooldowns de capacité génériques — déterministe
     u.atkTimer -= dt;
     tickStatuses(u, dt, world);   // SOCLE DE STATUTS (docs/14 §9.7) : décompte/expiration ; un 'lethal' peut tuer l'unité ici
@@ -2698,6 +2776,8 @@ function updateWorld(world, dt) {
   // 4b-bis) ESCOUADE (Défense ultime, docs/14 §9.1) : place les escortes vivantes en CARRÉ TROUÉ autour de leur
   //   Champion — DERNIER MOT sur leur position (après la séparation) → le carré ne se disloque pas. Déterministe.
   for (const u of world.units) if (!u.dead && u.squad) updateSquad(world, u);
+  if (wallX0) blockByWalls(world, wallX0);   // MUR CYCLOPÉEN : dernier mot sur l'avance des ennemis (docs/14 §9.5)
+  updateWalls(world, dt);
 
   // 4c) projectiles en armement (wind-up) : laissés en attente le temps que l'anim « ramasse → lève » se déroule,
   //     puis lancés. Si la source ou la cible meurt avant la fin du délai, le jet est annulé (rien à lancer).
@@ -2782,7 +2862,7 @@ function updateWorld(world, dt) {
     const r = world.pendingRallies[i]; r.t -= dt;
     if (r.t <= 0) {
       const chief = r.chief;
-      if (chief && !chief.dead && chief.hp > 0 && chief.id === r.chiefId && !chief.squad) spawnSquad(world, chief);
+      if (chief && !chief.dead && chief.hp > 0 && chief.id === r.chiefId && !chief.squad) spawnSquad(world, chief, r.cap);
       world.pendingRallies.splice(i, 1);
     }
   }
