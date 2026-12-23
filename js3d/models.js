@@ -296,11 +296,12 @@ const UNIT_MODELS = {
       //   conservé). Réexporté EN PLACE dans titan.glb (l'url ne change pas ; le nom de fichier est conservé car les anims restent celles du Titan).
       // Mixamo skinné, scale FORCÉ calé au rendu moteur (poteaux-repère 1-5 m). À scale 1.62 → ≈5.0 m de haut final (× RANK_SCALE lég ×1.7) :
       //   le plus imposant des 3 Cyclopes (> Artisan ≈4.4 m). yOffset -0.12 plante les pieds de l'idle/walk au sol sans faire flotter (cf. Cyclope r1).
-      // Polyphème (rangs 5-6) : l'ancien Cyclope du rang Mortel. Pas de clip 'Throw' : Catapulter joue l'écrasement sur place
-      //   (duration 2,7 s, releaseFrac 0,5, sans lunge : js/data.js). Échelle entre l'Artisan et l'Ouranien, cadence recalculée à foulée égale.
-      mythologique: { url: 'assets/models/olympe/creatures/cyclope.glb', scale: 2.23, yOffset: -0.18, rankScale: 1.5,
+      // Polyphème (rangs 5-6) : corps Hyper3D, gestes de l'ancien Cyclope redressés, pin ébranché dans la main gauche (os 'Staff',
+      //   sources/olympe/mortels_build.py). Pas de clip 'Throw' : Catapulter joue la frappe sur place (duration 2,7 s, releaseFrac 0,5,
+      //   sans lunge : js/data.js). Attack est recalé pour que la main balaie l'avant à 0,50. Foulée 1.027 u/s à l'échelle 1 → walkRate.
+      mythologique: { url: 'assets/models/olympe/creatures/polypheme.glb', scale: 1.75, yOffset: 0, rankScale: 1.5,
         clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', throw: 'Attack', death: 'Death' },
-        walkRate: 0.46,
+        walkRate: 0.70,
         launchBone: 'mixamorig:RightHand', clipDuration: 2.700,
         catapultClip: 'Attack', catapultDuration: 2.700, catapultReleaseFrac: 0.50, catapultAdvanceMeters: 0 },
       legendaire:    { url: 'assets/models/olympe/creatures/titan.glb', scale: 1.62, yOffset: -0.12,
