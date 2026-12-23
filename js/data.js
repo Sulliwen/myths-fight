@@ -745,7 +745,7 @@ const FACTIONS = {
             //   d'apparition (lance au sommet). Nom de travail — à ciseler par le Conteur.
             id: 'appel', nom: 'Appel aux armes', type: 'auto', gauge: 'charisme', cost: 100,   // cost = charismeMax → jauge PLEINE requise
             // CONTRAT DE SYNCHRO (combat-sync, docs/10) : duration = durée RÉELLE du clip 'Rally' (mesurée dans le binaire
-            //   champion_ares.glb : 1,167 s) → le verrou d'anim se lève PILE à la fin du geste (pas de frame gelée).
+            //   enyalios.glb : 1,167 s) → le verrou d'anim se lève PILE à la fin du geste (pas de frame gelée).
             //   releaseFrac = APEX MESURÉ de la lance (os Spear à la verticale, dir 0/0.998/−0.05) = 0,479 du clip →
             //   l'escouade apparaît à 0,479 × 1,167 ≈ 0,559 s, au sommet exact du geste. NE PAS arrondir à 1,2/0,5 :
             //   l'escouade se poserait 41 ms après le sommet. Cadence de l'appel « à équilibrer » ; ces deux valeurs, non.
@@ -978,7 +978,7 @@ const FACTIONS = {
       //   PAR RANG via rankBase. projColor verdâtre = teinte de pétrification (méta projectile, repli projKind 'arrow').
       { id: 'gorgone', role: 'ranged', b: 'Antre des Gorgones', lignee: 'Sœurs Gorgones', projReleaseFrac: 0.57, projColor: '#9fe6a0',
         // Mortel (rangs 1-2) = Dame aux tresses : une archère, flèche ordinaire lâchée comme celle de la Chasseresse (0,62).
-        rankBase: { mortel: { projReleaseFrac: 0.62, projColor: '#ffe9a0' }, mythique: { projReleaseFrac: 0.57 }, mythologique: { projReleaseFrac: 0.75 }, legendaire: { projReleaseFrac: 0.75 } },
+        rankBase: { mortel: { projReleaseFrac: 0.62, projColor: '#ffe9a0' }, mythique: { projReleaseFrac: 0.57 }, mythologique: { projReleaseFrac: 0.57 }, legendaire: { projReleaseFrac: 0.57 } },
         // CAPACITÉS DE CRÉATURE (docs/14 §9.6) — jauge MANA partagée (régén passive), résolue par rang :
         //   - Euryale (mythique) : « Le Cri d'Euryale » — AUTO, onde en cône qui empile une entrave (→ racine au plafond).
         //   - Méduse (légendaire) : cumule Le Cri + « Regard pétrifiant » — ACTIVABLE en cône (pétrifie par rang de la cible).
@@ -991,9 +991,9 @@ const FACTIONS = {
           // CONTRAT DE SYNCHRO (combat-sync, docs/10 & 14 §9.6) : le Regard n'est PLUS instantané. Méduse présente son
           //   visage (verrou d'anim `duration`), le faisceau part + la pétrification tombe à `releaseFrac × duration`
           //   (file `world.pendingGazes`). duration = durée du geste (clip 'attack' de Méduse) ; releaseFrac = instant de
-          //   PROJECTION du regard, aligné sur le contrat modèle de Méduse (oly_gorgone rang legendaire : releaseFrac 0.75,
-          //   clipDuration 1.250 → launchBone 'head'). « à équilibrer ».
-          const petrify = { id: 'regard-petrifiant', nom: 'Regard pétrifiant', type: 'activable', gauge: 'mana', cost: 50, behavior: 'petrify', cible: 'cone', portee: 150, duration: 1.25, releaseFrac: 0.75 };
+          //   PROJECTION du regard, aligné sur le contrat modèle de Méduse (oly_gorgone rangs 5 à 7 : releaseFrac 0.57,
+          //   clipDuration 1.233 → launchBone 'mixamorig:Head'). « à équilibrer ».
+          const petrify = { id: 'regard-petrifiant', nom: 'Regard pétrifiant', type: 'activable', gauge: 'mana', cost: 50, behavior: 'petrify', cible: 'cone', portee: 150, duration: 1.233, releaseFrac: 0.57 };
           // ÉGIDE (auto, rang 7) : temps mort seul, sans jauge (le Cri et le Regard se partagent déjà la Mana). Chiffres : CFG.gorgone.aegis.
           const egide = { id: 'egide', nom: 'Égide', desc: 'Protège les alliés proches ; qui les frappe au contact est pétrifié un instant', type: 'auto', cost: 0, cooldown: 22, behavior: 'aegis', cible: 'self' };
           return { mythique: [cri], mythologique: [cri, petrify], legendaire: [cri, petrify, egide] };

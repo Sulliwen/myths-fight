@@ -19,80 +19,23 @@
  *   Fusions SUPERFICIELLES : un champ posé à la racine est hérité tant qu'une entrée plus précise ne le ré-énonce pas.
  *   La résolution est faite par unitModelDef() (bas de ce fichier), partagée par le renderer, le viewer et tools/mf3d. */
 const UNIT_MODELS = {
-  oly_hoplite: {   // Corps fal.ai au rang Mortel. Hoplite sur rig Mixamo, aspis conservé, talon du doru raccourci.
-    // Death retargeté depuis le rig maison (sources/olympe/death_retarget/).
-    url: 'assets/models/olympe/creatures/hoplite.glb', height: 2.8, faceOffset: 0, yOffset: 0, walkRate: 0.86,
-    // walkRate 0.86 = ANTI FOOT-SLIDING mesuré objectivement (harnais three.js headless, méthode docs/10 §walkRate). Le clip Walk de hoplite.glb
-    //   (durée 0.9 s) fait reculer la pointe d'appui (ToeBase) à S≈2.19 u/s à l'échelle mortel (scale 1.47) ; vWorld = speed 16 × MAP.sx 0.105 = 1.68 u/s →
-    //   ts* = vWorld/S = 0.766 → walkRate = ts*/clamp(16/18) = 0.86 (patinage résiduel 7.9 cm → ~0). HÉRITÉ par les rangs sauf override (Myrmidon 0.76, Champion 0.67).
-    // brace = posture de FORMATION (Synaspismos, docs/14 §9.1) : aspis PLANTÉ devant le corps + doru LEVÉ à l'horizontale pointé vers l'avant (+Z mesh) — sert à la fois le Mur de boucliers (bloc serré) et le
-    //   Mur de lances (pointe tendue par-dessus le rang avant). Clip 'Brace' AJOUTÉ par fusion glTF dans le GLB pristine (Idle/Walk/Attack byte-préservés → contrat combat impactSocket/impactFrac/clipDuration INCHANGÉ) ;
-    //   même rig Mixamo, mêmes os. Boucle « tenue de ligne » de 2,54 s (léger balancement/respiration). Fallback renderer → 'idle' si le clip manque (non-bloquant). Le rang Mythique (Myrmidon) HÉRITE de ces clips.
+  oly_hoplite: {   // Phalange : UN SEUL HOMME du rang 1 au rang 7, quatre armures (docs/05). Corps Hyper3D, sources/olympe/phalange_build.py.
+    // Gestes des anciens Hoplite et Champion (rig Mixamo), lance et bouclier sur leurs propres os (Spear, Shield) : lâchés dans Death.
+    // walkRate = foulée mesurée (pied porteur) ramenée à la vitesse de déplacement : 1,68 u/s / (foulée × échelle) / (16/18).
+    url: 'assets/models/olympe/creatures/hoplite_citoyen.glb', scale: 1.53, faceOffset: 0, yOffset: 0, walkRate: 0.85,
+    // brace = tenue de FORMATION (Synaspismos, docs/14 §9.1) : bouclier planté, lance à l'horizontale. Repli → idle si absent.
     clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', brace: 'Brace', death: 'Death' },
-    // CONTRAT DE SYNCHRO COMBAT — mêlée (cf. docs/10 « Contrat de synchronisation combat », combat-sync).
-    //   impactSocket : os qui PORTE le coup. La lance (nœud `Spear`) est enfant de mixamorig:RightHand ; sa pointe
-    //                  est ~+1,36 m le long de l'axe local de l'os de main → on échantillonne cet os (la pointe en
-    //                  dérive). ⚠️ GLTFLoader assainit les `:` → résoudre par nom NORMALISÉ côté renderer.
-    //   impactFrac   : instant (fraction du cycle 0–1) du CONTACT = extension max de la lance vers l'avant (+Z monde).
-    //                  Mesuré sur le clip Attack (durée 1,233 s) : la pointe atteint son apex (z≈1,91) à t≈0,53 s,
-    //                  leading edge de l'extension → 0,53/1,233 ≈ 0,43. C'est la frame où le dégât/flinch doit tomber.
-    //   clipDuration : durée naturelle du clip Attack (1,233 s) — pour le rate-fit (timeScale = clipDuration/cycleEff).
+    // CONTRAT DE SYNCHRO COMBAT (docs/10) : la main qui tient la lance ; contact = extension max, mesurée à 0,44 du clip Attack.
     impactSocket: 'mixamorig:RightHand', impactFrac: 0.43, clipDuration: 1.233,
-    ranks: {   // modèles d'évolution distincts (armés) — mêmes clips Idle/Walk/Attack
-      // Mythique = Myrmidon : c'est LE MESH DE L'HOPLITE (hoplite.glb) avec le MÊME rig Mixamo + les MÊMES clips
-      //   Idle/Walk/Attack (mêmes os, mêmes durées exactes 1.233/2.033/0.900 s) et ces ajouts/réglages :
-      //   (1) emblème de la FOURMI NOIRE (AntBlack.001) joint dans le mesh Shield (espace local) → hérite du
-      //   bone-parenting à mixamorig:LeftForeArm ; (2) CAPE ROUGE COURTE (mat. Cape) drapée des épaules au milieu du dos.
-      //   ÉCHELLE VISUELLE DE RANG (re-model 2026-07-10) : l'or a été retiré du jeu. Le Myrmidon est désormais l'INTERMÉDIAIRE
-      //   lisible à la silhouette entre l'Hoplite (bronze, aspis PLAIN, PAS de cape) et le Champion (bronze, aspis à la fourmi,
-      //   LONGUE cape jusqu'aux mollets) : cape COURTE (coupée sous world-Z≈0.98 m dans le mesh skinné — verts bas supprimés,
-      //   poids des verts hauts INCHANGÉS ; 552→248 verts de cape, 6031→5879 tris) + fourmi = franchement au-dessus de l'Hoplite,
-      //   franchement en dessous du Champion. Cape soudée (join) au mesh skinné Hoplite, pesée à la colonne (mixamorig:Hips→
-      //   Spine→Spine1→Spine2→Neck, partition par hauteur + épaules) → suit Idle/Walk/Attack sans traverser le corps/bouclier/lance.
-      //   CIMIER (Crest.001) et PTERYGES (Leather.001) = COULEURS HOPLITE D'ORIGINE (crête rouge #b21712, cuir #422917).
-      //   Casque corinthien, cuirasse musclée dorée, lance (Spear enfant de RightHand), cnémides : INCHANGÉS. La cape
-      //   reste dans la bbox de repos (haut < cimier, bas > pieds) → height/yOffset de l'Hoplite INCHANGÉS. rest-bbox
-      //   FIABLE (vrai mesh) → on dimensionne par « height ». height 2.58 × RANK_SCALE myth ×1.32 → sommet du cimier
-      //   ≈ 3.30 m (Idle) ; yOffset −0.08 plante les pieds au sol — calé au rendu moteur headless. Contrat combat
-      //   (impactSocket/impactFrac/clipDuration) INCHANGÉ (clip Attack identique à l'Hoplite). ⚠️ Bug round-trip glTF
-      //   Blender : les nœuds bone-parentés Shield/Spear sortent avec une translation Y corrompue → restaurée
-      //   post-export aux valeurs de l'Hoplite (patch_nodes).
-      // 4 clips de MARCHE EN FORMATION (Brace) ajoutés par fusion glTF (Mixamo « Sword And Shield » retargetés par delta-monde sur le rig du Myrmidon,
-      //   Idle/Walk/Attack/Brace byte-préservés → contrat combat INCHANGÉ) : BraceWalkF/B (avant/arrière), BraceWalkL/R (pas chassés gauche/droite, sens vérifié
-      //   par le pied de balancier). ⚠️ le rang Mythique DÉCLARE désormais `clips` → l'Object.assign shallow REMPLACE la map du base : on RÉ-ÉNONCE TOUS les clips.
-      mythique: { url: 'assets/models/olympe/creatures/myrmidon.glb', height: 2.58, yOffset: -0.08, walkRate: 0.76,
-        impactSocket: 'mixamorig:RightHand', impactFrac: 0.43, clipDuration: 1.233,   // contrat EXPLICITE (rig Mixamo, Attack 1,233 s) : n'hérite plus de la racine
-        // Myrmidon INTERMÉDIAIRE (Hoplite + fourmi noire sur l'aspis, SANS CAPE ; crête rouge, pteryges cuir = couleurs Hoplite). rest-bbox inchangé (cimier/pieds) → height 2.58 × ×1.32 ≈ 3.30 m (MESURÉ rendu moteur)
-        // walkRate 0.76 = ANTI FOOT-SLIDING mesuré (harnais three.js). Clip Walk de myrmidon.glb (durée 0.875 s) : S≈2.50 u/s à l'échelle mythique (scale 1.79) → ts*=vWorld/S=0.672 → 0.672/clamp(16/18)=0.76 (patinage 14.9 cm → 0.4 cm). Override le 0.86 du base.
-        clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', brace: 'Brace', braceWalkF: 'BraceWalkF', braceWalkB: 'BraceWalkB', braceWalkL: 'BraceWalkL', braceWalkR: 'BraceWalkR' } },
-      // Légendaire = Champion d'Arès (à PIED) : HÉROS hoplite — dory/lance (Spear enfant de RightHand), crête rouge, LONGUE
-      //   CAPE ROUGE (mat. Cape) drapée du haut du dos aux mollets (pesée à la colonne, suit toutes les anims sans traverser
-      //   le corps), armure de PLAQUE en BRONZE doré, aspis à l'emblème de la fourmi (héraldique de la lignée Phalange/Myrmidon
-      //   dont le Champion est l'apex). ÉCHELLE VISUELLE DE RANG (re-texture 2026-07-10) : L'OR EST RETIRÉ DU JEU — le Champion
-      //   reprend l'apparence BRONZE + LONGUE cape + fourmi (ex-look du Myrmidon), et se démarque désormais par sa SILHOUETTE
-      //   (longue cape vs cape courte du Myrmidon vs pas de cape de l'Hoplite) + sa TAILLE, plus par la couleur. Réalisé en
-      //   ré-exportant le mesh du Myrmidon (matériaux Bronze CONSERVÉS, plus de recolorage OR). C'EST LE MESH DE L'HOPLITE, même
-      //   rig Mixamo 33 os. Contrat combat (impactSocket/impactFrac 0.43/clipDuration 1.233, HÉRITÉS du base) INCHANGÉ (clip
-      //   Attack round-trip-fidèle : trajectoire RightHand identique à la fenêtre de contact <0.003). ⚠️ Bug round-trip glTF
-      //   Blender : nœuds bone-parentés Shield/Spear → translation Y corrompue → restaurée post-export (patch_nodes).
-      // 10 clips : les 8 du Myrmidon (Idle/Walk/Attack + Brace + 4 BraceWalk → DÉFENSE ULTIME, mêmes pas de formation) + 2 NOUVEAUX
-      //   propres au Champion (authorés à la main sur le rig, 2026-07-10) : (rally) APPEL AUX ARMES = one-shot 1.2 s, lance dressée
-      //   à la VERTICALE vers le ciel (main droite orientée par résolution directe : axe lance ⊥ avant-bras → poing en avant,
-      //   lance +Z monde), apex MESURÉ à frac 0.479 (dir lance = 0,0.998,-0.05) ≈ releaseFrac 0.5 (docs/14 §9.1, sim u.anim='rally') ;
-      //   (shieldWalk) marche aspis TENU À PLAT AU-DESSUS DU CASQUE (couverture anti-aérienne) = jambes/spine de Walk (foulée
-      //   IDENTIQUE → walkRate 0.67 transféré) + bras gauche figé overhead (aspis ≥0.57 m au-dessus de la tête, MESURÉ),
-      //   boucle propre (mêmes bornes que Walk, docs/14, sim u.anim='shieldWalk'). ⚠️ clips RÉ-ÉNONCÉS (le rang lég n'hérite pas des clips du base).
-      // rest-bbox FIABLE (vrai mesh) → « height ». RANK_SCALE lég ×1.7 : height 2.28 × 1.7 → sommet ≈ 3.76 m (MESURÉ rendu moteur :
-      //   héros au-dessus du Myrmidon ~3.30 / de l'Hoplite ~2.78, PAS géant — sous les Cyclope/Géants ~4.0). yOffset −0.105 →
-      //   pieds au sol (foot skinné ≈ 0, mesuré). mesh face −Y → +Z glTF ; faceOffset 0 → tête vers +X (ennemi du camp gauche).
-      // walkRate 0.67 = ANTI FOOT-SLIDING mesuré au rendu moteur (ToeBase monde : Vfoot ≈ 1.368 × scale ; scale 2.04 → 0.67).
-      // Sparte (rangs 5-6) : modèle PROVISOIRE, celui du Myrmidon en plus grand. walkRate recalculé à foulée égale (× ancienne / nouvelle échelle).
-      mythologique: { url: 'assets/models/olympe/creatures/myrmidon.glb', height: 2.58, yOffset: -0.08, walkRate: 0.67, rankScale: 1.5,
-        impactSocket: 'mixamorig:RightHand', impactFrac: 0.43, clipDuration: 1.233,
-        clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', brace: 'Brace', braceWalkF: 'BraceWalkF', braceWalkB: 'BraceWalkB', braceWalkL: 'BraceWalkL', braceWalkR: 'BraceWalkR' } },
-      legendaire: { url: 'assets/models/olympe/creatures/champion_ares.glb', height: 2.28, faceOffset: 0, yOffset: -0.105, walkRate: 0.67,
-        impactSocket: 'mixamorig:RightHand', impactFrac: 0.43, clipDuration: 1.233,   // contrat EXPLICITE (rig Mixamo, Attack 1,233 s) : n'hérite plus de la racine
-        clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', brace: 'Brace', braceWalkF: 'BraceWalkF', braceWalkB: 'BraceWalkB', braceWalkL: 'BraceWalkL', braceWalkR: 'BraceWalkR', rally: 'Rally', shieldWalk: 'ShieldWalk' } },   // Champion d'Arès (à pied, estoc de lance) + Appel aux armes (rally) + marche-bouclier (shieldWalk)
+    byRank: { 2: { url: 'assets/models/olympe/creatures/hoplite_citoyen_r2.glb' } },   // + épaulières, cimier plus haut, emblème sur le bouclier
+    ranks: {   // tailles (docs/05, à équilibrer) : 1 / 1,12 / 1,26 / 1,45
+      mythique: { url: 'assets/models/olympe/creatures/myrmidon.glb', rankScale: 1.12, walkRate: 0.71,
+        clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', brace: 'Brace', death: 'Death', braceWalkF: 'BraceWalkF', braceWalkB: 'BraceWalkB', braceWalkL: 'BraceWalkL', braceWalkR: 'BraceWalkR' } },
+      mythologique: { url: 'assets/models/olympe/creatures/sparte.glb', rankScale: 1.26, walkRate: 0.59,
+        clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', brace: 'Brace', death: 'Death', braceWalkF: 'BraceWalkF', braceWalkB: 'BraceWalkB', braceWalkL: 'BraceWalkL', braceWalkR: 'BraceWalkR' } },
+      // Ényalios : + Appel aux armes (rally, lance dressée à 0,48) et marche bouclier levé (shieldWalk).
+      legendaire: { url: 'assets/models/olympe/creatures/enyalios.glb', rankScale: 1.45, walkRate: 0.54,
+        clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', brace: 'Brace', death: 'Death', braceWalkF: 'BraceWalkF', braceWalkB: 'BraceWalkB', braceWalkL: 'BraceWalkL', braceWalkR: 'BraceWalkR', rally: 'Rally', shieldWalk: 'ShieldWalk' } },
     },
   },
   oly_chasseur: {   // Mortel : corps et texture 2K Hyper3D, rig adapté à la pose en A (toxotes/build_huntress.py).
@@ -102,52 +45,31 @@ const UNIT_MODELS = {
     // Le projectile part de la main gauche. La flèche de l'arc disparaît à 0,62 × 1,6 s.
     // TRAIT D'ATALANTE (docs/14 §9.2) : réutilise ce contrat (même launchBone, même releaseFrac) ; clip Attack joué en 'aim' puis 'trait'.
     launchBone: 'mixamorig:LeftHand', releaseFrac: 0.62, clipDuration: 1.600,
-    ranks: {   // Femme-ourse (3-4, PROVISOIRE : corps de la Chasseresse), Atalante (5-6), Callisto (7, PROVISOIRE : corps d'Atalante). nymphe.glb est en réserve.
-      // DÉRIVÉES DE L'ANCIEN MESH (avant le pilote Hyper3D) : MÊME rig Mixamo + MÊMES clips Idle/Walk/Attack (mêmes
-      //   os, mêmes durées 5.133/1.233/1.600 s), tir à l'arc identique. On NE ré-riggue NI ré-anime : elles ne diffèrent que
-      //   par le mesh/les matériaux/les accessoires SKINNÉS au rig existant (couronne/fillet pesés 100 % à mixamorig:Head ;
-      //   peau de sanglier pesée à la colonne mixamorig:Spine/Spine1/Spine2 + snout à RightShoulder — technique cape/fourrure).
-      //   Arc `Bow` (main gauche) + carquois `Quiver` restent bone-parentés → patch Y post-export (round-trip glTF corrompt
-      //   leur translation Y) restauré aux valeurs de l'ancien toxotes.glb. Les deux rangs héritent de launchBone,
-      //   releaseFrac, clipDuration, des noms de clips et de faceOffset. La hauteur est réglée par rang.
-      // Nymphe (svelte, éthérée) : chitôn diaphane translucide (Tunic alpha 0.55, blend BLEND + émissif aqua doux), peau
-      //   lumineuse/pâle, couronne de roseaux (mat. ReedCrown vert argenté, léger glow) skinnée à Head, arc aminci (×0.68 sur
-      //   ses axes mineurs), pieds « nus » (faces bottes ré-assignées à Skin), cap dé-rougie en voile pâle. Palette froide.
-      //   height 2.12 × RANK_SCALE myth ×1.32 → silhouette Idle ≈ 2.79 m (calé rendu moteur headless ; ~2.8 m visé). yOffset 0
-      //   → pieds au sol (minY≈0.07). Flèche lancée depuis la main gauche.
-      // Les deux rangs supérieurs conservent aussi la chute adaptée à leur ancien rig Mixamo.
-      mythique: { rankScale: 1.15 },
-      mythologique: { url: 'assets/models/olympe/creatures/atalante.glb', height: 2.06, yOffset: 0, rankScale: 1.6 },
-      // Atalante (héroïne athlétique) : chitôn rouge profond, accents de bronze (Leather bracers/bottes metal 0.12), bandeau
-      //   de victoire (mat. BronzeFillet) skinné à Head, peau/hure du SANGLIER de Calydon en trophée jeté sur l'épaule (mat.
-      //   BoarHide : hide drapé du dos skinné à la colonne + tête/snout/défenses skinnés à RightShoulder). Palette chaude.
-      //   height 2.06 × RANK_SCALE lég ×1.7 → silhouette Idle ≈ 3.10 m (calé rendu moteur headless ; ~3.1 m visé). yOffset 0
-      //   → pieds au sol (minY≈0.08). Contrat combat hérité du base (arc fonctionnel, flèche part de la main gauche).
-      legendaire: { url: 'assets/models/olympe/creatures/atalante.glb', height: 2.06, yOffset: 0 },
+    ranks: {   // Corps Hyper3D (sources/olympe/lignees_build.py) : mêmes gestes, même arc et même contrat que la Chasseresse.
+      mythique: { url: 'assets/models/olympe/creatures/femme_ourse.glb', scale: 1.43, rankScale: 1.15, walkRate: 0.90 },
+      mythologique: { url: 'assets/models/olympe/creatures/atalante.glb', scale: 1.43, rankScale: 1.27, walkRate: 0.81 },
+      legendaire: { url: 'assets/models/olympe/creatures/callisto.glb', scale: 1.43, rankScale: 1.40, walkRate: 0.74 },
     },
   },
   oly_limier: {   // Corps fal.ai au rang Mortel. Molosse sur rig Mesh2Motion, mâchoire articulée sur Chin.
     // 2026-12-16 : GLB d'origine restauré (anims d'origine) ; seul ajout = clip Death retargeté depuis le rig maison (sources/olympe/death_retarget/).
     url: 'assets/models/olympe/creatures/molosse.glb', height: 1.6, faceOffset: 0, yOffset: 0,   // Mesh2Motion a gardé l'orientation (face +Z) → faceOffset 0 comme les humanoïdes
-    clips: { idle: 'Idle', walk: 'Run', attack: 'Bite', death: 'Death' },   // déplacement = animation Run (limier = unité rapide)
+    clips: { idle: 'Idle', walk: 'Walk', attack: 'Bite', death: 'Death' },   // 'Walk' = trot (meute_build.py) ; le galop 'Run' reste dans le GLB
+    walkRate: 0.99,   // patte posée 1,91 u/s dans le clip ; vWorld = 30 · MAP.sx = 3,15 u/s = 1,91 × clamp(30/18) 1,667 × 0,99 (docs/10)
     // CONTRAT DE SYNCHRO COMBAT — mêlée/morsure (cf. docs/10, combat-sync). impactSocket = 'Head' (gueule) : le coup est
     //   porté par la tête/mâchoire. impactFrac = CLAQUEMENT : la tête lunge vers l'avant à l'extension max (+Z monde,
     //   farthest-from-start) à frac 0,525 sur le clip Bite (0,867 s). MÊME clip/rig pour Orthros & Cerbère (rig canin
     //   multi-têtes) → frac PARTAGÉE. clipDuration 0,867 s.
     impactSocket: 'Head', impactFrac: 0.525, clipDuration: 0.867,
-    ranks: {   // Mythique = Orthros (chien BICÉPHALE, frère de Cerbère), rangs 5-6 = Cerbère (3 têtes + queue-serpent), rang 7 = Cerbère déchaîné (PROVISOIRE : même corps)
-      // rig/anims canins (quadrupède) Mesh2Motion → rest-bbox FIABLE → on garde « height » (le jeu multiplie ENCORE par RANK_SCALE : myth ×1.32, lég ×1.7).
-      // déplacement = Run pour les deux (lignée canine rapide). Orthros & Cerbère nomment leur idle « Idle Alert » (posture de gardien aux aguets).
-      // Orthros : ≈1.91 m, 2 têtes qui mordent décalées au Bite (dérivé de Cerbère, tête centrale retirée) → escalade 1→2→3 têtes (Molosse→Orthros→Cerbère).
-      // Cerbère : ≈2.64 m, nettement plus imposant (3 têtes qui mordent décalées au Bite).
-      // ⚠️ 2026-12-16 : la base a son propre rig → chaque rang RÉ-ÉNONCE son ancien contrat (clips Idle Alert/Run/Bite sans Death,
-      //   impactSocket 'Head', impactFrac 0.525, clipDuration 0,867 s du clip Bite, walkRate 1 = cadence inchangée, non recalibrée).
-      mythique: { url: 'assets/models/olympe/creatures/orthros.glb', height: 1.45, yOffset: 0, walkRate: 1,
-        clips: { idle: 'Idle Alert', walk: 'Run', attack: 'Bite' }, impactSocket: 'Head', impactFrac: 0.525, clipDuration: 0.867 },
-      mythologique: { url: 'assets/models/olympe/creatures/cerbere.glb', height: 1.35, yOffset: 0, walkRate: 1, rankScale: 1.5,
-        clips: { idle: 'Idle Alert', walk: 'Run', attack: 'Bite' }, impactSocket: 'Head', impactFrac: 0.525, clipDuration: 0.867 },
-      legendaire:    { url: 'assets/models/olympe/creatures/cerbere.glb', height: 1.35, yOffset: 0, walkRate: 1,
-        clips: { idle: 'Idle Alert', walk: 'Run', attack: 'Bite' }, impactSocket: 'Head', impactFrac: 0.525, clipDuration: 0.867 },
+    ranks: {   // Corps Hyper3D, gestes du Molosse, un cou et une tête articulés par gueule (sources/olympe/meute_build.py).
+      // 'Head' = la tête qui mord à l'instant du contrat ; les autres mordent juste avant ou après.
+      // walkRate : même calcul que le Molosse, patte posée à 2,04 / 1,95 / 2,65 u/s dans le clip : aucun glissement.
+      mythique: { url: 'assets/models/olympe/creatures/orthros.glb', scale: 1.30, rankScale: 1, walkRate: 0.93,
+        clips: { idle: 'Idle', walk: 'Walk', attack: 'Bite', death: 'Death' }, impactSocket: 'Head', impactFrac: 0.525, clipDuration: 0.833 },
+      mythologique: { url: 'assets/models/olympe/creatures/cerbere.glb', scale: 1.90, rankScale: 1, walkRate: 0.97,
+        clips: { idle: 'Idle', walk: 'Walk', attack: 'Bite', death: 'Death' }, impactSocket: 'Head', impactFrac: 0.525, clipDuration: 0.833 },
+      legendaire: { url: 'assets/models/olympe/creatures/cerbere_dechaine.glb', scale: 2.40, rankScale: 1, walkRate: 0.71,
+        clips: { idle: 'Idle', walk: 'Walk', attack: 'Bite', death: 'Death' }, impactSocket: 'Head', impactFrac: 0.525, clipDuration: 0.833 },
     },
   },
   oly_serpent: {   // Corps fal.ai au rang Mortel. Serpent sur rig Mesh2Motion, mâchoire articulée sur mouth.
@@ -158,25 +80,16 @@ const UNIT_MODELS = {
     //   FRAPPE : la tête/gueule se détend vers l'avant à l'extension max (farthest-from-start) à frac 0,475 sur le clip
     //   Bite (1,250 s). Les 3 rangs ont des clips/rigs DISTINCTS → impactSocket/impactFrac/clipDuration PAR RANG ci-dessous.
     impactSocket: 'head', impactFrac: 0.475, clipDuration: 1.250,
-    ranks: {   // Jeune Hydre (3-4, PROVISOIRE : corps de l'Hydre, plus petit), Hydre de Lerne (5-6), Hydre immortelle (7). python.glb est en réserve.
-      // À scale 1.05 × RANK_SCALE myth ×1.32 → ≈4.2 m de LONG, ~0.6 m de haut : nettement plus imposant que le Serpent Mortel, sans dominer l'Hydre Divine.
-      // clips RÉ-ÉNONCÉS (rig maison) : Walk = reptation par ondulation latérale, Idle = corps lové qui respire, Attack = frappe (recul tête → détente avant, gueule ouverte).
-      // Python : rig maison, gueule = 'Head' (la 'Jaw' en est l'enfant). Clip Attack 0,800 s : recul puis frappe ; la
-      //   mâchoire atteint son apex avant (peakFwdZ/farthest) ~frac 0,375-0,40 → impactFrac 0,40.
-      mythique: { url: 'assets/models/olympe/creatures/hydre.glb', scale: 0.68, yOffset: 0, walkRate: 1,
-        clips: { idle: 'Idle', walk: 'Walk', attack: 'Bite' },
+    ranks: {   // Corps Hyper3D, squelette tiré de la forme : une chaîne d'os par cou (sources/olympe/hydre_build.py).
+      // 'head1' = la tête centrale, qui frappe à l'instant du contrat ; les autres s'échelonnent autour.
+      mythique: { url: 'assets/models/olympe/creatures/jeune_hydre.glb', scale: 1.25, rankScale: 1, yOffset: 0, walkRate: 1,
+        clips: { idle: 'Idle', walk: 'Walk', attack: 'Bite', death: 'Death' },
         impactSocket: 'head1', impactFrac: 0.45, clipDuration: 2.000 },
-      // rang Légendaire : Hydre de Lerne à 5 têtes vivantes (armature MANUELLE Blender : épine+queue, neckbase, 5 chaînes cou→tête indépendantes) — l'apex de la lignée.
-      // À scale 0.92 × RANK_SCALE lég ×1.7 → ≈2.3 m de haut, empreinte ≈4.9 m : la plus imposante (hauteur + 5 têtes vivantes), domine le Python Mythique.
-      // clips RÉ-ÉNONCÉS : le rig maison nomme la reptation « Walk » (pas « Side winding » du base Mesh2Motion) → mapping état→clip propre.
-      // Hydre : 5 têtes vivantes ; impactSocket = 'head1' (tête représentative de la frappe). Clip Bite 2,000 s : les
-      //   têtes se détendent vers l'avant, apex (peakFwdZ ~0,40-0,45) → impactFrac 0,45. clip 2,000 s / interval ~1,25 s
-      //   → timeScale ~1,6× (< plafond 3×, OK).
-      mythologique: { url: 'assets/models/olympe/creatures/hydre.glb', scale: 0.92, yOffset: 0, walkRate: 1, rankScale: 1.5,   // Hydre de Lerne ; le rang 7 (Hydre immortelle) garde ce corps à titre PROVISOIRE
-        clips: { idle: 'Idle', walk: 'Walk', attack: 'Bite' },
+      mythologique: { url: 'assets/models/olympe/creatures/hydre_lerne.glb', scale: 1.95, rankScale: 1, yOffset: 0, walkRate: 1,
+        clips: { idle: 'Idle', walk: 'Walk', attack: 'Bite', death: 'Death' },
         impactSocket: 'head1', impactFrac: 0.45, clipDuration: 2.000 },
-      legendaire: { url: 'assets/models/olympe/creatures/hydre.glb', scale: 0.92, yOffset: 0, walkRate: 1,   // walkRate explicite : n'hérite pas du 1.70 de la racine
-        clips: { idle: 'Idle', walk: 'Walk', attack: 'Bite' },
+      legendaire: { url: 'assets/models/olympe/creatures/hydre_immortelle.glb', scale: 2.35, rankScale: 1, yOffset: 0, walkRate: 1,
+        clips: { idle: 'Idle', walk: 'Walk', attack: 'Bite', death: 'Death' },
         impactSocket: 'head1', impactFrac: 0.45, clipDuration: 2.000 },
     },
   },
@@ -188,26 +101,14 @@ const UNIT_MODELS = {
     clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', death: 'Death' },
     launchBone: 'mixamorig:LeftHand', releaseFrac: 0.62, clipDuration: 1.600,
     byRank: { 2: { url: 'assets/models/olympe/creatures/dame_tresses_r2.glb' },   // + diadème, attaches de tresses et bracelets en serpent
-      3: { url: 'assets/models/olympe/creatures/gorgone.glb', scale: 12.5 } },   // Sthéno (rang 3) ; même rig, clips et contrat qu'Euryale (rang 4), hérités de ranks.mythique
-    ranks: {   // rang Mythique : Euryale, sœur de Méduse — gorgone humanoïde (corps du source, rig/anims Mixamo comme la Gorgone mortelle), chevelure de serpents.
-      // Mixamo skinné pur → scale FORCÉ (cf. Gorgone mortelle). À scale 1.17 → ≈3.0 m (× RANK_SCALE myth ×1.32) : entre la Gorgone mortelle (~2.7 m) et Méduse légendaire (~3.5 m).
-      // Contrat de regard ré-énoncé explicitement : même clip Attack complet que la Gorgone mortelle (corr. 2026-12-16,
-      //   1,233 s, release clé 21/37 = 0,57 : tête rejetée, bras ouverts).
-      mythique: { url: 'assets/models/olympe/creatures/euryale.glb', scale: 1.17, yOffset: 0,
-        clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' },
+      3: { url: 'assets/models/olympe/creatures/stheno.glb', rankScale: 1.12, walkRate: 1.01 } },   // Sthéno (rang 3) ; Euryale (rang 4) a le même corps en d'autres couleurs
+    ranks: {   // Corps Hyper3D (sources/olympe/lignees_build.py). Elles projettent leur REGARD : tête rejetée puis lancée à 0,57 × 1,233 s.
+      mythique: { url: 'assets/models/olympe/creatures/stheno_euryale.glb', scale: 1.45, rankScale: 1.17, walkRate: 0.96,
         launchBone: 'mixamorig:Head', releaseFrac: 0.57, clipDuration: 1.233 },
-      // rang Légendaire : Méduse, naga (buste humanoïde + queue de serpent) — armature MANUELLE Blender (root, chaîne tail×14, spine→chest→neck→head→hair, 2 bras shoulder→hand)
-      // rest-bbox FIABLE (rig maison, pas Mixamo) → scale explicite calé par rendu headless ; le jeu multiplie encore par RANK_SCALE (lég ×1.7) → ≈3.5 m de haut, empreinte ≈2.5 m.
-      // clips RÉ-ÉNONCÉS (rig maison) : Walk = reptation (onde queue) + chevelure de serpents qui ondule, Idle = queue + serpents qui ondulent + buste respire, Attack = regard pétrifiant en 2 temps synchronisés sur la tête (tête basse → serpents enveloppent/couvrent le visage ; tête haute → serpents projetés vers l'avant dans l'axe du regard).
-      // Méduse : naga, rig MANUEL maison → tête = 'head' (pas mixamorig). releaseFrac = la tête s'avance dans l'axe du
-      //   regard et les serpents se projettent vers l'avant (head z 0,11→0,27 entre frac 0,60 et 0,80) → release ~0,75.
-      //   clip Attack 1,250 s.
-      mythologique: { url: 'assets/models/olympe/creatures/meduse.glb', scale: 1.2, yOffset: 0, rankScale: 1.5,   // Méduse ; le rang 7 (Méduse de l'Égide) garde ce corps à titre PROVISOIRE
-        clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' },
-        launchBone: 'head', releaseFrac: 0.75, clipDuration: 1.250 },
-      legendaire: { url: 'assets/models/olympe/creatures/meduse.glb', scale: 1.2, yOffset: 0,
-        clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack' },
-        launchBone: 'head', releaseFrac: 0.75, clipDuration: 1.250 },
+      mythologique: { url: 'assets/models/olympe/creatures/meduse.glb', scale: 1.45, rankScale: 1.30, walkRate: 0.99,
+        launchBone: 'mixamorig:Head', releaseFrac: 0.57, clipDuration: 1.233 },
+      legendaire: { url: 'assets/models/olympe/creatures/meduse_egide.glb', scale: 1.45, rankScale: 1.42, walkRate: 0.91,
+        launchBone: 'mixamorig:Head', releaseFrac: 0.57, clipDuration: 1.233 },
     },
   },
   oly_geant: {   // Mortel (rangs 1-2) : « Berger au crâne », le Cyclope du sceptique (docs/05) : deux yeux, un crâne d'éléphant nain sur la tête.
@@ -242,60 +143,10 @@ const UNIT_MODELS = {
     //   ⚠️ headPitchDeg (60°) et color (#b388ff) NE sont PAS dupliqués ici : foi côté SIM (data.js, cap
     //      'oeil-fulgurant'). Le renderer lit l'angle sur u.capacites et la teinte sur world.beams[].color.
     beamHeadBone: 'mixamorig:Head', beamPitchAxis: 'x', beamPitchSign: 1, beamEyeForward: 0.95, beamEyeUp: 0.15,
-    ranks: {   // Mythique = Cyclope Artisan (gastérocheire bâtisseur), Légendaire = Cyclope Ouranien (forgeron de la foudre) — humanoïdes, rig/anims Mixamo (mêmes clips Idle/Walk/Attack que le Cyclope).
-      // Cyclope Artisan : CORPS = mesh du Cyclope mortel (cyclope.glb) + ajouts « maçon » (tablier de cuir, sangles de carrier croisées,
-      //   maillet de tailleur sanglé dans le dos, avant-bras bandés, peau teintée poussière gris-ocre, mono-œil conservé), skinnés aux bons os ;
-      //   ANIMS = celles du Gigas (mêmes 33 os Mixamo, transfert direct via NLA Idle/Walk/Attack). Réexporté EN PLACE dans gigas.glb (l'url ne change pas).
-      // Mixamo skinné mais accessoires donnant une rest-bbox NON nulle → scale FORCÉ calé au rendu moteur (poteaux-repère 1-5 m). À scale 1.89 → ≈4.4 m
-      //   final (× RANK_SCALE myth ×1.32), un peu plus massif que le Cyclope mortel (4.0) ; reste sous le Cyclope Ouranien légendaire (≈5.0 m). Pieds au sol (minY≈0 → yOffset 0).
-      mythique: { url: 'assets/models/olympe/creatures/gigas.glb', scale: 1.89, yOffset: 0,
-        clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', throw: 'Throw' },
-        // walkRate marche = CALIBRATION ANTI FOOT-SLIDING (cf. mortel pour la méthode). RE-MESURÉ 2026-06-26
-        //   (harnais headless Playwright + vrais GLB : vitesse horizontale MONDE du ToeBase PORTEUR balayée sur
-        //   walkRate ; locomotion monde Vloco = MAP.sx × speed = 0.105 × 12 = 1.26 u/s, constante aux 3 rangs).
-        //   Minimum de patinage NET à walkRate 0.40 (effTS ≈ 0.267 ; patinage résiduel ~0.15, comparable au
-        //   mortel ~0.14). ⚠️ L'ancien 0.215 (« démarche lourde » ×0.5, 2026-06-25) était bien SOUS l'optimum →
-        //   le corps dépassait le pied → GLISSEMENT AVANT marqué. Optimum restauré (la lourdeur ne valait pas le patinage).
-        walkRate: 0.40,
-        // Contrat de synchronisation combat (cf. docs/10, agent combat-sync).
-        //   ⚠️ ATTAQUE DE BASE = MÊLÉE (réconciliation 2026-06-29) : l'Artisan ne lance plus de rocher au contact.
-        //   CLIP ATTACK = POING DU BERGER CUIT (2026-06-29) : le clip 'Attack' de gigas.glb a été REMPLACÉ par le clip
-        //   d'attaque-poing du Cyclope mortel (cyclope.glb) — transféré via NLA (mêmes 33 os Mixamo) et réexporté EN PLACE.
-        //   Geste de coup de poing/écrasement cohérent sur les 3 rangs (l'ancien clip 'Attack' était un geste de lancer,
-        //   reliquat du rôle de lanceur). Throw/Catapulter INCHANGÉ (la catapulte reste un geste de jet). Idle/Walk intacts.
-        //   L'impact mêlée hérite du contrat de LIGNÉE (impactSocket 'mixamorig:RightHand', impactFrac 0.50 — cf. base
-        //   oly_geant) appliqué au clip Attack-poing (RightHand apex du poing à ~50 % du clip).
-        //   launchBone   : os de la main (RightHand) — CONSERVÉ : sert d'ORIGINE MONDE au rocher de « Catapulter »
-        //                  (capacité activable, cf. catapultClip plus bas), plus à l'attaque de base.
-        //   clipDuration : durée naturelle du clip Attack-poing transféré (2.700 s) — pour le rate-fit (timeScale = clipDuration/cycleEff).
-        launchBone: 'mixamorig:RightHand', clipDuration: 2.700,
-        // ===== CONTRAT « CATAPULTER » (capacité mythique du Cyclope Artisan) — clip 'Throw' (geste de jet à grande amplitude) =====
-        //   MÊME geste/source que le rang légendaire (Cyclope Ouranien) : Cyclope_Ouranien_Throw_In.fbx (Mixamo, 33 os
-        //   communs) → transféré via NLA sur gigas.glb (mythique) ET titan.glb (légendaire) ; RÉEXPORTÉ EN PLACE dans
-        //   gigas.glb (l'url ne change pas). ⚠️ ROOT-MOTION HORIZONTAL RÉTABLI (2026-06-25) : les Hips loc.x/loc.z portent
-        //   de nouveau la courbe Mixamo d'origine du Throw_In (identiques au FBX source, index par index ; bob vertical
-        //   loc.y conservé). Le clip n'est PLUS in-place : le CORPS avance par l'animation. Vérifié au ré-import (three.js,
-        //   transform de jeu) → Hips world span X = 7,63 u (gigas), Y/Z petits ; net AVANT = +7,63 u world le long de
-        //   +X (sens de face). Idle/Walk/Attack RÉEXPORTÉS À L'IDENTIQUE (durées+spans byte-égaux au HEAD ; walkRate
-        //   intact). L'intégration sim de cette avance (data.js / render3d.js) est du ressort de combat-sync.
-        //   Mêmes valeurs que le rang légendaire (même clip transféré) :
-        //   catapultClip          : nom EXACT du clip glTF (animé + root-motion — mouvement vérifié dans le binaire :
-        //                           RightArm rotation 84 keys, |dot(q0,qmid)|=0,796 → ANIMÉ ; Hips X span ≠ 0 → root-motion).
-        //   catapultDuration      : durée naturelle du clip Throw = 2,800 s (three.js clip.duration ; 84 keys @ 30 fps).
-        //   catapultReleaseFrac   : fraction du clip (0–1) où le rocher QUITTE la main = pic de vitesse de RightHand,
-        //                           bras tendu en avant et encore haut → setTime(0.58 × 2,800) = 1,624 s.
-        //   catapultAdvanceMeters : avance AVANT nette du root sur le clip = 3,057 m BLENDER (repère LOCAL modèle :
-        //                           forward = +Z local ; latéral −0,385 m ; vertical +0,061 m). À l'échelle de rendu :
-        //                           ×2,495 (myth) ≈ 7,63 u world (forward → +X en jeu). [titan : ×2,754 ≈ 8,42 u.]
-        //   launchBone RightHand (ci-dessus) sert déjà d'origine monde au rocher lancé.
-        catapultClip: 'Throw', catapultDuration: 2.800, catapultReleaseFrac: 0.58, catapultAdvanceMeters: 3.057 },
-      // Cyclope Ouranien (Brontès/Stéropès/Argès, fils d'Ouranos, forgerons de la foudre de Zeus — le rang le plus archaïque/puissant) :
-      //   CORPS = mesh du Cyclope mortel (cyclope.glb) + ajouts « forgeron de la foudre » (tablier cuir+bronze à éclair gravé incandescent,
-      //   brassards & jambières de bronze martelé, braises/étincelles émissives sur épaules+tablier, mono-ŒIL INCANDESCENT bleu-blanc d'orage),
-      //   skinnés aux bons os ; ANIMS = celles du TITAN (mêmes 33 os Mixamo, transfert direct via NLA Idle/Walk/Attack — mouvement du Titan
-      //   conservé). Réexporté EN PLACE dans titan.glb (l'url ne change pas ; le nom de fichier est conservé car les anims restent celles du Titan).
-      // Mixamo skinné, scale FORCÉ calé au rendu moteur (poteaux-repère 1-5 m). À scale 1.62 → ≈5.0 m de haut final (× RANK_SCALE lég ×1.7) :
-      //   le plus imposant des 3 Cyclopes (> Artisan ≈4.4 m). yOffset -0.12 plante les pieds de l'idle/walk au sol sans faire flotter (cf. Cyclope r1).
+    ranks: {   // Corps Hyper3D, gestes des anciens Cyclopes redressés : un géant se tient droit (sources/olympe/lignees_build.py).
+      // Attaque de base = MÊLÉE à tous les rangs (contrat de lignée : main droite, 0,50 × 2,7 s).
+      // Artisan : masse de pierre dans la main droite. Pas de lancer (Mur cyclopéen).
+      mythique: { url: 'assets/models/olympe/creatures/cyclope_artisan.glb', scale: 1.75, rankScale: 1.37, yOffset: 0, walkRate: 0.56, clipDuration: 2.700 },
       // Polyphème (rangs 5-6) : corps Hyper3D, gestes de l'ancien Cyclope redressés, pin ébranché dans la main gauche (os 'Staff',
       //   sources/olympe/mortels_build.py). Pas de clip 'Throw' : Catapulter joue la frappe sur place (duration 2,7 s, releaseFrac 0,5,
       //   sans lunge : js/data.js). Attack est recalé pour que la main balaie l'avant à 0,50. Foulée 1.027 u/s à l'échelle 1 → walkRate.
@@ -304,38 +155,12 @@ const UNIT_MODELS = {
         walkRate: 0.70,
         launchBone: 'mixamorig:RightHand', clipDuration: 2.700,
         catapultClip: 'Attack', catapultDuration: 2.700, catapultReleaseFrac: 0.50, catapultAdvanceMeters: 0 },
-      legendaire:    { url: 'assets/models/olympe/creatures/titan.glb', scale: 1.62, yOffset: -0.12,
-        clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', throw: 'Throw' },
-        // walkRate marche = CALIBRATION ANTI FOOT-SLIDING (cf. mortel pour la méthode). RE-MESURÉ 2026-06-26
-        //   (harnais headless Playwright + vrais GLB : ToeBase PORTEUR ; Vloco monde = 0.105 × 12 = 1.26 u/s).
-        //   Minimum de patinage NET à walkRate 0.48 (effTS ≈ 0.32 ; patinage résiduel ~0.21). ⚠️ L'ancien 0.357
-        //   (« démarche lourde » ×0.7, 2026-06-25) était SOUS l'optimum → GLISSEMENT AVANT visible. Optimum restauré.
-        walkRate: 0.48,
-        // Contrat de synchro combat — ⚠️ ATTAQUE DE BASE = MÊLÉE (réconciliation 2026-06-29), comme l'Artisan.
-        //   CLIP ATTACK = POING DU BERGER CUIT (2026-06-29) : clip 'Attack' de titan.glb REMPLACÉ par l'attaque-poing du
-        //   Cyclope mortel (cyclope.glb), transférée via NLA (mêmes 33 os Mixamo) et réexportée EN PLACE. Geste de poing
-        //   cohérent sur les 3 rangs (l'ancien 'Attack' était un geste de lancer). Throw/Catapulter INCHANGÉ ; Idle/Walk intacts.
-        //   Impact mêlée hérité de la lignée (impactSocket 'mixamorig:RightHand', impactFrac 0.50) sur le clip Attack-poing
-        //   (RightHand apex du poing à ~50 %, clip 2.700 s). launchBone CONSERVÉ pour
-        //   l'origine monde du rocher de « Catapulter » (capacité activable).
-        launchBone: 'mixamorig:RightHand', clipDuration: 2.700,
-        // ===== CONTRAT « CATAPULTER » (capacité divine du Cyclope Ouranien) — clip 'Throw' (geste de jet à grande amplitude) =====
-        //   Source : Cyclope_Ouranien_Throw_In.fbx (Mixamo, 33 os) → transféré via NLA sur titan.glb, RÉEXPORTÉ EN PLACE.
-        //   ⚠️ ROOT-MOTION HORIZONTAL RÉTABLI (2026-06-25) : Hips loc.x/loc.z = courbe Mixamo d'origine (identiques au FBX
-        //   source ; loc.y=bob vertical conservé). Le clip n'est PLUS in-place : le CORPS avance par l'animation. Vérifié
-        //   au ré-import (three.js, transform de jeu) → Hips world span X = 8,42 u, net AVANT +8,42 u le long de +X.
-        //   Idle/Walk/Attack RÉEXPORTÉS BYTE-À-L'IDENTIQUE (durées+spans == HEAD ; walkRate intact). L'intégration sim de
-        //   cette avance (data.js / render3d.js) est du ressort de combat-sync.
-        //   catapultClip          : nom EXACT du clip glTF (animé + root-motion — mouvement vérifié dans le binaire).
-        //   catapultDuration      : durée naturelle du clip Throw = 2,800 s (three.js clip.duration ; 84 keys @ 30 fps).
-        //   catapultReleaseFrac   : fraction du clip (0–1) où le rocher QUITTE la main = pic de vitesse de RightHand
-        //                           (8,5 m/s, frame 49) bras tendu en avant et encore haut → setTime(0.58 × 2,800)=1,633 s.
-        //                           ⚠️ release APRÈS l'essentiel de l'avance (≈72 % de l'avance déjà parcourue au lâcher).
-        //   catapultAdvanceMeters : avance AVANT nette du root sur le clip = 3,057 m BLENDER (repère LOCAL modèle : forward
-        //                           = +Z local ; latéral −0,385 m ; vertical +0,061 m). Profil FRONT-LOADÉ : ~1,77 m pendant
-        //                           l'armé (f1–40), ~0,46 m sur le lancer, ~0,83 m en follow-through. À l'échelle de rendu :
-        //                           ×2,754 (scale 1,62 × RANK_SCALE.legendaire 1,7) ≈ 8,42 unités-monde (forward → +X en jeu).
-        catapultClip: 'Throw', catapultDuration: 2.800, catapultReleaseFrac: 0.58, catapultAdvanceMeters: 3.057 },
+      // Ouranien : marteau de forge dans la main gauche, la droite lance les rochers. Le clip 'Throw' avance le corps d'autant que
+      //   l'ancien (3,057 m × 2,754, cf. `lunge` dans js/data.js) ; lâcher à 0,58 × 2,8 s.
+      legendaire: { url: 'assets/models/olympe/creatures/cyclope_ouranien.glb', scale: 1.75, rankScale: 1.66, yOffset: 0, walkRate: 0.54,
+        clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', throw: 'Throw', death: 'Death' },
+        launchBone: 'mixamorig:RightHand', clipDuration: 2.700, beamEyeForward: 0.58, beamEyeUp: 0.35,
+        catapultClip: 'Throw', catapultDuration: 2.800, catapultReleaseFrac: 0.58, catapultAdvanceMeters: 2.898 },
     },
   },
   // ===== Neutre — créatures sans faction (galerie seule, pas d'unité de combat dans data.js).
