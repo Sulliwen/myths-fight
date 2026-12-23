@@ -2,7 +2,7 @@
 
 ```
 assets/audio/
-  *.mp3            # thèmes musicaux (un par faction + menu), chargés via MUSIC_FILES (js/data.js)
+  *.mp3            # thèmes musicaux (un par faction + menu), chargés via MENU_THEMES et FACTION_THEMES (js/data.js)
   sfx/   *.wav     # tonnerre (Foudre d'Olympe), chargé via SAMPLES (js/data.js)
   sfx/   *.ogg     # bruitages CC0 (UI, combat, destructions) et générés par IA (Khemet), banques SFX_BANKS (js/data.js)
   NOTICE.md
@@ -133,7 +133,24 @@ Précisions sur le lot du 2026-12-21 (second passage) :
   faction Asgard) et les trois pistes Khemet `khemet.mp3` (« Khemet Rising »), `khemet-rising-2.mp3`
   (« Khemet Rising 2 ») et `khemet-throne.mp3` (« Throne of Khemet ») sélectionnables en jeu : thèmes
   **composés pour le projet**.
-  Les autres factions utilisent pour l'instant un **thème procédural** de repli (cf. `js/data.js`).
+  Une faction sans fichier retombe sur un **thème procédural** (cf. `js/data.js`).
+
+### Thèmes générés par IA du 2026-12-22 (menu, Olympe, Asgard, Svarga)
+
+Sept pistes **générées**, sans source tierce : **Mureka 9.5** (instrumental) via **fal.ai**
+(`mureka/v9.5/generate/instrumental`, sortie MP3), une prise par prompt sauf le menu (deux), fichiers non
+retouchés. Les niveaux sont alignés à la lecture (`vol` dans `js/data.js`). **Conditions d'usage commercial
+des sorties à vérifier** (fal.ai et Mureka) avant toute diffusion commerciale.
+
+| Fichier | Durée | Niveau mesuré | `vol` | Prompt |
+|---|---|---|---|---|
+| `menu-theme-4.mp3` | 3 min 00 | -13,6 LUFS | 0,95 | *Mysterious and majestic main menu theme for a mythology game, orchestral instrumental. Slow and contemplative, around 70 BPM, D minor with modal colours. Opens on a deep low string drone and sparse harp notes, a lone wooden flute states a simple memorable melody, distant wordless choir like voices in an ancient temple, warm cellos and French horn take up the melody, soft frame drum and low bells, gradual swell to one noble luminous peak, then returns to the quiet harp and drone of the opening. Sense of ancient gods sleeping, starlight and vast ruins. Timeless, not tied to one culture. Cinematic, spacious reverb, no lyrics, no lead singer, no modern drums, no synth lead.* |
+| `menu-theme-5.mp3` | 3 min 04 | -12,6 LUFS | 0,85 | même prompt, seconde prise |
+| `olympe-phalanx.mp3` | 3 min 12 | -9,9 LUFS | 0,78 | *Heroic ancient Greek orchestral battle theme for a mythology strategy game, instrumental. Dorian mode, bright lyre and kithara arpeggios, double-reed aulos melody, noble French horns and trumpets, sweeping strings, bronze cymbals, marching frame drums and timpani like a phalanx on the move, distant wordless choir. Marble temples, storm light over a sacred mountain. Around 100 BPM, strong memorable melody, builds to a triumphant climax then settles back to the lyre. Cinematic, no lyrics, no lead singer, no modern drums.* |
+| `asgard-fjords.mp3` | 3 min 15 | -10,2 LUFS | 0,68 | *Epic Norse orchestral battle theme for a mythology strategy game, instrumental. D minor, cold and solemn. Opens on a low bowed tagelharpa drone and bukkehorn call, bone flute, then deep war drums, nyckelharpa and hardanger fiddle melody, low male wordless humming, heavy low brass. Snowbound fjords, longships in the mist, northern lights. Around 80 BPM, slow heavy steady pulse, builds to a grave and mighty climax. Cinematic, no lyrics, no lead singer, no modern drums, no electric guitar.* |
+| `asgard-shieldwall.mp3` | 2 min 53 | -9,4 LUFS | 0,62 | *Fierce Norse orchestral battle theme for a mythology strategy game, instrumental. D minor, driving and relentless. Pounding war drums and shield hits, aggressive tagelharpa ostinato, fast hardanger fiddle, war horns answering each other, low brass, wordless male choir swells. A shield wall advancing, wolves and ravens, the end of the world approaching. Around 104 BPM, memorable heroic horn melody, a short quiet break with solo lyre, then a thunderous finale. Cinematic, no lyrics, no lead singer, no modern drums, no electric guitar.* |
+| `svarga-dawn.mp3` | 4 min 07 | -11,0 LUFS | 0,71 | *Majestic ancient Indian orchestral battle theme for a mythology strategy game, instrumental. Raga Bhairav colours, tanpura drone, opens with solo bansuri flute and santoor, then sitar melody, sarangi, mridangam and tabla, warm strings and noble horns. Dawn over a golden celestial palace above the clouds. Around 84 BPM, steady processional pulse, radiant and solemn, builds to a luminous climax. Cinematic, no lyrics, no chanting, no mantra, no lead singer, no modern drums, not Bollywood pop.* |
+| `svarga-storm.mp3` | 3 min 30 | -10,2 LUFS | 0,65 | *Powerful ancient Indian orchestral battle theme for a mythology strategy game, instrumental. Raga Bhairav colours, tanpura drone, thunderous dhol and nagada war drums, intricate mridangam and tabla patterns, fast sitar and sarod runs, conch shell calls, shehnai melody, epic strings and low brass. Celestial chariots charging through a thunderstorm. Around 108 BPM, energetic and heroic, a short calm break with bansuri, then a blazing finale. Cinematic, no lyrics, no chanting, no mantra, no lead singer, no modern drums, not Bollywood pop.* |
 
 ### `khemet-dawn.mp3` — « Dawn of Khemet » (généré par IA, 2026-12-21)
 

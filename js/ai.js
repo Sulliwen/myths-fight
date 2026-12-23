@@ -9,8 +9,12 @@
 function aiPickBuild(world, p) {
   // file de construction cyclique sur les bâtiments de SA faction
   const order = FACTIONS[p.faction].buildOrder;
+  const mine = world.buildings.filter(b => !b.dead && b.side === p.side), towers = mine.filter(b => b.type === 'tower').length;
+  // Quota du rang 1 plein : seules les tours restent constructibles. On garde une tour par cycle de demeures.
+  const towerMax = Math.max(1, Math.floor((mine.length - towers) / (order.length - 1)));
   for (let k = 0; k < order.length; k++) {
     const type = order[(p.ai.idx + k) % order.length];
+    if (BUILDING_DEFS[type].type === 'tower' && towers >= towerMax) continue;
     if (!buildBlocked(world, p, type) && findFreeSpot(world, p, type)) {
       p.ai.idx = (p.ai.idx + k + 1) % order.length;
       return type;
@@ -20,11 +24,14 @@ function aiPickBuild(world, p) {
 }
 
 function aiTryEvolve(world, p, lvl) {
-  // fait monter la lignée la plus avancée que le plafond du niveau d'IA, les quotas et le trésor permettent
-  const recruits = world.buildings.filter(b => !b.dead && b.side === p.side && b.type === 'recruit');
+  // fait monter le bâtiment le plus avancé que le plafond du niveau d'IA, les quotas et le trésor permettent ;
+  // une tour reste toujours un rang derrière la meilleure demeure (l'IA investit d'abord dans son armée)
+  const mine = world.buildings.filter(b => !b.dead && b.side === p.side);
+  const top = Math.max(0, ...mine.filter(b => b.type === 'recruit').map(b => b.rankNum));
   let best = null, bestRank = 0;
-  for (const b of recruits) {
-    const r = lineageRank(p, b.defId);
+  for (const b of mine) {
+    const r = b.rankNum;
+    if (b.type === 'tower' && r + 1 >= top) continue;
     if (r >= lvl.evolve || r <= bestRank) continue;
     const c = canEvolve(world, p, b);
     if (c && c.ok && p.gold >= c.cost + 120) { best = b; bestRank = r; }

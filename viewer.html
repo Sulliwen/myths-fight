@@ -145,7 +145,14 @@ function buildCatalogue() {
     const def = BUILDING_MODELS[key];
     // libellé = nom localisé du bâtiment (BUILDING_DEFS, déjà traduit au chargement), repli sur le fichier.
     const bnom = (typeof BUILDING_DEFS !== 'undefined' && BUILDING_DEFS[key] && BUILDING_DEFS[key].nom) || pretty(stem(def.url));
-    fac(key.slice(0, 3)).buildings.push({ key, label: bnom, url: def.url, clips: def.clips, rank: key.endsWith('_tour') ? 'tour' : 'demeure' });
+    const tour = key.endsWith('_tour');
+    // tour : un modèle par palier de rang (`tiers`), au nom du palier (towerIdentity) et au premier rang où il apparaît
+    const tnom = (r) => (tour && typeof towerIdentity === 'function') ? towerIdentity(key, r).nom : bnom;
+    fac(key.slice(0, 3)).buildings.push({ key, label: tnom(1), url: def.url, clips: def.clips, rank: tour ? 'tour' : 'demeure', rankNum: def.tiers ? 1 : undefined });
+    for (const tier of Object.keys(def.tiers || {})) {
+      const r = RANK_TIER_FIRST[tier];
+      fac(key.slice(0, 3)).buildings.push({ key: key + '@' + tier, label: tnom(r), url: def.tiers[tier].url, clips: def.clips, rank: 'tour', rankNum: r });
+    }
   }
   // Sanctuaires (SANCTUARY_MODELS : clé = id de faction → fac3 via slice)
   if (typeof SANCTUARY_MODELS !== 'undefined') for (const key of Object.keys(SANCTUARY_MODELS)) {

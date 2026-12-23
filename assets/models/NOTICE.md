@@ -756,23 +756,18 @@ massif), Kinnara ≈2.3 m.)
 Parthénon, Gymnase, Bois sacré d'Artémis, Chenil de guerre, Marais de Lerne, Forge des Cyclopes,
 Antre des Gorgones, Colonne de bronze. **Modélisés from scratch dans Blender** — aucune licence tierce.
 
-### `khemet/buildings/sphinx_*.glb` — Sphinx (tour de défense de Khemet, 3 stades)
-Trois statues de grès **modélisées from scratch en bpy headless** (Blender 4.5, script
-`sources/khemet/sphinx/build_sphinx.py`, sources `.blend` du même dossier) — **aucune licence tierce**,
-réutilisables librement. **Bâtiments statiques** (pas de rig ni d'animation). Corps de lion **couchant**
-façon Sphinx de Gizeh sur un socle de grès à degrés, différenciés par la **tête** et de **taille
-croissante** (cohérent avec la montée portée/dégâts/PV des stades) :
+### Tours de défense des quatre factions — 12 modèles (refonte du 2026-12-22)
+**Modèles maison procéduraux** (Blender headless, kits `sources/<faction>/buildings/`), libres, aucun asset tiers.
+Statiques, sans texture, base à z = 0. Un modèle par palier de rang, branché dans `BUILDING_MODELS.<faction>_tour`.
 
-| Fichier | Stade / Clé | Tête | Hauteur glTF (Y) | Tris |
+| Palier (hauteur) | Olympe | Asgard | Khemet | Svarga |
 |---|---|---|---|---|
-| `sphinx_criosphinx.glb` | Criosphinx (base, `khe_tour`) | bélier (cornes recourbées d'Amon) | ≈2.81 | 2144 |
-| `sphinx_hieracosphinx.glb` | Hiéracosphinx (stade 2, prêt) | faucon (bec crochu, Horus-Rê) | ≈3.48 | 1844 |
-| `sphinx_androsphinx.glb` | Androsphinx (stade 3, prêt) | humaine (némès royal + barbe + uræus, Gizeh) | ≈3.81 | 1416 |
+| Rangs 1-2 (3,6) | `colonne_bronze.glb` | `veille_heimdall.glb` | `sphinx_criosphinx.glb` | `vajra_stupa.glb` |
+| Rangs 3-6 (4,1) | `colonne_bronze_mythique.glb` | `veille_heimdall_mythique.glb` | `sphinx_hieracosphinx.glb` | `vajra_stupa_mythique.glb` |
+| Rang 7 (4,4) | `colonne_bronze_legendaire.glb` | `veille_heimdall_legendaire.glb` | `sphinx_androsphinx.glb` | `vajra_stupa_legendaire.glb` |
 
-Palette grès/or/lapis partagée avec les autres bâtiments Khemet (`Sandstone(D/L)`, `EgGold`, `Lapis`,
-`Horn`, `Beak`, `DarkHole`). Modèle bâti face −Y → +Z en glTF. Le jeu n'affiche que le **Criosphinx**
-(`BUILDING_MODELS.khe_tour`, `height: 3.4`) tant que la sim n'évolue pas les tours ; les deux stades
-supérieurs sont exportés et **prêts** pour la future évolution.
+Vignettes `ui/build-icons/{oly,asg,khe,sva}_tour.png` : rendus Blender des modèles des rangs 1-2. L'ancien script
+`sources/khemet/sphinx/build_sphinx.py` (première version du Sphinx) ne sert plus.
 
 ### `khemet/buildings/{antre_serpopard,nid_serket,bassin_sobek,pic_re}.glb` — 4 demeures de recrutement Khemet
 Quatre bâtiments de recrutement dédiés (un par lignée), **modélisés from scratch en bpy headless**

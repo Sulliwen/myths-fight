@@ -295,14 +295,19 @@ function drawBuilding(g, b, t) {
   const col = SIDE_COL[b.side];
   const x = Math.round(b.x), y = Math.round(b.y);
   const flash = b.flash > 0;
+  if (b.facing != null) px(g, Math.round(x + Math.cos(b.facing) * 13) - 3, Math.round(y - 3 + Math.sin(b.facing) * 6), 6, 3, '#e6d9b4');   // perron : côté de la façade choisie à la pose
   if (b.type === 'tower') {
+    // le rang se lit à la hauteur du fût (+1 px par rang), aux créneaux teintés par le palier et à son halo
+    const up = (b.rankNum || 1) - 1, top = y - up;
+    const trim = b.rank === 'legendaire' ? '#ffd24a' : b.rank === 'mythique' ? '#d4ecff' : '#9aa0ac';
+    if (up && b.rank !== 'mortel') { g.globalAlpha = 0.18 + 0.12 * (0.5 + 0.5 * Math.sin(t * 4)); g.fillStyle = trim; g.beginPath(); g.ellipse(x, y - 10, 13, 14, 0, 0, 7); g.fill(); g.globalAlpha = 1; }
     px(g, x - 5, y - 2, 10, 4, '#5a5a66');                  // socle
-    px(g, x - 4, y - 22, 8, 22, flash ? '#fff' : '#8a8a98'); // fût
+    px(g, x - 4, top - 22, 8, 22 + up, flash ? '#fff' : '#8a8a98'); // fût
     px(g, x - 4, y - 14, 8, 1, '#6a6a78');
-    px(g, x - 6, y - 26, 12, 5, flash ? '#fff' : '#9aa0ac'); // créneaux
-    px(g, x - 6, y - 28, 2, 2, '#9aa0ac'); px(g, x - 1, y - 28, 2, 2, '#9aa0ac'); px(g, x + 4, y - 28, 2, 2, '#9aa0ac');
+    px(g, x - 6, top - 26, 12, 5, flash ? '#fff' : trim);   // créneaux
+    px(g, x - 6, top - 28, 2, 2, trim); px(g, x - 1, top - 28, 2, 2, trim); px(g, x + 4, top - 28, 2, 2, trim);
     const pulse = 0.5 + 0.5 * Math.sin(t * 5);
-    g.globalAlpha = 0.5 + 0.4 * pulse; px(g, x - 2, y - 24, 4, 4, col.accent); g.globalAlpha = 1; // cristal
+    g.globalAlpha = 0.5 + 0.4 * pulse; px(g, x - 2, top - 24, 4, 4, col.accent); g.globalAlpha = 1; // cristal
   } else {
     // bâtiment de recrutement (toit teinté par le rang)
     const trim = b.rank === 'legendaire' ? '#ffd24a' : b.rank === 'mythique' ? '#d4ecff' : '#7a6a55';
@@ -318,7 +323,7 @@ function drawBuilding(g, b, t) {
     px(g, x + 7, y - 24, 5, 4, col.banner);
     if (b.rank === 'legendaire') px(g, x - 1, y - 27, 2, 3, '#ffd24a');  // fanion légendaire
   }
-  if (MFSettings.get('showHealthBars') && b.hp < b.maxHp) hpbar(g, x - 8, y - 30, 16, hpShownRatio(b, _rndDt), b.side === 'left' ? '#5bd1ff' : '#ff7a6a');
+  if (MFSettings.get('showHealthBars') && b.hp < b.maxHp) hpbar(g, x - 8, y - 30 - (b.type === 'tower' ? (b.rankNum || 1) - 1 : 0), 16, hpShownRatio(b, _rndDt), b.side === 'left' ? '#5bd1ff' : '#ff7a6a');
   // barre de progression de recrutement : avancement vers le prochain spawn (doré ; grisé en pause)
   if (b.type === 'recruit' && b.interval > 0) {
     const prog = Math.max(0, Math.min(1, 1 - b.spawnTimer / b.interval));
@@ -605,9 +610,10 @@ function drawWorld(g, world, t) {
   if (world.players) drawKhemetToggles(g, world, t);   // FX sous les unités : voile de Rê + auras d'Osiris
   drawSanctuaire(g, world.players.left.sanctuaire, 'left', t);
   drawSanctuaire(g, world.players.right.sanctuaire, 'right', t);
-  for (const b of world.buildings) drawBuilding(g, b, t);
-  const ents = world.units.slice().sort((a, b) => a.y - b.y);
-  for (const u of ents) drawUnit(g, u, t);
+  // les tours se trient en profondeur AVEC les unités : sur la route, on passe derrière ou devant elles
+  for (const b of world.buildings) if (b.type !== 'tower') drawBuilding(g, b, t);
+  const ents = world.units.concat(world.buildings.filter(b => b.type === 'tower')).sort((a, b) => a.y - b.y);
+  for (const e of ents) { if (e.type === 'tower') drawBuilding(g, e, t); else drawUnit(g, e, t); }
   for (const p of world.projectiles) drawProjectile(g, p);
   if (world.waves) for (const wv of world.waves) drawWave(g, wv, t);
   drawCombatFX2D(g, world, t);      // ondes du Cri / faisceau du Regard / spirales d'enlacement (Gorgones + Lerne)

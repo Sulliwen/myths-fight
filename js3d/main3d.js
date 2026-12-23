@@ -14,7 +14,7 @@ let world = makeWorld(1);
 window.MF_getWorld = function () { return world; };
 let last = performance.now(), gt = 0;
 /* mode : 'menu' | 'faction' | 'sandbox' | 'options' | 'keybinds' | 'codex' | 'codextext' | 'play' | 'pause' | 'over' */
-const MFUI = { mode: 'menu', optionsFrom: 'menu', codexFrom: 'menu', codexPage: 'histoire', codexScroll: 0, difficulty: 'debutant', rebinding: null, buttons: [], selected: null, divineMode: null, abilityMode: null, placing: null, buildMenu: false, langOpen: false, toastMsg: '', toastT: 0, hover: null, hoverPrev: null, hoverT: 0, touchHold: false, mx: 0, my: 0, nx: 0, ny: 0, touch: (typeof MFEnv !== 'undefined' && MFEnv.touch), controlledSide: 'left', sandboxLeft: 'olympe', sandboxRight: 'khemet' };
+const MFUI = { mode: 'menu', optionsFrom: 'menu', codexFrom: 'menu', codexPage: 'histoire', codexScroll: 0, difficulty: 'debutant', rebinding: null, buttons: [], selected: null, group: null, lastTap: null, divineMode: null, abilityMode: null, placing: null, aim: null, facing: null, buildMenu: false, langOpen: false, toastMsg: '', toastT: 0, hover: null, hoverPrev: null, hoverT: 0, touchHold: false, mx: 0, my: 0, nx: 0, ny: 0, touch: (typeof MFEnv !== 'undefined' && MFEnv.touch), controlledSide: 'left', sandboxLeft: 'olympe', sandboxRight: 'khemet' };
 // Camp contrôlé par le joueur humain. Toujours 'left' hors Bac à sable ; en sandbox, bascule J1/J2 (Tab).
 const player = () => world.players[MFUI.controlledSide];
 function toast(m) { MFUI.toastMsg = m; MFUI.toastT = 1.7; }
@@ -61,9 +61,23 @@ function startPlacing(type) {
   if (blocked) { toast(tr(blocked.why)); Sound.error(); return; }
   // on ne ferme PAS le menu de construction : il est masqué pendant le placement (buildMenu && !placing)
   // et réapparaît si on annule le placement (Échap), tout en restant fermé si on n'avait pas ouvert la grille.
-  MFUI.placing = type; MFUI.divineMode = null; MFUI.abilityMode = null; MFUI.selected = null;
+  MFUI.placing = type; MFUI.aim = null; MFUI.facing = null; MFUI.divineMode = null; MFUI.abilityMode = null; MFUI.selected = null;
 }
-function cancelPlacing() { MFUI.placing = null; hideGhost(); }
+function cancelPlacing() { MFUI.placing = null; MFUI.aim = null; hideGhost(); }
+/* Pose en deux temps : l'appui fixe l'emplacement (`MFUI.aim`), glisser oriente la façade vers le curseur, relâcher construit. */
+function beginPlacement(x, y) {
+  const r = canPlaceBuilding(world, player(), MFUI.placing, x, y), refusal = r.ok ? buildBlocked(world, player(), MFUI.placing) : r;
+  if (refusal) { toast(tr(refusal.why)); Sound.error(); return; }
+  MFUI.aim = { x: x, y: y };
+}
+function commitPlacement() {
+  const a = MFUI.aim; MFUI.aim = null;
+  if (!a || !MFUI.placing || MFUI.mode !== 'play') return;
+  const r = buyBuilding(world, player(), MFUI.placing, a.x, a.y, MFUI.facing);
+  if (r.ok) { Sound.build(); if (buildBlocked(world, player(), MFUI.placing)) cancelPlacing(); }
+  else { toast(tr(r.why)); Sound.error(); }
+}
+function trackAim() { if (!MFUI.aim) return; const g = pickGround(MFUI.nx, MFUI.ny); if (g) aimAt(MFUI, g.x, g.y); }
 
 /* Cap activable « armée » (du mode visée) résolue depuis MFUI.abilityMode, ou null si invalide.
  * Renvoie { unit, cap } : garde-fou si l'unité est morte / la capacité a disparu / n'est plus prête. */
@@ -80,6 +94,12 @@ function enterAbilityMode(unit, abilityId) {
   MFUI.abilityMode = (MFUI.abilityMode && MFUI.abilityMode.unit === unit && MFUI.abilityMode.abilityId === abilityId) ? null : { unit: unit, abilityId: abilityId };
 }
 
+/* Fait monter d'un rang les bâtiments sélectionnés (un ou plusieurs), dans la limite des quotas et de l'or. */
+function evolveSelection() {
+  const r = evolveBuildings(world, player(), selectedBuildings(MFUI));
+  if (r.ok) Sound.evolve(); else { toast(tr(r.why)); Sound.error(); }
+}
+
 function resize() {
   const W = window.innerWidth, H = window.innerHeight;
   DPR = Math.min(2, window.devicePixelRatio || 1);
@@ -93,6 +113,7 @@ function resize() {
 // elle a consommé un état de jeu (placement/visée/sélection/build), sinon bascule play↔pause.
 function backOrCancel() {
   if (typeof Marquee3D !== 'undefined' && Marquee3D.pending) { cancelMarquee3D(); return true; }   // marquee en cours → annule le rectangle
+  if (MFUI.aim) { MFUI.aim = null; return true; }   // orientation en cours → on relâche l'emplacement, la pose continue
   if (MFUI.placing) { cancelPlacing(); return true; }
   if (MFUI.abilityMode !== null) { MFUI.abilityMode = null; return true; }
   if (MFUI.divineMode !== null) { MFUI.divineMode = null; return true; }
@@ -141,16 +162,15 @@ function buttonAt(x, y) {
 }
 // Logique de « clic primaire » (tap au doigt OU clic gauche) : routée à l'identique pour souris et tactile.
 // MFUI.mx/my/nx/ny doivent déjà être posés au point de contact AVANT l'appel (corrige le piège « dernière position souris »).
-function handlePrimaryTap() {
+const DOUBLE_TAP_TOL_3D = 16;   // px HUD : écart toléré entre les deux contacts d'un double clic / double tap
+function doubleTapNow3D() { return isDoubleTap(MFUI, MFUI.mx, MFUI.my, DOUBLE_TAP_TOL_3D, performance.now()); }
+// `dbl` : ce contact est le second d'un double clic sur une entité → il ne doit PAS cliquer la fiche que le premier vient d'ouvrir.
+function handlePrimaryTap(dbl) {
   if (MFUI.mode === 'menu' || MFUI.mode === 'faction' || MFUI.mode === 'sandbox' || MFUI.mode === 'options' || MFUI.mode === 'keybinds' || MFUI.mode === 'codex' || MFUI.mode === 'codextext' || MFUI.mode === 'pause' || MFUI.mode === 'over') { const h = hitButtons(MFUI.mx, MFUI.my); if (!h && MFUI.mode === 'menu') MFUI.langOpen = false; return; }
   if (MFUI.placing) {
     if (hitButtons(MFUI.mx, MFUI.my)) return;          // tap palette = change de bâtiment
     const g = pickGround(MFUI.nx, MFUI.ny);
-    if (g) {
-      const r = buyBuilding(world, player(), MFUI.placing, g.x, g.y);
-      if (r.ok) { Sound.build(); if (buildBlocked(world, player(), MFUI.placing)) cancelPlacing(); }
-      else { toast(r.why); Sound.error(); }
-    }
+    if (g) beginPlacement(g.x, g.y);                   // construit au relâchement (commitPlacement)
     return;
   }
   if (MFUI.abilityMode !== null) {
@@ -167,20 +187,20 @@ function handlePrimaryTap() {
     if (g) { const r = castDivine(world, player(), MFUI.divineMode, g.x, g.y); if (r.ok) { if (r.behavior !== 'foudre' && r.behavior !== 'orage') Sound.divine(); MFUI.divineMode = null; } else { toast(r.why); Sound.error(); } }
     return;
   }
+  if (dbl) { doubleTapSelect(MFUI, world); Sound.select(); return; }
   if (hitButtons(MFUI.mx, MFUI.my)) return;
   if (MFUI.buildMenu) { MFUI.buildMenu = false; return; }   // tap ailleurs ferme le menu
-  const ent = pickEntity(MFUI.nx, MFUI.ny);
-  MFUI.selected = (ent && MFUI.selected === ent) ? null : ent;
+  tapSelect(MFUI, pickEntity(MFUI.nx, MFUI.ny), MFUI.mx, MFUI.my, performance.now());
 }
 
 /* ---------- Souris (desktop) ---------- */
 let orbiting = false, orbLastX = 0, orbLastY = 0;   // ALT + clic gauche glissé = changer l'angle caméra
 /* --- Sélection RTS au cliqué-glissé (marquee), souris/desktop seulement (docs/01) ---
  * Le glissé gauche SANS Alt (l'orbite caméra reste sur ALT+glisser, le pan sur les bords) arme un
- * marquee : pending au mousedown, glissé au-delà du seuil, résolution au mouseup (règle « une seule
- * unité », pickOneInMarquee). Coords en PIXELS PLEIN ÉCRAN (comme project()/e.clientX). */
+ * marquee : pending au mousedown, glissé au-delà du seuil, résolution au mouseup (pickInMarquee :
+ * demeures alliées, sinon une seule créature). Coords en PIXELS PLEIN ÉCRAN (comme project()/e.clientX). */
 const MARQUEE_DRAG_3D = 6;   // px écran au-delà desquels un clic devient un glissé (marquee)
-const Marquee3D = { pending: false, drag: false, x0: 0, y0: 0, x1: 0, y1: 0 };
+const Marquee3D = { pending: false, drag: false, dbl: false, x0: 0, y0: 0, x1: 0, y1: 0 };
 function marquee3DActive() { return Marquee3D.drag; }
 function cancelMarquee3D() { Marquee3D.pending = false; Marquee3D.drag = false; }
 function marqueeArmable3D() {
@@ -188,7 +208,7 @@ function marqueeArmable3D() {
 }
 function resolveMarquee3D() {
   const r = { x0: Math.min(Marquee3D.x0, Marquee3D.x1), y0: Math.min(Marquee3D.y0, Marquee3D.y1), x1: Math.max(Marquee3D.x0, Marquee3D.x1), y1: Math.max(Marquee3D.y0, Marquee3D.y1) };
-  MFUI.selected = pickOneInMarquee(world.units, r, MFUI.controlledSide, u => project(u.x, u.y, 0));   // project rend des px plein écran (vis gérée)
+  setSelection(MFUI, pickInMarquee(world, r, MFUI.controlledSide, u => project(u.x, u.y, 0)));   // project rend des px plein écran (vis gérée)
   if (MFUI.selected) Sound.select();
 }
 hud.addEventListener('mousemove', e => {
@@ -196,7 +216,7 @@ hud.addEventListener('mousemove', e => {
     orbitCamera((e.clientX - orbLastX) * 0.005, -(e.clientY - orbLastY) * 0.005);   // droite → pivote à droite ; haut → plus en plongée
     orbLastX = e.clientX; orbLastY = e.clientY; return;
   }
-  setMouse(e);
+  setMouse(e); trackAim();
   if (Marquee3D.pending) {
     Marquee3D.x1 = e.clientX; Marquee3D.y1 = e.clientY;
     if (!Marquee3D.drag && (Math.abs(Marquee3D.x1 - Marquee3D.x0) > MARQUEE_DRAG_3D || Math.abs(Marquee3D.y1 - Marquee3D.y0) > MARQUEE_DRAG_3D)) Marquee3D.drag = true;
@@ -204,9 +224,10 @@ hud.addEventListener('mousemove', e => {
 });
 window.addEventListener('mouseup', e => {
   orbiting = false;
+  if (e.button === 0 && MFUI.aim) { setMouse(e); trackAim(); commitPlacement(); return; }
   if (e.button === 0 && Marquee3D.pending) {
-    if (Marquee3D.drag) resolveMarquee3D();   // glissé → règle « une seule unité »
-    else handlePrimaryTap();                  // sous le seuil = simple clic → sélection d'entité habituelle
+    if (Marquee3D.drag) resolveMarquee3D();   // glissé → rectangle de sélection
+    else handlePrimaryTap(Marquee3D.dbl);     // sous le seuil = clic simple ou double
     cancelMarquee3D();
   }
 });
@@ -216,13 +237,14 @@ hud.addEventListener('mousedown', e => {
   if (e.altKey && MFUI.mode === 'play') { orbiting = true; orbLastX = e.clientX; orbLastY = e.clientY; e.preventDefault(); return; }   // orbite caméra
   // Marquee : armé seulement hors bouton HUD et hors visée/placement. Les chemins HUD/visée/placement
   // restent gérés au mousedown par handlePrimaryTap, inchangés.
-  if (marqueeArmable3D() && !buttonAt(MFUI.mx, MFUI.my)) {
-    Marquee3D.pending = true; Marquee3D.drag = false; Marquee3D.x0 = Marquee3D.x1 = e.clientX; Marquee3D.y0 = Marquee3D.y1 = e.clientY;
+  const dbl = marqueeArmable3D() && doubleTapNow3D();
+  if (marqueeArmable3D() && (dbl || !buttonAt(MFUI.mx, MFUI.my))) {
+    Marquee3D.pending = true; Marquee3D.dbl = dbl; Marquee3D.drag = false; Marquee3D.x0 = Marquee3D.x1 = e.clientX; Marquee3D.y0 = Marquee3D.y1 = e.clientY;
     return;   // sélection (ou désélection) résolue au mouseup
   }
   handlePrimaryTap();
 });
-hud.addEventListener('contextmenu', e => { e.preventDefault(); if (Marquee3D.pending) { cancelMarquee3D(); return; } if (MFUI.placing) cancelPlacing(); else if (MFUI.abilityMode !== null) MFUI.abilityMode = null; else if (MFUI.divineMode !== null) MFUI.divineMode = null; });
+hud.addEventListener('contextmenu', e => { e.preventDefault(); if (Marquee3D.pending) { cancelMarquee3D(); return; } if (MFUI.aim) MFUI.aim = null; else if (MFUI.placing) cancelPlacing(); else if (MFUI.abilityMode !== null) MFUI.abilityMode = null; else if (MFUI.divineMode !== null) MFUI.divineMode = null; });
 hud.addEventListener('wheel', e => {
   e.preventDefault();
   if (MFUI.mode === 'codextext') { MFUI.codexScroll += e.deltaY > 0 ? 60 : -60; return; }   // défilement du Codex
@@ -252,6 +274,7 @@ function startTouchHold(t) {
     tHoldTimer = 0;
     if (tMoved || !tStart) return;          // a glissé entre-temps → ce n'était pas un appui maintenu
     touchPt(t);                              // pose le curseur logique sous le doigt → registerButton détecte le survol
+    if (MFUI.placing && !buttonAt(MFUI.mx, MFUI.my)) { const g = pickGround(MFUI.nx, MFUI.ny); if (g) beginPlacement(g.x, g.y); tHeld = true; return; }   // pose : maintenir puis glisser oriente
     MFUI.touchHold = true;                   // affiche le tooltip immédiatement (court-circuite le délai de survol)
     tHeld = true;                            // le relâchement suivant ne déclenchera pas l'action (cf. touchend)
   }, LONG_PRESS_MS);
@@ -274,7 +297,7 @@ hud.addEventListener('touchstart', e => {
     tPanLast = t.clientX; tPanLastY = t.clientY; tOrbLast = null; tPinchDist = 0;
     startTouchHold({ clientX: t.clientX, clientY: t.clientY });   // amorce l'appui maintenu (tooltip)
   } else if (e.touches.length === 2) {
-    endTouchHold();   // un 2e doigt annule l'appui maintenu et efface le tooltip éventuel
+    endTouchHold(); MFUI.aim = null;   // un 2e doigt annule l'appui maintenu (tooltip ou orientation)
     tPinchDist = dist2(e.touches[0], e.touches[1]); tPinchZoom = zoom;
     tOrbLast = { x: (e.touches[0].clientX + e.touches[1].clientX) / 2, y: (e.touches[0].clientY + e.touches[1].clientY) / 2 };
     tStart = null; tMoved = true;   // 2 doigts = jamais un tap
@@ -307,7 +330,7 @@ hud.addEventListener('touchmove', e => {
       panCamera((tPanLast - t.clientX) * (visibleWorldW() / window.innerWidth),
                 (tPanLastY - t.clientY) * (visibleWorldD() / window.innerHeight));
     } else if (MFUI.placing || MFUI.divineMode !== null || MFUI.abilityMode !== null) {
-      touchPt(t);   // pendant le placement/visée, suivre le doigt met à jour le fantôme/réticule
+      touchPt(t); trackAim();   // pendant le placement/visée, suivre le doigt met à jour le fantôme/réticule (ou l'orientation)
     }
     tPanLast = t.clientX; tPanLastY = t.clientY;
     e.preventDefault();
@@ -318,7 +341,8 @@ hud.addEventListener('touchend', e => {
   if (e.touches.length === 0) {
     // fin du dernier doigt : un contact court et quasi-immobile = TAP (= clic primaire).
     // Un appui maintenu (tHeld) a déjà montré le tooltip → on NE déclenche PAS l'action.
-    if (tStart && !tMoved && !tHeld) { touchPt({ clientX: tStart.x, clientY: tStart.y }); handlePrimaryTap(); }
+    if (tStart && !tMoved && !tHeld) { touchPt({ clientX: tStart.x, clientY: tStart.y }); handlePrimaryTap(doubleTapNow3D()); }
+    commitPlacement();   // tap ou appui maintenu : le relâchement construit
     endTouchHold();
     tStart = null; tMoved = false; tOrbLast = null; tPinchDist = 0;
   } else if (e.touches.length === 1) {
@@ -359,25 +383,25 @@ window.addEventListener('keydown', e => {
   // [Suppr] : sacrifie l'unité/bâtiment allié sélectionné (le Sanctuaire est protégé).
   if (e.code === Keybinds.get('sacrifice')) {
     const s = MFUI.selected;
-    if (s && !s.dead && s.side === MFUI.controlledSide) {
+    if (selectionOf(MFUI).length > 1) { toast(tr('Sélectionnez un seul élément pour le détruire.')); Sound.error(); }   // un groupe ne se détruit pas d'une touche
+    else if (s && !s.dead && s.side === MFUI.controlledSide) {
       if (s.kind === 'sanctuaire') { toast(tr('Le Sanctuaire ne peut pas être détruit.')); Sound.error(); }
       else if (playerDestroy(world, s)) MFUI.selected = null;
     }
     e.preventDefault(); return;
   }
-  // [Espace] : pause/reprise de la production de la demeure alliée sélectionnée.
+  // [Espace] : pause/reprise de la production des demeures alliées sélectionnées.
   if (e.code === Keybinds.get('pauseProd')) {
-    const s = MFUI.selected;
-    if (s && !s.dead && s.type === 'recruit' && s.side === MFUI.controlledSide) {
-      s.paused = !s.paused; toast(s.paused ? tr('Production en pause') : tr('Production reprise'));
-    }
+    const ds = selectedDemeures(MFUI);
+    if (ds.length) toast(togglePauseAll(ds) ? tr('Production en pause') : tr('Production reprise'));
     e.preventDefault(); return;
   }
-  // Gestion clavier d'une demeure alliée sélectionnée : [U] évoluer (rebindable) · [H/D/C/T/S/V] améliorer une stat (positionnel, fixe).
+  // Gestion clavier des bâtiments alliés sélectionnés (demeures et tours) : [U] évoluer (rebindable, groupe compris) ·
+  // [H/D/C/T/S/V] améliorer une stat (positionnel, fixe ; un seul bâtiment à la fois).
   {
-    const s = MFUI.selected;
-    if (s && !s.dead && s.type === 'recruit' && s.side === MFUI.controlledSide) {
-      if (e.code === Keybinds.get('evolve')) { const r = evolveBuilding(world, player(), s); if (r.ok) Sound.evolve(); else { toast(tr(r.why)); Sound.error(); } e.preventDefault(); return; }
+    const ds = selectedBuildings(MFUI), s = ds[0];
+    if (ds.length && e.code === Keybinds.get('evolve')) { evolveSelection(); e.preventDefault(); return; }
+    if (ds.length === 1 && selectionOf(MFUI).length === 1) {
       const k = e.key.toLowerCase();
       if (BUILDING_STAT_KEYS[k]) { const r = upgradeStat(world, player(), s, BUILDING_STAT_KEYS[k]); if (r.ok) Sound.upgrade(); else { toast(tr(r.why)); Sound.error(); } e.preventDefault(); return; }
     }
@@ -761,7 +785,7 @@ function drawEntityBars(g, rdt) {
   }
   for (const b of world.buildings) {
     if (b.hp >= b.maxHp) continue;
-    const p = project(b.x, b.y, b.type === 'tower' ? 4.0 : 3.0); if (!p.vis) continue;
+    const p = project(b.x, b.y, b.type === 'tower' ? 4.0 * towerScale(b.rankNum) : 3.0); if (!p.vis) continue;
     bars.push({ x: p.x, y: p.y, ratio: hpShownRatio(b, rdt), side: b.side });
   }
   // 2) anti-chevauchement (filet de sécurité) : la séparation des unités règle l'essentiel,
@@ -980,9 +1004,9 @@ function drawBuildIcon(g, x, y, cell, def, fid, dis) {
 function drawBuildTooltip(g, def, x, yBottom) {
   const tw = 380, body = [];
   if (def.type === 'recruit') {
-    body.push(tr('Produit') + ' : ' + CREATURES[def.creatureId].nom[tierOfRank(lineageRank(player(), def.id))] + '  ·  ' + (ROLE_LBL[def.role] || def.role));
+    body.push(tr('Produit') + ' : ' + CREATURES[def.creatureId].nom.mortel + '  ·  ' + (ROLE_LBL[def.role] || def.role));
     body.push(tr('Coût') + ' ◆' + def.cost + '   ' + tr('revenu') + ' +' + def.income + '/tick   ' + tr('vague') + ' ' + def.interval.toFixed(1) + 's');
-  } else body.push(tr('Tour de défense') + '  ·  ' + tr('Coût') + ' ◆' + def.cost);
+  } else body.push(tr('Tour de défense') + '  ·  ' + tr('Coût') + ' ◆' + def.cost, tr('Peut se poser sur la route'));
   const lore = wrapLines(g, def.lore || '', tw - 24, '12px monospace').slice(0, 3);
   const th = 30 + body.length * 16 + lore.length * 15 + 6, ty = yBottom - th - 6;
   g.fillStyle = 'rgba(8,12,24,0.97)'; g.fillRect(x, ty, tw, th);
@@ -1100,7 +1124,7 @@ function drawHUD(g, W, H) {
   const order = FACTIONS[p.faction].buildOrder;
   const cbw = 176, cbx = 14, cby = H - 48;
   winBtn(g, cbx, cby, cbw, 38, (MFUI.buildMenu ? '▾  ⚒ ' : '▸  ⚒ ') + tr('Construire'), { center: true, size: 15, border: MFUI.buildMenu ? '#ffd24a' : '#56688f', color: MFUI.buildMenu ? '#ffd24a' : '#e6edff', action: function () { MFUI.buildMenu = !MFUI.buildMenu; MFUI.selected = null; } });
-  if (MFUI.placing) T(g, tr('Clic = placer') + '  ·  ' + tr('clic droit / Échap = annuler'), cbx + cbw + 24, H - 36, '#9fe0ff', 'left', 14, 'normal');
+  if (MFUI.placing) T(g, tr('Clic = placer') + '  ·  ' + tr('maintenir et glisser = orienter') + '  ·  ' + tr('clic droit / Échap = annuler'), cbx + cbw + 24, H - 36, '#9fe0ff', 'left', 14, 'normal');
 
   // grille d'icônes de construction (popup au-dessus du bouton)
   if (MFUI.buildMenu && !MFUI.placing) {
@@ -1117,7 +1141,7 @@ function drawHUD(g, W, H) {
       g.strokeStyle = hot ? '#a9caff' : '#37436b'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, cell - 1, cell - 1);
       drawBuildIcon(g, x, y, cell, def, p.faction, dis);
       T(g, '' + (i + 1), x + 5, y + 13, '#9fb3d4', 'left', 11);
-      T(g, '◆' + buildCost(p, def.id), x + cell - 4, y + cell - 5, dis ? '#9a7' : '#ffd54a', 'right', 10);
+      T(g, '◆' + def.cost, x + cell - 4, y + cell - 5, dis ? '#9a7' : '#ffd54a', 'right', 10);
       MFUI.buttons.push({ x: x, y: y, w: cell, h: cell, action: (function (bid) { return function () { startPlacing(bid); }; })(order[i]), disabled: dis });
     }
     if (hover >= 0) drawBuildTooltip(g, BUILDING_DEFS[order[hover]], gx, gy - 8);
@@ -1171,7 +1195,7 @@ function drawHUD(g, W, H) {
   }
 
   // dashboard d'information (toute entité) + marqueur de sélection
-  if (MFUI.selected) { drawSelMarker(g); drawDashboard(g, W, H); }
+  if (MFUI.selected) { for (const e of selectionOf(MFUI)) drawSelMarker(g, e); drawDashboard(g, W, H); }
 
   // ciblage du sort
   if (MFUI.divineMode !== null) {
@@ -1296,8 +1320,8 @@ function wrapLines(g, text, maxW, font) {
   for (const w of words) { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; }
   if (cur) lines.push(cur); return lines;
 }
-function drawSelMarker(g) {
-  const e = MFUI.selected; const v = unitVis(e); const base = project(v.x, v.y, 0); if (!base.vis) return;   // unitVis : suit le corps pendant une capacité anim-driven
+function drawSelMarker(g, e) {
+  const v = unitVis(e); const base = project(v.x, v.y, 0); if (!base.vis) return;   // unitVis : suit le corps pendant une capacité anim-driven
   const e2 = project(v.x + 14, v.y, 0), r = Math.max(8, Math.abs(e2.x - base.x)), us = hudScale();   // marqueur ancré au monde (px) ; compensé par us car drawHUD est dans l'espace scalé
   const col = e.side === 'left' ? '#7fd2ff' : e.side === 'right' ? '#ff9d6e' : '#ffd24a';
   g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.ellipse(base.x / us, base.y / us, r / us, r * 0.45 / us, 0, 0, 7); g.stroke();
@@ -1356,8 +1380,33 @@ function drawSanctuaireDashboard(g, W, H, e) {
   }
   if (!anyLocked) T(g, tr('Tous les pouvoirs sont débloqués.'), cC, uy, '#9aa6c4', 'left', 12, 'normal');
 }
+/* Fiche d'une sélection multiple (docs/01) : composition du groupe + commandes communes des bâtiments alliés (pause : demeures seules). */
+function drawGroupDashboard(g, W, H, list) {
+  const rows = groupInfo(list), x = 10, PW = W - 20, PH = 206, y = H - 60 - PH - 6, perCol = 5;
+  g.fillStyle = 'rgba(10,14,26,0.93)'; g.fillRect(x, y, PW, PH);
+  g.strokeStyle = '#37436b'; g.lineWidth = 1.5; g.strokeRect(x + 0.5, y + 0.5, PW - 1, PH - 1);
+  T(g, tr('Sélection multiple') + ' ×' + list.length, x + 18, y + 30, '#e6edff', 'left', 22);
+  T(g, '[Échap] ' + tr('fermer'), x + PW - 14, y + 20, '#5a688c', 'right', 11, 'normal');
+  const colW = Math.min(520, (PW - 36) / 2), max = perCol * 2, shown = rows.length > max ? rows.slice(0, max - 1) : rows;
+  for (let i = 0; i < shown.length; i++) {
+    const r = shown[i], rx = x + 18 + ((i / perCol) | 0) * colW, ry = y + 60 + (i % perCol) * 20;
+    T(g, fitTxt3D(g, r.count + '×  ' + r.nom + (r.rang ? '  ·  ' + r.rang : ''), colW - 130, 'bold 14px monospace'), rx, ry, r.rank ? rankColor(r.rank) : '#e6edff', 'left', 14);
+    T(g, tr('PV') + ' ' + Math.round(r.hp) + '/' + r.maxHp, rx + colW - 24, ry, '#9fb3d4', 'right', 12, 'normal');
+  }
+  if (shown.length < rows.length) T(g, '… +' + (rows.length - shown.length), x + 18 + colW, y + 60 + (perCol - 1) * 20, '#9aa6c4', 'left', 14);
+  const ds = selectedDemeures(MFUI), bs = selectedBuildings(MFUI); if (!bs.length) return;
+  const by = y + PH - 36, bw = Math.min(250, (PW - 50) / 2), paused = ds.every(b => b.paused), ev = groupEvolveView(world, player(), bs);
+  if (ds.length) winBtn(g, x + 18, by, bw, 28, (paused ? '▶  ' + tr('Reprendre la production') : '⏸  ' + tr('Mettre en pause')) + '  [' + tr('Espace') + ']', { size: 13, color: paused ? '#ffd24a' : '#e6edff', border: paused ? '#ffd24a' : '#56688f', action: () => { toast(togglePauseAll(ds) ? tr('Production en pause') : tr('Production reprise')); } });
+  const ex = x + 18 + bw + 14;
+  if (ev.count) {
+    const col = ev.rankNum ? rankColor(tierOfRank(ev.rankNum)) : '#e6edff';
+    winBtn(g, ex, by, bw, 28, '▲ ' + (ev.rankNum ? rankLabel(ev.rankNum) : tr('Évoluer')) + '  ×' + ev.count + (ev.count < ev.total ? '/' + ev.total : '') + '   ◆' + ev.cost + '   [U]', { size: 13, disabled: ev.disabled, color: ev.disabled ? '#cc9' : col, border: col, action: evolveSelection });
+  }
+  if (ev.why) T(g, tr(ev.why), ex, by + (ev.count ? -8 : 18), '#cc9', 'left', 12, 'normal');
+}
 function drawDashboard(g, W, H) {
-  const e = MFUI.selected;
+  const e = MFUI.selected, list = selectionOf(MFUI);
+  if (list.length > 1) { drawGroupDashboard(g, W, H, list); return; }
   if (e.kind === 'sanctuaire' && e.side === player().side) { drawSanctuaireDashboard(g, W, H, e); return; }
   const info = getInfo(e);
   const x = 10, PW = W - 20, PH = 206, y = H - 60 - PH - 6;
@@ -1432,17 +1481,17 @@ function drawDashboard(g, W, H) {
   // CAPACITÉS de créature : rangée de boutons-icônes cliquables (icône+tooltip, plus de bouton texte)
   if (info.capacites && info.capacites.length) by = drawCreatureCaps3D(g, e, info, cB, by, bw3);
   if (info.recrutement) { T(g, '⏱ ' + info.recrutement, cB, by, '#bfe7b0', 'left', 12, 'normal'); by += 20; }
-  if (e.type === 'recruit' && e.side === player().side) {
+  if ((e.type === 'recruit' || e.type === 'tower') && e.side === player().side) {
     const c = canEvolve(world, player(), e);
     if (c && c.ok) {
       const dis = player().gold < c.cost;
-      winBtn(g, cB, by, 250, 28, '▲ ' + tr('Évoluer en') + ' ' + rankLabel(c.rankNum) + (c.count > 1 ? ' ×' + c.count : '') + '   ◆' + c.cost + '   [U]', { size: 13, disabled: dis, color: dis ? '#cc9' : rankColor(c.rank), border: rankColor(c.rank), action: () => { const r = evolveBuilding(world, player(), e); if (r.ok) Sound.evolve(); else { toast(r.why); Sound.error(); } } });
+      winBtn(g, cB, by, 250, 28, '▲ ' + tr('Évoluer en') + ' ' + rankLabel(c.rankNum) + '   ◆' + c.cost + '   [U]', { size: 13, disabled: dis, color: dis ? '#cc9' : rankColor(c.rank), border: rankColor(c.rank), action: evolveSelection });
     } else if (c && !c.ok) { T(g, tr(c.why), cB, by, '#cc9', 'left', 12, 'normal'); }
     else { T(g, tr('Rang maximal atteint'), cB, by, '#9aa6c4', 'left', 12, 'normal'); }
     // pause / reprise de la production — en bas à gauche du panneau (sous les caractéristiques)
-    winBtn(g, x + 18, y + PH - 36, 250, 28, (e.paused ? '▶  ' + tr('Reprendre la production') : '⏸  ' + tr('Mettre en pause')) + '  [' + tr('Espace') + ']', { size: 13, color: e.paused ? '#ffd24a' : '#e6edff', border: e.paused ? '#ffd24a' : '#56688f', action: () => { e.paused = !e.paused; toast(e.paused ? tr('Production en pause') : tr('Production reprise')); } });
+    if (e.type === 'recruit') winBtn(g, x + 18, y + PH - 36, 250, 28, (e.paused ? '▶  ' + tr('Reprendre la production') : '⏸  ' + tr('Mettre en pause')) + '  [' + tr('Espace') + ']', { size: 13, color: e.paused ? '#ffd24a' : '#e6edff', border: e.paused ? '#ffd24a' : '#56688f', action: () => { e.paused = !e.paused; toast(e.paused ? tr('Production en pause') : tr('Production reprise')); } });
     // DEBUG (mode debug) : sortir immédiatement la prochaine créature en bypassant le temps de recrutement
-    if (MFSettings.get('debugMode')) {
+    if (e.type === 'recruit' && MFSettings.get('debugMode')) {
       winBtn(g, x + 18, y + PH - 68, 250, 24, '⏩  ' + tr('Sortir maintenant') + '  (debug)', { size: 12, color: '#e0b3ff', border: '#7a5cff', action: () => { if (forceRecruit(world, e)) { if (typeof Sound !== 'undefined') Sound.spawn(e.side); toast(tr('Créature sortie immédiatement')); } } });
     }
   }
@@ -1450,7 +1499,7 @@ function drawDashboard(g, W, H) {
   T(g, tr('DESCRIPTION CULTURELLE'), cC, y + 76, '#7fa8e0', 'left', 12);
   const lines = wrapLines(g, info.lore, (x + PW) - cC - 18, '13px monospace');
   // pour une demeure améliorable, la grille d'achats occupe le bas de la colonne C → lore raccourci.
-  const upGrid = (e.type === 'recruit' && e.side === player().side);
+  const upGrid = ((e.type === 'recruit' || e.type === 'tower') && e.side === player().side);
   const loreMax = upGrid ? 2 : 6;   // la liste d'améliorations compacte occupe le bas de la colonne C
   for (let i = 0; i < lines.length && i < loreMax; i++) T(g, lines[i], cC, y + 96 + i * 17, '#c3cde6', 'left', 13, 'normal');
   // achats de caractéristiques primaires (or → +stat, coût escaladant par stat).
@@ -1475,7 +1524,7 @@ function drawDashboard(g, W, H) {
       g.fillStyle = dis ? 'rgba(34,36,48,0.9)' : hot ? 'rgba(44,90,62,0.96)' : 'rgba(26,42,32,0.92)'; g.fillRect(px0, py0, ps, ps);
       g.strokeStyle = dis ? '#3a3f52' : hot ? '#a9e6c0' : '#4f9e6e'; g.lineWidth = 1.5; g.strokeRect(px0 + 0.5, py0 + 0.5, ps - 1, ps - 1);
       drawIcon3D(g, 'plus', px0 + (ps - 16) / 2, py0 + (ps - 16) / 2, 16, dis ? '#777e94' : null);
-      registerButton({ x: px0, y: py0, w: ps, h: ps, disabled: dis, tooltip: su.label + ' (' + tr('niv') + ' ' + lvl + ') → ◆' + u.cost + statHotkeyHint(su.key), action: (function (k) { return function () { const r = upgradeStat(world, player(), e, k); if (r.ok) Sound.upgrade(); else { toast(r.why); Sound.error(); } }; })(su.key) });
+      registerButton({ x: px0, y: py0, w: ps, h: ps, disabled: dis, tooltip: su.label + ' (' + tr('niv') + ' ' + lvl + ') → ◆' + u.cost + statHotkeyHint(su.key), action: (function (k) { return function () { const r = upgradeStat(world, player(), e, k); if (r.ok) Sound.upgrade(); else { toast(tr(r.why)); Sound.error(); } }; })(su.key) });
     }
   }
   T(g, '[Échap] ' + tr('fermer'), x + PW - 14, y + 20, '#5a688c', 'right', 11, 'normal');
@@ -1928,10 +1977,11 @@ function drawOver(g, W, H) {
 function updatePlacement3D() {
   if (MFUI.mode === 'play' && MFUI.placing) {
     setGhost(MFUI.placing);
-    const g = pickGround(MFUI.nx, MFUI.ny);
+    trackAim();   // la caméra peut défiler pendant l'orientation
+    const g = MFUI.aim || pickGround(MFUI.nx, MFUI.ny);
     if (g) {
-      const valid = canPlaceBuilding(world, player(), MFUI.placing, g.x, g.y).ok && !buildBlocked(world, player(), MFUI.placing);
-      showGhost(g.x, g.y, valid, player().side);
+      const valid = canPlaceBuilding(world, player(), MFUI.placing, g.x, g.y, MFUI.facing).ok && !buildBlocked(world, player(), MFUI.placing);
+      showGhost(g.x, g.y, valid, player().side, MFUI.facing);
     } else hideGhost();
   } else hideGhost();
   // curseur : flèche de défilement (prioritaire ; horizontale puis verticale) > viseur de placement masqué > crosshair
@@ -2106,7 +2156,7 @@ function drawKhemetToggles3D(g) {
         g.beginPath(); g.ellipse(base.x, base.y, r, r * 0.5, 0, 0, 6.2832); g.stroke(); g.globalAlpha = 1;
       };
       const s = world.players[side].sanctuaire; drawWard(s.x, s.y, 5, 22);
-      for (const b of world.buildings) if (!b.dead && b.side === side && (b.type === 'recruit' || b.type === 'tower')) drawWard(b.x, b.y, b.type === 'tower' ? 4 : 3, 14);
+      for (const b of world.buildings) if (!b.dead && b.side === side && (b.type === 'recruit' || b.type === 'tower')) drawWard(b.x, b.y, b.type === 'tower' ? 4 * towerScale(b.rankNum) : 3, 14);
     }
   }
   // Réticule de visée manuelle de Rê (côté joueur ; borné au cercle de portée, suit p.raAim déjà clampé).
@@ -2145,7 +2195,7 @@ function frame(now) {
   Sound.raBeam(MFUI.mode === 'play' && raFiring(player()), MFUI.mode !== 'play');   // 2e arg : hors jeu (pause/menu/fin) → coupe sans le son d'extinction
   if (MFUI.mode !== 'pause') updateFX(dt);
   if (MFUI.toastT > 0) MFUI.toastT -= dt;
-  if (MFUI.selected && MFUI.selected.dead) MFUI.selected = null;
+  pruneSelection(MFUI);
   syncAbilityZoom(dt);   // Trait d'Atalante : dézoom pleine carte (transition douce) pendant sa visée, restauré à la sortie (docs/14 §9.2)
   syncAbilityAim();      // Trait d'Atalante : arc BANDÉ figé sur le tireur source pendant la visée (flag client, purement visuel)
 

@@ -182,13 +182,18 @@ function loadModels() {
     }
   }
   // bâtiments (recrutement + tour)
+  const buildingDefs = {};
   for (const id in BUILDING_MODELS) {
+    const d = BUILDING_MODELS[id]; buildingDefs[id] = d;
+    if (d.tiers) for (const tier in d.tiers) buildingDefs[id + '@' + tier] = d.tiers[tier];   // variantes par palier (Sphinx)
+  }
+  for (const id in buildingDefs) {
     (function (def, key) {
       loader.load(def.url,
         function (gltf) { loadedBuildingModels[key] = { scene: gltf.scene, def: def }; invalidateBuildings(key); },
         undefined,
         function () { console.warn('Myths Fight: bâtiment non chargé', def.url); });
-    })(BUILDING_MODELS[id], id);
+    })(buildingDefs[id], id);
   }
   // sanctuaires (par faction)
   for (const fac in SANCTUARY_MODELS) {
@@ -203,7 +208,8 @@ function loadModels() {
 
 /* Modèle chargé après coup : purge les instances bâties en repli procédural
  * pour qu'elles soient reconstruites avec le vrai modèle au prochain syncScene. */
-function invalidateBuildings(defId) {
+function invalidateBuildings(key) {
+  const defId = key.split('@')[0];
   for (const [id, o] of B3) {
     const ref = o.base && o.base.userData && o.base.userData.simRef;
     if (ref && ref.defId === defId) { scene.remove(o.group); B3.delete(id); }
@@ -815,11 +821,11 @@ function buildRecruit(defId, side) {
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   return { group: g, type: 'recruit', roofMat: roofMat, aura: aura, rank: 'mortel', base: g.children[0] };
 }
-function buildTower(side, defId) {
-  const bm = defId && loadedBuildingModels[defId];
-  if (bm) {   // modèle 3D (Colonne de bronze)
-    const g = instBuildingModel(bm);
-    return { group: g, type: 'tower', crystal: null, base: g.children[0] };
+function buildTower(side, defId, tier) {
+  const bm = defId && (loadedBuildingModels[defId + '@' + tier] || loadedBuildingModels[defId]);
+  if (bm) {   // modèle 3D (Colonne de bronze ; Sphinx : un modèle par palier)
+    const g = instBuildingModel(bm), aura = makeAura(); g.add(aura);
+    return { group: g, type: 'tower', crystal: null, aura: aura, base: g.children[0] };
   }
   const g = new THREE.Group(); const t = SIDE_COL[side];
   g.add(box(1.4, 0.4, 1.4, '#6a6a72', 0, 0.2, 0));
@@ -827,13 +833,28 @@ function buildTower(side, defId) {
   for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; g.add(box(0.3, 0.4, 0.3, '#9aa0ac', Math.cos(a) * 0.6, 2.9, Math.sin(a) * 0.6)); }
   const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.4), emat(t.accent, 0.95)); crystal.position.y = 3.2; g.add(crystal);
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
-  return { group: g, type: 'tower', crystal: crystal, base: g.children[0] };
+  const aura = makeAura(); g.add(aura);
+  return { group: g, type: 'tower', crystal: crystal, aura: aura, base: g.children[0] };
+}
+/* Rotation d'un bâtiment. `facing` choisi à la pose (js/data.js) : façade du modèle (+Z, ou +X pour `facesEnemy`) vers cette direction.
+ * Par défaut : camp droit retourné vers l'ennemi, SAUF les tours à façade (Talos, Heimdall, vajra), de face pour la caméra dans les deux camps. */
+function buildingYaw(defId, side, facing) {
+  const def = BUILDING_DEFS[defId], frontX = !!(BUILDING_MODELS[defId] && BUILDING_MODELS[defId].facesEnemy);
+  if (facing != null) return frontX ? -facing : Math.PI / 2 - facing;
+  return side === 'left' || (def && def.type === 'tower' && !frontX) ? 0 : Math.PI;
 }
 function buildBuilding(b) {
-  const o = b.type === 'tower' ? buildTower(b.side, b.defId) : buildRecruit(b.defId, b.side);
-  o.group.rotation.y = b.side === 'left' ? 0 : Math.PI;
+  const o = b.type === 'tower' ? buildTower(b.side, b.defId, b.rank) : buildRecruit(b.defId, b.side);
+  o.tier = b.rank;
+  o.group.rotation.y = buildingYaw(b.defId, b.side, b.facing);
   o.base.userData.simRef = b; o.base.userData.side = b.side;
   return o;
+}
+function applyTowerRank(o, b) {
+  if (o.rankNum === b.rankNum) return;
+  o.rankNum = b.rankNum;
+  if (b.rank !== 'mortel') { o.aura.visible = true; o.aura.material = emat(RANK_AURA[b.rank], 0.45); }
+  o.group.scale.setScalar(towerScale(b.rankNum));
 }
 function applyRank(o, rank) {
   if (o.type !== 'recruit' || o.rank === rank) return;
@@ -845,7 +866,7 @@ function applyRank(o, rank) {
 }
 function updateBuilding(o, b, t) {
   o.group.position.set(wx(b.x), 0, wz(b.y));
-  applyRank(o, b.rank);
+  if (o.type === 'tower') applyTowerRank(o, b); else applyRank(o, b.rank);
   if (o.crystal) o.crystal.rotation.y += 0.04;
   const pulse = b.flash > 0 ? 1 + b.flash * 0.6 : 1;
   if (b.flash > 0) o.group.position.y = (fxr() - 0.5) * 0.05;
@@ -907,6 +928,8 @@ function syncScene(world, t, dt) {
   for (const b of world.buildings) {
     seenB.add(b.id);
     let o = B3.get(b.id);
+    const md = BUILDING_MODELS[b.defId];
+    if (o && o.tier !== b.rank && md && md.tiers) { scene.remove(o.group); o = null; }   // changement de palier → autre modèle
     if (!o) { o = buildBuilding(b); o.group.userData.simRef = b; scene.add(o.group); B3.set(b.id, o); }
     updateBuilding(o, b, t);
     selectables.push(o.group);
@@ -975,15 +998,17 @@ function syncScene(world, t, dt) {
 }
 
 /* --- Bâtiment fantôme + zone de construction (placement façon RTS) --- */
-let ghostGroup = null, ghostMeshes = [], ghostType = null, zonePlanes = null, zonePlanesSide = null;
+let ghostGroup = null, ghostBody = null, ghostFoot = null, ghostArrow = null, ghostMeshes = [], ghostType = null, zonePlanes = null, zonePlanesKey = null;
+const ghostMatArrow = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffc21a'), transparent: true, opacity: 0.95, depthWrite: false });   // or : tranche sur l'emprise blanche ou rouge
 const ghostMatOk = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffffff'), transparent: true, opacity: 0.5, depthWrite: false });
 const ghostMatBad = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff4444'), transparent: true, opacity: 0.5, depthWrite: false });
 
-function ensureZonePlanes(side) {
+function ensureZonePlanes(side, defId) {
   side = BUILD_ZONE[side] ? side : 'left';   // Bac à sable : la zone affichée suit le camp contrôlé (player().side)
-  if (zonePlanes && zonePlanesSide === side) return;
+  const zones = buildZonesFor(side, defId), key = side + (zones === BUILD_ZONE[side] ? '' : '+route');   // tour : route comprise
+  if (zonePlanes && zonePlanesKey === key) return;
   if (zonePlanes) { for (const m of zonePlanes) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } }
-  zonePlanes = []; zonePlanesSide = side;
+  zonePlanes = []; zonePlanesKey = key;
   // Remplissage + LISERÉ (4 bandes) : le liseré reste lisible sur tous les biomes (sable clair de Khemet compris).
   const fillMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#7fd2ff'), transparent: true, opacity: 0.2, depthWrite: false });
   const edgeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#bdeaff'), transparent: true, opacity: 0.9, depthWrite: false });
@@ -992,7 +1017,7 @@ function ensureZonePlanes(side) {
     p.rotation.x = -Math.PI / 2; p.position.set(x, 0.11, z); p.renderOrder = 2;
     p.visible = false; scene.add(p); zonePlanes.push(p);
   };
-  for (const z of BUILD_ZONE[side]) {
+  for (const z of zones) {
     const W = (z.x1 - z.x0) * MAP.sx, D = (z.y1 - z.y0) * MAP.sz, cx = wx((z.x0 + z.x1) / 2), cz = wz((z.y0 + z.y1) / 2), e = 0.16;
     add(W, D, cx, cz, fillMat);
     add(W, e, cx, cz - D / 2, edgeMat); add(W, e, cx, cz + D / 2, edgeMat);
@@ -1005,19 +1030,26 @@ function setGhost(type) {
   ghostType = type;
   if (!type) return;
   const o = buildBuilding({ type: BUILDING_DEFS[type].type, defId: type, side: 'left', rank: 'mortel' });
-  ghostGroup = o.group; ghostGroup.rotation.y = 0;
+  ghostGroup = new THREE.Group(); ghostGroup.add(o.group); ghostBody = o.group;   // l'emprise reste alignée sur la carte, seul le corps tourne
   // Emprise au sol (= rectangle d'espacement BUILD_MIN_DX × BUILD_MIN_DY de la sim) : montre la place réellement
   // occupée → le joueur voit d'avance où le prochain bâtiment pourra (ou non) se poser.
   const fp = new THREE.Mesh(new THREE.PlaneGeometry(BUILD_MIN_DX * MAP.sx, BUILD_MIN_DY * MAP.sz), ghostMatOk);
-  fp.rotation.x = -Math.PI / 2; fp.position.y = 0.12; fp.renderOrder = 3; ghostGroup.add(fp);
-  ghostGroup.traverse(function (m) { if (m.isMesh) { m.castShadow = false; ghostMeshes.push(m); } });
+  fp.rotation.x = -Math.PI / 2; fp.position.y = 0.12; fp.renderOrder = 3; ghostGroup.add(fp); ghostFoot = fp;
+  // flèche au sol : direction de la façade, visible dès que le joueur oriente
+  const tri = new THREE.Shape(); tri.moveTo(4.3, 0); tri.lineTo(3.2, 0.75); tri.lineTo(3.2, -0.75);
+  const arrow = new THREE.Mesh(new THREE.ShapeGeometry(tri), ghostMatArrow); arrow.rotation.x = -Math.PI / 2; arrow.position.y = 0.14; arrow.renderOrder = 4;
+  ghostArrow = new THREE.Group(); ghostArrow.add(arrow); ghostGroup.add(ghostArrow);
+  ghostGroup.traverse(function (m) { if (m.isMesh) { m.castShadow = false; if (m.material !== ghostMatArrow) ghostMeshes.push(m); } });
   scene.add(ghostGroup);
 }
-function showGhost(simx, simy, valid, side) {
-  ensureZonePlanes(side); for (const m of zonePlanes) m.visible = true;
+function showGhost(simx, simy, valid, side, facing) {
+  ensureZonePlanes(side, ghostType); for (const m of zonePlanes) m.visible = true;
   if (!ghostGroup) return;
   ghostGroup.visible = true;
   ghostGroup.position.set(wx(simx), 0, wz(simy));
+  ghostBody.rotation.y = buildingYaw(ghostType, side, facing);
+  ghostFoot.scale.setScalar(buildingSpan(facing));
+  ghostArrow.visible = facing != null; if (facing != null) ghostArrow.rotation.y = -facing;
   const mm = valid ? ghostMatOk : ghostMatBad;
   for (const m of ghostMeshes) m.material = mm;
 }

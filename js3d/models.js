@@ -696,7 +696,13 @@ const BUILDING_MODELS = {
   oly_serpent:  { url: 'assets/models/olympe/buildings/marais_lerne.glb',   height: 3.4 },   // Marais de Lerne (têtes d'Hydre)
   oly_geant:    { url: 'assets/models/olympe/buildings/forge_cyclopes.glb', height: 3.4 },   // Forge des Cyclopes (cheminée)
   oly_gorgone:  { url: 'assets/models/olympe/buildings/antre_gorgones.glb', height: 3.1 },   // Antre des Gorgones
-  oly_tour:     { url: 'assets/models/olympe/buildings/colonne_bronze.glb', height: 4.0 },   // Colonne de bronze (Talos)
+  // Tours : un modèle par PALIER de rang dans `tiers` (chargé sous la clé « <tour>@<palier> », cf. js3d/render3d.js) ; le jeu y ajoute
+  //   +5 % de taille par rang (towerScale). Emprise ≤ 2,9 × 2,8 u : les unités contournent la tour posée sur la route (CFG.tower.footX/footY).
+  oly_tour:     { url: 'assets/models/olympe/buildings/colonne_bronze.glb', height: 3.6,   // rangs 1-2 : colonne de marbre et tête de Talos
+    tiers: {
+      mythique:   { url: 'assets/models/olympe/buildings/colonne_bronze_mythique.glb', height: 4.1 },   // rangs 3-6 : Talos au rocher
+      legendaire: { url: 'assets/models/olympe/buildings/colonne_bronze_legendaire.glb', height: 4.4 },   // rang 7 : colosse à la veine d'ichor
+    } },
   // Asgard
   asg_berserker:{ url: 'assets/models/asgard/buildings/hall_hydromel.glb',     height: 2.8 },   // Hall d'hydromel
   asg_loup:     { url: 'assets/models/asgard/buildings/taniere_ulfhednar.glb', height: 3.0 },   // Tanière des Úlfheðnar
@@ -704,7 +710,11 @@ const BUILDING_MODELS = {
   asg_valkyrie: { url: 'assets/models/asgard/buildings/bosquet_corbeaux.glb',  height: 3.4 },   // Bosquet des corbeaux
   asg_draugr:   { url: 'assets/models/asgard/buildings/tertre_funeraire.glb',  height: 2.6 },   // Tertre funéraire
   asg_serpent:  { url: 'assets/models/asgard/buildings/fjord_midgard.glb',     height: 2.8 },   // Fjord de Midgard
-  asg_tour:     { url: 'assets/models/asgard/buildings/veille_heimdall.glb',   height: 4.0 },   // Veille de Heimdall
+  asg_tour:     { url: 'assets/models/asgard/buildings/veille_heimdall.glb', height: 3.6,   // rangs 1-2 : tour de guet au Gjallarhorn
+    tiers: {
+      mythique:   { url: 'assets/models/asgard/buildings/veille_heimdall_mythique.glb', height: 4.1 },   // rangs 3-6 : Heimdall sonnant du cor
+      legendaire: { url: 'assets/models/asgard/buildings/veille_heimdall_legendaire.glb', height: 4.4 },   // rang 7 : Heimdall doré sous le Bifröst
+    } },
   // Khemet — kit de faction (assets/models/sources/khemet/buildings/, cf. LISEZMOI_kit_khemet.txt) : grès doré, enduit blanc, polychromie lapis/turquoise/rouge/or.
   khe_bia:      { url: 'assets/models/khemet/buildings/caserne_montou.glb',     height: 3.0 },   // Caserne du Bia — PROVISOIRE : ancienne Caserne de Montou (sa statue de dieu-faucon ne convient plus) (porte à pylônes + oriflammes, cour d'exercice, statue de Montou à tête de faucon)
   khe_chacal:   { url: 'assets/models/khemet/buildings/sanctuaire_anubis.glb', height: 2.8 },   // Sanctuaire d'Anubis (chapelle, chacal couché sur coffre doré, gardiens à tête de chacal)
@@ -713,9 +723,12 @@ const BUILDING_MODELS = {
   khe_serpent:  { url: 'assets/models/khemet/buildings/marais_nil.glb',        height: 3.0 },   // Marais du Nil (bassin à lotus, papyrus, uræus doré, kiosque papyriforme)
   khe_sobek:    { url: 'assets/models/khemet/buildings/bassin_sobek.glb',      height: 2.6 },   // Bassin de Sobek (bassin sacré, crocodiles, portique et statue de Sobek)
   khe_aigle:    { url: 'assets/models/khemet/buildings/pic_re.glb',            height: 3.6 },   // Pic de Rê (pic rocheux, faucon de Rê-Horakhty devant le disque solaire)
-  // Sphinx (tour) — bastion + sphinx couché qui REGARDE +X (l'ennemi) ; la sim n'évolue pas encore les tours. Stades futurs :
-  //   Hiéracosphinx : sphinx_hieracosphinx.glb (height 3.9) · Androsphinx : sphinx_androsphinx.glb (height 4.0)
-  khe_tour:     { url: 'assets/models/khemet/buildings/sphinx_criosphinx.glb',  height: 3.4 },   // Sphinx — Criosphinx (tête de bélier)
+  // Sphinx (tour) : exception, il REGARDE +X (l'ennemi) et non la caméra ; `facesEnemy` = retourné au camp droit, les autres tours non.
+  khe_tour:     { url: 'assets/models/khemet/buildings/sphinx_criosphinx.glb', height: 3.6, facesEnemy: true,   // rangs 1-2 : Criosphinx (bélier d'Amon)
+    tiers: {
+      mythique:   { url: 'assets/models/khemet/buildings/sphinx_hieracosphinx.glb', height: 4.1 },   // rangs 3-6 : Hiéracosphinx (faucon au disque solaire)
+      legendaire: { url: 'assets/models/khemet/buildings/sphinx_androsphinx.glb', height: 4.4 },   // rang 7 : Androsphinx (némès royal, obélisques)
+    } },
   // Svarga
   sva_naga:     { url: 'assets/models/svarga/buildings/patala.glb',            height: 2.7 },   // Patala (Naga)
   sva_garuda:   { url: 'assets/models/svarga/buildings/aire_garuda.glb',       height: 3.4 },   // Aire de Garuda
@@ -723,7 +736,11 @@ const BUILDING_MODELS = {
   sva_vanara:   { url: 'assets/models/svarga/buildings/foret_kishkindha.glb',  height: 3.6 },   // Forêt de Kishkindha
   sva_elephant: { url: 'assets/models/svarga/buildings/etable_airavata.glb',   height: 3.4 },   // Étable d'Airavata
   sva_gandharva:{ url: 'assets/models/svarga/buildings/cour_gandharvas.glb',   height: 3.2 },   // Cour des Gandharvas
-  sva_tour:     { url: 'assets/models/svarga/buildings/vajra_stupa.glb',       height: 4.2 },   // Vajra-stupa
+  sva_tour:     { url: 'assets/models/svarga/buildings/vajra_stupa.glb', height: 3.6,   // rangs 1-2 : stûpa et vajra d'Indra
+    tiers: {
+      mythique:   { url: 'assets/models/svarga/buildings/vajra_stupa_mythique.glb', height: 4.1 },   // rangs 3-6 : tour à étages et chhatris
+      legendaire: { url: 'assets/models/svarga/buildings/vajra_stupa_legendaire.glb', height: 4.4 },   // rang 7 : éléphants d'Airavata et couronne d'éclairs
+    } },
 };
 const SANCTUARY_MODELS = {
   olympe: { url: 'assets/models/olympe/buildings/parthenon.glb', height: 5.58 },              // Parthénon

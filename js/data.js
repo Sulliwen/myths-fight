@@ -163,7 +163,7 @@ const MFSettings = (function () {
                                 // bouton « sortir maintenant », bouton MAX). Défaut = ACTIVÉ en local, DÉSACTIVÉ en prod.
     debugSpells: false,         // GOD‑MODE (sorts illimités/niveau max + or illimité) — activé via le bouton MAX en jeu
                                 // (visible seulement quand debugMode). Opt‑in : OFF par défaut, même en local.
-    menuTheme: 1,           // thème musical du menu : 1 (premier, défaut), 2 (second) ou 3 (réarrangement orchestral du 1) — voir MENU_THEMES
+    menuTheme: 1,           // thème musical du menu : 1 (défaut, liste de quatre pistes), 2 (second seul) ou 3 (réarrangement orchestral du 1) — voir MENU_THEMES
   };
   let s = Object.assign({}, defaults);
   try { const raw = localStorage.getItem(KEY); if (raw) s = Object.assign(s, JSON.parse(raw)); } catch (e) {}
@@ -230,7 +230,16 @@ const CFG = {
   unitCap: 130,           // borne anti-explosion (perf)
   vision: 80,             // champ de vision par défaut (rayon d'acquisition de cible) — voir docs/01
   evolve: { 2: 100, 3: 180, 4: 260, 5: 360, 6: 480, 7: 640 },   // coût PAR DEMEURE pour atteindre ce rang (docs/03) « à équilibrer »
-  rankQuota: { 2: 6, 3: 5, 4: 4, 5: 3, 6: 2, 7: 1 },            // demeures max par joueur à ce rang ; rang 1 illimité (docs/03)
+  rankQuota: { 1: 7, 2: 6, 3: 5, 4: 4, 5: 3, 6: 2, 7: 1 },      // demeures max par joueur à ce rang, toutes lignées confondues (docs/03)
+  // Tours de défense (docs/04 §2) : 7 rangs, SANS quota ni nombre maximal, route comprise (rankQuota ne vise que les demeures). « à équilibrer »
+  // PV et dégâts × RANK_MULT ; portée et cadence montent d'un pas fixe par rang (rang 7 : 110 et 1,09/s).
+  tower: {
+    rangeStep: 6, atkSpeedStep: 0.04,
+    stats: ['hp', 'dmg', 'atkSpeed', 'range'],   // caractéristiques améliorables à l'or (mêmes coûts que statUpgrade)
+    scaleStep: 0.05,                             // taille : +5 % par rang (rendu ET emprise sur la route)
+    footX: 14, footY: 8, lookAhead: 18,          // sur la route : demi-emprise contournée par les unités, et distance d'anticipation (sim)
+    sancClearX: 57,                              // sur la route : distance minimale en X au centre de son Sanctuaire
+  },
   demolishRefund: 0.5,                                          // part de l'or investi rendue au sacrifice d'un bâtiment « à équilibrer »
   bounty: { mortel: 2, mythique: 6, legendaire: 14 },   // or gagné en tuant une créature ennemie (par rang)
   // améliorations du Sanctuaire (payées en or) :
@@ -432,7 +441,7 @@ const CFG = {
  * « à équilibrer ».
  *   difficulty : 1 = 100 % (Mythique, référence). La cadence de construction
  *                est inversement proportionnelle : 50 % → ×2 plus lent, 25 % → ×4.
- *   evolve     : rang maximal (1..7) jusqu'où l'IA fait évoluer ses lignées
+ *   evolve     : rang maximal (1..7) jusqu'où l'IA fait évoluer ses demeures
  *   sanctuary  : améliore-t-elle son Sanctuaire (puissance/cooldown/faveur) ?
  *   cast       : lance-t-elle des pouvoirs divins ? (false → jamais, ex. Débutant)
  *   castMin    : amas minimal d'unités ennemies pour déclencher le pouvoir divin
@@ -442,8 +451,8 @@ const CFG = {
 const AI_BUILD_BASE = [2.4, 4.2];   // cadence de construction à 100 % (Mythique) — ai.js la divise par difficulty
 const AI_LEVELS = {
   debutant: {
-    nom: 'Débutant', desc: 'Apprentissage (25 %) : très lent, n\'évolue pas, pas de pouvoir divin.',
-    difficulty: 0.25, evolve: 1, sanctuary: false, cast: false,
+    nom: 'Débutant', desc: 'Apprentissage (25 %) : très lent, reste au rang Mortel, pas de pouvoir divin.',
+    difficulty: 0.25, evolve: 2, sanctuary: false, cast: false,
   },
   mortelle: {
     nom: 'Mortelle', desc: 'Difficulté moyenne (50 %) : évolue en Mythique (pas de Légendaire).',
@@ -494,6 +503,90 @@ function pickOneInMarquee(units, rect, controlledSide, project) {
 function _marqueeLess(a, b) {   // ordre lexicographique : a est-il « meilleur » (plus petit) que b ?
   for (let i = 0; i < a.length; i++) { if (a[i] < b[i]) return true; if (a[i] > b[i]) return false; }
   return false;
+}
+/* --- Sélection multiple, partagée 2D/3D (docs/01) ---
+ * `ui.selected` = entité principale (fiche d'inspection) ; `ui.group` = entités sélectionnées ensemble, ou null.
+ * Un groupe ne compte que s'il contient l'entité principale : remettre `ui.selected` à null suffit à tout désélectionner. */
+function selectionOf(ui) {
+  if (!ui.selected) return [];
+  const g = ui.group ? ui.group.filter(e => !e.dead) : [];
+  return g.length > 1 && g.indexOf(ui.selected) >= 0 ? g : [ui.selected];
+}
+function setSelection(ui, list) { ui.selected = list[0] || null; ui.group = list.length > 1 ? list : null; }
+/* Retire les morts ; si l'entité principale tombe, la suivante du groupe prend sa place. */
+function pruneSelection(ui) {
+  if (ui.selected && ui.selected.dead) setSelection(ui, (ui.group || []).filter(e => !e.dead));
+}
+/* Clé d'identité : même camp, même lignée (ou même tour) et même rang. null pour un Sanctuaire (unique). */
+function selectionKey(e) {
+  if (e.type === 'recruit' || e.type === 'tower') return e.side + '|b|' + e.defId + '|' + (e.rankNum || 0);
+  return e.creatureId ? e.side + '|u|' + e.creatureId + '|' + (e.rankNum || rankNum(e.rank)) : null;
+}
+/* Toutes les entités vivantes identiques à `ent`, sur toute la carte ; `ent` en tête. */
+function identicalTo(world, ent) {
+  const key = selectionKey(ent); if (!key) return [ent];
+  const pool = ent.creatureId && !ent.type ? world.units : world.buildings;
+  return [ent].concat(pool.filter(e => e !== ent && !e.dead && selectionKey(e) === key));
+}
+/* Rectangle : les bâtiments (demeures et tours) du camp contrôlé s'il en contient, sinon UNE seule créature (pickOneInMarquee). */
+function pickInMarquee(world, rect, controlledSide, project) {
+  const mine = world.buildings.filter(function (b) {
+    if (b.dead || b.side !== controlledSide) return false;
+    const p = project(b);
+    return p && p.vis && p.x >= rect.x0 && p.x <= rect.x1 && p.y >= rect.y0 && p.y <= rect.y1;
+  });
+  if (mine.length) return mine;
+  const u = pickOneInMarquee(world.units, rect, controlledSide, project);
+  return u ? [u] : [];
+}
+/* Double clic / double tap : second contact rapproché (temps et distance) d'un premier qui a touché une entité.
+ * On garde l'entité du PREMIER contact, car une créature a pu avancer entre les deux. */
+const DOUBLE_TAP_MS = 400;
+function isDoubleTap(ui, x, y, tol, now) {
+  const l = ui.lastTap;
+  return !!(l && !l.ent.dead && now - l.t <= DOUBLE_TAP_MS && Math.abs(x - l.x) <= tol && Math.abs(y - l.y) <= tol);
+}
+/* Contact simple sur `ent` (ou null = vide) : sélectionne, ou désélectionne si `ent` était déjà seul sélectionné. */
+function tapSelect(ui, ent, x, y, now) {
+  const alone = ent && ui.selected === ent && selectionOf(ui).length === 1;
+  setSelection(ui, ent && !alone ? [ent] : []);
+  ui.lastTap = ent ? { ent: ent, x: x, y: y, t: now } : null;
+}
+function doubleTapSelect(ui, world) {
+  setSelection(ui, identicalTo(world, ui.lastTap.ent));
+  ui.lastTap = null;
+}
+/* Bâtiments du camp contrôlé dans la sélection : ceux que [U] fait évoluer (demeures et tours). */
+function selectedBuildings(ui) { return selectionOf(ui).filter(e => (e.type === 'recruit' || e.type === 'tower') && !e.dead && e.side === ui.controlledSide); }
+/* Demeures du camp contrôlé dans la sélection : celles que la pause commande. */
+function selectedDemeures(ui) { return selectionOf(ui).filter(e => e.type === 'recruit' && !e.dead && e.side === ui.controlledSide); }
+/* Pause commune : si une demeure produit encore, toutes s'arrêtent ; sinon toutes reprennent. Renvoie l'état obtenu. */
+function togglePauseAll(demeures) {
+  const pause = demeures.some(b => !b.paused);
+  for (const b of demeures) b.paused = pause;
+  return pause;
+}
+/* Bouton d'évolution d'un groupe : ce qui montera vraiment avec l'or actuel, sinon (grisé) ce que les quotas permettraient. */
+function groupEvolveView(world, p, buildings) {
+  const now = evolvePlan(world, p, buildings, p.gold), any = now.list.length > 0;
+  const shown = any ? now : evolvePlan(world, p, buildings, Infinity), first = shown.list[0];
+  const same = first && shown.list.every(b => b.rankNum === first.rankNum);
+  return { total: buildings.length, count: shown.list.length, cost: shown.cost, disabled: !any, rankNum: same ? first.rankNum + 1 : null, why: now.why };
+}
+/* Résumé d'un groupe pour la fiche : une ligne par type identique, la plus nombreuse d'abord. */
+function groupInfo(list) {
+  const rows = new Map();
+  for (const e of list) {
+    const k = selectionKey(e), r = rows.get(k);
+    if (r) { r.count++; r.hp += Math.max(0, e.hp); r.maxHp += e.maxHp; continue; }
+    const isB = !!e.type;
+    rows.set(k, {
+      nom: e.type === 'tower' ? towerIdentity(e.defId, e.rankNum).nom : isB ? BUILDING_DEFS[e.defId].nom : CREATURES[e.creatureId].nom[e.rank],
+      rang: rankLabel(e.rankNum || e.rank), rank: e.rank || null,
+      count: 1, hp: Math.max(0, e.hp), maxHp: e.maxHp,
+    });
+  }
+  return Array.from(rows.values()).sort((a, b) => b.count - a.count);
 }
 const GAUGE_REF_MULT = { mortel: 1.0, mythique: 2.4, legendaire: 5.5 };   // échelle de dégâts de référence des coeffs de jauge onDealt/onTaken
 const RANK_MULT = { 1: 1.0, 2: 1.6, 3: 2.7, 4: 4.5, 5: 7.4, 6: 12.1, 7: 20.0 };  // ×1,65 par rang (docs/03) « à équilibrer »
@@ -894,14 +987,13 @@ const FACTIONS = {
       { id: 'osiris', nom: "Bouclier d'Osiris", cost: 0, cooldown: 0, radius: 0, unlock: 700, leveled: false, mode: 'toggle', behavior: 'osiris_ward', drain: 12 },
     ],
     // Tour : le SPHINX (remplace l'Obélisque). 3 stades à corps de lion, fidèles à Karnak.
-    // `stages` = données « à équilibrer » pour l'étape modélisation + future évolution de tour
-    // (la sim n'évolue pas encore les tours : stade de base = Criosphinx, cf. BUILDING_DEFS tour).
+    // `stages` = nom et fiche par PALIER de rang (1-2, 3-6, 7), cf. towerIdentity ; les stats suivent CFG.tower comme toute tour.
     tower: {
       nom: 'Sphinx', lore: "Gardien à corps de lion des allées de Karnak ; son regard canalise le feu de Rê sur les intrus.",
       stages: [
-        { key: 'criosphinx',   nom: 'Criosphinx',   tete: 'bélier (Amon)',     range: 74, dmg: 18, atkSpeed: 0.85, hp: 280, lore: "Sphinx à tête de bélier d'Amon, gardien terrestre des allées processionnelles : stade d'entrée." },
-        { key: 'hieracosphinx', nom: 'Hiéracosphinx', tete: 'faucon (Horus/Rê)', range: 92, dmg: 26, atkSpeed: 1.0,  hp: 360, lore: "Sphinx à tête de faucon solaire : son rayon gagne en portée et en cadence (palier offensif)." },
-        { key: 'androsphinx',   nom: 'Androsphinx',   tete: 'humaine (Gizeh)',   range: 110, dmg: 36, atkSpeed: 1.1, hp: 460, lore: "Sphinx à tête humaine royale, le grand gardien de la nécropole : apogée de portée, dégâts et PV." },
+        { key: 'criosphinx',   nom: 'Criosphinx',   tete: 'bélier (Amon)',     lore: "Sphinx à tête de bélier d'Amon, gardien des allées processionnelles de Karnak." },
+        { key: 'hieracosphinx', nom: 'Hiéracosphinx', tete: 'faucon (Horus/Rê)', lore: "Sphinx à tête de faucon, voué au soleil : son regard porte plus loin et frappe plus vite." },
+        { key: 'androsphinx',   nom: 'Androsphinx',   tete: 'humaine (Gizeh)',   lore: "Sphinx à tête royale, grand gardien de la nécropole de Gizeh : nul intrus n'échappe à son regard." },
       ],
     },
     lineages: [
@@ -1057,8 +1149,8 @@ function factionLocked(fid) { return !!(FACTIONS[fid] && FACTIONS[fid].locked); 
     }
     const tid = fid.slice(0, 3) + '_tour';
     BUILDING_DEFS[tid] = {
-      id: tid, nom: F.tower.nom, type: 'tower', cost: 150, range: 74, dmg: 18, atkSpeed: 0.85, attack: 'perce', faction: fid,
-      competences: ['Attaque les ennemis à portée', 'Défensive', 'Ne génère pas de revenu'], lore: F.tower.lore || '',
+      id: tid, nom: F.tower.nom, type: 'tower', cost: 150, hp: 280, range: 74, dmg: 18, atkSpeed: 0.85, attack: 'perce', faction: fid,
+      competences: ['Attaque les ennemis à portée', 'Évoluable (rangs 2 à 7)', 'Peut se poser sur la route'], lore: F.tower.lore || '',
     };
     order.push(tid);
     F.buildOrder = order;
@@ -1159,6 +1251,24 @@ function demeureParams(cid, rank) {
     income:   ov.income   != null ? ov.income   : bd.income,
     cost:     ov.cost     != null ? ov.cost     : defCost,
   };
+}
+
+/* Stats d'une TOUR à un rang donné, améliorations comprises (docs/04 §2). */
+function towerScale(rank) { return 1 + CFG.tower.scaleStep * (rankNum(rank) - 1); }
+function towerStats(defId, rank, statUp) {
+  const d = BUILDING_DEFS[defId], n = rankNum(rank), m = RANK_MULT[n];
+  const up = s => 1 + CFG.statUpgrade.step * ((statUp && statUp[s]) || 0);
+  return {
+    hp: Math.round(d.hp * m * up('hp')), dmg: Math.round(d.dmg * m * up('dmg')),
+    range: Math.round((d.range + CFG.tower.rangeStep * (n - 1)) * up('range')),
+    atkSpeed: (d.atkSpeed + CFG.tower.atkSpeedStep * (n - 1)) * up('atkSpeed'),
+  };
+}
+/* Nom et fiche du PALIER d'une tour (Sphinx de Khemet : Criosphinx → Hiéracosphinx → Androsphinx) ; sinon ceux de la tour. */
+function towerIdentity(defId, rank) {
+  const def = BUILDING_DEFS[defId], st = FACTIONS[def.faction].tower.stages;
+  const s = st && st[RANK_ORDER.indexOf(tierOfRank(rank || 1))];
+  return s ? { nom: tr(s.nom), lore: tr(s.lore) } : { nom: def.nom, lore: def.lore || '' };
 }
 
 /* =====================================================================
@@ -1356,6 +1466,26 @@ const BUILD_ZONE = {
  * = emprise des plus gros bâtiments → plus aucun chevauchement visuel (l'ancien cercle de 19 sim ne valait que
  * 2 u en X : les bâtiments de ~4 u s'interpénétraient). « à équilibrer ». */
 const BUILD_MIN_DX = 42, BUILD_MIN_DY = 24;
+/* Zones où un type de bâtiment peut se poser : les deux zones pour une demeure ; pour une TOUR, le même
+ * périmètre d'un seul tenant, route comprise (docs/04 « placement »). */
+const TOWER_ZONE = {};
+for (const side in BUILD_ZONE) {
+  const zs = BUILD_ZONE[side];
+  TOWER_ZONE[side] = [{ x0: zs[0].x0, x1: zs[0].x1, y0: Math.min(zs[0].y0, zs[1].y0), y1: Math.max(zs[0].y1, zs[1].y1) }];
+}
+/* Orientation d'un bâtiment (docs/04 « placement ») : `facing` = direction de la façade en radians dans le plan du sol
+ * (0 = vers +x, π/2 = vers le bas de la carte / la caméra) ; absent = orientation par défaut du camp.
+ * buildingSpan : élargissement de l'emprise, 1 droit → √2 en diagonale (l'emprise est quasi carrée en unités-monde). */
+function buildingSpan(facing) { return facing == null ? 1 : Math.abs(Math.cos(facing)) + Math.abs(Math.sin(facing)); }
+/* Pose orientée, partagée 2D/3D : `ui.aim` = point fixé tant que le clic est maintenu, `ui.facing` = orientation choisie.
+ * Le curseur (coords sim) donne la direction ; trop près du centre, on garde la précédente (clic simple = pas de rotation). */
+const AIM_MIN = 0.25;   // en fraction de l'emprise
+function aimAt(ui, x, y) {
+  if (!ui.aim) return;
+  const dx = (x - ui.aim.x) / BUILD_MIN_DX, dy = (y - ui.aim.y) / BUILD_MIN_DY;
+  if (Math.hypot(dx, dy) >= AIM_MIN) ui.facing = Math.atan2(dy, dx);
+}
+function buildZonesFor(side, defId) { return BUILDING_DEFS[defId] && BUILDING_DEFS[defId].type === 'tower' ? TOWER_ZONE[side] : BUILD_ZONE[side]; }
 
 /* --- Modes de jeu (docs/06). Seul « Joueur vs IA » est développé pour l'instant. --- */
 const GAME_MODES = [
@@ -1682,14 +1812,15 @@ function getInfo(e) {
         lore: def.lore || '',
       };
     }
+    const id = towerIdentity(e.defId, e.rankNum);
     return {
-      titre: def.nom, rank: null, sousTitre: tr('Tour de défense') + ' · ' + facNom(def.faction),
+      titre: id.nom, rank: e.rank || 'mortel', sousTitre: tr('Tour de défense') + ' · ' + rankLabel(e.rankNum || 1) + ' · ' + facNom(def.faction),
       stats: [
         ['PV', Math.max(0, Math.round(e.hp)) + ' / ' + e.maxHp, null, armorAdj(e.armor)],
         ['Dégâts', e.dmg, null, attackAdj(e.attack)],
         ['Portée', e.range], ['Cadence', e.atkSpeed.toFixed(2) + '/s'],
       ],
-      competences: def.competences || [], recrutement: null, lore: def.lore || '',
+      competences: def.competences || [], recrutement: null, lore: id.lore,
     };
   }
   const F = FACTIONS[e.faction];
@@ -1973,7 +2104,7 @@ function localizeData() {
     }
     const T = BUILDING_DEFS[fid.slice(0, 3) + '_tour'];
     T.nom = F.tower.nom;
-    T.competences = [tr('Attaque les ennemis à portée'), tr('Défensive'), tr('Ne génère pas de revenu')];
+    T.competences = [tr('Attaque les ennemis à portée'), tr('Évoluable (rangs 2 à 7)'), tr('Peut se poser sur la route')];
     T.lore = F.tower.lore || '';
   }
   // 3) Données d'UI.
@@ -2026,8 +2157,9 @@ function codexGuide() {
     tr("Vous ne déplacez jamais vos unités : elles avancent et engagent l'ennemi le plus proche dans leur vision."),
     "",
     { h: tr('Évoluer : Mortel → Mythique → Légendaire') },
-    tpl("Sélectionnez un bâtiment pour faire monter toute sa lignée. Le rang 2 coûte ~{0} or par demeure, le rang 7 ~{1} or.", CFG.evolve[2], CFG.evolve[7]),
-    tr("Vous pouvez faire évoluer autant de lignées que vous voulez en Mythique, mais UNE SEULE pourra atteindre le Légendaire."),
+    tpl("Sélectionnez un bâtiment pour le faire monter d'un rang, lui seul. Le rang 2 coûte ~{0} or, le rang 7 ~{1} or.", CFG.evolve[2], CFG.evolve[7]),
+    tr("Chaque rang a ses places, toutes lignées confondues : 7 demeures au rang 1, 6 au rang 2… une seule au rang 7."),
+    tr("Un rectangle de sélection prend plusieurs demeures, un double clic prend toutes les identiques : elles évoluent ensemble."),
     tr("Choisissez bien : c'est votre stratégie de fin de partie."),
     "",
     { h: tr('Pouvoirs divins') },
@@ -2419,13 +2551,20 @@ const Sound = (function () {
      Une faction sans fichier ici retombe sur son thème synthétisé ci-dessus.
      (Ajouter les autres factions au fur et à mesure de leur composition.) */
   // Thèmes de menu interchangeables (réglage MFSettings.menuTheme, toggle dans Options).
+  // Même forme que les variantes de faction ci-dessous : { src, vol, chain }.
   const MENU_THEMES = {
-    1: 'assets/audio/menu-theme-1.mp3',      // Thème 1 — premier thème composé (Suno)
-    2: 'assets/audio/menu-theme-2.mp3',      // Thème 2 — second thème (croppé 1:12 → fin)
-    3: 'assets/audio/menu-theme-3.mp3',      // Thème 3 — réarrangement orchestral du thème 1 (sources : assets/audio/sources/menu-theme-1-arr/)
+    // Thème 1 (défaut) — liste de lecture en boucle (2026-12-22, demande du concepteur) : premier thème composé (Suno),
+    // second thème, puis les deux prises Mureka. `vol` aligne les pistes sur la première (≈ -14 LUFS). À équilibrer.
+    1: { src: 'assets/audio/menu-theme-1.mp3', chain: [
+      { src: 'assets/audio/menu-theme-2.mp3', vol: 0.80 },
+      { src: 'assets/audio/menu-theme-4.mp3', vol: 0.95 },
+      { src: 'assets/audio/menu-theme-5.mp3', vol: 0.85 },
+    ] },
+    2: { src: 'assets/audio/menu-theme-2.mp3' },   // Thème 2 — second thème seul (croppé 1:12 → fin)
+    3: { src: 'assets/audio/menu-theme-3.mp3' },   // Thème 3 — réarrangement orchestral du thème 1 (sources : assets/audio/sources/menu-theme-1-arr/)
   };
   // Variantes de thème par faction, choisies en jeu (menu pause). Index 0 = thème par défaut.
-  // Une faction absente d'ici garde un thème unique (MUSIC_FILES) ou son repli procédural (TRACKS).
+  // Une faction absente d'ici garde son repli procédural (TRACKS).
   const FACTION_THEMES = {
     khemet: [
       // `chain` : pistes jouées À LA SUITE de `src`, puis retour à `src` (liste de lecture en boucle).
@@ -2435,6 +2574,19 @@ const Sound = (function () {
       { src: 'assets/audio/khemet-rising-2.mp3', label: 'Khemet Rising 2' },
       { src: 'assets/audio/khemet-throne.mp3',   label: 'Throne of Khemet' },
     ],
+    // Une seule variante = pas de sélecteur en pause. Pistes Mureka (2026-12-22) ; `vol` : écart de LUFS, à équilibrer.
+    olympe: [
+      { src: 'assets/audio/olympe.mp3', label: "L'Aube d'Olympe", chain: [{ src: 'assets/audio/olympe-phalanx.mp3', vol: 0.78 }] },
+    ],
+    asgard: [
+      { src: 'assets/audio/asgard-fjords.mp3', label: 'Nordic theme', vol: 0.68, chain: [
+        { src: 'assets/audio/asgard-shieldwall.mp3', vol: 0.62 },
+        { src: 'assets/audio/asgard.mp3' },
+      ] },
+    ],
+    svarga: [
+      { src: 'assets/audio/svarga-dawn.mp3', label: 'Svarga', vol: 0.71, chain: [{ src: 'assets/audio/svarga-storm.mp3', vol: 0.65 }] },
+    ],
   };
   // Index de variante choisi par faction (persisté). Lu/écrit via cycleFactionTheme.
   const factionThemeIdx = {};
@@ -2443,25 +2595,16 @@ const Sound = (function () {
     const list = FACTION_THEMES[faction]; if (!list) return 0;
     return ((factionThemeIdx[faction] | 0) % list.length + list.length) % list.length;
   }
-  const MUSIC_FILES = {
-    menu:   MENU_THEMES[1],                  // présence = piste fichier ; src réelle résolue par musicSrc()
-    olympe: 'assets/audio/olympe.mp3',       // « L'Aube d'Olympe »
-    asgard: 'assets/audio/asgard.mp3',       // « Nordic theme »
-    khemet: FACTION_THEMES.khemet[0].src,    // présence = piste fichier ; variante résolue par musicSrc()
-  };
-  // Source réelle d'une piste : le menu et les factions à variantes dépendent du choix courant ; les autres sont fixes.
-  function musicSrc(name) {
+  // Thème courant { src, vol, chain } selon le choix du joueur ; null = pas de fichier → repli procédural (TRACKS).
+  function musicTheme(name) {
     if (name === 'menu') return MENU_THEMES[MFSettings.get('menuTheme')] || MENU_THEMES[1];
-    if (FACTION_THEMES[name]) return FACTION_THEMES[name][themeIdx(name)].src;
-    return MUSIC_FILES[name];
+    return FACTION_THEMES[name] ? FACTION_THEMES[name][themeIdx(name)] : null;
   }
   // Liste de lecture d'une piste : [{ src, vol }]. Une seule entrée = boucle simple ; plusieurs = enchaînement
-  // (thème de faction avec `chain`), rejoué en boucle dans l'ordre.
+  // (thème avec `chain`), rejoué en boucle dans l'ordre.
   function musicList(name) {
-    const th = FACTION_THEMES[name] && FACTION_THEMES[name][themeIdx(name)];
-    const list = [{ src: musicSrc(name), vol: th && th.vol != null ? th.vol : 1 }];
-    if (th && th.chain) for (const c of th.chain) list.push({ src: c.src, vol: c.vol == null ? 1 : c.vol });
-    return list;
+    const th = musicTheme(name);
+    return [th].concat(th.chain || []).map(function (p) { return { src: p.src, vol: p.vol == null ? 1 : p.vol }; });
   }
   function degFreq(tk, deg, oct) {
     const len = tk.scale.length; let d = deg, o = oct || 0;
@@ -2514,7 +2657,7 @@ const Sound = (function () {
     mus = st;
   }
   function startTrack(name) {
-    if (MUSIC_FILES[name]) startFileTrack(name);
+    if (musicTheme(name)) startFileTrack(name);
     else startProcTrack(name);
   }
   function stopTrack(st, fade) {

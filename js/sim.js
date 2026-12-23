@@ -55,16 +55,20 @@ function spellsDebug(p) { return p && !p.isAI && typeof MFSettings !== 'undefine
 function opposite(side) { return side === 'left' ? 'right' : 'left'; }
 
 /* --- Zone de construction : placement libre façon RTS (voir BUILD_ZONE dans data.js) --- */
-function inBuildZone(side, x, y) {
-  for (const z of BUILD_ZONE[side]) if (x >= z.x0 && x <= z.x1 && y >= z.y0 && y <= z.y1) return true;
+function inBuildZone(side, x, y, type) {
+  for (const z of buildZonesFor(side, type)) if (x >= z.x0 && x <= z.x1 && y >= z.y0 && y <= z.y1) return true;
   return false;
 }
-function canPlaceBuilding(world, p, type, x, y) {
-  if (!inBuildZone(p.side, x, y)) return { ok: false, why: 'Hors de ta zone' };
+function canPlaceBuilding(world, p, type, x, y, facing) {
+  if (!inBuildZone(p.side, x, y, type)) return { ok: false, why: 'Hors de ta zone' };
+  // une tour posée entre les deux zones (sur la route) ne doit pas entrer dans le Sanctuaire
+  if (!inBuildZone(p.side, x, y) && Math.abs(x - p.sanctuaire.x) < CFG.tower.sancClearX) return { ok: false, why: 'Trop proche du Sanctuaire' };
+  const span = buildingSpan(facing);
   for (const b of world.buildings) {
     if (b.dead || b.side !== p.side) continue;
-    // emprise rectangulaire (axes X/Y indépendants, cf. BUILD_MIN_DX/DY dans data.js) → pas de chevauchement
-    if (Math.abs(b.x - x) < BUILD_MIN_DX && Math.abs(b.y - y) < BUILD_MIN_DY) return { ok: false, why: "Trop proche d'un bâtiment" };
+    // emprise rectangulaire (axes X/Y indépendants, cf. BUILD_MIN_DX/DY dans data.js), élargie si l'un des deux est tourné → pas de chevauchement
+    const k = (span + buildingSpan(b.facing)) / 2;
+    if (Math.abs(b.x - x) < BUILD_MIN_DX * k && Math.abs(b.y - y) < BUILD_MIN_DY * k) return { ok: false, why: "Trop proche d'un bâtiment" };
   }
   return { ok: true };
 }
@@ -97,7 +101,7 @@ function makePlayer(side, isAI, faction, aiLevel) {
     side: side, isAI: !!isAI, faction: faction,
     aiLevel: AI_LEVELS[aiLevel] ? aiLevel : 'mythique',   // niveau d'IA (docs/06) — ignoré si humain
     gold: CFG.startGold, income: CFG.incomeBase, faveur: 20,
-    incomeTimer: CFG.incomeTick, lineageRank: {},
+    incomeTimer: CFG.incomeTick,
     divineDmgLvl: 0, divineCdLvl: 0, faveurLvl: 0,   // améliorations du Sanctuaire (puissance / cooldown / faveur)
     unlocked: FACTIONS[faction].powers.map(function (pw) { return pw.unlock === 0; }),
     powerCd: FACTIONS[faction].powers.map(function () { return 0; }),
@@ -135,50 +139,37 @@ function recomputeIncome(world, p) {
   p.income = inc;
 }
 
-/* --- Rangs de lignée et quotas (docs/03) : le rang appartient à la lignée, par joueur, même si ses demeures tombent --- */
-function lineageRank(p, type) { return p.lineageRank[type] || 1; }
+/* --- Rangs et quotas (docs/03) : le rang appartient à CHAQUE demeure ; les quotas sont par joueur, toutes lignées confondues --- */
 function rankQuota(rank) { return CFG.rankQuota[rank] != null ? CFG.rankQuota[rank] : Infinity; }
+/* Demeures d'un joueur à ce rang : seules elles ont un quota, les tours sont illimitées (docs/04 §2). */
 function demeuresAtRank(world, p, rank) {
   return world.buildings.filter(b => !b.dead && b.side === p.side && b.type === 'recruit' && b.rankNum === rank).length;
 }
-/* Prix d'une nouvelle construction : prix de base + évolutions cumulées jusqu'au rang actuel de la lignée. */
-function buildCost(p, type) {
-  const def = BUILDING_DEFS[type];
-  if (def.type !== 'recruit') return def.cost;
-  let cost = def.cost;
-  for (let r = 2; r <= lineageRank(p, type); r++) cost += demeureParams(type, r).cost;
-  return cost;
-}
-/* Refus d'une nouvelle construction (hors placement), ou null si elle est permise. */
+/* Refus d'une nouvelle construction (hors placement), ou null si elle est permise. Un bâtiment neuf est toujours au rang 1. */
 function buildBlocked(world, p, type) {
   const def = BUILDING_DEFS[type];
-  if (def.type === 'recruit') {
-    const r = lineageRank(p, type);
-    if (demeuresAtRank(world, p, r) >= rankQuota(r)) return { ok: false, why: 'Quota de ce rang atteint' };
-  }
-  return p.gold < buildCost(p, type) ? { ok: false, why: "Pas assez d'or" } : null;
+  if (def.type === 'recruit' && demeuresAtRank(world, p, 1) >= rankQuota(1)) return { ok: false, why: 'Quota de ce rang atteint' };
+  return p.gold < def.cost ? { ok: false, why: "Pas assez d'or" } : null;
 }
 
 /* --- Achat / construction (placement libre dans la zone ; x,y omis = auto pour l'IA) --- */
-function buyBuilding(world, p, type, x, y) {
+function buyBuilding(world, p, type, x, y, facing) {
   const def = BUILDING_DEFS[type];
   if (!def) return { ok: false };
   if (x == null) { const s = findFreeSpot(world, p, type); if (!s) return { ok: false, why: 'Aucun emplacement libre' }; x = s.x; y = s.y; }
-  const place = canPlaceBuilding(world, p, type, x, y);
+  const place = canPlaceBuilding(world, p, type, x, y, facing);
   if (!place.ok) return place;
   const blocked = buildBlocked(world, p, type);
   if (blocked) return blocked;
-  const cost = buildCost(p, type);
-  p.gold -= cost;
+  p.gold -= def.cost;
   const b = {
     id: _uid++, side: p.side, type: def.type, defId: type,
-    x: x, y: y, hp: def.type === 'tower' ? 280 : 320, maxHp: def.type === 'tower' ? 280 : 320,
-    armor: CFG.buildingArmor, flash: 0, invested: cost,
+    x: x, y: y, hp: 320, maxHp: 320,
+    armor: CFG.buildingArmor, flash: 0, invested: def.cost, rankNum: 1, rank: tierOfRank(1),
   };
   if (def.type === 'recruit') {
-    const rn = lineageRank(p, type), ep = demeureParams(type, rn);
-    b.creatureId = def.creatureId; b.rankNum = rn; b.rank = tierOfRank(rn);
-    b.maxHp += 60 * (rn - 1); b.hp = b.maxHp;
+    const ep = demeureParams(type, 1);
+    b.creatureId = def.creatureId;
     b.interval = ep.interval; b.spawnTimer = ep.interval; b.income = ep.income; b.paused = false;   // 1er recrutement = intervalle PLEIN (démarre à 0 %, pas à mi-course)
     // Recrutement groupé (« muster », docs/04) : 0 = off (une unité par cycle) ; 1..CFG.muster.maxSize
     // = retient la production dans b.reserve puis libère le lot d'un coup. Réglé par l'UI (ui-ux).
@@ -186,25 +177,30 @@ function buyBuilding(world, p, type, x, y) {
     // Améliorations de caractéristiques (or, infinies, par stat) — persistent à l'évolution (docs/04).
     b.statUp = {}; for (const s of CFG.statUpgrade.stats) b.statUp[s] = 0;
   } else {
-    b.range = def.range; b.dmg = def.dmg; b.atkSpeed = def.atkSpeed; b.atkTimer = 0; b.attack = def.attack;
+    b.atkTimer = 0; b.attack = def.attack;
+    b.statUp = {}; for (const s of CFG.tower.stats) b.statUp[s] = 0;
+    applyTowerStats(b); b.hp = b.maxHp;
   }
+  if (facing != null) b.facing = facing;   // orientation choisie par le joueur (sinon celle du camp, au rendu)
   world.buildings.push(b);
   recomputeIncome(world, p);
   return { ok: true, b: b };
 }
 
-/* --- Évolution (docs/03) : toute la lignée monte d'un rang, coût au prorata, refusée si le quota visé déborde --- */
-function lineageDemeures(world, p, type) {
-  return world.buildings.filter(b => !b.dead && b.side === p.side && b.type === 'recruit' && b.defId === type);
+/* Recalcule les stats d'une tour depuis son rang et ses améliorations ; les PV gagnés s'ajoutent aux PV actuels. */
+function applyTowerStats(b) {
+  const st = towerStats(b.defId, b.rankNum, b.statUp);
+  b.hp = Math.max(1, b.hp + st.hp - b.maxHp); b.maxHp = st.hp;
+  b.dmg = st.dmg; b.range = st.range; b.atkSpeed = st.atkSpeed;
 }
 
+/* --- Évolution (docs/03, docs/04 §2) : seul le bâtiment visé (demeure ou tour) monte d'un rang ; pour une demeure, refusée si le quota du rang visé est plein --- */
 function canEvolve(world, p, b) {
-  if (!b || b.type !== 'recruit') return null;
-  const nr = lineageRank(p, b.defId) + 1;
+  if (!b || (b.type !== 'recruit' && b.type !== 'tower')) return null;
+  const nr = b.rankNum + 1;
   if (nr > RANK_MAX) return null;
-  const count = lineageDemeures(world, p, b.defId).length;
-  if (demeuresAtRank(world, p, nr) + count > rankQuota(nr)) return { ok: false, why: 'Quota du rang visé atteint' };
-  return { ok: true, rank: tierOfRank(nr), rankNum: nr, count: count, cost: demeureParams(b.defId, nr).cost * count };
+  if (b.type === 'recruit' && demeuresAtRank(world, p, nr) >= rankQuota(nr)) return { ok: false, why: 'Quota du rang visé atteint' };
+  return { ok: true, rank: tierOfRank(nr), rankNum: nr, cost: demeureParams(b.defId, nr).cost };
 }
 
 function evolveBuilding(world, p, b) {
@@ -212,28 +208,59 @@ function evolveBuilding(world, p, b) {
   if (!c) return { ok: false, why: 'Déjà au rang max' };
   if (!c.ok) return c;
   if (p.gold < c.cost) return { ok: false, why: "Pas assez d'or" };
-  p.gold -= c.cost; p.lineageRank[b.defId] = c.rankNum;
-  // Économie de demeure PAR RANG : la production et le revenu suivent le nouveau rang (rétro-compatible si défauts).
-  const ep = demeureParams(b.defId, c.rankNum), unitCost = c.cost / c.count;
-  for (const d of lineageDemeures(world, p, b.defId)) {
-    d.rankNum = c.rankNum; d.rank = c.rank; d.invested += unitCost;
-    d.interval = ep.interval; if (d.spawnTimer > d.interval) d.spawnTimer = d.interval; d.income = ep.income;
-    d.maxHp += 60; d.hp += 60;
-    fxRing(d.x, d.y - 10, RANK_AURA[c.rank], 26);
-    fxBurst(d.x, d.y - 10, RANK_AURA[c.rank], 14, 50);
+  p.gold -= c.cost;
+  b.rankNum = c.rankNum; b.rank = c.rank; b.invested += c.cost;
+  if (b.type === 'tower') applyTowerStats(b);
+  else {
+    // Économie de demeure PAR RANG : la production et le revenu suivent le nouveau rang (rétro-compatible si défauts).
+    const ep = demeureParams(b.defId, c.rankNum);
+    b.interval = ep.interval; if (b.spawnTimer > b.interval) b.spawnTimer = b.interval; b.income = ep.income;
+    b.maxHp += 60; b.hp += 60;
   }
+  fxRing(b.x, b.y - 10, RANK_AURA[c.rank], 26);
+  fxBurst(b.x, b.y - 10, RANK_AURA[c.rank], 14, 50);
   recomputeIncome(world, p);
   return { ok: true };
 }
 
-/* --- Améliorations de caractéristiques par demeure (or, infinies, par stat) (docs/04) ---
+/* Évolution groupée (docs/03) : quels bâtiments de `list` peuvent monter d'UN rang avec `gold` or, et à quel prix.
+ * Les rangs élevés passent d'abord : chaque montée libère une place que la suivante peut prendre.
+ * Renvoie { list, cost, why } ; `why` = premier refus rencontré (null si toutes montent). */
+function evolvePlan(world, p, list, gold) {
+  const order = list.filter(b => b && !b.dead && (b.type === 'recruit' || b.type === 'tower') && b.side === p.side)
+    .sort((a, b) => b.rankNum - a.rankNum || a.id - b.id);
+  const plan = { list: [], cost: 0, why: null }, count = {};
+  for (let r = 1; r <= RANK_MAX; r++) count[r] = demeuresAtRank(world, p, r);
+  for (const b of order) {
+    const nr = b.rankNum + 1, home = b.type === 'recruit';   // quotas : demeures seules
+    let why = null, cost = 0;
+    if (nr > RANK_MAX) why = 'Déjà au rang max';
+    else if (home && count[nr] >= rankQuota(nr)) why = 'Quota du rang visé atteint';
+    else { cost = demeureParams(b.defId, nr).cost; if (plan.cost + cost > gold) why = "Pas assez d'or"; }
+    if (why) { if (!plan.why) plan.why = why; continue; }
+    if (home) { count[nr]++; count[b.rankNum]--; }
+    plan.list.push(b); plan.cost += cost;
+  }
+  return plan;
+}
+
+/* Fait monter d'un rang tous les bâtiments de `list` que les quotas et le trésor permettent. */
+function evolveBuildings(world, p, list) {
+  const plan = evolvePlan(world, p, list, p.gold);
+  if (!plan.list.length) return { ok: false, why: plan.why || 'Déjà au rang max' };
+  for (const b of plan.list) evolveBuilding(world, p, b);
+  return { ok: true, count: plan.list.length, why: plan.why };
+}
+
+/* --- Améliorations de caractéristiques par bâtiment (or, infinies, par stat) (docs/04) ---
  * Chaque stat a son propre compteur b.statUp[stat] ; coût escaladant : baseCost × growth^(niveau).
- * Multiplicatif et appliqué au spawn (après computeStats) ; persiste à l'évolution ; futures vagues seulement. */
+ * Demeure : multiplicatif et appliqué au spawn (après computeStats) ; futures vagues seulement.
+ * Tour : effet IMMÉDIAT sur la tour (applyTowerStats), sans vitesse ni vision. Persiste à l'évolution. */
 function statUpgradeCost(level) { return Math.round(CFG.statUpgrade.baseCost * Math.pow(CFG.statUpgrade.growth, level)); }
 
 function canUpgradeStat(world, p, b, stat) {
-  if (!b || b.type !== 'recruit' || b.side !== p.side) return null;
-  if (CFG.statUpgrade.stats.indexOf(stat) < 0) return null;
+  if (!b || (b.type !== 'recruit' && b.type !== 'tower') || b.side !== p.side) return null;
+  if ((b.type === 'tower' ? CFG.tower.stats : CFG.statUpgrade.stats).indexOf(stat) < 0) return null;
   const level = (b.statUp && b.statUp[stat]) || 0;
   return { ok: true, stat: stat, cost: statUpgradeCost(level), level: level };
 }
@@ -244,6 +271,7 @@ function upgradeStat(world, p, b, stat) {
   if (!b.statUp) { b.statUp = {}; for (const s of CFG.statUpgrade.stats) b.statUp[s] = 0; }
   if (p.gold < c.cost) return { ok: false, why: "Pas assez d'or" };
   p.gold -= c.cost; b.statUp[stat]++;
+  if (b.type === 'tower') applyTowerStats(b);
   fxRing(b.x, b.y - 10, '#9fe8ff', 18);
   fxBurst(b.x, b.y - 10, '#9fe8ff', 8, 36);
   return { ok: true };
@@ -1393,8 +1421,9 @@ function recomputeLiveBuildings(world) {
   if (!world || !world.buildings) return 0;
   let n = 0;
   for (const b of world.buildings) {
-    if (b.dead || b.type !== 'recruit') continue;
-    const def = BUILDING_DEFS[b.defId]; if (!def) continue;
+    if (b.dead) continue;
+    if (b.type === 'tower') { applyTowerStats(b); continue; }   // multiplicateurs de rang / d'amélioration édités à chaud
+    const def = BUILDING_DEFS[b.defId]; if (!def || b.type !== 'recruit') continue;
     // Économie effective du RANG COURANT de la demeure (interval/income par rang via demeureParams).
     const ep = demeureParams(b.defId, b.rankNum || b.rank || 1) || def;
     if (typeof ep.interval === 'number') {
@@ -2264,6 +2293,35 @@ function alignFormations(world) {
 }
 
 /* --- Boucle de simulation --- */
+/* TOURS SUR LA ROUTE (docs/04 §2) — contournement : une unité EN MARCHE dont le Y tombe dans l'emprise d'une tour proche
+ * se décale vers le bord libre le plus proche, à sa vitesse de marche. Jamais de blocage : X n'est pas touché, et s'il
+ * n'existe aucun passage dans le couloir l'unité traverse. La cible que l'unité va frapper n'est pas contournée.
+ * Déterministe (géométrie pure, égalité tranchée par la parité de l'id) ; sans tour sur la route, ne fait rien. */
+function avoidRoadTowers(world, dt) {
+  const T = CFG.tower, lo = LANE_Y - CFG.separation.laneHalf, hi = LANE_Y + CFG.separation.laneHalf;
+  const road = [];
+  for (const b of world.buildings) {
+    if (b.dead || b.type !== 'tower') continue;
+    const k = towerScale(b.rankNum) * buildingSpan(b.facing), h = T.footY * k;   // tournée, la tour occupe plus de largeur
+    if (b.y + h > lo && b.y - h < hi) road.push({ b: b, reach: T.footX * k + T.lookAhead, y0: b.y - h, y1: b.y + h });
+  }
+  if (!road.length) return;
+  for (const u of world.units) {
+    if (u.dead || (u.anim !== 'walk' && u.anim !== 'shieldWalk')) continue;   // à l'arrêt, au combat ou figée dans un geste
+    const near = road.filter(r => r.b !== u.tgtTower && Math.abs(u.x - r.b.x) < r.reach);
+    const free = y => y >= lo && y <= hi && !near.some(r => y > r.y0 && y < r.y1);
+    if (!near.length || free(u.y)) continue;
+    let best = null, bd = Infinity;
+    for (const r of near) for (const y of (u.id % 2 ? [r.y0, r.y1] : [r.y1, r.y0])) {
+      const d = Math.abs(y - u.y);
+      if (free(y) && d < bd - 1e-6) { best = y; bd = d; }
+    }
+    if (best == null) continue;
+    const step = (u.slowT > 0 ? u.speed * u.slowMul : u.speed) * moveFactor(u) * dt * 1.5;   // > recentrage de marche (×0,4)
+    u.y += clamp(best - u.y, -step, step);
+  }
+}
+
 function updateWorld(world, dt) {
   world.t += dt;
 
@@ -2477,6 +2535,7 @@ function updateWorld(world, dt) {
     let engageRange = u.range + 2;
     if (u.formation && tgt && hasInterposingPhalange(u, tgt, atk[u.side])) { engageRange = u.range + CFG.phalange.spearRangeBonus; u.spearWall = true; }   // persisté pour le renderer (reflet/trait de lance)
     const inRange = tgt && res.d <= engageRange;
+    u.tgtTower = tgt && tgt.type === 'tower' ? tgt : null;   // on ne contourne pas la tour qu'on va frapper (avoidRoadTowers)
     if (inRange) {
       // NICHÉE D'ÉCHIDNA (docs/14 §9.3) : calcule une seule fois la morsure multiple / adjacence du pas.
       // - Cerbère (u.tetany) : recomputé CHAQUE pas engagé pour MAINTENIR la tétanie (modèle 2), même hors frame d'attaque.
@@ -2621,6 +2680,8 @@ function updateWorld(world, dt) {
     const lh = CFG.separation.laneHalf;
     for (const u of us) if (!u.dead) u.y = clamp(u.y, LANE_Y - lh, LANE_Y + lh);   // reste sur la route
   }
+  // 4b-1) TOURS SUR LA ROUTE (docs/04 §2) : les unités en marche les contournent.
+  avoidRoadTowers(world, dt);
   // 4b-bis) ESCOUADE (Défense ultime, docs/14 §9.1) : place les escortes vivantes en CARRÉ TROUÉ autour de leur
   //   Champion — DERNIER MOT sur leur position (après la séparation) → le carré ne se disloque pas. Déterministe.
   for (const u of world.units) if (!u.dead && u.squad) updateSquad(world, u);
