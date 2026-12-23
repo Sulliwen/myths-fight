@@ -1,12 +1,4 @@
 {
   "version": 1,
-  "creatures": {
-    "oly_geant": {
-      "rankBase": {
-        "mythique": {
-          "range": 1000
-        }
-      }
-    }
-  }
+  "creatures": {}
 }
