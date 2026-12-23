@@ -943,7 +943,7 @@ function syncScene(world, t, dt) {
     if (!o) { o = buildProjectile(pr); scene.add(o.group); P3.set(pr.id, o); }
     updateProjectile(o, pr, dt);
   }
-  for (const [id, o] of P3) if (!seenP.has(id)) { scene.remove(o.group); P3.delete(id); spawnProjImpact(o.lastPos, o.kind, o.color); }
+  for (const [id, o] of P3) if (!seenP.has(id)) { scene.remove(o.group); P3.delete(id); if (o.strike) spawnTowerStrike(o); else spawnProjImpact(o.lastPos, o.kind, o.color); }
   // RAYONS DE L'ŒIL (world.beams) — poolés par id ; origine échantillonnée à l'ŒIL à la naissance, fondu sur t/life.
   const seenBeam = new Set();
   for (const bm of world.beams) {
@@ -1045,7 +1045,7 @@ function setGhost(type) {
 function showGhost(simx, simy, valid, side, facing) {
   ensureZonePlanes(side, ghostType); for (const m of zonePlanes) m.visible = true;
   if (!ghostGroup) return;
-  ghostGroup.visible = true;
+  ghostGroup.visible = true; ghostFoot.visible = true; ghostBody.scale.setScalar(1);   // une carte glissée les change (cards3d.js)
   ghostGroup.position.set(wx(simx), 0, wz(simy));
   ghostBody.rotation.y = buildingYaw(ghostType, side, facing);
   ghostFoot.scale.setScalar(buildingSpan(facing));
@@ -1173,6 +1173,19 @@ function traitTrailGeo() {   // cône effilé (comète) orienté vers l'arrière
   if (!_traitTrailGeo) { const c = new THREE.ConeGeometry(0.18, 1.7, 8); c.rotateX(-Math.PI / 2); c.translate(0, 0, -0.85); _traitTrailGeo = c; }
   return _traitTrailGeo;
 }
+/* TIR DES TOURS (docs/04) — départ du tir : `muzzle` du modèle du palier (js3d/models.js), en monde (orientation et taille de rang incluses). */
+function towerMuzzle(b, out) {
+  const o = B3.get(b.id), d = BUILDING_MODELS[b.defId], m = d && ((d.tiers && d.tiers[b.rank]) || d).muzzle;
+  if (!o || !m) return out.set(wx(b.x), 3, wz(b.y));
+  o.group.updateMatrixWorld(true);
+  return o.group.localToWorld(out.set(m[0], m[1], m[2]));
+}
+const _chargeMat = {};
+function chargeMat(c, o) { return _chargeMat[c] || (_chargeMat[c] = new THREE.MeshBasicMaterial({ color: new THREE.Color(c), transparent: true, opacity: o, depthTest: false, depthWrite: false })); }
+const SHOT_SIZE = { mortel: 0.8, mythique: 1, legendaire: 1.4 };   // le tir grossit avec le palier de la tour
+let _waveGeo = null, _strikeGeo = null;
+function waveGeo() { if (!_waveGeo) _waveGeo = new THREE.TorusGeometry(0.5, 0.055, 6, 22); return _waveGeo; }   // anneau face à +Z (sens du vol)
+function strikeGeo() { if (!_strikeGeo) _strikeGeo = new THREE.CylinderGeometry(1, 1, 1, 7); return _strikeGeo; }   // segment unité, mis à l'échelle
 const _boneWorld = new THREE.Vector3();
 const _rootWorld = new THREE.Vector3();   // temp : position monde de l'os racine (suivi visuel root-motion, updateUnit)
 const _headWorld = new THREE.Vector3();   // temp : position monde de l'ŒIL (origine du Rayon de l'œil, buildBeam)
@@ -1183,11 +1196,22 @@ function buildProjectile(pr) {
   // On PRÉSERVE le kind exact ('rock' / 'arrow' / 'trait-arrow') : le Trait d'Atalante est une flèche SUBLIMÉE, distincte
   //   du tir de base (halo radiant + traînée cométaire + pointe lumineuse). updateProjectile la traite comme une flèche
   //   (arc tendu, orientée vélocité) car o.kind !== 'rock'.
-  const kind = (pr.kind === 'rock') ? 'rock' : (pr.kind === 'trait-arrow') ? 'trait-arrow' : 'arrow';
+  const kind = ['rock', 'trait-arrow', 'wave', 'sunray', 'bolt'].indexOf(pr.kind) >= 0 ? pr.kind : 'arrow';
+  const tower = pr.src && pr.src.type === 'tower' ? pr.src : null, size = tower ? SHOT_SIZE[tower.rank] || 1 : 1;
+  const strike = kind === 'sunray' || kind === 'bolt';   // charge sur la tour, puis frappe instantanée (spawnTowerStrike)
   const tint = pr.c || '#ffe9a0';
   if (kind === 'rock') {
     const m = new THREE.Mesh(G.rock, mat(pr.c || '#8a8276'));
-    m.castShadow = true; g.add(m);
+    m.castShadow = true; if (tower) m.scale.setScalar(size * 0.85); g.add(m);
+  } else if (kind === 'wave') {
+    // ONDE DE COR (Heimdall) : trois anneaux qui s'ouvrent vers l'avant
+    [[0.55, -0.45, '#fff3c4', 0.95], [0.8, 0, tint, 0.85], [1.1, 0.45, tint, 0.55]].forEach(function (w) {
+      const r = new THREE.Mesh(waveGeo(), emat(w[2], w[3])); r.scale.setScalar(w[0]); r.position.z = w[1]; g.add(r);
+    });
+  } else if (strike) {
+    [[tint, 0.5, 2.1, 5], ['#ffffff', 0.9, 1, 6]].forEach(function (h) {   // halo, puis cœur ; visibles même au creux du modèle (joyau, disque)
+      const m = new THREE.Mesh(traitHaloGeo(), chargeMat(h[0], h[1])); m.scale.setScalar(h[2]); m.renderOrder = h[3]; g.add(m);
+    });
   } else if (kind === 'trait-arrow') {
     // FLÈCHE SUBLIMÉE (Trait d'Atalante, docs/14 §9.2) — or solaire d'Artémis, éclat blanc-doré. Hampe/pointe LUMINEUSES
     //   (émissif additif) + HALO sphérique + TRAÎNÉE cométaire additive dans l'axe de vol (−Z du groupe = arrière, le
@@ -1216,9 +1240,11 @@ function buildProjectile(pr) {
     su.launchBone.updateWorldMatrix(true, false);
     su.launchBone.getWorldPosition(_boneWorld);
     launchX = _boneWorld.x; launchY = Math.max(0.3, _boneWorld.y); launchZ = _boneWorld.z;
+  } else if (tower) {
+    towerMuzzle(tower, _boneWorld); launchX = _boneWorld.x; launchY = _boneWorld.y; launchZ = _boneWorld.z;
   }
   return {
-    group: g, kind: kind, color: tint,
+    group: g, kind: kind, color: tint, strike: strike, size: size, hit: new THREE.Vector3(),
     spinAxis: new THREE.Vector3(0.4 + spin * 0.6, 1, 0.3 - spin * 0.6).normalize(),
     spinSpeed: 5 + spin * 7,
     lastPos: g.position,                                    // dernière position monde (pour le FX d'impact)
@@ -1233,6 +1259,12 @@ function updateProjectile(o, pr, dt) {
   const dxT = pr.tx - pr.x0, dyT = pr.ty - pr.y0;
   const segLen = Math.hypot(dxT, dyT) || 1;
   const p = clamp(Math.hypot(dx0, dy0) / segLen, 0, 1);
+  if (o.strike) {   // rayon / éclair : la lueur enfle sur la tour pendant le trajet sim, la frappe part à l'arrivée
+    o.group.position.set(o.launchX, o.launchY, o.launchZ);
+    o.group.scale.setScalar((0.25 + 0.75 * p) * o.size);
+    o.hit.set(wx(pr.tx), PROJ_LAUNCH_Y * 0.75, wz(pr.ty + 6));   // corps de la cible (la sim vise à y − 6)
+    return;
+  }
   // Origine VISUELLE = la MAIN (launchBone, figée à la naissance) ; cible = position-sim courante (pr.tx/ty, homing).
   const lx = (o.launchX != null) ? o.launchX : wx(pr.x0);
   const lz = (o.launchZ != null) ? o.launchZ : wz(pr.y0);
@@ -1254,7 +1286,8 @@ function updateProjectile(o, pr, dt) {
   const slope0 = (o.kind === 'rock') ? ROCK_TAN : ARROW_TAN;
   const cQuad = (PROJ_LAUNCH_Y - h0 - slope0 * Dhand) / (Dhand * Dhand);
   const xh = s * Dhand;                                     // distance horizontale parcourue depuis la main
-  const ny = h0 + slope0 * xh + cQuad * xh * xh;
+  const ny = o.kind === 'wave' ? h0 + (PROJ_LAUNCH_Y - h0) * s : h0 + slope0 * xh + cQuad * xh * xh;   // l'onde file tout droit
+  if (o.kind === 'wave') o.group.scale.setScalar((0.6 + 0.9 * p) * o.size);
   if (o.kind === 'rock') {
     o.group.position.set(nx, ny, nz);
     o.group.rotateOnAxis(o.spinAxis, o.spinSpeed * (dt || 0));   // culbute continue
@@ -1276,25 +1309,57 @@ function updateProjectile(o, pr, dt) {
 }
 
 /* --- FX d'impact 3D (poof flèche / éclat de poussière rocher) — meshes éphémères poolés, recyclés à mort --- */
-const PFX = { ring: [], debris: [] };
+const PFX = { ring: [], debris: [], strike: [] };
 let _ringGeo = null, _debrisGeo = null;
 function ringGeo() { if (!_ringGeo) _ringGeo = new THREE.RingGeometry(0.2, 0.55, 16); return _ringGeo; }
 function debrisGeo() { if (!_debrisGeo) _debrisGeo = new THREE.IcosahedronGeometry(0.12, 0); return _debrisGeo; }
+/* Éclat lumineux à l'impact : halo qui s'étend + gerbe d'étincelles (Trait d'Atalante, rayon et éclair des tours). */
+function spawnFlash(x, y, z, core, glow, n, k) {
+  const flash = new THREE.Mesh(traitHaloGeo(), gmat(core, 0.9)); flash.material = flash.material.clone();
+  flash.position.set(x, y, z); flash.scale.setScalar(0.6 * k); scene.add(flash);
+  PFX.ring.push({ mesh: flash, life: 0.4, max: 0.4, grow: 9 * k });
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(debrisGeo(), gmat(i % 2 ? core : glow, 0.9));   // matériau additif PARTAGÉ (pas de mutation par instance)
+    m.position.set(x, y, z); const a = fxr() * 6.28, sp = rr(fxr, 2.5, 6.5);
+    scene.add(m);
+    PFX.debris.push({ mesh: m, vx: Math.cos(a) * sp, vy: rr(fxr, 3, 7), vz: Math.sin(a) * sp, life: rr(fxr, 0.3, 0.6), max: 0.6 });
+  }
+}
+/* FRAPPE d'une tour (rayon du Sphinx, éclair du vajra) : relie le départ du tir à la cible à l'instant du dégât, puis s'éteint. */
+const STRIKE_LIFE = { sunray: 0.28, bolt: 0.24 };
+function spawnTowerStrike(o) {
+  const a = new THREE.Vector3(o.launchX, o.launchY, o.launchZ), b = o.hit.clone(), k = o.size, g = new THREE.Group();
+  const glowM = emat(o.color, 0.5).clone(), coreM = emat('#fffbe8', 0.95).clone();
+  glowM.depthWrite = coreM.depthWrite = false;   // sinon le halo masque le cœur
+  const seg = function (p, q, r) {
+    const d = q.clone().sub(p), len = d.length() || 1e-3; d.divideScalar(len);
+    for (const [mt, w] of [[glowM, r * 2.6], [coreM, r]]) {
+      const m = new THREE.Mesh(strikeGeo(), mt); m.scale.set(w, len, w); m.renderOrder = mt === coreM ? 6 : 5;
+      m.quaternion.setFromUnitVectors(_projUp, d); m.position.copy(p).addScaledVector(d, len / 2); g.add(m);
+    }
+  };
+  if (o.kind === 'sunray') seg(a, b, 0.075 * k);
+  else {
+    const n = Math.max(5, Math.round(a.distanceTo(b) / 0.9)); let p = a;
+    for (let i = 1; i <= n; i++) {
+      const q = a.clone().lerp(b, i / n);
+      if (i < n) q.add(new THREE.Vector3(rr(fxr, -0.45, 0.45), rr(fxr, -0.4, 0.4), rr(fxr, -0.45, 0.45)));
+      seg(p, q, 0.05 * k);
+      if (i < n && i % 2) seg(q, q.clone().add(new THREE.Vector3(rr(fxr, -0.9, 0.9), rr(fxr, -0.8, 0.3), rr(fxr, -0.9, 0.9))), 0.025 * k);   // ramification
+      p = q;
+    }
+  }
+  scene.add(g);
+  PFX.strike.push({ group: g, glow: glowM, core: coreM, life: STRIKE_LIFE[o.kind], max: STRIKE_LIFE[o.kind], flicker: o.kind === 'bolt' });
+  spawnFlash(b.x, b.y, b.z, '#fff6d8', o.color, 6, 0.6 * k);
+}
 function spawnProjImpact(posVec, kind, color) {
   const x = posVec.x, y = Math.max(0.1, posVec.y), z = posVec.z;
   if (kind === 'trait-arrow') {
     // FLASH SUBLIMÉ (Trait d'Atalante) : éclat radiant blanc-doré à l'impact — halo additif qui s'étend + gerbe d'étincelles
     //   dorées. Distinct du poof de flèche/rocher standard. Purement RENDU.
     const fx = (typeof CFG !== 'undefined' && CFG.chasseresse && CFG.chasseresse.traitFx) ? CFG.chasseresse.traitFx : { core: '#fff6d8', glow: '#ffcf5a' };
-    const flash = new THREE.Mesh(traitHaloGeo(), gmat(fx.core, 0.9)); flash.material = flash.material.clone();
-    flash.position.set(x, y, z); flash.scale.setScalar(0.6); scene.add(flash);
-    PFX.ring.push({ mesh: flash, life: 0.4, max: 0.4, grow: 9 });
-    for (let i = 0; i < 10; i++) {
-      const m = new THREE.Mesh(debrisGeo(), gmat(i % 2 ? fx.core : fx.glow, 0.9));   // matériau additif PARTAGÉ (pas de mutation par instance)
-      m.position.set(x, y, z); const a = fxr() * 6.28, sp = rr(fxr, 2.5, 6.5);
-      scene.add(m);
-      PFX.debris.push({ mesh: m, vx: Math.cos(a) * sp, vy: rr(fxr, 3, 7), vz: Math.sin(a) * sp, life: rr(fxr, 0.3, 0.6), max: 0.6 });
-    }
+    spawnFlash(x, y, z, fx.core, fx.glow, 10, 1);
     return;
   }
   // anneau de poussière qui s'étend (au sol sous l'impact)
@@ -1313,6 +1378,12 @@ function spawnProjImpact(posVec, kind, color) {
   }
 }
 function updateProjFX(dt) {
+  for (let i = PFX.strike.length - 1; i >= 0; i--) {
+    const s = PFX.strike[i]; s.life -= dt;
+    if (s.life <= 0) { scene.remove(s.group); s.glow.dispose(); s.core.dispose(); PFX.strike.splice(i, 1); continue; }
+    const k = s.life / s.max * (s.flicker ? 0.55 + 0.45 * fxr() : 1);
+    s.glow.opacity = 0.5 * k; s.core.opacity = 0.95 * k;
+  }
   for (let i = PFX.ring.length - 1; i >= 0; i--) {
     const r = PFX.ring[i]; r.life -= dt;
     if (r.life <= 0) { scene.remove(r.mesh); r.mesh.material.dispose(); PFX.ring.splice(i, 1); continue; }

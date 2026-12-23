@@ -374,6 +374,28 @@ function drawSanctuaire(g, s, side, t) {
   if (dmg > 0.66) { g.beginPath(); g.moveTo(x + 8, y - 22); g.lineTo(x + 3, y + 4); g.stroke(); }
 }
 
+/* TIR DES TOURS (docs/04) : le rayon et l'éclair n'ont pas de projectile visible ; quand le leur disparaît (= dégât
+ * appliqué), on trace la frappe du sommet de la tour à la cible. Rendu pur : la sim n'est que lue. */
+function towerMuzzle2D(p) { const s = p.src; return s && s.type === 'tower' ? { x: s.x, y: s.y - 21 - (s.rankNum || 1) } : { x: p.x0, y: p.y0 }; }
+const STRIKES2D = { world: null, live: new Map(), fx: [] };
+function drawTowerStrikes(g, world, dt) {
+  const S = STRIKES2D;
+  if (S.world !== world) { S.world = world; S.live.clear(); S.fx.length = 0; }
+  for (const [id, p] of S.live) if (p.done) {
+    const m = towerMuzzle2D(p), pts = [m], n = p.kind === 'bolt' ? 6 : 1;
+    for (let i = 1; i <= n; i++) { const k = i / n, j = i < n ? 7 : 0; pts.push({ x: m.x + (p.tx - m.x) * k + (fxr() - 0.5) * j, y: m.y + (p.ty - m.y) * k + (fxr() - 0.5) * j }); }
+    S.fx.push({ pts: pts, c: p.c, w: p.src && p.src.rank === 'legendaire' ? 1.5 : 1, life: 0.24 }); S.live.delete(id);
+  }
+  for (const p of world.projectiles) if (p.kind === 'sunray' || p.kind === 'bolt') S.live.set(p.id, p);
+  for (const f of S.fx) {
+    f.life -= dt; if (f.life <= 0) continue;
+    for (const [c, w, a] of [[f.c, 4, 0.55], ['#fff', 1.4, 0.95]]) {
+      g.globalAlpha = a * f.life / 0.24; g.strokeStyle = c; g.lineWidth = w * f.w;
+      g.beginPath(); f.pts.forEach((q, i) => i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)); g.stroke();
+    }
+  }
+  g.globalAlpha = 1; S.fx = S.fx.filter(f => f.life > 0);
+}
 function drawProjectile(g, p) {
   const c = p.c || '#ffe9a0';
   if (p.kind === 'rock') {                                  // rocher : petit disque pierre + ombre légère
@@ -389,6 +411,18 @@ function drawProjectile(g, p) {
     g.globalAlpha = 0.5; g.fillStyle = fx.glow; g.beginPath(); g.arc(p.x, p.y, 3.4, 0, 7); g.fill();   // halo
     g.globalAlpha = 1; g.fillStyle = fx.core; g.beginPath(); g.arc(p.x + ux * 1.5, p.y + uy * 1.5, 1.6, 0, 7); g.fill();   // pointe éclatante
     g.globalAlpha = 1;
+    return;
+  }
+  if (p.kind === 'wave') {                                  // ONDE DE COR (tour d'Asgard) : arcs qui s'ouvrent vers la cible
+    const a = Math.atan2(p.dy, p.dx), k = 1 + 0.8 * clamp(Math.hypot(p.x - p.x0, p.y - p.y0) / (Math.hypot(p.tx - p.x0, p.ty - p.y0) || 1), 0, 1);
+    g.lineWidth = 1.5; g.strokeStyle = c;
+    for (let i = 0; i < 3; i++) { g.globalAlpha = 0.95 - i * 0.25; g.beginPath(); g.arc(p.x - Math.cos(a) * i * 3, p.y - Math.sin(a) * i * 3, (5 - i) * k, a - 0.9, a + 0.9); g.stroke(); }
+    g.globalAlpha = 1; return;
+  }
+  if (p.kind === 'sunray' || p.kind === 'bolt') {           // RAYON / ÉCLAIR de tour : charge au sommet, frappe à l'arrivée (drawTowerStrikes)
+    const m = towerMuzzle2D(p), k = clamp(Math.hypot(p.x - p.x0, p.y - p.y0) / (Math.hypot(p.tx - p.x0, p.ty - p.y0) || 1), 0, 1);
+    g.globalAlpha = 0.5; g.fillStyle = c; g.beginPath(); g.arc(m.x, m.y, 1.5 + 4 * k, 0, 7); g.fill();
+    g.globalAlpha = 0.95; g.fillStyle = '#fff'; g.beginPath(); g.arc(m.x, m.y, 0.8 + 1.6 * k, 0, 7); g.fill(); g.globalAlpha = 1;
     return;
   }
   // flèche : court trait orienté le long de dx/dy + traînée discrète
@@ -615,6 +649,7 @@ function drawWorld(g, world, t) {
   const ents = world.units.concat(world.buildings.filter(b => b.type === 'tower')).sort((a, b) => a.y - b.y);
   for (const e of ents) { if (e.type === 'tower') drawBuilding(g, e, t); else drawUnit(g, e, t); }
   for (const p of world.projectiles) drawProjectile(g, p);
+  drawTowerStrikes(g, world, _rndDt);
   if (world.waves) for (const wv of world.waves) drawWave(g, wv, t);
   drawCombatFX2D(g, world, t);      // ondes du Cri / faisceau du Regard / spirales d'enlacement (Gorgones + Lerne)
   drawFX(g, t);

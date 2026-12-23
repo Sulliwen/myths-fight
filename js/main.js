@@ -374,7 +374,7 @@ window.addEventListener('keydown', e => {
   if (e.key === 'Escape') { backOrCancel(); return; }
   // Bac à sable : [Tab] bascule le camp contrôlé (J1 ↔ J2) et recadre la caméra.
   if (MFUI.mode === 'play' && world.sandbox && e.code === Keybinds.get('sandboxSide')) { e.preventDefault(); toggleControlledSide(); return; }
-  if (MFUI.mode !== 'play') { if ((e.key === 'Enter' || e.key === ' ') && MFUI.mode === 'menu') MFUI.mode = 'faction'; return; }
+  if (MFUI.mode !== 'play') { if ((e.key === 'Enter' || e.key === ' ') && MFUI.mode === 'menu' && !MFMenu.focused()) MFUI.mode = 'faction'; return; }
   // [Suppr] : sacrifie l'unité/bâtiment allié sélectionné (le Sanctuaire est protégé).
   if (e.code === Keybinds.get('sacrifice')) {
     const s = MFUI.selected;
@@ -1340,80 +1340,6 @@ function drawMenuBg2D(g, scrim) {
   g.save(); g.globalCompositeOperation = 'lighter'; px(g, 0, 0, VIEW.w, VIEW.h, 'rgba(255,248,228,0.05)'); g.restore();
   drawMenuAmbiance2D(g, gt, rx, ry);
 }
-function drawMainMenu(g, t) {
-  MFUI.buttons.length = 0;
-  drawMenuBg2D(g, 0.14);
-  drawTitle2D(g, 240, 28, 28);
-  txt(g, tr('Choisissez votre mode de jeu'), 240, 60, '#9fc4ff', 'center', 9);
-  for (let i = 0; i < GAME_MODES.length; i++) {
-    const md = GAME_MODES[i], y = 84 + i * 26;
-    uiBtn(g, 140, y, 200, 20, md.nom + (md.available ? '' : '  — ' + tr('à venir')), {
-      center: true, disabled: !md.available,
-      color: md.available ? '#ffe39a' : '#777e94', border: md.available ? '#7a5cff' : '#3a3f52',
-      action: md.available ? (function (id) { return function () { MFUI.langOpen = false; if (id === 'sandbox') { MFUI.controlledSide = 'left'; MFUI.mode = 'sandbox'; } else { MFUI.mode = 'faction'; } }; })(md.id) : null,
-    });
-  }
-  // boutons Codex & Options côte à côte, en bas de la liste
-  const by = 84 + GAME_MODES.length * 26;
-  uiBtn(g, 140, by, 98, 20, '📜 ' + tr('Codex'), {
-    center: true, color: '#cdd6ee', border: '#56688f',
-    action: () => { MFUI.langOpen = false; MFUI.codexFrom = 'menu'; MFUI.mode = 'codex'; },
-  });
-  uiBtn(g, 242, by, 98, 20, '⚙ ' + tr('Options'), {
-    center: true, color: '#cdd6ee', border: '#56688f',
-    action: () => { MFUI.langOpen = false; MFUI.optionsFrom = 'menu'; MFUI.mode = 'options'; },
-  });
-  // toggle rendu 2D / 3D
-  const cur = window.MF_RENDER || '2d';
-  uiBtn(g, 300, 6, 174, 16, '⇄ ' + (cur === '3d' ? tr('Passer en 2D') : tr('Passer en 3D')), {
-    center: true, color: '#9fe0ff', border: '#3a7ad0',
-    action: () => { MFUI.langOpen = false; if (window.MF_toggleRenderer) window.MF_toggleRenderer(); },
-  });
-  txt(g, tr('rendu :') + ' ' + cur.toUpperCase(), 387, 25, '#6a86c8', 'center', 7);
-  // widget de langue (globe + code) ancré en bas à droite, avec menu déroulant vers le haut
-  drawLangWidget2D(g);
-}
-/* Glyphe « langue/région » universel : cercle + un méridien (ellipse verticale) + deux parallèles. */
-function drawGlobe2D(g, cx, cy, r, col) {
-  g.strokeStyle = col; g.lineWidth = 1;
-  g.beginPath(); g.arc(cx + 0.5, cy + 0.5, r, 0, Math.PI * 2); g.stroke();                 // contour du globe
-  g.beginPath(); g.ellipse(cx + 0.5, cy + 0.5, Math.max(1, r * 0.5), r, 0, 0, Math.PI * 2); g.stroke(); // méridien central
-  g.beginPath(); g.moveTo(cx - r + 0.5, cy - r * 0.45 + 0.5); g.lineTo(cx + r + 0.5, cy - r * 0.45 + 0.5); g.stroke(); // parallèle haut
-  g.beginPath(); g.moveTo(cx - r + 0.5, cy + r * 0.45 + 0.5); g.lineTo(cx + r + 0.5, cy + r * 0.45 + 0.5); g.stroke(); // parallèle bas
-}
-/* Code court (2-3 car.) affiché à côté du globe pour la langue active. */
-function langShortCode(code) {
-  if (code === 'zh') return '中';
-  return (code || 'fr').slice(0, 2).toUpperCase();
-}
-function drawLangWidget2D(g) {
-  const bw = 42, bh = 16, bx = VIEW.w - bw - 4, by = VIEW.h - bh - 6;   // bas-droite, marge des bords
-  const cur = MFI18N.getLang();
-  // menu déroulant (au-dessus du bouton) — dessiné d'abord pour que ses boutons soient testés en priorité
-  if (MFUI.langOpen) {
-    const rw = 92, rh = 14, n = MFI18N.LANGS.length;
-    const ph = n * rh + 4, px0 = bx + bw - rw, py0 = by - ph - 2;
-    px(g, px0, py0, rw, ph, 'rgba(8,12,24,0.97)');
-    g.strokeStyle = '#7a5cff'; g.lineWidth = 1; g.strokeRect(px0 + 0.5, py0 + 0.5, rw - 1, rh * n + 4 - 1);
-    for (let i = 0; i < n; i++) {
-      const l = MFI18N.LANGS[i], ry = py0 + 2 + i * rh, on = l.code === cur;
-      const hot = MFUI.mx >= px0 && MFUI.mx <= px0 + rw && MFUI.my >= ry && MFUI.my <= ry + rh;
-      if (on) px(g, px0 + 1, ry, rw - 2, rh, 'rgba(122,92,255,0.32)');
-      else if (hot) px(g, px0 + 1, ry, rw - 2, rh, 'rgba(74,98,150,0.5)');
-      txt(g, l.label, px0 + 7, ry + (rh - 7) / 2 + 1, on ? '#ffd54a' : '#e6edff', 'left', 7);
-      if (on) txt(g, '✓', px0 + rw - 10, ry + (rh - 7) / 2 + 1, '#ffd54a', 'left', 7);
-      registerButton({ x: px0, y: ry, w: rw, h: rh, action: (function (lc) { return function () { MFI18N.setLang(lc); MFUI.langOpen = false; }; })(l.code) });
-    }
-  }
-  // bouton compact : globe + code de la langue active
-  const hot = MFUI.mx >= bx && MFUI.mx <= bx + bw && MFUI.my >= by && MFUI.my <= by + bh;
-  px(g, bx, by, bw, bh, hot || MFUI.langOpen ? 'rgba(74,98,150,0.96)' : 'rgba(26,36,60,0.92)');
-  g.strokeStyle = (hot || MFUI.langOpen) ? '#a9caff' : '#56688f'; g.lineWidth = 1;
-  g.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
-  drawGlobe2D(g, bx + 9, by + bh / 2, 5, '#9fe0ff');
-  txt(g, langShortCode(cur), bx + 20, by + (bh - 7) / 2 + 1, '#e6edff', 'left', 7);
-  registerButton({ x: bx, y: by, w: bw, h: bh, action: () => { MFUI.langOpen = !MFUI.langOpen; }, tooltip: tr('Langue') });
-}
 /* Volets cohérents des Options (2D). Chaque `rows[]` dessine une ligne (label + contrôle) à (g, lx, y, R). */
 function optionPanels2D() {
   return [
@@ -1550,53 +1476,6 @@ function drawPause(g) {
   }
   txt(g, '[Échap] ' + tr('reprendre'), 240, 230, '#9aa6c4', 'center', 7);
 }
-function drawFactionMenu(g) {
-  MFUI.buttons.length = 0;
-  drawMenuBg2D(g, 0.34);
-  txt(g, tr('CHOISISSEZ VOTRE FACTION'), 240, 14, '#ffd54a', 'center', 12);
-  const n = FACTION_MENU_IDS.length, cw = 114, gap = 4, totalW = n * cw + (n - 1) * gap, x0 = (VIEW.w - totalW) / 2, y = 36, h = 178;
-  for (let i = 0; i < n; i++) {
-    const fid = FACTION_MENU_IDS[i], F = FACTIONS[fid], x = x0 + i * (cw + gap);
-    const locked = factionLocked(fid);
-    const hot = MFUI.mx >= x && MFUI.mx <= x + cw && MFUI.my >= y && MFUI.my <= y + h;
-    px(g, x, y, cw, h, (hot && !locked) ? 'rgba(40,56,92,0.96)' : 'rgba(20,28,50,0.92)');
-    g.strokeStyle = locked ? '#4a5570' : (hot ? '#a9caff' : F.accent); g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, cw - 1, h - 1);
-    txt(g, F.nom, x + cw / 2, y + 6, locked ? '#7c89a8' : F.accent, 'center', 11);
-    // Image du Sanctuaire (remplace le nom du sanctuaire + la liste des lignées)
-    const sim = sanctuaryImg(fid), ix = x + 5, iy = y + 22, iw = cw - 10, ih = h - 42;
-    g.globalAlpha = locked ? 0.32 : 1;
-    if (sim && sim.complete && sim.naturalWidth) {
-      const r = Math.min(iw / sim.naturalWidth, ih / sim.naturalHeight), dw = sim.naturalWidth * r, dh = sim.naturalHeight * r;
-      const sm = g.imageSmoothingEnabled; g.imageSmoothingEnabled = true;
-      g.drawImage(sim, ix + (iw - dw) / 2, iy + (ih - dh) / 2, dw, dh);
-      g.imageSmoothingEnabled = sm;
-    } else {
-      txt(g, F.sanctuaire, x + cw / 2, y + h / 2 - 2, '#9fb3d4', 'center', 8);   // repli tant que la vignette n'est pas chargée
-    }
-    g.globalAlpha = 1;
-    txt(g, '⚡ ' + fitTxt2D(g, F.divine.nom, cw - 14, 7), x + 5, y + h - 12, locked ? '#6b748f' : '#dcd0ff', 'left', 7);
-    if (locked) {   // voile + cadenas : faction en cours de développement
-      txt(g, '🔒', x + cw / 2, y + h / 2 - 18, '#e6edff', 'center', 18);
-      txt(g, tr('VERROUILLÉE'), x + cw / 2, y + h / 2 + 4, '#ffd54a', 'center', 8);
-      txt(g, fitTxt2D(g, tr('En développement'), cw - 10, 7), x + cw / 2, y + h / 2 + 18, '#9fb3d4', 'center', 7);
-    }
-    MFUI.buttons.push({ x: x, y: y, w: cw, h: h, action: locked
-      ? () => { toast(tr('Faction en développement — bientôt jouable')); Sound.error(); }
-      : () => startGame(fid) });
-  }
-  // Sélecteur de difficulté (docs/06) — le clic sur une faction lance la partie avec ce niveau d'IA
-  txt(g, tr('DIFFICULTÉ'), 240, 218, '#ffd54a', 'center', 8);
-  const dn = AI_LEVEL_IDS.length, dbw = 120, dgap = 6, dtot = dn * dbw + (dn - 1) * dgap, dx0 = (VIEW.w - dtot) / 2, dby = 229, dbh = 17;
-  for (let i = 0; i < dn; i++) {
-    const lid = AI_LEVEL_IDS[i], def = AI_LEVELS[lid], bx = dx0 + i * (dbw + dgap), on = MFUI.difficulty === lid;
-    uiBtn(g, bx, dby, dbw, dbh, (on ? '◆ ' : '') + def.nom, {
-      center: true, color: on ? '#ffe08a' : '#cdd6ee', border: on ? '#ffd54a' : '#56688f',
-      action: () => { MFUI.difficulty = lid; },
-    });
-  }
-  txt(g, aiLevelDef(MFUI.difficulty).desc, 240, 249, '#9fb3d4', 'center', 7);
-  txt(g, '[Échap] ' + tr('retour'), 240, 260, '#9aa6c4', 'center', 7);
-}
 // Écran de choix des factions du Bac à sable : J1 (gauche) et J2 (droite) choisis séparément.
 function drawSandboxMenu(g) {
   MFUI.buttons.length = 0;
@@ -1657,6 +1536,7 @@ function drawLoading2D(g) {
 }
 
 /* --- Boucle principale --- */
+MFMenu.init({ ui: MFUI, start: startGame });   // accueil et choix du panthéon : HTML partagé (js/menu-ui.js)
 function frame(now) {
   let dt = (now - last) / 1000; last = now; if (dt > 0.05) dt = 0.05; gt += dt;
 
@@ -1696,8 +1576,6 @@ function frame(now) {
     if (MFUI.mode === 'play') drawWorldOverlays2D(bctx);   // fantôme/sélection/ciblage (compressés comme le monde)
     if (MFUI.mode === 'play' || MFUI.mode === 'over') drawHUD(bctx, world);
     if (MFUI.mode === 'play') drawMarquee2D(bctx);   // rectangle de sélection (au-dessus du HUD, espace backbuffer)
-    if (MFUI.mode === 'menu') drawMainMenu(bctx, gt);
-    if (MFUI.mode === 'faction') drawFactionMenu(bctx);
     if (MFUI.mode === 'sandbox') drawSandboxMenu(bctx);
     if (MFUI.mode === 'options') drawOptions(bctx);
     if (MFUI.mode === 'keybinds') drawKeybinds(bctx);
@@ -1712,6 +1590,7 @@ function frame(now) {
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(buf, 0, 0, VIEW.w, VIEW.h, view.ox, view.oy, VIEW.w * view.scale, VIEW.h * view.scale);
 
+  MFMenu.sync();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

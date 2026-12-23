@@ -164,6 +164,8 @@ const MFSettings = (function () {
     debugSpells: false,         // GOD‑MODE (sorts illimités/niveau max + or illimité) — activé via le bouton MAX en jeu
                                 // (visible seulement quand debugMode). Opt‑in : OFF par défaut, même en local.
     menuTheme: 1,           // thème musical du menu : 1 (défaut, liste de quatre pistes), 2 (second seul) ou 3 (réarrangement orchestral du 1) — voir MENU_THEMES
+    cardMode: false,        // prototype des cartes en partie (docs/18) : Olympe, rendu 3D, contre l'IA
+    menuStyle: 'cartes',    // look du menu principal : 'cartes' ou 'fresque' (js/menu-ui.js, docs/07)
   };
   let s = Object.assign({}, defaults);
   try { const raw = localStorage.getItem(KEY); if (raw) s = Object.assign(s, JSON.parse(raw)); } catch (e) {}
@@ -213,7 +215,7 @@ function keyLabel(code) {
   if (!code) return '—';
   if (_layoutMap) { const v = _layoutMap.get(code); if (v) return v.toUpperCase(); }
   const m = /^(?:Key|Digit)(.)$/.exec(code); if (m) return m[1];
-  return ({ Space: 'Espace', Escape: 'Échap', Enter: 'Entrée', Tab: 'Tab', Delete: 'Suppr', Backspace: '⌫' })[code] || code;
+  return ({ Space: tr('Espace'), Escape: tr('Échap'), Enter: tr('Entrée'), Tab: 'Tab', Delete: tr('Suppr'), Backspace: '⌫' })[code] || code;
 }
 
 /* --- Configuration / tempo (docs/02 : tempo équilibré, raccourci pour le MVP) --- */
@@ -239,6 +241,15 @@ const CFG = {
     scaleStep: 0.05,                             // taille : +5 % par rang (rendu ET emprise sur la route)
     footX: 14, footY: 8, lookAhead: 18,          // sur la route : demi-emprise contournée par les unités, et distance d'anticipation (sim)
     sancClearX: 57,                              // sur la route : distance minimale en X au centre de son Sanctuaire
+  },
+  // Cartes en partie (docs/18, règles dans js/cards.js). « à équilibrer »
+  cards: {
+    handMax: 7,                                   // cartes en main au plus
+    start: { lignee: 2, terre: 1, ciel: 2 },      // main de départ : lignées garanties, puis dessus de chaque pioche
+    drawEvery: 30,                                // secondes entre deux pioches gratuites
+    buy: { baseCost: 50, growth: 1.35 },          // pioche payante : prix × growth à chaque achat, sans plafond
+    burnGold: 10,                                 // or rendu par une carte brûlée
+    powerCost: 200,                               // or pour installer un pouvoir divin
   },
   demolishRefund: 0.5,                                          // part de l'or investi rendue au sacrifice d'un bâtiment « à équilibrer »
   bounty: { mortel: 2, mythique: 6, legendaire: 14 },   // or gagné en tuant une créature ennemie (par rang)
@@ -670,7 +681,8 @@ const FACTIONS = {
       // Colère de Poséidon : tsunami NON ciblé (part du sanctuaire allié vers l'ennemi) → lancé immédiatement (targeted:false).
       { id: 'poseidon', nom: 'Colère de Poséidon', cost: 120, cooldown: 35, radius: 0, dmg: 40, unlock: 700, leveled: false, behavior: 'tsunami', targeted: false },
     ],
-    tower: { nom: 'Colonne de bronze', lore: "Gardien automate de bronze, façon Talos, qui veille sur le sanctuaire." },
+    tower: { nom: 'Colonne de bronze', lore: "Gardien automate de bronze, façon Talos, qui veille sur le sanctuaire.",
+      shot: { kind: 'rock', c: '#8f8a80' } },   // `shot` = apparence du tir (docs/04 « Tir des tours ») : aucun effet sur les dégâts ni leur délai
     lineages: [
       // meleeImpactFrac : instant de CONTACT de l'estoc, en FRACTION du cycle d'attaque (0–1) — pas en secondes,
       //   donc le coup reste calé sous bonus de cadence (le dégât tombe à meleeImpactFrac × cycleEffectif). Mesuré
@@ -957,7 +969,7 @@ const FACTIONS = {
   asgard: {
     nom: 'Asgard', accent: '#9fe0ff', banner: '#cfe8ff', sanctuaire: 'Valhalla', locked: true,
     powers: [{ id: 'thor', nom: 'Marteau de Thor', cost: 50, cooldown: 7, radius: 34, dmg: 60, unlock: 0, leveled: true, maxLvl: 6, behavior: 'strike', up: { baseCost: 130, growth: 1.5, faveurStep: 6, dmgStep: 0.4 } }],
-    tower: { nom: 'Veille de Heimdall', lore: "Tour de guet du gardien du Bifröst, qui voit et entend tout." },
+    tower: { nom: 'Veille de Heimdall', lore: "Tour de guet du gardien du Bifröst, qui voit et entend tout.", shot: { kind: 'wave', c: '#ffd24a' } },   // onde du Gjallarhorn
     // CONTRAT DE TIMING (combat-sync, docs/10) — fractions MESURÉES sur le clip Attack des nouveaux modèles 2026-12
     //   (cf. asg_* dans js3d/models.js et docs/12 « Cas du … »). meleeImpactFrac = frame de CONTACT (dégât différé à
     //   frac × cycle via pendingHits) ; projReleaseFrac = frame où le projectile quitte le bec (Corbeau). Pas de `ranks:`
@@ -990,6 +1002,7 @@ const FACTIONS = {
     // `stages` = nom et fiche par PALIER de rang (1-2, 3-6, 7), cf. towerIdentity ; les stats suivent CFG.tower comme toute tour.
     tower: {
       nom: 'Sphinx', lore: "Gardien à corps de lion des allées de Karnak ; son regard canalise le feu de Rê sur les intrus.",
+      shot: { kind: 'sunray', c: '#ffb52e' },   // rayon solaire
       stages: [
         { key: 'criosphinx',   nom: 'Criosphinx',   tete: 'bélier (Amon)',     lore: "Sphinx à tête de bélier d'Amon, gardien des allées processionnelles de Karnak." },
         { key: 'hieracosphinx', nom: 'Hiéracosphinx', tete: 'faucon (Horus/Rê)', lore: "Sphinx à tête de faucon, voué au soleil : son regard porte plus loin et frappe plus vite." },
@@ -1043,7 +1056,7 @@ const FACTIONS = {
   svarga: {
     nom: 'Svarga', accent: '#ffb066', banner: '#7f9bff', sanctuaire: 'Mont Meru', locked: true,
     powers: [{ id: 'vajra', nom: "Vajra d'Indra", cost: 50, cooldown: 7, radius: 34, dmg: 60, unlock: 0, leveled: true, maxLvl: 6, behavior: 'strike', up: { baseCost: 130, growth: 1.5, faveurStep: 6, dmgStep: 0.4 } }],
-    tower: { nom: 'Vajra-stupa', lore: "Stûpa surmonté du vajra (foudre) d'Indra, qui frappe les intrus." },
+    tower: { nom: 'Vajra-stupa', lore: "Stûpa surmonté du vajra (foudre) d'Indra, qui frappe les intrus.", shot: { kind: 'bolt', c: '#35c8ff' } },
     lineages: [
       { id: 'naga', role: 'ranged', b: 'Patala', lignee: 'Peuple Naga', noms: { mortel: 'Naga', mythique: 'Nagaraja', legendaire: 'Vasuki' }, lore: "Le naga (être-serpent), le Nagaraja (roi-serpent), puis Vasuki, serpent cosmique qui servit de corde au barattage de l'océan de lait." },
       { id: 'garuda', role: 'flyer', b: 'Aire de Garuda', lignee: 'Oiseau céleste', noms: { mortel: 'Suparna', mythique: 'Garuda', legendaire: 'Garuda de Vishnu' }, lore: "L'oiseau Suparna, le Garuda (homme-aigle), puis Garuda monture de Vishnu — ennemi juré et dévoreur des Naga." },
@@ -1149,7 +1162,7 @@ function factionLocked(fid) { return !!(FACTIONS[fid] && FACTIONS[fid].locked); 
     }
     const tid = fid.slice(0, 3) + '_tour';
     BUILDING_DEFS[tid] = {
-      id: tid, nom: F.tower.nom, type: 'tower', cost: 150, hp: 280, range: 74, dmg: 18, atkSpeed: 0.85, attack: 'perce', faction: fid,
+      id: tid, nom: F.tower.nom, type: 'tower', cost: 150, hp: 280, range: 74, dmg: 18, atkSpeed: 0.85, attack: 'perce', faction: fid, shot: F.tower.shot,
       competences: ['Attaque les ennemis à portée', 'Évoluable (rangs 2 à 7)', 'Peut se poser sur la route'], lore: F.tower.lore || '',
     };
     order.push(tid);
@@ -1460,6 +1473,21 @@ const BUILD_ZONE = {
   left:  [ { x0: 34, x1: 252, y0: 92, y1: 144 }, { x0: 34, x1: 252, y0: 216, y1: 268 } ],
   // côté droit : miroir de la gauche autour de MAP_W
   right: [ { x0: MAP_W - 252, x1: MAP_W - 34, y0: 92, y1: 144 }, { x0: MAP_W - 252, x1: MAP_W - 34, y0: 216, y1: 268 } ],
+};
+/* Decks imposés du prototype (docs/18) : 20 cartes de Terre et 20 de Ciel. `ref` = id de bâtiment, ou rang du pouvoir dans
+ * FACTIONS[f].powers. Une faction absente ici n'a pas encore de cartes. Artefacts à venir. « à équilibrer » */
+const CARD_DECKS = {
+  olympe: [
+    { kind: 'lignee', ref: 'oly_hoplite', n: 5 }, { kind: 'lignee', ref: 'oly_chasseur', n: 4 },
+    { kind: 'lignee', ref: 'oly_limier', n: 4 }, { kind: 'lignee', ref: 'oly_geant', n: 3 },
+    { kind: 'tour', ref: 'oly_tour', n: 4 },
+    { kind: 'mortelle', ref: 'oly_hoplite', n: 4 }, { kind: 'mortelle', ref: 'oly_chasseur', n: 3 },
+    { kind: 'mortelle', ref: 'oly_limier', n: 3 }, { kind: 'mortelle', ref: 'oly_geant', n: 2 },
+    { kind: 'mythique', ref: 'oly_hoplite', n: 2 }, { kind: 'mythique', ref: 'oly_chasseur', n: 2 },
+    { kind: 'mythique', ref: 'oly_limier', n: 1 }, { kind: 'mythique', ref: 'oly_geant', n: 1 },
+    { kind: 'divine', ref: 'oly_hoplite', n: 1 },
+    { kind: 'pouvoir', ref: 3, n: 1 },   // Colère de Poséidon ; la Foudre est le pouvoir d'ouverture
+  ],
 };
 /* Espacement minimal entre centres de bâtiments, PAR AXE (rectangle d'emprise, pas un cercle) : deux bâtiments
  * sont trop proches si |dx| < BUILD_MIN_DX ET |dy| < BUILD_MIN_DY. 42 sim × 0,105 = 4,4 u ; 24 × 0,18 = 4,3 u
@@ -2144,33 +2172,32 @@ function codexGuide() {
   const tpl = function (s) { const a = arguments; return tr(s).replace(/\{(\d+)\}/g, function (_, i) { return a[+i + 1]; }); };
   return [
     { h: tr('But du jeu') },
-    tr("Détruisez le Sanctuaire adverse, à l'autre bout du couloir. Le vôtre doit tenir : s'il tombe, vous perdez."),
+    tr("Détruisez le Sanctuaire adverse, à l'autre bout du couloir."),
+    tr("Le vôtre doit tenir : s'il tombe, vous perdez."),
     "",
-    { h: tr('Économie : or & Faveur') },
-    tpl("Vous démarrez avec {0} or. L'or rentre passivement (income) toutes les {1} s", gold, tick),
-    tpl("(base : +{0} or). Chaque bâtiment de recrutement augmente aussi votre income : construire,", inc),
-    tr("c'est investir. La Faveur est une ressource séparée qui se régénère seule et finance les pouvoirs divins."),
+    { h: tr('Or et Faveur') },
+    tpl("Vous démarrez avec {0} or, puis +{1} or toutes les {2} s.", gold, inc, tick),
+    tr("Chaque bâtiment de recrutement augmente ce revenu : construire, c'est investir."),
+    tr("La Faveur se régénère seule et finance les pouvoirs divins."),
     "",
     { h: tr('Recruter') },
-    tpl("Ouvrez la grille de construction (touche [{0}]) ou choisissez une case avec [1]–[8].", kl(kb)),
-    tr("Posez le bâtiment dans votre zone de construction. Il fait apparaître ses créatures par vagues, toutes seules."),
-    tr("Vous ne déplacez jamais vos unités : elles avancent et engagent l'ennemi le plus proche dans leur vision."),
+    tpl("Choisissez un bâtiment avec les touches 1 à 8, ou ouvrez la construction avec {0}, puis posez-le dans votre zone.", kl(kb)),
+    tr("Le bâtiment fait apparaître ses créatures par vagues. Elles avancent et combattent seules."),
     "",
-    { h: tr('Évoluer : Mortel → Mythique → Légendaire') },
-    tpl("Sélectionnez un bâtiment pour le faire monter d'un rang, lui seul. Le rang 2 coûte ~{0} or, le rang 7 ~{1} or.", CFG.evolve[2], CFG.evolve[7]),
-    tr("Chaque rang a ses places, toutes lignées confondues : 7 demeures au rang 1, 6 au rang 2… une seule au rang 7."),
-    tr("Un rectangle de sélection prend plusieurs demeures, un double clic prend toutes les identiques : elles évoluent ensemble."),
-    tr("Choisissez bien : c'est votre stratégie de fin de partie."),
+    { h: tr('Évoluer') },
+    tpl("Sélectionnez un bâtiment pour le monter d'un rang. Le rang 2 coûte {0} or, le rang 7 en coûte {1}.", CFG.evolve[2], CFG.evolve[7]),
+    tpl("Les places sont comptées : {0} demeures au rang 1, {1} au rang 2, une seule au rang 7.", CFG.rankQuota[1], CFG.rankQuota[2]),
+    tr("Un double clic prend toutes les demeures identiques : elles évoluent ensemble."),
     "",
     { h: tr('Pouvoirs divins') },
-    tpl("Dépensez la Faveur en sorts à cooldown pour renverser un échange ou défendre. Raccourcis : [{0}] [{1}] [{2}] [{3}].", p1, p2, p3, p4),
-    tr("Selon votre faction : Foudre, Orage et Tempête de Zeus, Colère de Poséidon, Marteau de Thor…"),
+    tr("Dépensez la Faveur en sorts pour renverser un échange ou défendre."),
+    tr("Foudre, Orage et Tempête de Zeus, Colère de Poséidon… chaque panthéon a les siens."),
+    tpl("Raccourcis : {0}, {1}, {2} et {3}.", p1, p2, p3, p4),
     "",
     { h: tr('Contrôles') },
-    tpl("[{0}] construire · [1]–[8] cases de construction · [{1}] pouvoirs divins.", kl(kb), p1 + p2 + p3 + p4),
-    tr("Clic gauche : poser / sélectionner / cibler un sort. Clic droit ou [Échap] : annuler."),
-    tr("3D : molette = zoom · souris au bord = défilement · ALT + clic glissé = angle de vue."),
-    tr("[M] coupe le son · [Échap] met en pause."),
+    tr("Clic gauche : poser, sélectionner, cibler. Clic droit ou Échap : annuler."),
+    tr("Molette : zoom. Souris au bord : défilement. Alt et clic glissé : angle de vue."),
+    tpl("Touche « {0} » : couper le son. Échap : pause.", kl((typeof Keybinds !== 'undefined') ? Keybinds.get('mute') : 'KeyM')),
   ];
 }
 
@@ -2295,6 +2322,9 @@ const COMBAT_SFX = {
 };
 /* Tir des TOURS par faction (même format que COMBAT_SFX, clé = faction). Faction absente → famille 'bow'. */
 const TOWER_SFX = {
+  olympe: { shot: 'rock' },     // rocher de Talos
+  asgard: { shot: 'horn' },     // Gjallarhorn : note de cor synthétisée (HORN_BLAST)
+  svarga: { shot: 'bolt' },     // vajra : claquement synthétisé, joué à la FRAPPE (fin de charge), pas au début
   khemet: { shot: 'sphinx' },   // Sphinx : jet de feu solaire, pas une flèche
 };
 /* Bascules de pouvoir (mode:'toggle') et de visée : behavior → banque à l'allumage / à l'extinction.
@@ -2462,7 +2492,7 @@ const Sound = (function () {
     death_leopard: 0.5, death_scorpion: 0.55, death_cobra: 0.5, death_falcon: 0.4, death_god: 0.6, death_goddess: 0.55,
   };
   // Famille de tir → banque d'impact du projectile (liste de candidates : même règle que COMBAT_SFX).
-  const SHOT_IMPACT = { bow: 'imp_arrow', rock: 'imp_rock', spit: 'imp_spit', magic: null,
+  const SHOT_IMPACT = { bow: 'imp_arrow', rock: 'imp_rock', spit: 'imp_spit', magic: null, horn: null, bolt: null,
     cobra: ['imp_venom', 'imp_spit'], falcon: ['imp_sunbolt', 'imp_arrow'], sunbolt: ['imp_sunbolt', 'imp_arrow'], sphinx: ['imp_sunbolt', 'imp_arrow'] };
   // Première candidate dont la banque (prefix + nom) existe ; à défaut la dernière (ancien son, jamais un silence).
   function firstBank(prefix, v) {
@@ -2739,9 +2769,9 @@ const Sound = (function () {
     // Libellé de la variante de thème couramment choisie pour une faction.
     factionThemeLabel: function (faction) { const l = FACTION_THEMES[faction]; return l ? l[themeIdx(faction)].label : ''; },
     // Passe à la variante suivante (persisté) ; relance la piste à chaud si cette faction joue.
-    cycleFactionTheme: function (faction) {
+    cycleFactionTheme: function (faction, step) {   // step : 1 (défaut) = suivant, -1 = précédent
       const list = FACTION_THEMES[faction]; if (!list) return null;
-      factionThemeIdx[faction] = (themeIdx(faction) + 1) % list.length;
+      factionThemeIdx[faction] = (themeIdx(faction) + (step || 1) + list.length) % list.length;
       try { localStorage.setItem('mythfight_faction_themes', JSON.stringify(factionThemeIdx)); } catch (e) {}
       if (mus && mus.name === faction) { const old = mus; mus = null; stopTrack(old, 0.4); startTrack(faction); }
       return list[themeIdx(faction)].label;
@@ -2944,6 +2974,14 @@ const Sound = (function () {
     // Tir — appelé au LÂCHER du projectile (spawnProjectile). src = unité ou tour.
     unitShot: function (src, kind) {
       const f = kind === 'rock' ? 'rock' : cmbFamily(src).shot;
+      if (kind === 'bolt') return;          // l'éclair se charge en silence, il claque à la frappe (unitImpact)
+      if (f === 'horn') {
+        combat('shot', 'shot_horn', src && src.x, src, function (t, g, pan) {   // cor : quinte grave, attaque douce
+          tone(t, { f: 147, f2: 156, type: 'sawtooth', vol: 0.10 * g, dur: 0.42, pan: pan, bus: cmbBus });
+          tone(t + 0.03, { f: 220, f2: 233, type: 'triangle', vol: 0.12 * g, dur: 0.38, pan: pan, bus: cmbBus });
+        });
+        return;
+      }
       combat('shot', 'shot_' + f, src && src.x, src, f === 'bow' ? function (t, g, pan) {
         tone(t, { f: 230, f2: 150, type: 'triangle', vol: 0.05 * g, dur: 0.07, pan: pan, bus: cmbBus });   // claquement de corde
       } : null);
@@ -2951,6 +2989,13 @@ const Sound = (function () {
     // Impact de projectile — appelé quand le projectile touche (dégât appliqué).
     unitImpact: function (pr) {
       if (!pr) return;
+      if (pr.kind === 'bolt') {
+        combat('shot', 'shot_bolt', pr.x, pr.src, function (t, g, pan) {        // claquement sec + grondement court
+          hit(t, { f: 6500, f2: 500, q: 0.6, vol: 0.5 * g, dur: 0.16, pan: pan, bus: cmbBus });
+          tone(t, { f: 180, f2: 55, type: 'sawtooth', vol: 0.14 * g, dur: 0.22, pan: pan, bus: cmbBus });
+        });
+        return;
+      }
       const f = pr.kind === 'rock' ? 'rock' : cmbFamily(pr.src).shot;
       combat('imp', firstBank('', SHOT_IMPACT[f]), pr.x, pr.src);
     },

@@ -13,8 +13,8 @@ let world = makeWorld(1);
 // (js/debug-stats.js) pour ré-appliquer les stats éditées aux unités vivantes.
 window.MF_getWorld = function () { return world; };
 let last = performance.now(), gt = 0;
-/* mode : 'menu' | 'faction' | 'sandbox' | 'options' | 'keybinds' | 'codex' | 'codextext' | 'play' | 'pause' | 'over' */
-const MFUI = { mode: 'menu', optionsFrom: 'menu', codexFrom: 'menu', codexPage: 'histoire', codexScroll: 0, difficulty: 'debutant', rebinding: null, buttons: [], selected: null, group: null, lastTap: null, divineMode: null, abilityMode: null, placing: null, aim: null, facing: null, buildMenu: false, langOpen: false, toastMsg: '', toastT: 0, hover: null, hoverPrev: null, hoverT: 0, touchHold: false, mx: 0, my: 0, nx: 0, ny: 0, touch: (typeof MFEnv !== 'undefined' && MFEnv.touch), controlledSide: 'left', sandboxLeft: 'olympe', sandboxRight: 'khemet' };
+/* mode : 'menu' | 'faction' | 'sandbox' | 'options' | 'codex' | 'codextext' | 'play' | 'pause' | 'over' */
+const MFUI = { mode: 'menu', optionsFrom: 'menu', codexFrom: 'menu', codexPage: 'histoire', difficulty: 'debutant', rebinding: null, buttons: [], selected: null, group: null, lastTap: null, divineMode: null, abilityMode: null, placing: null, aim: null, facing: null, buildMenu: false, toastMsg: '', toastT: 0, hover: null, hoverPrev: null, hoverT: 0, touchHold: false, mx: 0, my: 0, nx: 0, ny: 0, touch: (typeof MFEnv !== 'undefined' && MFEnv.touch), controlledSide: 'left', sandboxLeft: 'olympe', sandboxRight: 'khemet' };
 // Camp contrôlé par le joueur humain. Toujours 'left' hors Bac à sable ; en sandbox, bascule J1/J2 (Tab).
 const player = () => world.players[MFUI.controlledSide];
 function toast(m) { MFUI.toastMsg = m; MFUI.toastT = 1.7; }
@@ -36,11 +36,19 @@ function newGame(faction, level, opts) {
   let ai;
   if (opts.rightFaction && FACTIONS[opts.rightFaction]) ai = opts.rightFaction;
   else { ai = FACTION_IDS[(Math.random() * FACTION_IDS.length) | 0]; if (ai === faction) ai = FACTION_IDS[(FACTION_IDS.indexOf(faction) + 1) % FACTION_IDS.length]; }
-  world = makeWorld((Math.random() * 1e9) | 0, faction, ai, level, opts.sandbox ? { sandbox: true } : undefined);
+  const cardMode = !opts.sandbox && MFSettings.get('cardMode');   // prototype des cartes en partie (docs/18)
+  world = makeWorld((Math.random() * 1e9) | 0, faction, ai, level, { sandbox: !!opts.sandbox, cards: cardMode });
   MFUI.selected = null; MFUI.divineMode = null; MFUI.abilityMode = null; MFUI.placing = null; MFUI.buildMenu = false; MFUI.toastT = 0;
+  if (cardMode && !player().cards) toast(tr('Les cartes ne sont prêtes que pour Olympe.'));
   resetCamera(player().side);   // cadre la vue sur le camp du joueur au début de chaque partie
 }
-function startGame(faction, level) { MFUI.controlledSide = 'left'; newGame(faction, level); MFUI.mode = 'play'; }
+// `rightFaction` fige l'adversaire (Recommencer / Rejouer) ; omis = tiré au sort.
+function startGame(faction, level, rightFaction) { MFUI.controlledSide = 'left'; newGame(faction, level, { rightFaction: rightFaction }); MFUI.mode = 'play'; }
+// Relance la partie en cours avec les mêmes panthéons (et le même niveau d'IA).
+function restartGame() {
+  const l = world.players.left, r = world.players.right;
+  if (world.sandbox) startSandbox(l.faction, r.faction); else startGame(l.faction, r.aiLevel, r.faction);
+}
 // Bac à sable : deux factions choisies, or illimité, aucune IA. Le joueur contrôle J1 (gauche) au départ.
 function startSandbox(leftFaction, rightFaction) {
   MFUI.controlledSide = 'left';
@@ -73,8 +81,8 @@ function beginPlacement(x, y) {
 function commitPlacement() {
   const a = MFUI.aim; MFUI.aim = null;
   if (!a || !MFUI.placing || MFUI.mode !== 'play') return;
-  const r = buyBuilding(world, player(), MFUI.placing, a.x, a.y, MFUI.facing);
-  if (r.ok) { Sound.build(); if (buildBlocked(world, player(), MFUI.placing)) cancelPlacing(); }
+  const byCard = Cards3D.busy(), r = byCard ? Cards3D.place(a.x, a.y, MFUI.facing) : buyBuilding(world, player(), MFUI.placing, a.x, a.y, MFUI.facing);
+  if (r.ok) { Sound.build(); if (byCard || buildBlocked(world, player(), MFUI.placing)) cancelPlacing(); }
   else { toast(tr(r.why)); Sound.error(); }
 }
 function trackAim() { if (!MFUI.aim) return; const g = pickGround(MFUI.nx, MFUI.ny); if (g) aimAt(MFUI, g.x, g.y); }
@@ -113,6 +121,7 @@ function resize() {
 // elle a consommé un état de jeu (placement/visée/sélection/build), sinon bascule play↔pause.
 function backOrCancel() {
   if (typeof Marquee3D !== 'undefined' && Marquee3D.pending) { cancelMarquee3D(); return true; }   // marquee en cours → annule le rectangle
+  if (!MFUI.aim && Cards3D.cancel()) return true;   // carte saisie → retour en main
   if (MFUI.aim) { MFUI.aim = null; return true; }   // orientation en cours → on relâche l'emplacement, la pose continue
   if (MFUI.placing) { cancelPlacing(); return true; }
   if (MFUI.abilityMode !== null) { MFUI.abilityMode = null; return true; }
@@ -123,7 +132,6 @@ function backOrCancel() {
   if (MFUI.mode === 'pause') { MFUI.mode = 'play'; return true; }
   if (MFUI.mode === 'faction') { MFUI.mode = 'menu'; return true; }
   if (MFUI.mode === 'sandbox') { MFUI.mode = 'menu'; return true; }
-  if (MFUI.mode === 'keybinds') { MFUI.mode = 'options'; return true; }
   if (MFUI.mode === 'options') { MFUI.mode = MFUI.optionsFrom || 'menu'; return true; }
   if (MFUI.mode === 'codextext') { MFUI.mode = 'codex'; return true; }
   if (MFUI.mode === 'codex') { MFUI.mode = 'menu'; return true; }
@@ -166,7 +174,8 @@ const DOUBLE_TAP_TOL_3D = 16;   // px HUD : écart toléré entre les deux conta
 function doubleTapNow3D() { return isDoubleTap(MFUI, MFUI.mx, MFUI.my, DOUBLE_TAP_TOL_3D, performance.now()); }
 // `dbl` : ce contact est le second d'un double clic sur une entité → il ne doit PAS cliquer la fiche que le premier vient d'ouvrir.
 function handlePrimaryTap(dbl) {
-  if (MFUI.mode === 'menu' || MFUI.mode === 'faction' || MFUI.mode === 'sandbox' || MFUI.mode === 'options' || MFUI.mode === 'keybinds' || MFUI.mode === 'codex' || MFUI.mode === 'codextext' || MFUI.mode === 'pause' || MFUI.mode === 'over') { const h = hitButtons(MFUI.mx, MFUI.my); if (!h && MFUI.mode === 'menu') MFUI.langOpen = false; return; }
+  if (MFUI.mode !== 'play') return;   // menus : HTML au-dessus du canvas (js/menu-ui.js)
+  if (Cards3D.tap()) return;   // carte de rang ou de pouvoir en main → jouée sur la cible
   if (MFUI.placing) {
     if (hitButtons(MFUI.mx, MFUI.my)) return;          // tap palette = change de bâtiment
     const g = pickGround(MFUI.nx, MFUI.ny);
@@ -204,7 +213,7 @@ const Marquee3D = { pending: false, drag: false, dbl: false, x0: 0, y0: 0, x1: 0
 function marquee3DActive() { return Marquee3D.drag; }
 function cancelMarquee3D() { Marquee3D.pending = false; Marquee3D.drag = false; }
 function marqueeArmable3D() {
-  return MFUI.mode === 'play' && !MFUI.placing && MFUI.divineMode === null && MFUI.abilityMode === null;
+  return MFUI.mode === 'play' && !Cards3D.busy() && !MFUI.placing && MFUI.divineMode === null && MFUI.abilityMode === null;
 }
 function resolveMarquee3D() {
   const r = { x0: Math.min(Marquee3D.x0, Marquee3D.x1), y0: Math.min(Marquee3D.y0, Marquee3D.y1), x1: Math.max(Marquee3D.x0, Marquee3D.x1), y1: Math.max(Marquee3D.y0, Marquee3D.y1) };
@@ -216,7 +225,7 @@ hud.addEventListener('mousemove', e => {
     orbitCamera((e.clientX - orbLastX) * 0.005, -(e.clientY - orbLastY) * 0.005);   // droite → pivote à droite ; haut → plus en plongée
     orbLastX = e.clientX; orbLastY = e.clientY; return;
   }
-  setMouse(e); trackAim();
+  setMouse(e); trackAim(); Cards3D.move();
   if (Marquee3D.pending) {
     Marquee3D.x1 = e.clientX; Marquee3D.y1 = e.clientY;
     if (!Marquee3D.drag && (Math.abs(Marquee3D.x1 - Marquee3D.x0) > MARQUEE_DRAG_3D || Math.abs(Marquee3D.y1 - Marquee3D.y0) > MARQUEE_DRAG_3D)) Marquee3D.drag = true;
@@ -224,6 +233,7 @@ hud.addEventListener('mousemove', e => {
 });
 window.addEventListener('mouseup', e => {
   orbiting = false;
+  if (e.button === 0 && Cards3D.busy() && !MFUI.aim) { setMouse(e); if (Cards3D.up()) return; }
   if (e.button === 0 && MFUI.aim) { setMouse(e); trackAim(); commitPlacement(); return; }
   if (e.button === 0 && Marquee3D.pending) {
     if (Marquee3D.drag) resolveMarquee3D();   // glissé → rectangle de sélection
@@ -235,6 +245,7 @@ hud.addEventListener('mousedown', e => {
   if (e.button !== 0) return;
   Sound.resume(); setMouse(e);
   if (e.altKey && MFUI.mode === 'play') { orbiting = true; orbLastX = e.clientX; orbLastY = e.clientY; e.preventDefault(); return; }   // orbite caméra
+  if (Cards3D.down()) return;   // saisie d'une carte de la main
   // Marquee : armé seulement hors bouton HUD et hors visée/placement. Les chemins HUD/visée/placement
   // restent gérés au mousedown par handlePrimaryTap, inchangés.
   const dbl = marqueeArmable3D() && doubleTapNow3D();
@@ -244,10 +255,10 @@ hud.addEventListener('mousedown', e => {
   }
   handlePrimaryTap();
 });
-hud.addEventListener('contextmenu', e => { e.preventDefault(); if (Marquee3D.pending) { cancelMarquee3D(); return; } if (MFUI.aim) MFUI.aim = null; else if (MFUI.placing) cancelPlacing(); else if (MFUI.abilityMode !== null) MFUI.abilityMode = null; else if (MFUI.divineMode !== null) MFUI.divineMode = null; });
+hud.addEventListener('contextmenu', e => { e.preventDefault(); if (Marquee3D.pending) { cancelMarquee3D(); return; } if (MFUI.aim) MFUI.aim = null; else if (Cards3D.cancel()) return; else if (MFUI.placing) cancelPlacing(); else if (MFUI.abilityMode !== null) MFUI.abilityMode = null; else if (MFUI.divineMode !== null) MFUI.divineMode = null; });
 hud.addEventListener('wheel', e => {
   e.preventDefault();
-  if (MFUI.mode === 'codextext') { MFUI.codexScroll += e.deltaY > 0 ? 60 : -60; return; }   // défilement du Codex
+  if (Cards3D.wheel(e.deltaY > 0 ? 1 : -1)) return;   // carte tenue : la molette oriente la façade
   setZoom(zoom * (e.deltaY > 0 ? 0.92 : 1.08));
 }, { passive: false });
 
@@ -281,6 +292,7 @@ function startTouchHold(t) {
 }
 // Fin d'un appui maintenu : efface le survol (le tooltip disparaît, n'y ayant plus de doigt).
 function endTouchHold() { cancelTouchHold(); if (tHeld) { MFUI.hover = null; MFUI.touchHold = false; MFUI.mx = -9999; MFUI.my = -9999; } tHeld = false; }
+let tCard = false;             // le doigt tient une carte (docs/18)
 let tOrbLast = null;           // dernier centre (px) du geste à 2 doigts (orbite)
 function touchPt(t) {   // place le curseur logique au point d'un Touch (coords écran) AVANT hitButtons
   const W = window.innerWidth, H = window.innerHeight, s = hudScale();
@@ -295,8 +307,10 @@ hud.addEventListener('touchstart', e => {
     const t = e.touches[0]; touchPt(t);
     tStart = { x: t.clientX, y: t.clientY, time: performance.now() }; tMoved = false;
     tPanLast = t.clientX; tPanLastY = t.clientY; tOrbLast = null; tPinchDist = 0;
+    if (Cards3D.down()) { tCard = true; tStart = null; e.preventDefault(); return; }   // le doigt tient une carte
     startTouchHold({ clientX: t.clientX, clientY: t.clientY });   // amorce l'appui maintenu (tooltip)
   } else if (e.touches.length === 2) {
+    if (tCard) { Cards3D.cancel(); tCard = false; }
     endTouchHold(); MFUI.aim = null;   // un 2e doigt annule l'appui maintenu (tooltip ou orientation)
     tPinchDist = dist2(e.touches[0], e.touches[1]); tPinchZoom = zoom;
     tOrbLast = { x: (e.touches[0].clientX + e.touches[1].clientX) / 2, y: (e.touches[0].clientY + e.touches[1].clientY) / 2 };
@@ -316,13 +330,9 @@ hud.addEventListener('touchmove', e => {
     tOrbLast = { x: cx, y: cy };
     e.preventDefault(); return;
   }
+  if (tCard) { touchPt(e.touches[0]); Cards3D.move(); e.preventDefault(); return; }
   if (e.touches.length === 1) {
     const t = e.touches[0];
-    if (MFUI.mode === 'codextext') {   // défilement de la page de texte du Codex au doigt
-      cancelTouchHold();
-      if (tStart) { MFUI.codexScroll += (tStart.y - t.clientY); tStart.y = t.clientY; }
-      e.preventDefault(); return;
-    }
     if (tStart && (Math.abs(t.clientX - tStart.x) > TAP_MOVE || Math.abs(t.clientY - tStart.y) > TAP_MOVE)) { tMoved = true; cancelTouchHold(); }   // glissé franc → plus un appui maintenu
     if (tMoved && MFUI.mode === 'play' && !MFUI.placing && MFUI.divineMode === null && MFUI.abilityMode === null) {
       // glisser = déplacer la caméra façon « grab » : X le long du couloir, Y en profondeur (vers les zones de
@@ -338,6 +348,7 @@ hud.addEventListener('touchmove', e => {
 }, { passive: false });
 hud.addEventListener('touchend', e => {
   if (bestiaireOpen()) return;
+  if (tCard) { tCard = false; Cards3D.up(); MFUI.mx = MFUI.my = -9999; e.preventDefault(); return; }   // plus de doigt = plus de survol
   if (e.touches.length === 0) {
     // fin du dernier doigt : un contact court et quasi-immobile = TAP (= clic primaire).
     // Un appui maintenu (tHeld) a déjà montré le tooltip → on NE déclenche PAS l'action.
@@ -357,29 +368,24 @@ window.addEventListener('keydown', e => {
   // Saisie dans un champ éditable (ex. inputs du panneau d'équilibrage Tweakpane) : laisser Backspace/
   // Entrée/lettres au champ qui a le focus — ne PAS déclencher les raccourcis de jeu par-dessus.
   const _ae = e.target;
-  if (_ae && (_ae.isContentEditable || _ae.tagName === 'INPUT' || _ae.tagName === 'TEXTAREA' || _ae.tagName === 'SELECT')) {
+  if (_ae && (_ae.isContentEditable || (_ae.tagName === 'INPUT' && _ae.type !== 'range') || _ae.tagName === 'TEXTAREA' || _ae.tagName === 'SELECT')) {
     // Entrée = valider : on retire le focus (Tweakpane committe sur blur) plutôt que de laisser le curseur
     // clignoter dans le champ. Hors <textarea> où Entrée insère un saut de ligne.
     if (e.key === 'Enter' && _ae.tagName !== 'TEXTAREA') { try { _ae.blur(); } catch (_) {} e.preventDefault(); }
     return;
   }
   if (bestiaireOpen()) return;   // l'overlay Bestiaire (iframe) capture les entrées ; ne pas piloter le jeu derrière
-  // capture d'un raccourci dans le menu Raccourcis (Échap = annuler la capture)
-  if (MFUI.mode === 'keybinds' && MFUI.rebinding) {
+  // capture d'un raccourci dans les Options (Échap = annuler la capture)
+  if (MFUI.mode === 'options' && MFUI.rebinding) {
     if (e.code !== 'Escape') Keybinds.set(MFUI.rebinding, e.code);
     MFUI.rebinding = null; e.preventDefault(); return;
   }
   if (e.code === Keybinds.get('mute')) { toast(Sound.toggleMute() ? '🔇 ' + tr('Son coupé') : '🔊 ' + tr('Son activé')); return; }
-  // défilement de la page de texte du Codex (flèches haut/bas)
-  if (MFUI.mode === 'codextext' && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'PageDown' || e.key === 'PageUp')) {
-    const step = (e.key === 'PageDown' || e.key === 'PageUp') ? 200 : 40;
-    MFUI.codexScroll += (e.key === 'ArrowDown' || e.key === 'PageDown') ? step : -step;
-    e.preventDefault(); return;
-  }
+  if (MFMenu.turnPage(e.key)) { e.preventDefault(); return; }   // pages de l'Histoire du Codex (flèches)
   if (e.key === 'Escape') { backOrCancel(); return; }
   // Bac à sable : [Tab] bascule le camp contrôlé (J1 ↔ J2) et recadre la caméra.
   if (MFUI.mode === 'play' && world.sandbox && e.code === Keybinds.get('sandboxSide')) { e.preventDefault(); toggleControlledSide(); return; }
-  if (MFUI.mode !== 'play') { if ((e.key === 'Enter' || e.key === ' ') && MFUI.mode === 'menu') MFUI.mode = 'faction'; return; }
+  if (MFUI.mode !== 'play') { if ((e.key === 'Enter' || e.key === ' ') && MFUI.mode === 'menu' && !MFMenu.focused()) MFUI.mode = 'faction'; return; }
   // [Suppr] : sacrifie l'unité/bâtiment allié sélectionné (le Sanctuaire est protégé).
   if (e.code === Keybinds.get('sacrifice')) {
     const s = MFUI.selected;
@@ -417,6 +423,11 @@ window.addEventListener('keydown', e => {
     }
   }
   const order = FACTIONS[player().faction].buildOrder;
+  if (Cards3D.active()) {   // docs/18 : la touche de construction change de pioche, [1-7] prend une carte de la main
+    if (e.code === Keybinds.get('build')) { chooseCardPile(player(), player().cards.next === 'terre' ? 'ciel' : 'terre'); Sound.select(); return; }
+    const nth = /^(?:Digit|Numpad)([1-7])$/.exec(e.code);
+    if (nth) { Cards3D.holdIndex(+nth[1] - 1); return; }
+  }
   // ouvre/ferme la grille de construction (raccourci personnalisable)
   if (e.code === Keybinds.get('build')) { if (MFUI.placing) cancelPlacing(); MFUI.buildMenu = !MFUI.buildMenu; MFUI.divineMode = null; MFUI.abilityMode = null; MFUI.selected = null; return; }
   // [1..8] = cases de la grille 2×4, par POSITION physique (e.code → indépendant de l'AZERTY/QWERTY).
@@ -973,13 +984,6 @@ function buildIcon(id) {
   if (!im) { im = new Image(); im.src = 'assets/ui/build-icons/' + id + '.png'; buildIcons[id] = im; }
   return im;
 }
-// Vignettes des Sanctuaires (rendus des modèles 3D, fond transparent) — écran de choix de faction.
-const sanctuaryIcons = {};
-function sanctuaryImg(fid) {
-  let im = sanctuaryIcons[fid];
-  if (!im) { im = new Image(); im.src = 'assets/ui/sanctuaries/' + fid + '.png'; sanctuaryIcons[fid] = im; }
-  return im;
-}
 function drawBuildIcon(g, x, y, cell, def, fid, dis) {
   g.globalAlpha = dis ? 0.5 : 1;
   const im = def.id ? buildIcon(def.id) : null;
@@ -1119,12 +1123,15 @@ function drawHUD(g, W, H) {
   }
 
   // barre du bas : bouton « Construire » (déploie une grille d'icônes)
-  g.fillStyle = 'rgba(10,14,26,0.85)'; g.fillRect(0, H - 60, W, 60);
-  g.fillStyle = '#2a3450'; g.fillRect(0, H - 60, W, 2);
+  if (!p.cards) {
+    g.fillStyle = 'rgba(10,14,26,0.85)'; g.fillRect(0, H - 60, W, 60);
+    g.fillStyle = '#2a3450'; g.fillRect(0, H - 60, W, 2);
+  }
   const order = FACTIONS[p.faction].buildOrder;
   const cbw = 176, cbx = 14, cby = H - 48;
-  winBtn(g, cbx, cby, cbw, 38, (MFUI.buildMenu ? '▾  ⚒ ' : '▸  ⚒ ') + tr('Construire'), { center: true, size: 15, border: MFUI.buildMenu ? '#ffd24a' : '#56688f', color: MFUI.buildMenu ? '#ffd24a' : '#e6edff', action: function () { MFUI.buildMenu = !MFUI.buildMenu; MFUI.selected = null; } });
-  if (MFUI.placing) T(g, tr('Clic = placer') + '  ·  ' + tr('maintenir et glisser = orienter') + '  ·  ' + tr('clic droit / Échap = annuler'), cbx + cbw + 24, H - 36, '#9fe0ff', 'left', 14, 'normal');
+  if (p.cards) Cards3D.draw(g, W, H);   // docs/18 : la main remplace le menu de construction
+  else winBtn(g, cbx, cby, cbw, 38, (MFUI.buildMenu ? '▾  ⚒ ' : '▸  ⚒ ') + tr('Construire'), { center: true, size: 15, border: MFUI.buildMenu ? '#ffd24a' : '#56688f', color: MFUI.buildMenu ? '#ffd24a' : '#e6edff', action: function () { MFUI.buildMenu = !MFUI.buildMenu; MFUI.selected = null; } });
+  if (MFUI.placing) T(g, tr('Clic = placer') + '  ·  ' + tr('maintenir et glisser = orienter') + '  ·  ' + tr('clic droit / Échap = annuler'), p.cards ? W / 2 : cbx + cbw + 24, p.cards ? H - 62 : H - 36, '#9fe0ff', p.cards ? 'center' : 'left', 14, 'normal');
 
   // grille d'icônes de construction (popup au-dessus du bouton)
   if (MFUI.buildMenu && !MFUI.placing) {
@@ -1366,6 +1373,7 @@ function drawSanctuaireDashboard(g, W, H, e) {
   let uy = y + 98; const uw = (x + PW) - cC - 16; let anyLocked = false;
   for (let i = 0; i < powers.length; i++) {
     if (P.unlocked[i]) continue; anyLocked = true;
+    if (P.cards) { T(g, fitTxt3D(g, powers[i].nom + ' : ' + tr('par carte'), uw, '13px monospace'), cC, uy + 14, '#9aa6c4', 'left', 13, 'normal'); uy += 22; continue; }   // docs/18
     const cost = powers[i].unlock, dis = P.gold < cost;
     // fond/bord du bouton (contenu dessiné : icône + nom + coût) + tooltip détaillé
     const by2 = uy, hot = !dis && MFUI.mx >= cC && MFUI.mx <= cC + uw && MFUI.my >= by2 && MFUI.my <= by2 + 28;
@@ -1573,408 +1581,9 @@ function drawCreatureCaps3D(g, e, info, bx, y0, bw) {
   }
   return cy + cell + 6;
 }
-/* Image de fond des écrans de menu (cover-fit + voile pour la lisibilité de l'UI) */
-const menuBg = new Image();
-let menuBgLoaded = false;
-menuBg.onload = menuBg.onerror = function () { menuBgLoaded = true; };   // onerror : on n'attend pas indéfiniment
-menuBg.src = 'assets/ui/menu-bg.png';
-/* Écran de chargement : affiché tant que le fond du menu n'est pas prêt (tout apparaît ensuite d'un coup). */
-function drawLoading(g, W, H) {
-  g.fillStyle = '#0c1020'; g.fillRect(0, 0, W, H);
-  drawTitle(g, W / 2, H / 2 - 24, 56);
-  const cx = W / 2, cy = H / 2 + 44, r = 17, a0 = (gt * 4) % 6.2832;
-  g.strokeStyle = '#7a5cff'; g.lineWidth = 4; g.lineCap = 'round';
-  g.beginPath(); g.arc(cx, cy, r, a0, a0 + Math.PI * 1.4); g.stroke(); g.lineCap = 'butt';
-  T(g, tr('Chargement…'), W / 2, H / 2 + 92, '#9fc4ff', 'center', 16, 'normal');
-}
-/* Titre du jeu : bleu ciel dégradé + contour blanc « nuage » + halo doux (ambiance paradis grec). */
-function drawTitle(g, x, y, size) {
-  g.save();
-  g.font = 'bold ' + size + 'px monospace'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.lineJoin = 'round';
-  g.shadowColor = 'rgba(220,240,255,0.75)'; g.shadowBlur = size * 0.28;
-  g.lineWidth = Math.max(3, size * 0.11); g.strokeStyle = '#ffffff'; g.strokeText('MYTHS FIGHT', x, y);
-  g.shadowBlur = 0;
-  const grad = g.createLinearGradient(0, y - size * 0.95, 0, y + size * 0.1);
-  grad.addColorStop(0, '#eaf6ff'); grad.addColorStop(0.5, '#8fd2ff'); grad.addColorStop(1, '#4fb0f0');
-  g.fillStyle = grad; g.fillText('MYTHS FIGHT', x, y);
-  g.restore();
-}
-const ORB_FX = 0.343, ORB_FY = 0.200;   // position (fraction de l'image) du centre de la lueur de l'orbe au-dessus de la pyramide
-function mfHash(i) { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
-/* Ambiance légère du menu (analytique, sans état) : halo chaud pulsant + rayons + braises.
- * (rx, ry) = source des rayons divins en pixels écran (centre de l'orbe au-dessus de la pyramide). */
-function drawMenuAmbiance(g, W, H, t, rx, ry) {
-  g.save();
-  g.globalCompositeOperation = 'lighter';
-  // halo central (soleil de l'illustration) — lueur chaude qui respire lentement
-  const hx = W * 0.5, hy = H * 0.4, pulse = 0.5 + 0.5 * Math.sin(t * 0.5);
-  const R = Math.min(W, H) * (0.30 + 0.02 * pulse), a = 0.07 + 0.05 * pulse;
-  const grad = g.createRadialGradient(hx, hy, 0, hx, hy, R);
-  grad.addColorStop(0, 'rgba(255,226,150,' + a.toFixed(3) + ')');
-  grad.addColorStop(0.45, 'rgba(255,200,90,' + (a * 0.35).toFixed(3) + ')');
-  grad.addColorStop(1, 'rgba(255,200,90,0)');
-  g.fillStyle = grad; g.fillRect(0, 0, W, H);
-  // rayons divins : fins faisceaux issus de l'orbe (au-dessus de la pyramide), rotation lente + scintillement
-  const maxD = Math.max(W, H), rays = 7;
-  for (let i = 0; i < rays; i++) {
-    const ang = i * (6.2832 / rays) + t * 0.02, ph = mfHash(i + 51);
-    const ra = (0.045 + 0.03 * pulse) * (0.55 + 0.45 * Math.sin(t * 0.8 + ph * 6.28));
-    if (ra < 0.005) continue;
-    const L = maxD * (0.85 + mfHash(i + 61) * 0.4), hw = L * 0.035;
-    g.save(); g.translate(rx, ry); g.rotate(ang);
-    const rg = g.createLinearGradient(0, 0, L, 0);
-    rg.addColorStop(0, 'rgba(255,228,150,' + ra.toFixed(3) + ')');
-    rg.addColorStop(1, 'rgba(255,210,110,0)');
-    g.fillStyle = rg; g.beginPath(); g.moveTo(0, 0); g.lineTo(L, -hw); g.lineTo(L, hw); g.closePath(); g.fill();
-    g.restore();
-  }
-  // braises montantes (peu nombreuses, fondu en haut/bas)
-  for (let i = 0; i < 24; i++) {
-    const dur = 16 + mfHash(i + 99) * 12, off = mfHash(i + 7);
-    const p = ((t / dur) + off) % 1, alpha = Math.sin(p * Math.PI) * 0.4;
-    if (alpha < 0.01) continue;
-    const x = mfHash(i) * W + Math.sin(t * (0.3 + mfHash(i + 13) * 0.4) + off * 6.28) * (8 + mfHash(i + 21) * 16);
-    const y = H * (1 - p), sz = 1 + mfHash(i + 31) * 2.2;
-    g.fillStyle = 'rgba(255,212,120,' + alpha.toFixed(3) + ')';
-    g.beginPath(); g.arc(x, y, sz, 0, 7); g.fill();
-  }
-  g.restore();
-}
-function drawMenuBg(g, W, H, scrim) {
-  let rx = W * ORB_FX, ry = H * ORB_FY;   // repli si l'image n'est pas (encore) chargée
-  if (menuBg.complete && menuBg.naturalWidth) {
-    const s = Math.max(W / menuBg.naturalWidth, H / menuBg.naturalHeight);
-    const w = menuBg.naturalWidth * s, h = menuBg.naturalHeight * s, dx = (W - w) / 2, dy = (H - h) / 2;
-    g.save(); g.filter = 'brightness(1.22) saturate(1.08)';   // éclaircit l'illustration (ambiance paradis lumineux)
-    g.drawImage(menuBg, dx, dy, w, h);
-    g.restore();
-    rx = dx + ORB_FX * w; ry = dy + ORB_FY * h;   // source des rayons = orbe, suit le cadrage cover-fit
-  } else { g.fillStyle = '#0c1020'; g.fillRect(0, 0, W, H); }
-  g.fillStyle = 'rgba(8,10,22,' + (scrim == null ? 0.32 : scrim) + ')'; g.fillRect(0, 0, W, H);
-  // lavis chaud très léger (additif) pour l'effet « heaven » lumineux
-  g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = 'rgba(255,248,228,0.05)'; g.fillRect(0, 0, W, H); g.restore();
-  drawMenuAmbiance(g, W, H, gt, rx, ry);
-}
-function drawMainMenu(g, W, H) {
-  MFUI.buttons.length = 0;
-  drawMenuBg(g, W, H, 0.14);
-  drawTitle(g, W / 2, H / 2 - 110, 64);
-  T(g, '—  ' + tr('version 3D') + '  —', W / 2, H / 2 - 74, '#9fc4ff', 'center', 18);
-  T(g, tr('Choisissez votre mode de jeu'), W / 2, H / 2 - 38, '#cdd6ee', 'center', 16, 'normal');
-  for (let i = 0; i < GAME_MODES.length; i++) {
-    const md = GAME_MODES[i], w = 320, x = W / 2 - w / 2, y = H / 2 - 12 + i * 52;
-    winBtn(g, x, y, w, 40, md.nom + (md.available ? '' : '   — ' + tr('à venir')), {
-      center: true, size: 16, disabled: !md.available,
-      color: md.available ? '#ffe39a' : '#777e94', border: md.available ? '#7a5cff' : '#3a3f52',
-      action: md.available ? (function (id) { return function () { MFUI.langOpen = false; if (id === 'sandbox') { MFUI.controlledSide = 'left'; MFUI.mode = 'sandbox'; } else { MFUI.mode = 'faction'; } }; })(md.id) : null,
-    });
-  }
-  // boutons Codex & Options côte à côte, en bas de la liste
-  const by = H / 2 - 12 + GAME_MODES.length * 52;
-  winBtn(g, W / 2 - 160, by, 156, 40, '📜 ' + tr('Codex'), {
-    center: true, size: 16, color: '#cdd6ee', border: '#56688f',
-    action: () => { MFUI.langOpen = false; MFUI.codexFrom = 'menu'; MFUI.mode = 'codex'; },
-  });
-  winBtn(g, W / 2 + 4, by, 156, 40, '⚙ ' + tr('Options'), {
-    center: true, size: 16, color: '#cdd6ee', border: '#56688f',
-    action: () => { MFUI.langOpen = false; MFUI.optionsFrom = 'menu'; MFUI.mode = 'options'; },
-  });
-  // toggle rendu 2D / 3D
-  const cur = window.MF_RENDER || '3d';
-  winBtn(g, W - 226, 18, 208, 34, '⇄ ' + (cur === '3d' ? tr('Passer en 2D') : tr('Passer en 3D')), {
-    center: true, size: 14, color: '#9fe0ff', border: '#3a7ad0',
-    action: () => { if (window.MF_toggleRenderer) window.MF_toggleRenderer(); },
-  });
-  T(g, tr('rendu') + ' : ' + cur.toUpperCase(), W - 122, 64, '#6a86c8', 'center', 12, 'normal');
-  drawLangWidget(g, W, H);
-}
-/* Petit globe vectoriel (méridien + parallèles) — glyphe universel de langue/région. */
-function drawGlobe(g, cx, cy, r, col) {
-  g.save();
-  g.strokeStyle = col; g.lineWidth = 1.5; g.lineCap = 'round';
-  g.beginPath(); g.arc(cx, cy, r, 0, 6.2832); g.stroke();           // disque
-  g.beginPath(); g.ellipse(cx, cy, r * 0.45, r, 0, 0, 6.2832); g.stroke(); // méridien
-  g.beginPath(); g.moveTo(cx - r, cy); g.lineTo(cx + r, cy); g.stroke();   // équateur
-  g.beginPath(); g.moveTo(cx - r * 0.78, cy - r * 0.5); g.lineTo(cx + r * 0.78, cy - r * 0.5); g.stroke();
-  g.beginPath(); g.moveTo(cx - r * 0.78, cy + r * 0.5); g.lineTo(cx + r * 0.78, cy + r * 0.5); g.stroke();
-  g.restore();
-}
-/* Code court de langue affiché à côté du globe (FR / EN / 中). */
-function langShort(code) { return code === 'zh' ? '中' : (code || 'fr').toUpperCase(); }
-/* Widget de langue bas-droite du menu principal : bouton globe + dropdown au-dessus. */
-function drawLangWidget(g, W, H) {
-  const bw = 92, bh = 38, bx = W - 16 - bw, by = H - 16 - bh;
-  const cur = MFI18N.getLang();
-  // dropdown (au-dessus du bouton) — dessiné d'abord pour que le bouton reste lisible
-  if (MFUI.langOpen) {
-    const langs = MFI18N.LANGS, rh = 34, gap = 6, dw = bw;
-    g.font = 'bold 14px monospace';
-    let lw = dw; for (const l of langs) lw = Math.max(lw, g.measureText(l.label).width + 24);
-    const dww = lw, dh = langs.length * rh, dx = bx + bw - dww, dy = by - gap - dh;
-    g.fillStyle = 'rgba(8,12,24,0.97)'; g.fillRect(dx, dy, dww, dh);
-    g.strokeStyle = '#7a5cff'; g.lineWidth = 1.5; g.strokeRect(dx + 0.5, dy + 0.5, dww - 1, dh - 1);
-    for (let i = 0; i < langs.length; i++) {
-      const l = langs[i], ry = dy + i * rh, on = l.code === cur;
-      const hot = MFUI.mx >= dx && MFUI.mx <= dx + dww && MFUI.my >= ry && MFUI.my <= ry + rh;
-      if (on || hot) { g.fillStyle = on ? 'rgba(122,92,255,0.30)' : 'rgba(74,98,150,0.45)'; g.fillRect(dx + 1, ry + 1, dww - 2, rh - 2); }
-      T(g, l.label, dx + 12, ry + rh / 2 + 5, on ? '#ffe39a' : '#e6edff', 'left', 15, on ? 'bold' : 'normal');
-      registerButton({ x: dx, y: ry, w: dww, h: rh, action: (function (code) { return function () { MFI18N.setLang(code); MFUI.langOpen = false; }; })(l.code) });
-    }
-  }
-  // bouton globe + code courant
-  const hot = MFUI.mx >= bx && MFUI.mx <= bx + bw && MFUI.my >= by && MFUI.my <= by + bh;
-  g.fillStyle = MFUI.langOpen ? 'rgba(74,98,150,0.96)' : hot ? 'rgba(74,98,150,0.7)' : 'rgba(24,34,58,0.92)';
-  g.fillRect(bx, by, bw, bh);
-  g.strokeStyle = (MFUI.langOpen || hot) ? '#a9caff' : '#56688f'; g.lineWidth = 1.5; g.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
-  drawGlobe(g, bx + 20, by + bh / 2, 11, '#9fe0ff');
-  T(g, langShort(cur), bx + 40, by + bh / 2 + 6, '#e6edff', 'left', 16, 'bold');
-  registerButton({ x: bx, y: by, w: bw, h: bh, action: () => { MFUI.langOpen = !MFUI.langOpen; } });
-}
-function optionRow(g, rx, ry, rw, label) {
-  g.fillStyle = 'rgba(20,28,50,0.92)'; g.fillRect(rx, ry, rw, 48);
-  g.strokeStyle = '#56688f'; g.lineWidth = 1.5; g.strokeRect(rx + 0.5, ry + 0.5, rw - 1, 47);
-  T(g, label, rx + 18, ry + 30, '#cdd6ee', 'left', 15, 'normal');
-}
-/* En-tête d'un volet enroulable des Options : clic = ouvre/ferme. Renvoie l'état ouvert. */
-function optPanelHeader(g, rx, ry, rw, id, title) {
-  const open = !!MFUI.optPanels[id];
-  winBtn(g, rx, ry, rw, 36, (open ? '▾  ' : '▸  ') + title, { size: 17, color: '#ffd54a', border: '#7a5cff', action: () => { MFUI.optPanels[id] = !MFUI.optPanels[id]; } });
-  return open;
-}
-/* Volets cohérents des Options. Chaque `rows[]` dessine une ligne (label + contrôle) à (rx, ry, rw). */
-function optionPanels() {
-  return [
-    { id: 'interface', title: tr('Interface'), rows: [
-      (g, rx, ry, rw) => { optionRow(g, rx, ry, rw, tr('Barres de vie (créatures & bâtiments)')); const hb = MFSettings.get('showHealthBars'); winBtn(g, rx + rw - 144, ry + 8, 130, 32, hb ? tr('Affichées') : tr('Masquées'), { center: true, size: 14, color: hb ? '#7dff9b' : '#ff9a8a', border: hb ? '#3a8a4a' : '#8a4a3a', action: () => MFSettings.toggle('showHealthBars') }); },
-      (g, rx, ry, rw) => { optionRow(g, rx, ry, rw, tr('Rendu graphique')); const cur = window.MF_RENDER || '3d'; winBtn(g, rx + rw - 184, ry + 8, 170, 32, cur === '3d' ? tr('3D → passer en 2D') : tr('2D → passer en 3D'), { center: true, size: 14, color: '#9fe0ff', border: '#3a7ad0', action: () => { if (window.MF_toggleRenderer) window.MF_toggleRenderer(); } }); },
-    ] },
-    { id: 'sons', title: tr('Sons'), rows: [
-      (g, rx, ry, rw) => { optionRow(g, rx, ry, rw, tr('Volume du son')); const vp = Math.round(Sound.getVolume() * 100); winBtn(g, rx + rw - 144, ry + 8, 32, 32, '–', { center: true, size: 18, action: () => Sound.setVolume(Sound.getVolume() - 0.1) }); T(g, vp === 0 ? tr('Coupé') : vp + '%', rx + rw - 78, ry + 30, vp === 0 ? '#ff9a8a' : '#e6edff', 'center', 15); winBtn(g, rx + rw - 46, ry + 8, 32, 32, '+', { center: true, size: 18, action: () => Sound.setVolume(Sound.getVolume() + 0.1) }); },
-      (g, rx, ry, rw) => { optionRow(g, rx, ry, rw, tr('Musique du menu')); winBtn(g, rx + rw - 144, ry + 8, 130, 32, tr('Thème') + ' ' + (MFSettings.get('menuTheme') || 1), { center: true, size: 14, color: '#c9b6ff', border: '#7a5cff', action: () => { MFSettings.cycle('menuTheme', [1, 2, 3]); Sound.reloadMenu(); } }); },
-    ] },
-    { id: 'jeu', title: tr('Jeu'), rows: [
-      (g, rx, ry, rw) => { optionRow(g, rx, ry, rw, tr('Vitesse de jeu')); winBtn(g, rx + rw - 144, ry + 8, 130, 32, '× ' + (MFSettings.get('gameSpeed') || 1), { center: true, size: 14, color: '#ffe39a', action: () => MFSettings.cycle('gameSpeed', SPEED_STEPS) }); },
-      (g, rx, ry, rw) => { optionRow(g, rx, ry, rw, tr('Mode debug (outils de dev)')); const dbg = MFSettings.get('debugMode'); winBtn(g, rx + rw - 144, ry + 8, 130, 32, dbg ? tr('ACTIVÉ') : tr('Désactivé'), { center: true, size: 14, color: dbg ? '#ffd24a' : '#cdd6ee', border: dbg ? '#ffd24a' : '#56688f', action: () => MFSettings.toggle('debugMode') }); },
-    ] },
-    { id: 'raccourcis', title: tr('Raccourcis'), rows: [
-      (g, rx, ry, rw) => { optionRow(g, rx, ry, rw, tr('Raccourcis clavier')); winBtn(g, rx + rw - 144, ry + 8, 130, 32, '⌨ ' + tr('Configurer'), { center: true, size: 14, color: '#9fe0ff', border: '#3a7ad0', action: () => { MFUI.rebinding = null; MFUI.mode = 'keybinds'; } }); },
-    ] },
-  ];
-}
-function drawOptions(g, W, H) {
-  MFUI.buttons.length = 0;
-  drawMenuBg(g, W, H, 0.44);
-  if (!MFUI.optPanels) MFUI.optPanels = { interface: true, sons: false, jeu: false, raccourcis: false };
-  T(g, tr('OPTIONS'), W / 2, 64, '#ffd54a', 'center', 44);
-  T(g, tr('Configuration, affichage & son'), W / 2, 100, '#9fc4ff', 'center', 16, 'normal');
-  const rw = 480, rx = W / 2 - rw / 2;
-  let ry = 132;
-  for (const p of optionPanels()) {
-    const open = optPanelHeader(g, rx, ry, rw, p.id, p.title);
-    ry += 42;
-    if (open) { for (const row of p.rows) { row(g, rx, ry, rw); ry += 54; } ry += 8; }
-  }
-  ry += 8;
-  winBtn(g, W / 2 - 150, ry, 300, 40, tr('Retour'), { center: true, size: 16, color: '#e6edff', action: () => { MFUI.mode = MFUI.optionsFrom || 'menu'; } });
-  T(g, '[Échap] ' + tr('retour'), W / 2, ry + 60, '#9aa6c4', 'center', 13, 'normal');
-}
-/* Écran dédié à la personnalisation des raccourcis clavier. */
-function drawKeybinds(g, W, H) {
-  MFUI.buttons.length = 0;
-  drawMenuBg(g, W, H, 0.5);
-  T(g, tr('RACCOURCIS'), W / 2, H / 2 - 200, '#ffd54a', 'center', 44);
-  T(g, MFUI.rebinding ? tr('Appuyez sur une touche…  ([Échap] annule)') : tr('Cliquez sur un raccourci pour le réassigner'), W / 2, H / 2 - 166, '#9fc4ff', 'center', 16, 'normal');
-  // Deux colonnes : 6 raccourcis à gauche, le reste à droite (la liste s'est allongée).
-  const colW = 440, cols = [W / 2 - 460, W / 2 + 20], y0 = H / 2 - 140, pitch = 50, perCol = 6;
-  for (let i = 0; i < KEYBIND_DEFS.length; i++) {
-    const a = KEYBIND_DEFS[i];
-    const rx = cols[i < perCol ? 0 : 1];
-    const ry = y0 + (i < perCol ? i : i - perCol) * pitch;
-    optionRow(g, rx, ry, colW, a.label);
-    const capturing = MFUI.rebinding === a.id;
-    winBtn(g, rx + colW - 144, ry + 8, 130, 32, capturing ? '…' : keyLabel(Keybinds.get(a.id)), {
-      center: true, size: 15, color: capturing ? '#ffd24a' : '#e6edff', border: capturing ? '#ffd24a' : '#56688f',
-      action: (function (id) { return function () { MFUI.rebinding = id; }; })(a.id),
-    });
-  }
-  const ry = y0 + perCol * pitch + 8;
-  winBtn(g, cols[0], ry, 230, 38, '↺ ' + tr('Réinitialiser'), { center: true, size: 15, color: '#ffb0a0', border: '#8a4a3a', action: () => { Keybinds.reset(); MFUI.rebinding = null; } });
-  winBtn(g, cols[1] + colW - 230, ry, 230, 38, tr('Retour'), { center: true, size: 16, color: '#e6edff', action: () => { MFUI.rebinding = null; MFUI.mode = 'options'; } });
-  T(g, tr('Les cases de construction [1-8], les stats [H/D/C/T/S/V] et [Échap] restent fixes.'), W / 2, ry + 64, '#7c89a8', 'center', 12, 'normal');
-}
-/* Codex — hub : 3 entrées (Histoire / Bestiaire / Guide). Extensible (cf. CODEX_ENTRIES). */
-function drawCodex(g, W, H) {
-  MFUI.buttons.length = 0;
-  drawMenuBg(g, W, H, 0.44);
-  T(g, tr('CODEX'), W / 2, H / 2 - 170, '#ffd54a', 'center', 48);
-  T(g, tr('Le savoir des panthéons'), W / 2, H / 2 - 132, '#9fc4ff', 'center', 16, 'normal');
-  let y = H / 2 - 96;
-  for (const ent of CODEX_ENTRIES) {
-    winBtn(g, W / 2 - 230, y, 460, 44, ent.glyph + '   ' + ent.label, {
-      center: true, size: 18, color: '#ffe39a', border: '#7a5cff',
-      action: (function (id) {
-        return function () {
-          if (id === 'bestiaire') { openBestiaireOverlay(); return; }
-          MFUI.codexPage = id; MFUI.codexScroll = 0; MFUI.mode = 'codextext';
-        };
-      })(ent.id),
-    });
-    T(g, ent.desc, W / 2, y + 62, '#9fb3d4', 'center', 13, 'normal');
-    y += 84;
-  }
-  winBtn(g, W / 2 - 150, y + 10, 300, 40, tr('Retour'), { center: true, size: 16, color: '#e6edff', action: () => { MFUI.mode = MFUI.codexFrom || 'menu'; } });
-  T(g, '[Échap] ' + tr('retour'), W / 2, y + 74, '#9aa6c4', 'center', 13, 'normal');
-}
-/* Codex — page de texte défilable (Histoire / Guide). Source : CODEX_HISTOIRE / codexGuide(). */
-function drawCodexText(g, W, H) {
-  MFUI.buttons.length = 0;
-  drawMenuBg(g, W, H, 0.52);
-  const isGuide = MFUI.codexPage === 'guide';
-  const lines = isGuide ? codexGuide() : CODEX_HISTOIRE;
-  T(g, isGuide ? tr('GUIDE') : tr('HISTOIRE'), W / 2, 64, '#ffd54a', 'center', 40);
-  const top = 96, bottom = H - 120, lh = 30, colW = Math.min(900, W - 160), x0 = W / 2 - colW / 2;
-  const totalH = lines.length * lh;
-  const maxScroll = Math.max(0, totalH - (bottom - top));
-  MFUI.codexScroll = Math.max(0, Math.min(MFUI.codexScroll, maxScroll));
-  g.save();
-  g.beginPath(); g.rect(x0 - 10, top, colW + 20, bottom - top); g.clip();
-  let ty = top - MFUI.codexScroll + 20;   // +20 : baseline alphabetic (le texte descend depuis ty)
-  for (const ln of lines) {
-    if (ty > top - lh && ty < bottom + lh) {
-      if (typeof ln === 'object') T(g, ln.h, x0, ty, '#ffd54a', 'left', 20);
-      else if (ln !== '') T(g, ln, x0, ty, '#cdd6ee', 'left', 16, 'normal');
-    }
-    ty += lh;
-  }
-  g.restore();
-  // indicateur de défilement
-  if (maxScroll > 0) {
-    const sbH = Math.max(40, (bottom - top) * (bottom - top) / totalH);
-    const sbY = top + (bottom - top - sbH) * (MFUI.codexScroll / maxScroll);
-    g.fillStyle = 'rgba(255,255,255,0.10)'; g.fillRect(x0 + colW + 14, top, 6, bottom - top);
-    g.fillStyle = '#7a5cff'; g.fillRect(x0 + colW + 14, sbY, 6, sbH);
-  }
-  winBtn(g, W / 2 - 150, H - 96, 300, 40, tr('Retour'), { center: true, size: 16, color: '#e6edff', action: () => { MFUI.mode = 'codex'; } });
-  T(g, '↑↓ / ' + tr('molette : défiler') + ' · [Échap] ' + tr('retour'), W / 2, H - 36, '#9aa6c4', 'center', 13, 'normal');
-}
-function drawFactionMenu(g, W, H) {
-  MFUI.buttons.length = 0;
-  drawMenuBg(g, W, H, 0.34);
-  T(g, tr('CHOISISSEZ VOTRE FACTION'), W / 2, H / 2 - 150, '#ffd54a', 'center', 40);
-  const n = FACTION_MENU_IDS.length, bw = Math.min(270, (W - 80) / n - 18), gap = 18, totalW = n * bw + (n - 1) * gap, x0 = W / 2 - totalW / 2, y = H / 2 - 100, h = 210;
-  for (let i = 0; i < n; i++) {
-    const fid = FACTION_MENU_IDS[i], F = FACTIONS[fid], x = x0 + i * (bw + gap);
-    const locked = factionLocked(fid);
-    const hot = MFUI.mx >= x && MFUI.mx <= x + bw && MFUI.my >= y && MFUI.my <= y + h;
-    g.fillStyle = (hot && !locked) ? 'rgba(40,56,92,0.96)' : 'rgba(20,28,50,0.92)'; g.fillRect(x, y, bw, h);
-    g.strokeStyle = locked ? '#4a5570' : (hot ? '#a9caff' : F.accent); g.lineWidth = 2; g.strokeRect(x + 0.5, y + 0.5, bw - 1, h - 1);
-    T(g, F.nom, x + bw / 2, y + 34, locked ? '#7c89a8' : F.accent, 'center', 24);
-    // Image du Sanctuaire (remplace le nom du sanctuaire + la liste des lignées)
-    const sim = sanctuaryImg(fid), ix = x + 12, iy = y + 46, iw = bw - 24, ih = h - 74;
-    g.globalAlpha = locked ? 0.32 : 1;
-    if (sim && sim.complete && sim.naturalWidth) {
-      const r = Math.min(iw / sim.naturalWidth, ih / sim.naturalHeight), dw = sim.naturalWidth * r, dh = sim.naturalHeight * r;
-      g.drawImage(sim, ix + (iw - dw) / 2, iy + (ih - dh) / 2, dw, dh);
-    } else {
-      T(g, F.sanctuaire, x + bw / 2, y + h / 2, '#9fb3d4', 'center', 14, 'normal');   // repli tant que la vignette n'est pas chargée
-    }
-    g.globalAlpha = 1;
-    T(g, '⚡ ' + F.divine.nom, x + 14, y + h - 12, locked ? '#6b748f' : '#dcd0ff', 'left', 12, 'normal');
-    if (locked) {   // voile + cadenas : faction en cours de développement
-      T(g, '🔒', x + bw / 2, y + h / 2 - 24, '#e6edff', 'center', 40);
-      T(g, tr('VERROUILLÉE'), x + bw / 2, y + h / 2 + 22, '#ffd54a', 'center', 16);
-      T(g, tr('En développement'), x + bw / 2, y + h / 2 + 44, '#9fb3d4', 'center', 13, 'normal');
-    }
-    MFUI.buttons.push({ x: x, y: y, w: bw, h: h, action: locked
-      ? () => { toast(tr('Faction en développement — bientôt jouable')); Sound.error(); }
-      : () => startGame(fid) });
-  }
-  // Sélecteur de difficulté (docs/06) — le clic sur une faction lance la partie avec ce niveau d'IA
-  T(g, tr('DIFFICULTÉ'), W / 2, H / 2 + 132, '#ffd54a', 'center', 18);
-  const dn = AI_LEVEL_IDS.length, dbw = 220, dgap = 14, dtot = dn * dbw + (dn - 1) * dgap, dx0 = W / 2 - dtot / 2, dby = H / 2 + 146, dbh = 34;
-  for (let i = 0; i < dn; i++) {
-    const lid = AI_LEVEL_IDS[i], def = AI_LEVELS[lid], bx = dx0 + i * (dbw + dgap), on = MFUI.difficulty === lid;
-    winBtn(g, bx, dby, dbw, dbh, (on ? '◆ ' : '') + def.nom, {
-      center: true, size: 16, color: on ? '#ffe08a' : '#cdd6ee', border: on ? '#ffd54a' : '#56688f',
-      action: () => { MFUI.difficulty = lid; },
-    });
-  }
-  T(g, aiLevelDef(MFUI.difficulty).desc, W / 2, H / 2 + 200, '#9fb3d4', 'center', 14, 'normal');
-  T(g, '[Échap] ' + tr('retour'), W / 2, H / 2 + 226, '#9aa6c4', 'center', 13, 'normal');
-}
-// Écran de choix des factions du Bac à sable : J1 (gauche) et J2 (droite) choisis séparément.
-function drawSandboxMenu(g, W, H) {
-  MFUI.buttons.length = 0;
-  drawMenuBg(g, W, H, 0.34);
-  T(g, tr('BAC À SABLE'), W / 2, H / 2 - 196, '#ffd54a', 'center', 40);
-  T(g, tr('Or illimité') + ' · ' + tr('aucune IA') + ' · ' + tr('contrôlez les deux camps [Tab]'), W / 2, H / 2 - 162, '#9fc4ff', 'center', 15, 'normal');
-  const n = FACTION_MENU_IDS.length, bw = Math.min(220, (W - 80) / n - 16), gap = 16, totalW = n * bw + (n - 1) * gap, x0 = W / 2 - totalW / 2, h = 118;
-  // rangées : J1 puis J2 (sélecteur de faction par camp)
-  const rows = [
-    { label: tr('Joueur 1'), key: 'sandboxLeft', y: H / 2 - 134 },
-    { label: tr('Joueur 2'), key: 'sandboxRight', y: H / 2 - 134 + h + 44 },
-  ];
-  for (const row of rows) {
-    T(g, row.label, x0, row.y - 8, '#cdd6ee', 'left', 18);
-    for (let i = 0; i < n; i++) {
-      const fid = FACTION_MENU_IDS[i], F = FACTIONS[fid], x = x0 + i * (bw + gap), y = row.y;
-      const locked = factionLocked(fid), sel = MFUI[row.key] === fid;
-      const hot = MFUI.mx >= x && MFUI.mx <= x + bw && MFUI.my >= y && MFUI.my <= y + h;
-      g.fillStyle = sel ? 'rgba(96,72,18,0.92)' : (hot && !locked) ? 'rgba(40,56,92,0.96)' : 'rgba(20,28,50,0.92)'; g.fillRect(x, y, bw, h);
-      g.strokeStyle = locked ? '#4a5570' : sel ? '#ffd24a' : (hot ? '#a9caff' : F.accent); g.lineWidth = sel ? 2.5 : 2; g.strokeRect(x + 0.5, y + 0.5, bw - 1, h - 1); g.lineWidth = 1.5;
-      T(g, F.nom, x + bw / 2, y + 24, locked ? '#7c89a8' : F.accent, 'center', 18);
-      const sim = sanctuaryImg(fid), ix = x + 10, iy = y + 32, iw = bw - 20, ih = h - 44;
-      g.globalAlpha = locked ? 0.32 : 1;
-      if (sim && sim.complete && sim.naturalWidth) {
-        const r = Math.min(iw / sim.naturalWidth, ih / sim.naturalHeight), dw = sim.naturalWidth * r, dh = sim.naturalHeight * r;
-        g.drawImage(sim, ix + (iw - dw) / 2, iy + (ih - dh) / 2, dw, dh);
-      } else T(g, F.sanctuaire, x + bw / 2, y + h / 2 + 8, '#9fb3d4', 'center', 13, 'normal');
-      g.globalAlpha = 1;
-      if (locked) { T(g, '🔒', x + bw / 2, y + h / 2 + 2, '#e6edff', 'center', 30); T(g, tr('VERROUILLÉE'), x + bw / 2, y + h - 8, '#ffd54a', 'center', 12); }
-      MFUI.buttons.push({ x: x, y: y, w: bw, h: h, action: locked
-        ? () => { toast(tr('Faction en développement — bientôt jouable')); Sound.error(); }
-        : (function (k, id) { return function () { MFUI[k] = id; }; })(row.key, fid) });
-    }
-  }
-  const ly = rows[1].y + h + 22;
-  winBtn(g, W / 2 - 170, ly, 340, 42, '▶  ' + tr('Lancer la partie'), {
-    center: true, size: 18, color: '#ffe39a', border: '#7a5cff',
-    action: () => startSandbox(MFUI.sandboxLeft, MFUI.sandboxRight),
-  });
-  T(g, '[Échap] ' + tr('retour'), W / 2, ly + 66, '#9aa6c4', 'center', 13, 'normal');
-}
-function drawPause(g, W, H) {
-  MFUI.buttons.length = 0;
-  g.fillStyle = 'rgba(8,10,22,0.66)'; g.fillRect(0, 0, W, H);
-  T(g, tr('PAUSE'), W / 2, H / 2 - 90, '#ffffff', 'center', 48);
-  const opts = [
-    [tr('Reprendre'), () => { MFUI.mode = 'play'; }],
-    ['⚙ ' + tr('Options'), () => { MFUI.optionsFrom = 'pause'; MFUI.mode = 'options'; }],
-    [tr('Recommencer'), () => world.sandbox ? startSandbox(world.players.left.faction, world.players.right.faction) : startGame(world.players.left.faction, world.players.right.aiLevel)],
-    [tr('Menu principal'), () => { MFUI.mode = 'menu'; }],
-  ];
-  for (let i = 0; i < opts.length; i++) { const w = 300, x = W / 2 - w / 2, y = H / 2 - 66 + i * 52; winBtn(g, x, y, w, 40, opts[i][0], { center: true, size: 16, color: '#e6edff', action: opts[i][1] }); }
-  // Sélecteur de thème musical de la faction jouée (si plusieurs variantes existent).
-  const fac = player() && player().faction;
-  if (fac && Sound.factionThemeCount(fac) > 1) {
-    const ty = H / 2 - 66 + opts.length * 52 + 8;
-    T(g, tr('Thème musical'), W / 2, ty, '#9aa6c4', 'center', 13, 'normal');
-    winBtn(g, W / 2 - 150, ty + 18, 300, 36, '♪  ' + Sound.factionThemeLabel(fac), { center: true, size: 15, color: '#c9b6ff', border: '#7a5cff', action: () => { const l = Sound.cycleFactionTheme(fac); if (l) toast(tr('Thème') + ' : ' + l); } });
-  }
-  T(g, '[Échap] ' + tr('reprendre'), W / 2, H / 2 + 200, '#9aa6c4', 'center', 13, 'normal');
-}
-function drawOver(g, W, H) {
-  MFUI.buttons.length = 0;
-  g.fillStyle = 'rgba(8,10,22,0.62)'; g.fillRect(0, 0, W, H);
-  const win = world.winner === player().side;
-  T(g, win ? tr('VICTOIRE !') : tr('DÉFAITE'), W / 2, H / 2 - 70, win ? '#7dff9b' : '#ff6a5a', 'center', 56);
-  T(g, win ? tr('Le Sanctuaire ennemi est tombé.') : tr('Votre Sanctuaire est tombé.'), W / 2, H / 2 - 28, '#cdd6ee', 'center', 16, 'normal');
-  winBtn(g, W / 2 - 150, H / 2 + 4, 300, 40, tr('Rejouer'), { center: true, size: 16, color: '#e6edff', action: () => world.sandbox ? startSandbox(world.players.left.faction, world.players.right.faction) : startGame(world.players.left.faction, world.players.right.aiLevel) });
-  winBtn(g, W / 2 - 150, H / 2 + 56, 300, 40, tr('Menu principal'), { center: true, size: 16, color: '#e6edff', action: () => { MFUI.mode = 'menu'; } });
-}
-
 /* --- Placement : positionne le bâtiment fantôme sous le curseur --- */
 function updatePlacement3D() {
+  if (Cards3D.updateAim()) return;   // une carte glissée pilote le fantôme et le curseur
   if (MFUI.mode === 'play' && MFUI.placing) {
     setGhost(MFUI.placing);
     trackAim();   // la caméra peut défiler pendant l'orientation
@@ -2174,6 +1783,8 @@ function drawKhemetToggles3D(g) {
 }
 
 /* --- Boucle --- */
+// Tous les écrans de menu sont en HTML au-dessus du canvas (js/menu-ui.js, docs/07).
+MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, sandbox: startSandbox } });
 function frame(now) {
   let dt = (now - last) / 1000; last = now; if (dt > 0.05) dt = 0.05; gt += dt;
   Sound.musicFor(MFUI.mode, player().faction);   // musique pilotée par l'état du jeu
@@ -2200,6 +1811,7 @@ function frame(now) {
   syncAbilityAim();      // Trait d'Atalante : arc BANDÉ figé sur le tireur source pendant la visée (flag client, purement visuel)
 
   syncScene(world, gt, sdt);
+  Cards3D.sync(MFUI.mode === 'pause' ? 0 : sdt);
   updatePlacement3D();
   renderScene();
 
@@ -2211,20 +1823,8 @@ function frame(now) {
   const us = hudScale();
   hctx.save(); if (us !== 1) hctx.scale(us, us);
   const W = Wpx / us, H = Hpx / us;   // dimensions logiques (= px sur desktop, us=1)
-  const menuMode = (MFUI.mode === 'menu' || MFUI.mode === 'faction' || MFUI.mode === 'sandbox' || MFUI.mode === 'options' || MFUI.mode === 'keybinds' || MFUI.mode === 'codex' || MFUI.mode === 'codextext');
-  if (menuMode && !menuBgLoaded) {
-    drawLoading(hctx, W, H);   // on attend le fond du menu → tout apparaît ensuite simultanément
-  } else {
-    if (MFUI.mode === 'play' || MFUI.mode === 'over') drawHUD(hctx, W, H);
-    if (MFUI.mode === 'menu') drawMainMenu(hctx, W, H);
-    if (MFUI.mode === 'faction') drawFactionMenu(hctx, W, H);
-    if (MFUI.mode === 'sandbox') drawSandboxMenu(hctx, W, H);
-    if (MFUI.mode === 'options') drawOptions(hctx, W, H);
-    if (MFUI.mode === 'keybinds') drawKeybinds(hctx, W, H);
-    if (MFUI.mode === 'codex') drawCodex(hctx, W, H);
-    if (MFUI.mode === 'codextext') drawCodexText(hctx, W, H);
-    if (MFUI.mode === 'pause') drawPause(hctx, W, H);
-    if (MFUI.mode === 'over') drawOver(hctx, W, H);
+  if (MFUI.mode === 'play' || MFUI.mode === 'over') {
+    drawHUD(hctx, W, H);
     // Tooltip (au-dessus de tout) avec délai d'apparition anti-scintillement.
     const id = MFUI.hover ? (MFUI.hover.x + ',' + MFUI.hover.y) : null;
     if (id !== MFUI.hoverPrev) { MFUI.hoverPrev = id; MFUI.hoverT = 0; } else if (id != null) MFUI.hoverT += dt;
@@ -2233,6 +1833,7 @@ function frame(now) {
   }
   hctx.restore();
 
+  MFMenu.sync();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

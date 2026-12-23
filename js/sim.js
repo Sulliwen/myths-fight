@@ -122,7 +122,7 @@ function makePlayer(side, isAI, faction, aiLevel) {
  * MFUI.controlledSide) et or illimité (maintenu à CFG.sandboxGold chaque frame dans updateWorld). */
 function makeWorld(seed, leftFaction, rightFaction, aiLevel, opts) {
   const sandbox = !!(opts && opts.sandbox);
-  return {
+  const world = {
     t: 0, rng: makeRNG(seed || 1), sandbox: sandbox,
     players: {
       left: makePlayer('left', false, leftFaction || 'olympe'),
@@ -131,6 +131,8 @@ function makeWorld(seed, leftFaction, rightFaction, aiLevel, opts) {
     units: [], buildings: [], projectiles: [], pendingProjectiles: [], pendingStrikes: [], pendingHits: [], pendingCatapults: [], pendingBeams: [], pendingTraits: [], pendingGazes: [], pendingRallies: [], beams: [], cries: [], gazes: [], waves: [], regrows: [],
     state: 'playing', winner: null,
   };
+  if (opts && opts.cards) initCards(world.players.left, seed);   // cartes en partie (docs/18, js/cards.js) : joueur humain seul
+  return world;
 }
 
 function recomputeIncome(world, p) {
@@ -153,9 +155,10 @@ function buildBlocked(world, p, type) {
 }
 
 /* --- Achat / construction (placement libre dans la zone ; x,y omis = auto pour l'IA) --- */
-function buyBuilding(world, p, type, x, y, facing) {
+function buyBuilding(world, p, type, x, y, facing, byCard) {
   const def = BUILDING_DEFS[type];
   if (!def) return { ok: false };
+  if (p.cards && !byCard) return { ok: false, why: 'Il faut une carte' };   // docs/18
   if (x == null) { const s = findFreeSpot(world, p, type); if (!s) return { ok: false, why: 'Aucun emplacement libre' }; x = s.x; y = s.y; }
   const place = canPlaceBuilding(world, p, type, x, y, facing);
   if (!place.ok) return place;
@@ -195,16 +198,18 @@ function applyTowerStats(b) {
 }
 
 /* --- Évolution (docs/03, docs/04 §2) : seul le bâtiment visé (demeure ou tour) monte d'un rang ; pour une demeure, refusée si le quota du rang visé est plein --- */
-function canEvolve(world, p, b) {
+function canEvolve(world, p, b, byCard) {
   if (!b || (b.type !== 'recruit' && b.type !== 'tower')) return null;
   const nr = b.rankNum + 1;
   if (nr > RANK_MAX) return null;
   if (b.type === 'recruit' && demeuresAtRank(world, p, nr) >= rankQuota(nr)) return { ok: false, why: 'Quota du rang visé atteint' };
+  const card = p.cards && !byCard && rankNeedsCard(p, b, nr);   // docs/18 : rangs 2, 3 et 7
+  if (card) return { ok: false, why: card };
   return { ok: true, rank: tierOfRank(nr), rankNum: nr, cost: demeureParams(b.defId, nr).cost };
 }
 
-function evolveBuilding(world, p, b) {
-  const c = canEvolve(world, p, b);
+function evolveBuilding(world, p, b, byCard) {
+  const c = canEvolve(world, p, b, byCard);
   if (!c) return { ok: false, why: 'Déjà au rang max' };
   if (!c.ok) return c;
   if (p.gold < c.cost) return { ok: false, why: "Pas assez d'or" };
@@ -236,6 +241,7 @@ function evolvePlan(world, p, list, gold) {
     let why = null, cost = 0;
     if (nr > RANK_MAX) why = 'Déjà au rang max';
     else if (home && count[nr] >= rankQuota(nr)) why = 'Quota du rang visé atteint';
+    else if (p.cards && rankNeedsCard(p, b, nr)) why = rankNeedsCard(p, b, nr);
     else { cost = demeureParams(b.defId, nr).cost; if (plan.cost + cost > gold) why = "Pas assez d'or"; }
     if (why) { if (!plan.why) plan.why = why; continue; }
     if (home) { count[nr]++; count[b.rankNum]--; }
@@ -373,6 +379,7 @@ function upgradeDivine(world, p, track) {
 function unlockPower(world, p, idx) {
   const d = powerDef(p, idx); if (!d) return { ok: false };
   if (p.unlocked[idx]) return { ok: false, why: 'Déjà débloqué' };
+  if (p.cards) return { ok: false, why: 'Il faut une carte' };   // docs/18
   if (p.gold < d.unlock) return { ok: false, why: "Pas assez d'or" };
   p.gold -= d.unlock; p.unlocked[idx] = true; return { ok: true };
 }
@@ -2337,6 +2344,7 @@ function updateWorld(world, dt) {
     p.sanctuaire.flash = Math.max(0, p.sanctuaire.flash - dt);
     // 1a) pouvoirs à BASCULE (Khemet) : drain de Faveur continu + auto-coupure à 0 (cf. docs/04).
     updateToggles(world, p, dt);
+    if (p.cards) updateCards(p, dt);   // docs/18
   }
   // 1a-bis) SYNASPISMOS (Phalange, docs/14 §9.1) : scan de formation → u.formCount (mur de boucliers/lances). Fait
   //   AVANT les frappes/dégâts du pas pour que la réduction de dégât s'applique aussi aux AoE de ce frame. Déterministe.
@@ -2404,7 +2412,8 @@ function updateWorld(world, dt) {
       const nt = nearestTarget(b, enemyUnits);
       if (nt.t && nt.d <= b.range && b.atkTimer <= 0) {
         b.atkTimer = 1 / b.atkSpeed;
-        spawnProjectile(world, b, nt.t, b.dmg, b.attack, SIDE_COL[b.side].accent);
+        const shot = BUILDING_DEFS[b.defId].shot;   // apparence du tir par faction (docs/04 « Tir des tours »)
+        spawnProjectile(world, b, nt.t, b.dmg, b.attack, shot.c, shot.kind);
       }
     }
   }
@@ -2821,6 +2830,8 @@ function updateWorld(world, dt) {
  *   pr.id     : identité stable (le renderer poole/suit le projectile entre frames, cf. Map id→objet 3D).
  *   pr.kind   : forme à dessiner. 'arrow' (flèche, défaut, tous les tireurs perçants) ou
  *               'rock' (rocher du Cyclope d'Olympe — le renderer dessine un caillou, PAS une flèche).
+ *               Tours (docs/04 « Tir des tours ») : 'rock', 'wave' (onde de cor), 'sunray' et 'bolt'. Ces deux derniers ne
+ *               volent pas à l'écran : le trajet sim = temps de CHARGE, la frappe se dessine à la disparition du projectile.
  *   pr.c      : couleur de teinte/traînée (repli '#ffe9a0').
  *   pr.x/y    : position courante ; pr.x0/y0 position de DÉPART figée (arc balistique VISUEL) ;
  *               pr.tx/ty cible courante ; pr.dx/dy direction (mise à jour par updateWorld).
