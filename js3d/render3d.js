@@ -239,8 +239,17 @@ function resize3D(w, h) {
   // Sur changement d'orientation/de taille, re-cale le zoom par défaut adapté au nouveau ratio tant que
   // le joueur n'a pas zoomé à la main → l'ouverture reste bien cadrée en portrait comme en paysage.
   if (_zoomAuto) zoom = defaultZoom(w);
-  fitCamera(); clampPan(); fitCamera();
+  applyInsets(); fitCamera(); clampPan(); fitCamera();
 }
+/* Screen edges covered by the HUD (CSS px): the view is centred in what is left between them. It is a shift of the
+ * projection, so project() and pickGround() follow without knowing about it. */
+let _insTop = 0, _insBottom = 0;
+function setViewInsets(top, bottom) {
+  if (Math.abs(top - _insTop) < 1 && Math.abs(bottom - _insBottom) < 1) return;
+  _insTop = top; _insBottom = bottom; applyInsets(); clampPan(); fitCamera();
+}
+function applyInsets() { camera.setViewOffset(VW, VH, 0, (_insBottom - _insTop) / 2, VW, VH); }
+function freeDepth() { return _visD * Math.max(0.3, 1 - (_insTop + _insBottom) / Math.max(1, VH)); }   // ground depth not covered by the HUD
 
 function fitCamera() {
   const vfov = camera.fov * Math.PI / 180;
@@ -289,7 +298,7 @@ function clampPan() {
   const visHalf = _visW / 2, mapHalf = MAP_WORLD_W / 2, margin = 5;   // _visW = largeur RÉELLE (plafond hauteur en portrait)
   const maxPan = Math.max(0, mapHalf - visHalf + margin);
   panX = clamp(panX, -maxPan, maxPan);
-  const visDHalf = _visD / 2, marginZ = 3;
+  const visDHalf = freeDepth() / 2, marginZ = 3;
   const maxPanZ = Math.max(0, MAP_WORLD_D_HALF - visDHalf + marginZ);
   panZ = clamp(panZ, -maxPanZ, maxPanZ);
 }
@@ -302,7 +311,7 @@ function resetCamera(side) { zoom = defaultZoom(VW); _zoomAuto = true; camYaw = 
 // vrai quand la largeur visible ne montre pas toute la carte (→ le pan horizontal a un effet)
 function canPan() { return _visW / 2 < MAP_WORLD_W / 2 - 5; }
 // vrai quand la profondeur visible ne montre pas tout le contenu (→ le pan vertical a un effet, surtout zoomé)
-function canPanV() { return _visD / 2 < MAP_WORLD_D_HALF - 1; }
+function canPanV() { return freeDepth() / 2 < MAP_WORLD_D_HALF - 1; }
 // largeur monde réellement visible (≤ zoom à cause du plafond de hauteur en portrait) — pour le pan tactile
 function visibleWorldW() { return _visW; }
 // profondeur sol réellement visible (axe Z) — pour la vitesse du pan vertical tactile

@@ -1,0 +1,512 @@
+/* =====================================================================
+ * Myths Fight 3D — hud-ui.js
+ * The HUD of a match, as real HTML laid over the canvas (3D only). Two looks, the player switches
+ * with the button at the top right (MFSettings 'hudStyle'):
+ *   'cartes'  : dwellings are a fan of cards, the sheet of the selection hangs at the top ;
+ *   'bandeau' : one panel at the bottom, dressed for the pantheon being played.
+ * What is tied to the world (life bars, reticles, selection rings, cards of docs/18) stays on the canvas.
+ *
+ * main3d.js calls init() once, then sync() every frame. Each part has a key: its HTML is rebuilt only when
+ * the key changes, and live() refreshes the numbers in place, so a button never disappears under a click.
+ * Look & sizes: assets/ui/menus/hud.css — spec: docs/07 « HUD ».
+ * ===================================================================== */
+const HUD3D = (function () {
+  const SCREENS = 'assets/ui/', REFRESH_MS = 60, TIP_MS = 250, HOLD_MS = 450;
+  const STAT = {   // drawn in a 24 × 24 box
+    hp: 'M12 20C4 14 3 9 6 6.5C8.5 4.5 11 6 12 8C13 6 15.500 4.500 18 6.500C21 9 20 14 12 20Z',
+    dmg: 'M20 4L10 14M6 12.500L11.500 18M8.500 15.500L4 20M20 4L15 5L8.500 11.500M20 4L19 9L12.500 15.500',
+    atkSpeed: 'M12 3A9 9 0 1 0 12.010 3M12 7V12L15.500 14',
+    range: 'M12 3A9 9 0 1 0 12.010 3M12 8A4 4 0 1 0 12.010 8',
+    speed: 'M5 6L11 12L5 18M12 6L18 12L12 18',
+    vision: 'M2.500 12C6 6 18 6 21.500 12C18 18 6 18 2.500 12ZM12 9.500A2.500 2.500 0 1 0 12.010 9.500',
+  };
+  const POWER = {
+    foudre: 'M13 2L5 13.500H11L10 22L19 9.500H12.500Z',
+    orage: 'M7 14A4 4 0 0 1 7.500 6.500A5 5 0 0 1 17 7A3.800 3.800 0 0 1 17 14ZM10 14L8.500 18H11L10 21M15.500 16L14.500 19',
+    tempete: 'M4 8H16A2.500 2.500 0 1 0 13.500 5.500M4 12H19A2.500 2.500 0 1 1 16.500 14.500M4 16H12A2.500 2.500 0 1 1 9.500 18.500',
+    tsunami: 'M12 3V21M5 4V9A7 5 0 0 0 19 9V4M9 21H15',
+    thor: 'M5 4H19V11H5ZM12 11V21M10 21H14',
+    vajra: 'M12 2V22M7 4C7 9 17 9 17 4M7 20C7 15 17 15 17 20M9 12H15',
+    ra_burn: 'M12 8A4 4 0 1 0 12.010 8M12 2V4.500M12 19.500V22M2 12H4.500M19.500 12H22M4.900 4.900L6.700 6.700M17.300 17.300L19.100 19.100M4.900 19.100L6.700 17.300M17.300 6.700L19.100 4.900',
+    osiris_ward: 'M12 3L20 6V12C20 17 16 20 12 22C8 20 4 17 4 12V6ZM12 8V16M9 11H15',
+  };
+  const GLYPH = {
+    pause: 'M8 5V19M16 5V19', close: 'M6 6L18 18M18 6L6 18', back: 'M10 5L4 11L10 17M4 11H15A5 5 0 0 1 15 21H12',
+    aim: 'M12 4A8 8 0 1 0 12.010 4M12 1V7M12 17V23M1 12H7M17 12H23', book: 'M12 6C9 4 5 4 3 5V19C5 18 9 18 12 20C15 18 19 18 21 19V5C19 4 15 4 12 6ZM12 6V20',
+    swap: 'M4 8H19L15 4M20 16H5L9 20', minus: 'M6 12H18', plus: 'M6 12H18M12 6V18',
+  };
+  const COIN = '<svg class="mfh-coin" aria-hidden="true" viewBox="0 0 26 26"><path d="M13 1L25 13L13 25L1 13Z" fill="#E0A526"/><path d="M13 7L19 13L13 19L7 13Z" fill="#FFF3C4"/></svg>';
+  const TO_CARDS = '<svg aria-hidden="true" viewBox="0 0 44 40"><g stroke="#12142B" stroke-width="1.500"><rect x="5" y="8" width="17" height="26" rx="2.500" fill="#B4AECB" transform="rotate(-14 13 21)"/><rect x="22" y="8" width="17" height="26" rx="2.500" fill="#F6C453" transform="rotate(14 31 21)"/><rect x="13.500" y="4" width="17" height="27" rx="2.500" fill="#FFF6E3"/></g><path d="M22 11L26 17.500L22 24L18 17.500Z" fill="#12142B"/></svg>';
+  const TO_BANNER = '<svg aria-hidden="true" viewBox="0 0 36 26"><rect x="1" y="1" width="34" height="24" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="4" y="15" width="28" height="7" rx="1" fill="currentColor"/><rect x="10" y="4" width="16" height="3" rx="1" fill="currentColor"/></svg>';
+
+  let root = null, dress = '', lastRefresh = 0, lastSel = null, loreOpen = false;
+  let tipOwner = null, tipTimer = 0, holdTimer = 0, held = false;
+  const ids = new WeakMap(); let nextId = 0;
+  const uid = (e) => { if (!ids.has(e)) ids.set(e, ++nextId); return ids.get(e); };
+
+  /* --- Small tools --- */
+  const style = () => (MFSettings.get('hudStyle') === 'bandeau' ? 'bandeau' : 'cartes');
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const fill = (s, ...v) => s.replace(/\{(\d)\}/g, (_, i) => v[+i]);
+  const num = (v, d) => (+v).toLocaleString(MFI18N.getLang(), { maximumFractionDigits: d || 0 });
+  const pct = (k) => Math.max(0, Math.ceil(k * 100)) + (MFI18N.getLang() === 'fr' ? '\u00a0%' : '%');
+  const svg = (d, cls) => `<svg${cls ? ` class="${cls}"` : ''} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="${d}"/></svg>`;
+  const free = (p) => world.sandbox || spellsDebug(p);          // unlimited gold
+  const powerSvg = (pw) => svg(POWER[pw.behavior] || POWER[pw.id] || POWER.foudre, pw.behavior === 'foudre' ? 'is-full' : '');
+  const keyboard = matchMedia('(hover: hover)');   // a mouse, so a keyboard: shortcuts are worth showing
+  const powerKey = (i) => (i < 4 && keyboard.matches ? keyLabel(Keybinds.get('power' + (i + 1))) : '');
+  const cost = (v) => `<span class="mfh-cost">${COIN}<span>${v}</span></span>`;
+  // Creature abilities already have a glyph on the canvas: the same drawing, as a picture.
+  const glyphs = {};
+  function glyph(id) {
+    if (!glyphs[id]) { const c = document.createElement('canvas'); c.width = c.height = 64; drawIcon3D(c.getContext('2d'), id, 0, 0, 64, '#FFF3DC'); glyphs[id] = c.toDataURL(); }
+    return glyphs[id];
+  }
+  // Writes only what changed. '.x' = class, '--x' = CSS variable, 'text', otherwise an attribute (null removes it).
+  const seen = new WeakMap();
+  function put(el, prop, v) {
+    if (!el) return;
+    let c = seen.get(el); if (!c) seen.set(el, c = {});
+    if (c[prop] === v) return; c[prop] = v;
+    if (prop === 'text') el.textContent = v;
+    else if (prop[0] === '.') el.classList.toggle(prop.slice(1), !!v);
+    else if (prop[0] === '-') el.style.setProperty(prop, v);
+    else if (v == null || v === false) el.removeAttribute(prop); else el.setAttribute(prop, v === true ? 'true' : v);
+  }
+
+  /* --- Duel: both Sanctuaries, and the front line --- */
+  function front() {   // 0 = left Sanctuary, 1 = right Sanctuary
+    let l = -1, r = MAP_W + 1;
+    for (const u of world.units) { if (u.dead) continue; if (u.side === 'left') l = Math.max(l, u.x); else r = Math.min(r, u.x); }
+    const a = world.players.left.sanctuaire.x, b = world.players.right.sanctuaire.x;
+    const x = l < 0 && r > MAP_W ? (a + b) / 2 : l < 0 ? r : r > MAP_W ? l : (l + r) / 2;
+    return Math.max(0, Math.min(1, (x - a) / (b - a)));
+  }
+  const duel = {
+    key: () => world.players.left.faction + world.players.right.faction,
+    html: () => {
+      const side = (s) => {
+        const f = world.players[s].faction;
+        return `<div class="mfh-camp is-${s}" data-b="${s}"><img src="${SCREENS}sanctuaries/${f}.png" alt="" draggable="false"><div><p><b>${esc(FACTIONS[f].nom)}</b><strong data-b="${s}Hp"></strong></p><i class="mfh-bar"><i></i></i><p class="mfh-small"><span data-b="${s}Inc"></span><span data-b="${s}Who"></span></p></div></div>`;
+      };
+      return side('left') + `<div class="mfh-front"><span>${esc(tr('Ligne de front'))}</span><i data-b="front"><i></i><i></i></i></div>` + side('right');
+    },
+    live: (b) => {
+      for (const s of ['left', 'right']) {
+        const p = world.players[s], hp = p.sanctuaire, lvl = p.isAI && AI_LEVELS[p.aiLevel] ? AI_LEVELS[p.aiLevel].nom : '';
+        put(b[s], '--k', Math.max(0, hp.hp / hp.maxHp).toFixed(3));
+        put(b[s + 'Hp'], 'text', pct(hp.hp / hp.maxHp));
+        put(b[s + 'Inc'], 'text', world.sandbox ? '' : fill(tr('+{0} or / {1} s'), num(p.income), CFG.incomeTick));
+        put(b[s + 'Who'], 'text', world.sandbox ? (s === 'left' ? tr('Joueur 1') : tr('Joueur 2')) : lvl);
+        put(b[s], 'data-tip', FACTIONS[p.faction].sanctuaire + '\n' + tr('PV') + ' ' + Math.max(0, Math.round(hp.hp)) + ' / ' + hp.maxHp + (lvl ? '\n' + tr('Niveau de l’IA') + ' : ' + lvl : ''));
+      }
+      put(b.front, '--k', front().toFixed(3));
+    },
+  };
+
+  /* --- Corner buttons --- */
+  const tools = {
+    key: () => 'x',
+    html: () => {
+      const cards = style() === 'cartes', other = cards ? tr('Bandeau') : tr('Cartes');
+      return `<button type="button" class="mfh-swap" data-act="style" data-tip="${esc(tr('Changer d’interface') + '\n' + other)}">${cards ? TO_BANNER : TO_CARDS}<span>${esc(other)}</span></button>`
+        + `<button type="button" data-act="speed" data-b="speed" data-tip="${esc(tr('Vitesse de jeu'))}"></button>`
+        + `<button type="button" data-act="pause" aria-label="${esc(tr('Pause'))}" data-tip="${esc(tr('Pause') + '  ·  ' + tr('Échap'))}">${svg(GLYPH.pause, 'is-bold')}</button>`;
+    },
+    live: (b) => put(b.speed, 'text', '×' + num(MFSettings.get('gameSpeed') || 1, 1)),
+  };
+  const aside = {   // sandbox side, developer tools
+    key: () => (world.sandbox ? 's' : '') + (MFSettings.get('debugMode') ? 'd' : ''),
+    html: () => (world.sandbox ? `<button type="button" data-act="side" data-b="side" data-tip="${esc(tr('Changer de camp') + '  ·  ' + keyLabel(Keybinds.get('sandboxSide')))}">${svg(GLYPH.swap)}<span data-b="who"></span></button>` : '')
+      + (MFSettings.get('debugMode') ? `<button type="button" data-act="max" data-b="max" data-tip="${esc(tr('MAX (debug) : sorts au max + or illimité'))}">MAX</button>` : ''),
+    live: (b) => { put(b.who, 'text', MFUI.controlledSide === 'left' ? tr('Joueur 1') : tr('Joueur 2')); put(b.max, 'aria-pressed', String(!!MFSettings.get('debugSpells'))); },
+  };
+
+  /* --- Treasure --- */
+  const gold = {
+    key: () => 'x',
+    html: () => `<p class="mfh-sum">${COIN}<strong data-b="sum"></strong></p><i class="mfh-bar"><i data-b="bar"></i></i><p class="mfh-next" data-b="next"></p>`,
+    live: (b) => {
+      const p = player(), inf = free(p);
+      put(b.sum, 'text', inf ? '∞' : num(Math.floor(p.gold)));
+      put(b.bar, '--k', (1 - Math.max(0, p.incomeTimer) / CFG.incomeTick).toFixed(3));
+      put(b.next, 'text', inf ? tr('Or illimité') : fill(tr('+{0} or dans {1} s'), num(p.income), Math.max(1, Math.ceil(p.incomeTimer))));
+    },
+  };
+
+  /* --- Building: quotas by rank, then one slot (or one card) per building --- */
+  const RANKS = [7, 6, 5, 4, 3, 2, 1];
+  const homes = {
+    key: () => (player().cards ? '' : RANKS.map((r) => demeuresAtRank(world, player(), r)).join()),
+    html: () => RANKS.map((r) => {
+      const n = demeuresAtRank(world, player(), r), q = CFG.rankQuota[r];
+      return `<p class="is-r${r}">${Array.from({ length: q }, (_, i) => `<i${i < n ? ' class="is-on"' : ''}></i>`).join('')}</p>`;
+    }).join(''),
+    live: () => put(parts.homes.box, 'data-tip', tr('Demeures par rang') + '\n' + RANKS.map((r) => rankLabel(r) + ' : ' + demeuresAtRank(world, player(), r) + ' / ' + CFG.rankQuota[r]).join('\n')),
+  };
+  function buildTip(def) {
+    const why = buildBlocked(world, player(), def.id), out = [def.nom];
+    if (why) out.push(tr(why.why));
+    if (def.type === 'recruit') out.push(fill(tr('{0}, toutes les {1} s'), CREATURES[def.creatureId].nom.mortel, num(def.interval, 1)) + '  ·  ' + (ROLE_LBL[def.role] || def.role), fill(tr('Rapporte {0} or par versement'), def.income));
+    else out.push(tr('Tour de défense') + '  ·  ' + tr('Peut se poser sur la route'));
+    return out.concat('', def.lore || '').join('\n');
+  }
+  const slots = {
+    key: () => (player().cards ? '' : player().faction),
+    html: () => {
+      const order = FACTIONS[player().faction].buildOrder;
+      return order.map((id, i) => {
+        const def = BUILDING_DEFS[id], d = i - (order.length - 1) / 2;
+        const note = def.type === 'recruit' ? CREATURES[def.creatureId].nom.mortel + ', ' + num(def.interval, 1) + ' s' : tr('Tour de défense');
+        return `<button type="button" class="mfh-slot" data-act="build" data-id="${id}" data-b="${id}" style="--d:${d};--dd:${d * d};--step:${order.length > 7 ? 112 : 126}" aria-label="${esc(def.nom + ', ' + def.cost + ' ' + tr('or') + ', ' + (i + 1))}"><span class="mfh-price">${COIN}<b>${def.cost}</b></span><kbd>${i + 1}</kbd><img src="${SCREENS}build-icons/${id}.png" alt="" draggable="false"><b class="mfh-name">${esc(def.nom)}</b><small>${esc(note)}</small></button>`;
+      }).join('');
+    },
+    live: (b) => {
+      for (const id of FACTIONS[player().faction].buildOrder) {
+        put(b[id], 'aria-disabled', buildBlocked(world, player(), id) ? 'true' : null);
+        put(b[id], '.is-on', MFUI.placing === id || (!!Cards3D.state() && !!Cards3D.state().fan && Cards3D.state().fan.ref === id)); put(b[id], 'data-tip', buildTip(BUILDING_DEFS[id]));
+      }
+    },
+  };
+
+  /* --- Favour and divine powers --- */
+  const powersOf = (p) => FACTIONS[p.faction].powers;
+  function powerNeed(p, i) {
+    const pw = powersOf(p)[i];
+    return pw.reqLvl ? fill(tr('Foudre {0}'), pw.reqLvl) : p.cards ? tr('par carte') : fill(tr('{0} or'), pw.unlock);
+  }
+  function powerDrain(p, i) { const pw = powersOf(p)[i]; return pw.behavior === 'ra_burn' ? Math.round(raDrain(p)) : pw.drain || 0; }
+  function powerTip(p, i) {
+    const pw = powersOf(p)[i], key = powerKey(i), out = [divineName(p, i) + (pw.leveled ? ' (' + tr('niv') + ' ' + divinePowerLvl(p, i) + '/' + pw.maxLvl + ')' : '')];
+    if (pw.mode === 'toggle') out.push((pw.dmg ? divineDmgVal(p, i) + ' ' + tr('dég.') + '  ·  ' : '') + tr('Drain') + ' : ' + powerDrain(p, i) + ' ' + tr('Faveur') + '/s');
+    else out.push(divineDmgVal(p, i) + ' ' + tr('dég.') + '  ·  ' + tr('recharge') + ' ' + divineCooldownVal(p, i).toFixed(0) + ' s', tr('Coût') + ' : ' + divineCost(p, i) + ' ' + tr('Faveur'));
+    if (!powerUnlocked(p, i)) out.push(tr('Verrouillé') + ' : ' + powerNeed(p, i));
+    else {
+      if (pw.behavior === 'ra_burn') out.push(tr('Draine la Faveur seulement en tirant'));
+      if (pw.mode === 'toggle') out.push(p.toggles[i] ? tr('Actif — cliquer pour éteindre') : tr('Cliquer pour activer'));
+      if (key) out.push(tr('Touche') + ' ' + key);
+    }
+    return out.join('\n');
+  }
+  const hasManualRa = (p) => powersOf(p).some((pw) => pw.behavior === 'ra_burn') && raManualUnlocked(p);
+  const faith = {
+    key: () => { const p = player(); return p.faction + powersOf(p).map((_, i) => +powerUnlocked(p, i)).join('') + hasManualRa(p) + !!p.cards; },
+    html: () => {
+      const p = player(), list = powersOf(p);
+      return `<div class="mfh-powers" style="--n:${list.length}">` + list.map((pw, i) => {
+        const open = powerUnlocked(p, i);
+        return `<button type="button" class="mfh-power${open ? '' : ' is-locked'}" data-act="power" data-id="${i}" data-b="p${i}"><i class="mfh-wait"></i>${powerSvg(pw)}<b data-b="n${i}"></b>${open && pw.leveled ? `<small data-b="l${i}"></small>` : ''}<span class="mfh-name">${esc(divineName(p, i))}</span></button>`;
+      }).join('') + (hasManualRa(p) ? `<button type="button" class="mfh-power is-aim" data-act="raaim" data-b="aim">${svg(GLYPH.aim)}<b>${esc(keyLabel(Keybinds.get('raAim')))}</b></button>` : '')
+        + `</div><div class="mfh-favor"><p><span>${esc(tr('Faveur'))} <b data-b="fav"></b></span><span data-b="regen"></span></p><i class="mfh-bar" data-b="bar"><i></i><u></u></i></div>`;
+    },
+    live: (b) => {
+      const p = player(), max = faveurMax(p), list = powersOf(p), first = divineCost(p, 0);
+      put(b.fav, 'text', num(Math.floor(p.faveur)) + ' / ' + num(max));
+      put(b.regen, 'text', fill(tr('+{0} par s'), num(faveurRegenVal(p), 1)));
+      put(b.bar, '--k', Math.min(1, p.faveur / max).toFixed(3));
+      put(b.bar, '--tick', first > 0 && first < max ? (first / max).toFixed(3) : '-1');
+      list.forEach((pw, i) => {
+        const el = b['p' + i], open = powerUnlocked(p, i), toggle = pw.mode === 'toggle', on = toggle && !!p.toggles[i], armed = MFUI.divineMode === i, cd = toggle ? 0 : p.powerCd[i], key = powerKey(i);
+        const ready = open && (on || (p.faveur >= divineCost(p, i) && cd <= 0));
+        put(el, '.is-ready', ready && !toggle); put(el, '.is-on', on || armed); put(el, 'aria-disabled', open && !ready && !armed ? 'true' : null);
+        if (toggle) put(el, 'aria-pressed', String(on));
+        put(el, '--k', open && cd > 0 ? Math.min(1, cd / divineCooldownVal(p, i)).toFixed(3) : '0');
+        const what = !open ? powerNeed(p, i) : armed ? tr('Annuler') : toggle ? (on ? '−' + powerDrain(p, i) + ' / s' : tr('Inactif')) : cd > 0 ? Math.ceil(cd) + ' s' : '' + divineCost(p, i);
+        put(b['n' + i], 'text', open && !armed && key ? key + ' · ' + what : what);
+        put(b['l' + i], 'text', tr('niv') + ' ' + divinePowerLvl(p, i));
+        put(el, 'data-tip', armed ? null : powerTip(p, i));
+        put(el, 'aria-label', divineName(p, i) + ', ' + what);
+      });
+      if (b.aim) { put(b.aim, 'aria-pressed', String(!!p.raManual)); put(b.aim, '.is-on', !!p.raManual); put(b.aim, 'aria-label', tr('Contrôle manuel')); put(b.aim, 'data-tip', tr('Contrôle manuel') + '\n' + (p.raManual ? tr('Actif — cliquer pour repasser en auto') : tr('Cliquer pour viser manuellement'))); }
+    },
+  };
+
+  /* --- Sheet of the selection --- */
+  const shown = () => selectionOf(MFUI);
+  function kindOf() {
+    const list = shown(); if (!list.length) return '';
+    if (list.length > 1) return 'group';
+    const e = list[0], mine = e.side === player().side;
+    if (e.kind === 'sanctuaire') return mine ? 'temple' : 'look';
+    if (e.type === 'recruit') return mine ? 'home' : 'look';
+    if (e.type === 'tower') return mine ? 'tower' : 'towerlook';
+    return 'unit';
+  }
+  const hpText = (e) => { const pool = e.creatureId && !e.type && typeof platoonPool === 'function' ? platoonPool(e) : null; return pool ? num(pool.hp) + ' / ' + num(pool.maxHp) + tr(' (peloton)') : num(Math.max(0, Math.round(e.hp))) + ' / ' + num(e.maxHp); };
+  const statsOf = (e) => (e.type === 'recruit' ? recruitStats(e) : { hp: e.maxHp, dmg: e.dmg, atkSpeed: e.atkSpeed, range: e.range, speed: e.speed, vision: e.vision });
+  const statKeys = (e) => (e.type === 'tower' ? CFG.tower.stats : CFG.statUpgrade.stats);
+  const statValue = (k, v) => (k === 'hp' ? num(Math.round(v)) : num(v, k === 'atkSpeed' ? 2 : v < 10 ? 1 : 0));
+  const statName = (k) => STAT_UP_LIST.find((s) => s.key === k).label;
+  const rankPips = (r) => `<div class="mfh-rank" role="img" aria-label="${esc(rankLabel(r) + ' / ' + RANK_MAX)}">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<i class="is-r${n}${n <= r ? ' is-on' : ''}">${n}</i>`).join('')}</div>`;
+  const picture = (e) => (e.kind === 'sanctuaire' ? `${SCREENS}sanctuaries/${e.faction}.png` : e.type ? `${SCREENS}build-icons/${e.defId}.png` : '');
+  function heading(title, lines, pic) {
+    return `<header>${pic ? `<img src="${pic}" alt="" draggable="false">` : ''}<div><h2>${esc(title)}</h2>${lines.map((l, i) => (l == null ? '' : `<p${i ? ' class="mfh-small"' : ''}>${l}</p>`)).join('')}</div></header>`;
+  }
+  const loreText = (e) => { const i = getInfo(e); return (i.competences && i.competences.length && e.kind !== 'sanctuaire' ? i.competences.map((c) => tr(c)).join('  ·  ') + '\n' : '') + (i.lore || ''); };
+  const loreBtn = () => `<button type="button" class="mfh-icon" data-act="lore" data-b="book" aria-expanded="${loreOpen}" data-tip="${esc(tr('Son histoire'))}" aria-label="${esc(tr('Son histoire'))}">${svg(GLYPH.book)}</button>`;
+  const corner = (book) => `<div class="mfh-corner">${book ? loreBtn() : ''}<button type="button" class="mfh-icon" data-act="close" aria-label="${esc(tr('Fermer'))}" data-tip="${esc(tr('Fermer') + '  ·  ' + tr('Échap'))}">${svg(GLYPH.close)}</button></div>`;
+  const statCells = (e, buy) => `<div class="mfh-stats">${statKeys(e).map((k) => (buy ? `<button type="button" data-act="stat" data-id="${k}" data-b="s${k}">${svg(STAT[k])}<b data-b="v${k}"></b>${cost(`<span data-b="c${k}"></span>`)}</button>`
+    : `<span tabindex="-1" data-b="s${k}">${svg(STAT[k])}<b data-b="v${k}"></b></span>`)).join('')}</div>`;
+  const evolveBtn = () => `<button type="button" class="mfh-evolve" data-act="evolve" data-b="evolve"><b data-b="evTitle"></b><small data-b="evCost"></small></button>`;
+  const pauseBtn = () => '<button type="button" data-act="prod" data-b="prod"></button>';
+  const muster = () => `<div class="mfh-step" role="group" aria-label="${esc(tr('Sortie groupée'))}" data-tip="${esc(tr('Sortie groupée') + '\n' + tr('retient les unités produites puis libère le bloc'))}"><button type="button" data-act="muster" data-id="-1" data-b="less" aria-label="${esc(tr('Réduire la taille du bloc'))}">${svg(GLYPH.minus)}</button><span data-b="muster" aria-live="polite"></span><button type="button" data-act="muster" data-id="1" data-b="more" aria-label="${esc(tr('Agrandir le bloc'))}">${svg(GLYPH.plus)}</button></div>`;
+  const TRACKS = [['power', 'foudre'], ['cooldown', ''], ['faveur', '']];
+
+  const VIEW = {
+    home: (e) => heading(BUILDING_DEFS[e.defId].nom, [`<span data-b="makes"></span>`, `<span data-b="life"></span>`], picture(e)) + rankPips(e.rankNum)
+      + statCells(e, true) + `<p class="mfh-note">${esc(tr('Toucher une valeur l’améliore'))}</p>` + evolveBtn()
+      + `<div class="mfh-row">${pauseBtn()}${muster()}${MFSettings.get('debugMode') ? `<button type="button" data-act="release" data-tip="${esc(tr('Sortir maintenant') + ' (debug)')}" aria-label="${esc(tr('Sortir maintenant'))}">⏩</button>` : ''}</div>`,
+    tower: (e) => heading(towerIdentity(e.defId, e.rankNum).nom, [esc(tr('Tour de défense')), `<span data-b="life"></span>`], picture(e)) + rankPips(e.rankNum)
+      + statCells(e, true) + `<p class="mfh-note">${esc(tr('Toucher une valeur l’améliore'))}</p>` + evolveBtn(),
+    towerlook: (e) => heading(towerIdentity(e.defId, e.rankNum).nom, [esc(tr('Tour de défense')), `<span data-b="life"></span>`], picture(e)) + rankPips(e.rankNum) + statCells(e, false) + `<p class="mfh-text">${esc(loreText(e))}</p>`,
+    look: (e) => heading(getInfo(e).titre, [e.type ? `<span data-b="makes"></span>` : esc(getInfo(e).sousTitre), `<span data-b="life"></span>`], picture(e)) + (e.type ? rankPips(e.rankNum) : '') + `<p class="mfh-text">${esc(loreText(e))}</p>`,
+    unit: (e) => {
+      const caps = creatureCaps(e), info = getInfo(e);
+      return heading(info.titre, [esc(rankLabel(e.rankNum || e.rank) + ' · ' + facNom(CREATURES[e.creatureId].faction)) + ' <em data-b="wall"></em>', esc((ARM_LABELS[e.armor] ? tr('Armure') + ' : ' + ARM_LABELS[e.armor] : '') + '  ·  ' + (ATK_LABELS[e.attack] ? tr('Attaque') + ' : ' + ATK_LABELS[e.attack] : ''))])
+        + statCells(e, false)
+        + (caps.length ? `<div class="mfh-caps">${caps.map((c, i) => `<button type="button" data-act="cap" data-id="${i}" data-b="cap${i}"${c.type === 'activable' && e.side === player().side ? '' : ' class="is-info"'}><img src="${glyph(c.icon)}" alt="" draggable="false"></button>`).join('')}</div>` : '')
+        + `<p class="mfh-text">${esc(info.lore)}</p>`;
+    },
+    temple: (e) => {
+      const p = player(), list = powersOf(p), locked = list.map((pw, i) => i).filter((i) => !p.unlocked[i]);
+      return heading(FACTIONS[p.faction].sanctuaire, [esc(FACTIONS[p.faction].nom), `<span data-b="life"></span>`], picture(e))
+        + `<div class="mfh-ups">${TRACKS.map((t) => `<button type="button" data-act="divup" data-id="${t[0]}" data-b="up${t[0]}"><b data-b="ut${t[0]}"></b><span data-b="uc${t[0]}"></span></button>`).join('')}</div>`
+        + `<div class="mfh-unlocks">${locked.length ? locked.map((i) => `<button type="button" data-act="unlock" data-id="${i}" data-b="un${i}">${powerSvg(list[i])}<b>${esc(list[i].nom)}</b><span>${p.cards || list[i].reqLvl ? esc(powerNeed(p, i)) : cost(num(list[i].unlock))}</span></button>`).join('') : `<p class="mfh-note">${esc(tr('Tous les pouvoirs sont débloqués.'))}</p>`}</div>`;
+    },
+    group: () => {
+      const rows = groupInfo(shown()), max = 6, more = rows.length - max;
+      return heading(tr('Sélection multiple'), [`×${shown().length}`])
+        + `<div class="mfh-chips">${rows.slice(0, max).map((r, i) => `<p><b>${r.count}×</b> <span>${esc(r.nom)}<small data-b="g${i}"></small></span></p>`).join('')}${more > 0 ? `<p>+${more}</p>` : ''}</div>`
+        + (selectedBuildings(MFUI).length ? evolveBtn() : '') + (selectedDemeures(MFUI).length ? `<div class="mfh-row">${pauseBtn()}</div>` : '');
+    },
+  };
+  function liveEvolve(b) {
+    if (!b.evolve) return;
+    const list = selectedBuildings(MFUI), key = keyLabel(Keybinds.get('evolve')); if (!list.length) return;
+    let title, sub, off;
+    if (shown().length > 1) {
+      const v = groupEvolveView(world, player(), list); off = !v.count || v.disabled;
+      title = (v.rankNum ? fill(tr('Évoluer au rang {0}'), v.rankNum) : tr('Évoluer')) + (v.count ? ' ×' + v.count + (v.count < v.total ? '/' + v.total : '') : '');
+      sub = v.count ? fill(tr('{0} or'), num(v.cost)) + (v.why ? ' · ' + tr(v.why) : '') : v.why ? tr(v.why) : tr('Rang maximal atteint');
+    } else {
+      const c = canEvolve(world, player(), list[0]);
+      if (c && c.ok) { off = player().gold < c.cost; title = fill(tr('Évoluer au rang {0}'), c.rankNum); sub = fill(tr('{0} or'), num(c.cost)) + (keyboard.matches ? ' · ' + tr('touche') + ' ' + key : ''); }
+      else { off = true; title = c ? fill(tr('Évoluer au rang {0}'), list[0].rankNum + 1) : tr('Rang maximal atteint'); sub = c ? tr(c.why) : ''; }
+    }
+    put(b.evTitle, 'text', title); put(b.evCost, 'text', sub); put(b.evolve, 'aria-disabled', off ? 'true' : null);
+  }
+  const sheet = {
+    key: () => {
+      const k = kindOf(); if (!k) return '';
+      const e = MFUI.selected, p = player();
+      return [k, k === 'group' ? shown().map(uid).join('.') : uid(e), e.rankNum, k === 'temple' ? p.unlocked.join() : '', k === 'unit' ? creatureCaps(e).map((c) => c.def.id).join() : '', MFSettings.get('debugMode')].join('|');
+    },
+    html: () => { const k = kindOf(), e = MFUI.selected; return `<div class="mfh-in is-${k}">` + VIEW[k](e) + '</div>' + corner(['home', 'tower', 'temple'].indexOf(k) >= 0); },
+    live: (b) => {
+      const k = kindOf(), e = MFUI.selected, p = player();
+      if (b.makes) put(b.makes, 'text', fill(tr('{0}, toutes les {1} s'), CREATURES[e.creatureId].nom[tierOfRank(e.rankNum || e.rank)], num(e.interval, 1)));
+      if (b.life) put(b.life, 'text', tr('PV') + ' ' + hpText(e) + (k === 'temple' ? '' : e.type === 'recruit' ? '  ·  ' + fill(tr('+{0} or / {1} s'), num(e.income), CFG.incomeTick) : ''));
+      if (b.shp || b.sdmg) {
+        const st = statsOf(e), buy = k === 'home' || k === 'tower';
+        for (const key of statKeys(e)) {
+          const u = buy ? canUpgradeStat(world, p, e, key) : null;
+          put(b['v' + key], 'text', key === 'hp' && !buy ? hpText(e) : statValue(key, st[key]));
+          const name = statName(key);
+          if (u && u.ok) {
+            put(b['c' + key], 'text', num(u.cost)); put(b['s' + key], 'aria-disabled', p.gold < u.cost ? 'true' : null);
+            put(b['s' + key], 'data-tip', name + '\n' + tr('niv') + ' ' + u.level + ' → ' + (u.level + 1) + '  ·  ' + fill(tr('{0} or'), num(u.cost)) + statHotkeyHint(key));
+            put(b['s' + key], 'aria-label', name + ' ' + statValue(key, st[key]) + ', ' + fill(tr('{0} or'), num(u.cost)));
+          } else put(b['s' + key], 'data-tip', name + (key === 'range' && k === 'unit' ? (e.projectile ? tr(' (dist.)') : tr(' (mêlée)')) : ''));
+        }
+      }
+      liveEvolve(b);
+      if (b.prod) { const ds = selectedDemeures(MFUI), off = ds.length && ds.every((d) => d.paused); put(b.prod, 'text', off ? tr('Reprendre') : tr('Pause')); put(b.prod, '.is-on', off); put(b.prod, 'data-tip', (off ? tr('Reprendre la production') : tr('Mettre en pause')) + '  ·  ' + keyLabel(Keybinds.get('pauseProd'))); }
+      if (b.muster) { const n = e.musterSize | 0; put(b.muster, 'text', n ? fill(tr('Par {0}'), n) : tr('Grouper')); put(b.less, 'aria-disabled', n <= 0 ? 'true' : null); put(b.more, 'aria-disabled', n >= CFG.muster.maxSize ? 'true' : null); }
+      if (k === 'group') groupInfo(shown()).slice(0, 6).forEach((r, i) => put(b['g' + i], 'text', (r.rang || '') + '  ·  ' + tr('PV') + ' ' + num(r.hp) + '/' + num(r.maxHp)));
+      if (k === 'temple') {
+        const label = { power: fill(tr('Puissance niv. {0}'), divinePowerLvl(p, 0) + 1), cooldown: tr('Recharge') + ' −' + Math.round(CFG.divineUp.cdStep * 100) + '\u00a0%', faveur: tr('Faveur max') + ' +' + CFG.faveurUp.step };
+        const regen = CFG.faveurRegenPct * (faveurMax(p) + CFG.faveurUp.step);
+        const tip = { power: divineName(p, 0) + '\n' + divineDmgVal(p, 0) + ' ' + tr('dég.'), cooldown: divineName(p, 0) + '\n' + tr('recharge') + ' ' + num(divineCooldownVal(p, 0), 1) + ' s', faveur: tr('Faveur max') + ' ' + faveurMax(p) + ' → ' + (faveurMax(p) + CFG.faveurUp.step) + '\n' + tr('régén') + ' ' + num(faveurRegenVal(p), 1) + '/s → ' + num(regen, 1) + '/s' };
+        for (const t of ['power', 'cooldown', 'faveur']) {
+          const max = divineUpMaxed(p, t), c = divineUpCost(p, t);
+          put(b['ut' + t], 'text', max && t === 'power' ? tr('Puissance') : label[t]); put(b['uc' + t], 'text', max ? tr('MAX') : fill(tr('{0} or'), num(c)));
+          put(b['up' + t], 'aria-disabled', max || p.gold < c ? 'true' : null); put(b['up' + t], 'data-tip', tip[t]);
+        }
+        powersOf(p).forEach((pw, i) => { const el = b['un' + i]; if (el) { put(el, 'aria-disabled', p.cards || pw.reqLvl || p.gold < pw.unlock ? 'true' : null); put(el, 'data-tip', powerTip(p, i)); } });
+      }
+      if (k === 'unit') {
+        const fb = formationBadge(e);
+        put(b.wall, 'text', fb ? tr('Synaspismos') + ' ' + fb.face : ''); put(b.wall, 'data-tip', fb ? fb.tooltip : null);
+        creatureCaps(e).forEach((c, i) => {
+          const el = b['cap' + i], act = c.type === 'activable', self = act && c.def.cible === 'self', armed = MFUI.abilityMode && MFUI.abilityMode.unit === e && MFUI.abilityMode.abilityId === c.def.id;
+          const state = c.reason || (c.isToggle ? (c.toggled ? tr('Actif') : tr('Inactif')) : c.ready ? tr('Prêt') : tr('En charge') + (c.cost ? ' ' + Math.floor(c.cur || 0) + '/' + c.cost : ''));
+          put(el, '--k', (c.ready || !c.cost ? 1 : Math.max(0, Math.min(1, (c.cur || 0) / c.cost))).toFixed(2));
+          put(el, '.is-on', !!(armed || c.toggled)); put(el, 'aria-disabled', act && !c.ready ? 'true' : null); put(el, 'aria-label', tr(c.nom) + ', ' + state);
+          put(el, 'data-tip', tr(c.nom) + '\n' + (act ? tr('activable') : c.type === 'passive' ? tr('passive') : tr('auto')) + (c.isToggle ? '  ·  ' + tr('Cliquer pour basculer') : self ? '  ·  ' + tr('Activation directe') : '')
+            + (c.portee != null ? '\n' + tr('Portée') + ' ' + num(c.portee) : '') + (c.aoeRadius != null ? '  ·  ' + tr('Zone') + ' ' + num(c.aoeRadius) : '') + (c.desc ? '\n' + c.desc : '') + (c.type === 'passive' ? '' : '\n' + state));
+        });
+      }
+    },
+  };
+  const lore = {   // the story of a building of yours, on demand: the sheet itself is for commands
+    key: () => (loreOpen && ['home', 'tower', 'temple'].indexOf(kindOf()) >= 0 ? uid(MFUI.selected) + '|' + MFUI.selected.rankNum : ''),
+    html: () => `<p>${esc(loreText(MFUI.selected))}</p>`, live: () => {},
+  };
+
+  /* --- Parts and frame loop --- */
+  const parts = { duel, tools, aside, gold, homes, slots, faith, sheet, lore };
+  function refresh() {
+    for (const n in parts) {
+      const p = parts[n], k = p.key();
+      if (k !== p.sig) {
+        if (tipOwner && p.box.contains(tipOwner)) hideTip();
+        p.sig = k; p.box.hidden = k === ''; p.box.innerHTML = k === '' ? '' : p.html(); p.b = {};
+        p.box.querySelectorAll('[data-b]').forEach((el) => { p.b[el.dataset.b] = el; });
+      }
+      if (k !== '') p.live(p.b);
+    }
+  }
+  const canCancel = () => !!(MFUI.placing || MFUI.divineMode !== null || MFUI.abilityMode || Cards3D.busy());
+  function sync() {
+    const on = MFUI.mode === 'play';
+    if (root.hidden === on) { root.hidden = !on; if (on) lastRefresh = 0; else { hideTip(); MFUI.overHud = false; } }
+    if (!on) return;
+    const p = player(), now = performance.now(), look = [style(), p.faction, MFI18N.getLang(), !!p.cards, MFUI.touch, MFEnv.compact].join('|');
+    if (look !== dress) {
+      dress = look; lastRefresh = 0;
+      root.className = `mfh is-${style()} fac-${p.faction}${p.cards || style() === 'cartes' ? ' is-float' : ' is-docked'}${p.cards ? ' has-cards' : ''}${MFUI.touch ? ' is-touch' : ''}`; root.lang = MFI18N.getLang();
+      for (const n in parts) parts[n].sig = null;
+    }
+    // While something is dragged (building being turned, selection box, card, camera), the panels let the pointer through.
+    const g = Cards3D.state(), card = !!g && (g.mode === 'drag' || g.mode === 'press');
+    put(root, '.is-through', !!(MFUI.aim || Marquee3D.pending || orbiting || card));
+    put(root, '.is-carrying', card && g.mode === 'drag');
+    put(root, '.is-aiming', canCancel());
+    put(root, '.is-picked', !!MFUI.selected); put(root, '.is-up', MFUI.buildMenu);
+    if (now - lastRefresh >= REFRESH_MS || lastSel !== MFUI.selected) { lastRefresh = now; lastSel = MFUI.selected; refresh(); layout(p); }
+    const hint = MFUI.placing && !card ? (!keyboard.matches ? tr('Toucher = placer') + '  ·  ' + tr('maintenir et glisser = orienter') : tr('Clic = placer') + '  ·  ' + tr('maintenir et glisser = orienter') + '  ·  ' + tr('clic droit / Échap = annuler')) : '';
+    const msg = MFUI.toastT > 0 ? MFUI.toastMsg : '';
+    put(els.toast, 'text', msg || hint); put(els.toast, '.is-alert', !!msg); put(els.toast, 'hidden', msg || hint ? null : '');
+    put(els.back, 'hidden', MFUI.touch && canCancel() ? null : '');   // a selection has its own close button
+    if (tipOwner && !els.tip.hidden) { if (tipOwner.isConnected) fillTip(); else hideTip(); }
+  }
+  // Tells the camera which edges are covered, and the panels how much room the hand of cards takes (docs/18).
+  let measured = '';
+  function layout(p) {
+    const W = window.innerWidth, H = window.innerHeight, us = hudScale(), lw = W / us;
+    const hand = !p.cards ? 0 : MFUI.selected ? 54 * us : (lw < 700 ? 108 : Math.max(151, Math.max(82, Math.min(112, lw * 0.075)) * 1.5 + 6)) * us;
+    put(root, '--hand', Math.round(hand) + 'px'); put(root, '--rest', Math.round((lw < 700 ? 104 : 143) * us) + 'px');
+    const key = [W, H, dress].join('|'); if (key === measured) return;
+    const top = parts.duel.box.getBoundingClientRect().bottom, dock = p.cards ? H - 150 * us : style() === 'cartes' ? parts.slots.box.getBoundingClientRect().top + 20 : els.dock.getBoundingClientRect().top;
+    if (MFUI.selected || MFUI.placing) return;   // measured at rest, so that selecting never moves the view
+    measured = key; setViewInsets(Math.max(0, top), Math.max(0, Math.min(H * 0.45, H - dock)));
+  }
+
+  /* --- Tooltips: hover, or a long press on a touch screen --- */
+  function fillTip() {
+    const t = tipOwner.dataset.tip || ''; if (!t) { hideTip(); return; }
+    const cut = t.indexOf('\n');
+    put(els.tipTitle, 'text', cut < 0 ? t : t.slice(0, cut)); put(els.tipText, 'text', cut < 0 ? '' : t.slice(cut + 1));
+  }
+  function showTip(el) {
+    tipOwner = el; if (!el.isConnected) { hideTip(); return; }
+    fillTip(); if (!tipOwner) return;
+    const t = els.tip; t.hidden = false; t.style.left = t.style.top = '0px';
+    const a = el.getBoundingClientRect(), b = t.getBoundingClientRect(), m = 8;
+    let y = a.top - b.height - m; if (y < m) y = Math.min(window.innerHeight - b.height - m, a.bottom + m);
+    t.style.left = Math.max(m, Math.min(window.innerWidth - b.width - m, a.left + a.width / 2 - b.width / 2)) + 'px'; t.style.top = Math.max(m, y) + 'px';
+  }
+  function hideTip() { clearTimeout(tipTimer); tipOwner = null; if (els.tip) els.tip.hidden = true; }
+
+  /* --- Commands --- */
+  const said = (r, ok) => { if (r.ok) ok(r); else { toast(tr(r.why)); Sound.error(); } };
+  function castCap(i) {
+    const e = MFUI.selected, c = creatureCaps(e)[i];
+    if (!c || c.type !== 'activable' || e.side !== player().side) return;
+    if (!c.ready) { toast(c.reason || tr('En charge')); Sound.error(); return; }
+    if (c.def.cible === 'self') said(castAbility(world, e, c.def.id, e.x, e.y), () => { Sound.divine(); MFUI.abilityMode = null; });
+    else enterAbilityMode(e, c.def.id);
+  }
+  function act(name, id) {
+    const p = player(), e = MFUI.selected;
+    if (name === 'style') { MFSettings.set('hudStyle', style() === 'cartes' ? 'bandeau' : 'cartes'); MFUI.buildMenu = false; }
+    else if (name === 'speed') MFSettings.cycle('gameSpeed', SPEED_STEPS);
+    else if (name === 'pause') MFUI.mode = 'pause';
+    else if (name === 'back') backOrCancel();
+    else if (name === 'side') toggleControlledSide();
+    else if (name === 'max') toast(MFSettings.toggle('debugSpells') ? tr('God‑mode activé') : tr('God‑mode désactivé'));
+    else if (name === 'build') { if (MFUI.placing === id) cancelPlacing(); else startPlacing(id); }
+    else if (name === 'power') {   // locked: the Sanctuary's sheet says how to open it
+      if (powerUnlocked(p, +id)) tryDivineMode(+id); else { cancelPlacing(); MFUI.divineMode = null; MFUI.abilityMode = null; setSelection(MFUI, [p.sanctuaire]); Sound.select(); }
+    }
+    else if (name === 'raaim') said(toggleRaManual(world, p), (r) => Sound.divineToggle('ra_aim', r.manual));
+    else if (name === 'lore') { loreOpen = !loreOpen; put(parts.sheet.b.book, 'aria-expanded', String(loreOpen)); }
+    else if (name === 'close') { MFUI.abilityMode = null; MFUI.selected = null; }
+    else if (!e) return;
+    else if (name === 'evolve') evolveSelection();
+    else if (name === 'stat') said(upgradeStat(world, p, e, id), () => Sound.upgrade());
+    else if (name === 'prod') toast(togglePauseAll(selectedDemeures(MFUI)) ? tr('Production en pause') : tr('Production reprise'));
+    else if (name === 'muster') e.musterSize = Math.max(0, Math.min(CFG.muster.maxSize, (e.musterSize | 0) + +id));
+    else if (name === 'release') { if (forceRecruit(world, e)) { Sound.spawn(e.side); toast(tr('Créature sortie immédiatement')); } }
+    else if (name === 'divup') said(upgradeDivine(world, p, id), () => Sound.upgrade());
+    else if (name === 'unlock') said(powersOf(p)[+id].reqLvl ? { ok: false, why: 'Pouvoir verrouillé' } : unlockPower(world, p, +id), () => Sound.upgrade());
+    else if (name === 'cap') castCap(+id);
+    lastRefresh = 0;
+  }
+
+  const els = {};
+  function init() {
+    root = document.createElement('div'); root.hidden = true;
+    root.innerHTML = '<section class="mfh-duel" data-part="duel"></section><div class="mfh-tools" data-part="tools"></div><div class="mfh-aside" data-part="aside"></div>'
+      + '<div class="mfh-dock"><i class="mfh-frieze" aria-hidden="true"></i><section class="mfh-gold" data-part="gold"></section><section class="mfh-build"><div class="mfh-homes" data-part="homes"></div><div class="mfh-slots" data-part="slots"></div></section><section class="mfh-sheet" data-part="sheet"></section><section class="mfh-faith" data-part="faith"></section></div>'
+      + `<aside class="mfh-lore" data-part="lore"></aside><button type="button" class="mfh-back" data-act="back" aria-label="${esc(tr('Retour / Annuler'))}" hidden>${svg(GLYPH.back)}</button><p class="mfh-toast" role="status" hidden></p><div class="mfh-tip" role="tooltip" hidden><b></b><p></p></div>`;
+    root.querySelectorAll('[data-part]').forEach((box) => { parts[box.dataset.part].box = box; });
+    const one = (s) => root.querySelector(s);
+    Object.assign(els, { dock: one('.mfh-dock'), back: one('.mfh-back'), toast: one('.mfh-toast'), tip: one('.mfh-tip'), tipTitle: one('.mfh-tip b'), tipText: one('.mfh-tip p') });
+    // The pointer is on a panel: the canvas must not believe that it is still where it left it.
+    root.addEventListener('pointerover', (e) => {
+      MFUI.overHud = true; MFUI.mx = MFUI.my = -9999;
+      const el = e.target.closest('[data-tip]');
+      if (e.pointerType === 'touch' || el === tipOwner) return;
+      hideTip(); if (el) { tipOwner = el; tipTimer = setTimeout(() => showTip(el), TIP_MS); }
+    });
+    root.addEventListener('pointerout', (e) => { if (!e.relatedTarget || !root.contains(e.relatedTarget)) { MFUI.overHud = false; if (e.pointerType !== 'touch') hideTip(); } });
+    root.addEventListener('pointerdown', (e) => {
+      Sound.resume(); held = false; clearTimeout(holdTimer);
+      if (e.pointerType !== 'touch') { hideTip(); return; }
+      const el = e.target.closest('[data-tip]'); hideTip();
+      if (el) holdTimer = setTimeout(() => { held = true; showTip(el); }, HOLD_MS);
+    });
+    for (const t of ['pointerup', 'pointercancel']) root.addEventListener(t, (e) => { clearTimeout(holdTimer); if (e.pointerType === 'touch') { MFUI.overHud = false; if (held) setTimeout(hideTip, 1200); } });
+    const cardOf = (e) => (style() === 'cartes' && !player().cards ? e.target.closest('.mfh-slot') : null);
+    root.addEventListener('mousedown', (e) => {
+      e.preventDefault();   // a click does not take the keyboard focus: Space stays a game key
+      const c = e.button === 0 && !held && cardOf(e); if (c) { hideTip(); setMouse(e); Cards3D.take(c.dataset.id); }   // then main3d.js: move, release
+    });
+    // Finger: sliding a card upwards drags it, a tap or a long press keep their meaning.
+    let finger = null;
+    root.addEventListener('touchstart', (e) => { const c = e.touches.length === 1 && cardOf(e); finger = c ? { id: c.dataset.id, x: e.touches[0].clientX, y: e.touches[0].clientY, drag: false } : null; }, { passive: true });
+    root.addEventListener('touchmove', (e) => {
+      if (!finger) return;
+      const t = e.touches[0]; e.preventDefault();
+      if (!finger.drag && finger.y - t.clientY > 12) { finger.drag = true; held = false; clearTimeout(holdTimer); hideTip(); touchPt({ clientX: finger.x, clientY: finger.y }); Cards3D.take(finger.id); }
+      if (finger.drag) { MFUI.overHud = false; touchPt(t); Cards3D.move(); }
+    }, { passive: false });
+    const lift = (e) => { if (!finger) return; const drag = finger.drag; finger = null; if (!drag) return; e.preventDefault(); if (e.type === 'touchend') Cards3D.up(); else Cards3D.cancel(); MFUI.mx = MFUI.my = -9999; };
+    root.addEventListener('touchend', lift, { passive: false }); root.addEventListener('touchcancel', lift, { passive: false });
+    root.addEventListener('contextmenu', (e) => { e.preventDefault(); if (canCancel()) backOrCancel(); });
+    root.addEventListener('wheel', (e) => { if (e.target.closest('.mfh-text, .mfh-lore, .mfh-slots.is-scroll')) return; e.preventDefault(); setZoom(zoom * (e.deltaY > 0 ? 0.92 : 1.08)); }, { passive: false });
+    root.addEventListener('click', (e) => {
+      if (held) { held = false; return; }   // that was a long press: it showed the tooltip
+      if (e.detail && cardOf(e)) return;   // pointer: already handled on press and release (keyboard clicks have no detail)
+      const b = e.target.closest('[data-act]'); if (b) act(b.dataset.act, b.dataset.id);
+    });
+    document.body.appendChild(root);
+  }
+  return {
+    init, sync, style,
+    cardSize: () => { const c = root && root.querySelector('.mfh-slot'); return { w: c ? c.offsetWidth : 158, h: c ? c.offsetHeight : 236 }; },
+    // A HUD button has the keyboard focus (reached with Tab): Enter and Space belong to it.
+    focused: () => !!root && !root.hidden && root.contains(document.activeElement),
+  };
+})();

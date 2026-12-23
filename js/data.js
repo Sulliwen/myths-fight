@@ -166,6 +166,7 @@ const MFSettings = (function () {
     menuTheme: 1,           // thème musical du menu : 1 (défaut, liste de quatre pistes), 2 (second seul) ou 3 (réarrangement orchestral du 1) — voir MENU_THEMES
     cardMode: false,        // prototype des cartes en partie (docs/18) : Olympe, rendu 3D, contre l'IA
     menuStyle: 'cartes',    // look du menu principal : 'cartes' ou 'fresque' (js/menu-ui.js, docs/07)
+    hudStyle: 'cartes',     // HUD de la 3D : 'cartes' ou 'bandeau' (js3d/hud-ui.js, docs/07)
   };
   let s = Object.assign({}, defaults);
   try { const raw = localStorage.getItem(KEY); if (raw) s = Object.assign(s, JSON.parse(raw)); } catch (e) {}
@@ -924,19 +925,20 @@ const FACTIONS = {
           return { mythique: { faveur: faveur }, legendaire: { faveur: faveur, mana: mana } };   // mana = Ouranien seul
         })(),
         rankLore: {
-          mortel: "Pâtre à l'œil unique, tel Polyphème gardant ses troupeaux au fond de sa caverne : une brute sans malice, qui broie du gourdin et de la masse de pierre tout ce qui passe à portée de bras.",
+          mortel: "Pâtre de haute taille, il a trouvé au fond d'une caverne un crâne énorme, percé d'un seul trou au milieu du front. Il s'en coiffe, et les voyageurs jurent avoir vu un géant à l'œil unique. Il a pourtant deux yeux pour viser, et ses poings font le reste.",
           mythique: "Gastérocheire, « mains-au-ventre », maçon des murs cyclopéens de Mycènes et de Tirynthe, dont chaque bloc pèse plus qu'un attelage. Ce qu'il sait bâtir, il sait le jeter : il ramasse un rocher et le catapulte au loin.",
           legendaire: "Brontès, Stéropès, Argès — les trois grands Cyclopes d'Hésiode, fils d'Ouranos, forgerons de la foudre de Zeus. Leur jet de pierre est le plus dévastateur, et de leur œil unique jaillit un rai de feu forgé à la source de l'éclair.",
         },
-        noms: { mortel: 'Cyclope Berger', mythique: 'Cyclope Artisan', legendaire: 'Cyclope Ouranien' },
-        lore: "Cyclope Berger : pâtre à l'œil unique façon Polyphème, brute de mêlée qui broie au gourdin et à la masse de pierre. Cyclope Artisan : gastérocheire (« mains-au-ventre »), bâtisseur des murs cyclopéens de Mycènes, Tirynthe et Argos ; il lance d'énormes blocs ramassés au sol. Cyclope Ouranien : Brontès, Stéropès et Argès, les trois grands Cyclopes d'Hésiode, fils d'Ouranos, forgerons de la foudre de Zeus — leur jet est le plus dévastateur." },
+        noms: { mortel: 'Berger au crâne', mythique: 'Cyclope Artisan', legendaire: 'Cyclope Ouranien' },
+        lore: "Berger au crâne : un colosse à deux yeux, coiffé d'un crâne d'éléphant nain dont le trou passe pour un œil unique ; il broie à mains nues. Cyclope Artisan : gastérocheire (« mains-au-ventre »), bâtisseur des murs cyclopéens de Mycènes, Tirynthe et Argos ; il lance d'énormes blocs ramassés au sol. Cyclope Ouranien : Brontès, Stéropès et Argès, les trois grands Cyclopes d'Hésiode, fils d'Ouranos, forgerons de la foudre de Zeus — leur jet est le plus dévastateur." },
       // GORGONE (regard pétrifiant, projectile) — le « tir » est le RAYON DE REGARD projeté depuis la TÊTE (pas un objet
       //   lancé d'une main). launchBone = tête (cf. js3d/models.js). projReleaseFrac = frame où le regard/les serpents se
       //   PROJETTENT vers l'avant (apex du geste de tête/chevelure) : Gorgone & Euryale 0,58 (même rig Mixamo, geste de
       //   présentation main/serpents), Méduse 0,75 (la tête s'avance dans l'axe du regard, serpents projetés). Override
       //   PAR RANG via rankBase. projColor verdâtre = teinte de pétrification (méta projectile, repli projKind 'arrow').
       { id: 'gorgone', role: 'ranged', b: 'Antre des Gorgones', lignee: 'Sœurs Gorgones', projReleaseFrac: 0.57, projColor: '#9fe6a0',
-        rankBase: { mythique: { projReleaseFrac: 0.57 }, legendaire: { projReleaseFrac: 0.75 } },
+        // Mortel (rangs 1-2) = Dame aux tresses : une archère, flèche ordinaire lâchée comme celle de la Chasseresse (0,62).
+        rankBase: { mortel: { projReleaseFrac: 0.62, projColor: '#ffe9a0' }, mythique: { projReleaseFrac: 0.57 }, legendaire: { projReleaseFrac: 0.75 } },
         // CAPACITÉS DE CRÉATURE (docs/14 §9.6) — jauge MANA partagée (régén passive), résolue par rang :
         //   - Euryale (mythique) : « Le Cri d'Euryale » — AUTO, onde en cône qui empile une entrave (→ racine au plafond).
         //   - Méduse (légendaire) : cumule Le Cri + « Regard pétrifiant » — ACTIVABLE en cône (pétrifie par rang de la cible).
@@ -959,11 +961,11 @@ const FACTIONS = {
           return { mythique: { mana: mana }, legendaire: { mana: mana } };
         })(),
         rankLore: {
-          mortel: "Sœur au front ceint de serpents, dont le seul regard glace le sang. De loin, sans lever la main, elle darde vers l'ennemi un trait de son œil — et la chair, lentement, prend le froid de la pierre.",
+          mortel: "Reine des rives du lac Tritonis, elle chasse et mène les Libyens au combat. De loin, on croirait que ses tresses rampent sur ses épaules. Ceux qui l'ont vue en sont restés figés : sa beauté suffit à l'expliquer. Ses flèches, elles, n'ont rien d'une légende.",
           mythique: "Euryale l'immortelle, dont le hurlement de rage — quand tomba sa sœur — retentit sur toute la terre. Son Cri déferle en onde sur ceux d'en face, et leurs membres, saisis d'effroi, se figent sur place.",
           legendaire: "Méduse, seule mortelle des trois sœurs, la plus redoutée : quiconque croise son regard se change en pierre. À son Cri les rangs vacillent ; sous son Regard, ils se dressent statues — figés pour toujours au champ.",
         },
-        noms: { mortel: 'Gorgone', mythique: 'Euryale', legendaire: 'Méduse' }, lore: "Les Gorgones au regard pétrifiant ; Méduse, la plus célèbre, change en pierre quiconque croise son regard." },
+        noms: { mortel: 'Dame aux tresses', mythique: 'Euryale', legendaire: 'Méduse' }, lore: "Dame aux tresses : une reine chasseresse, dont les tresses passent de loin pour des serpents. Euryale et Méduse : les Gorgones ; Méduse, la plus célèbre, change en pierre quiconque croise son regard." },
     ],
   },
   asgard: {
@@ -1112,7 +1114,7 @@ function factionLocked(fid) { return !!(FACTIONS[fid] && FACTIONS[fid].locked); 
       CREATURES[cid] = {
         nom: L.noms, kind: A.kind, base: base, attack: L.attack || A.attack, armor: L.armor || A.armor,
         // lignee = nom de la LIGNÉE (≠ noms par rang) : la famille dont les 3 rangs sont des membres
-        // (ex. lignée « Cyclope » → Cyclope Berger / Artisan / Ouranien). Repli sur le nom Mortel si absent.
+        // (ex. lignée « Cyclope » → Berger au crâne / Cyclope Artisan / Ouranien). Repli sur le nom Mortel si absent.
         lignee: L.lignee || L.noms.mortel,
         // rankBase = overrides de stats PAR RANG (fusionnés sur `base` dans computeStats selon le rang).
         rankBase: L.rankBase || null,
@@ -1481,10 +1483,10 @@ const CARD_DECKS = {
     { kind: 'lignee', ref: 'oly_hoplite', n: 5 }, { kind: 'lignee', ref: 'oly_chasseur', n: 4 },
     { kind: 'lignee', ref: 'oly_limier', n: 4 }, { kind: 'lignee', ref: 'oly_geant', n: 3 },
     { kind: 'tour', ref: 'oly_tour', n: 4 },
-    { kind: 'mortelle', ref: 'oly_hoplite', n: 4 }, { kind: 'mortelle', ref: 'oly_chasseur', n: 3 },
-    { kind: 'mortelle', ref: 'oly_limier', n: 3 }, { kind: 'mortelle', ref: 'oly_geant', n: 2 },
-    { kind: 'mythique', ref: 'oly_hoplite', n: 2 }, { kind: 'mythique', ref: 'oly_chasseur', n: 2 },
-    { kind: 'mythique', ref: 'oly_limier', n: 1 }, { kind: 'mythique', ref: 'oly_geant', n: 1 },
+    { kind: 'surnaturelle', ref: 'oly_hoplite', n: 4 }, { kind: 'surnaturelle', ref: 'oly_chasseur', n: 3 },
+    { kind: 'surnaturelle', ref: 'oly_limier', n: 3 }, { kind: 'surnaturelle', ref: 'oly_geant', n: 2 },
+    { kind: 'mythologique', ref: 'oly_hoplite', n: 2 }, { kind: 'mythologique', ref: 'oly_chasseur', n: 2 },
+    { kind: 'mythologique', ref: 'oly_limier', n: 1 }, { kind: 'mythologique', ref: 'oly_geant', n: 1 },
     { kind: 'divine', ref: 'oly_hoplite', n: 1 },
     { kind: 'pouvoir', ref: 3, n: 1 },   // Colère de Poséidon ; la Foudre est le pouvoir d'ouverture
   ],
@@ -2162,7 +2164,6 @@ Balance.bootApply();
 function codexGuide() {
   const inc = CFG.incomeBase, tick = CFG.incomeTick, gold = CFG.startGold;
   // Raccourcis affichés via keyLabel : restent justes même après réassignation.
-  const kb = (typeof Keybinds !== 'undefined') ? Keybinds.get('build') : 'KeyB';
   const kl = (typeof keyLabel === 'function') ? keyLabel : (c => c);
   const p1 = kl((typeof Keybinds !== 'undefined') ? Keybinds.get('power1') : 'KeyA');
   const p2 = kl((typeof Keybinds !== 'undefined') ? Keybinds.get('power2') : 'KeyZ');
@@ -2181,7 +2182,7 @@ function codexGuide() {
     tr("La Faveur se régénère seule et finance les pouvoirs divins."),
     "",
     { h: tr('Recruter') },
-    tpl("Choisissez un bâtiment avec les touches 1 à 8, ou ouvrez la construction avec {0}, puis posez-le dans votre zone.", kl(kb)),
+    tr("Choisissez un bâtiment en bas de l'écran ou avec les touches 1 à 8, puis posez-le dans votre zone."),
     tr("Le bâtiment fait apparaître ses créatures par vagues. Elles avancent et combattent seules."),
     "",
     { h: tr('Évoluer') },
@@ -2287,8 +2288,8 @@ const COMBAT_SFX = {
   oly_chasseur: { hit: 'blade',  shot: 'bow',   death: 'human' },
   oly_limier:   { hit: 'bite',   death: 'beast' },
   oly_serpent:  { hit: 'bite',   death: 'monster' },
-  oly_geant:    { hit: 'blunt',  shot: 'rock',  death: 'monster' },
-  oly_gorgone:  { hit: 'bite',   shot: 'magic', death: 'monster' },
+  oly_geant:    { hit: 'blunt',  shot: 'rock',  death: 'monster', rank: { mortel: { death: 'human' } } },   // Mortel : un homme
+  oly_gorgone:  { hit: 'bite',   shot: 'magic', death: 'monster', rank: { mortel: { hit: 'blade', shot: 'bow', death: 'human' } } },   // Mortel : une archère
   // Asgard
   asg_berserker: { hit: 'blade', death: 'human' },
   asg_loup:      { hit: 'bite',  death: 'beast' },

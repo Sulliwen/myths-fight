@@ -14,14 +14,14 @@
 const CARD_KINDS = {
   lignee:   { pile: 'terre', target: 'sol' },
   tour:     { pile: 'terre', target: 'sol' },
-  mortelle: { pile: 'ciel',  target: 'demeure', rank: 2 },
-  mythique: { pile: 'ciel',  target: 'demeure', rank: 3 },
+  surnaturelle: { pile: 'ciel', target: 'demeure', rank: 3 },   // one card per new tier (docs/03): 3, 5, 7
+  mythologique: { pile: 'ciel', target: 'demeure', rank: 5 },
   divine:   { pile: 'ciel',  target: 'demeure', rank: 7 },
   pouvoir:  { pile: 'ciel',  target: 'sanctuaire' },
 };
 const CARD_PILES = ['terre', 'ciel'];
 /* Refusal shown when a rank needs a card (ranks missing here are paid in gold alone). */
-const CARD_RANK_WHY = { 2: 'Il faut une carte Mortelle', 3: 'Il faut une carte Mythique', 7: 'Il faut la carte Divine' };
+const CARD_RANK_WHY = { 3: 'Il faut une carte Surnaturelle', 5: 'Il faut une carte Mythologique', 7: 'Il faut la carte Divine' };
 
 function shuffleCards(list, rng) {
   for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)), t = list[i]; list[i] = list[j]; list[j] = t; }

@@ -273,7 +273,7 @@
   function buildPane() {
     wrap = document.createElement('div');
     wrap.id = 'mf-balance-panel';
-    wrap.style.cssText = 'position:fixed;top:8px;right:8px;width:304px;max-height:94vh;overflow-y:auto;z-index:99999;font-size:11px;';
+    wrap.style.cssText = 'position:fixed;top:84px;right:8px;width:304px;max-height:86vh;overflow-y:auto;z-index:99999;font-size:11px;';
     document.body.appendChild(wrap);
 
     // Poignée de déplacement (collante en haut → reste visible même quand le panneau défile) + bouton Réduire.

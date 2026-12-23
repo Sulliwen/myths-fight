@@ -203,7 +203,7 @@ function canEvolve(world, p, b, byCard) {
   const nr = b.rankNum + 1;
   if (nr > RANK_MAX) return null;
   if (b.type === 'recruit' && demeuresAtRank(world, p, nr) >= rankQuota(nr)) return { ok: false, why: 'Quota du rang visé atteint' };
-  const card = p.cards && !byCard && rankNeedsCard(p, b, nr);   // docs/18 : rangs 2, 3 et 7
+  const card = p.cards && !byCard && rankNeedsCard(p, b, nr);   // docs/18 : rangs 3, 5 et 7
   if (card) return { ok: false, why: card };
   return { ok: true, rank: tierOfRank(nr), rankNum: nr, cost: demeureParams(b.defId, nr).cost };
 }
@@ -1250,6 +1250,19 @@ function raTick(world, p, i, dt, dbg) {
   // FX du flux (faisceau soutenu) = ressort de l'UI : elle lit raFiring(p)/raTargetPoint(world,p) — pas de FX ici.
 }
 
+/* Stats of the creature a dwelling sends out: its rank, then the upgrades bought (multiplied, BEFORE hp/maxHp are fixed). Also read by the HUD. */
+function recruitStats(b) {
+  const st = computeStats(b.creatureId, rankNum(b.rankNum || b.rank));
+  if (b.statUp) {
+    const step = CFG.statUpgrade.step;
+    for (const k of CFG.statUpgrade.stats) {
+      const lvl = b.statUp[k] || 0;
+      if (lvl > 0 && typeof st[k] === 'number') st[k] = st[k] * (1 + step * lvl);
+    }
+    if (b.statUp.hp) st.hp = Math.round(st.hp);   // whole number for hp/maxHp
+  }
+  return st;
+}
 /* --- Vagues --- */
 // offset (optionnel) : { dx, dy } déplacement DÉTERMINISTE depuis (b.x, LANE_Y) pour une libération en lot
 // (muster). Absent → spawn normal : décalage X fixe + gigue Y via world.rng (comportement inchangé).
@@ -1257,16 +1270,7 @@ function raTick(world, p, i, dt, dbg) {
 function spawnUnit(world, b, offset) {
   if (world.units.length >= CFG.unitCap) return false;
   const rn = rankNum(b.rankNum || b.rank);
-  const st = computeStats(b.creatureId, rn);
-  // Améliorations de caractéristiques de la demeure (multiplicatif, appliqué AVANT de fixer hp/maxHp).
-  if (b.statUp) {
-    const step = CFG.statUpgrade.step;
-    for (const k of CFG.statUpgrade.stats) {
-      const lvl = b.statUp[k] || 0;
-      if (lvl > 0 && typeof st[k] === 'number') st[k] = st[k] * (1 + step * lvl);
-    }
-    if (b.statUp.hp) st.hp = Math.round(st.hp);   // conserve l'entier pour hp/maxHp
-  }
+  const st = recruitStats(b);
   // Placement : lot muster → offset déterministe (aucun world.rng) ; sinon décalage fixe + gigue Y seedée.
   const px = offset ? b.x + offset.dx : b.x + (b.side === 'left' ? 8 : -8);
   const py = offset ? LANE_Y + offset.dy : LANE_Y + (world.rng() - 0.5) * 22;

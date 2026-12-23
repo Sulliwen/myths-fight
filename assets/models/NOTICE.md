@@ -80,6 +80,7 @@ Le jeu (`js3d/render3d.js`) ne charge que `*/creatures/*.glb`, `*/buildings/*.gl
 - Les quatre bipèdes utilisent des mouvements Mixamo (Adobe), à ne pas redistribuer bruts. L’Hoplite, le Cyclope Berger et la Gorgone gardent leur armature Mixamo. L’Hoplite conserve son `Brace`, sa mort maison retargetée (`sources/olympe/death_retarget/`), son bouclier et sa lance raccourcie à l’arrière.
 - La Chasseresse conserve la géométrie et la texture Hyper3D. Son armature dérive du squelette Hyper3D avec des articulations et des poids retravaillés. Les mouvements Mixamo et la chute maison sont adaptés à cette armature. L’arc, la corde, les flèches et le carquois du pilote sont créés dans `sources/olympe/toxotes/build_huntress.py`.
 - Le Molosse et le Serpent conservent leurs armatures et clips Mesh2Motion et les morts du projet. Les mâchoires, palais et crocs ont été adaptés par script. Le Cyclope Berger et la Gorgone reprennent la chute maison de la Chasseresse, adaptée à leur morphologie. Les attributions historiques ci-dessous restent applicables aux éléments conservés.
+- `berger_crane.glb`, `berger_crane_r2.glb`, `dame_tresses.glb` et `dame_tresses_r2.glb` (2026-12-23) remplacent en jeu `cyclope.glb` et `gorgone.glb` aux rangs 1 et 2. Corps et textures : fal.ai (FLUX 3.1 puis Hyper3D Low Poly). Mouvements : Mixamo (Adobe), à ne pas redistribuer bruts, et chute du projet. Armature adaptée, poids, crâne, défenses, cape, arc, diadème et bijoux : `sources/olympe/mortels_build.py`.
 - [Sources, méthode de reconstruction et contrôles](sources/olympe/REFONTE-MORTELS.md). Les fichiers Blender contiennent les animations de travail et restent hors distribution.
 
 ### Bâtiments d’Olympe — kit de faction (prototype 2026-12)
@@ -340,6 +341,7 @@ séparée — accessoire d'arme légitime.)*
   (pas de clip Mixamo brut dans ce GLB) → **libre dans le jeu**, non redistribuable hors jeu en FBX brut.
 
 ### `olympe/creatures/myrmidon.glb` — Myrmidon (Hoplite mythique)
+- **Correction (2026-12-23, aussi `champion_ares.glb`)** : piste de translation constante de la lance retirée du clip `Attack` ; elle l'envoyait à une trentaine d'unités de la main.
 - **= `hoplite.glb` + 3 changements minimaux** (2026-06-29, révisé). **Même mesh, même rig Mixamo 33 os,
   mêmes clips Idle/Walk/Attack** (mêmes durées exactes : Attack 1.233 s, Idle 2.033 s, Walk 0.900 s ;
   cadence 30 fps préservée à l'import/export). **Lance** (`Spear`) et **bouclier** (`Shield`) restent

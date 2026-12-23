@@ -169,23 +169,14 @@ const UNIT_MODELS = {
         impactSocket: 'head1', impactFrac: 0.45, clipDuration: 2.000 },
     },
   },
-  oly_gorgone: {   // Corps fal.ai au rang Mortel. Gorgone sur rig Mixamo, chevelure de serpents et péplos.
-    // NB : modèle Mixamo skinné « pur » (sans accessoire) → bbox de repos ~0, inexploitable par le height-scaling.
-    // On force scale (≈2.7 m de haut au final). Rig Mixamo l'a fortement rétréci (h≈0.22).
-    // yOffset 0 (corr. juin 2026) : l'ancien -0.75 ENTERRAIT le modèle jusqu'à la taille (bbox de repos Mixamo ≈0 → posY≈yOffset,
-    //   donc un yOffset négatif enfonce tout le corps). Pieds du mesh skinné ≈ origine → yOffset 0 plante les pieds au sol
-    //   (point le plus bas Idle/Walk mesuré ≈0 ; faible creux Walk ~3 cm, négligeable). Vérifié au rendu moteur (feet on floor).
-    url: 'assets/models/olympe/creatures/gorgone.glb', scale: 12.5, faceOffset: 0, yOffset: 0,
-    clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', death: 'Death' },   // marche = "Forward Crossed" (démarche chaloupée)
-    // CONTRAT DE SYNCHRO COMBAT — distance / REGARD PÉTRIFIANT (cf. docs/10, combat-sync). Le « tir » est le rayon de
-    //   regard projeté depuis la TÊTE (pas un objet d'une main) → launchBone = 'mixamorig:Head' (os normalisé côté
-    //   renderer). releaseFrac = projection du regard : après le ramassement (tête baissée, mains jointes), la tête se
-    //   REJETTE en arrière (visage présenté) et les bras s'ouvrent au maximum → clé 21/37 = frac 0,57 du clip Attack.
-    //   Clip Attack COMPLET 1,233 s (corr. 2026-12-16) : l'ancien clip de 1,042 s n'était qu'une TRANCHE (images 40→70
-    //   sur 99) du clip Mixamo 3,3 s, coupée en plein geste (pose finale ≠ pose initiale → saut à chaque boucle). Geste
-    //   entier recompressé par phase (jaillissement gardé lisible), boucle exacte, 1re pose = pose 0 de l'Idle
-    //   (sources/olympe/gorgone/gorgone_attack_fix.blend). MÊME rig/anim Mixamo qu'Euryale → contrat partagé (hérité).
-    launchBone: 'mixamorig:Head', releaseFrac: 0.57, clipDuration: 1.233,
+  oly_gorgone: {   // Mortel (rangs 1-2) : « Dame aux tresses », la Méduse du sceptique (docs/05). UN corps Hyper3D pour les deux rangs.
+    // Rig adapté à la pose en A et poids peints (sources/olympe/mortels_build.py) ; clips et arc de la Chasseresse.
+    // Elle TIRE À L'ARC : contrat de la Chasseresse (main gauche, 0,62 × 1,6 s ; projReleaseFrac dans rankBase.mortel).
+    // Euryale et Méduse projettent leur regard : elles redéclarent leur contrat complet ci-dessous.
+    url: 'assets/models/olympe/creatures/dame_tresses.glb', scale: 1.45, faceOffset: 0, yOffset: 0,
+    clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', death: 'Death' },
+    launchBone: 'mixamorig:LeftHand', releaseFrac: 0.62, clipDuration: 1.600,
+    byRank: { 2: { url: 'assets/models/olympe/creatures/dame_tresses_r2.glb' } },   // + diadème, attaches de tresses et bracelets en serpent
     ranks: {   // rang Mythique : Euryale, sœur de Méduse — gorgone humanoïde (corps du source, rig/anims Mixamo comme la Gorgone mortelle), chevelure de serpents.
       // Mixamo skinné pur → scale FORCÉ (cf. Gorgone mortelle). À scale 1.17 → ≈3.0 m (× RANK_SCALE myth ×1.32) : entre la Gorgone mortelle (~2.7 m) et Méduse légendaire (~3.5 m).
       // Contrat de regard ré-énoncé explicitement : même clip Attack complet que la Gorgone mortelle (corr. 2026-12-16,
@@ -204,26 +195,20 @@ const UNIT_MODELS = {
         launchBone: 'head', releaseFrac: 0.75, clipDuration: 1.250 },
     },
   },
-  oly_geant: {   // Corps fal.ai au rang Mortel. Cyclope Berger sur rig Mixamo.
-    // Échelle explicite pour le rig Mixamo. Le décalage vertical est ajusté aux pieds du Berger fal.ai.
-    url: 'assets/models/olympe/creatures/cyclope.glb', scale: 2.05, faceOffset: 0, yOffset: -0.11,
+  oly_geant: {   // Mortel (rangs 1-2) : « Berger au crâne », le Cyclope du sceptique (docs/05) : deux yeux, un crâne d'éléphant nain sur la tête.
+    // UN corps Hyper3D pour les deux rangs, rig adapté à la pose en A et poids peints (sources/olympe/mortels_build.py) ;
+    // clips de l'ancien Cyclope mortel (cyclope.glb), même geste d'écrasement et même durée.
+    url: 'assets/models/olympe/creatures/berger_crane.glb', scale: 1.75, faceOffset: 0, yOffset: 0,
     clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', death: 'Death' },
-    // walkRate = CALIBRATION ANTI FOOT-SLIDING (défaut 1 ailleurs → aucune créature standard touchée).
-    //   Multiplicateur de la cadence de marche (timeScale du clip Walk, appliqué APRÈS le clamp dans
-    //   render3d.switchAction). Le Cyclope réutilise un cycle de marche Mixamo humanoïde mais est mis à
-    //   ~4 m (scale 2.05 × RANK_SCALE) : à l'échelle de rendu, la pointe d'appui RECULE bien plus vite que
-    //   la vitesse de déplacement (1.26 u/s = sim speed 12 × MAP.sx 0.105) → les pieds patinent. On
-    //   RALENTIT la cadence (déplacement monde INCHANGÉ, toujours piloté par la sim) pour que la vitesse-
-    //   monde de la pointe posée ≈ la vitesse de locomotion → pied planté. LES 3 RANGS RALENTISSENT (wr<1).
-    //   MÉTHODE (objective, pas « à l'œil ») : harnais three.js headless reproduisant buildModelUnit +
-    //   locomotion sim ; on mesure S = vitesse-monde reculée de la pointe (ToeBase) PENDANT l'appui à ts=1,
-    //   puis ts* = vWorld/S (1.26/S). Recoupé par un optimiseur balayant ts pour MINIMISER l'excursion-monde
-    //   réelle du pied posé. Mortel cyclope.glb (Walk 1.467 s, S≈2.47 u/s) : ts*≈0.51 → walkRate 0.75
-    //   (base ts 0.667). [Résiduel ~5-8 cm = roulé talon-pointe du clip humain, non éliminable sans IK.]
-    walkRate: 0.75,
+    byRank: { 2: { url: 'assets/models/olympe/creatures/berger_crane_r2.glb' } },   // + défenses et cape de peaux
+    // walkRate = CALIBRATION ANTI FOOT-SLIDING : multiplicateur de la cadence du clip Walk (timeScale, appliqué APRÈS le
+    //   clamp dans render3d.switchAction) pour que le pied posé recule à la vitesse de déplacement (sim speed 12 × MAP.sx
+    //   0.105 = 1.26 u/s). Vitesse moyenne du pied porteur à timeScale 1 : 2.21 u/s (ancien cyclope.glb : 2.54 à 0.75)
+    //   → 0.75 × 2.54 / 2.21 = 0.86. Les rangs supérieurs ont leur propre valeur.
+    walkRate: 0.86,
     // CONTRAT DE SYNCHRO COMBAT — Berger (mortel) = MÊLÉE d'écrasement (cf. docs/10, combat-sync). impactSocket =
     //   'mixamorig:RightHand' (main qui écrase). impactFrac = apex du geste : la main de jet atteint l'extension max
-    //   avant (peakFwdZ + maxStep) à frac 0,50 sur le clip Attack de cyclope.glb (2,700 s). clipDuration 2,700 s.
+    //   avant (peakFwdZ + maxStep) à frac 0,50 sur le clip Attack de cyclope.glb, repris tel quel (2,700 s). clipDuration 2,700 s.
     //   ⚠️ N'affecte QUE le Berger : Artisan/Ouranien (rangs distance) ont leur propre contrat launchBone ci-dessous.
     impactSocket: 'mixamorig:RightHand', impactFrac: 0.50, clipDuration: 2.700,
     // ===== CONTRAT VISUEL « Rayon de l'œil » (capacité 'auto' beam — docs/10 & 14 §6, agent combat-sync) =====

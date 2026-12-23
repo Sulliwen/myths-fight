@@ -14,14 +14,13 @@ let world = makeWorld(1);
 window.MF_getWorld = function () { return world; };
 let last = performance.now(), gt = 0;
 /* mode : 'menu' | 'faction' | 'sandbox' | 'options' | 'codex' | 'codextext' | 'play' | 'pause' | 'over' */
-const MFUI = { mode: 'menu', optionsFrom: 'menu', codexFrom: 'menu', codexPage: 'histoire', difficulty: 'debutant', rebinding: null, buttons: [], selected: null, group: null, lastTap: null, divineMode: null, abilityMode: null, placing: null, aim: null, facing: null, buildMenu: false, toastMsg: '', toastT: 0, hover: null, hoverPrev: null, hoverT: 0, touchHold: false, mx: 0, my: 0, nx: 0, ny: 0, touch: (typeof MFEnv !== 'undefined' && MFEnv.touch), controlledSide: 'left', sandboxLeft: 'olympe', sandboxRight: 'khemet' };
+const MFUI = { mode: 'menu', optionsFrom: 'menu', codexFrom: 'menu', codexPage: 'histoire', difficulty: 'debutant', rebinding: null, buttons: [], selected: null, group: null, lastTap: null, divineMode: null, abilityMode: null, placing: null, aim: null, facing: null, buildMenu: false, toastMsg: '', toastT: 0, hover: null, hoverPrev: null, hoverT: 0, touchHold: false, overHud: false, mx: 0, my: 0, nx: 0, ny: 0, touch: (typeof MFEnv !== 'undefined' && MFEnv.touch), controlledSide: 'left', sandboxLeft: 'olympe', sandboxRight: 'khemet' };
 // Camp contrôlé par le joueur humain. Toujours 'left' hors Bac à sable ; en sandbox, bascule J1/J2 (Tab).
 const player = () => world.players[MFUI.controlledSide];
 function toast(m) { MFUI.toastMsg = m; MFUI.toastT = 1.7; }
 
 init3D(sceneCanvas);
 
-function shorten(s, n) { return s.length > n ? s.slice(0, Math.max(1, n - 1)) + '…' : s; }
 // `opts.sandbox` → mode Bac à sable (or illimité, deux camps humains) ; `opts.rightFaction` fige la
 // faction adverse (sinon aléatoire ≠ joueur). Nettoie les objets 3D et réinitialise l'état d'édition.
 function newGame(faction, level, opts) {
@@ -82,7 +81,7 @@ function commitPlacement() {
   const a = MFUI.aim; MFUI.aim = null;
   if (!a || !MFUI.placing || MFUI.mode !== 'play') return;
   const byCard = Cards3D.busy(), r = byCard ? Cards3D.place(a.x, a.y, MFUI.facing) : buyBuilding(world, player(), MFUI.placing, a.x, a.y, MFUI.facing);
-  if (r.ok) { Sound.build(); if (byCard || buildBlocked(world, player(), MFUI.placing)) cancelPlacing(); }
+  if (r.ok) { Sound.build(); if ((byCard && !Cards3D.busy()) || buildBlocked(world, player(), MFUI.placing)) cancelPlacing(); }   // carte jouée, ou plus de quoi en construire un autre
   else { toast(tr(r.why)); Sound.error(); }
 }
 function trackAim() { if (!MFUI.aim) return; const g = pickGround(MFUI.nx, MFUI.ny); if (g) aimAt(MFUI, g.x, g.y); }
@@ -145,15 +144,8 @@ window.addEventListener('resize', resize); resize();
 // (W/scale × H/scale) puis agrandi → boutons/textes plus gros (cibles ~44 px). Les coords curseur
 // vivent dans CE même espace logique (clientX/scale) pour que le test de boutons reste cohérent.
 function hudScale() { return (typeof MFEnv !== 'undefined' && MFEnv.uiScale) ? MFEnv.uiScale : 1; }
-// Géométrie du bouton flottant « Retour / Annuler » (tactile), dans l'espace HUD logique. Placé dans le
-// coin BAS-droit, à droite de la barre « Construire » : pouce accessible et, surtout, dégagé du coin
-// haut-droit encombré (barres de Sanctuaire + colonne de pouvoirs) — fini le chevauchement Retour ↔
-// barre du Sanctuaire ennemi sur écran étroit. bs borné [44 ; 56] px pour tenir dans la barre du bas.
-function backBtnZone(W, H) {
-  const bs = Math.max(44, Math.min(56, Math.round(46 * hudScale())));
-  return { x: W - bs - 12, y: H - 60 + (60 - bs) / 2, s: bs };   // centré verticalement dans la barre du bas (60 px)
-}
 function setMouse(e) {
+  MFUI.overHud = false;
   const W = window.innerWidth, H = window.innerHeight, s = hudScale();
   MFUI.mx = e.clientX / s; MFUI.my = e.clientY / s;
   MFUI.nx = (e.clientX / W) * 2 - 1; MFUI.ny = -((e.clientY / H) * 2 - 1);   // picking 3D : NDC plein écran (non scalé)
@@ -178,7 +170,7 @@ function handlePrimaryTap(dbl) {
   if (Cards3D.tap()) return;   // carte de rang ou de pouvoir en main → jouée sur la cible
   if (MFUI.placing) {
     if (hitButtons(MFUI.mx, MFUI.my)) return;          // tap palette = change de bâtiment
-    const g = pickGround(MFUI.nx, MFUI.ny);
+    const g = Cards3D.spot() || pickGround(MFUI.nx, MFUI.ny);   // carte tenue : l'aimant choisit l'emplacement
     if (g) beginPlacement(g.x, g.y);                   // construit au relâchement (commitPlacement)
     return;
   }
@@ -198,7 +190,7 @@ function handlePrimaryTap(dbl) {
   }
   if (dbl) { doubleTapSelect(MFUI, world); Sound.select(); return; }
   if (hitButtons(MFUI.mx, MFUI.my)) return;
-  if (MFUI.buildMenu) { MFUI.buildMenu = false; return; }   // tap ailleurs ferme le menu
+  MFUI.buildMenu = false;   // éventail de cartes : rabattu
   tapSelect(MFUI, pickEntity(MFUI.nx, MFUI.ny), MFUI.mx, MFUI.my, performance.now());
 }
 
@@ -255,6 +247,7 @@ hud.addEventListener('mousedown', e => {
   }
   handlePrimaryTap();
 });
+hud.addEventListener('dragstart', e => e.preventDefault());
 hud.addEventListener('contextmenu', e => { e.preventDefault(); if (Marquee3D.pending) { cancelMarquee3D(); return; } if (MFUI.aim) MFUI.aim = null; else if (Cards3D.cancel()) return; else if (MFUI.placing) cancelPlacing(); else if (MFUI.abilityMode !== null) MFUI.abilityMode = null; else if (MFUI.divineMode !== null) MFUI.divineMode = null; });
 hud.addEventListener('wheel', e => {
   e.preventDefault();
@@ -285,7 +278,7 @@ function startTouchHold(t) {
     tHoldTimer = 0;
     if (tMoved || !tStart) return;          // a glissé entre-temps → ce n'était pas un appui maintenu
     touchPt(t);                              // pose le curseur logique sous le doigt → registerButton détecte le survol
-    if (MFUI.placing && !buttonAt(MFUI.mx, MFUI.my)) { const g = pickGround(MFUI.nx, MFUI.ny); if (g) beginPlacement(g.x, g.y); tHeld = true; return; }   // pose : maintenir puis glisser oriente
+    if (MFUI.placing && !buttonAt(MFUI.mx, MFUI.my)) { const g = Cards3D.spot() || pickGround(MFUI.nx, MFUI.ny); if (g) beginPlacement(g.x, g.y); tHeld = true; return; }   // pose : maintenir puis glisser oriente
     MFUI.touchHold = true;                   // affiche le tooltip immédiatement (court-circuite le délai de survol)
     tHeld = true;                            // le relâchement suivant ne déclenchera pas l'action (cf. touchend)
   }, LONG_PRESS_MS);
@@ -397,7 +390,7 @@ window.addEventListener('keydown', e => {
     e.preventDefault(); return;
   }
   // [Espace] : pause/reprise de la production des demeures alliées sélectionnées.
-  if (e.code === Keybinds.get('pauseProd')) {
+  if (e.code === Keybinds.get('pauseProd') && !HUD3D.focused()) {
     const ds = selectedDemeures(MFUI);
     if (ds.length) toast(togglePauseAll(ds) ? tr('Production en pause') : tr('Production reprise'));
     e.preventDefault(); return;
@@ -422,14 +415,15 @@ window.addEventListener('keydown', e => {
       e.preventDefault(); return;
     }
   }
+  if (HUD3D.focused() && (e.key === 'Enter' || e.key === ' ')) return;   // bouton du HUD atteint au clavier
   const order = FACTIONS[player().faction].buildOrder;
   if (Cards3D.active()) {   // docs/18 : la touche de construction change de pioche, [1-7] prend une carte de la main
     if (e.code === Keybinds.get('build')) { chooseCardPile(player(), player().cards.next === 'terre' ? 'ciel' : 'terre'); Sound.select(); return; }
     const nth = /^(?:Digit|Numpad)([1-7])$/.exec(e.code);
     if (nth) { Cards3D.holdIndex(+nth[1] - 1); return; }
   }
-  // ouvre/ferme la grille de construction (raccourci personnalisable)
-  if (e.code === Keybinds.get('build')) { if (MFUI.placing) cancelPlacing(); MFUI.buildMenu = !MFUI.buildMenu; MFUI.divineMode = null; MFUI.abilityMode = null; MFUI.selected = null; return; }
+  // revient à la construction ; avec le HUD Cartes, relève ou rabat l'éventail (raccourci personnalisable)
+  if (e.code === Keybinds.get('build')) { if (MFUI.placing) cancelPlacing(); MFUI.buildMenu = HUD3D.style() === 'cartes' && !MFUI.buildMenu; MFUI.divineMode = null; MFUI.abilityMode = null; MFUI.selected = null; return; }
   // [1..8] = cases de la grille 2×4, par POSITION physique (e.code → indépendant de l'AZERTY/QWERTY).
   const dg = /^(?:Digit|Numpad)([1-8])$/.exec(e.code);
   if (dg) { const i = +dg[1] - 1; if (order[i]) startPlacing(order[i]); return; }
@@ -493,8 +487,9 @@ const BUILDING_STAT_KEYS = { h: 'hp', d: 'dmg', c: 'atkSpeed', t: 'range', s: 's
 /* Indice « [X] » de la touche d'amélioration pour une stat (chaîne vide si non mappée), pour les tooltips. */
 function statHotkeyHint(stat) { const l = Object.keys(BUILDING_STAT_KEYS).find(k => BUILDING_STAT_KEYS[k] === stat); return l ? '   [' + l.toUpperCase() + ']' : ''; }
 /* --- HUD (plein écran) --- */
+const HUD_FONT = "'Alegreya Sans', 'Segoe UI', 'Noto Sans SC', 'Microsoft YaHei', sans-serif";
 function T(g, s, x, y, c, align, size, weight) {
-  g.font = (weight || 'bold') + ' ' + (size || 14) + 'px monospace'; g.textAlign = align || 'left'; g.textBaseline = 'alphabetic';
+  g.font = (weight || 'bold') + ' ' + Math.round((size || 14) * 1.15) + 'px ' + HUD_FONT; g.textAlign = align || 'left'; g.textBaseline = 'alphabetic';
   g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillText(s, x + 1, y + 1); g.fillStyle = c; g.fillText(s, x, y);
 }
 // Survol & tooltip (coords écran). MFUI.hover = bouton sous le curseur cette frame, avec délai d'apparition.
@@ -520,7 +515,7 @@ function drawTooltip3D(g, lines, mx, my, W, H) {
   lines = lines.filter(function (l) { return l != null; });
   if (!lines.length) return;
   const pad = 8, lh = 18, fs = 13;
-  g.font = 'bold ' + fs + 'px monospace';
+  g.font = 'bold ' + Math.round(fs * 1.15) + 'px ' + HUD_FONT;
   let tw = 0; for (const l of lines) tw = Math.max(tw, g.measureText(l).width);
   const bw = Math.min(W - 8, tw + pad * 2), bh = lines.length * lh + pad * 2 - 4;
   let bx = mx + 16, by = my + 16;
@@ -739,17 +734,6 @@ function drawIcon3D(g, id, x, y, s, col) {
     default: { g.fillStyle = col; g.fillRect(cx - r * 0.6, cy - r * 0.6, r * 1.2, r * 1.2); }
   }
   g.restore();
-}
-function sancBar(g, x, y, w, ratio, side, alignRight) {
-  const pl = world.players[side], col = SIDE_COL[side];
-  const nom = FACTIONS[pl.faction].nom + (pl.isAI ? '  ⚔ ' + aiLevelDef(pl.aiLevel).nom : '');
-  T(g, '♛ ' + nom, alignRight ? x + w : x, y - 6, col.banner, alignRight ? 'right' : 'left', 14);
-  g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x - 1, y - 1, w + 2, 14);
-  g.fillStyle = '#3a1414'; g.fillRect(x, y, w, 12);
-  const fill = Math.max(0, Math.round(w * ratio)), fx = alignRight ? x + w - fill : x;
-  g.fillStyle = ratio > 0.33 ? '#e25a4e' : '#ff3b2f'; g.fillRect(fx, y, fill, 12);
-  g.fillStyle = 'rgba(255,255,255,0.3)'; g.fillRect(fx, y, fill, 3);
-  T(g, Math.max(0, Math.ceil(ratio * 100)) + '%', x + w / 2, y + 10, '#fff', 'center', 11);
 }
 /* barre de vie flottante (projetée depuis la position 3D vers le HUD) */
 function entityBar(g, sx, sy, ratio, side, wOverride) {
@@ -975,7 +959,6 @@ function drawGuardRing3D(g, ent, puls) {
   g.strokeStyle = 'rgba(143,192,240,' + (0.4 + 0.3 * puls).toFixed(2) + ')'; g.lineWidth = 1.5;
   g.beginPath(); g.ellipse(pg.x, pg.y, rr, rr * 0.42, 0, 0, 6.2832); g.stroke();
 }
-const ROLE_COL3 = { tank: '#c9cdd6', melee: '#d6b58a', ranged: '#9fd6a0', fast: '#e0b86a', aoe: '#c98bff', flyer: '#7fd2ff', heavy: '#b08a6a' };
 const ROLE_LBL = { tank: tr('Tank'), melee: tr('Mêlée'), ranged: tr('Distance'), fast: tr('Rapide'), aoe: tr('Zone'), flyer: tr('Volant'), heavy: tr('Siège') };
 // Vignettes des bâtiments (rendus du vrai modèle 3D, fond transparent) — chargées paresseusement, en cache.
 const buildIcons = {};
@@ -983,42 +966,6 @@ function buildIcon(id) {
   let im = buildIcons[id];
   if (!im) { im = new Image(); im.src = 'assets/ui/build-icons/' + id + '.png'; buildIcons[id] = im; }
   return im;
-}
-function drawBuildIcon(g, x, y, cell, def, fid, dis) {
-  g.globalAlpha = dis ? 0.5 : 1;
-  const im = def.id ? buildIcon(def.id) : null;
-  if (im && im.complete && im.naturalWidth) {
-    const m = 3, s = cell - 2 * m;            // image carrée, fidèle au modèle 3D
-    g.drawImage(im, x + m, y + m, s, s);
-  } else {                                     // repli procédural tant que la vignette n'est pas chargée
-    const cx = x + cell / 2, cy = y + cell / 2 + 6;
-    if (def.type === 'tower') {
-      g.fillStyle = '#8a8a98'; g.fillRect(cx - 6, cy - 12, 12, 18);
-      g.fillStyle = '#9aa0ac'; g.fillRect(cx - 9, cy - 16, 18, 5);
-      g.fillStyle = FACTIONS[fid].accent; g.fillRect(cx - 3, cy - 13, 6, 6);
-    } else {
-      const roof = ROLE_COL3[def.role] || '#cdbf9f';
-      g.fillStyle = '#b9a888'; g.fillRect(cx - 12, cy - 4, 24, 14);
-      g.fillStyle = roof; g.beginPath(); g.moveTo(cx - 14, cy - 4); g.lineTo(cx, cy - 17); g.lineTo(cx + 14, cy - 4); g.fill();
-      g.fillStyle = '#5a4630'; g.fillRect(cx - 3, cy + 2, 6, 8);
-    }
-  }
-  g.globalAlpha = 1;
-}
-function drawBuildTooltip(g, def, x, yBottom) {
-  const tw = 380, body = [];
-  if (def.type === 'recruit') {
-    body.push(tr('Produit') + ' : ' + CREATURES[def.creatureId].nom.mortel + '  ·  ' + (ROLE_LBL[def.role] || def.role));
-    body.push(tr('Coût') + ' ◆' + def.cost + '   ' + tr('revenu') + ' +' + def.income + '/tick   ' + tr('vague') + ' ' + def.interval.toFixed(1) + 's');
-  } else body.push(tr('Tour de défense') + '  ·  ' + tr('Coût') + ' ◆' + def.cost, tr('Peut se poser sur la route'));
-  const lore = wrapLines(g, def.lore || '', tw - 24, '12px monospace').slice(0, 3);
-  const th = 30 + body.length * 16 + lore.length * 15 + 6, ty = yBottom - th - 6;
-  g.fillStyle = 'rgba(8,12,24,0.97)'; g.fillRect(x, ty, tw, th);
-  g.strokeStyle = '#56688f'; g.lineWidth = 1.5; g.strokeRect(x + 0.5, ty + 0.5, tw - 1, th - 1);
-  T(g, def.nom, x + 12, ty + 22, '#ffd54a', 'left', 15);
-  let yy = ty + 40;
-  for (const b of body) { T(g, b, x + 12, yy, '#cdd6ee', 'left', 12, 'normal'); yy += 16; }
-  for (const l of lore) { T(g, l, x + 12, yy, '#9fb3d4', 'left', 12, 'normal'); yy += 15; }
 }
 
 /* --- Modes de visée des CAPACITÉS ACTIVABLES (docs/14 §7/§9) : cône (Regard), couloir (Charge),
@@ -1076,136 +1023,16 @@ function syncAbilityAim() {
   if (unit) unit.aimingAbility = true;
   _aimingUnit = unit;
 }
+/* What stays on the canvas during a match: the cards of docs/18, selection rings, reticles and the selection box.
+ * Every panel is HTML (js3d/hud-ui.js). */
 function drawHUD(g, W, H) {
   MFUI.buttons.length = 0; MFUI.hover = null;
-  const p = player(), ai = world.players[opposite(p.side)];
-
-  // Cadrage adaptatif (voir docs/07 « Échelle & cadrage mobile ») : en LARGEUR LOGIQUE étroite (portrait
-  // mobile, HUD agrandi), le panneau ressources occupe presque toute la largeur → on DESCEND les barres de
-  // Sanctuaire sur une SECONDE rangée pour éviter le chevauchement. Sinon (paysage/desktop) : tout sur la
-  // 1re rangée comme avant (desktop strictement inchangé).
-  const narrow = W < 560;
-  // panneau ressources (haut-gauche) — largeur bornée à l'espace dispo en portrait
-  const panW = Math.min(250, W - 8);
-  g.fillStyle = 'rgba(10,14,26,0.7)'; g.fillRect(0, 0, panW, 64);
-  T(g, '◆ ' + ((world.sandbox || spellsDebug(p)) ? '∞' : Math.floor(p.gold)), 12, 26, '#ffd54a', 'left', 22);
-  T(g, '+' + p.income + '/' + CFG.incomeTick + 's', 14, 44, '#bfe7b0', 'left', 13);
-  // DEBUG (mode debug) : bouton MAX → bascule god‑mode (sorts débloqués/niveau max + or illimité).
-  if (MFSettings.get('debugMode')) {
-    const on = MFSettings.get('debugSpells');
-    winBtn(g, 8, 70, 56, 24, 'MAX', { center: true, size: 14, color: on ? '#ffd24a' : '#cdd6ee', border: on ? '#ffd24a' : '#7a5cff', action: () => { MFSettings.toggle('debugSpells'); toast(MFSettings.get('debugSpells') ? tr('God‑mode activé') : tr('God‑mode désactivé')); }, tooltip: tr('MAX (debug) : sorts au max + or illimité') });
-  }
-  const favX = 120, favW = Math.max(80, panW - favX - 12);
-  g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(favX, 30, favW, 12);
-  g.fillStyle = '#5a3f7a'; g.fillRect(favX, 30, favW, 12);
-  g.fillStyle = '#c98bff'; g.fillRect(favX, 30, Math.round(favW * p.faveur / faveurMax(p)), 12);
-  T(g, tr('FAVEUR') + ' ' + Math.floor(p.faveur) + '/' + faveurMax(p) + ' · +' + (Math.round(faveurRegenVal(p) * 10) / 10) + '/s', favX + 2, 56, '#c98bff', 'left', 11);
-
-  // barres de Sanctuaire (objectif). Largeur RESPONSIVE ; en portrait étroit on les pose SOUS le panneau.
-  const barY = narrow ? 80 : 30;
-  const cx = W / 2;
-  const bw = Math.max(70, Math.min(190, cx - 26 - 6));   // barre droite : de cx+26 à W-6 au plus ; barre gauche en miroir
-  sancBar(g, cx - bw - 26, barY, bw, p.sanctuaire.hp / p.sanctuaire.maxHp, 'left', false);
-  sancBar(g, cx + 26, barY, bw, ai.sanctuaire.hp / ai.sanctuaire.maxHp, 'right', true);
-  T(g, 'VS', cx, barY + 10, '#cdd6ee', 'center', 16);
-  // income de l'ennemi (sous sa barre, en miroir de celui du joueur)
-  T(g, '+' + ai.income + '/' + CFG.incomeTick + 's', cx + 26 + bw, barY + 26, '#bfe7b0', 'right', 13);
-
-  // Bac à sable : bascule du camp contrôlé (J1 ↔ J2). Bouton compact centré sous le « VS ».
-  if (world.sandbox) {
-    const sbw = 132, sbh = 30, sbx = cx - sbw / 2, sby = barY + 22;
-    const ctrlLeft = MFUI.controlledSide === 'left';
-    winBtn(g, sbx, sby, sbw, sbh, '🎮 ' + (ctrlLeft ? tr('Joueur 1') : tr('Joueur 2')), {
-      center: true, size: 15, color: '#ffe39a', border: '#ffd24a',
-      action: function () { toggleControlledSide(); },
-    });
-    T(g, tr('Or illimité') + ' · [Tab]', cx, sby + sbh + 14, '#9fd6a0', 'center', 12, 'normal');
-  }
-
-  // barre du bas : bouton « Construire » (déploie une grille d'icônes)
-  if (!p.cards) {
-    g.fillStyle = 'rgba(10,14,26,0.85)'; g.fillRect(0, H - 60, W, 60);
-    g.fillStyle = '#2a3450'; g.fillRect(0, H - 60, W, 2);
-  }
-  const order = FACTIONS[p.faction].buildOrder;
-  const cbw = 176, cbx = 14, cby = H - 48;
-  if (p.cards) Cards3D.draw(g, W, H);   // docs/18 : la main remplace le menu de construction
-  else winBtn(g, cbx, cby, cbw, 38, (MFUI.buildMenu ? '▾  ⚒ ' : '▸  ⚒ ') + tr('Construire'), { center: true, size: 15, border: MFUI.buildMenu ? '#ffd24a' : '#56688f', color: MFUI.buildMenu ? '#ffd24a' : '#e6edff', action: function () { MFUI.buildMenu = !MFUI.buildMenu; MFUI.selected = null; } });
-  if (MFUI.placing) T(g, tr('Clic = placer') + '  ·  ' + tr('maintenir et glisser = orienter') + '  ·  ' + tr('clic droit / Échap = annuler'), p.cards ? W / 2 : cbx + cbw + 24, p.cards ? H - 62 : H - 36, '#9fe0ff', p.cards ? 'center' : 'left', 14, 'normal');
-
-  // grille d'icônes de construction (popup au-dessus du bouton)
-  if (MFUI.buildMenu && !MFUI.placing) {
-    const cell = 56, cgap = 6, cols = 4, rows = Math.ceil(order.length / cols);
-    const gW = cols * cell + (cols - 1) * cgap, gH = rows * cell + (rows - 1) * cgap, gx = cbx, gy = H - 60 - gH - 12;
-    g.fillStyle = 'rgba(10,14,26,0.97)'; g.fillRect(gx - 8, gy - 8, gW + 16, gH + 16);
-    g.strokeStyle = '#56688f'; g.lineWidth = 1.5; g.strokeRect(gx - 7.5, gy - 7.5, gW + 15, gH + 15);
-    let hover = -1;
-    for (let i = 0; i < order.length; i++) {
-      const def = BUILDING_DEFS[order[i]], col = i % cols, row = (i / cols) | 0, x = gx + col * (cell + cgap), y = gy + row * (cell + cgap);
-      const dis = !!buildBlocked(world, p, def.id), hot = MFUI.mx >= x && MFUI.mx <= x + cell && MFUI.my >= y && MFUI.my <= y + cell;
-      if (hot) hover = i;
-      g.fillStyle = dis ? 'rgba(34,36,48,0.92)' : hot ? 'rgba(74,98,150,0.96)' : 'rgba(24,34,58,0.92)'; g.fillRect(x, y, cell, cell);
-      g.strokeStyle = hot ? '#a9caff' : '#37436b'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, cell - 1, cell - 1);
-      drawBuildIcon(g, x, y, cell, def, p.faction, dis);
-      T(g, '' + (i + 1), x + 5, y + 13, '#9fb3d4', 'left', 11);
-      T(g, '◆' + def.cost, x + cell - 4, y + cell - 5, dis ? '#9a7' : '#ffd54a', 'right', 10);
-      MFUI.buttons.push({ x: x, y: y, w: cell, h: cell, action: (function (bid) { return function () { startPlacing(bid); }; })(order[i]), disabled: dis });
-    }
-    if (hover >= 0) drawBuildTooltip(g, BUILDING_DEFS[order[hover]], gx, gy - 8);
-  }
-
-  // pouvoir(s) divin(s) — en HAUT À DROITE. Icône + raccourci + coût TOUJOURS visibles ;
-  // nom complet (+ niveau, dégâts, cooldown) dans le tooltip — plus de troncature.
-  const powers = FACTIONS[p.faction].powers, dw = 188, dh = 34, ddx = W - dw - 14;
-  let ddy = 44;
-  for (let idx = 0; idx < powers.length; idx++) {
-    if (!powerUnlocked(p, idx)) continue;
-    const cost = divineCost(p, idx), armed = MFUI.divineMode === idx;
-    const isToggle = powers[idx].mode === 'toggle', active = isToggle && p.toggles[idx];
-    const ready = active || (p.faveur >= cost && p.powerCd[idx] <= 0);
-    const key = idx < 4 ? keyLabel(Keybinds.get('power' + (idx + 1))) : '';
-    const lvl = divinePowerLvl(p, idx);
-    // Drain réel : Rê monte avec le niveau (raDrain) et ne court que pendant le flux ; les autres bascules = champ statique.
-    const drain = (powers[idx].behavior === 'ra_burn') ? Math.round(raDrain(p)) : (powers[idx].drain || 0);
-    const drainNote = (powers[idx].behavior === 'ra_burn') ? '\n' + tr('Draine la Faveur seulement en tirant') : '';
-    const dis = !ready && !armed && !active;
-    const hot = !dis && MFUI.mx >= ddx && MFUI.mx <= ddx + dw && MFUI.my >= ddy && MFUI.my <= ddy + dh;
-    g.fillStyle = active ? 'rgba(96,72,18,0.92)' : dis ? 'rgba(34,36,48,0.9)' : hot ? 'rgba(74,98,150,0.96)' : 'rgba(24,34,58,0.92)'; g.fillRect(ddx, ddy, dw, dh);
-    if (active) { const pulse = 0.55 + 0.45 * Math.sin(gt * 5); g.globalAlpha = pulse; g.fillStyle = 'rgba(255,210,74,0.18)'; g.fillRect(ddx, ddy, dw, dh); g.globalAlpha = 1; }
-    g.strokeStyle = active ? '#ffd24a' : dis ? '#3a3f52' : armed ? '#ffd24a' : hot ? '#a9caff' : '#7a5cff'; g.lineWidth = active ? 2.5 : 1.5; g.strokeRect(ddx + 0.5, ddy + 0.5, dw - 1, dh - 1); g.lineWidth = 1.5;
-    if (armed) { T(g, tr('ANNULER'), ddx + dw / 2, ddy + dh / 2 + 5, '#ffd24a', 'center', 14); }
-    else {
-      drawIcon3D(g, powerIcon(powers[idx]), ddx + 6, ddy + (dh - 24) / 2, 24, dis ? '#777e94' : '#ffe08a');
-      T(g, (key ? '[' + key + ']' : '') + (powers[idx].leveled ? '  ' + tr('niv') + ' ' + lvl : ''), ddx + 36, ddy + dh / 2 + 5, dis ? '#777e94' : active ? '#fff0c0' : '#bcd0ff', 'left', 13, 'normal');
-      if (isToggle) T(g, active ? '◆' + drain + '/s' : tr('ON'), ddx + dw - 8, ddy + dh / 2 + 5, active ? '#ffd54a' : dis ? '#777e94' : '#9fd6a0', 'right', 13);
-      else T(g, cost + '✨', ddx + dw - 8, ddy + dh / 2 + 5, dis ? '#9a7' : '#ffd54a', 'right', 13);
-    }
-    if (!isToggle && p.powerCd[idx] > 0) { g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(ddx, ddy, dw, dh * (p.powerCd[idx] / divineCooldownVal(p, idx))); }
-    const tip = divineName(p, idx) + (powers[idx].leveled ? ' (' + tr('niv') + ' ' + lvl + '/' + powers[idx].maxLvl + ')' : '')
-      + (isToggle
-          ? '\n' + (powers[idx].dmg ? divineDmgVal(p, idx) + ' ' + tr('dég.') + '  ·  ' : '') + tr('Drain') + ' : ' + drain + ' ' + tr('Faveur') + '/s' + drainNote
-            + '\n' + (active ? tr('Actif — cliquer pour éteindre') : tr('Cliquer pour activer')) + (key ? '  ·  [' + key + ']' : '')
-          : '\n' + divineDmgVal(p, idx) + ' ' + tr('dég.') + '  ·  ' + tr('recharge') + ' ' + divineCooldownVal(p, idx).toFixed(0) + 's'
-            + '\n' + tr('Coût') + ' : ' + cost + ' ' + tr('Faveur') + (key ? '  ·  [' + key + ']' : ''));
-    registerButton({ x: ddx, y: ddy, w: dw, h: dh, disabled: dis, tooltip: armed ? null : tip, action: (function (i) { return function () { tryDivineMode(i); }; })(idx) });
-    // Bouton-icône de CONTRÔLE MANUEL du rayon de Rê (distinct de l'allumage), à gauche du bouton — débloqué au niv 6.
-    if (powers[idx].behavior === 'ra_burn' && raManualUnlocked(p)) {
-      const mw = 34, mx = ddx - mw - 6, my = ddy, manual = p.raManual;
-      const mhot = MFUI.mx >= mx && MFUI.mx <= mx + mw && MFUI.my >= my && MFUI.my <= my + dh;
-      g.fillStyle = manual ? 'rgba(96,72,18,0.92)' : mhot ? 'rgba(74,98,150,0.96)' : 'rgba(24,34,58,0.92)'; g.fillRect(mx, my, mw, dh);
-      g.strokeStyle = manual ? '#ffd24a' : mhot ? '#a9caff' : '#7a5cff'; g.lineWidth = manual ? 2.5 : 1.5; g.strokeRect(mx + 0.5, my + 0.5, mw - 1, dh - 1); g.lineWidth = 1.5;
-      drawIcon3D(g, 'aim', mx + (mw - 24) / 2, my + (dh - 24) / 2, 24, manual ? '#fff0c0' : '#ffe08a');
-      registerButton({ x: mx, y: my, w: mw, h: dh, action: function () { const r = toggleRaManual(world, player()); if (r.ok) Sound.divineToggle('ra_aim', r.manual); else { toast(tr(r.why)); Sound.error(); } },
-        tooltip: tr('Contrôle manuel') + ' [Maj+A]' + '\n' + (manual ? tr('Actif — cliquer pour repasser en auto') : tr('Cliquer pour viser manuellement')) });
-    }
-    ddy += dh + 4;
-  }
-
-  // dashboard d'information (toute entité) + marqueur de sélection
-  if (MFUI.selected) { for (const e of selectionOf(MFUI)) drawSelMarker(g, e); drawDashboard(g, W, H); }
+  const p = player();
+  for (const e of selectionOf(MFUI)) drawSelMarker(g, e);
+  if (p.cards) Cards3D.draw(g, W, H); else Cards3D.drawFan(g);   // docs/18 : la main remplace le menu de construction
 
   // ciblage du sort
-  if (MFUI.divineMode !== null) {
+  if (MFUI.divineMode !== null && !MFUI.overHud) {
     const gd = pickGround(MFUI.nx, MFUI.ny);
     if (gd) {
       // réticule = VRAIE projection du cercle de rayon R au sol (polygone projeté) — épouse exactement
@@ -1224,7 +1051,7 @@ function drawHUD(g, W, H) {
   if (MFUI.abilityMode !== null) {
     const a = activeAbility();
     if (!a) MFUI.abilityMode = null;                 // unité morte / capacité disparue → ferme le mode
-    else {
+    else if (!MFUI.overHud) {
       const u = a.unit, cap = a.cap, us = hudScale(), beh = cap.behavior;
       const P = function (x, y) { const q = project(x, y, 0); return { x: q.x / us, y: q.y / us, vis: q.vis }; };   // sim → HUD (espace scalé)
       const srcP = P(u.x, u.y);
@@ -1278,14 +1105,6 @@ function drawHUD(g, W, H) {
     }
   }
 
-  // bouton flottant « Retour / Annuler » (tactile) — équivaut à Échap / clic droit. Toujours présent
-  // sur tactile en jeu ; déclenche backOrCancel() (annule placement/visée/sélection, sinon pause).
-  if (MFUI.touch) {
-    const z = backBtnZone(W, H);
-    drawTouchBackBtn(g, z.x, z.y, z.s);
-    registerButton({ x: z.x, y: z.y, w: z.s, h: z.s, action: backOrCancel, tooltip: tr('Retour / Annuler') });
-  }
-
   // rectangle de sélection RTS (marquee) — coords plein écran (px) divisées par us car drawHUD est scalé
   if (marquee3DActive()) {
     const us = hudScale();
@@ -1294,38 +1113,6 @@ function drawHUD(g, W, H) {
     g.fillStyle = 'rgba(122,92,255,0.16)'; g.fillRect(rx, ry, rw, rh);          // voile violet/accent du HUD
     g.strokeStyle = '#9fc4ff'; g.lineWidth = 1.5; g.strokeRect(rx, ry, rw, rh); // bordure nette bleu doux
   }
-
-  // toast
-  if (MFUI.toastT > 0) { g.globalAlpha = Math.min(1, MFUI.toastT); T(g, MFUI.toastMsg, W / 2, H - 76, '#ffd0d0', 'center', 15); g.globalAlpha = 1; }
-
-  // aide caméra (gestes selon l'environnement)
-  if (!MFUI.touch) T(g, tr('molette = zoom'), W - 14, 22, '#5a688c', 'right', 11, 'normal');
-}
-// Pictogramme « Retour / Annuler » (flèche de retour arrondie dans une pastille).
-function drawTouchBackBtn(g, x, y, s) {
-  const hot = MFUI.mx >= x && MFUI.mx <= x + s && MFUI.my >= y && MFUI.my <= y + s;
-  g.fillStyle = hot ? 'rgba(74,98,150,0.96)' : 'rgba(24,34,58,0.92)'; g.fillRect(x, y, s, s);
-  g.strokeStyle = hot ? '#a9caff' : '#56688f'; g.lineWidth = 1.5; g.strokeRect(x + 0.5, y + 0.5, s - 1, s - 1);
-  const cx = x + s / 2, cy = y + s / 2, r = s * 0.26;
-  g.strokeStyle = '#e6edff'; g.lineWidth = Math.max(2, s * 0.07); g.lineCap = 'round'; g.lineJoin = 'round';
-  g.beginPath(); g.arc(cx + r * 0.2, cy, r, Math.PI * 0.55, Math.PI * 1.9); g.stroke();   // boucle de la flèche
-  // pointe de la flèche (en haut à gauche)
-  const hx = cx + r * 0.2 + Math.cos(Math.PI * 0.55) * r, hy = cy + Math.sin(Math.PI * 0.55) * r;
-  g.beginPath(); g.moveTo(hx, hy); g.lineTo(hx - r * 0.55, hy - r * 0.35); g.moveTo(hx, hy); g.lineTo(hx + r * 0.1, hy - r * 0.7); g.stroke();
-}
-function rankColor(rank) { return rank === 'legendaire' ? '#ffd24a' : rank === 'mythique' ? '#d4ecff' : '#cdbf9f'; }
-// Tronque AU PIXEL (measureText) plutôt qu'au compte de caractères.
-function fitTxt3D(g, text, maxW, font) {
-  g.font = font;
-  if (g.measureText(text).width <= maxW) return text;
-  let s = text;
-  while (s.length > 1 && g.measureText(s + '…').width > maxW) s = s.slice(0, -1);
-  return s + '…';
-}
-function wrapLines(g, text, maxW, font) {
-  g.font = font; const words = text.split(' '), lines = []; let cur = '';
-  for (const w of words) { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; }
-  if (cur) lines.push(cur); return lines;
 }
 function drawSelMarker(g, e) {
   const v = unitVis(e); const base = project(v.x, v.y, 0); if (!base.vis) return;   // unitVis : suit le corps pendant une capacité anim-driven
@@ -1333,258 +1120,10 @@ function drawSelMarker(g, e) {
   const col = e.side === 'left' ? '#7fd2ff' : e.side === 'right' ? '#ff9d6e' : '#ffd24a';
   g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.ellipse(base.x / us, base.y / us, r / us, r * 0.45 / us, 0, 0, 7); g.stroke();
 }
-function drawSanctuaireDashboard(g, W, H, e) {
-  const P = player(), F = FACTIONS[P.faction], powers = F.powers;
-  const x = 10, PW = W - 20, PH = 206, y = H - 60 - PH - 6;
-  g.fillStyle = 'rgba(10,14,26,0.93)'; g.fillRect(x, y, PW, PH);
-  g.strokeStyle = '#37436b'; g.lineWidth = 1.5; g.strokeRect(x + 0.5, y + 0.5, PW - 1, PH - 1);
-  T(g, F.sanctuaire + ' — ' + F.nom, x + 18, y + 30, '#ffd54a', 'left', 22);
-  T(g, tr('PV') + ' ' + Math.max(0, Math.round(e.hp)) + '/' + e.maxHp + '   ·   ' + tr('Faveur') + ' ' + Math.floor(P.faveur) + '/' + faveurMax(P) + '   ·   ' + tr('régén') + ' ' + (Math.round(faveurRegenVal(P) * 10) / 10) + '/s', x + 18, y + 50, '#9fb3d4', 'left', 13, 'normal');
-  T(g, '[Échap] ' + tr('fermer'), x + PW - 14, y + 20, '#5a688c', 'right', 11, 'normal');
-  const cA = x + 18, cB = x + Math.min(440, PW * 0.40), cC = x + Math.min(780, PW * 0.66);
-  // A : pouvoirs et effets — icône + nom complet (tronqué au pixel si la colonne est étroite)
-  T(g, tr('POUVOIRS DIVINS'), cA, y + 78, '#7fa8e0', 'left', 12);
-  let ay = y + 98; const colW = cB - cA - 20;
-  for (let i = 0; i < powers.length; i++) {
-    const pw = powers[i], lvl = divinePowerLvl(P, i), unl = powerUnlocked(P, i);
-    const tier = (pw.behavior === 'foudre' && lvl >= 3) ? ' — ' + tr('éclair critique (rouge)') : '';   // Foudre : crit dès le niv 3
-    const lk = (!unl && pw.reqLvl) ? ' — ' + tr('débloqué à Foudre niv') + ' ' + pw.reqLvl : '';
-    drawIcon3D(g, powerIcon(pw), cA, ay - 13, 16, unl ? '#ffe08a' : '#5a5e70');
-    T(g, fitTxt3D(g, divineName(P, i) + (pw.leveled ? ' (' + tr('niv') + ' ' + lvl + '/' + pw.maxLvl + ')' : '') + lk, colW - 22, '13px monospace'), cA + 22, ay, unl ? '#dcd0ff' : '#7a7e94', 'left', 13, 'normal'); ay += 16;
-    if (unl) { T(g, fitTxt3D(g, divineDmgVal(P, i) + ' ' + tr('dég.') + ' · ' + divineCooldownVal(P, i).toFixed(0) + 's · ' + divineCost(P, i) + '✨' + tier, colW - 22, '12px monospace'), cA + 22, ay, '#9fb3d4', 'left', 12, 'normal'); ay += 22; }
-    else { ay += 6; }
-  }
-  // B : améliorations
-  T(g, tr('AMÉLIORATIONS'), cB, y + 78, '#7fa8e0', 'left', 12);
-  let by = y + 98; const bw = Math.min(300, cC - cB - 16);
-  function upBtn(track, label, color, tip) {
-    const maxed = divineUpMaxed(P, track), cost = divineUpCost(P, track);
-    winBtn(g, cB, by, bw, 28, maxed ? label + ' — ' + tr('MAX') : label + '   ◆' + cost, { size: 12, disabled: maxed || P.gold < cost, color: color, border: '#7a5cff', tooltip: tip, action: function () { const r = upgradeDivine(world, P, track); if (r.ok) Sound.upgrade(); else { toast(r.why); Sound.error(); } } });
-    by += 32;
-  }
-  upBtn('power', '⚡ ' + tr('Puissance → niv') + ' ' + (divinePowerLvl(P, 0) + 1), '#ffd24a');
-  upBtn('cooldown', '⏳ ' + tr('Cooldown') + ' −' + Math.round(CFG.divineUp.cdStep * 100) + '%', '#9fe0ff');
-  // la régén de Faveur est proportionnelle à la Faveur max : l'upgrade augmente aussi la régén
-  const favNextRegen = divineUpMaxed(P, 'faveur') ? null : Math.round(CFG.faveurRegenPct * (faveurMax(P) + CFG.faveurUp.step) * 10) / 10;
-  upBtn('faveur', '✨ ' + tr('Faveur max') + ' +' + CFG.faveurUp.step, '#c98bff',
-    tr('Faveur max') + ' +' + CFG.faveurUp.step + '\n' + tr('régén') + ' : ' + (Math.round(faveurRegenVal(P) * 10) / 10) + '/s' + (favNextRegen != null ? ' → ' + favNextRegen + '/s' : ''));
-  // C : déblocage
-  T(g, tr('DÉBLOQUER UN POUVOIR'), cC, y + 78, '#7fa8e0', 'left', 12);
-  let uy = y + 98; const uw = (x + PW) - cC - 16; let anyLocked = false;
-  for (let i = 0; i < powers.length; i++) {
-    if (P.unlocked[i]) continue; anyLocked = true;
-    if (P.cards) { T(g, fitTxt3D(g, powers[i].nom + ' : ' + tr('par carte'), uw, '13px monospace'), cC, uy + 14, '#9aa6c4', 'left', 13, 'normal'); uy += 22; continue; }   // docs/18
-    const cost = powers[i].unlock, dis = P.gold < cost;
-    // fond/bord du bouton (contenu dessiné : icône + nom + coût) + tooltip détaillé
-    const by2 = uy, hot = !dis && MFUI.mx >= cC && MFUI.mx <= cC + uw && MFUI.my >= by2 && MFUI.my <= by2 + 28;
-    g.fillStyle = dis ? 'rgba(34,36,48,0.9)' : hot ? 'rgba(74,98,150,0.96)' : 'rgba(24,34,58,0.92)'; g.fillRect(cC, by2, uw, 28);
-    g.strokeStyle = dis ? '#3a3f52' : hot ? '#a9caff' : '#3a7ad0'; g.lineWidth = 1.5; g.strokeRect(cC + 0.5, by2 + 0.5, uw - 1, 27);
-    drawIcon3D(g, powerIcon(powers[i]), cC + 5, by2 + 5, 18, dis ? '#777e94' : '#7dffa0');
-    T(g, fitTxt3D(g, powers[i].nom, uw - 90, '13px monospace'), cC + 28, by2 + 19, dis ? '#cc9' : '#7dffa0', 'left', 13, 'normal');
-    T(g, '◆' + cost, cC + uw - 8, by2 + 19, dis ? '#cc9' : '#ffd54a', 'right', 13);
-    const tip = powers[i].nom + '\n' + (powers[i].dmg ? powers[i].dmg + ' ' + tr('dég.') + '  ·  ' : '') + tr('recharge') + ' ' + powers[i].cooldown + 's\n' + tr('Débloquer') + ' : ◆' + cost;
-    registerButton({ x: cC, y: by2, w: uw, h: 28, disabled: dis, tooltip: tip, action: (function (idx) { return function () { const r = unlockPower(world, P, idx); if (r.ok) Sound.upgrade(); else { toast(r.why); Sound.error(); } }; })(i) });
-    uy += 32;
-  }
-  if (!anyLocked) T(g, tr('Tous les pouvoirs sont débloqués.'), cC, uy, '#9aa6c4', 'left', 12, 'normal');
-}
-/* Fiche d'une sélection multiple (docs/01) : composition du groupe + commandes communes des bâtiments alliés (pause : demeures seules). */
-function drawGroupDashboard(g, W, H, list) {
-  const rows = groupInfo(list), x = 10, PW = W - 20, PH = 206, y = H - 60 - PH - 6, perCol = 5;
-  g.fillStyle = 'rgba(10,14,26,0.93)'; g.fillRect(x, y, PW, PH);
-  g.strokeStyle = '#37436b'; g.lineWidth = 1.5; g.strokeRect(x + 0.5, y + 0.5, PW - 1, PH - 1);
-  T(g, tr('Sélection multiple') + ' ×' + list.length, x + 18, y + 30, '#e6edff', 'left', 22);
-  T(g, '[Échap] ' + tr('fermer'), x + PW - 14, y + 20, '#5a688c', 'right', 11, 'normal');
-  const colW = Math.min(520, (PW - 36) / 2), max = perCol * 2, shown = rows.length > max ? rows.slice(0, max - 1) : rows;
-  for (let i = 0; i < shown.length; i++) {
-    const r = shown[i], rx = x + 18 + ((i / perCol) | 0) * colW, ry = y + 60 + (i % perCol) * 20;
-    T(g, fitTxt3D(g, r.count + '×  ' + r.nom + (r.rang ? '  ·  ' + r.rang : ''), colW - 130, 'bold 14px monospace'), rx, ry, r.rank ? rankColor(r.rank) : '#e6edff', 'left', 14);
-    T(g, tr('PV') + ' ' + Math.round(r.hp) + '/' + r.maxHp, rx + colW - 24, ry, '#9fb3d4', 'right', 12, 'normal');
-  }
-  if (shown.length < rows.length) T(g, '… +' + (rows.length - shown.length), x + 18 + colW, y + 60 + (perCol - 1) * 20, '#9aa6c4', 'left', 14);
-  const ds = selectedDemeures(MFUI), bs = selectedBuildings(MFUI); if (!bs.length) return;
-  const by = y + PH - 36, bw = Math.min(250, (PW - 50) / 2), paused = ds.every(b => b.paused), ev = groupEvolveView(world, player(), bs);
-  if (ds.length) winBtn(g, x + 18, by, bw, 28, (paused ? '▶  ' + tr('Reprendre la production') : '⏸  ' + tr('Mettre en pause')) + '  [' + tr('Espace') + ']', { size: 13, color: paused ? '#ffd24a' : '#e6edff', border: paused ? '#ffd24a' : '#56688f', action: () => { toast(togglePauseAll(ds) ? tr('Production en pause') : tr('Production reprise')); } });
-  const ex = x + 18 + bw + 14;
-  if (ev.count) {
-    const col = ev.rankNum ? rankColor(tierOfRank(ev.rankNum)) : '#e6edff';
-    winBtn(g, ex, by, bw, 28, '▲ ' + (ev.rankNum ? rankLabel(ev.rankNum) : tr('Évoluer')) + '  ×' + ev.count + (ev.count < ev.total ? '/' + ev.total : '') + '   ◆' + ev.cost + '   [U]', { size: 13, disabled: ev.disabled, color: ev.disabled ? '#cc9' : col, border: col, action: evolveSelection });
-  }
-  if (ev.why) T(g, tr(ev.why), ex, by + (ev.count ? -8 : 18), '#cc9', 'left', 12, 'normal');
-}
-function drawDashboard(g, W, H) {
-  const e = MFUI.selected, list = selectionOf(MFUI);
-  if (list.length > 1) { drawGroupDashboard(g, W, H, list); return; }
-  if (e.kind === 'sanctuaire' && e.side === player().side) { drawSanctuaireDashboard(g, W, H, e); return; }
-  const info = getInfo(e);
-  const x = 10, PW = W - 20, PH = 206, y = H - 60 - PH - 6;
-  g.fillStyle = 'rgba(10,14,26,0.93)'; g.fillRect(x, y, PW, PH);
-  g.strokeStyle = '#37436b'; g.lineWidth = 1.5; g.strokeRect(x + 0.5, y + 0.5, PW - 1, PH - 1);
-  // en-tête
-  T(g, info.titre, x + 18, y + 30, info.rank ? rankColor(info.rank) : '#e6edff', 'left', 22);
-  T(g, info.sousTitre, x + 18, y + 50, '#9fb3d4', 'left', 13, 'normal');
-  // Badge « Synaspismos actif » (docs/14 §9.1) — icône + réduction en cours sur la face, détail au tooltip.
-  const fb = (typeof formationBadge === 'function') ? formationBadge(e) : null;
-  if (fb) {
-    const bw = fb.spearWall ? 88 : 70, bh = 20, bxp = x + PW - 14 - bw, byp = y + 34;
-    g.fillStyle = 'rgba(226,200,138,0.16)'; g.fillRect(bxp, byp, bw, bh);
-    g.strokeStyle = '#e2c88a'; g.lineWidth = 1; g.strokeRect(bxp + 0.5, byp + 0.5, bw - 1, bh - 1);
-    drawIcon3D(g, 'synaspismos', bxp + 3, byp + 3, 14, '#ffd54a');
-    T(g, fb.face, bxp + 21, byp + 14, '#ffe08a', 'left', 13, 'bold');
-    if (fb.spearWall) drawIcon3D(g, 'range', bxp + bw - 17, byp + 3, 14, '#bcd0e8');   // + glyphe portée si mur de lances
-    registerButton({ x: bxp, y: byp, w: bw, h: bh, disabled: false, tooltip: fb.tooltip });
-  }
-  // Recrutement groupé (« muster », docs/07) : stepper en haut à droite, pour une DEMEURE du joueur.
-  // Icône (mur de formation) + valeur décisive (N ou « Off ») + boutons −/+ ; explication au tooltip.
-  if (e.type === 'recruit' && e.side === player().side) {
-    const maxN = (typeof CFG !== 'undefined' && CFG.muster) ? CFG.muster.maxSize : 8, ms = e.musterSize | 0;
-    const sw = 168, sh = 24, bxp = x + PW - 14 - sw, byp = y + 34, bwB = 24, bhB = 18, my0 = byp + 3;
-    g.fillStyle = 'rgba(122,92,255,0.14)'; g.fillRect(bxp, byp, sw, sh);
-    g.strokeStyle = '#5a4f8e'; g.lineWidth = 1; g.strokeRect(bxp + 0.5, byp + 0.5, sw - 1, sh - 1);
-    drawIcon3D(g, 'synaspismos', bxp + 5, byp + 4, 16, ms > 0 ? '#c9b6ff' : '#8a8fb0');
-    const tip = tr('Sortie groupée') + ' : ' + tr('retient les unités produites puis libère le bloc') + ' (0–' + maxN + ', 0 = ' + tr('sortie normale') + ')';
-    registerButton({ x: bxp + 3, y: byp, w: 22, h: sh, disabled: false, tooltip: tip });
-    const minX = bxp + 28, disMinus = ms <= 0, hotM = !disMinus && MFUI.mx >= minX && MFUI.mx <= minX + bwB && MFUI.my >= my0 && MFUI.my <= my0 + bhB;
-    g.fillStyle = disMinus ? 'rgba(34,36,48,0.9)' : hotM ? 'rgba(58,48,80,0.96)' : 'rgba(36,28,52,0.92)'; g.fillRect(minX, my0, bwB, bhB);
-    g.strokeStyle = disMinus ? '#3a3f52' : '#6a5a9e'; g.lineWidth = 1.5; g.strokeRect(minX + 0.5, my0 + 0.5, bwB - 1, bhB - 1);
-    drawIcon3D(g, 'minus', minX + (bwB - 16) / 2, my0 + (bhB - 16) / 2, 16, disMinus ? '#777e94' : null);
-    registerButton({ x: minX, y: my0, w: bwB, h: bhB, disabled: disMinus, tooltip: tr('Réduire la taille du bloc'), action: () => { e.musterSize = Math.max(0, (e.musterSize | 0) - 1); } });
-    T(g, ms > 0 ? String(ms) : tr('Off'), bxp + 96, byp + 17, ms > 0 ? '#ffe08a' : '#8a8fb0', 'center', 14, 'bold');
-    const plusX = bxp + sw - 4 - bwB, disPlus = ms >= maxN, hotP = !disPlus && MFUI.mx >= plusX && MFUI.mx <= plusX + bwB && MFUI.my >= my0 && MFUI.my <= my0 + bhB;
-    g.fillStyle = disPlus ? 'rgba(34,36,48,0.9)' : hotP ? 'rgba(44,90,62,0.96)' : 'rgba(26,42,32,0.92)'; g.fillRect(plusX, my0, bwB, bhB);
-    g.strokeStyle = disPlus ? '#3a3f52' : '#4f9e6e'; g.lineWidth = 1.5; g.strokeRect(plusX + 0.5, my0 + 0.5, bwB - 1, bhB - 1);
-    drawIcon3D(g, 'plus', plusX + (bwB - 16) / 2, my0 + (bhB - 16) / 2, 16, disPlus ? '#777e94' : null);
-    registerButton({ x: plusX, y: my0, w: bwB, h: bhB, disabled: disPlus, tooltip: tr('Agrandir le bloc'), action: () => { e.musterSize = Math.min(maxN, (e.musterSize | 0) + 1); } });
-  }
-  const cB = x + Math.min(360, PW * 0.34), cC = x + Math.min(700, PW * 0.62);
-  // colonne A : caractéristiques (2 sous-colonnes groupées défense/mobilité/offense) — icône + valeur ;
-  // stats catégorielles (armure/attaque) = glyphe encodant la valeur, libellé en tooltip.
-  T(g, tr('CARACTÉRISTIQUES'), x + 18, y + 76, '#7fa8e0', 'left', 12);
-  const cols3 = layoutStats(info.stats);
-  for (let c = 0; c < 2; c++) {
-    const sx = x + 18 + c * 168; let sy = y + 96;
-    for (const it of cols3[c]) {
-      if (it.group) { T(g, it.group, sx, sy - 2, '#6f86b0', 'left', 10); sy += 16; continue; }
-      const lbl = it.stat[0], over = it.stat[2], adj = it.stat[3], meta = STAT_ICONS[lbl];
-      const icon = over && over.icon ? over.icon : (meta ? meta.icon : null);
-      const tip = over && over.tooltip ? over.tooltip : ((meta ? (meta.label || lbl) : lbl) + ' : ' + it.stat[1]);
-      if (icon) { drawIcon3D(g, icon, sx, sy - 13, 16, '#9fb3d4'); registerButton({ x: sx, y: sy - 13, w: adj ? 18 : 158, h: 17, disabled: false, tooltip: tip }); }
-      else T(g, lbl, sx, sy, '#8fa0c4', 'left', 12, 'normal');
-      // icône catégorielle ACCOLÉE (armure→PV, attaque→Dégâts) : glyphe + hitbox/tooltip propres
-      if (adj && adj.icon) { drawIcon3D(g, adj.icon, sx + 20, sy - 13, 16, '#9fb3d4'); registerButton({ x: sx + 20, y: sy - 13, w: 18, h: 17, disabled: false, tooltip: adj.tooltip }); }
-      if (!(over && over.hideValue)) T(g, '' + it.stat[1], sx + 158, sy, '#e6edff', 'right', 12);
-      sy += 18;
-    }
-  }
-  // colonne B : compétences (bâtiments/tours/sanctuaire) OU capacités-icônes (créatures) + recrutement + évolution
-  let by = y + 96;
-  const bw3 = Math.min(360, (cC - cB) - 14);
-  if (info.competences && info.competences.length) {
-    T(g, tr('COMPÉTENCES'), cB, y + 76, '#7fa8e0', 'left', 12);
-    for (let i = 0; i < info.competences.length; i++) T(g, '• ' + info.competences[i], cB, by + i * 18, '#cdd6ee', 'left', 12, 'normal');
-    by += info.competences.length * 18 + 6;
-  }
-  // (Jauges de ressource créature retirées du dashboard : la charge est déjà lisible via l'anneau de
-  //  charge autour de l'icône de chaque capacité. La mini-jauge flottante sous l'unité subsiste.)
-  // CAPACITÉS de créature : rangée de boutons-icônes cliquables (icône+tooltip, plus de bouton texte)
-  if (info.capacites && info.capacites.length) by = drawCreatureCaps3D(g, e, info, cB, by, bw3);
-  if (info.recrutement) { T(g, '⏱ ' + info.recrutement, cB, by, '#bfe7b0', 'left', 12, 'normal'); by += 20; }
-  if ((e.type === 'recruit' || e.type === 'tower') && e.side === player().side) {
-    const c = canEvolve(world, player(), e);
-    if (c && c.ok) {
-      const dis = player().gold < c.cost;
-      winBtn(g, cB, by, 250, 28, '▲ ' + tr('Évoluer en') + ' ' + rankLabel(c.rankNum) + '   ◆' + c.cost + '   [U]', { size: 13, disabled: dis, color: dis ? '#cc9' : rankColor(c.rank), border: rankColor(c.rank), action: evolveSelection });
-    } else if (c && !c.ok) { T(g, tr(c.why), cB, by, '#cc9', 'left', 12, 'normal'); }
-    else { T(g, tr('Rang maximal atteint'), cB, by, '#9aa6c4', 'left', 12, 'normal'); }
-    // pause / reprise de la production — en bas à gauche du panneau (sous les caractéristiques)
-    if (e.type === 'recruit') winBtn(g, x + 18, y + PH - 36, 250, 28, (e.paused ? '▶  ' + tr('Reprendre la production') : '⏸  ' + tr('Mettre en pause')) + '  [' + tr('Espace') + ']', { size: 13, color: e.paused ? '#ffd24a' : '#e6edff', border: e.paused ? '#ffd24a' : '#56688f', action: () => { e.paused = !e.paused; toast(e.paused ? tr('Production en pause') : tr('Production reprise')); } });
-    // DEBUG (mode debug) : sortir immédiatement la prochaine créature en bypassant le temps de recrutement
-    if (e.type === 'recruit' && MFSettings.get('debugMode')) {
-      winBtn(g, x + 18, y + PH - 68, 250, 24, '⏩  ' + tr('Sortir maintenant') + '  (debug)', { size: 12, color: '#e0b3ff', border: '#7a5cff', action: () => { if (forceRecruit(world, e)) { if (typeof Sound !== 'undefined') Sound.spawn(e.side); toast(tr('Créature sortie immédiatement')); } } });
-    }
-  }
-  // colonne C : description culturelle
-  T(g, tr('DESCRIPTION CULTURELLE'), cC, y + 76, '#7fa8e0', 'left', 12);
-  const lines = wrapLines(g, info.lore, (x + PW) - cC - 18, '13px monospace');
-  // pour une demeure améliorable, la grille d'achats occupe le bas de la colonne C → lore raccourci.
-  const upGrid = ((e.type === 'recruit' || e.type === 'tower') && e.side === player().side);
-  const loreMax = upGrid ? 2 : 6;   // la liste d'améliorations compacte occupe le bas de la colonne C
-  for (let i = 0; i < lines.length && i < loreMax; i++) T(g, lines[i], cC, y + 96 + i * 17, '#c3cde6', 'left', 13, 'normal');
-  // achats de caractéristiques primaires (or → +stat, coût escaladant par stat).
-  // Grille 2×3 ancrée en bas de la colonne C, sous la description raccourcie (parité avec le 2D).
-  if (upGrid) {
-    // Améliorations compactes : pour chaque stat améliorable, [icône stat][+]. Coût/niveau → tooltip.
-    // Deux colonnes de 3 paires, ancrées en bas de la colonne C (gain de place vs grille de boutons larges).
-    const guX = cC, colW = 76, cellH = 24, ps = 20;
-    const guY0 = y + PH - 30 - 2 * cellH;   // 3 lignes ancrées en bas
-    T(g, tr('AMÉLIORATIONS'), guX, guY0 - 6, '#7fa8e0', 'left', 11);
-    let n = 0;
-    for (let i = 0; i < STAT_UP_LIST.length; i++) {
-      const su = STAT_UP_LIST[i];
-      const u = canUpgradeStat(world, player(), e, su.key);
-      if (!u || !u.ok) continue;
-      const col = (n / 3) | 0, row = n % 3; n++;
-      const sx = guX + col * colW, sy = guY0 + row * cellH;
-      const dis = player().gold < u.cost, lvl = (e.statUp && e.statUp[su.key]) || 0;
-      drawIcon3D(g, su.icon, sx, sy, 18, dis ? '#777e94' : '#9fb3d4');   // icône de la stat
-      // petit bouton-icône « + » à droite de l'icône de la stat
-      const px0 = sx + 22, py0 = sy - 1, hot = !dis && MFUI.mx >= px0 && MFUI.mx <= px0 + ps && MFUI.my >= py0 && MFUI.my <= py0 + ps;
-      g.fillStyle = dis ? 'rgba(34,36,48,0.9)' : hot ? 'rgba(44,90,62,0.96)' : 'rgba(26,42,32,0.92)'; g.fillRect(px0, py0, ps, ps);
-      g.strokeStyle = dis ? '#3a3f52' : hot ? '#a9e6c0' : '#4f9e6e'; g.lineWidth = 1.5; g.strokeRect(px0 + 0.5, py0 + 0.5, ps - 1, ps - 1);
-      drawIcon3D(g, 'plus', px0 + (ps - 16) / 2, py0 + (ps - 16) / 2, 16, dis ? '#777e94' : null);
-      registerButton({ x: px0, y: py0, w: ps, h: ps, disabled: dis, tooltip: su.label + ' (' + tr('niv') + ' ' + lvl + ') → ◆' + u.cost + statHotkeyHint(su.key), action: (function (k) { return function () { const r = upgradeStat(world, player(), e, k); if (r.ok) Sound.upgrade(); else { toast(tr(r.why)); Sound.error(); } }; })(su.key) });
-    }
-  }
-  T(g, '[Échap] ' + tr('fermer'), x + PW - 14, y + 20, '#5a688c', 'right', 11, 'normal');
-}
-/* CAPACITÉS de créature (docs/14 §7) : intertitre « CAPACITÉS » + rangée de BOUTONS-ICÔNES (zéro texte
- * sur la face — nom & état dans le tooltip). Icône PLEINE quand prête, ATTÉNUÉE + anneau de charge
- * autour de l'icône en recharge (cooldown). Le clic conserve le comportement : armement du mode visée
- * (enterAbilityMode) pour une capacité ACTIVABLE d'une créature ALLIÉE. Renvoie le Y final. */
-function drawCreatureCaps3D(g, e, info, bx, y0, bw) {
-  const allied = e.side === MFUI.controlledSide && !e.dead;
-  T(g, tr('CAPACITÉS'), bx, y0, '#7fa8e0', 'left', 12);
-  let cx = bx, cy = y0 + 8; const cell = 28, gap = 6;
-  for (const cap of (info.capacites || [])) {
-    const isAct = cap.type === 'activable', isPassive = cap.type === 'passive';
-    const frac = cap.cost ? Math.max(0, Math.min(1, (cap.cur || 0) / cap.cost)) : 1;
-    const typeLbl = isAct ? tr('activable') : isPassive ? tr('passive') : tr('auto');
-    const self = isAct && cap.def && cap.def.cible === 'self';   // cible:'self' → CAST DIRECT (pas de mode visée / réticule)
-    const isToggle = cap.isToggle, on = cap.toggled;             // BASCULE : le bouton reflète un ÉTAT allumé/éteint
-    // cap.reason = blocage NON lié à la jauge (ex. Défense ultime sans escouade) → prime sur l'état ordinaire.
-    const stateLbl = cap.reason ? cap.reason
-      : isToggle ? (on ? tr('Actif') : tr('Inactif'))
-      : cap.ready ? tr('Prêt') : tr('En charge') + (cap.cost ? ' ' + Math.floor(cap.cur || 0) + '/' + cap.cost : '');
-    const tip = tr(cap.nom) + '\n' + tr('Capacité') + ' — ' + typeLbl
-      + (isToggle ? '\n' + tr('Cliquer pour basculer') : self ? '\n' + tr('Activation directe') : '')
-      + (cap.portee != null ? '\n' + tr('Portée') + ' ' + cap.portee : '') + (cap.aoeRadius != null ? ' · ' + tr('Zone') + ' ' + cap.aoeRadius : '')
-      + (cap.desc ? '\n' + cap.desc : '') + (isPassive ? '' : '\n' + stateLbl);
-    if (cx + cell > bx + bw) { cx = bx; cy += cell + gap; }   // retour à la ligne si la rangée déborde
-    const clickable = isAct && allied, dis = clickable && !cap.ready;
-    const armed = clickable && MFUI.abilityMode && MFUI.abilityMode.unit === e && MFUI.abilityMode.abilityId === cap.def.id;   // capacité de visée en cours d'armement
-    const lit = clickable && on;   // bascule ALLUMÉE : liseré + fond doré (posture active)
-    const hot = clickable && !dis && MFUI.mx >= cx && MFUI.mx <= cx + cell && MFUI.my >= cy && MFUI.my <= cy + cell;
-    g.fillStyle = dis ? 'rgba(34,36,48,0.9)' : lit ? 'rgba(150,118,40,0.96)' : armed ? 'rgba(90,74,180,0.96)' : hot ? 'rgba(74,98,150,0.96)' : (clickable ? 'rgba(26,36,60,0.92)' : 'rgba(20,26,42,0.85)'); g.fillRect(cx, cy, cell, cell);
-    g.strokeStyle = clickable ? (dis ? '#3a3f52' : lit ? '#ffd54a' : armed ? '#c9b8ff' : hot ? '#a9caff' : '#7a5cff') : '#56688f'; g.lineWidth = lit ? 2 : 1.5; g.strokeRect(cx + 0.5, cy + 0.5, cell - 1, cell - 1);
-    drawIcon3D(g, cap.icon, cx + (cell - 18) / 2, cy + (cell - 18) / 2, 18, cap.ready ? (lit ? '#fff2c0' : clickable ? '#dcd0ff' : '#cdd6ee') : '#777e94');
-    if (lit) { g.fillStyle = '#ffd54a'; g.beginPath(); g.arc(cx + cell - 4, cy + 4, 2.6, 0, 6.2832); g.fill(); }   // pastille d'état ON
-    if (!cap.ready) {   // anneau de charge (cooldown) autour de l'icône
-      g.strokeStyle = '#c9a04a'; g.lineWidth = 2; g.beginPath();
-      g.arc(cx + cell / 2, cy + cell / 2, cell * 0.42, -Math.PI / 2, -Math.PI / 2 + frac * 6.2832); g.stroke();
-    }
-    // Action au clic : cible:'self' → cast direct (castAbility) ; sinon → armement du mode visée (réticule).
-    registerButton({ x: cx, y: cy, w: cell, h: cell, disabled: dis, tooltip: tip, action: clickable ? (function (u, cp, sf) { return function () {
-      if (sf) { const r = castAbility(world, u, cp.def.id, u.x, u.y); if (r.ok) { Sound.divine(); MFUI.abilityMode = null; } else { toast(tr(r.why)); Sound.error(); } }
-      else enterAbilityMode(u, cp.def.id);
-    }; })(e, cap, self) : undefined });
-    cx += cell + gap;
-  }
-  return cy + cell + 6;
-}
 /* --- Placement : positionne le bâtiment fantôme sous le curseur --- */
 function updatePlacement3D() {
-  if (Cards3D.updateAim()) return;   // une carte glissée pilote le fantôme et le curseur
-  if (MFUI.mode === 'play' && MFUI.placing) {
+  if (Cards3D.updateAim()) return;   // une carte tenue ou glissée pilote le fantôme et le curseur
+  if (MFUI.mode === 'play' && MFUI.placing && (!MFUI.overHud || MFUI.aim)) {
     setGhost(MFUI.placing);
     trackAim();   // la caméra peut défiler pendant l'orientation
     const g = MFUI.aim || pickGround(MFUI.nx, MFUI.ny);
@@ -1593,10 +1132,13 @@ function updatePlacement3D() {
       showGhost(g.x, g.y, valid, player().side, MFUI.facing);
     } else hideGhost();
   } else hideGhost();
-  // curseur : flèche de défilement (prioritaire ; horizontale puis verticale) > viseur de placement masqué > crosshair
+  placementCursor();
+}
+function placementCursor() {
+  // curseur : flèche de défilement (prioritaire ; horizontale puis verticale) > main fermée sur une carte > crosshair
   if (MFUI.mode === 'play' && panDir !== 0) hud.style.cursor = CURSOR_PAN[panDir];
   else if (MFUI.mode === 'play' && panDirV !== 0) hud.style.cursor = CURSOR_PAN_V[panDirV];
-  else if (MFUI.mode === 'play' && MFUI.placing) hud.style.cursor = 'none';
+  else if (MFUI.mode === 'play' && MFUI.placing) hud.style.cursor = Cards3D.busy() ? 'grabbing' : 'crosshair';   // jamais 'none' : un PC distant (Shadow, Parsec…) capture alors la souris et avale le clic suivant
   else hud.style.cursor = 'crosshair';
 }
 
@@ -1609,7 +1151,7 @@ let panDir = 0;                // défilement horizontal en cours : -1 gauche, 0
 let panDirV = 0;               // défilement vertical en cours : -1 haut (vers le fond), 0 aucun, 1 bas
 function edgeScroll(dt) {
   panDir = 0; panDirV = 0;
-  if (orbiting) return;        // pas de défilement par les bords pendant l'orbite (ALT + glisser)
+  if (orbiting || MFUI.overHud) return;   // ni pendant l'orbite (ALT + glisser), ni sur un panneau du HUD
   const W = window.innerWidth, H = window.innerHeight;
   if (canPan()) { if (MFUI.mx <= EDGE_SCROLL_PX) panDir = -1; else if (MFUI.mx >= W - EDGE_SCROLL_PX) panDir = 1; }
   if (canPanV()) { if (MFUI.my <= EDGE_SCROLL_PX) panDirV = -1; else if (MFUI.my >= H - EDGE_SCROLL_PX) panDirV = 1; }
@@ -1785,6 +1327,7 @@ function drawKhemetToggles3D(g) {
 /* --- Boucle --- */
 // Tous les écrans de menu sont en HTML au-dessus du canvas (js/menu-ui.js, docs/07).
 MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, sandbox: startSandbox } });
+HUD3D.init();
 function frame(now) {
   let dt = (now - last) / 1000; last = now; if (dt > 0.05) dt = 0.05; gt += dt;
   Sound.musicFor(MFUI.mode, player().faction);   // musique pilotée par l'état du jeu
@@ -1833,6 +1376,7 @@ function frame(now) {
   }
   hctx.restore();
 
+  HUD3D.sync();
   MFMenu.sync();
   requestAnimationFrame(frame);
 }
