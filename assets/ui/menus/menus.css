@@ -46,14 +46,17 @@
 .mfm-mode { width: calc(var(--u) * 218); height: calc(var(--u) * 344); perspective: calc(var(--u) * 1100); }
 .mfm-mode:nth-child(1) { transform: rotate(-6deg); } .mfm-mode:nth-child(5) { transform: rotate(6deg); }
 .mfm-mode:nth-child(2) { transform: translateY(calc(var(--u) * -20)) rotate(-3deg); } .mfm-mode:nth-child(3) { transform: translateY(calc(var(--u) * -28)); } .mfm-mode:nth-child(4) { transform: translateY(calc(var(--u) * -20)) rotate(3deg); }
+.mfm:lang(en) .mfm-mode .mfm-pic + b { font-size: calc(var(--u) * 26); }   /* « Challenge the AI » */
+/* Four cards (the introduction is gone): the same fan, centred */
+.mfm-mode:nth-child(3):nth-last-child(2) { transform: translateY(calc(var(--u) * -20)) rotate(3deg); } .mfm-mode:nth-child(4):last-child { transform: rotate(6deg); }
 .mfm-mode b { font-size: calc(var(--u) * 31); } .mfm-mode .mfm-label b { font-size: calc(var(--u) * 23); line-height: 1.15; } .mfm-mode .mfm-label { left: 6%; right: 6%; }
 /* A mode just unlocked: its card turns over */
-.mfm-card .mfm-veil { position: absolute; inset: calc(var(--u) * 12); width: calc(100% - var(--u) * 24); height: calc(100% - var(--u) * 24); border-radius: calc(var(--u) * 6); object-position: 50% 0; opacity: 0; animation: mfm-unveil 1s .7s linear backwards; }
-.is-new .mfm-card { animation: mfm-turn 1s .7s ease-in-out backwards; }
-.mfm-mode.is-new { z-index: 2; } .is-new .mfm-card::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: #FFF6DC; opacity: 0; animation: mfm-flash .9s 1.2s ease-out; }
-.mfm-rays { position: absolute; left: 50%; top: 50%; width: calc(var(--u) * 680); height: calc(var(--u) * 680); margin: calc(var(--u) * -340); border-radius: 50%; opacity: 0; pointer-events: none; animation: mfm-rays 2.6s 1.1s ease-out;
+.mfm-card .mfm-veil { position: absolute; inset: calc(var(--u) * 12); width: calc(100% - var(--u) * 24); height: calc(100% - var(--u) * 24); border-radius: calc(var(--u) * 6); object-position: 50% 0; opacity: 0; animation: mfm-unveil 1s var(--at, .7s) linear backwards; }
+.is-new .mfm-card { animation: mfm-turn 1s var(--at, .7s) ease-in-out backwards; }
+.mfm-mode.is-new { z-index: 2; } .is-new .mfm-card::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: #FFF6DC; opacity: 0; animation: mfm-flash .9s calc(var(--at, .7s) + .5s) ease-out; }
+.mfm-rays { position: absolute; left: 50%; top: 50%; width: calc(var(--u) * 680); height: calc(var(--u) * 680); margin: calc(var(--u) * -340); border-radius: 50%; opacity: 0; pointer-events: none; animation: mfm-rays 2.6s calc(var(--at, .7s) + .4s) ease-out;
   background: radial-gradient(circle, rgba(255, 226, 150, .95) 18%, rgba(255, 190, 90, .45) 42%, rgba(255, 170, 70, 0) 68%), repeating-conic-gradient(rgba(255, 214, 120, .75) 0 7deg, rgba(255, 214, 120, 0) 11deg 20deg); -webkit-mask-image: radial-gradient(circle, #000 30%, transparent 70%); mask-image: radial-gradient(circle, #000 30%, transparent 70%); }
-.mfm-spark { position: absolute; left: 50%; top: 50%; width: calc(var(--u) * 9); height: calc(var(--u) * 9); margin: calc(var(--u) * -4.5); border-radius: 50%; background: #FFE9A8; box-shadow: 0 0 calc(var(--u) * 12) calc(var(--u) * 3) #FFB347; opacity: 0; pointer-events: none; animation: mfm-spark 1.5s 1.2s cubic-bezier(.1, .7, .3, 1); }
+.mfm-spark { position: absolute; left: 50%; top: 50%; width: calc(var(--u) * 9); height: calc(var(--u) * 9); margin: calc(var(--u) * -4.5); border-radius: 50%; background: #FFE9A8; box-shadow: 0 0 calc(var(--u) * 12) calc(var(--u) * 3) #FFB347; opacity: 0; pointer-events: none; animation: mfm-spark 1.5s calc(var(--at, .7s) + .5s) cubic-bezier(.1, .7, .3, 1); }
 @keyframes mfm-flash { 0% { opacity: .95; } 100% { opacity: 0; } }
 @keyframes mfm-rays { 0% { opacity: 0; transform: scale(.3); } 18% { opacity: 1; } 100% { opacity: 0; transform: scale(1.25) rotate(35deg); } }
 @keyframes mfm-spark { 0% { opacity: 1; transform: rotate(var(--a)) translateY(calc(var(--u) * -90)); } 60% { opacity: 1; } 100% { opacity: 0; transform: rotate(var(--a)) translateY(calc(var(--u) * -260 * var(--far))) scale(.3); } }
@@ -63,13 +66,18 @@
 .mfm-mode:focus-visible .mfm-card { transform: translateY(calc(var(--u) * -26)); }
 
 .is-accueil .mfm-links { position: absolute; left: calc(var(--u) * 48); bottom: calc(var(--u) * 36); display: flex; flex-direction: column; align-items: flex-start; }
-/* The decks appear once the introduction is over (docs/06): lights spiral in, rays, then the word. --at: when it starts (js/menu-ui.js, MAGIC_IN = .9 s). */
-.mfm-decks { position: relative; } .mfm-decks > span { position: relative; display: inline-block; }
+/* The Codex appears once the lesson on decks is over (docs/06): lights spiral in, rays, then the word. --at: when it starts (js/menu-ui.js, MAGIC_IN = .9 s). */
+.mfm-codex { position: relative; } .mfm-codex > span { position: relative; display: inline-block; }
 .has-dot::after { content: ''; display: inline-block; width: 11px; height: 11px; margin-left: 12px; border-radius: 50%; vertical-align: middle; background: #FFF3C9; box-shadow: 0 0 6px 2px #FFC45E, 0 0 20px 6px rgba(255, 179, 71, .6); animation: mfm-dot 2s ease-in-out infinite; }
 .is-magic > span { animation: mfm-appear 1.1s calc(var(--at) + .9s) ease-out backwards; }
 .is-magic.has-dot::after { animation: mfm-appear .7s calc(var(--at) + 1.7s) ease-out backwards, mfm-dot 2s calc(var(--at) + 2.4s) ease-in-out infinite; }
 .is-magic .mfm-rays { width: calc(var(--u) * 400); height: calc(var(--u) * 400); margin: calc(var(--u) * -200); animation-delay: calc(var(--at) + .8s); }
 .mfm-wisp { position: absolute; left: 50%; top: 50%; width: calc(var(--u) * 8); height: calc(var(--u) * 8); margin: calc(var(--u) * -4); border-radius: 50%; background: #FFF3C9; box-shadow: 0 0 calc(var(--u) * 12) calc(var(--u) * 3) #FFB347; opacity: 0; pointer-events: none; animation: mfm-wisp .9s calc(var(--at) + var(--d) - .2s) ease-in; }
+.mfm-card > .has-dot { position: absolute; right: calc(var(--u) * -5); top: calc(var(--u) * -5); z-index: 1; line-height: 0; } .mfm-card > .has-dot::after { width: calc(var(--u) * 24); height: calc(var(--u) * 24); min-width: 14px; min-height: 14px; margin: 0; }
+.mfm-mode.is-due { z-index: 1; } .is-new .mfm-card > .has-dot { animation: mfm-appear .7s calc(var(--at) + 1.1s) ease-out backwards; }
+.mfm-fan { position: relative; isolation: isolate; background: radial-gradient(circle at 50% 62%, #7A4A9A, #2A1840 58%, #160C26); }
+.mfm-fan i { position: absolute; left: 50%; top: 50%; width: 47%; aspect-ratio: 2 / 3; margin: -34% 0 0 -23.5%; overflow: hidden; border-radius: 6%; background: var(--sky); box-shadow: 0 calc(var(--u) * 5) calc(var(--u) * 12) rgba(10, 4, 8, .6); }
+.mfm-fan i::after { content: ''; position: absolute; inset: 0; background: var(--card-frame) 0 0 / 100% 100%; } .mfm-fan i:nth-child(1) { transform: translate(-48%, 9%) rotate(-15deg); } .mfm-fan i:nth-child(3) { transform: translate(48%, 9%) rotate(15deg); } .mfm-fan i:nth-child(2) { z-index: 1; transform: translateY(-7%); } .mfm-fan i img { object-fit: contain; }
 @keyframes mfm-wisp { 0% { opacity: 0; transform: rotate(var(--a)) translateY(calc(var(--u) * -210 * var(--far))); } 30% { opacity: 1; } 100% { opacity: .9; transform: rotate(calc(var(--a) + 170deg)) translateY(0) scale(.4); } }
 @keyframes mfm-appear { 0% { opacity: 0; transform: scale(1.9); filter: blur(12px) brightness(2); } 45% { opacity: 1; filter: blur(2px) brightness(1.8); } 100% { opacity: 1; transform: none; filter: none; } }
 @keyframes mfm-dot { 50% { transform: scale(.7); opacity: .65; } }
@@ -172,6 +180,10 @@
 .mfm.is-pause { background: rgba(24, 14, 22, .68); }
 .is-codex .mfm-trio { gap: calc(var(--u) * 40); } .is-codex .mfm-big { width: calc(var(--u) * 326); height: calc(var(--u) * 492); } .is-codex .mfm-big b { font-size: calc(var(--u) * 40); }
 .is-codex .mfm-big:nth-child(3) { transform: translateY(calc(var(--u) * -12)) rotate(1deg); } .is-codex .mfm-big:nth-child(4) { transform: rotate(3deg); }
+.is-codex .is-five { gap: calc(var(--u) * 28); } .is-codex .is-five .mfm-big { width: calc(var(--u) * 268); height: calc(var(--u) * 420); } .is-codex .is-five .mfm-big b { font-size: calc(var(--u) * 34); }
+.is-codex .is-five .mfm-big:nth-child(4) { transform: translateY(calc(var(--u) * -12)) rotate(1.5deg); } .is-codex .is-five .mfm-big:nth-child(5) { transform: rotate(3deg); }
+.is-multi .mfm-shade { background: rgba(24, 14, 22, .5); } .is-multi .mfm-big:nth-child(2) { transform: rotate(3deg); } .is-multi .mfm-big:disabled .mfm-card { transform: none; }
+.is-multi .mfm-label { left: 6%; right: 6%; } .is-multi .mfm-label em { font: 700 max(12px, calc(var(--u) * 21))/1.2 var(--text, inherit); font-style: normal; color: #A3341C; }
 .is-pause .mfm-page > h1 { text-align: center; font: 400 calc(var(--u) * 92)/1 var(--title); color: #FFF3DC; }
 .is-pause .mfm-trio { gap: calc(var(--u) * 58); }
 .is-pause .mfm-big { width: calc(var(--u) * 286); height: calc(var(--u) * 426); } .is-pause .mfm-big b { font-size: calc(var(--u) * 34); }
@@ -308,6 +320,8 @@
   .mfm-page { width: calc(100% - var(--u) * 50); padding: calc(var(--u) * 24) 0 calc(var(--u) * 30); }
   .mfm-trio { flex-wrap: wrap; align-content: center; gap: calc(var(--u) * 30) !important; }
   .is-codex .mfm-big { width: calc(var(--u) * 260); height: calc(var(--u) * 390); } .is-codex .mfm-big b { font-size: calc(var(--u) * 38); } .is-codex .mfm-big:nth-child(2) { transform: rotate(2deg); }
+  .is-multi .mfm-big { width: calc(var(--u) * 256); height: calc(var(--u) * 400); } .is-multi .mfm-big b { font-size: calc(var(--u) * 42); }
+  .is-codex .mfm-trio.is-five .mfm-big { width: calc(var(--u) * 246); height: calc(var(--u) * 338); } .is-codex .mfm-trio.is-five { gap: calc(var(--u) * 24) calc(var(--u) * 30) !important; }
   .is-pause .mfm-big.is-main { order: -1; } .is-pause .mfm-big { width: calc(var(--u) * 250); height: calc(var(--u) * 350); } .mfm-bar { min-width: 0; width: 100%; flex-wrap: wrap; justify-content: center; }
   .is-options .mfm-bg { opacity: .5; } .is-options .mfm-bg img { left: 0; width: 100%; height: 62vh; } .is-options .mfm-bg::after { background: linear-gradient(to top, var(--night) 38%, rgba(24, 18, 28, 0)); }
   .mfm-page > .mfm-panels { width: 100%; display: block; overflow-y: auto; border-radius: calc(var(--u) * 16); } .mfm-panels > * { display: block; overflow: visible; padding: 16px 18px; border-radius: 12px; box-shadow: none; } .mfm-panels > * + * { margin-top: 12px; } .mfm-panels section + section { margin-top: 14px; }

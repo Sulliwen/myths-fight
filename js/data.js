@@ -1814,9 +1814,14 @@ function buildZonesFor(side, defId) { return BUILDING_DEFS[defId] && BUILDING_DE
 const GAME_MODES = [
   { id: 'intro',   nom: 'Introduction',      available: true },   // didacticiel (js3d/tutorial.js) ; il ouvre les autres (js/progress.js)
   { id: 'ia',      nom: "Défier l'IA",       available: true },
-  { id: 'multi',   nom: 'Multijoueur 1v1',   available: false },
+  { id: 'decks',   nom: 'Decks',             available: true },   // 3D seulement
+  { id: 'multi',   nom: 'Multijoueur',       available: false },   // sa carte ouvre le choix ci-dessous
   { id: 'sandbox', nom: 'Bac à sable',       available: true },
   { id: 'editeur', nom: 'Éditeur de cartes',  available: false },
+];
+const MULTI_MODES = [
+  { id: 'hotseat', nom: 'Hot seat', note: 'Deux joueurs, un seul écran',       available: false },
+  { id: 'online',  nom: 'En ligne', note: 'Deux joueurs, chacun chez soi', available: false },
 ];
 
 /* =====================================================================
@@ -2398,6 +2403,7 @@ const I18N_SRC = (function captureFrenchSource() {
     roleComp: (function () { const r = {}; for (const k in ROLE_COMP) r[k] = ROLE_COMP[k].slice(); return r; })(),
     aiLevels: (function () { const r = {}; for (const id in AI_LEVELS) r[id] = { nom: AI_LEVELS[id].nom, desc: AI_LEVELS[id].desc }; return r; })(),
     gameModes: GAME_MODES.map(function (m) { return m.nom; }),
+    multiModes: MULTI_MODES.map(function (m) { return { nom: m.nom, note: m.note }; }),
     upcomingSkies: UPCOMING_SKIES.map(function (u) { return u.nom; }),
     keybinds: KEYBIND_DEFS.map(function (k) { return k.label; }),
     atk: copyVals(ATK_LABELS), arm: copyVals(ARM_LABELS),
@@ -2451,6 +2457,7 @@ function localizeData() {
   // 3) Données d'UI.
   for (const id in AI_LEVELS) { AI_LEVELS[id].nom = tr(S.aiLevels[id].nom); AI_LEVELS[id].desc = tr(S.aiLevels[id].desc); }
   for (let i = 0; i < GAME_MODES.length; i++) GAME_MODES[i].nom = tr(S.gameModes[i]);
+  for (let i = 0; i < MULTI_MODES.length; i++) { MULTI_MODES[i].nom = tr(S.multiModes[i].nom); MULTI_MODES[i].note = tr(S.multiModes[i].note); }
   for (let i = 0; i < UPCOMING_SKIES.length; i++) UPCOMING_SKIES[i].nom = tr(S.upcomingSkies[i]);
   for (let i = 0; i < KEYBIND_DEFS.length; i++) KEYBIND_DEFS[i].label = tr(S.keybinds[i]);
   for (const k in ATK_LABELS) ATK_LABELS[k] = tr(S.atk[k]);
@@ -2697,7 +2704,7 @@ const Sound = (function () {
     death_human: 3, death_beast: 3, death_monster: 3, death_flyer: 3,   // morts d'unité
     ui_select: 1, ui_error: 1, ui_build: 2, ui_upgrade: 1, spawn: 3,
     evolve_mortel: 1, evolve_surnaturel: 1, evolve_divin: 1,            // évolution de rang, par palier atteint : cf. evolveBank
-    decks_reveal: 1,                                                    // « Decks » apparaît au menu : cf. Sound.appear
+    codex_reveal: 1,                                                    // « Codex » apparaît au menu : cf. Sound.appear
     bld_destroy: 3, sanct_destroy: 3, win: 1, lose: 1,
     // Pouvoirs divins et capacités (2026-12-24, prises choisies par le concepteur) : cf. POWER_SFX et ABILITY_SFX
     mj_vol: 1, mj_coup: 1, thor: 1, mj_plante: 1, mj_retour: 1, el_portes: 1, el_ame: 1, el_charge: 1, gl_lien: 1, gl_echo: 1, gl_serre: 1,
@@ -3124,7 +3131,7 @@ const Sound = (function () {
     curFaction = faction || curFaction;
     if (!ensure() || ac.state !== 'running') return;    // attend le 1er geste utilisateur (resume)
     let want = null;
-    if (mode === 'menu' || mode === 'faction' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext') want = 'menu';
+    if (mode === 'menu' || mode === 'faction' || mode === 'multi' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext') want = 'menu';
     else if (mode === 'decks' || mode === 'collection' || mode === 'lots') want = 'decks';
     else if (mode === 'play' || mode === 'pause') want = TRACKS[faction] ? faction : 'olympe';
     // 'over' → want = null : on coupe la musique pour laisser sonner le sting de fin.
@@ -3212,9 +3219,9 @@ const Sound = (function () {
       hit(t, { f: 500, f2: 1300, q: 0.7, vol: 0.08, dur: 0.22, ftype: 'bandpass' });
       tone(t + 0.05, { f: 196, f2: 185, type: 'sine', vol: 0.11, dur: 0.6 }); tone(t + 0.05, { f: 233, f2: 220, type: 'sine', vol: 0.06, dur: 0.6 });
     },
-    /* The decks appear in the menu (docs/06): lights gather, higher and higher, then a bell chord as the word shows, `delay` s later. */
+    /* The Codex appears in the menu (docs/06): lights gather, higher and higher, then a bell chord as the word shows, `delay` s later. */
     appear: function (delay) { if (!ensure()) return;
-      if (playSample('decks_reveal', { vol: 0.45, delay: delay - 0.09 })) return;   // its chord blooms 0.3 s into the file, as the word shows. No random pitch: it is timed
+      if (playSample('codex_reveal', { vol: 0.45, delay: delay - 0.09 })) return;   // its chord blooms 0.3 s into the file, as the word shows. No random pitch: it is timed
       const t = now(), up = [0, 4, 7, 9, 12, 16, 19, 21, 24], bell = [0, 7, 12, 16, 24];
       hit(t, { f: 700, f2: 6200, q: 1.4, vol: 0.07, dur: delay, ftype: 'bandpass' });
       up.forEach((n, i) => tone(t + delay * Math.sqrt(i / up.length), { f: 784 * SEMI(n), type: 'sine', vol: 0.03 + i * 0.004, dur: 0.35 }));

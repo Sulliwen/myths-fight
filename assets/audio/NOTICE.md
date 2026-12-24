@@ -140,7 +140,7 @@ prises par son, choix fait à l'écoute. Même traitement maison (mono, découpe
   `death_human`, `death_beast`, `death_monster`, `death_flyer`, `shot_horn`, `shot_bolt`, `bld_destroy`, `sanct_destroy`, `spawn`.
 - Évolution de rang, un chœur par palier : `evolve_mortel` (prise 1), `evolve_surnaturel` (prise 3), `evolve_divin` (prise 2). Remplacent
   `ui_evolve` (CC0), retiré du dépôt.
-- Apparition de « Decks » au menu : `decks_reveal`, choisi parmi neuf prises. Prompt : *Divine reveal: tiny golden sparkles gather faster and faster with a
+- Apparition de « Codex » au menu : `codex_reveal`, choisi parmi neuf prises. Prompt : *Divine reveal: tiny golden sparkles gather faster and faster with a
   quick rising harp glissando for one second, then a short luminous wordless choir chord blooms with a soft bell and fades gently, noble, warm, no drums, no words*.
   Outils et prises : `~/MythFight/sfx-test/decks/` (`gen.js`, `prep.js`, `final.js`).
 - Boucles : `mj_plante` (0,3–2,5 s), `ag_feu` (0,4–5,9 s), `cr_monte` (0,4–4,5 s). La fin du corps est fondue avec ce qui

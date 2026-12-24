@@ -57,7 +57,7 @@ const DeckLesson = (function () {
     if (on) return;
     on = true; MFProgress.lessonSeen(); practice(); MFDeckUI.show(OTHER); go(0);
   }
-  function stop() { on = false; at = -1; MFDecks.practice(null); MFCollection.practice(null); MFDeckUI.show(''); }
+  function stop() { if (on) MFProgress.lessonOver(); on = false; at = -1; MFDecks.practice(null); MFCollection.practice(null); MFDeckUI.show(''); }
   /* Over, or left before the end: the decks of the player. */
   function quit() { Sound.select(); stop(); MFUI.mode = 'decks'; MFMenu.refresh(); }
   function next() { if (at === STEPS.length - 1) { quit(); return; } Sound.select(); go(at + 1); }
