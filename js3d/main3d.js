@@ -37,7 +37,7 @@ function newGame(faction, level, opts) {
   for (const k in sanc3) scene.remove(sanc3[k].group);
   sanc3 = {};
   faction = FACTIONS[faction] ? faction : 'olympe';
-  level = AI_LEVELS[level] ? level : MFUI.difficulty;
+  level = isAiLevel(level) ? level : MFUI.difficulty;
   let ai;
   if (opts.rightFaction && FACTIONS[opts.rightFaction]) ai = opts.rightFaction;
   else { ai = FACTION_IDS[(Math.random() * FACTION_IDS.length) | 0]; if (ai === faction) ai = FACTION_IDS[(FACTION_IDS.indexOf(faction) + 1) % FACTION_IDS.length]; }

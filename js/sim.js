@@ -99,7 +99,7 @@ function makePlayer(side, isAI, faction, aiLevel) {
   faction = FACTIONS[faction] ? faction : 'olympe';
   const p = {
     side: side, isAI: !!isAI, faction: faction,
-    aiLevel: AI_LEVELS[aiLevel] ? aiLevel : 'mythique',   // niveau d'IA (docs/06) — ignoré si humain
+    aiLevel: isAiLevel(aiLevel) ? aiLevel : 'mythique',   // niveau d'IA (docs/06) — ignoré si humain
     gold: CFG.startGold, income: CFG.incomeBase, faveur: 20,
     incomeTimer: CFG.incomeTick,
     powerLvls: [], fury: 0, osirisT: 0,   // levels bought for the powers other than the first, by index ; clock of the fire of Ra (Osiris)

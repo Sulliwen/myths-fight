@@ -309,7 +309,7 @@ const AI_MAIN_POWERS = { thorfall: aiHammer, vajra: aiVajra, ra_burn: aiKhemet, 
 
 function updateAI(p, world, dt) {
   if (world.state !== 'playing') return;
-  const lvl = p.aiPlay || aiLevelDef(p.aiLevel);   // aiPlay: a god (js/trials.js)
+  const lvl = aiLevelDef(p.aiLevel);
 
   // Décisions de construction / évolution.
   // Cadence inversement proportionnelle à la difficulté (Mythique = 100 % ; 50 % → ×2 ; 25 % → ×4).

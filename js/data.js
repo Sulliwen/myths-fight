@@ -562,8 +562,8 @@ const AI_LEVELS = {
   mortelle: {
     nom: 'Mortelle', desc: "Difficulté moyenne (35 %) : s'arrête au premier rang Mythique, lance des pouvoirs divins.",
     difficulty: 0.35, evolve: 3, sanctuary: false, points: 0.75,
-    cast: true, castMin: 5, castWait: 2.0, castPad: 4.0, rhythm: 0.6,
-    deck: { lines: [[4, 3, 4, 3], [3, 2, 3, 3], [3, 1, 2, 2], [2, 1, 2]], tower: [1], powers: 1 },   // four lineages: more dwellings, hence more income
+    cast: true, castMin: 8, castWait: 2.0, castPad: 4.0, rhythm: 0.6,   // a big crowd only: her powers are what makes her hard (docs/18)
+    deck: { lines: [[5, 2, 4, 3], [4, 2, 3, 3], [3, 1, 3, 2]], tower: [2, 1, 1], powers: 1 },
   },
   mythique: {
     nom: 'Mythique', desc: 'Difficulté maximale (100 %) : build soutenu, 1 Légendaire, sorts agressifs.',
@@ -575,7 +575,14 @@ const AI_LEVELS = {
 const AI_TOWERS_PRESSED = 2;   // tours qu'une IA débordée pose avant toute autre carte. « à équilibrer »
 const AI_CARD_RESERVE = 100;   // or qu'une IA avec cartes garde après une carte payée. « à équilibrer »
 const AI_LEVEL_IDS = Object.keys(AI_LEVELS);
-function aiLevelDef(id) { return AI_LEVELS[id] || AI_LEVELS.mythique; }
+/* How a god plays his cards in « Défi des dieux » (TRIALS): a profile of his own, absent from the menu, so that the levels above can change without touching the trials. */
+const AI_GOD = {
+  difficulty: 0.5, evolve: 4, sanctuary: true, points: 0.75,
+  cast: true, castMin: 5, castWait: 2.0, castPad: 4.0, rhythm: 0.6,
+  deck: { lines: [[4, 3, 4, 3], [3, 2, 3, 3], [3, 1, 2, 2], [2, 1, 2]], tower: [1], powers: 1 },
+};
+function isAiLevel(id) { return id === 'dieu' || !!AI_LEVELS[id]; }
+function aiLevelDef(id) { return id === 'dieu' ? AI_GOD : AI_LEVELS[id] || AI_LEVELS.mythique; }
 
 /* --- Rangs & niveaux cachés (docs/03 : mécanique signature) --- */
 const RANK_ORDER = ['mortel', 'mythique', 'legendaire'];
@@ -1846,14 +1853,13 @@ const DECK_RULES = { pile: 20, copies: 5, divine: 1, power: 1, artefact: 1, maxD
  * step: points paid with cards of the same rank: the first ones with rank 1, the next with rank 2… The AI gets a share of the player's (AI_LEVELS[].points), so that the gap stays small, placed in the order `ai`. « à équilibrer » */
 const STAT_POINTS = { max: 12, each: 5, start: { hp: 1, dmg: 1 }, step: 3, ai: ['hp', 'dmg', 'atkSpeed'] };
 /* « Défi des dieux » (docs/20, js/trials.js): each god is an opponent, who plays the pantheon the trial belongs to. « à équilibrer »
- * power: the one he strikes with, and the one to win ; hold: seconds to last ; ai: how he plays his cards (AI_LEVELS) ; gold: what he gets on top of his income, per second ;
+ * power: the one he strikes with, and the one to win ; hold: seconds to last ; ai: how he plays his cards (AI_GOD) ; gold: what he gets on top of his income, per second ;
  * first, every: seconds before his first strike, then between two ; min: creatures it takes to be worth one ; level: of his power at the start, one more every `grow` seconds. */
-const GOD_PLAY = { difficulty: 0.5, evolve: 4, sanctuary: true };   // how a god builds, over his AI level: the levels of the menu can change without touching the trials
 const TRIALS = {
   olympe: [
-    { id: 'zeus', power: 0, hold: 300, ai: 'mortelle', gold: 3, first: 30, every: 15, min: 2, level: 3, grow: 45 },
-    { id: 'poseidon', power: 3, hold: 300, ai: 'mortelle', gold: 8, first: 25, every: 18, min: 2, level: 5 },
-    { id: 'eris', power: 4, hold: 300, ai: 'mortelle', gold: 8, first: 20, every: 12, min: 2, level: 1 },
+    { id: 'zeus', power: 0, hold: 300, ai: 'dieu', gold: 3, first: 30, every: 15, min: 2, level: 3, grow: 45 },
+    { id: 'poseidon', power: 3, hold: 300, ai: 'dieu', gold: 8, first: 25, every: 18, min: 2, level: 5 },
+    { id: 'eris', power: 4, hold: 300, ai: 'dieu', gold: 8, first: 20, every: 12, min: 2, level: 1 },
   ],
 };
 /* « L'Égide d'Athéna » (docs/20, js/quests.js): the quest that lets a beginner beat Zeus. pieces: what each one asks, `n` in all, or in a single game (`best`) ; what every
