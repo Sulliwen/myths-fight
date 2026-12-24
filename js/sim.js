@@ -3161,6 +3161,26 @@ function runPending(list, dt, fire) {
   return list.filter(q => !q.done);
 }
 
+/* Overtaking on the march (docs/01). pace: what a creature advances at, 0 when it stands (fights, rooted). */
+function marchPace(u) { return u.anim === 'walk' ? u.speed * moveFactor(u) : 0; }
+/* Where a creature on the march heads across the road: the middle, or the closest free place beside the slower allies in
+ * front of it. Road full: it stays on its line and slips through (see the separation). */
+function marchLine(world, u) {
+  const S = CFG.separation, dir = u.side === 'left' ? 1 : -1, pace = u.speed * moveFactor(u), lo = LANE_Y - S.laneHalf, hi = LANE_Y + S.laneHalf, slow = [];
+  for (const o of world.units) {
+    if (o === u || o.dead || o.side !== u.side || marchPace(o) >= pace) continue;
+    const ahead = (o.x - u.x) * dir;
+    if (ahead > -S.radius && ahead < S.overtake.look) slow.push(o.y);
+  }
+  const free = y => y >= lo && y <= hi && slow.every(s => Math.abs(s - y) >= S.radius);
+  if (free(LANE_Y) && slow.every(s => (s - LANE_Y) * (s - u.y) > 0)) return LANE_Y;   // nobody between it and the middle
+  if (free(u.y)) return u.y;
+  let best = u.y, bestD = Infinity;
+  const side = u.id % 2 ? 1 : -1, gap = S.radius + 0.5;   // both sides as good: half of them on each
+  for (const s of slow) for (const y of [s + side * gap, s - side * gap]) { const d = Math.abs(y - u.y); if (d < bestD && free(y)) { best = y; bestD = d; } }
+  return best;
+}
+
 function updateWorld(world, dt) {
   world.t += dt;
 
@@ -3469,8 +3489,8 @@ function updateWorld(world, dt) {
         // rien en vue → avance sur le chemin central vers la base ennemie + recentrage doux sur le couloir (inchangé)
         const dir = u.side === 'left' ? 1 : -1;
         u.x += dir * spd * dt;
-        const dy = LANE_Y - u.y;
-        u.y += clamp(dy, -1, 1) * Math.min(Math.abs(dy), spd * dt * 0.4);
+        const line = u.formation || u.squad ? LANE_Y : marchLine(world, u), dy = line - u.y;
+        u.y += clamp(dy, -1, 1) * Math.min(Math.abs(dy), spd * dt * (line === LANE_Y ? 0.4 : CFG.separation.overtake.steer));
       }
     }
     // CONTRAT DE REGARD (docs/01) — vecteur de regard UNITAIRE + DÉTERMINISTE, source de vérité pour LES DEUX renderers
@@ -3529,6 +3549,10 @@ function updateWorld(world, dt) {
         let nx = (dx / d) * 0.35, ny = (dy / d);          // amortit X, écarte surtout en Y
         const nl = SimMath.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
         const push = (R - d) * 0.5 * k;
+        if (a.side === b.side && (a.anim === 'walk' || b.anim === 'walk')) {   // a slower ally on the march never holds a faster one back: sideways only, and the faster one steps aside. Same for an ally that stands exactly in the way
+          const gap = marchPace(a) - marchPace(b);
+          if (Math.abs(gap) > 0.5 && (a.anim === b.anim || Math.abs(dy) < 1)) { const s = dy > 0 || (dy === 0 && a.id < b.id) ? 1 : -1; if (gap > 0) a.y -= s * push * 2; else b.y += s * push * 2; continue; }
+        }
         a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
       }
     }

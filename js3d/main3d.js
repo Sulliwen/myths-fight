@@ -55,7 +55,7 @@ function newGame(faction, level, opts) {
   resetCamera(player().side);   // cadre la vue sur le camp du joueur au début de chaque partie
 }
 // `rightFaction` fige l'adversaire (Recommencer / Rejouer) ; omis = tiré au sort.
-function startGame(faction, level, rightFaction) { MFUI.controlledSide = 'left'; newGame(faction, level, { rightFaction: rightFaction }); MFUI.mode = 'play'; }
+function startGame(faction, level, rightFaction) { MFProgress.arenaStarted(); MFUI.controlledSide = 'left'; newGame(faction, level, { rightFaction: rightFaction }); MFUI.mode = 'play'; }
 // Duel en ligne (js3d/duel.js).
 function startDuel(D) { MFUI.controlledSide = D.side; newGame(D.left, 'debutant', { rightFaction: D.right, duel: D }); MFUI.mode = 'play'; }
 // Relance la partie en cours avec les mêmes panthéons (et le même niveau d'IA).

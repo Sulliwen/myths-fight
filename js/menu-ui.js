@@ -12,7 +12,7 @@
  * ===================================================================== */
 const MFMenu = (function () {
   const ART = 'assets/ui/menus/';
-  const MODE_ART = { intro: 'card-intro.jpg', ia: 'card-duel.jpg', defi: '../cards/pouvoir-foudre.jpg', sandbox: 'card-sable.jpg' };
+  const MODE_ART = { intro: 'card-intro.jpg', ia: 'card-duel.jpg', defi: '../cards/pouvoir-foudre.jpg', decks: 'card-decks.jpg', multi: 'card-multi.jpg', sandbox: 'card-sable.jpg' };
   const GOD_ART = { olympe: 'card-olympe.jpg', khemet: 'card-khemet.jpg', asgard: 'card-asgard.jpg', svarga: 'card-svarga.jpg' };
   const SKY_ART = { olympe: 'bg-olympe.jpg', khemet: 'bg-khemet.jpg', asgard: 'bg-asgard.jpg', svarga: 'bg-svarga.jpg' };
   // Fresco (assets/ui/menu-bg.png, 1672 px wide): x of each pantheon in the picture, and zoom of its band.
@@ -46,7 +46,7 @@ const MFMenu = (function () {
     if (m.id === 'multi' && !m.available) return tr('Un duel en ligne');
     if (!MFProgress.unlocked(m.id) && MFProgress.goal(m.id)) return fill(tr("{0} victoires contre l'IA {1} ({2} / {0})"), MFProgress.goal(m.id), AI_LEVELS[MFProgress.HARD_LEVEL].nom, MFProgress.wins(m.id));
     if (!m.available) return tr('Gagné');
-    return MFProgress.inMenu('intro') ? tr("Terminez l'introduction") : tr('Suivez la leçon des decks');
+    return MFProgress.inMenu('intro') ? tr("Terminez l'introduction") : MFProgress.unlocked('ia') ? tr("Lancez une partie dans L'Arène") : tr('Suivez la leçon des decks');
   }
 
   function levelNote(id) {
@@ -88,13 +88,9 @@ const MFMenu = (function () {
     const bolt = id === 'defi';
     setTimeout(() => { if (screen() !== on) return; if (bolt) Sound.thunder(); else Sound.reveal(TURN_HALF); }, (TURN_AT + (i || 0) * TURN_NEXT + (bolt ? TURN_HALF : 0)) * 1000);
   }
-  const fresh = () => (game && MFIntro.playing() ? [] : modes().filter((m) => MFProgress.isNew(m.id)));   // cards about to turn over, one after the other
+  const fresh = () => (game && MFIntro.playing() ? [] : modes().filter((m) => canPlay(m) && MFProgress.isNew(m.id)));   // cards about to turn over, one after the other
   const MAGIC_AT = 0.8, MAGIC_LATE = 1.3, MAGIC_IN = 0.9;   // s: the Codex appears, this long after the page or after the last card that turns over ; the lights gather, then the word shows (mfm-wisp)
-  // The card of the decks: three cards of the game, held like a hand.
-  const FAN = [['oly_geant', 3, 'geant'], ['oly_hoplite', 7, 'hoplite'], ['oly_gorgone', 5, 'gorgone']];   // the last name: its painting, decks-*.webp
-  const fan = () => `<span class="mfm-pic mfm-fan">${FAN.map(([ref, rank, art]) => `<i class="${CardFace.cssOf({ kind: 'rang', ref: ref, rank: rank })}">${img('decks-' + art + '.webp')}</i>`).join('')}</span>`;
 
-  const rivals = () => `<span class="mfm-pic mfm-fan is-rivals">${['olympe', 'asgard'].map((id) => `<i>${img(GOD_ART[id])}</i>`).join('')}</span>`;   // the card of the online duel
 
   // Pantheons to come, face down: nothing to choose yet.
   const soon = () => `<ul class="mfm-soon" aria-label="${esc(tr('À venir'))}">${UPCOMING_SKIES.map((u) => `<li>${img('card-dos.jpg')}<span><b>${esc(u.nom)}</b><small>${esc(u.lieu)}</small><small>${esc(tr('À venir'))}</small></span></li>`).join('')}</ul>`;
@@ -105,7 +101,7 @@ const MFMenu = (function () {
       if (!canPlay(m)) return `<button type="button" class="mfm-mode" disabled><span class="mfm-card is-back">${img('card-dos.jpg')}<span class="mfm-label"><b>${esc(m.nom)}</b><small>${esc(lockNote(m))}${m.available ? '' : `<br>${esc(tr('À venir'))}`}</small></span></span></button>`;
       const turn = news.indexOf(m), isNew = turn >= 0, dot = m.id === 'decks' && MFProgress.lessonDue();   // just unlocked: the card turns over
       const note = m.id === 'intro' ? tr('Apprendre à jouer') : m.id === 'decks' ? tr('Composer ses 40 cartes') : m.id === 'multi' ? tr('Un duel en ligne') : m.id === 'sandbox' ? tr('Or illimité, les deux camps') : m.id === 'defi' ? tr('Gagner leurs pouvoirs') : tr("Des parties contre l'IA");
-      return `<button type="button" class="mfm-mode${isNew ? ' is-new' : ''}${dot ? ' is-due' : ''}"${isNew ? ` style="--at:${TURN_AT + turn * TURN_NEXT}s"` : ''}${dot ? ` aria-label="${esc(tr('Decks, à découvrir'))}"` : ''} data-act="mode" data-id="${m.id}">${isNew ? burst() : ''}<span class="mfm-card">${m.id === 'decks' ? fan() : m.id === 'multi' ? rivals() : `<span class="mfm-pic">${img(MODE_ART[m.id])}</span>`}<b>${esc(m.nom)}</b><small>${esc(note)}</small>${isNew ? img('card-dos.jpg', 'mfm-veil') : ''}${dot ? '<i class="has-dot" aria-hidden="true"></i>' : ''}</span></button>`;
+      return `<button type="button" class="mfm-mode${isNew ? ' is-new' : ''}${dot ? ' is-due' : ''}"${isNew ? ` style="--at:${TURN_AT + turn * TURN_NEXT}s"` : ''}${dot ? ` aria-label="${esc(tr('Decks, à découvrir'))}"` : ''} data-act="mode" data-id="${m.id}">${isNew ? burst() : ''}<span class="mfm-card"><span class="mfm-pic">${img(MODE_ART[m.id])}</span><b>${esc(m.nom)}</b><small>${esc(note)}</small>${isNew ? img('card-dos.jpg', 'mfm-veil') : ''}${dot ? '<i class="has-dot" aria-hidden="true"></i>' : ''}</span></button>`;
     }).join('');
     return `<div class="mfm-bg">${img('bg-home.jpg')}</div><div class="mfm-fade"></div>`
       + `<h1 class="mfm-title">Myths<br>Fight</h1><nav class="mfm-modes" aria-label="${esc(tr('Modes de jeu'))}">${cards}</nav>`

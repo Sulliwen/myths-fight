@@ -271,9 +271,9 @@ const MFDeckUI = (function () {
 
   /* --- Lesson on decks: the three ways to get cards (docs/17) --- */
   function ways() {
-    const way = (id, art, name, note) => `<article class="mfm-big" data-way="${id}"><span class="mfm-card"><span class="mfm-pic${art.length > 1 ? ' mfm-fan is-rivals' : ''}">${art.length > 1 ? art.map((a) => `<i>${img(ART + a)}</i>`).join('') : img(ART + art[0])}</span><b>${esc(name)}</b><small>${esc(note)}</small></span></article>`;
+    const way = (id, art, name, note) => `<article class="mfm-big" data-way="${id}"><span class="mfm-card"><span class="mfm-pic">${img(ART + art)}</span><b>${esc(name)}</b><small>${esc(note)}</small></span></article>`;
     return `<div class="mfm-bg">${img(ART + 'bg-codex.jpg')}</div><i class="mfd-dim"></i><div class="mfm-page mfd-ways"><main>`
-      + way('ia', ['card-duel.jpg'], tr("Battre l'IA"), tr('Rangs I et II')) + way('joueur', ['card-olympe.jpg', 'card-asgard.jpg'], tr('Battre un joueur'), tr('Cartes mises en jeu')) + way('lots', ['sortelle.jpg'], tr('Cartomancienne'), tr('Contre des Braises')) + '</main></div>';
+      + way('ia', 'card-duel.jpg', tr("Battre l'IA"), tr('Rangs I et II')) + way('joueur', 'card-multi.jpg', tr('Battre un joueur'), tr('Cartes mises en jeu')) + way('lots', 'sortelle.jpg', tr('Cartomancienne'), tr('Contre des Braises')) + '</main></div>';
   }
 
   /* After a lost duel for cards (docs/17 « Mise »): what the opponent takes. */

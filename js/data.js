@@ -375,7 +375,8 @@ const CFG = {
   osiris: { drain: 12, resist: 0.5, resistStep: 0.05, allies: [0, 0, 0.2, 0.25, 0.3], fire: { lvl: 5, radius: 16, dps: 8, tick: 0.5 } },
   // séparation douce des unités (anti-empilement) — voir docs/01. « à équilibrer »
   // radius < portée de mêlée (≈12) : ne pousse que les unités réellement superposées.
-  separation: { radius: 7, strength: 0.5, laneHalf: 16 },
+  separation: { radius: 7, strength: 0.5, laneHalf: 16,
+    overtake: { look: 20, steer: 0.6 } },   // a creature on the march goes round slower allies: how far ahead it looks (sim units) ; sideways speed, as a share of its own
   // Recrutement groupé (« muster ») par demeure — voir docs/04. « à équilibrer »
   // b.musterSize (0 = off, une unité par cycle = comportement normal ; 1..maxSize = retient la production
   // puis LIBÈRE le lot d'un coup, étalé en formation déterministe près de la demeure). Générique à toute
