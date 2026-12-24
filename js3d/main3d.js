@@ -36,7 +36,7 @@ function newGame(faction, level, opts) {
   let ai;
   if (opts.rightFaction && FACTIONS[opts.rightFaction]) ai = opts.rightFaction;
   else { ai = FACTION_IDS[(Math.random() * FACTION_IDS.length) | 0]; if (ai === faction) ai = FACTION_IDS[(FACTION_IDS.indexOf(faction) + 1) % FACTION_IDS.length]; }
-  const cards = !opts.sandbox && !opts.tutorial && !!CARD_DECKS[faction] && (MFDecks.lines(faction) || true);   // docs/18 : le deck choisi, sinon celui de départ ; une faction sans deck joue sans cartes
+  const cards = !opts.sandbox && !!CARD_DECKS[faction] && ((!opts.tutorial && MFDecks.lines(faction)) || true);   // docs/18 : le deck choisi, sinon celui de départ (toujours lui dans l'Introduction) ; une faction sans deck joue sans cartes
   world = makeWorld((Math.random() * 1e9) | 0, faction, ai, level, { sandbox: !!opts.sandbox, cards: cards, fog: !opts.tutorial && MFSettings.get('fogOfWar') });
   world.tutorial = !!opts.tutorial; Tutorial.reset(world.tutorial);
   loadGameModels([faction, ai], opts.upTo);
@@ -428,6 +428,7 @@ window.addEventListener('keydown', e => {
     MFUI.rebinding = null; e.preventDefault(); return;
   }
   if (e.code === Keybinds.get('mute')) { toast(Sound.toggleMute() ? '🔇 ' + tr('Son coupé') : '🔊 ' + tr('Son activé')); return; }
+  if (DeckLesson.key(e)) { e.preventDefault(); return; }   // leçon des decks : Entrée ou Espace continue, Échap quitte
   if (MFMenu.turnPage(e.key)) { e.preventDefault(); return; }   // pages de l'Histoire du Codex (flèches)
   if (MFUI.mode !== 'play' && MFMenu.sortKey(e.code)) { e.preventDefault(); return; }   // tri des cartes, Decks et Collection
   if (e.key === 'Escape') { backOrCancel(); return; }
@@ -476,7 +477,7 @@ window.addEventListener('keydown', e => {
   if (HUD3D.focused() && (e.key === 'Enter' || e.key === ' ')) return;   // bouton du HUD atteint au clavier
   const order = FACTIONS[player().faction].buildOrder;
   if (Cards3D.active()) {   // docs/18 : la touche de construction change de pioche, [1-7] prend une carte de la main
-    if (e.code === Keybinds.get('build')) { chooseCardPile(player(), player().cards.next === 'terre' ? 'ciel' : 'terre'); Sound.select(); return; }
+    if (e.code === Keybinds.get('build')) { Cards3D.choosePile(Cards3D.otherPile()); return; }
     const nth = /^(?:Digit|Numpad)([1-7])$/.exec(e.code);
     if (nth) { Cards3D.holdIndex(+nth[1] - 1); return; }
   }
@@ -1303,10 +1304,10 @@ function drawRaReticle(g) {
 
 /* --- Boucle --- */
 // Tous les écrans de menu sont en HTML au-dessus du canvas (js/menu-ui.js, docs/07).
-MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, sandbox: startSandbox, tutorial: startTutorial,
+MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, sandbox: startSandbox, tutorial: startTutorial, refuses: DeckLesson.refuses, deckLesson: DeckLesson.start,
   playDeck: () => startGame(MFDecks.cur().faction, MFUI.difficulty),
   preload: (faction) => requestModels([faction], 1), loading: () => (modelsReady() ? null : modelsProgress()) } });
-HUD3D.init(); Tutorial.init();
+HUD3D.init(); Tutorial.init(); DeckLesson.init();
 const TRY = (/[?&]essai=(\w+)/.exec(location.search) || [])[1];   // ?essai=asgard : straight into a duel with a pantheon still locked in the menu (docs/06)
 const DEMO = window.PowerDemo;   // ?pouvoir=asgard.thorfall : one divine power, over and over, for the 3D gallery
 if (DEMO) DEMO.launch(); else if (FACTIONS[TRY]) startGame(TRY, 'debutant', TRY === 'olympe' ? 'khemet' : 'olympe'); else MFIntro.launch();   // opening film, over the menu
@@ -1349,7 +1350,7 @@ function frame(now) {
   syncPull();
   syncAbilityAim();      // Trait d'Atalante : arc BANDÉ figé sur le tireur source pendant la visée (flag client, purement visuel)
 
-  if (MFUI.mode !== 'play' && MFUI.mode !== 'pause' && MFUI.mode !== 'over') { HUD3D.sync(); Tutorial.sync(); MFMenu.sync(); requestAnimationFrame(frame); return; }   // these menus are opaque: no scene to draw behind them
+  if (MFUI.mode !== 'play' && MFUI.mode !== 'pause' && MFUI.mode !== 'over') { HUD3D.sync(); Tutorial.sync(); MFMenu.sync(); DeckLesson.sync(dt); requestAnimationFrame(frame); return; }   // these menus are opaque: no scene to draw behind them
 
   syncScene(world, gt, sdt);
   Cards3D.sync(MFUI.mode === 'pause' ? 0 : sdt);
@@ -1375,7 +1376,7 @@ function frame(now) {
   hctx.restore();
 
   if (!DEMO) HUD3D.sync();
-  Tutorial.sync(); MFMenu.sync();
+  Tutorial.sync(); MFMenu.sync(); DeckLesson.sync(dt);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

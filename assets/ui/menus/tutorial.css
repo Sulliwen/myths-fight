@@ -32,6 +32,11 @@
 .mft-leave { min-height: 44px; font-size: max(13px, calc(var(--u) * 17)) !important; color: var(--soft) !important; text-align: left; text-decoration: underline; text-underline-offset: 3px; } @media (hover: hover) { .mft-leave:hover { color: #A3361A !important; } }
 .mft-next { min-height: max(44px, calc(var(--u) * 56)); padding: 0 calc(var(--u) * 28) !important; border-radius: calc(var(--u) * 10); background: var(--fire) !important; color: #2A1018 !important; font: 400 max(18px, calc(var(--u) * 28))/1 var(--title) !important; } @media (hover: hover) { .mft-next:hover { filter: brightness(1.08); } }
 
+.mft-say footer > div { display: flex; flex-direction: column; align-items: flex-start; }
+
+/* Lesson on decks (js3d/deck-lesson.js): over the menus (20), under the opening film (40). */
+.mft.is-menu { z-index: 21; } .is-menu:not(.is-wide) .mft-say { top: auto; bottom: calc(var(--u) * 28); }
+
 @media (min-aspect-ratio: 4/5) { .mft.is-flip .mft-say { left: auto; right: calc(var(--u) * 28); } }
 
 /* Large sheets */
@@ -67,6 +72,8 @@
 /* Phone upright */
 @media (max-aspect-ratio: 4/5) {
   .mft { --u: clamp(.92px, calc(100vw / 420), 1.5px); font-size: 15.5px; } .mft-say { left: 8px; right: 8px; top: auto; bottom: calc(var(--u) * 236); width: auto; padding: 12px 14px; gap: 9px; } .mft-say header img { width: 46px; height: 46px; } .mft-say h2 { font-size: 21px; } .mft-goals { padding-top: 9px !important; }
+  body:has(.mfh.has-cards) .mft:not(.is-wide, .is-flip, .is-menu) .mft-say { bottom: calc(var(--u) * 300); }   /* the hand takes the bottom: the powers are higher */
+  .mft:not(.is-wide, .is-menu, .is-folded) .mft-goals { padding-right: 158px; } .mft:not(.is-wide, .is-menu, .is-folded) .mft-say:has(.mft-goals) footer:not(:has(.mft-next)) { position: absolute; right: 14px; bottom: 8px; } .mft-say:has(.mft-goals) .mft-leave { max-width: 150px; text-align: right; }   /* a lower sheet: the goal and the way out share a line */
   /* Room for the cancel button above the panel, and for the messages beside the corner buttons */
   body:has(.mfh.is-aiming) .mft-text { display: none; }   /* read already: the ground matters more now */
   body:has(.mfh.is-aiming) .mft:not(.is-flip) .mft-say { bottom: calc(var(--u) * 286); } .is-lesson .mfh .mfh-toast { left: 8px; top: 70px; bottom: auto; transform: none; max-width: 40vw; padding: 5px 8px; font-size: 12.5px; }

@@ -12,7 +12,7 @@
  * main3d.js calls: active, down/move/up/tap/wheel/cancel (input), draw (HUD), updateAim and sync (scene).
  * ===================================================================== */
 const Cards3D = (function () {
-  const RATIO = CardFace.RATIO, DRAG_PX = 6, CLICK_PX = 80, CLICK_MS = 350;            // card height / width (same as assets/ui/menus/card-dos.jpg) ; drag threshold ; a shorter or quicker gesture that ends over the hand is still a click
+  const RATIO = CardFace.RATIO, DRAG_PX = 6, CLICK_PX = 80, DROP_PX = 28, CLICK_MS = 350;            // card height / width (same as assets/ui/menus/card-dos.jpg) ; drag threshold ; a shorter or quicker gesture that ends over the hand is still a click ; from DROP_PX on, a slow one with a place under it is a drop (phone on its side: the road is just above the hand)
   const FACE_K = 1.5;                       // pixels per unit of a card face (256 × 384 units, js3d/card-face.js)
   const PLATE_W = 3.3, PLATE_D = PLATE_W * RATIO;   // card lying on the ground, in world units (footprint: 4.4 × 4.3)
   const BASE_SCALE = 0.84;                   // buildings shrink a little so that their card shows around them
@@ -121,10 +121,12 @@ const Cards3D = (function () {
   /* The card is out of the hand, under the pointer (not when the pointer is over the hand or a panel). */
   const HAND_PX = 50;
   const floats = () => !!grab && (grab.mode === 'drag' || (grab.mode === 'held' && !!layout && (!!MFUI.aim || (MFUI.mx >= 0 && MFUI.my <= layout.H - HAND_PX))));
+  const refused = (card) => Tutorial.refuses('card', cardKey(card));   // introduction: only the card of the lesson
   function down() {
     if (!active() || MFUI.aim || (grab && grab.mode === 'held' && floats())) return false;
     const card = cardAt(MFUI.mx, MFUI.my);
     if (!card) return false;
+    if (refused(card)) return true;
     if (grab && grab.mode === 'held' && grab.uid === card.uid) { cancel(); return true; }
     start(card, 'press'); return true;
   }
@@ -136,13 +138,14 @@ const Cards3D = (function () {
   function up() {
     if (!grab || grab.mode === 'held') return false;
     if (grab.fan) move();
-    const click = grab.mode === 'press' || (layout && MFUI.my > layout.H - layout.ch && (grab.far < CLICK_PX || performance.now() - grab.t0 < CLICK_MS));   // the hand often moves a little during a click
+    aim(); if (!grab) return true;
+    const click = grab.mode === 'press' || (layout && MFUI.my > layout.H - layout.ch && (grab.far < (grab.spot || grab.target ? DROP_PX : CLICK_PX) || performance.now() - grab.t0 < CLICK_MS));   // the hand often moves a little during a click
     if (click) {
       const card = grabbed(), again = grab.again; grab = null;
       if (card && card.fan) { if (!again) startPlacing(card.ref); } else if (card) hold(card);
       return true;
     }
-    aim(); drop(); return true;
+    drop(); return true;
   }
   /* Takes a card with a click or a key [1-7]: the next click plays it. */
   function hold(card) {
@@ -152,7 +155,7 @@ const Cards3D = (function () {
     if (kindOf(card).target === 'sol') { MFUI.placing = card.ref; MFUI.facing = null; }
     Sound.select();
   }
-  function holdIndex(i) { const card = active() && cards().hand[i]; if (card) { if (grab && grab.uid === card.uid) cancel(); else hold(card); } }
+  function holdIndex(i) { const card = active() && cards().hand[i]; if (card && !refused(card)) { if (grab && grab.uid === card.uid) cancel(); else hold(card); } }
   /* Click while a rank or power card is held. Ground cards go through the usual placement instead (see place). */
   function tap() {
     if (!grab || grab.mode !== 'held' || MFUI.placing) return false;
@@ -175,6 +178,7 @@ const Cards3D = (function () {
     const card = grabbed(), g = grab; grab = null; hideGhost();
     if (!card) return;
     const p = player(), q = pos.get(card.uid);
+    if (g.over && Tutorial.refuses('burn')) return;
     if (g.over) { burnCard(p, card.uid); Sound.upgrade(); toast(tr('Carte brûlée') + '  +' + CFG.cards.burnGold + '◆'); pos.delete(card.uid); return; }
     if (g.spot || g.target) {
       const r = card.fan ? buyBuilding(world, p, card.ref, g.spot.x, g.spot.y, g.facing) : playCard(world, p, card.uid, g.spot ? { x: g.spot.x, y: g.spot.y, facing: g.facing } : { b: g.target });
@@ -307,6 +311,19 @@ const Cards3D = (function () {
   }
 
   /* --- HUD --- */
+  function choosePile(pile) { if (Tutorial.refuses('pile', pile)) return; chooseCardPile(player(), pile); Sound.select(); }
+  const otherPile = () => (cards().next === 'terre' ? 'ciel' : 'terre');
+  /* Where a part of the cards is on the screen, for the introduction: 'hand', 'piles', one pile, or the key of a card (js/decks.js), only the part its neighbour leaves in sight. { l, t, r, b } in px, or null. */
+  function rect(what) {
+    if (!active() || !layout) return null;
+    const L = layout, us = hudScale(), px = (l, t, r, b) => ({ l: l * us, t: t * us, r: r * us, b: b * us }), i = CARD_PILES.indexOf(what);
+    if (what === 'piles' || i >= 0) { const next = L.pw + (L.narrow ? 8 : 14); return px(14 + Math.max(0, i) * next, L.tucked ? L.H - 46 : L.H - L.pw * RATIO - 44, 14 + (i < 0 ? 1 : i) * next + L.pw, L.H - 8); }
+    const list = cards().hand.filter((card) => what === 'hand' || cardKey(card) === what).slice(0, what === 'hand' ? 99 : 1).map((card) => pos.get(card.uid)).filter(Boolean);
+    if (!list.length) return null;
+    const w = (q) => L.cw * q.s / 2, h = (q) => L.ch * q.s / 2;
+    const after = what === 'hand' ? null : pos.get((cards().hand[cards().hand.findIndex((card) => cardKey(card) === what) + 1] || {}).uid), edge = after ? after.x - w(after) : Infinity;
+    return px(Math.min(...list.map((q) => q.x - w(q))), Math.min(...list.map((q) => q.y - h(q))), Math.min(edge, Math.max(...list.map((q) => q.x + w(q)))), Math.max(...list.map((q) => q.y + h(q))));
+  }
   function backImage() { if (!back) { back = new Image(); back.src = 'assets/ui/menus/card-dos.jpg'; } return back; }
   function paint(g, card, q, dim) {
     const w = layout.cw * q.s, h = w * RATIO;
@@ -326,12 +343,12 @@ const Cards3D = (function () {
     g.fillStyle = 'rgba(24,18,28,0.82)'; g.fillRect(x, y, w, 20);
     T(g, name, x + w / 2, y + 15, on ? '#ffd24a' : '#E9DEC8', 'center', L.narrow ? 10 : 13);
     if (!L.tucked) T(g, on ? (full ? tr('pleine') : Math.ceil(c.drawT) + ' s') : '×' + left, x + w / 2, y + h - 9, '#FFF3DC', 'center', on && full ? 12 : 15);
-    registerButton({ x: x, y: y, w: w, h: L.tucked ? 40 : h, action: () => { chooseCardPile(p, pile); Sound.select(); },
+    registerButton({ x: x, y: y, w: w, h: L.tucked ? 40 : h, action: () => choosePile(pile),
       tooltip: tr('Pioche') + ' ' + name + '  ·  ' + left + ' ' + tr('cartes') + '\n' + (pile === 'terre' ? tr('Lignées et tours') : tr('Rangs et pouvoirs')) + '\n' + (on ? tr('La prochaine carte gratuite vient d’ici') : tr('Cliquer pour y prendre la prochaine carte')) + '  ·  [' + keyLabel(Keybinds.get('build')) + ']' });
     if (L.tucked) return;
     const cost = cardBuyCost(p), dis = full || !left || p.gold < cost;
     winBtn(g, x - 3, L.H - 34, w + 6, 26, '+1 ◆' + cost, { center: true, size: L.narrow ? 9 : 12, disabled: dis, color: dis ? '#cc9' : '#ffd54a', border: '#7a5cff',
-      tooltip: tr('Acheter une carte') + ' (' + name + ')\n' + tr('Le prix monte à chaque achat'), action: () => { const r = buyCard(p, pile); if (r.ok) Sound.select(); else refuse(tr(r.why)); } });
+      tooltip: tr('Acheter une carte') + ' (' + name + ')\n' + tr('Le prix monte à chaque achat'), action: () => { if (Tutorial.refuses('draw', pile)) return; const r = buyCard(p, pile); if (r.ok) Sound.select(); else refuse(tr(r.why)); } });
   }
   let lastDraw = 0;
   function draw(g, W, H) {
@@ -388,5 +405,5 @@ const Cards3D = (function () {
     else if (!held && kindOf(card).target === 'sol' && !grab.over && !MFEnv.compact) T(g, tr('molette = orienter'), MFUI.mx, L.H - (card.fan ? 96 : 58), '#9fe0ff', 'center', 13, 'normal');
   }
 
-  return { active, busy, take, down, move, up, tap, hold, holdIndex, place, spot, cancel, wheel, updateAim, sync, draw, drawFan, reset, state: () => grab };
+  return { active, busy, rect, choosePile, otherPile, take, down, move, up, tap, hold, holdIndex, place, spot, cancel, wheel, updateAim, sync, draw, drawFan, reset, state: () => grab };
 })();

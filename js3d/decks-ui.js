@@ -31,9 +31,10 @@ const MFDeckUI = (function () {
   const btn = (act, id, label, cls, off) => `<button type="button"${cls ? ` class="${cls}"` : ''} data-act="${act}" data-id="${id}"${off ? ' aria-disabled="true"' : ''}>${esc(label)}</button>`;
 
   /* Choice of the order of the cards, kept from one visit to the next (MFSettings). Keys 1, 2, 3...: see sortKey (js/menu-ui.js). */
-  const sortBy = (key, act, choices) => `<div class="mfd-sort" role="group" aria-label="${esc(tr('Trier par'))}"><span aria-hidden="true">${esc(tr('Trier par'))}</span>${choices.map(([id, name], i) => `<button type="button" data-act="${act}" data-id="${id}" aria-pressed="${MFSettings.get(key) === id}" aria-keyshortcuts="${i + 1}">${esc(name)}<kbd aria-hidden="true">${i + 1}</kbd></button>`).join('')}</div>`;
+  const sortOf = (key) => (DeckLesson.active() ? 'lignee' : MFSettings.get(key));   // the lesson speaks of lineages
+  const sortBy = (key, act, choices) => `<div class="mfd-sort" role="group" aria-label="${esc(tr('Trier par'))}"><span aria-hidden="true">${esc(tr('Trier par'))}</span>${choices.map(([id, name], i) => `<button type="button" data-act="${act}" data-id="${id}" aria-pressed="${sortOf(key) === id}" aria-keyshortcuts="${i + 1}">${esc(name)}<kbd aria-hidden="true">${i + 1}</kbd></button>`).join('')}</div>`;
   const deckSort = () => sortBy('deckSort', 'deck-sort', [['lignee', tr('Lignée')], ['rang', tr('Rang')]]);
-  const byRank = () => MFSettings.get('deckSort') === 'rang';
+  const byRank = () => sortOf('deckSort') === 'rang';
   const bar = (name) => `<div class="mfd-bar"><h2>${esc(name)}</h2>${deckSort()}</div>`;   // first line of the board
 
   /* --- Decks --- */
@@ -106,7 +107,7 @@ const MFDeckUI = (function () {
     const n = (kind) => all.reduce((s, c) => s + (c.kind === kind ? MFDecks.copies(d, c.key) : 0), 0), one = MFDecks.list().length < 2;
     return `<div class="mfm-bg">${img(ART + 'bg-codex.jpg')}</div><i class="mfd-dim"></i><div class="mfm-page mfd"><header class="mfm-head mfd-head"><h1>${esc(tr('Decks'))}</h1>${skies()}<div class="mfd-list" role="group" aria-label="${esc(tr('Vos decks'))}">`
       + MFDecks.list().map((k, i) => `<button type="button" data-act="deck-pick" data-id="${i}" aria-pressed="${i === MFDecks.index()}"><b>${esc(MFDecks.title(k))}</b>${total(k) === 40 ? '' : `<span>${total(k)}/40</span>`}</button>`).join('')
-      + (MFDecks.full() ? '' : btn('deck-add', '', tr('Nouveau deck'), 'is-new')) + `</div>${btn('deck-copy', '', tr('Copier'), '', MFDecks.full())}${btn('deck-drop', '', tr('Supprimer'), '', one)}${btn('col-open', '', tr('Collection'))}${btn('deck-lots', '', tr('Cartomancienne'))}${btn('back', '', tr('Retour'))}</header>`
+      + (MFDecks.full() ? '' : btn('deck-add', '', tr('Nouveau deck'), 'is-new')) + `</div>${btn('deck-copy', '', tr('Copier'), '', MFDecks.full())}${btn('deck-drop', '', tr('Supprimer'), '', one)}${btn('col-open', '', tr('Collection'))}${btn('deck-lots', '', tr('Cartomancienne'))}${btn('deck-lesson', '', tr('Leçon'))}${btn('back', '', tr('Retour'))}</header>`
       + `<main class="mfd-main"><div class="mfd-left"><nav class="mfd-tabs" aria-label="${esc(tr('Lignées'))}">` + tabs.map(([id, name, pic]) => `<button type="button" data-act="deck-tab" data-id="${id}" aria-pressed="${id === tab}"${id === EXTRAS || byRank() || MFCollection.discovered(id) ? '' : ' class="is-locked"'}>${pic ? img(pic) : `<i>${NUMERALS[id]}</i>`}<b>${esc(name)}</b><span>${inTab(id) || ''}</span></button>`).join('')
       + `</nav><div class="mfd-board${tab === EXTRAS ? ' is-extras' : byRank() ? ' is-rank' : ''}">${tab === EXTRAS ? boardExtras(d) : byRank() ? boardRank(d, +tab) : boardLineage(d)}</div></div>`
       + `<aside class="mfm-panel mfd-sum" aria-label="${esc(tr('Contenu du deck'))}"><input type="text" class="mfd-name" data-act="deck-name" maxlength="${DECK_RULES.nameMax}" spellcheck="false" autocomplete="off" aria-label="${esc(tr('Nom du deck'))}" value="${esc(d.name && MFDecks.title(d))}">`
@@ -176,7 +177,7 @@ const MFDeckUI = (function () {
     reunir: (a, b) => ripe(b) - ripe(a) || spareOf(b) - spareOf(a) || rankOf(b) - rankOf(a),
   };
   function collection() {
-    const all = cardsOf(sky()), n = all.reduce((t, c) => t + MFCollection.copies(c.key), 0), refs = MFCollection.lineages(), order = ORDER[MFSettings.get('cardSort')];
+    const all = cardsOf(sky()), n = all.reduce((t, c) => t + MFCollection.copies(c.key), 0), refs = MFCollection.lineages(), order = ORDER[sortOf('cardSort')];
     const cell = (c) => {
       const own = MFCollection.copies(c.key), can = ripe(c);
       if (!own) return `<i class="mfd-none" aria-label="${esc(fill(tr('Carte à obtenir : {0}'), fullName(c, sky())))}">${NUMERALS[rankOf(c)]}</i>`;
@@ -224,5 +225,7 @@ const MFDeckUI = (function () {
     if (el.dataset.act === 'deck-name') { MFDecks.rename(el.value); const b = root.querySelector('.mfd-list [aria-pressed="true"] b'); if (b) b.textContent = MFDecks.title(MFDecks.cur()); }
     return false;
   }
-  return { decks: decks, collection: collection, sortelle: sortelle, act: act, input: input, unveiled: unveiled };
+  /* Lesson on decks (js3d/deck-lesson.js): opens a tab, and chooses a card of the collection. */
+  function show(id, key) { tab = id; picked = key || ''; fresh = []; lotId = 0; said = 0; }
+  return { decks: decks, collection: collection, sortelle: sortelle, act: act, input: input, unveiled: unveiled, show: show, tab: () => tab };
 })();

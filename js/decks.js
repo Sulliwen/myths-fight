@@ -31,7 +31,7 @@ const cardsOf = (function () {
  * Real accounts will draw on the server (docs/17), so plain chance is enough here ; `rnd` is only for the tests. */
 const MFCollection = (function () {
   const KEY = 'mythfight_collection', L = LOTS, FIRST = 'olympe', SKIES = Object.keys(CARD_DECKS);
-  let s = null, isNew = false;   // own: { key → copies } ; skies: open pantheons ; rewards: [{ sky, why }], opened but not shown yet ; lots: [{ id, keys }], still veiled ; wins: duels won
+  let s = null, isNew = false, kept = null;   // kept: the player's cards, put aside during a lesson ; own: { key → copies } ; skies: open pantheons ; rewards: [{ sky, why }], opened but not shown yet ; lots: [{ id, keys }], still veiled ; wins: duels won
   const isOpen = (sky) => s.skies.indexOf(sky) >= 0 || (MFSettings.get('allCards') && !!CARD_DECKS[sky]);
   const here = () => MFDecks.cur().faction;
   const lineages = (sky) => FACTIONS[sky || here()].lineages.map((l) => l.creatureId).concat(towersOf(sky || here()));   // the tower is collected as a lineage is
@@ -43,7 +43,7 @@ const MFCollection = (function () {
     const own = {}; giveStarter(own, FIRST);
     addPowers(own); return { own: own, skies: [FIRST], rewards: [], lots: [], embers: L.embers, omens: L.omens, wins: 0, seq: 0 };
   }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
+  function save() { if (kept) return; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
   function load() {
     let raw = null; try { raw = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
     s = fresh(); isNew = !raw || !raw.own;
@@ -79,7 +79,7 @@ const MFCollection = (function () {
       s.embers -= L.faction; grant(sky, 'lot'); return true;
     },
     /* The introduction is over: it gives a pantheon, once. Called by the menu, so that players who finished it earlier get it too. */
-    introGift: function () { if (s.skies.indexOf(L.introGift) < 0) grant(L.introGift, 'intro'); },
+    introGift: function () { if (!kept && s.skies.indexOf(L.introGift) < 0) grant(L.introGift, 'intro'); },
     /* The reward waiting to be shown (js/menu-ui.js), or null. */
     reward: () => s.rewards[0] || null,
     rewardSeen: function () { s.rewards.shift(); save(); },
@@ -120,6 +120,11 @@ const MFCollection = (function () {
       s.embers += gain; save(); return { embers: gain, omen: omen, keys: keys };
     },
     reset: function () { s = fresh(); save(); },
+    /* Lesson on decks (js3d/deck-lesson.js): the cards of a new player, and those of this deck. Nothing is saved until practice(null), which gives the player's own back. */
+    practice: function (n) {
+      if (!n) { if (kept) { s = kept; kept = null; } return; }
+      kept = kept || s; s = fresh(); for (const k in n) s.own[k] = Math.max(real(k), n[k]);
+    },
   };
 })();
 
@@ -127,7 +132,7 @@ const MFCollection = (function () {
 const MFDecks = (function () {
   const KEY = 'mythfight_decks', R = DECK_RULES;
   const FIRST = 'olympe';
-  let s = null;   // { decks, cur: pantheon on screen, at: { pantheon → its chosen deck } }
+  let s = null, kept = null;   // kept: the player's decks, put aside during a lesson ; { decks, cur: pantheon on screen, at: { pantheon → its chosen deck } }
   function starter(faction) {
     const n = {};
     for (const line of CARD_DECKS[faction]) n[cardKey(line)] = line.n;
@@ -144,6 +149,7 @@ const MFDecks = (function () {
   }
   const of = (sky) => s.decks.filter((d) => d.faction === sky);
   function save() {
+    if (kept) return;
     const at = {}; for (const sky in s.at) at[sky] = of(sky).indexOf(s.at[sky]);
     try { localStorage.setItem(KEY, JSON.stringify({ decks: s.decks, cur: s.decks.indexOf(s.at[s.cur]), at: at })); } catch (e) {}
   }
@@ -219,6 +225,11 @@ const MFDecks = (function () {
       const d = cur();
       for (const k in d.n) { d.n[k] = Math.min(d.n[k], MFCollection.owned(k)); if (!d.n[k]) delete d.n[k]; }
       save();
+    },
+    /* Lesson on decks: only the starter deck, that `change` prepares. Same rule as MFCollection.practice. */
+    practice: function (change) {
+      if (!change) { if (kept) { s = kept; kept = null; } return; }
+      const d = starter('olympe'); change(d.n); kept = kept || s; s = { decks: [d], cur: 'olympe', at: { olympe: d } };
     },
     /* The deck chosen for this pantheon, as makeWorld wants it (opts.cards) ; null when it cannot be played. */
     lines: function (faction) {

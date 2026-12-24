@@ -2973,6 +2973,9 @@ const Sound = (function () {
     2: { src: 'assets/audio/menu-theme-2.mp3' },   // Thème 2 — second thème seul (croppé 1:12 → fin)
     3: { src: 'assets/audio/menu-theme-3.mp3' },   // Thème 3 — réarrangement orchestral du thème 1 (sources : assets/audio/sources/menu-theme-1-arr/)
   };
+  // Salle des cartes (Decks, Collection, Cartomancienne) : sa propre musique, pour qu'on sente changer de pièce.
+  // PROVISOIRE : réarrangement orchestral du thème 1, en attendant la piste composée pour elle (docs/07).
+  const DECKS_THEME = { src: 'assets/audio/menu-theme-3.mp3' };
   // Variantes de thème par faction, choisies en jeu (menu pause). Index 0 = thème par défaut.
   // Une faction absente d'ici garde son repli procédural (TRACKS).
   const FACTION_THEMES = {
@@ -3008,6 +3011,7 @@ const Sound = (function () {
   // Thème courant { src, vol, chain } selon le choix du joueur ; null = pas de fichier → repli procédural (TRACKS).
   function musicTheme(name) {
     if (name === 'menu') return MENU_THEMES[MFSettings.get('menuTheme')] || MENU_THEMES[1];
+    if (name === 'decks') return DECKS_THEME;
     return FACTION_THEMES[name] ? FACTION_THEMES[name][themeIdx(name)] : null;
   }
   // Liste de lecture d'une piste : [{ src, vol }]. Une seule entrée = boucle simple ; plusieurs = enchaînement
@@ -3022,6 +3026,7 @@ const Sound = (function () {
     while (d < 0)    { d += len; o--; }
     return tk.root * SEMI(tk.scale[d] + 12 * o);
   }
+  const left = {};                    // menus and cards room: where their music was left, { i, t }, so that going from one to the other does not start it over
   let mus = null, ducked = false;     // piste courante : { name, kind:'proc'|'file', gain, ... }
 
   function applyMusVol() {
@@ -3038,18 +3043,19 @@ const Sound = (function () {
      pistes (musicList) s'enchaîne sur le MÊME élément audio : à la fin d'une piste, la suivante démarre, et
      la dernière renchaîne sur la première. */
   function startFileTrack(name) {
-    const g = newTrackGain();
-    const st = { name: name, kind: 'file', gain: g, el: null };
+    const g = newTrackGain(), from = left[name] || { i: 0, t: 0 };
+    const st = { name: name, kind: 'file', gain: g, el: null, i: from.i };
     try {
       const list = musicList(name);
-      const el = new Audio(list[0].src);
-      el.loop = list.length === 1; el.preload = 'auto'; el.volume = list[0].vol;
+      if (st.i >= list.length) { st.i = 0; from.t = 0; }
+      const el = new Audio(list[st.i].src);
+      el.loop = list.length === 1; el.preload = 'auto'; el.volume = list[st.i].vol;
+      if (from.t) el.currentTime = from.t;
       if (list.length > 1) {
-        let i = 0;
         el.addEventListener('ended', function () {
           if (mus !== st) return;                          // piste remplacée entre-temps → ne relance rien
-          i = (i + 1) % list.length;
-          el.src = list[i].src; el.volume = list[i].vol;
+          st.i = (st.i + 1) % list.length;
+          el.src = list[st.i].src; el.volume = list[st.i].vol;
           const p = el.play(); if (p && p.catch) p.catch(function () {});
         });
       }
@@ -3110,13 +3116,16 @@ const Sound = (function () {
     curFaction = faction || curFaction;
     if (!ensure() || ac.state !== 'running') return;    // attend le 1er geste utilisateur (resume)
     let want = null;
-    if (mode === 'menu' || mode === 'faction' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext' || mode === 'decks' || mode === 'collection' || mode === 'lots') want = 'menu';
+    if (mode === 'menu' || mode === 'faction' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext') want = 'menu';
+    else if (mode === 'decks' || mode === 'collection' || mode === 'lots') want = 'decks';
     else if (mode === 'play' || mode === 'pause') want = TRACKS[faction] ? faction : 'olympe';
     // 'over' → want = null : on coupe la musique pour laisser sonner le sting de fin.
     ducked = (mode === 'pause');
     applyMusVol();
     if (want === (mus && mus.name)) return;
     const old = mus; mus = null;
+    if (want !== 'menu' && want !== 'decks') { delete left.menu; delete left.decks; }   // after a match, the menu starts again from its first track
+    else if (old && old.el && old.name !== want && (old.name === 'menu' || old.name === 'decks')) left[old.name] = { i: old.i, t: old.el.currentTime };
     if (old) stopTrack(old, 0.8);
     if (want) startTrack(want);
   }
@@ -3142,7 +3151,7 @@ const Sound = (function () {
     musicFor: musicFor,
     // Rejoue immédiatement la musique de menu (après changement de thème dans Options).
     reloadMenu: function () {
-      if (mus && mus.name === 'menu') { const old = mus; mus = null; stopTrack(old, 0.4); startTrack('menu'); }
+      if (mus && mus.name === 'menu') { const old = mus; mus = null; stopTrack(old, 0.4); delete left.menu; startTrack('menu'); }
     },
     // Nombre de variantes de thème d'une faction (>1 ⇒ sélecteur affiché en jeu).
     factionThemeCount: function (faction) { return (FACTION_THEMES[faction] || []).length; },
@@ -3175,6 +3184,13 @@ const Sound = (function () {
       hit(t, { f: 900, f2: 3200, q: 0.8, vol: 0.16, dur: delay, ftype: 'bandpass' });
       tone(t + delay, { f: 130, f2: 62, type: 'sine', vol: 0.22, dur: 0.35 });
       if (!playBank('evolve_surnaturel', { vol: 0.6, delay: delay })) tone(t + delay, { f: 523, type: 'triangle', vol: 0.1, dur: 0.7 });
+    },
+    /* The decks appear in the menu (docs/06): lights gather, higher and higher, then a bell chord as the word shows, `delay` s later. */
+    appear: function (delay) { if (!ensure()) return; const t = now(), up = [0, 4, 7, 9, 12, 16, 19, 21, 24], bell = [0, 7, 12, 16, 24];
+      hit(t, { f: 700, f2: 6200, q: 1.4, vol: 0.07, dur: delay, ftype: 'bandpass' });
+      up.forEach((n, i) => tone(t + delay * Math.sqrt(i / up.length), { f: 784 * SEMI(n), type: 'sine', vol: 0.03 + i * 0.004, dur: 0.35 }));
+      bell.forEach((n, i) => { const at = t + delay + i * 0.035; tone(at, { f: 523 * SEMI(n), type: 'sine', vol: 0.11 - i * 0.012, dur: 2.2 - i * 0.2 }); tone(at, { f: 523 * SEMI(n) * 2.76, type: 'sine', vol: 0.018, dur: 0.7 }); });
+      tone(t + delay, { f: 131, type: 'sine', vol: 0.12, atk: 0.05, dur: 1.4 });
     },
     evolve: function (rank) { if (!ensure()) return; const t = now(), seq = [0, 4, 7, 12];
       if (playBank(evolveBank(rank), { vol: 0.6 })) return;
