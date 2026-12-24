@@ -1,7 +1,7 @@
 /* =====================================================================
  * Myths Fight — trials.js
  * « Défi des dieux » (docs/20): to win a divine power, one faces the god who holds it. A real game with the player's own deck, against a god
- * who plays his pantheon and strikes with his power, for free and at his own rhythm. Lasting until the end of the count wins the power.
+ * who plays his pantheon and strikes with his power, for free and at his own rhythm. Lasting until the end of the count wins the power (`hold`) ; against Poseidon, one blow on his Sanctuary (`touch`).
  * Deterministic simulation only: no drawing, no input. Screens and texts: js3d/trials-ui.js. Powers won: js/decks.js (MFCollection).
  *
  * The trials themselves are numbers: TRIALS, in js/data.js.
@@ -18,7 +18,7 @@ function startTrial(world, def, pieces, won) {
   barPowers(god, (i) => i === def.power); god.unlocked[def.power] = true;
   if (me.statMax) aiPoints(god, me, 1);   // a god has as many points as his challenger
   const help = Object.values(QUESTS).find((q) => q.trial === def.id);
-  if (help && pieces) { world.trial.aegis = help.strikes * pieces; me.gold += help.gold * pieces; }
+  if (help && pieces) { if (help.strikes) world.trial.aegis = help.strikes * pieces; else startOarTrial(world, 'left'); me.gold += help.gold * pieces; }
   if (won) {
     barPowers(me, won);
     const lines = me.cards ? me.cards.deck.filter((l) => l.kind !== 'pouvoir' || !me.barred[l.ref]) : [];
@@ -65,5 +65,10 @@ function updateTrial(world, dt) {
     else if (at) { god.powerCd[idx] = 0; god.faveur = divineCost(god, idx); if (castDivine(world, god, idx, at.x, at.y).ok) { T.strike = D.every; T.casts++; T.seeks = false; } }
   }
   god.faveur = 0;   // the AI never casts by itself
-  if (T.t >= D.hold) { world.state = 'over'; world.winner = 'left'; }
+  if (D.touch) {   // the challenge of Poseidon: one blow of a creature on his Sanctuary
+    const a = world.players.left.sanctuaire.x, b = god.sanctuaire.x; T.near = 0;
+    for (const u of world.units) if (!u.dead && u.side === 'left' && u.creatureId) T.near = Math.max(T.near, Math.min(1, (u.x - a) / (b - a)));
+    T.best = Math.max(T.best || 0, T.near);
+    if (god.sanctuaire.touched) { world.state = 'over'; world.winner = 'left'; }
+  } else if (T.t >= D.hold) { world.state = 'over'; world.winner = 'left'; }
 }

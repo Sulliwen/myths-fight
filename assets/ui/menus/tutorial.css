@@ -53,13 +53,16 @@
 
 .is-lesson .mfh-aside { display: none; } /* MAX button of the debug mode */
 
-/* Trials of the gods (js3d/trials-ui.js): what is left to do, under the duel bar */
+/* Trials of the gods (js3d/trials-ui.js) and oar of Odysseus (js3d/oar3d.js): one small line in the free corner, top left, so that nothing covers the road. */
 .is-trial .mfh-aside { display: none; } .mft.is-trial.is-wide .mft-say { width: min(calc(var(--u) * 760), 94vw); }
-.mft-goal { position: absolute; left: 50%; top: calc(var(--u) * 122); transform: translateX(-50%); min-width: calc(var(--u) * 300); max-width: 92vw; padding: calc(var(--u) * 9) calc(var(--u) * 22) calc(var(--u) * 12) !important; border-radius: calc(var(--u) * 12); background: var(--paper); box-shadow: 0 8px 20px rgba(20, 10, 14, .4); text-align: center; }
-.mft-goal p { font: 400 max(17px, calc(var(--u) * 28))/1.2 var(--title); font-variant-numeric: tabular-nums; } .mft-goal i { display: block; height: 6px; margin-top: 5px !important; border-radius: 3px; background: #C6B596; overflow: hidden; } .mft-goal b { display: block; height: 100%; background: var(--fire); transform-origin: 0 50%; transform: scaleX(0); }
-.mft-goal small { display: block; margin-top: calc(var(--u) * 7) !important; font-size: max(14px, calc(var(--u) * 19)); font-variant-numeric: tabular-nums; } .mft-goal .is-soon { color: #A3271B; font-weight: 700; }
-@media (max-aspect-ratio: 4/5) { .mft-goal { top: 122px; } }
-@media (max-height: 540px) and (min-aspect-ratio: 4/5) { .mft-goal { top: 58px; left: 8px; transform: none; min-width: 0; padding: 4px 12px 6px !important; } .mft-goal p { font-size: 16px; } .mft-goal i { height: 3px; margin-top: 2px !important; } .mft-goal small { margin-top: 3px !important; font-size: 13px; } }
+.mft-goal, .mft.is-oar > .mft-oar { position: absolute; left: calc(var(--u) * 16); top: calc(var(--u) * 14); display: flex; align-items: center; gap: 12px; overflow: hidden; max-width: calc(50vw - var(--u) * 300); padding: 5px 12px 8px !important; border-radius: calc(var(--u) * 10); background: var(--paper); box-shadow: 0 4px 12px rgba(20, 10, 14, .35); }
+.mft-goal p { white-space: nowrap; } .mft-goal p, .mft-oar p { font: 400 17px/1.2 var(--title); font-variant-numeric: tabular-nums; } .mft-goal small, .mft-oar small { display: block; font-size: 14px; line-height: 1.25; font-variant-numeric: tabular-nums; } .mft-goal .is-soon { color: #A3271B; font-weight: 700; }
+.mft-goal > i, .mft.is-oar > .mft-oar > i { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #C6B596; } .mft-goal i b, .mft-oar i b { display: block; height: 100%; background: var(--fire); transform-origin: 0 50%; transform: scaleX(0); }
+.mft-goal .mft-oar { display: flex; align-items: center; gap: 10px; } .mft-goal .mft-oar i, .mft-oar:not(.has-way) > i { display: none; } .mft-goal [hidden], .mft-oar [hidden], .mft-goal[hidden], .mft-oar[hidden] { display: none !important; }
+.mft .mft-oar button { pointer-events: auto; min-height: 44px; padding: 0 14px; border-radius: 8px; background: var(--fire); color: #2A1018; font: 400 17px/1 var(--title); white-space: nowrap; } @media (hover: hover) { .mft .mft-oar button:hover { filter: brightness(1.08); } }
+@media (max-aspect-ratio: 4/5) { .mft-goal, .mft.is-oar > .mft-oar { left: 8px; top: 71px; width: max-content; max-width: 160px; padding: 4px 8px 7px !important; } .mft-goal, .mft.is-oar > .mft-oar { flex-wrap: wrap; gap: 4px 8px; } .mft-goal p, .mft-oar p { font-size: 15px; } .mft .mft-oar button { padding: 0 9px; font-size: 15.5px; } }
+@media (max-height: 540px) and (min-aspect-ratio: 4/5) { .mft-goal, .mft.is-oar > .mft-oar { left: calc(50vw - 2px); top: 8px; width: max-content; max-width: calc(50vw - 166px); padding: 2px 8px 5px !important; gap: 8px; } .mft-goal p, .mft-oar p { font-size: 15px; } .mft-goal small, .mft-oar small { font-size: 13px; } .mft .mft-oar button { padding: 0 10px; font-size: 15.5px; } }
+@media (max-aspect-ratio: 4/5), (max-height: 540px) { .mft-goal:has(> .mft-oar:not([hidden])) > div:first-child p { display: none; } }   /* a phone: the goal gives its place to the oar */
 
 /* Folded: a small bar with the title of the step */
 .mft-fold svg { stroke-linejoin: round; } .is-folded .mft-fold svg { transform: rotate(180deg); }
@@ -93,3 +96,4 @@
 }
 @media (max-aspect-ratio: 4/5) { .mft.is-folded .mft-say { right: auto; } }
 @media (prefers-reduced-motion: reduce) { .mft * { animation: none !important; } }
+.is-oar .mfh-aside { display: none; }

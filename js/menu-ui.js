@@ -431,8 +431,8 @@ const MFMenu = (function () {
     if (magic) { MFProgress.codexShown(); setTimeout(() => { if (screen() === s) Sound.appear(MAGIC_IN); }, magic * 1000); }
     paint();
     if (s === 'accueil') news.forEach((m, i) => chime(s, i, m.id));
-    if (s === 'athena') { Sound.sky(0); stage.querySelector('.mfm-play').focus({ preventScroll: true }); }
-    if (s === 'defis' && stage.querySelector('.mfm-quest.is-new')) setTimeout(() => { if (screen() === s) Sound.appear(0); }, 700);
+    if (s === 'athena') { Sound.quest(MFQuests.waiting()); stage.querySelector('.mfm-play').focus({ preventScroll: true }); }
+    if (s === 'defis' && stage.querySelector('.mfm-quest.is-new')) setTimeout(() => { if (screen() === s) Sound.quest('open'); }, 700);
     if (s === 'recompense') { chime(s); stage.querySelector('.mfm-play').focus({ preventScroll: true }); }   // Enter goes on
     news.forEach((m) => MFProgress.shown(m.id));   // each card turns over once
     if (had) { const b = stage.querySelector('button:not([disabled])'); if (b) b.focus({ preventScroll: true }); }   // keyboard users keep their place

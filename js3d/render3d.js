@@ -1101,7 +1101,7 @@ function syncScene(world, t, dt) {
   syncPool(CRI3, world.cries, withGesture(buildCriWave), updateCriWave, disposeFxGroup);
   syncPool(GAZE3, world.gazes, withGesture(buildGazeCone), updateGazeCone, disposeFxGroup);
   // MURS CYCLOPÉENS (world.walls) : surgissent du sol pendant `rise`, s'y renfoncent à la fin.
-  syncPool(WALL3, world.walls, w => ({ group: buildWall3D(w) }), (o, w) => {
+  syncPool(WALL3, world.walls.filter(w => w.type === 'wall'), w => ({ group: buildWall3D(w) }), (o, w) => {
     const W = CFG.cyclope.wall, k = clamp(Math.min(w.age / W.rise, (W.dur - w.age) / 0.6), 0, 1);
     o.group.position.y = (k - 1) * WALL_H;
     o.group.rotation.z = w.flash > 0 ? Math.sin(t * 70) * 0.02 : 0;

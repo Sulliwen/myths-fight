@@ -115,7 +115,7 @@ function makePlayer(side, isAI, faction, aiLevel) {
     raAim: null,       // {x,y} point visé par le joueur en mode manuel (fourni par l'UI, clampé à la portée au tir)
     sanctuaire: { kind: 'sanctuaire', side: side, faction: faction, x: sx, y: LANE_Y, hp: CFG.sanctuaire.hp, maxHp: CFG.sanctuaire.hp, armor: CFG.sanctuaire.armor, flash: 0 },
     ai: { buildT: 2.5, castT: 6, idx: 0 },
-    tally: { kills: 0, towers: 0, rank: 0 },   // enemy creatures brought down, towers built, best rank of a dwelling (js/quests.js)
+    tally: { kills: 0, towers: 0, rank: 0, oar: 0 },   // enemy creatures brought down, towers built, best rank of a dwelling (js/quests.js)
   };
   return p;
 }
@@ -1089,7 +1089,7 @@ function raiseWall(world, u) {
   const W = CFG.cyclope.wall, fx = u.side === 'left' ? 1 : -1, n = nearestFoe(world, u);
   if (!n.t || n.d < W.minDist || n.d > u.vision || (n.t.x - u.x) * fx <= 0) return false;   // only an enemy in front
   const x = u.x + fx * clamp(Math.abs(n.t.x - u.x) * W.ahead, W.aheadMin, W.aheadMax);
-  if (world.walls.some(w => w.side === u.side && Math.abs(w.x - x) < W.gap)) return false;
+  if (world.walls.some(w => w.type !== 'oar' && w.side === u.side && Math.abs(w.x - x) < W.gap)) return false;
   const hp = Math.round(u.maxHp * W.hpMult);
   world.walls.push({ id: _uid++, type: 'wall', side: u.side, x: x, y: LANE_Y, hp: hp, maxHp: hp, armor: 'batiment', age: 0, flash: 0, dead: false });
   u.animLock = Math.max(u.animLock, 0.9);
@@ -1101,7 +1101,7 @@ function raiseWall(world, u) {
 function blockByWalls(world, x0) {
   const half = CFG.cyclope.wall.half;
   for (const w of world.walls) {
-    if (w.dead || w.age < CFG.cyclope.wall.rise) continue;
+    if (w.type === 'oar' || w.dead || w.age < CFG.cyclope.wall.rise) continue;
     for (const u of world.units) {
       if (u.dead || u.side === w.side) continue;
       const fx = u.side === 'left' ? 1 : -1, was = x0.has(u.id) ? x0.get(u.id) : u.x;
@@ -1110,7 +1110,7 @@ function blockByWalls(world, x0) {
   }
 }
 function updateWalls(world, dt) {
-  for (const w of world.walls) { w.age += dt; w.flash = Math.max(0, w.flash - dt); if (w.age >= CFG.cyclope.wall.dur) w.dead = true; }
+  for (const w of world.walls) { w.age += dt; w.flash = Math.max(0, w.flash - dt); if (w.type !== 'oar' && w.age >= CFG.cyclope.wall.dur) w.dead = true; }
   world.walls = world.walls.filter(w => !w.dead);
 }
 
@@ -2267,6 +2267,7 @@ function twilight(world) { return world.sandbox ? 0 : Math.max(0, (world.t - CFG
 function damage(world, target, amount, attack, attacker) {
   if (target.dead || target.hp <= 0) return;
   if (boonHolds(world, target, attack)) return true;   // Brahma: as if parried
+  if (target.bears) amount *= target.bears;   // the bearer of the oar: Hermes protects travellers (js/oar.js)
   if (attacker && attacker.creatureId) { const arms = armedBy(world, attacker); amount *= furyMight(world, attacker.side) * (arms ? arms.might : 1); }   // Sekhmet, Durga
   // PÉTRIFICATION (docs/14 §9.6) : une STATUE (immuneRanged + vulnMelee, posés par le Regard de Méduse) est BRISÉE
   // par la mêlée/siège/tranchant (= MORT instantanée, AU LIEU des dégâts) et INERTE au reste (tir/magie → 0 dégât).
@@ -2308,6 +2309,7 @@ function damage(world, target, amount, attack, attacker) {
   if (ward > 0) dealt = Math.max(1, Math.round(dealt * (1 - ward)));
   const praised = armedBy(world, target); if (praised) dealt = Math.max(1, Math.round(dealt * (1 - praised.guard)));
   const dusk = twilight(world), byCreature = !!(attacker && attacker.creatureId);
+  if (isSancT && byCreature && attacker.side !== target.side) target.touched = true;   // struck by a creature, not by a power: the challenge of Poseidon (js/trials.js)
   if (dusk > 0 && byCreature && (isBuilding || isSancT)) dealt = Math.round(dealt * (1 + CFG.twilight.crack * dusk));
   else if (dusk > 0 && !byCreature && target.creatureId) dealt = Math.max(1, Math.round(dealt * Math.max(CFG.twilight.floor, 1 - CFG.twilight.fade * dusk)));
   // SYNASPISMOS (Phalange, docs/14 §9.1) : mur de boucliers — RÉDUCTION DE DÉGÂT (multiplicative, plafonnée) ∝ nb
@@ -3186,7 +3188,8 @@ function updateWorld(world, dt) {
   }
   // 1c) tsunamis (Colère de Poséidon) : la vague heurte chaque ennemi une fois, l'emporte jusqu'où va son niveau, puis le blesse et l'étourdit en se brisant
   if (world.waves) for (let i = world.waves.length - 1; i >= 0; i--) {
-    const wv = world.waves[i], T = CFG.tsunami;
+    const wv = world.waves[i], T = CFG.tsunami, oar = world.oar ? oarAhead(world, wv) : null;
+    if (oar) { wv.end = oar.x; wv.full = false; }   // the oar of Odysseus: the wave goes no further (js/oar.js)
     wv.x += wv.dir * T.speed * dt;
     const enemySanc = world.players[opposite(wv.side)].sanctuaire, shore = wv.full ? enemySanc.x - wv.dir * T.gate : wv.end;
     for (const u of world.units) {                    // une seule fois par vague et par unité (wv.hit)
@@ -3203,7 +3206,7 @@ function updateWorld(world, dt) {
       if ((x - c.u.x) * wv.dir > 0) c.u.x = x;
       applyStatus(c.u, { tag: 'tsunami', kind: 'emporte', rooted: true, disarmed: true, dur: 0.2 });
     }
-    if ((wv.x - wv.end) * wv.dir >= 0) {               // elle se brise ; au dernier niveau, contre le Sanctuaire ennemi, qu'elle blesse
+    if ((wv.x - wv.end) * wv.dir >= 0) { if (oar) breakOnOar(world, wv, oar);              // elle se brise ; au dernier niveau, contre le Sanctuaire ennemi, qu'elle blesse
       if (wv.full) damage(world, enemySanc, T.sancDmg, 'magie'); addShake(wv.full ? 5 : 3); sfxCombat('power', 'shore', wv.end);
       for (const c of wv.carried) if (!c.u.dead) {
         damage(world, c.u, c.u.maxHp * T.hurt / typeMult('divine', c.u.armor), 'divine');   // the share itself, whatever the armour
@@ -3354,12 +3357,12 @@ function updateWorld(world, dt) {
       const d = GAUGE_DEFS[kind], rg = u[d.regen];
       if (rg) u[d.cur] = Math.min(u[d.max], (u[d.cur] || 0) + rg * dt);
     }
-    updateAutoAbilities(world, u, atk);
+    if (!u.bears) updateAutoAbilities(world, u, atk);
     if (u.castLock > 0) { u.anim = 'cast'; continue; }   // un rayon vient de démarrer ce pas → figé dès maintenant (pas d'attaque parasite)
     if (u.rallyLock > 0) { u.anim = 'rally'; continue; }   // l'Appel vient de démarrer ce pas → figé dès maintenant (pas de marche parasite → l'escouade naît pile derrière le chef immobile)
     // ENGEANCE DE LERNE (docs/14 §9.4) : évalue/entretient les CONSTRICTIONS (Python/Hydre). Le CANAL FIGE l'unité
     //   (constrictLock) → elle n'attaque/ne marche pas tant qu'elle enserre une proie (exposé pour l'anim d'enlacement).
-    if (u.constrict) {
+    if (u.constrict && !u.bears) {
       updateConstriction(world, u, dt, atk[opposite(u.side)]);
       if (u.constrictLock) { u.anim = 'idle'; continue; }
     }
@@ -3380,7 +3383,8 @@ function updateWorld(world, dt) {
       else u.holdT = Math.max(0, u.holdT - dt);
     }
     const res = acquireTarget(u, atk[opposite(u.side)]);       // ciblage d'unité : ennemi le plus proche (plus de priorité Dromos depuis §9.1)
-    const tgt = (res.t && res.d <= u.vision) ? res.t : null;   // n'engage que dans son champ de vision
+    const tgt = !u.bears && (res.t && res.d <= u.vision) ? res.t : null;   // bears: hands full of the oar, walks on without fighting (js/oar.js)
+      // n'engage que dans son champ de vision
     // SYNASPISMOS — MUR DE LANCES (docs/14 §9.1) : un porteur en formation dont un allié Phalange s'interpose engage la
     //   cible avec une portée ÉTENDUE (les rangs arrière frappent par-dessus). Sinon portée de mêlée normale (range+2).
     let engageRange = u.range + 2;

@@ -1858,7 +1858,7 @@ const STAT_POINTS = { max: 12, each: 5, start: { hp: 1, dmg: 1 }, step: 3, ai: [
 const TRIALS = {
   olympe: [
     { id: 'zeus', power: 0, hold: 300, ai: 'dieu', gold: 3, first: 30, every: 15, min: 2, level: 3, grow: 45 },
-    { id: 'poseidon', power: 3, hold: 300, ai: 'dieu', gold: 8, first: 25, every: 18, min: 2, level: 5 },
+    { id: 'poseidon', power: 3, touch: true, ai: 'dieu', gold: 2, first: 25, every: 18, min: 2, level: 5 },
     { id: 'eris', power: 4, hold: 300, ai: 'dieu', gold: 8, first: 20, every: 12, min: 2, level: 1 },
   ],
 };
@@ -1866,6 +1866,9 @@ const TRIALS = {
  * piece brings against him: `strikes` turned back on his own army, and `gold` at the start. « à équilibrer » */
 const QUESTS = {
   egide: { trial: 'zeus', strikes: 7, gold: 50, pieces: [{ id: 'peau', stat: 'kills', n: 100 }, { id: 'serpents', stat: 'towers', n: 3 }, { id: 'meduse', stat: 'rank', n: 3, best: true }] },
+  /* « La Rame d'Ulysse » (js/oar.js), against Poseidon. home: from the Sanctuary, where the oar waits ; foot: from the enemy Sanctuary, where it is delivered: the edge of the enemy's camp ; nearer: added after each game in which it was carried and lost, up to footMax: the people come to meet it ; guard: share of the damage its bearer takes ; pick: how close a creature picks it up ;
+   * river: half width ; road: half width of the road ; hp: once planted ; again: seconds before planting it anew, `lift` if the player took it back ; shore: from the enemy Sanctuary, no nearer ; splash: the wave that breaks falls back on the creatures of the god, up to `r` from the oar: share of their life, seconds of stun ; gold: more at the start of the trial. */
+  rame: { trial: 'poseidon', gold: 300, home: 60, foot: 230, nearer: 60, footMax: 410, guard: 0.5, pick: 26, river: 26, road: 40, hp: 900, again: 10, lift: 4, shore: 60, splash: { r: 110, hurt: 1, stun: 2 }, pieces: [{ id: 'rame', stat: 'oar', n: 1, best: true }] },
 };
 /* Players from before the trials lose the power of their starter deck ; this Sky card takes its place (js/decks.js). */
 const TRIAL_GIFT = { olympe: 'oly_limier.3' };
@@ -2772,6 +2775,8 @@ const POWER_SFX = {
 };
 /* Other powers and creature abilities with their own bank, played by the simulation when the effect lands (Sound.power). */
 const ABILITY_SFX = { tsunami: 'tsunami', shore: 'ts_arrivee', cri: 'cri_gorgones', petrify: 'petrify', aegis: 'egide', wall: 'mur' };
+/* Quests (docs/20): who arrives (id of the quest), then its steps. Generated banks only, and no synthesised fallback: silence is better. */
+const QUEST_SFX = { egide: ['egide', 0.6], rame: ['evolve_surnaturel', 0.45], open: ['codex_reveal', 0.45], give: ['spawn', 0.5], plant: ['imp_rock', 0.55], won: ['win', 0.8] };
 
 /* Rank evolution (docs/07 §Audio): the bank follows the tier of the rank just reached (docs/03: 1-2, 3-4, 5-6, 7). */
 function evolveBank(rank) { const n = rankNum(rank || 1); return n >= 7 ? 'evolve_divin' : n >= 3 ? 'evolve_surnaturel' : 'evolve_mortel'; }
@@ -3313,6 +3318,7 @@ const Sound = (function () {
       hit(t, { f: 500, f2: 1300, q: 0.7, vol: 0.08, dur: 0.22, ftype: 'bandpass' });
       tone(t + 0.05, { f: 196, f2: 185, type: 'sine', vol: 0.11, dur: 0.6 }); tone(t + 0.05, { f: 233, f2: 220, type: 'sine', vol: 0.06, dur: 0.6 });
     },
+    quest: function (step) { const q = QUEST_SFX[step]; if (q && ensure()) playBank(q[0], { vol: q[1] }); },
     /* The Codex appears in the menu (docs/06): lights gather, higher and higher, then a bell chord as the word shows, `delay` s later. */
     appear: function (delay) { if (!ensure()) return;
       if (playSample('codex_reveal', { vol: 0.45, delay: delay - 0.09 })) return;   // its chord blooms 0.3 s into the file, as the word shows. No random pitch: it is timed
