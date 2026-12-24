@@ -193,7 +193,7 @@ function handlePrimaryTap(dbl) {
   if (MFUI.divineMode !== null) {
     if (hitButtons(MFUI.mx, MFUI.my) || pullMode()) return;
     const g = pickGround(MFUI.nx, MFUI.ny);
-    if (g && !Tutorial.refuses('cast', g)) { const r = castDivine(world, player(), MFUI.divineMode, g.x, g.y); if (r.ok) { if (r.behavior !== 'foudre' && r.behavior !== 'orage') Sound.cast(powerDef(player(), MFUI.divineMode).behavior); const more = secondStep(world, player(), MFUI.divineMode); if (!(more && more.aim && !more.busy)) MFUI.divineMode = null; if (r.behavior === 'tandava') toast(tr('Cliquez quand le cercle clair touche les flammes')); } else refuse(tr(r.why)); }
+    if (g && !Tutorial.refuses('cast', g)) { const r = castDivine(world, player(), MFUI.divineMode, g.x, g.y); if (r.ok) { if (r.behavior !== 'foudre' && r.behavior !== 'orage') Sound.cast(powerDef(player(), MFUI.divineMode).behavior); const more = secondStep(world, player(), MFUI.divineMode); if (!(more && more.placing)) MFUI.divineMode = null; if (r.behavior === 'tandava') toast(tr('Cliquez quand le cercle clair touche les flammes')); } else refuse(tr(r.why)); }
     return;
   }
   if (dbl) { doubleTapSelect(MFUI, world); Sound.select(); return; }
@@ -233,7 +233,7 @@ function endPull() {
 /* Handed to the effects (docs/19): the stretched hammer, the trail on the ground and the landing circle. */
 function syncPull() {
   if (MFUI.pull && !pullMode()) MFUI.pull = null;
-  if (MFUI.divineMode !== null) { const run = secondStep(world, player(), MFUI.divineMode); if (player().powerCd[MFUI.divineMode] > 0 || (run && run.aim && run.busy)) MFUI.divineMode = null; }   // too late for Vishnu's next step
+  if (MFUI.divineMode !== null) { const run = secondStep(world, player(), MFUI.divineMode); if (player().powerCd[MFUI.divineMode] > 0 || (run && run.aim && (run.busy || (MFUI.placingSteps && !run.placing)))) MFUI.divineMode = null; MFUI.placingSteps = MFUI.divineMode !== null && !!run && run.placing; } else MFUI.placingSteps = false;   // too late for Vishnu's next step
   const aim = pullAim(); Powers3D.aim = aim ? { kind: 'mjolnir', side: player().side, x: aim.x, pull: aim.far } : null;
 }
 /* Shiva's tandava: while the player dances, a press anywhere on the field strikes the drum, at once (not on release). */

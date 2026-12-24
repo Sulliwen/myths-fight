@@ -53,7 +53,10 @@ window.PowerDemo = (() => {
     discorde: { set: foes(9, 445, { gap: 8, hp: 420, speed: 2 }), at: 475, view: [472, 42] },
     sekhmet:  { set: (w) => { own(w, 7, 450, { hp: 2500, wound: 0.6 }); foes(9, 465, { hp: 260 })(w); }, view: [458, 44], off: 9 },
     vishnou:  { set: (w) => { foes(6, 230, { hp: 1500, speed: 14 })(w); foes(8, 360, { gap: 18, hp: 1500, speed: 14 })(w); }, at: 210, view: [360, 78],
-      then: (w, p, i, S) => { const o = running(w, 'vishnou'); if (o && o.phase === 'stride' && every(S, 1.1) && S.t > 0.8) castDivine(w, p, i, o.x + 125, LANE_Y); } },
+      then: (w, p, i, S) => { const o = running(w, 'vishnou'); if (o && o.phase === 'stride' && every(S, 1.1) && S.t > 0.8) castDivine(w, p, i, o.x + 125, LANE_Y);
+        if (!o || o.phase !== 'hold' || !every(S, 0.9)) return;   // waves arriving on the last step, then on the first one
+        if (S.t > 6 && !S.near) { S.near = true; castDivine(w, p, i, o.steps[0].x, LANE_Y); }
+        spawnUnit(w, { type: 'recruit', side: 'left', x: 60, creatureId: OWN.svarga, rankNum: 1 }); } },
     durga:    { set: (w) => { own(w, 1, 462, { hp: 4000 }); own(w, 8, 440, { gap: 5, hp: 1500 }); foes(9, 476, { hp: 1100 })(w); }, at: 462, view: [462, 42] },
     brahma:   { set: (w) => { own(w, 1, 462, { hp: 3000, wound: 0.5 }); foes(8, 474, { gap: 6, hp: 2500 })(w); }, at: 462, view: [466, 38] },
   };

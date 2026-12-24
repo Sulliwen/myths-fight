@@ -639,10 +639,16 @@ const Powers3D = (() => {
     }
     ring(x - d * 0.12 * r * k, z, 0.1 * r * k, 0.05, '#a8701c', 0.9 * o, 'fade', 0.16); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 4; seg(x - d * 0.12 * r * k - Math.cos(a) * 0.1 * r * k, 0.17, z - Math.sin(a) * 0.1 * r * k, x - d * 0.12 * r * k + Math.cos(a) * 0.1 * r * k, 0.17, z + Math.sin(a) * 0.1 * r * k, 0.025, '#a8701c', 0.9 * o, 'fade'); }   // the wheel of the sole
   }
+  function gateLotus(x, z, r, k, d) {   // the step where new creatures arrive: a lotus of light around the heel, and a column rising from it
+    for (let i = 0; i < 12; i++) { const a = i / 12 * PI2 + T * 0.25; enter(x, 0.2, z, 0, -a, 0); put('ball', i % 2 ? '#ffe7a0' : '#e88aa8', 1, 'soft', r * 0.5 * k, 0.14, 0, r * 0.2 * k, 0.08, r * 0.085 * k, 0, 0, 0.45); leave(); }
+    shaft(x, 5.5, z, x, 0.15, z, r * 0.42 * k, '#ffe08a', 0.3 * k, 'add'); ring(x, z, r * 0.72 * k, 0.16, '#ffffff', 0.85 * k, 'fade', 0.2);
+    for (let i = 0; i < 3; i++) { const q = (T * 0.9 + i / 3) % 1; put('leaf', '#fff0c0', 1, 'glow', x + d * (q - 0.5) * r * 0.9, 0.35, z, 0.22 * Math.sin(q * Math.PI) * k, 0.55 * k, 0.08, 0, 0, -d * Math.PI / 2); }   // the way they go
+  }
   FX3.vishnou = { fade: 0.3,
-    event(v, e) { if (e.k === 'step') { addShake(3 + e.n * 2); const s = v.p.steps[e.n]; e.x = wx(s.x); e.r = s.r * MAP.sx; e.b = e.ids.map(where).filter(Boolean); } },
-    draw(v, p) {
-      const V = CFG.vishnou, Z = wz(LANE_Y);
+    event(v, e) { if (e.k === 'arrive') { e.x = wx(e.x); return; } if (e.k === 'step') { addShake(3 + e.n * 2); const s = v.p.steps[e.n]; e.x = wx(s.x); e.r = s.r * MAP.sx; e.b = e.ids.map(where).filter(Boolean); } },
+    draw(v, p, dt) {
+      const V = CFG.vishnou, Z = wz(LANE_Y), gate = v.gone == null ? gateStep(p) : null; v.gk = gate === v.gate ? Math.min(1, (v.gk || 0) + dt / 0.3) : 0; v.gate = gate;
+      if (gate) gateLotus(wx(gate.x), Z, gate.r * MAP.sx, back(v.gk) * f(gate.left, 0, 0.6), v.d);
       p.steps.forEach((s, n) => {
         const X = wx(s.x), R = s.r * MAP.sx;
         if (s.fall > 0) { const k = 1 - s.fall / V.fall; ring(X, Z, R, 0.14, '#8fc4ff', 0.8); disc(X, Z, R * (0.5 + 0.5 * k), '#1b3f78', 0.3 * k); footprint(X, Z, R, v.d, n % 2, 1.35 - 0.35 * k, 0.35 * k); return; }
@@ -652,7 +658,8 @@ const Powers3D = (() => {
         for (let i = 0; i < 10 + n * 4; i++) { const q = (T * 0.35 + rnd(i + n * 20)) % 1, a = rnd(i * 3 + n) * PI2, S = 0.11 * (1 - q) * o; put('oct', i % 3 ? '#ffe08a' : '#8fc4ff', 1, 'glow', X + Math.cos(a) * R, 0.1 + q * 1.9 * h, Z + Math.sin(a) * R, S, S * 1.8, S); }
         if (n === p.steps.length - 1) lamp(X, 3, Z + 1.5, '#ffd97a', (0.6 + 1.8 * glow) * o, R * 2.4);
       });
-      for (const e of v.ev) { dust(e.x, Z, e.r, e.t, 0.8, '#d9c9a0', 16, e.n * 9); ring(e.x, Z, e.r * (0.3 + 0.95 * out(e.t / 0.45)), 0.35, '#fff0c0', 1 - f(e.t, 0.1, 0.55)); for (const b of e.b) sparks(b.x, 0.4, b.z, 5, e.t, 0.5, 4, '#ffe08a', b.x, 10, 0.12); }
+      for (const e of v.ev) if (e.k === 'arrive') { ring(e.x, Z, 0.6 + 2.2 * out(e.t / 0.5), 0.18, '#ffffff', 1 - e.t / 0.6); sparks(e.x, 0.5, Z, 8, e.t, 0.6, 4, '#ffe08a', e.n + 5, 8, 0.12); }
+      for (const e of v.ev) if (e.k === 'step') { dust(e.x, Z, e.r, e.t, 0.8, '#d9c9a0', 16, e.n * 9); ring(e.x, Z, e.r * (0.3 + 0.95 * out(e.t / 0.45)), 0.35, '#fff0c0', 1 - f(e.t, 0.1, 0.55)); for (const b of e.b) sparks(b.x, 0.4, b.z, 5, e.t, 0.5, 4, '#ffe08a', b.x, 10, 0.12); }
     } };
 
   /* ---- Weapons of Durga: one weapon of the gods behind the champion for each creature that prays */

@@ -171,7 +171,7 @@ function aiDance(world, p, lvl) {
 
 /* The powers sold for gold that she knows how to use. Once a dwelling reaches AI_POWER_FROM she puts a share of her income aside (p.ai.purse, which
  * building and evolving never touch) for one of them, drawn at random so that games differ. */
-const AI_BUYS = ['tsunami', 'elus', 'gleipnir', 'discorde', 'pesee', 'crue', 'sekhmet', 'tandava', 'durga', 'brahma'];   // not Vishnu's strides: kept for emergencies, they are not worth their gold to her
+const AI_BUYS = ['tsunami', 'elus', 'gleipnir', 'discorde', 'pesee', 'crue', 'sekhmet', 'tandava', 'vishnou', 'durga', 'brahma'];
 function aiSave(world, p, dt) {
   if (p.cards || p.ai.bought >= AI_POWER_MAX) return;
   if (p.ai.wish == null) {
@@ -212,14 +212,20 @@ function aiWave(world, p, lvl) {
   const idx = powerIdx(p, 'tsunami'); if (!aiReady(world, p, idx)) return;
   if (visibleFoes(world, p).filter(u => Math.abs(u.x - p.sanctuaire.x) < MAP_W / 2).length >= lvl.castMin + 2) aiCast(world, p, idx, lvl, 0, 0);
 }
-/* Vishnu's strides: only when the enemy is at her gates, each step against the last. Used to attack, they lose games: the enemies held back gather with
- * their reinforcements while hers walk on, alone (measured, docs/06). */
+/* Vishnu's strides: on the front, each step against the last ; then her waves are called beside most of her army. */
 function aiStrides(world, p, lvl) {
   const idx = powerIdx(p, 'vishnou'), o = idx >= 0 && activePower(world, p.side, 'vishnou'), home = p.sanctuaire.x, dir = p.side === 'left' ? 1 : -1;
-  if (o) { if (o.phase === 'stride' && o.steps[o.steps.length - 1].fall <= 0) { const n = o.steps.length, s = o.steps[n - 1]; castDivine(world, p, idx, s.x + dir * (s.r + CFG.vishnou.radii[n]), LANE_Y); } return; }
+  if (o) {
+    if (o.phase === 'hold') {   // her waves arrive beside most of her army
+      const own = alliesOf(world, p).map(u => u.x).sort((a, b) => a - b), at = stepAt(o, own.length ? own[own.length >> 1] : home); if (at && (o.gate == null || at !== gateStep(o))) castDivine(world, p, idx, at.x, LANE_Y);
+      return;
+    }
+    if (o.steps[o.steps.length - 1].fall <= 0) { const n = o.steps.length, s = o.steps[n - 1]; castDivine(world, p, idx, s.x + dir * (s.r + CFG.vishnou.radii[n]), LANE_Y); }
+    return;
+  }
   if (!aiReady(world, p, idx)) return;
   const front = visibleFoes(world, p).filter(u => u.faceTgt).sort((a, b) => Math.abs(a.x - home) - Math.abs(b.x - home) || a.id - b.id);
-  if (front.length >= 3 && Math.abs(front[0].x - home) <= AI_GATES) aiCast(world, p, idx, lvl, front[0].x + dir * CFG.vishnou.radii[0] / 2, LANE_Y);
+  if (front.length >= lvl.castMin) aiCast(world, p, idx, lvl, front[0].x + dir * CFG.vishnou.radii[0] / 2, LANE_Y);
 }
 /* Durga and Brahma: on her strongest creature in the fight ; for Durga, only if it is worth the strength of those who will pray. */
 function aiChampion(world, p, lvl) {

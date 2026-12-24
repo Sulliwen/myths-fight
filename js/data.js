@@ -304,7 +304,7 @@ const CFG = {
   // then her anger when the Favour is gone: seconds, seconds between two bites, share of the life per bite.
   sekhmet: { rise: 1.5, might: 0.2, mightStep: 0.02, mightMax: 0.5, drink: 0.15, wrath: 1.5, tick: 0.5, bite: 0.08 },
   // Vishnu's three strides: radius of each step, seconds of fall, to place the next one, of holy ground, longest stride, distance kept from the enemy Sanctuary, seconds to push out, speed of the push at the edge.
-  vishnou: { radii: [40, 55, 70], fall: 0.35, wait: 6, last: 10, stride: 230, gate: 70, slide: 0.4, push: 200 },
+  vishnou: { radii: [40, 55, 70], fall: 0.35, wait: 6, last: 10, call: 3, stride: 230, gate: 70, slide: 0.4, push: 200 },
   // Weapons of Durga: seconds, givers, reach of the click, strength passed on, damage refused per giver.
   durga: { last: 10, givers: 8, pick: 45, gift: 1.75, guard: 0.08 },
   // Boon of Brahma: seconds, reach of the click, possible flaws (attack types), least time between two blows shown as refused.
@@ -518,7 +518,7 @@ const CFG = {
  *                tirées au sort à chaque partie, puis pour sa tour, et nombre de pouvoirs. Mêmes règles que le joueur (DECK_RULES).
  * ===================================================================== */
 const AI_BUILD_BASE = [2.4, 4.2];   // cadence de construction à 100 % (Mythique) — ai.js la divise par difficulty
-const AI_POWER_FROM = 3, AI_POWER_SHARE = 0.4, AI_POWER_MAX = 2, AI_GATES = 110;   // rang de demeure à partir duquel l'IA met de côté pour un pouvoir divin, part de son revenu, achats au plus par partie, distance du Sanctuaire où l'ennemi est « aux portes ». « à équilibrer »
+const AI_POWER_FROM = 3, AI_POWER_SHARE = 0.4, AI_POWER_MAX = 2;   // rang de demeure à partir duquel l'IA met de côté pour un pouvoir divin, part de son revenu, achats au plus par partie. « à équilibrer »
 const AI_LEVELS = {
   debutant: {
     nom: 'Débutant', desc: 'Apprentissage (25 %) : très lent, reste au rang Mortel, pas de pouvoir divin.',
@@ -1263,7 +1263,7 @@ const FACTIONS = {
     powers: [{ id: 'vajra', nom: "Vajra d'Indra", cost: 80, cooldown: 20, radius: 50, dmg: 33, unlock: 0, leveled: true, maxLvl: 6, behavior: 'vajra', up: { baseCost: 130, growth: 1.5, faveurStep: 6, dmgStep: 0.4 }, desc: "Désignez un ennemi. Pendant 5 s, chaque coup qu'il reçoit gonfle les eaux. Puis le vajra tombe : les ennemis proches subissent la moitié de ces dégâts et sont repoussés, vos créatures sont soignées." },
       { id: 'agni', nom: "Brasier d'Agni", cost: 90, cooldown: 35, radius: 22, dmg: 12, unlock: 700, leveled: false, behavior: 'agni', desc: "Un autel brûle les ennemis sur la route. Chaque créature qui y meurt, des deux camps, l'élargit et le ranime. Après 6 s sans offrande, il s'éteint." },
       { id: 'tandava', nom: 'Tāndava de Shiva', cost: 110, cooldown: 45, radius: 80, dmg: 15, unlock: 900, leveled: false, behavior: 'tandava', desc: "Un cercle de flammes s'ouvre au son du tambour. Cliquez quand le cercle clair touche les flammes : à chaque battement réussi, quatre au plus, le feu s'élargit et frappe. Une erreur arrête la danse." },
-      { id: 'vishnou', nom: 'Trois Pas de Vishnou', cost: 120, cooldown: 50, radius: 40, unlock: 900, leveled: false, behavior: 'vishnou', desc: "Placez trois pas, chacun plus grand et plus loin vers l'ennemi. Le sol couvert devient sacré pendant 10 s : les ennemis en sont repoussés et ne peuvent plus y entrer." },
+      { id: 'vishnou', nom: 'Trois Pas de Vishnou', cost: 120, cooldown: 50, radius: 40, unlock: 900, leveled: false, behavior: 'vishnou', desc: "Placez trois pas, chacun plus grand et plus loin : pendant 10 s, les ennemis en sont repoussés. Cliquez ensuite sur une empreinte : chaque demeure y envoie aussitôt sa vague, et les suivantes y arrivent." },
       { id: 'durga', nom: 'Armes de Durga', cost: 90, cooldown: 40, radius: 60, unlock: 900, leveled: false, behavior: 'durga', desc: "Désignez une de vos créatures. Jusqu'à huit alliées proches s'arrêtent pour prier et lui donnent leur force pendant 10 s. Si l'une d'elles meurt, son don est perdu." },
       { id: 'brahma', nom: 'Vœu de Brahma', cost: 100, cooldown: 45, radius: 12, unlock: 1100, leveled: false, behavior: 'brahma', desc: "Une de vos créatures devient invulnérable pendant 10 s, sauf à un seul type d'attaque, tiré au hasard et affiché au-dessus d'elle. L'adversaire le voit aussi." }],
     tower: { nom: 'Vajra-stupa', lore: "Stûpa surmonté du vajra (foudre) d'Indra, qui frappe les intrus.", shot: { kind: 'bolt', c: '#35c8ff' } },
@@ -2664,7 +2664,7 @@ const POWER_SFX = {
   // The five powers of 2026-12-24: borrowed banks, until they get sounds of their own (docs/07).
   discorde: { start: 'mj_vol', log: { grab: { bank: 'gl_echo' } } },
   sekhmet:  { start: 'ag_allume', phase: { wrath: 'pe_ammit' }, log: { drink: { bank: 'ag_offrande' }, bite: { bank: 'pe_machoire' } } },
-  vishnou:  { log: { step: { bank: 'mur' } } },
+  vishnou:  { log: { step: { bank: 'mur' }, arrive: { bank: 'el_ame', once: true } } },
   durga:    { start: 'egide' },
   brahma:   { start: 'el_ame', log: { refuse: { bank: 'gl_echo' } } },
 };

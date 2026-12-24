@@ -1593,14 +1593,28 @@ function strideSpot(p, o, x) {   // where the next step falls, for a click at x 
 function firstStride(world, p, idx, x) {
   if (!payPower(p, idx)) return { ok: false, why: 'Pas assez de Faveur' };
   const s = strideSpot(p, null, x);
-  return addPower(world, p, idx, s.x, LANE_Y, 'stride', { steps: [newStep(s)], wait: CFG.vishnou.wait });
+  return addPower(world, p, idx, s.x, LANE_Y, 'stride', { steps: [newStep(s)], wait: CFG.vishnou.wait, gate: null });
 }
 function newStep(s) { return { x: s.x, r: s.r, fall: CFG.vishnou.fall, left: CFG.vishnou.last, carried: [], t: 0 }; }
 function nextStride(world, p, x) {
-  const o = activePower(world, p.side, 'vishnou'), s = o.phase === 'stride' && strideSpot(p, o, x);
+  const o = activePower(world, p.side, 'vishnou'), on = stepAt(o, x); if (on) { o.gate = o.steps.indexOf(on); return { ok: true, behavior: 'vishnou', next: true, gate: true }; }
+  const s = o.phase === 'stride' && strideSpot(p, o, x);
   if (!s) return { ok: false, why: 'Les trois pas sont faits' };
   o.steps.push(newStep(s)); o.x = s.x; o.wait = CFG.vishnou.wait;
   return { ok: true, behavior: 'vishnou', next: true };
+}
+/* The waves of the dwellings arrive on one of the steps, for as long as its ground is holy: the one the player points at (o.gate), else the furthest. */
+function holySteps(o) { return o.steps.filter(s => s.fall <= 0 && s.left > 0); }
+function stepAt(o, x) {   // the step a click means: the one under it, or the nearest once all are placed
+  const near = holySteps(o).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0];
+  return near && (o.phase === 'hold' || Math.abs(near.x - x) <= near.r) ? near : null;
+}
+function gateStep(o) { const live = holySteps(o), s = o.steps[o.gate]; return live.includes(s) ? s : live[live.length - 1] || null; }
+function callWaves(world, o) {   // every dwelling at work sends its next wave at once, to the step pointed at
+  o.called = true; for (const b of world.buildings) if (!b.dead && b.side === o.side && b.type === 'recruit' && !b.paused) b.spawnTimer = 0;
+}
+function gateOf(world, b) {
+  const o = b.type === 'recruit' && world.powers ? activePower(world, b.side, 'vishnou') : null; return o ? gateStep(o) : null;
 }
 function holyEdge(steps, u) {   // [a, b] = holy ground around u at its height on the road, overlapping steps joined ; null outside
   let a = u.x, b = u.x, grown = true, on = false; const dy = (u.y - LANE_Y) / AOE_YSCALE;
@@ -1623,12 +1637,13 @@ function updateStrides(world, o, dt) {
     } else s.left -= dt;
     if (s.t < V.slide) { s.t += dt; slideUnits(s.carried, s.t, V.slide); for (const m of s.carried) moving.add(m.u); }
   }
-  const holy = o.steps.filter(s => s.fall <= 0 && s.left > 0);
+  const holy = holySteps(o);
   for (const u of foes) {
     const e = !moving.has(u) && holyEdge(holy, u); if (!e) continue;
     const out = u.x - e[0] < e[1] - u.x ? e[0] : e[1]; u.x += clamp(out - u.x, -V.push * dt, V.push * dt);
   }
-  if (o.phase === 'stride' && (o.wait <= 0 || !strideSpot(world.players[o.side], o, o.x))) o.phase = 'hold';
+  if (o.phase === 'stride' && (o.wait <= 0 || !strideSpot(world.players[o.side], o, o.x))) { o.phase = 'hold'; o.wait = V.call; }
+  if (o.phase === 'hold' && !o.called && o.steps.every(s => s.fall <= 0) && (o.gate != null || o.wait <= 0 || o.steps.length < 2)) callWaves(world, o);
   return o.phase === 'hold' && o.steps.every(s => s.left <= 0);
 }
 
@@ -1690,7 +1705,10 @@ function onWound(world, target, lost, attacker) { shareWound(world, target, lost
 function powerSpot(world, p, idx, x, y) {
   const d = powerDef(p, idx), u = d.behavior === 'vajra' ? vajraTarget(world, p, x, y) : null;
   if (d.behavior === 'tandava') return { x: clamp(x, CATAPULT_X_MIN, CATAPULT_X_MAX), y: LANE_Y, r: d.radius, r0: CFG.tandava.radii[0] };   // widest and first fire
-  if (d.behavior === 'vishnou') return strideSpot(p, activePower(world, p.side, 'vishnou'), x) || { x: x, y: y, r: 8 };
+  if (d.behavior === 'vishnou') {
+    const o = activePower(world, p.side, 'vishnou'), on = o && stepAt(o, x);
+    return on ? { x: on.x, y: LANE_Y, r: on.r } : strideSpot(p, o, x) || { x: x, y: y, r: 8 };
+  }
   if (['discorde', 'durga', 'brahma'].includes(d.behavior)) {   // laid on one creature: an enemy for the apple, else an ally
     const one = nearestTo(d.behavior === 'discorde' ? foesOf(world, p.side) : alliesOf(world, p), x, y, CFG[d.behavior].pick);
     return one ? { x: one.x, y: one.y, r: d.radius } : { x: x, y: y, r: 8 };
@@ -1714,7 +1732,7 @@ const TWO_STEP = {
   gleipnir: { cast: bindFoes,     next: tightenRibbon, step: updateRibbon, label: 'Serrer',   busy: o => o.phase !== 'bound' },
   discorde: { cast: throwApple,   step: updateQuarrel, busy: () => true, note: o => o.phase === 'quarrel' ? Math.ceil(o.left) + ' s' : '' },
   sekhmet:  { light: lightFury,   step: updateFury },
-  vishnou:  { cast: firstStride,  next: nextStride,  step: updateStrides, label: 'Pas suivant', aim: true, busy: o => o.phase !== 'stride', note: o => o.phase === 'stride' ? o.steps.length + ' / ' + CFG.vishnou.radii.length : Math.ceil(Math.max(0, ...o.steps.map(s => s.left))) + ' s' },
+  vishnou:  { cast: firstStride,  next: nextStride,  step: updateStrides, label: o => o.phase === 'stride' ? 'Pas suivant' : 'Choisir le pas', aim: true, placing: o => o.phase === 'stride' || !o.called, busy: o => o.phase !== 'stride' && holySteps(o).length < 2, note: o => o.phase === 'stride' ? o.steps.length + ' / ' + CFG.vishnou.radii.length : Math.ceil(Math.max(0, ...o.steps.map(s => s.left))) + ' s' },
   durga:    { cast: armChampion,  step: updateArms,  busy: () => true, note: o => Math.ceil(o.left) + ' s' },
   brahma:   { cast: grantBoon,    step: updateBoon,  busy: () => true, note: o => Math.ceil(o.left) + ' s' },
 };
@@ -1727,7 +1745,7 @@ function payPower(p, idx) {
 function secondStep(world, p, idx) {
   const S = TWO_STEP[powerDef(p, idx).behavior], o = S && !S.light && activePower(world, p.side, powerDef(p, idx).behavior);
   if (!o && HAMMERS.includes(powerDef(p, idx).behavior) && powerUnlocked(p, idx) && p.powerCd[idx] <= 0 && hammerOut(world, p.side)) return { busy: true, note: '' };   // Thor has only one hammer
-  return o ? { label: S.aim && S.busy(o) ? undefined : S.label, busy: S.busy(o), note: S.note ? S.note(o) : '', aim: !!S.aim } : null;
+  return o ? { label: S.aim && S.busy(o) ? undefined : typeof S.label === 'function' ? S.label(o) : S.label, busy: S.busy(o), note: S.note ? S.note(o) : '', aim: !!S.aim, placing: !!S.placing && S.placing(o) } : null;
 }
 function updatePowers(world, dt) {
   for (const o of world.powers.slice()) {
@@ -1975,7 +1993,9 @@ function spawnUnit(world, b, offset) {
   const rn = rankNum(b.rankNum || b.rank);
   const st = recruitStats(b);
   // Placement : lot muster → offset déterministe (aucun world.rng) ; sinon décalage fixe + gigue Y seedée.
-  const px = offset ? b.x + offset.dx : b.x + (b.side === 'left' ? 8 : -8);
+  const gate = gateOf(world, b), x0 = gate ? gate.x : b.x;   // Vishnu's strides
+  if (gate) activePower(world, b.side, 'vishnou').log.push({ k: 'arrive', x: gate.x });
+  const px = offset ? x0 + offset.dx : x0 + (b.side === 'left' ? 8 : -8);
   const py = offset ? LANE_Y + offset.dy : LANE_Y + (world.rng() - 0.5) * 22;
   world.units.push({
     id: _uid++, side: b.side, creatureId: b.creatureId, rank: tierOfRank(rn), rankNum: rn, kind: st.kind,
