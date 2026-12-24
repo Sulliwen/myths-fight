@@ -29,6 +29,7 @@ const Tutorial = (function () {
   const AIM_ROOM = 90;         // Lightning: a click this close to the group (sim units), the arrow above it included, strikes its middle
   const LEAVE_T = 0.5;         // s: a new sheet may open under a click meant for the folded bar, it must not end the introduction
   const ROOM = 5;              // sim units left free on each side of the place shown for a building
+  const ROADSIDE = LANE_Y + CFG.separation.laneHalf + CFG.tower.footY;   // edge of the road: the tower of the lesson stands clear of the units that walk by
   const LOW_SCREEN = 1.35;     // phone on its side: the view stays wide enough to show both edges of the camp
   const num = (v) => Number(v).toLocaleString(MFI18N.getLang());
   const fill = (s, ...v) => s.replace(/\{(\d)\}/g, (_, i) => v[+i]);
@@ -146,8 +147,8 @@ const Tutorial = (function () {
       enter: (w) => { troop(w, 'khe_bia', 3, TROOP_X, 50); }, text: () => [tr("Des Conscrits avancent sur la route. Un seul Hoplite ne suffira pas."), tr("Je retiens le temps. Préparez votre défense.")] },
     buildStep(ARCHERS, { part: 3, title: () => tr('Tirer de loin'), cam: () => ({ x: 170, y: 132, zoom: 0.8 }), at: (w) => freeSpot(w, ARCHERS, 200, 132),
       text: () => [tr("Construisez un Bois sacré. Ses chasseresses tirent par-dessus vos Hoplites, qui les protègent."), tr("L'or de cette leçon vous est offert.")] }),
-    buildStep(TOWER, { part: 3, title: () => tr('Une tour'), cam: () => ({ x: 170, zoom: 0.8 }), at: (w) => freeSpot(w, TOWER, 236, LANE_Y),
-      text: () => [tr("Posez maintenant une Colonne de bronze. Elle frappe tout ennemi qui passe à sa portée."), tr("C'est la seule carte qui se pose aussi sur la route.")] }),
+    buildStep(TOWER, { part: 3, title: () => tr('Une tour'), cam: () => ({ x: 170, y: ROADSIDE, zoom: 0.8 }), at: (w) => freeSpot(w, TOWER, 236, ROADSIDE),
+      text: () => [tr("Posez maintenant une Colonne de bronze. Elle frappe tout ennemi qui passe à sa portée."), tr("C'est la seule carte qui se pose aussi sur la route. Au bord, elle laisse passer vos créatures.")] }),
     { part: 3, title: () => tr('Tenir la route'), live: true, allow: {}, cam: () => ({ x: 300, zoom: 0.8 }),
       enter: (w) => { mine(w, ARCHERS).spawnTimer = 1; mine(w, HOME).spawnTimer = Math.min(3, mine(w, HOME).spawnTimer); },
       tick: (w, S) => hurry(units(w, 'right'), S.t),

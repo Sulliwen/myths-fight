@@ -93,7 +93,7 @@ const MFMenu = (function () {
     const cards = modes().map((m) => {
       if (!canPlay(m)) return `<button type="button" class="mfm-mode" disabled><span class="mfm-card is-back">${img('card-dos.jpg')}<span class="mfm-label"><b>${esc(m.nom)}</b><small>${esc(lockNote(m))}</small></span></span></button>`;
       const isNew = MFProgress.isNew(m.id);   // just unlocked: the card turns over
-      const note = m.id === 'intro' ? tr('Apprendre à jouer') : m.id === 'sandbox' ? tr('Or illimité, les deux camps') : tr('Défier un dieu rival');
+      const note = m.id === 'intro' ? tr('Apprendre à jouer') : m.id === 'sandbox' ? tr('Or illimité, les deux camps') : tr('Face à un dieu rival');
       return `<button type="button" class="mfm-mode${isNew ? ' is-new' : ''}" data-act="mode" data-id="${m.id}">${isNew ? burst() : ''}<span class="mfm-card"><span class="mfm-pic">${img(MODE_ART[m.id])}</span><b>${esc(m.nom)}</b><small>${esc(note)}</small>${isNew ? img('card-dos.jpg', 'mfm-veil') : ''}</span></button>`;
     }).join('');
     return `<div class="mfm-bg">${img('bg-home.jpg')}</div><div class="mfm-fade"></div>`
@@ -269,7 +269,8 @@ const MFMenu = (function () {
       + `<div class="mfm-next"><button type="button" class="mfm-play" data-act="reward" data-id="">${esc(tr('Continuer'))}</button>${MFProgress.decksHidden() ? '' : `<button type="button" class="mfm-second" data-act="reward" data-id="${r.sky}">${esc(tr('Voir le deck'))}</button>`}</div></section></main></div>`;
   }
 
-  /* End of the introduction (js3d/tutorial.js): what it opened, and what the game still lacks. */
+  /* End of the introduction (js3d/tutorial.js): what it opened, and what the game still lacks. One way out, the menu, where the new mode and the
+   * decks appear: the player sees where they are before the first duel. */
   function epilogue() {
     const g = game.world().progress, missing = [
       [tr('Arbre de compétences'), tr("Chaque lignée de créatures aura le sien, avec de vrais choix à faire.")],
@@ -278,8 +279,8 @@ const MFMenu = (function () {
       [tr('Multijoueur et éditeur de cartes'), tr("Leurs cartes restent face cachée dans le menu.")]];
     return `<div class="mfm-bg">${img(SKY_ART.olympe)}</div><div class="mfm-fade"></div><i class="mfm-shade"></i><div class="mfm-page"><main class="mfm-epilogue"><section>`
       + `<h1>${esc(tr('Victoire !'))}</h1><p>${esc(tr("La Grande Pyramide est tombée. Vous connaissez maintenant l'essentiel : bâtir, évoluer, foudroyer, et percer jusqu'au Sanctuaire."))}</p>`
-      + (g && g.opened ? `<p class="mfm-gain">${esc(tr('Joueur vs IA débloqué !'))}</p>` : '') + `<p class="mfm-recap">${esc(fill(tr("Gagnez {0} parties contre l'IA {1} pour ouvrir le Bac à sable. Votre progression est gardée dans ce navigateur."), MFProgress.HARD_WINS, AI_LEVELS[MFProgress.HARD_LEVEL].nom))}</p>`
-      + `<div><button type="button" class="mfm-play" data-act="mode" data-id="ia">${esc(tr("Défier l'IA"))}</button><button type="button" class="mfm-second" data-act="quit">${esc(tr('Menu principal'))}</button></div></section>`
+      + (g && g.opened ? `<p class="mfm-gain">${esc(tr("« Défier l'IA » vous attend au menu."))}</p>` : '') + `<p class="mfm-recap">${esc(fill(tr("Gagnez {0} parties contre l'IA {1} pour ouvrir le Bac à sable. Votre progression est gardée dans ce navigateur."), MFProgress.HARD_WINS, AI_LEVELS[MFProgress.HARD_LEVEL].nom))}</p>`
+      + `<div><button type="button" class="mfm-play" data-act="quit">${esc(tr('Retour au menu'))}</button></div></section>`
       + `<section class="mfm-panel"><h2>${esc(tr('Un jeu en cours de développement'))}</h2><p>${esc(tr("Vous venez de jouer une version de travail. Il lui manque encore des parties importantes :"))}</p><dl>${missing.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl></section></main></div>`;
   }
 

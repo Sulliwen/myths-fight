@@ -1809,10 +1809,10 @@ function aimAt(ui, x, y) {
 }
 function buildZonesFor(side, defId) { return BUILDING_DEFS[defId] && BUILDING_DEFS[defId].type === 'tower' ? TOWER_ZONE[side] : BUILD_ZONE[side]; }
 
-/* --- Modes de jeu (docs/06). Seul « Joueur vs IA » est développé pour l'instant. --- */
+/* --- Modes de jeu (docs/06). `available: false` = à venir. --- */
 const GAME_MODES = [
   { id: 'intro',   nom: 'Introduction',      available: true },   // didacticiel (js3d/tutorial.js) ; il ouvre les autres (js/progress.js)
-  { id: 'ia',      nom: 'Joueur vs IA',      available: true },
+  { id: 'ia',      nom: "Défier l'IA",       available: true },
   { id: 'multi',   nom: 'Multijoueur 1v1',   available: false },
   { id: 'sandbox', nom: 'Bac à sable',       available: true },
   { id: 'editeur', nom: 'Éditeur de cartes',  available: false },
@@ -2696,6 +2696,7 @@ const Sound = (function () {
     death_human: 3, death_beast: 3, death_monster: 3, death_flyer: 3,   // morts d'unité
     ui_select: 1, ui_error: 1, ui_build: 2, ui_upgrade: 1, spawn: 3,
     evolve_mortel: 1, evolve_surnaturel: 1, evolve_divin: 1,            // évolution de rang, par palier atteint : cf. evolveBank
+    decks_reveal: 1,                                                    // « Decks » apparaît au menu : cf. Sound.appear
     bld_destroy: 3, sanct_destroy: 3, win: 1, lose: 1,
     // Pouvoirs divins et capacités (2026-12-24, prises choisies par le concepteur) : cf. POWER_SFX et ABILITY_SFX
     mj_vol: 1, mj_coup: 1, thor: 1, mj_plante: 1, mj_retour: 1, el_portes: 1, el_ame: 1, el_charge: 1, gl_lien: 1, gl_echo: 1, gl_serre: 1,
@@ -3211,7 +3212,9 @@ const Sound = (function () {
       tone(t + 0.05, { f: 196, f2: 185, type: 'sine', vol: 0.11, dur: 0.6 }); tone(t + 0.05, { f: 233, f2: 220, type: 'sine', vol: 0.06, dur: 0.6 });
     },
     /* The decks appear in the menu (docs/06): lights gather, higher and higher, then a bell chord as the word shows, `delay` s later. */
-    appear: function (delay) { if (!ensure()) return; const t = now(), up = [0, 4, 7, 9, 12, 16, 19, 21, 24], bell = [0, 7, 12, 16, 24];
+    appear: function (delay) { if (!ensure()) return;
+      if (playSample('decks_reveal', { vol: 0.45, delay: delay - 0.09 })) return;   // its chord blooms 0.3 s into the file, as the word shows. No random pitch: it is timed
+      const t = now(), up = [0, 4, 7, 9, 12, 16, 19, 21, 24], bell = [0, 7, 12, 16, 24];
       hit(t, { f: 700, f2: 6200, q: 1.4, vol: 0.07, dur: delay, ftype: 'bandpass' });
       up.forEach((n, i) => tone(t + delay * Math.sqrt(i / up.length), { f: 784 * SEMI(n), type: 'sine', vol: 0.03 + i * 0.004, dur: 0.35 }));
       bell.forEach((n, i) => { const at = t + delay + i * 0.035; tone(at, { f: 523 * SEMI(n), type: 'sine', vol: 0.11 - i * 0.012, dur: 2.2 - i * 0.2 }); tone(at, { f: 523 * SEMI(n) * 2.76, type: 'sine', vol: 0.018, dur: 0.7 }); });
