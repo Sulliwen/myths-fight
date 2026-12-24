@@ -132,11 +132,11 @@ function makeWorld(seed, leftFaction, rightFaction, aiLevel, opts) {
     units: [], buildings: [], projectiles: [], pendingProjectiles: [], pendingStrikes: [], pendingHits: [], pendingCatapults: [], pendingBeams: [], pendingTraits: [], pendingGazes: [], pendingRallies: [], beams: [], cries: [], gazes: [], walls: [], waves: [], powers: [], regrows: [],
     state: 'playing', winner: null,
   };
-  if (opts && opts.cards) initCards(world.players.left, seed);   // cartes en partie (docs/18, js/cards.js) : joueur humain seul
+  if (opts && opts.cards) initCards(world.players.left, seed, Array.isArray(opts.cards) ? opts.cards : null);   // cartes en partie (docs/18, js/cards.js) : joueur humain seul
   return world;
 }
 
-/* --- Brouillard de guerre (docs/01) : ce que voit un camp. Lu par le rendu et par l'IA ; ne change ni le ciblage ni le combat des créatures --- */
+/* --- Brouillard de guerre (docs/01) : ce que voit un camp. Lu par le rendu, l'IA et le Trait d'Atalante ; ne change ni le ciblage ni le combat des créatures --- */
 function sightSources(world, side) {   // recalculé une fois par pas de simulation et par camp
   const memo = world.sight || (world.sight = {}), m = memo[side];
   if (m && m.t === world.t) return m.list;
@@ -545,11 +545,11 @@ function inGesture(u) { return u.throwLock > 0 || u.castLock > 0 || u.chargeLock
 function fireTraitShot(world, u, cap, x, y) {
   let best = null, bestD = Infinity;
   for (const e of world.units) {
-    if (e.dead || e.hp <= 0 || !e.creatureId || e.side === u.side) continue;   // créatures ENNEMIES vivantes uniquement
+    if (e.dead || e.hp <= 0 || !e.creatureId || e.side === u.side || !seenBy(world, u.side, e)) continue;   // créatures ENNEMIES vivantes, hors du brouillard
     const dx = e.x - x, dy = e.y - y, d = dx * dx + dy * dy;
     if (d < bestD || (d === bestD && best && e.id < best.id)) { bestD = d; best = e; }   // plus proche, tie-break id (déterministe)
   }
-  if (!best) return;   // aucune créature ennemie désignée (clic à vide) — la jauge est consommée par l'appelant, pas de geste
+  if (!best) return { ok: false, why: 'Aucun ennemi visible' };   // tir refusé : castAbility garde la jauge
   // VERROU D'ANIM : Atalante joue le clip 'Attack' (tir à l'arc) figé le temps du geste (≠ Catapulter : PAS de root-motion
   //   → la sim ne déplace ni ne recale u.x/u.y). La flèche est décochée à releaseFrac × duration (pendingTraits).
   const { duration, delay } = castTiming(cap);
@@ -897,7 +897,7 @@ function biteVenom(world, src, tgt) {
   applyStatus(tgt, { tag: 'venom:' + src.id, kind: 'venin', dot: CFG.lerne.venom.dps, mode: 'fixed', dur: CFG.lerne.venom.dur, source: src });
 }
 
-/* Abilities that aim by themselves, without the range and the scatter of a zone: (world, unit, cap, x, y). */
+/* Abilities that aim by themselves, without the range and the scatter of a zone: (world, unit, cap, x, y) → nothing, or the refusal { ok: false, why }. */
 const AIMED_CASTS = {
   petrify: fireGazeAbility,          // REGARD PÉTRIFIANT (Méduse, docs/14 §9.6) : geste + pétrification différée (world.pendingGazes)
   trait: fireTraitShot,              // TRAIT D'ATALANTE (docs/14 §9.2) : tir INFAILLIBLE pleine carte, geste + flèche différée
@@ -909,10 +909,10 @@ const SELF_CASTS = { fury: startFury, wall: raiseWall, aegis: raiseAegis };
 
 /* Tir d'une capacité de ZONE depuis une unité vers un point visé (x,y) — cœur partagé activable + auto-cast.
  * Clampe (x,y) au disque de portée, calcule l'impact dispersé (tirage uniforme disque via world.rng, docs/14 §4)
- * et planifie la frappe selon `cap.behavior`. NE consomme PAS la jauge (les appelants le font). */
+ * et planifie la frappe selon `cap.behavior`. NE consomme PAS la jauge (les appelants le font). Renvoie le refus { ok: false, why }, sinon rien. */
 function fireZoneAbility(world, u, cap, x, y) {
   const aimed = AIMED_CASTS[cap.behavior];
-  if (aimed) { aimed(world, u, cap, x, y); return; }
+  if (aimed) return aimed(world, u, cap, x, y);
   const portee = abilityRange(u, cap);
   // 1) point visé clampé au disque de portée autour de l'unité
   let dx = x - u.x, dy = y - u.y, d = Math.hypot(dx, dy);
@@ -979,7 +979,8 @@ function spawnCatapultRock(world, rock) {
 /* CAPACITÉ ACTIVABLE (docs/14 §6) — déclenchée par le JOUEUR : valide l'unité + la disponibilité de la jauge,
  * tire la capacité visée (x,y) et CONSOMME la jauge. Renvoie {ok, why?}. Refus propres pour l'UI.
  *   - 'Capacité indisponible' : unité morte/absente, capacité introuvable ou non activable.
- *   - 'Capacité en charge'   : jauge insuffisante. */
+ *   - 'Capacité en charge'   : jauge insuffisante ;
+ *   - 'Aucun ennemi visible' : Trait d'Atalante sans cible (jauge conservée). */
 function castAbility(world, unit, abilityId, x, y) {
   if (!unit || unit.dead || unit.hp <= 0 || !Array.isArray(unit.capacites)) return { ok: false, why: 'Capacité indisponible' };
   if (inGesture(unit)) return { ok: false, why: 'Capacité indisponible' };
@@ -987,7 +988,8 @@ function castAbility(world, unit, abilityId, x, y) {
   for (const c of unit.capacites) if (c.id === abilityId) { cap = c; break; }
   if (!cap || cap.type !== 'activable') return { ok: false, why: 'Capacité indisponible' };
   if (!abilityReady(unit, cap)) return { ok: false, why: 'Capacité en charge' };
-  fireZoneAbility(world, unit, cap, x, y);
+  const refusal = fireZoneAbility(world, unit, cap, x, y);
+  if (refusal) return refusal;
   consumeGauge(unit, cap);
   return { ok: true };
 }
@@ -1530,7 +1532,7 @@ function onWound(world, target, lost, attacker) { shareWound(world, target, lost
 function powerSpot(world, p, idx, x, y) {
   const d = powerDef(p, idx), u = d.behavior === 'vajra' ? vajraTarget(world, p, x, y) : null;
   if (d.behavior === 'tandava') return { x: clamp(x, CATAPULT_X_MIN, CATAPULT_X_MAX), y: LANE_Y, r: d.radius, r0: CFG.tandava.radii[0] };   // widest and first fire
-  if (d.behavior === 'agni') return { x: clamp(x, CATAPULT_X_MIN, CATAPULT_X_MAX), y: LANE_Y, r: d.radius };
+  if (d.behavior === 'agni' || d.behavior === 'pesee') return { x: clamp(x, CATAPULT_X_MIN, CATAPULT_X_MAX), y: LANE_Y, r: d.radius };
   return u ? { x: u.x, y: u.y, r: d.radius } : { x: x, y: y, r: d.behavior === 'vajra' ? 8 : d.radius };
 }
 

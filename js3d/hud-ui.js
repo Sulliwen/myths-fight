@@ -142,13 +142,15 @@ const HUD3D = (function () {
     return out.concat('', def.lore || '').join('\n');
   }
   const slots = {
-    key: () => (player().cards ? '' : player().faction),
+    key: () => (player().cards ? '' : player().faction + '|' + style()),
     html: () => {
       const order = FACTIONS[player().faction].buildOrder;
       return order.map((id, i) => {
-        const def = BUILDING_DEFS[id], d = i - (order.length - 1) / 2;
+        const def = BUILDING_DEFS[id], d = i - (order.length - 1) / 2, card = CardFace.kindOf({ kind: def.type === 'tower' ? 'tour' : 'lignee' });
+        // as a card, the creature it gives ; in the panel, the building
+        const pic = style() === 'cartes' && def.type === 'recruit' ? CardFace.portrait(id, 1) : `${SCREENS}build-icons/${id}.png`;
         const note = def.type === 'recruit' ? CREATURES[def.creatureId].nom.mortel + ', ' + num(def.interval, 1) + ' s' : tr('Tour de défense');
-        return `<button type="button" class="mfh-slot" data-act="build" data-id="${id}" data-b="${id}" style="--d:${d};--dd:${d * d};--step:${order.length > 7 ? 112 : 126}" aria-label="${esc(def.nom + ', ' + def.cost + ' ' + tr('or') + ', ' + (i + 1))}"><span class="mfh-price">${COIN}<b>${def.cost}</b></span><kbd>${i + 1}</kbd><img src="${SCREENS}build-icons/${id}.png" alt="" draggable="false"><b class="mfh-name">${esc(def.nom)}</b><small>${esc(note)}</small></button>`;
+        return `<button type="button" class="mfh-slot ${CardFace.KINDS[card].css}" data-act="build" data-id="${id}" data-b="${id}" style="--d:${d};--dd:${d * d};--step:${order.length > 7 ? 112 : 126}" aria-label="${esc(def.nom + ', ' + def.cost + ' ' + tr('or') + ', ' + (i + 1))}"><span class="mfh-price">${COIN}<b>${def.cost}</b></span><kbd>${i + 1}</kbd><img src="${pic}" alt="" draggable="false"><b class="mfh-name">${esc(def.nom)}</b><small>${esc(note)}</small></button>`;
       }).join('');
     },
     live: (b) => {

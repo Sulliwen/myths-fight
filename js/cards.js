@@ -27,9 +27,9 @@ function shuffleCards(list, rng) {
   return list;
 }
 
-/* Deals the deck of the player's faction. Own random stream, derived from the world seed: draws never shift the AI's rolls. */
-function initCards(p, seed) {
-  const deck = CARD_DECKS[p.faction];
+/* Deals `lines` (a deck made by the player, js/decks.js), or else the ready-made deck of the player's faction. Own random stream, derived from the world seed: draws never shift the AI's rolls. */
+function initCards(p, seed, lines) {
+  const deck = lines || CARD_DECKS[p.faction];
   if (!deck) return false;
   const c = { rng: makeRNG(((seed || 1) ^ 0x5CA7D) >>> 0), piles: { terre: [], ciel: [] }, discard: { terre: [], ciel: [] }, hand: [], installed: [], placed: [], next: 'terre', drawT: CFG.cards.drawEvery, bought: 0 };
   let uid = 0;

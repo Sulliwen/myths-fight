@@ -13,7 +13,7 @@ let world = makeWorld(1);
 // (js/debug-stats.js) pour ré-appliquer les stats éditées aux unités vivantes.
 window.MF_getWorld = function () { return world; };
 let last = performance.now(), gt = 0;
-/* mode : 'menu' | 'faction' | 'sandbox' | 'options' | 'codex' | 'codextext' | 'play' | 'pause' | 'over' */
+/* mode : 'menu' | 'faction' | 'sandbox' | 'options' | 'codex' | 'codextext' | 'decks' | 'collection' | 'lots' | 'play' | 'pause' | 'over' */
 const MFUI = { mode: 'menu', optionsFrom: 'menu', codexFrom: 'menu', codexPage: 'histoire', difficulty: 'debutant', rebinding: null, buttons: [], selected: null, group: null, lastTap: null, divineMode: null, abilityMode: null, placing: null, aim: null, facing: null, buildMenu: false, toastMsg: '', toastT: 0, hover: null, hoverPrev: null, hoverT: 0, touchHold: false, overHud: false, mx: 0, my: 0, nx: 0, ny: 0, touch: (typeof MFEnv !== 'undefined' && MFEnv.touch), controlledSide: 'left', sandboxLeft: 'olympe', sandboxRight: 'khemet' };
 // Camp contrôlé par le joueur humain. Toujours 'left' hors Bac à sable ; en sandbox, bascule J1/J2 (Tab).
 const player = () => world.players[MFUI.controlledSide];
@@ -36,8 +36,8 @@ function newGame(faction, level, opts) {
   let ai;
   if (opts.rightFaction && FACTIONS[opts.rightFaction]) ai = opts.rightFaction;
   else { ai = FACTION_IDS[(Math.random() * FACTION_IDS.length) | 0]; if (ai === faction) ai = FACTION_IDS[(FACTION_IDS.indexOf(faction) + 1) % FACTION_IDS.length]; }
-  const cardMode = !opts.sandbox && !opts.tutorial && MFSettings.get('cardMode');   // prototype des cartes en partie (docs/18)
-  world = makeWorld((Math.random() * 1e9) | 0, faction, ai, level, { sandbox: !!opts.sandbox, cards: cardMode, fog: !opts.tutorial && MFSettings.get('fogOfWar') });
+  const cardMode = !opts.sandbox && !opts.tutorial && (opts.cards || MFSettings.get('cardMode'));   // prototype des cartes en partie (docs/18)
+  world = makeWorld((Math.random() * 1e9) | 0, faction, ai, level, { sandbox: !!opts.sandbox, cards: cardMode && (MFDecks.lines(faction) || true), fog: !opts.tutorial && MFSettings.get('fogOfWar') });
   world.tutorial = !!opts.tutorial; Tutorial.reset(world.tutorial);
   loadGameModels([faction, ai], opts.upTo);
   MFUI.selected = null; MFUI.divineMode = null; MFUI.abilityMode = null; MFUI.placing = null; MFUI.buildMenu = false; MFUI.toastT = 0;
@@ -45,11 +45,12 @@ function newGame(faction, level, opts) {
   resetCamera(player().side);   // cadre la vue sur le camp du joueur au début de chaque partie
 }
 // `rightFaction` fige l'adversaire (Recommencer / Rejouer) ; omis = tiré au sort.
-function startGame(faction, level, rightFaction) { MFUI.controlledSide = 'left'; newGame(faction, level, { rightFaction: rightFaction }); MFUI.mode = 'play'; }
+// `cards` : jouer avec le deck choisi (js/decks.js), même si l'option « Cartes en partie » est coupée.
+function startGame(faction, level, rightFaction, cards) { MFUI.controlledSide = 'left'; newGame(faction, level, { rightFaction: rightFaction, cards: cards }); MFUI.mode = 'play'; }
 // Relance la partie en cours avec les mêmes panthéons (et le même niveau d'IA).
 function restartGame() {
   const l = world.players.left, r = world.players.right;
-  if (world.tutorial) startTutorial(); else if (world.sandbox) startSandbox(l.faction, r.faction); else startGame(l.faction, r.aiLevel, r.faction);
+  if (world.tutorial) startTutorial(); else if (world.sandbox) startSandbox(l.faction, r.faction); else startGame(l.faction, r.aiLevel, r.faction, !!l.cards);
 }
 // L'introduction : une vraie partie, expliquée pas à pas (js3d/tutorial.js, docs/06).
 function startTutorial() { MFUI.controlledSide = 'left'; newGame('olympe', 'debutant', { rightFaction: 'khemet', tutorial: true }); MFUI.mode = 'play'; }
@@ -138,7 +139,8 @@ function backOrCancel() {
   if (MFUI.mode === 'play') { MFUI.mode = 'pause'; return true; }
   if (MFUI.mode === 'pause') { MFUI.mode = 'play'; return true; }
   if (MFUI.mode === 'faction') { MFUI.mode = 'menu'; return true; }
-  if (MFUI.mode === 'sandbox') { MFUI.mode = 'menu'; return true; }
+  if (MFUI.mode === 'sandbox' || MFUI.mode === 'decks') { MFUI.mode = 'menu'; return true; }
+  if (MFUI.mode === 'lots' || MFUI.mode === 'collection') { MFUI.mode = 'decks'; return true; }
   if (MFUI.mode === 'options') { MFUI.mode = MFUI.optionsFrom || 'menu'; return true; }
   if (MFUI.mode === 'codextext') { MFUI.mode = 'codex'; return true; }
   if (MFUI.mode === 'codex') { MFUI.mode = 'menu'; return true; }
@@ -1299,6 +1301,7 @@ function drawRaReticle(g) {
 /* --- Boucle --- */
 // Tous les écrans de menu sont en HTML au-dessus du canvas (js/menu-ui.js, docs/07).
 MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, sandbox: startSandbox, tutorial: startTutorial,
+  playDeck: () => startGame(MFDecks.cur().faction, MFUI.difficulty, null, true),
   preload: (faction) => requestModels([faction], 1), loading: () => (modelsReady() ? null : modelsProgress()) } });
 HUD3D.init(); Tutorial.init();
 const TRY = (/[?&]essai=(\w+)/.exec(location.search) || [])[1];   // ?essai=asgard : straight into a duel with a pantheon still locked in the menu (docs/06)
@@ -1306,6 +1309,7 @@ const DEMO = window.PowerDemo;   // ?pouvoir=asgard.thorfall : one divine power,
 if (DEMO) DEMO.launch(); else if (FACTIONS[TRY]) startGame(TRY, 'debutant', TRY === 'olympe' ? 'khemet' : 'olympe'); else MFIntro.launch();   // opening film, over the menu
 // Une victoire peut ouvrir un mode de jeu (js/progress.js) ; l'écran de fin lit world.progress.
 function recordWin() {
+  if (!world.sandbox && !world.tutorial && !world.debugged) world.spoils = MFCollection.duelOver(world.winner === player().side, world.players.right.aiLevel, world.t);   // docs/17 « Contre l'IA »
   if (world.sandbox || world.winner !== player().side) return;
   if (world.tutorial) world.progress = { opened: MFProgress.finishIntro() };
   else if (!world.debugged) world.progress = MFProgress.winDuel(world.players.right.aiLevel);

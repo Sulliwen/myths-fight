@@ -165,6 +165,7 @@ const MFSettings = (function () {
                                 // (visible seulement quand debugMode). Opt‑in : OFF par défaut, même en local.
     menuTheme: 1,           // thème musical du menu : 1 (défaut, liste de quatre pistes), 2 (second seul) ou 3 (réarrangement orchestral du 1) — voir MENU_THEMES
     fogOfWar: false,        // brouillard de guerre, choisi avant la partie (docs/01, rendu 3D) ; lu une fois, au lancement
+    allCards: false,        // test : toutes les cartes sont possédées dans l'éditeur de deck (docs/17), option visible en mode debug
     cardMode: false,        // prototype des cartes en partie (docs/18) : Olympe, rendu 3D, contre l'IA
     menuStyle: 'cartes',    // look du menu principal : 'cartes' ou 'fresque' (js/menu-ui.js, docs/07)
     hudStyle: 'cartes',     // HUD de la 3D : 'cartes' ou 'bandeau' (js3d/hud-ui.js, docs/07)
@@ -1709,19 +1710,28 @@ const BUILD_ZONE = {
   // côté droit : miroir de la gauche autour de MAP_W
   right: [ { x0: MAP_W - 252, x1: MAP_W - 34, y0: 92, y1: 144 }, { x0: MAP_W - 252, x1: MAP_W - 34, y0: 216, y1: 268 } ],
 };
-/* Decks imposés du prototype (docs/18) : 20 cartes de Terre et 20 de Ciel. `ref` = id de bâtiment, ou rang du pouvoir dans
+/* Decks de départ (docs/18) : 20 cartes de Terre et 20 de Ciel, toutes données à un nouveau joueur (docs/17). `ref` = id de bâtiment, ou rang du pouvoir dans
  * FACTIONS[f].powers. Une faction absente ici n'a pas encore de cartes. Artefacts à venir. « à équilibrer » */
 function rankCards(ref, copies) { return copies.map((n, i) => (i ? { kind: 'rang', ref: ref, rank: i + 1, n: n } : { kind: 'lignee', ref: ref, n: n })).filter(l => l.n); }
 const CARD_DECKS = {
   olympe: [
-    ...rankCards('oly_hoplite',  [3, 2, 2, 2, 1, 1, 1]),   // copies of the rank 1 to 7 cards
-    ...rankCards('oly_chasseur', [3, 2, 2, 1, 1, 1, 0]),
-    ...rankCards('oly_limier',   [2, 1, 1, 1, 1, 1, 0]),
-    ...rankCards('oly_geant',    [2, 1, 1, 1, 1, 0, 0]),
-    { kind: 'tour', ref: 'oly_tour', n: 4 },
+    ...rankCards('oly_hoplite',  [4, 3, 3, 3, 2, 1, 0]),   // copies of the rank 1 to 7 cards
+    ...rankCards('oly_chasseur', [3, 3, 3, 3, 0, 0, 0]),
+    ...rankCards('oly_limier',   [2, 2, 2, 2, 0, 0, 0]),
+    { kind: 'tour', ref: 'oly_tour', n: 3 },
     { kind: 'pouvoir', ref: 3, n: 1 },   // Colère de Poséidon ; la Foudre est le pouvoir d'ouverture
   ],
 };
+/* Règles d'un deck composé par le joueur (docs/18, js/decks.js) : cartes par pioche, copies par carte, cartes de rang 7 et copies d'un pouvoir. « à équilibrer » */
+const DECK_RULES = { pile: 20, copies: 5, divine: 1, power: 1, maxDecks: 4, nameMax: 18, starterName: 'Première phalange' };
+/* Portrait d'une carte de rang (assets/ui/cards/<lignée>-<n>.webp) : rang → n. Une lignée absente suit `base`. */
+const CARD_PORTRAITS = { base: [1, 1, 3, 3, 5, 5, 7], oly_gorgone: [1, 1, 3, 4, 5, 5, 7] };
+/* Collection et lots de Sortelle (docs/17 « Contre l'IA », js/decks.js). « à équilibrer »
+ * cards : cartes par lot ; odds : chances (%) des rangs 1 à 6 ; discover : poids d'une lignée pas encore découverte ; burn : Braises
+ * rendues par carte brûlée, rang 1 à 6 (toujours moins que son prix, sinon l'autel fabriquerait des Braises) ; towers : Tours au départ ; fuse : cartes identiques à réunir pour une
+ * carte du rang suivant, jusqu'au rang 6. */
+const LOTS = { embers: 200, omens: 2, towers: 5, cards: 5, any: 100, chosen: 250, faction: 1100, odds: [45, 30, 14, 7, 3, 1], discover: 2, burn: [5, 5, 10, 10, 20, 30], fuse: 3,
+  win: 60, loss: 25, lossAfter: 360, ai: { debutant: 0.5, mortelle: 0.75, mythique: 1 }, omenEvery: 10 };
 /* Espacement minimal entre centres de bâtiments, PAR AXE (rectangle d'emprise, pas un cercle) : deux bâtiments
  * sont trop proches si |dx| < BUILD_MIN_DX ET |dy| < BUILD_MIN_DY. 42 sim × 0,105 = 4,4 u ; 24 × 0,18 = 4,3 u
  * = emprise des plus gros bâtiments → plus aucun chevauchement visuel (l'ancien cercle de 19 sim ne valait que
@@ -3042,7 +3052,7 @@ const Sound = (function () {
     curFaction = faction || curFaction;
     if (!ensure() || ac.state !== 'running') return;    // attend le 1er geste utilisateur (resume)
     let want = null;
-    if (mode === 'menu' || mode === 'faction' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext') want = 'menu';
+    if (mode === 'menu' || mode === 'faction' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext' || mode === 'decks' || mode === 'collection' || mode === 'lots') want = 'menu';
     else if (mode === 'play' || mode === 'pause') want = TRACKS[faction] ? faction : 'olympe';
     // 'over' → want = null : on coupe la musique pour laisser sonner le sting de fin.
     ducked = (mode === 'pause');
