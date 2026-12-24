@@ -75,7 +75,7 @@ function discardCard(p, card) { p.cards.discard[cardPile(card)].push(card); }
 function chooseCardPile(p, pile) { if (CARD_PILES.indexOf(pile) >= 0) p.cards.next = pile; }
 
 /* Paid draw: the price rises with every purchase, with no ceiling. */
-function cardBuyCost(p) { return Math.round(CFG.cards.buy.baseCost * Math.pow(CFG.cards.buy.growth, p.cards.bought)); }
+function cardBuyCost(p) { return Math.round(CFG.cards.buy.baseCost * SimMath.pow(CFG.cards.buy.growth, p.cards.bought)); }
 function buyCard(p, pile) {
   const cost = cardBuyCost(p);
   if (p.cards.hand.length >= CFG.cards.handMax) return { ok: false, why: 'Main pleine' };
@@ -169,7 +169,7 @@ function snapSpot(world, p, type, x, y, facing, reach, sx, sy) {
   }
   let best = null, bestD = reach;
   for (const cx of xs) for (const cy of ys) {
-    const d = Math.hypot((cx - x) * sx, (cy - y) * sy);
+    const d = SimMath.hypot((cx - x) * sx, (cy - y) * sy);
     if (d <= bestD && (!best || d < bestD) && canPlaceBuilding(world, p, type, cx, cy, facing).ok) { best = { x: cx, y: cy }; bestD = d; }
   }
   return best;

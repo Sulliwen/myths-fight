@@ -87,7 +87,7 @@ const HUD3D = (function () {
         put(b[s], '--k', Math.max(0, hp.hp / hp.maxHp).toFixed(3));
         put(b[s + 'Hp'], 'text', pct(hp.hp / hp.maxHp));
         put(b[s + 'Inc'], 'text', world.sandbox ? '' : fill(tr('+{0} or / {1} s'), num(p.income), CFG.incomeTick));
-        put(b[s + 'Who'], 'text', world.sandbox ? (s === 'left' ? tr('Joueur 1') : tr('Joueur 2')) : lvl);
+        put(b[s + 'Who'], 'text', world.sandbox ? (s === 'left' ? tr('Joueur 1') : tr('Joueur 2')) : world.duel ? (s === MFUI.controlledSide ? tr('Vous') : tr('Adversaire')) : lvl);
         put(b[s], 'data-tip', FACTIONS[p.faction].sanctuaire + '\n' + tr('PV') + ' ' + Math.max(0, Math.round(hp.hp)) + ' / ' + hp.maxHp + (lvl ? '\n' + tr('Niveau de l’IA') + ' : ' + lvl : ''));
       }
       put(b.front, '--k', front().toFixed(3));
@@ -96,19 +96,19 @@ const HUD3D = (function () {
 
   /* --- Corner buttons --- */
   const tools = {
-    key: () => 'x',
+    key: () => (world.duel ? 'd' : 'x'),
     html: () => {
       const cards = style() === 'cartes', other = cards ? tr('Bandeau') : tr('Cartes');
       return `<button type="button" class="mfh-swap" data-act="style" data-tip="${esc(tr('Changer d’interface') + '\n' + other)}">${cards ? TO_BANNER : TO_CARDS}<span>${esc(other)}</span></button>`
-        + `<button type="button" data-act="speed" data-b="speed" data-tip="${esc(tr('Vitesse de jeu'))}"></button>`
+        + (world.duel ? '' : `<button type="button" data-act="speed" data-b="speed" data-tip="${esc(tr('Vitesse de jeu'))}"></button>`)
         + `<button type="button" data-act="pause" aria-label="${esc(tr('Pause'))}" data-tip="${esc(tr('Pause') + '  ·  ' + tr('Échap'))}">${svg(GLYPH.pause, 'is-bold')}</button>`;
     },
-    live: (b) => put(b.speed, 'text', '×' + num(MFSettings.get('gameSpeed') || 1, 1)),
+    live: (b) => b.speed && put(b.speed, 'text', '×' + num(MFSettings.get('gameSpeed') || 1, 1)),
   };
   const aside = {   // sandbox side, developer tools
-    key: () => (world.sandbox ? 's' : '') + (MFSettings.get('debugMode') ? 'd' : ''),
+    key: () => (world.sandbox ? 's' : '') + (MFSettings.get('debugMode') && !world.duel ? 'd' : ''),
     html: () => (world.sandbox ? `<button type="button" data-act="side" data-b="side" data-tip="${esc(tr('Changer de camp') + '  ·  ' + keyLabel(Keybinds.get('sandboxSide')))}">${svg(GLYPH.swap)}<span data-b="who"></span></button>` : '')
-      + (MFSettings.get('debugMode') ? `<button type="button" data-act="max" data-b="max" data-tip="${esc(tr('MAX (debug) : sorts au max + or illimité'))}">MAX</button>` : ''),
+      + (MFSettings.get('debugMode') && !world.duel ? `<button type="button" data-act="max" data-b="max" data-tip="${esc(tr('MAX (debug) : sorts au max + or illimité'))}">MAX</button>` : ''),
     live: (b) => { put(b.who, 'text', MFUI.controlledSide === 'left' ? tr('Joueur 1') : tr('Joueur 2')); put(b.max, 'aria-pressed', String(!!MFSettings.get('debugSpells'))); },
   };
 
@@ -275,7 +275,7 @@ const HUD3D = (function () {
   const VIEW = {
     home: (e) => heading(BUILDING_DEFS[e.defId].nom, [`<span data-b="makes"></span>`, `<span data-b="life"></span>`], picture(e)) + rankPips(e.rankNum)
       + statCells(e, true) + `<p class="mfh-note">${esc(tr('Toucher une valeur l’améliore'))}</p>` + evolveBtn()
-      + `<div class="mfh-row">${pauseBtn()}${muster()}${MFSettings.get('debugMode') ? `<button type="button" data-act="release" data-tip="${esc(tr('Sortir maintenant') + ' (debug)')}" aria-label="${esc(tr('Sortir maintenant'))}">⏩</button>` : ''}</div>`,
+      + `<div class="mfh-row">${pauseBtn()}${muster()}${MFSettings.get('debugMode') && !world.duel ? `<button type="button" data-act="release" data-tip="${esc(tr('Sortir maintenant') + ' (debug)')}" aria-label="${esc(tr('Sortir maintenant'))}">⏩</button>` : ''}</div>`,
     tower: (e) => heading(towerIdentity(e.defId, e.rankNum).nom, [esc(tr('Tour de défense')), `<span data-b="life"></span>`], picture(e)) + rankPips(e.rankNum)
       + statCells(e, true) + `<p class="mfh-note">${esc(tr('Toucher une valeur l’améliore'))}</p>` + evolveBtn(),
     towerlook: (e) => heading(towerIdentity(e.defId, e.rankNum).nom, [esc(tr('Tour de défense')), `<span data-b="life"></span>`], picture(e)) + rankPips(e.rankNum) + statCells(e, false) + `<p class="mfh-text">${esc(loreText(e))}</p>`,
@@ -458,12 +458,12 @@ const HUD3D = (function () {
   function hideTip() { clearTimeout(tipTimer); tipOwner = null; if (els.tip) els.tip.hidden = true; }
 
   /* --- Commands --- */
-  const said = (r, ok) => { if (r.ok) ok(r); else refuse(tr(r.why)); };
+  const said = (o, ok) => order(o, (r) => { if (r.ok) ok(r); else refuse(tr(r.why)); });
   function castCap(i) {
     const e = MFUI.selected, c = creatureCaps(e)[i];
     if (!c || c.type !== 'activable' || e.side !== player().side) return;
     if (!c.ready) { refuse(c.reason || tr('En charge')); return; }
-    if (c.def.cible === 'self') said(castAbility(world, e, c.def.id, e.x, e.y), () => { Sound.cast(c.def.behavior); MFUI.abilityMode = null; });
+    if (c.def.cible === 'self') said({ k: 'ability', u: e.id, id: c.def.id, x: e.x, y: e.y }, () => { Sound.cast(c.def.behavior); MFUI.abilityMode = null; });
     else enterAbilityMode(e, c.def.id);
   }
   const LESSON_LATER = ['stat', 'prod', 'muster', 'release', 'divup', 'powup', 'unlock'];   // orders the introduction leaves for its last lesson
@@ -480,18 +480,18 @@ const HUD3D = (function () {
     else if (name === 'power') {   // locked: the Sanctuary's sheet says how to open it
       if (powerUnlocked(p, +id)) tryDivineMode(+id); else { cancelPlacing(); MFUI.divineMode = null; MFUI.abilityMode = null; setSelection(MFUI, [p.sanctuaire]); Sound.select(); }
     }
-    else if (name === 'raaim') said(toggleRaManual(world, p), (r) => Sound.divineToggle('ra_aim', r.manual));
+    else if (name === 'raaim') said({ k: 'manual' }, (r) => Sound.divineToggle('ra_aim', r.manual));
     else if (name === 'lore') { loreOpen = !loreOpen; put(parts.sheet.b.book, 'aria-expanded', String(loreOpen)); }
     else if (name === 'close') { MFUI.abilityMode = null; MFUI.selected = null; }
     else if (!e) return;
     else if (name === 'evolve') evolveSelection();
-    else if (name === 'stat') said(upgradeStat(world, p, e, id), () => Sound.upgrade());
-    else if (name === 'prod') toast(togglePauseAll(selectedDemeures(MFUI)) ? tr('Production en pause') : tr('Production reprise'));
-    else if (name === 'muster') e.musterSize = Math.max(0, Math.min(CFG.muster.maxSize, (e.musterSize | 0) + +id));
-    else if (name === 'release') { if (forceRecruit(world, e)) { Sound.spawn(e.side); toast(tr('Créature sortie immédiatement')); } }
-    else if (name === 'divup') said(upgradeDivine(world, p, id), () => Sound.upgrade());
-    else if (name === 'powup') said(upgradePower(world, p, +id), () => Sound.upgrade());
-    else if (name === 'unlock') said(powersOf(p)[+id].reqLvl ? { ok: false, why: 'Pouvoir verrouillé' } : unlockPower(world, p, +id), () => Sound.upgrade());
+    else if (name === 'stat') said({ k: 'stat', b: e.id, stat: id }, () => Sound.upgrade());
+    else if (name === 'prod') toggleWork(selectedDemeures(MFUI));
+    else if (name === 'muster') order({ k: 'muster', b: e.id, n: Math.max(0, (e.musterSize | 0) + +id) });
+    else if (name === 'release') order({ k: 'release', b: e.id }, (r) => { if (r.ok) { Sound.spawn(e.side); toast(tr('Créature sortie immédiatement')); } });
+    else if (name === 'divup') said({ k: 'divine', track: id }, () => Sound.upgrade());
+    else if (name === 'powup') said({ k: 'deepen', i: +id }, () => Sound.upgrade());
+    else if (name === 'unlock') said({ k: 'unlock', i: +id }, () => Sound.upgrade());
     else if (name === 'cap') castCap(+id);
     lastRefresh = 0;
   }

@@ -1,0 +1,187 @@
+/* =====================================================================
+ * Myths Fight 3D — duel.js
+ * Online duel between two players (docs/06 §2, docs/08 « Multijoueur »). Both computers play the whole match ; the server (server/room.mjs)
+ * only says which orders belong to which turn. Same start, same orders at the same step, same calculations: same match on both sides.
+ *   - send() ships an order of this player (js/orders.js) ; it is carried out here too only when its turn comes back.
+ *   - advance() replaces the usual clock of main3d.js: it plays the turns received, at an even pace, and catches up after a cut.
+ * The screens are in js/menu-ui.js: view() tells them what to show.
+ * ===================================================================== */
+const Duel = (function () {
+  const SERVER = '';   // wss://… of server/worker.mjs, once it is online. Empty: no online play on the published site
+  const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  const URL_ = local ? 'ws://' + location.host : SERVER;
+  const STEP = 1 / 60, STEPS = 6;          // a turn of the server (TURN_MS) = 6 steps
+  const SUM_EVERY = 50;                    // turns between two checks that both matches are the same
+  const AHEAD = 2, LATE = 20, BUDGET = 24; // turns kept in hand against an uneven line ; beyond LATE, plays as fast as it can, BUDGET ms per image
+  const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', KEY = 'mythfight_duel';
+  const text = (w) => ({ unknown: tr('Aucune partie avec ce code.'), full: tr('Cette partie est déjà complète.'), version: tr("Vos deux jeux n'ont pas la même version. Rechargez la page tous les deux."), closed: tr("L'adversaire a fermé la partie."),
+    late: tr("Personne n'a rejoint la partie. Créez-en une autre."), gone: tr('Cette partie est terminée.'), line: tr('Impossible de joindre le serveur de jeu.'), deck: tr("Le deck de l'adversaire n'est pas valide."), desync: tr('Les deux parties ne correspondent plus : le duel est annulé.'), long: tr('Le duel a duré trop longtemps : il est annulé.') })[w] || '';
+
+  let ws = null, room = null;      // room: { code, side, token, peer, faction, ok, fog, busy }
+  let match = null;                // { turns, next, left, acc, live, ready, seq, waits, away, down, ended }
+  let error = '', typed = '', rules = '', tries = 0, retryAt = 0;
+  const changed = () => MFMenu.refresh();
+  const on = () => !!match;
+
+  /* What both computers must share: the rules themselves and every number they use. Words are left out, they follow the language. */
+  async function fingerprint() {
+    if (rules) return rules;
+    const numbers = JSON.stringify([CFG, BUILDING_DEFS, CREATURES, CARD_DECKS], (k, v) => (typeof v === 'string' ? undefined : v));
+    const code = await Promise.all(['js/sim.js', 'js/cards.js', 'js/orders.js'].map((f) => fetch(f).then((r) => r.text())));
+    let h = 2166136261; const all = numbers + code.join('').replace(/\r/g, ''); for (let i = 0; i < all.length; i++) h = Math.imul(h ^ all.charCodeAt(i), 16777619);
+    return (rules = (h >>> 0).toString(36) + '.' + all.length);
+  }
+  function keep() { try { if (room && room.token) sessionStorage.setItem(KEY, JSON.stringify({ code: room.code, token: room.token })); else sessionStorage.removeItem(KEY); } catch (e) {} }
+  const tell = (m) => { if (ws && ws.readyState === 1) { ws.send(JSON.stringify(m)); return true; } return false; };
+
+  /* --- Line --- */
+  async function connect(hello) {
+    const v = await fingerprint().catch(() => ''); if (!room) return;
+    const s = ws = new WebSocket(URL_ + '/duel/' + room.code);
+    s.onopen = () => s.send(JSON.stringify(Object.assign({ t: 'hello', v: v }, hello)));
+    s.onmessage = (e) => { if (ws === s) receive(JSON.parse(e.data)); };
+    s.onclose = () => { if (ws === s) { ws = null; lost(); } };
+  }
+  function lost() {
+    if (!room) return;
+    if (!room.token) { leave('line'); return; }
+    if (match) { match.down = true; settle(); }
+    if (++tries > 20) { leave('line'); return; }
+    retryAt = performance.now() + Math.min(4000, 400 * tries);   // sync() tries again
+  }
+  /* Orders on their way when the line was cut: whoever waits for the answer is told no. If one did arrive, it comes back in the log and is carried out all the same. */
+  function settle() { const l = [...match.waits.values()]; match.waits.clear(); for (const done of l) done({ ok: false, why: 'Connexion perdue' }); }
+
+  function receive(m) {
+    if (m.t === 'room') { tries = 0; room.side = m.side; room.token = m.token; room.busy = false; if (match) match.down = false; else if (m.pick) room.faction = m.pick.faction; keep(); if (!match) pick(room.ok); changed(); }
+    else if (m.t === 'peer') { room.peer = m.peer; if (room.side === 'right') room.fog = m.fog; if (match && m.peer && m.peer.on) match.away = 0; changed(); }
+    else if (m.t === 'start') begin(m);
+    else if (m.t === 'log' && match) { let at = match.next; for (const [n, c] of m.c) if (n >= at) { while (at < n) { match.turns.push(null); at++; } match.turns.push(c); at++; } while (at < m.n) { match.turns.push(null); at++; } match.next = at; }
+    else if (m.t === 'go' && match) { match.live = true; match.away = 0; }
+    else if (m.t === 'n' && match) { if (m.n === match.next) { match.turns.push(m.c || null); match.next++; } }
+    else if (m.t === 'away' && match) { match.live = false; match.away = performance.now() + m.s * 1000; }
+    else if (m.t === 'end' && match) finish(m);
+    else if (m.t === 'no') {
+      if (m.why === 'taken' && room && !room.token) { ws = null; host(); return; }   // this code is in use: another one
+      const quiet = m.why === 'gone' && room && room.back; leave(quiet ? '' : m.why);
+    }
+  }
+
+  /* --- Room --- */
+  function open(code, hello) {
+    if (ws) { const s = ws; ws = null; s.close(); }
+    error = ''; tries = 0; const sky = MFDecks.cur().faction;
+    room = { code: code, side: '', token: '', peer: null, faction: MFDecks.lines(sky) ? sky : 'olympe', ok: false, fog: MFSettings.get('fogOfWar'), busy: true };
+    connect(hello); changed();
+  }
+  function host() { let c = ''; for (const v of crypto.getRandomValues(new Uint32Array(5))) c += LETTERS[v % LETTERS.length]; open(c, { as: 'host' }); }
+  function join(code) {
+    code = String(code || '').toUpperCase().replace(/[^A-Z]/g, '');
+    if (code.length !== 5) { error = tr('Le code compte 5 lettres.'); changed(); return; }
+    typed = code; open(code, { as: 'guest' });
+  }
+  /* The page was loaded again during a duel: back to it. */
+  function resume() {
+    let k = null; try { k = JSON.parse(sessionStorage.getItem(KEY)); } catch (e) {}
+    if (!URL_ || !k || !k.token) return false;
+    open(String(k.code), { token: k.token, from: 0 }); room.token = k.token; room.back = true; MFUI.mode = 'multi'; return true;
+  }
+  function invited() {
+    const m = /[?&]duel=([A-Za-z]{5})\b/.exec(location.search); if (!m || !URL_) return false;
+    history.replaceState(null, '', location.pathname); MFUI.mode = 'multi'; join(m[1]); return true;
+  }
+  function pick(ok) {
+    const lines = MFDecks.lines(room.faction) || CARD_DECKS[room.faction]; room.ok = !!ok;
+    tell({ t: 'pick', faction: room.faction, deck: lines, ok: room.ok, fog: room.fog }); changed();
+  }
+  /* `why`: the server or the line put an end to it, not the player. The result of a finished match stays on screen. */
+  function leave(why) {
+    if (why && match && (match.ended || match.verdict)) { const s = ws; ws = null; room = null; if (s) s.close(); keep(); changed(); return; }
+    const was = match; tell({ t: 'quit' }); const s = ws; ws = null; room = null; match = null; if (s) s.close(); keep();
+    error = why ? text(why) : ''; if (was && error) MFUI.mode = 'multi';
+    changed();
+  }
+
+  /* --- Match --- */
+  /* A deck received from the other computer: only cards of its pantheon, two full piles. */
+  function lines(p) {
+    if (!p || !Object.prototype.hasOwnProperty.call(CARD_DECKS, p.faction) || !Array.isArray(p.deck)) return null;
+    const n = {}, size = { terre: 0, ciel: 0 }; for (const l of p.deck) { if (!l) return null; const k = cardKey(l); n[k] = (n[k] || 0) + (l.n | 0); }
+    const out = cardsOf(p.faction).filter((c) => n[c.key] > 0).map((c) => ({ kind: c.kind, ref: c.ref, rank: c.rank, n: Math.min(c.max, n[c.key]) }));
+    for (const l of out) size[cardPile(l)] += l.n;
+    return size.terre === DECK_RULES.pile && size.ciel === DECK_RULES.pile ? out : null;
+  }
+  function begin(m) {
+    if (match && m.again && !match.ended) { match.ready = false; match.live = false; return; }   // back after a cut: the match goes on from where it is
+    const left = lines(m.left), right = lines(m.right); if (!left || !right) { leave('deck'); return; }
+    match = { turns: [], next: 0, turn: 0, left: 0, acc: 0, live: false, ready: false, seq: 0, waits: new Map(), away: 0, down: false, ended: null };
+    startDuel({ side: room.side, seed: m.seed, fog: !!m.fog, left: m.left.faction, right: m.right.faction, cards: left, rightCards: right });
+  }
+  function send(o, done) {
+    if (!match || match.ended || match.down || world.state !== 'playing') { if (done) done({ ok: false, why: 'Connexion perdue' }); return; }
+    const s = ++match.seq; if (done) match.waits.set(s, done);
+    tell({ t: 'o', o: Object.assign({}, o, { s: s, at: world.tick }) });
+  }
+  function openTurn() {
+    const orders = match.turns.shift(), n = match.turn++; match.left = STEPS;
+    if (n % SUM_EVERY === 0) tell({ t: 'h', n: n, h: worldSum(world) });
+    for (const e of orders || []) {
+      const r = runOrder(world, e[0], e[1]), done = e[0] === MFUI.controlledSide && match.waits.get(e[1].s);
+      if (done) { match.waits.delete(e[1].s); done(r); }
+    }
+  }
+  /* Plays what is due for `dt` seconds of real time. Returns the seconds of match played. */
+  function advance(dt) {
+    if (!match || match.ended) return 0;
+    if (!match.ready && modelsReady()) match.ready = tell({ t: 'ready' });
+    const late = match.turns.length > LATE, t0 = performance.now(); let n = 0;
+    match.acc = late ? Infinity : Math.min(isFinite(match.acc) ? match.acc : 0, 0.1) + dt * (match.turns.length > AHEAD * 2 ? 1.15 : match.turns.length < AHEAD ? 0.94 : 1);
+    simQuiet = late;
+    while (match.acc >= STEP && world.state === 'playing') {
+      if (!match.left) { if (!match.turns.length) { match.acc = 0; break; } openTurn(); if (!match) break; }
+      updateWorld(world, STEP); world.tick++; match.left--; match.acc -= STEP; n++;
+      if (late && performance.now() - t0 > BUDGET) break;
+    }
+    simQuiet = false;
+    if (!match) return 0;
+    if (world.state === 'over' && !match.told) { match.told = true; tell({ t: 'over', w: world.winner }); }
+    else if (match.verdict && !match.turns.length && world.state === 'playing') close(match.verdict);
+    return Math.min(n * STEP, 0.05);
+  }
+  function finish(m) {
+    if (m.why === 'over' && world.state === 'playing') { match.verdict = m; return; }   // the last turns are still to be played here
+    close(m);
+  }
+  function close(m) {
+    if (m.why === 'desync' || m.why === 'long') { match = null; error = text(m.why); MFUI.mode = 'multi'; changed(); return; }
+    if (world.state === 'playing') { world.state = 'over'; world.winner = m.winner; world.forfeit = m.why === 'forfeit'; }
+    match.ended = m; if (room) room.ok = false; changed();
+  }
+  /* After the match: the same pantheons and decks again, once both have asked. */
+  function again() { if (room && !room.ok) pick(true); }
+  function toRoom() { match = null; MFUI.mode = 'multi'; changed(); }
+
+  /* --- What the screens show --- */
+  let banner = null;
+  function sync() {
+    if (room && !ws && room.token && performance.now() > retryAt) { retryAt = Infinity; connect({ token: room.token, from: match ? match.next : 0 }); }
+    const now = performance.now(), secs = match && match.away ? Math.max(0, Math.ceil((match.away - now) / 1000)) : 0;
+    const text = !match || match.ended || MFUI.mode === 'over' ? '' : match.down ? tr('Connexion perdue, nouvel essai…') : secs ? MFMenu.fill(tr("L'adversaire s'est déconnecté. Il a {0} s pour revenir."), secs) : match.turns.length > LATE * 2 ? tr('Reprise du duel…') : '';
+    if (!banner) { banner = document.createElement('p'); banner.className = 'mfm-line-state'; banner.setAttribute('role', 'status'); document.body.appendChild(banner); }
+    banner.hidden = !text; if (text && banner.textContent !== text) banner.textContent = text;
+  }
+  if (URL_) GAME_MODES.find((m) => m.id === 'multi').available = true;
+
+  return {
+    on, send, advance, sync, host, join, resume, invited, leave, again, toRoom,
+    /* The other computer has not finished loading, or has not started the clock: the match is not shown yet. */
+    waiting: () => !!match && !match.live && !match.turn && !match.turns.length,
+    side: () => room && room.side, ready: () => pick(!room.ok),
+    choose: (faction) => { if (room && !room.ok && MFDecks.lines(faction)) { room.faction = faction; pick(false); } },
+    toggleFog: () => { if (room && room.side === 'left' && !room.ok) { room.fog = !room.fog; pick(false); } },
+    typed: (v) => { typed = v; },
+    link: () => location.origin + location.pathname + '?duel=' + room.code,
+    view: () => ({ room: room, error: error, typed: typed, ended: match && match.ended }),
+    debug: () => match, cutForTest: () => { if (ws) ws.close(); },
+  };
+})();

@@ -35,7 +35,7 @@ const MFProgress = (function () {
   }
   load();
 
-  function unlocked(mode) { return mode === 'ia' || mode === 'decks' ? s.intro : s.wins >= goal(mode); }
+  function unlocked(mode) { return mode === 'ia' || mode === 'decks' || mode === 'multi' ? s.intro : s.wins >= goal(mode); }
   function goal(mode) { return mode === 'sandbox' ? HARD_WINS : mode === 'editeur' ? EDITOR_WINS : 0; }   // wins against the hardest AI
   function open(mode, change) {   // applies a change ; true when it unlocked this mode
     const was = unlocked(mode); change();

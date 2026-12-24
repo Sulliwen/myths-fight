@@ -24,6 +24,7 @@ const Cards3D = (function () {
   const pos = new Map();  // uid → displayed { x, y, s, a } of a hand card (eased towards its slot)
   const faces = new Map(), textures = new Map();
   const beds = new Map(); // building id → { b, mesh, glow, count, t, kind, burn }
+  const sent = new Set();   // online: cards played or burnt, whose order has not come back yet. Out of the hand meanwhile
   let plate = null, rings = [], back = null, layout = null, art = 0;
 
   const cards = () => { const p = player(); return p && p.cards || null; };
@@ -87,7 +88,7 @@ const Cards3D = (function () {
   }
   function cardAt(mx, my) {
     if (!layout || !cards()) return null;
-    const hand = cards().hand, hit = (card) => {
+    const hand = cards().hand.filter((card) => !sent.has(card.uid)), hit = (card) => {
       const q = pos.get(card.uid); if (!q) return false;
       const w = layout.cw * q.s, h = layout.ch * q.s;
       return Math.abs(mx - q.x) <= w / 2 && my >= q.y - h / 2 && my <= Math.max(q.y + h / 2, hoverUid === card.uid ? layout.H : 0);
@@ -163,7 +164,7 @@ const Cards3D = (function () {
     if (kindOf(card).target === 'sol') { MFUI.placing = card.ref; MFUI.facing = null; }
     Sound.select();
   }
-  function holdIndex(i) { const card = active() && cards().hand[i]; if (card && !refused(card)) { if (grab && grab.uid === card.uid) cancel(); else hold(card); } }
+  function holdIndex(i) { const card = active() && cards().hand[i]; if (card && !sent.has(card.uid) && !refused(card)) { if (grab && grab.uid === card.uid) cancel(); else hold(card); } }
   /* Click while a rank or power card is held. Ground cards go through the usual placement instead (see place). */
   function tap() {
     if (!grab || grab.mode !== 'held' || MFUI.placing) return false;
@@ -172,13 +173,13 @@ const Cards3D = (function () {
     if (grab.target) drop(); else refuse(tr('Choisissez une cible'));
     return true;
   }
+  function sendCard(o, done) { sent.add(o.uid); order(o, (r) => { sent.delete(o.uid); done(r); }); }
   /* Usual placement, with the held card: called by commitPlacement (main3d.js). */
-  function place(x, y, facing) {
+  function place(x, y, facing, done) {
     const card = grabbed(), at = card && snapSpot(world, player(), card.ref, x, y, facing, MAGNET_REACH, MAP.sx, MAP.sz) || { x: x, y: y };   // a turned building is wider: it may have to step aside
-    if (card && card.fan) return buyBuilding(world, player(), card.ref, at.x, at.y, facing);   // stays held, for the next one
-    const r = playCard(world, player(), card ? card.uid : 0, { x: at.x, y: at.y, facing: facing });
-    if (r.ok) { pos.delete(card.uid); grab = null; }
-    return r;
+    if (!card || sent.has(card.uid)) return;
+    if (card.fan) { order({ k: 'build', ref: card.ref, x: at.x, y: at.y, facing: facing }, done); return; }   // stays held, for the next one
+    sendCard({ k: 'card', uid: card.uid, x: at.x, y: at.y, facing: facing }, (r) => { if (r.ok) { pos.delete(card.uid); if (grab && grab.uid === card.uid) grab = null; } done(r); });
   }
   /* Where a click would put the held ground card, or null. */
   function spot() { if (!grab || grab.mode !== 'held') return null; aim(); return grab && grab.spot; }
@@ -187,11 +188,11 @@ const Cards3D = (function () {
     if (!card) return;
     const p = player(), q = pos.get(card.uid);
     if (g.over && Tutorial.refuses('burn')) return;
-    if (g.over) { burnCard(p, card.uid); Sound.upgrade(); toast(tr('Carte brûlée') + '  +' + CFG.cards.burnGold + '◆'); pos.delete(card.uid); return; }
+    if (g.over) { sendCard({ k: 'burn', uid: card.uid }, (r) => { if (!r.ok) return; Sound.upgrade(); toast(tr('Carte brûlée') + '  +' + CFG.cards.burnGold + '◆'); pos.delete(card.uid); }); return; }
     if (g.spot || g.target) {
-      const r = card.fan ? buyBuilding(world, p, card.ref, g.spot.x, g.spot.y, g.facing) : playCard(world, p, card.uid, g.spot ? { x: g.spot.x, y: g.spot.y, facing: g.facing } : { b: g.target });
-      if (r.ok) { pos.delete(card.uid); if (g.spot) Sound.build(); else Sound.evolve(r.b && r.b.rankNum); return; }
-      refuse(tr(r.why));
+      const done = (r) => { if (r.ok) { pos.delete(card.uid); if (g.spot) Sound.build(); else Sound.evolve(r.b && r.b.rankNum); } else refuse(tr(r.why)); };
+      if (card.fan) order({ k: 'build', ref: card.ref, x: g.spot.x, y: g.spot.y, facing: g.facing }, done);
+      else sendCard(g.spot ? { k: 'card', uid: card.uid, x: g.spot.x, y: g.spot.y, facing: g.facing } : { k: 'card', uid: card.uid, b: g.target.type ? g.target.id : null }, done);
     } else if (MFUI.my < layout.H - layout.ch) { const why = cardBlocked(world, p, card); refuse(why ? tr(why) : kindOf(card).target === 'sol' ? tr('Emplacement invalide') : tr('Choisissez une cible')); }
     if (q) { q.x = MFUI.mx; q.y = MFUI.my; }   // the card flies back to the hand from where it was released
   }
@@ -257,7 +258,7 @@ const Cards3D = (function () {
     const mesh = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.75, 6, 24, 1, true), m); mesh.position.y = 3; mesh.renderOrder = 6; return mesh;
   }
   function dispose(bed) { scene.remove(bed.group); bed.group.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); }
-  function reset() { for (const bed of beds.values()) dispose(bed); beds.clear(); pos.clear(); grab = null; hoverUid = 0; hideRings(0); if (plate) plate.visible = false; }
+  function reset() { for (const bed of beds.values()) dispose(bed); beds.clear(); pos.clear(); sent.clear(); grab = null; hoverUid = 0; hideRings(0); if (plate) plate.visible = false; }
   function hideRings(from) { for (let i = from; i < rings.length; i++) rings[i].visible = false; }
 
   function newBed(b) {
@@ -321,7 +322,7 @@ const Cards3D = (function () {
   }
 
   /* --- HUD --- */
-  function choosePile(pile) { if (Tutorial.refuses('pile', pile)) return; chooseCardPile(player(), pile); Sound.select(); }
+  function choosePile(pile) { if (Tutorial.refuses('pile', pile)) return; order({ k: 'pile', pile: pile }); Sound.select(); }
   const otherPile = () => (cards().next === 'terre' ? 'ciel' : 'terre');
   /* Where a part of the cards is on the screen, for the introduction: 'hand', 'piles', one pile, or the key of a card (js/decks.js), only the part its neighbour leaves in sight. { l, t, r, b } in px, or null. */
   function rect(what) {
@@ -358,7 +359,7 @@ const Cards3D = (function () {
     if (L.tucked) return;
     const cost = cardBuyCost(p), dis = full || !left || p.gold < cost;
     winBtn(g, x - 3, L.H - 34, w + 6, 26, '+1 ◆' + cost, { center: true, size: L.narrow ? 9 : 12, disabled: dis, color: dis ? '#cc9' : '#ffd54a', border: '#7a5cff',
-      tooltip: tr('Acheter une carte') + ' (' + name + ')\n' + tr('Le prix monte à chaque achat'), action: () => { if (Tutorial.refuses('draw', pile)) return; const r = buyCard(p, pile); if (r.ok) Sound.select(); else refuse(tr(r.why)); } });
+      tooltip: tr('Acheter une carte') + ' (' + name + ')\n' + tr('Le prix monte à chaque achat'), action: () => { if (Tutorial.refuses('draw', pile)) return; order({ k: 'draw', pile: pile }, (r) => { if (r.ok) Sound.select(); else refuse(tr(r.why)); }); } });
   }
   let lastDraw = 0;
   function draw(g, W, H) {
@@ -368,6 +369,7 @@ const Cards3D = (function () {
     for (const uid of pos.keys()) if (!handCard(p, uid)) pos.delete(uid);
     let hovered = null, dragged = null;
     c.hand.forEach((card, i) => {
+      if (sent.has(card.uid)) return;
       const slot = L.slots[i]; let q = pos.get(card.uid);
       if (!q) pos.set(card.uid, q = { x: 14 + (cardPile(card) === 'terre' ? 0.5 : 1.7) * L.pw, y: H - L.pw, s: L.pw / L.cw, a: 1, r: 0 });   // drawn: comes out of its pile
       if (grab && grab.uid === card.uid && floats()) { dragged = card; return; }

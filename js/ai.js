@@ -141,7 +141,7 @@ function aiHammer(world, p, lvl) {
 function aiVajra(world, p, lvl) {
   if (p.ai.castT > 0 || p.powerCd[0] > 0 || p.faveur < divineCost(p, 0) || activePower(world, p.side, 'vajra')) return;
   const R = powerDef(p, 0).radius, foes = visibleFoes(world, p), ours = world.units.filter(u => !u.dead && u.side === p.side);
-  const near = (list, u, r) => list.filter(o => Math.hypot(o.x - u.x, o.y - u.y) <= r).length;
+  const near = (list, u, r) => list.filter(o => SimMath.hypot(o.x - u.x, o.y - u.y) <= r).length;
   const best = foes.filter(u => near(foes, u, R) >= lvl.castMin && near(ours, u, 40) > 0).sort((a, b) => b.hp - a.hp || a.id - b.id)[0];
   if (!best) { p.ai.castT = lvl.castWait; return; }
   castDivine(world, p, 0, best.x, best.y);
@@ -153,7 +153,7 @@ function aiZeus(world, p, lvl) {
   if (p.ai.castT > 0) return;
   const idx = ['tempete', 'orage', 'foudre'].map(k => powerIdx(p, k)).find(i => powerUnlocked(p, i) && p.powerCd[i] <= 0 && divineCost(p, i) <= faveurMax(p));
   if (idx == null || p.faveur < divineCost(p, idx)) return;
-  const foes = visibleFoes(world, p), R = powerDef(p, idx).radius, crowd = u => foes.filter(o => Math.hypot(o.x - u.x, o.y - u.y) <= R).length;
+  const foes = visibleFoes(world, p), R = powerDef(p, idx).radius, crowd = u => foes.filter(o => SimMath.hypot(o.x - u.x, o.y - u.y) <= R).length;
   let best = null, n = 0; for (const u of foes) { const c = crowd(u); if (c > n) { n = c; best = u; } }
   if (n < Math.min(3, lvl.castMin)) { p.ai.castT = lvl.castWait; return; }
   castDivine(world, p, idx, best.x, best.y);
@@ -252,7 +252,7 @@ function aiChampion(world, p, lvl) {
 /* Khemet lights and holds. Ra burns whatever comes near the Pyramid (his Favour is only spent while he fires). Further away, with the powers she has bought: the scales on
  * the thickest crowd, the flood under wounded creatures, or the fury of Sekhmet in a large fight ; one at a time, and never while Ra has a target. */
 function aiKhemet(world, p, lvl) {
-  const home = raCenter(p.side), foes = visibleFoes(world, p), max = faveurMax(p), near = foes.some(u => Math.hypot(u.x - home.x, u.y - home.y) <= raRange(p));
+  const home = raCenter(p.side), foes = visibleFoes(world, p), max = faveurMax(p), near = foes.some(u => SimMath.hypot(u.x - home.x, u.y - home.y) <= raRange(p));
   if (near && !p.toggles[0] && p.faveur >= max * 0.4) toggleDivine(world, p, 0);
   const pes = powerIdx(p, 'pesee'), crue = powerIdx(p, 'crue'), sek = powerIdx(p, 'sekhmet');
   const S = activePower(world, p.side, 'pesee'), inScales = o => foes.some(u => onScales(o, u));

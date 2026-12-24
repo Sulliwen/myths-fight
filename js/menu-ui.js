@@ -43,7 +43,7 @@ const MFMenu = (function () {
   const price = () => fill(tr('{0} Braises'), LOTS.faction.toLocaleString(MFI18N.getLang()));
   const canPlay = (m) => m.available && MFProgress.unlocked(m.id);   // the others stay face down (docs/06)
   function lockNote(m) {
-    if (m.id === 'multi') return tr('Un duel en ligne');
+    if (m.id === 'multi' && !m.available) return tr('Un duel en ligne');
     if (!MFProgress.unlocked(m.id) && MFProgress.goal(m.id)) return fill(tr("{0} victoires contre l'IA {1} ({2} / {0})"), MFProgress.goal(m.id), AI_LEVELS[MFProgress.HARD_LEVEL].nom, MFProgress.wins(m.id));
     if (!m.available) return tr('Gagné');
     return tr("Terminez l'introduction");
@@ -91,6 +91,8 @@ const MFMenu = (function () {
   const FAN = [['oly_geant', 3, 'geant'], ['oly_hoplite', 7, 'hoplite'], ['oly_gorgone', 5, 'gorgone']];   // the last name: its painting, decks-*.webp
   const fan = () => `<span class="mfm-pic mfm-fan">${FAN.map(([ref, rank, art]) => `<i class="${CardFace.cssOf({ kind: 'rang', ref: ref, rank: rank })}">${img('decks-' + art + '.webp')}</i>`).join('')}</span>`;
 
+  const rivals = () => `<span class="mfm-pic mfm-fan is-rivals">${['olympe', 'asgard'].map((id) => `<i>${img(GOD_ART[id])}</i>`).join('')}</span>`;   // the card of the online duel
+
   // Pantheons to come, face down: nothing to choose yet.
   const soon = () => `<ul class="mfm-soon" aria-label="${esc(tr('À venir'))}">${UPCOMING_SKIES.map((u) => `<li>${img('card-dos.jpg')}<span><b>${esc(u.nom)}</b><small>${esc(tr('À venir'))}</small></span></li>`).join('')}</ul>`;
 
@@ -99,8 +101,8 @@ const MFMenu = (function () {
     const news = fresh(), cards = modes().map((m) => {
       if (!canPlay(m)) return `<button type="button" class="mfm-mode" disabled><span class="mfm-card is-back">${img('card-dos.jpg')}<span class="mfm-label"><b>${esc(m.nom)}</b><small>${esc(lockNote(m))}${m.available ? '' : `<br>${esc(tr('À venir'))}`}</small></span></span></button>`;
       const turn = news.indexOf(m), isNew = turn >= 0, dot = m.id === 'decks' && MFProgress.lessonDue();   // just unlocked: the card turns over
-      const note = m.id === 'intro' ? tr('Apprendre à jouer') : m.id === 'decks' ? tr('Composer ses 40 cartes') : m.id === 'sandbox' ? tr('Or illimité, les deux camps') : tr('Face à un dieu rival');
-      return `<button type="button" class="mfm-mode${isNew ? ' is-new' : ''}${dot ? ' is-due' : ''}"${isNew ? ` style="--at:${TURN_AT + turn * TURN_NEXT}s"` : ''}${dot ? ` aria-label="${esc(tr('Decks, à découvrir'))}"` : ''} data-act="mode" data-id="${m.id}">${isNew ? burst() : ''}<span class="mfm-card">${m.id === 'decks' ? fan() : `<span class="mfm-pic">${img(MODE_ART[m.id])}</span>`}<b>${esc(m.nom)}</b><small>${esc(note)}</small>${isNew ? img('card-dos.jpg', 'mfm-veil') : ''}${dot ? '<i class="has-dot" aria-hidden="true"></i>' : ''}</span></button>`;
+      const note = m.id === 'intro' ? tr('Apprendre à jouer') : m.id === 'decks' ? tr('Composer ses 40 cartes') : m.id === 'multi' ? tr('Un duel en ligne') : m.id === 'sandbox' ? tr('Or illimité, les deux camps') : tr('Face à un dieu rival');
+      return `<button type="button" class="mfm-mode${isNew ? ' is-new' : ''}${dot ? ' is-due' : ''}"${isNew ? ` style="--at:${TURN_AT + turn * TURN_NEXT}s"` : ''}${dot ? ` aria-label="${esc(tr('Decks, à découvrir'))}"` : ''} data-act="mode" data-id="${m.id}">${isNew ? burst() : ''}<span class="mfm-card">${m.id === 'decks' ? fan() : m.id === 'multi' ? rivals() : `<span class="mfm-pic">${img(MODE_ART[m.id])}</span>`}<b>${esc(m.nom)}</b><small>${esc(note)}</small>${isNew ? img('card-dos.jpg', 'mfm-veil') : ''}${dot ? '<i class="has-dot" aria-hidden="true"></i>' : ''}</span></button>`;
     }).join('');
     return `<div class="mfm-bg">${img('bg-home.jpg')}</div><div class="mfm-fade"></div>`
       + `<h1 class="mfm-title">Myths<br>Fight</h1><nav class="mfm-modes" aria-label="${esc(tr('Modes de jeu'))}">${cards}</nav>`
@@ -193,6 +195,22 @@ const MFMenu = (function () {
       + `</main>${soon()}<footer><p>${fill(esc(tr("Or illimité, aucune IA. Vous jouez les deux camps : {0} passe de l'un à l'autre.")), `<kbd>${esc(keyLabel(Keybinds.get('sandboxSide')))}</kbd>`)}</p>${fog()}<button type="button" class="mfm-play" data-act="sandbox">${esc(tr('Lancer la partie'))}</button></footer></div>`;
   }
 
+  /* --- Online duel (js3d/duel.js): a room and its code, then a pantheon each --- */
+  function multi() {
+    const v = Duel.view(), r = v.room, bg = `<div class="mfm-bg">${Object.keys(SKY_ART).map((id) => `<img class="${id === (r ? r.faction : 'olympe') ? 'is-on' : ''}" src="${ART + SKY_ART[id]}" alt="" draggable="false">`).join('')}</div><div class="mfm-fade"></div>`, title = head(tr('Multijoueur'));
+    if (!r || !r.side) return bg + `<div class="mfm-page">${title}<main class="mfm-lobby"><section class="mfm-panel"><h2>${esc(tr('Créer une partie'))}</h2><p>${esc(tr('Vous recevez un code de 5 lettres à envoyer à votre adversaire.'))}</p><button type="button" class="mfm-play" data-act="duel-host"${r ? ' disabled' : ''}>${esc(tr('Créer'))}</button></section>`
+      + `<section class="mfm-panel"><h2>${esc(tr('Rejoindre une partie'))}</h2><p>${esc(tr("Entrez le code reçu, ou ouvrez le lien de l'invitation."))}</p><div><input type="text" data-act="duel-code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="${esc(tr('Code de la partie'))}" placeholder="ABCDE" value="${esc(v.typed)}"><button type="button" class="mfm-play" data-act="duel-join"${r ? ' disabled' : ''}>${esc(tr('Rejoindre'))}</button></div></section>`
+      + `<p class="mfm-news" role="status">${esc(r ? tr('Connexion…') : v.error)}</p></main></div>`;
+    const foe = r.peer, skies = MFCollection.skies().filter((id) => GOD_ART[id]), host = r.side === 'left';
+    const state = !foe ? tr('En attente d\'un adversaire…') : !foe.on ? tr('Adversaire déconnecté') : foe.ok ? tr('Prêt') : tr('Choisit son panthéon…');
+    const chosen = (id, back) => `<div class="mfm-card mfm-chosen${back ? ' is-back' : ''}">${back ? img('card-dos.jpg') : `<span class="mfm-pic">${img(PORTRAIT[id])}</span><b>${esc(FACTIONS[id].nom)}</b>`}</div>`;
+    return bg + `<div class="mfm-page">${title}<div class="mfm-code"><span>${esc(tr('Code'))}</span><strong>${esc(r.code)}</strong>${foe ? '' : `<button type="button" class="mfm-second" data-act="duel-copy">${esc(tr('Copier le lien'))}</button>`}</div><main class="mfm-duel">`
+      + `<section class="mfm-side is-left" aria-label="${esc(tr('Vous'))}"><h2>${esc(tr('Vous'))}</h2><div>${chosen(r.faction)}<div class="mfm-hand">${skies.map((id) => { const ready = !!MFDecks.lines(id); return `<button type="button" data-act="duel-sky" data-id="${id}" aria-pressed="${id === r.faction}"${r.ok || !ready ? ' disabled' : ''}>${img(GOD_ART[id])}<b>${esc(FACTIONS[id].nom)}</b>${ready ? '' : `<small>${esc(tr('Deck incomplet'))}</small>`}</button>`; }).join('')}</div></div>`
+      + `<p class="mfm-news">${esc(fill(tr('Deck : {0}'), MFDecks.lines(r.faction) ? MFDecks.title(MFDecks.of(r.faction)) : tr(DECK_RULES.starterName[r.faction])))}</p></section><i class="mfm-versus" aria-hidden="true">${esc(tr('contre'))}</i>`
+      + `<section class="mfm-side is-right" aria-label="${esc(tr('Adversaire'))}"><h2>${esc(tr('Adversaire'))}</h2><div>${foe && foe.faction && FACTIONS[foe.faction] && PORTRAIT[foe.faction] ? chosen(foe.faction) : chosen('', true)}</div><p class="mfm-news" role="status">${esc(state)}</p></section></main>`
+      + `<footer>${host ? `<button type="button" class="mfm-fog" role="switch" data-act="duel-fog" aria-checked="${r.fog}"${r.ok ? ' disabled' : ''}><span>${esc(tr('Brouillard de guerre'))}</span><i class="mfm-toggle" aria-hidden="true"></i></button>` : `<p>${esc(r.fog ? tr('Avec brouillard de guerre') : tr('Sans brouillard de guerre'))}</p>`}<button type="button" class="mfm-play" data-act="duel-ready">${esc(r.ok ? tr('Annuler') : tr('Prêt'))}</button></footer></div>`;
+  }
+
   /* --- Options, key bindings included --- */
   function options() {
     const row = (label, control) => `<div class="mfm-row"><span>${esc(label)}</span>${control}</div>`;
@@ -247,16 +265,17 @@ const MFMenu = (function () {
 
   /* --- Pause and end of the game --- */
   function pause() {
-    const fac = game.player().faction, many = Sound.factionThemeCount(fac) > 1;
+    const duel = game.world().duel, fac = game.player().faction, many = Sound.factionThemeCount(fac) > 1;
     const arrow = (step, label, d) => (many ? `<button type="button" data-act="song" data-id="${step}" aria-label="${esc(label)}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg></button>` : '');
     return `<div class="mfm-page" role="dialog" aria-label="${esc(tr('Pause'))}"><h1>${esc(tr('Pause'))}</h1><main class="mfm-trio">`
-      + bigCard('restart', '', 'card-refaire.jpg', tr('Recommencer'), tr('Mêmes panthéons')) + bigCard('resume', '', 'card-reprendre.jpg', tr('Reprendre'), tr('Échap'), 'is-main') + bigCard('quit', '', 'card-menu.jpg', tr('Menu principal'), tr('Quitter la partie'))
+      + (duel ? '' : bigCard('restart', '', 'card-refaire.jpg', tr('Recommencer'), tr('Mêmes panthéons'))) + bigCard('resume', '', 'card-reprendre.jpg', tr('Reprendre'), duel ? tr('Le duel continue') : tr('Échap'), 'is-main') + bigCard('quit', '', 'card-menu.jpg', duel ? tr('Abandonner') : tr('Menu principal'), duel ? tr('Votre adversaire gagne') : tr('Quitter la partie'))
       + `</main><div class="mfm-bar">${slider()}<div class="mfm-song" role="group" aria-label="${esc(tr('Thème musical'))}">${arrow(-1, tr('Thème précédent'), 'M15 5L8 12L15 19')}<span aria-live="polite"></span>${arrow(1, tr('Thème suivant'), 'M9 5L16 12L9 19')}</div><button type="button" class="mfm-second" data-act="options">${esc(tr('Options'))}</button></div></div>`;
   }
   function over() {
     const w = game.world(), won = w.winner === game.player().side, winner = w.players[w.winner].faction, me = game.player(), foe = w.players[w.winner === me.side ? (me.side === 'left' ? 'right' : 'left') : w.winner];
     const loser = won ? foe.faction : me.faction, name = (id) => FACTIONS[id].nom;
-    const recap = w.sandbox ? fill(tr('{0} contre {1}, bac à sable, {2}'), name(me.faction), name(foe.faction), duration(w.t))
+    const net = w.duel ? Duel.view() : null, foeHere = net && net.room && net.room.peer && net.room.peer.on;
+    const recap = net ? fill(tr('{0} contre {1}, en ligne, {2}'), name(me.faction), name(foe.faction), duration(w.t)) : w.sandbox ? fill(tr('{0} contre {1}, bac à sable, {2}'), name(me.faction), name(foe.faction), duration(w.t))
       : fill(tr('{0} contre {1}, IA {2}, {3}'), name(me.faction), name(foe.faction), AI_LEVELS[foe.aiLevel] ? AI_LEVELS[foe.aiLevel].nom : '', duration(w.t));
     const g = w.progress, gain = !g ? '' : g.mode === 'editeur' ? (g.opened ? tr('Éditeur de cartes gagné ! Il arrivera plus tard.') : fill(tr('Éditeur de cartes : {0} sur {1} victoires'), g.wins, g.goal))
       : g.opened ? tr('Bac à sable débloqué !') : fill(tr('Bac à sable : {0} sur {1} victoires'), g.wins, g.goal);
@@ -265,8 +284,8 @@ const MFMenu = (function () {
     const c = w.spoils, won2 = !c ? '' : [c.embers ? fill(tr('+{0} Braises'), c.embers) : '', c.omen ? tr('+1 Présage') : '', c.keys.length ? fill(tr('{0} cartes révélées'), c.keys.length) : ''].filter(Boolean).join(', ');   // docs/17
     return `<div class="mfm-bg">${img(SKY_ART[winner] || 'bg-codex.jpg')}</div><div class="mfm-fade"></div><i class="mfm-shade"></i><div class="mfm-page ${won ? 'is-won' : 'is-lost'}">`
       + `<div class="mfm-fall" aria-hidden="true"><div class="mfm-card is-fallen">${img(PORTRAIT[loser] || 'card-dos.jpg')}</div><div class="mfm-card is-winner"><span class="mfm-pic">${img(PORTRAIT[winner] || 'card-dos.jpg')}</span><b>${esc(name(winner))}</b><small>${esc(tr('règne sur cet âge'))}</small></div></div>`
-      + `<main class="mfm-verdict${loot ? ' has-loot' : ''}"><h1>${esc(won ? tr('Victoire !') : tr('Défaite'))}</h1><p>${esc(won ? tr('Le Sanctuaire ennemi est tombé.') : tr('Votre Sanctuaire est tombé.'))}${large ? ' ' + esc(large) : ''}</p><p class="mfm-recap">${esc(recap)}</p>${gain ? `<p class="mfm-gain">${esc(gain)}</p>` : ''}${won2 ? `<div class="mfd-spoils"><p class="mfm-gain">${esc(won2)}</p>${loot ? '' : next('spoils', tr('Chez la Cartomancienne'))}</div>` : ''}`
-      + `<div>${loot ? next('loot', toDraw > 1 ? fill(tr('Piocher {0} cartes'), toDraw) : tr('Piocher 1 carte'), true) : ''}${next('restart', won ? tr('Rejouer') : tr('Revanche'), !loot)}${next('quit', tr('Menu principal'))}</div></main></div>`;
+      + `<main class="mfm-verdict${loot ? ' has-loot' : ''}"><h1>${esc(won ? tr('Victoire !') : tr('Défaite'))}</h1><p>${esc(w.forfeit ? tr("L'adversaire a quitté le duel.") : won ? tr('Le Sanctuaire ennemi est tombé.') : tr('Votre Sanctuaire est tombé.'))}${large ? ' ' + esc(large) : ''}</p><p class="mfm-recap">${esc(recap)}</p>${gain ? `<p class="mfm-gain">${esc(gain)}</p>` : ''}${won2 ? `<div class="mfd-spoils"><p class="mfm-gain">${esc(won2)}</p>${loot ? '' : next('spoils', tr('Chez la Cartomancienne'))}</div>` : ''}`
+      + `<div>${loot ? next('loot', toDraw > 1 ? fill(tr('Piocher {0} cartes'), toDraw) : tr('Piocher 1 carte'), true) : ''}${net ? (foeHere ? next('duel-again', net.room.ok ? tr('Attente de la réponse…') : net.room.peer.ok ? tr('Accepter la revanche') : tr('Revanche'), true) + next('duel-room', tr('Changer de panthéon')) : '') : next('restart', won ? tr('Rejouer') : tr('Revanche'), !loot)}${next('quit', tr('Menu principal'))}</div></main></div>`;
   }
 
   /* A pantheon has just opened (js/decks.js): shown alone, before the page the player was going to. Its card turns over first, then come the
@@ -298,11 +317,11 @@ const MFMenu = (function () {
   function loading() {
     const me = game.player().faction, w = game.world(), foe = w.players[w.players.left.faction === me ? 'right' : 'left'].faction;
     return `<div class="mfm-bg">${img(SKY_ART[me] || 'bg-codex.jpg')}</div><div class="mfm-fade"></div>`
-      + `<div class="mfm-wait"><h1>${esc(fill(tr('{0} contre {1}'), FACTIONS[me].nom, FACTIONS[foe].nom))}</h1><p role="status">${esc(tr('Chargement…'))}</p><i aria-hidden="true"><b></b></i></div>`;
+      + `<div class="mfm-wait"><h1>${esc(fill(tr('{0} contre {1}'), FACTIONS[me].nom, FACTIONS[foe].nom))}</h1><p role="status">${esc(game.world().duel && Duel.waiting() ? tr('En attente du joueur adverse…') : tr('Chargement…'))}</p><i aria-hidden="true"><b></b></i></div>`;
   }
 
   /* --- State → page --- */
-  const INNER = { sandbox: ['sable', sandbox], options: ['options', options], codex: ['codex', codex], pause: ['pause', pause], over: ['fin', over],
+  const INNER = { sandbox: ['sable', sandbox], multi: ['multi', multi], options: ['options', options], codex: ['codex', codex], pause: ['pause', pause], over: ['fin', over],
     decks: ['decks', () => MFDeckUI.decks()], collection: ['collection', () => MFDeckUI.collection()], lots: ['sortelle', () => MFDeckUI.sortelle()] };   // js3d/decks-ui.js
   const VIEW_OF = { accueil: cardsHome, choix: cardsChoice, fresque: fresco, histoire: story, guide: guide, attente: loading, epilogue: epilogue, recompense: reward, butin: () => MFDeckUI.loot() };
   let looting = false;   // the end screen gives way to the opponent's deck
@@ -358,7 +377,7 @@ const MFMenu = (function () {
       l.querySelector('input').value = v; l.querySelector('output').textContent = v ? v + ' %' : tr('Coupé');
     });
     one('.mfm-song span', (e) => { e.textContent = Sound.factionThemeLabel(game.player().faction); });
-    each('.mfm-chosen', (c) => {
+    each('.mfm-chosen[data-side]', (c) => {
       const id = ui[c.dataset.side === 'left' ? 'sandboxLeft' : 'sandboxRight'];
       c.querySelector('img').src = ART + PORTRAIT[id]; c.querySelector('b').textContent = FACTIONS[id].nom;
     });
@@ -401,7 +420,7 @@ const MFMenu = (function () {
     const b = d && [...stage.querySelectorAll(`[data-act="${d.act}"]`)].find((e) => e.dataset.id === d.id); if (b) b.focus({ preventScroll: true });
   }
   function goBack() {
-    ui.rebinding = null;
+    ui.rebinding = null; if (ui.mode === 'multi') Duel.leave();
     ui.mode = ui.mode === 'lots' || ui.mode === 'collection' ? 'decks' : ui.mode === 'options' ? ui.optionsFrom || 'menu' : ui.mode === 'codextext' ? 'codex' : 'menu';
   }
   function act(name, id, el) {
@@ -425,7 +444,7 @@ const MFMenu = (function () {
       if (!MFProgress.unlocked(id)) return;
       if (id === 'intro') { if (game) game.tutorial(); else window.MF_toggleRenderer(); }   // the introduction is a 3D match
       else if (id === 'sandbox') { ui.controlledSide = 'left'; ui.mode = 'sandbox'; }
-      else if (id === 'decks' && game) ui.mode = id;
+      else if ((id === 'decks' || (id === 'multi' && canPlay(GAME_MODES.find((m) => m.id === id)))) && game) ui.mode = id;
       else if (id === 'ia') ui.mode = style() === 'cartes' ? 'faction' : 'menu';
     }
     else if (name === 'back') goBack();
@@ -441,7 +460,15 @@ const MFMenu = (function () {
     else if (name === 'sandbox') game.sandbox(ui.sandboxLeft, ui.sandboxRight);
     else if (name === 'resume') ui.mode = 'play';
     else if (name === 'restart') game.restart();
-    else if (name === 'quit') ui.mode = 'menu';
+    else if (name === 'quit') { if (game && game.world().duel && Duel.on()) Duel.leave(); ui.mode = 'menu'; }
+    else if (name === 'duel-host') Duel.host();
+    else if (name === 'duel-join') Duel.join(Duel.view().typed);
+    else if (name === 'duel-sky') Duel.choose(id);
+    else if (name === 'duel-fog') Duel.toggleFog();
+    else if (name === 'duel-ready') Duel.ready();
+    else if (name === 'duel-again') Duel.again();
+    else if (name === 'duel-room') Duel.toRoom();
+    else if (name === 'duel-copy') { const done = () => { el.textContent = tr('Lien copié'); }, l = Duel.link(); (navigator.clipboard ? navigator.clipboard.writeText(l) : Promise.reject()).then(done, () => window.prompt(tr('Copier le lien'), l)); }
     else if (name === 'song') { Sound.cycleFactionTheme(game.player().faction, +id); paint(); }
     else if (name === 'rebind') { ui.rebinding = ui.rebinding === id ? null : id; paint(); }
     else if (name === 'resetkeys') { Keybinds.reset(); paint(); }
@@ -473,7 +500,7 @@ const MFMenu = (function () {
       toastEl = document.createElement('div'); toastEl.className = 'mfm-toast'; toastEl.setAttribute('role', 'status'); toastEl.hidden = true;
       root.append(stage, toastEl);
       root.addEventListener('pointerdown', () => Sound.resume());   // first gesture unlocks the audio, as on the canvas
-      root.addEventListener('contextmenu', (e) => { e.preventDefault(); if (['faction', 'sandbox', 'options', 'codex', 'codextext', 'decks', 'collection', 'lots'].indexOf(ui.mode) >= 0 && !(game && game.refuses('back'))) goBack(); });
+      root.addEventListener('contextmenu', (e) => { e.preventDefault(); if (['faction', 'sandbox', 'multi', 'options', 'codex', 'codextext', 'decks', 'collection', 'lots'].indexOf(ui.mode) >= 0 && !(game && game.refuses('back'))) goBack(); });
       root.addEventListener('click', (e) => {
         const b = e.target.closest('[data-act]');
         if (b && (b.tagName === 'INPUT' || b.tagName === 'SELECT')) return;   // see 'input' below
@@ -481,6 +508,7 @@ const MFMenu = (function () {
       });
       root.addEventListener('input', (e) => {
         if (/^(deck|lot)-/.test(e.target.dataset.act)) { if (MFDeckUI.input(e.target, root)) redraw(); return; }
+        if (e.target.dataset.act === 'duel-code') { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, ''); Duel.typed(e.target.value); return; }
         if (e.target.dataset.act !== 'volume') return;
         if (Sound.isMuted()) Sound.toggleMute();
         Sound.setVolume(e.target.value / 100); paint();
@@ -499,6 +527,7 @@ const MFMenu = (function () {
       if (key !== built || ((now === 'accueil' || now === 'fresque') && (codexDue() || fresh().length))) { build(); built = key; }
       if (root.hidden) { root.hidden = false; paint(); }
       if (game && watched !== watch()) paint();
+      if (now === 'attente' && game.world().duel && game.loading() === 1) root.querySelector('.mfm-wait p').textContent = tr('En attente du joueur adverse…');
       if (now === 'attente') root.querySelector('.mfm-wait b').style.transform = `scaleX(${game.loading()})`;
       const msg = ui.toastT > 0 ? ui.toastMsg : '';
       if (toastEl.hidden === !!msg) toastEl.hidden = !msg;

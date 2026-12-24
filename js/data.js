@@ -24,6 +24,33 @@ function ri(rng, a, b) { return Math.floor(rr(rng, a, b + 1)); }
  * - DOWN : lerp framerate-indépendant (catch-up ~0,18 s) borné pour ne jamais passer sous hp.
  * - UP (soin/regen) : on recale instantanément (pas d'animation montante trompeuse).
  * Ne touche jamais hp/maxHp ni la simulation : zéro impact déterminisme. `dt` = temps de RENDU. */
+/* Mathematics of the simulation (docs/08 « Même calcul partout »). Browsers may disagree on the last digit of Math.sin, pow, hypot...:
+ * enough to pull the two sides of an online duel apart within a minute. These use only + - * / and square roots, the same everywhere.
+ * Rules (sim.js, cards.js, ai.js) call SimMath ; drawing may keep Math. */
+const SimMath = (function () {
+  const PI = Math.PI, TAU = 2 * PI;
+  function sin(x) {
+    x -= TAU * Math.round(x / TAU); if (x > PI / 2) x = PI - x; else if (x < -PI / 2) x = -PI - x;
+    const y = x * x; let s = 1; for (let k = 20; k > 1; k -= 2) s = 1 - s * y / (k * (k + 1));
+    return x * s;
+  }
+  function atan(z) {   // 0 <= z <= 1 ; halved twice, then the series
+    if (z === 1) return PI / 4;   // exact: formations compare with 45 degrees
+    for (let i = 0; i < 2; i++) z = z / (1 + Math.sqrt(1 + z * z));
+    const y = z * z; let s = 0; for (let k = 23; k > 0; k -= 2) s = 1 / k - y * s;
+    return 4 * z * s;
+  }
+  return {
+    hypot: (x, y) => Math.sqrt(x * x + y * y), sin: sin, cos: (x) => sin(x + PI / 2),
+    atan2: function (y, x) {
+      const a = Math.abs(x), b = Math.abs(y); if (!a && !b) return 0;
+      let t = b <= a ? atan(b / a) : PI / 2 - atan(a / b); if (x < 0) t = PI - t;
+      return y < 0 ? -t : t;
+    },
+    pow: function (b, n) { let r = 1; for (let i = 0; i < n; i++) r *= b; return r; },   // n: whole and positive (levels bought)
+  };
+})();
+
 const HP_DRAIN_TAU = 0.09;   // constante de temps (s) ; ~0,18 s pour combler ~86 % d'un trou
 function hpShownRatio(e, dt) {
   if (e.hpShown === undefined || e.hpShown < e.hp) { e.hpShown = e.hp; }   // init + snap UP
@@ -1800,7 +1827,7 @@ for (const side in BUILD_ZONE) {
 /* Orientation d'un bâtiment (docs/04 « placement ») : `facing` = direction de la façade en radians dans le plan du sol
  * (0 = vers +x, π/2 = vers le bas de la carte / la caméra) ; absent = orientation par défaut du camp.
  * buildingSpan : élargissement de l'emprise, 1 droit → √2 en diagonale (l'emprise est quasi carrée en unités-monde). */
-function buildingSpan(facing) { return facing == null ? 1 : Math.abs(Math.cos(facing)) + Math.abs(Math.sin(facing)); }
+function buildingSpan(facing) { return facing == null ? 1 : Math.abs(SimMath.cos(facing)) + Math.abs(SimMath.sin(facing)); }
 /* Pose orientée, partagée 2D/3D : `ui.aim` = point fixé tant que le clic est maintenu, `ui.facing` = orientation choisie.
  * Le curseur (coords sim) donne la direction ; trop près du centre, on garde la précédente (clic simple = pas de rotation). */
 const AIM_MIN = 0.25;   // en fraction de l'emprise
@@ -1816,7 +1843,7 @@ const GAME_MODES = [
   { id: 'intro',   nom: 'Introduction',      available: true },   // didacticiel (js3d/tutorial.js) ; il ouvre les autres (js/progress.js)
   { id: 'ia',      nom: "Défier l'IA",       available: true },
   { id: 'decks',   nom: 'Decks',             available: true },   // 3D seulement
-  { id: 'multi',   nom: 'Multijoueur',       available: false },   // en ligne
+  { id: 'multi',   nom: 'Multijoueur',       available: false },   // en ligne ; ouvert par js3d/duel.js quand il y a un serveur
   { id: 'sandbox', nom: 'Bac à sable',       available: true },
   { id: 'editeur', nom: 'Éditeur de cartes',  available: false },
 ];
@@ -3126,7 +3153,7 @@ const Sound = (function () {
     curFaction = faction || curFaction;
     if (!ensure() || ac.state !== 'running') return;    // attend le 1er geste utilisateur (resume)
     let want = null;
-    if (mode === 'menu' || mode === 'faction' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext') want = 'menu';
+    if (mode === 'menu' || mode === 'faction' || mode === 'multi' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext') want = 'menu';
     else if (mode === 'decks' || mode === 'collection' || mode === 'lots') want = 'decks';
     else if (mode === 'play' || mode === 'pause') want = TRACKS[faction] ? faction : 'olympe';
     // 'over' → want = null : on coupe la musique pour laisser sonner le sting de fin.

@@ -38,9 +38,9 @@ const CATAPULT_X_MIN = 30, CATAPULT_X_MAX = 890;
 function applyCatapultLunge(u) {
   const L = u.throwLunge; if (!L) return;
   const sx = CATAPULT_MAP_SX, sz = CATAPULT_MAP_SZ;
-  const yaw = Math.atan2((u.throwTx - u.x) * sx, (u.throwTy - u.y) * sz);   // visée (+ faceOffset 0 pour le Cyclope)
+  const yaw = SimMath.atan2((u.throwTx - u.x) * sx, (u.throwTy - u.y) * sz);   // visée (+ faceOffset 0 pour le Cyclope)
   const lat = L.lateral * L.scale, fwd = L.forward * L.scale;              // vecteur local à l'échelle du rang (mètres-monde)
-  const c = Math.cos(yaw), s = Math.sin(yaw);
+  const c = SimMath.cos(yaw), s = SimMath.sin(yaw);
   const worldDX = lat * c + fwd * s;
   const worldDZ = -lat * s + fwd * c;
   u.x = clamp(u.x + worldDX / sx, CATAPULT_X_MIN, CATAPULT_X_MAX);          // ne pas traverser le sanctuaire adverse
@@ -50,7 +50,7 @@ function applyCatapultLunge(u) {
 /* Mode debug des sorts (réglage Options `debugSpells`, voir data.js) : pour le JOUEUR uniquement,
  * tous les pouvoirs divins deviennent débloqués + niveau max, sans cooldown ni coût en Faveur.
  * Réversible : désactiver rend aux sorts leur état réel de la partie. N'affecte jamais l'IA, ni l'introduction (`p.lesson`). */
-function spellsDebug(p) { return p && !p.isAI && !p.lesson && typeof MFSettings !== 'undefined' && !!MFSettings.get('debugSpells'); }
+function spellsDebug(p) { return p && !p.isAI && !p.lesson && !p.duel && typeof MFSettings !== 'undefined' && !!MFSettings.get('debugSpells'); }
 
 function opposite(side) { return side === 'left' ? 'right' : 'left'; }
 
@@ -120,21 +120,24 @@ function makePlayer(side, isAI, faction, aiLevel) {
 }
 
 /* opts.sandbox : mode Bac à sable — aucune IA (les deux camps sont pilotés à la main, voir UI
- * MFUI.controlledSide) et or illimité (maintenu à CFG.sandboxGold chaque frame dans updateWorld). */
+ * MFUI.controlledSide) et or illimité (maintenu à CFG.sandboxGold chaque frame dans updateWorld).
+ * opts.duel : en ligne (docs/06 §2), deux humains, chacun son deck (opts.cards à gauche, opts.rightCards à droite), aucun mode debug. */
 function makeWorld(seed, leftFaction, rightFaction, aiLevel, opts) {
-  const sandbox = !!(opts && opts.sandbox);
+  const sandbox = !!(opts && opts.sandbox), duel = !!(opts && opts.duel);
+  if (duel) _uid = 1;   // orders name creatures and buildings by id: both computers must count alike
   const world = {
     t: 0, rng: makeRNG(seed || 1), sandbox: sandbox, fog: !!(opts && opts.fog),
     players: {
       left: makePlayer('left', false, leftFaction || 'olympe'),
-      right: makePlayer('right', !sandbox, rightFaction || 'asgard', aiLevel),
+      right: makePlayer('right', !sandbox && !duel, rightFaction || 'asgard', aiLevel),
     },
     units: [], buildings: [], projectiles: [], pendingProjectiles: [], pendingStrikes: [], pendingHits: [], pendingCatapults: [], pendingBeams: [], pendingTraits: [], pendingGazes: [], pendingRallies: [], beams: [], cries: [], gazes: [], walls: [], waves: [], powers: [], regrows: [],
     push: { left: 0, right: 0 },   // how far each side ever got from its own Sanctuary (docs/17 « Butin »)
     state: 'playing', winner: null,
   };
   // Cartes en partie (docs/18, js/cards.js) : les deux camps, ou aucun. Chacun a son propre flux de tirage.
-  if (opts && opts.cards && initCards(world.players.left, seed, Array.isArray(opts.cards) ? opts.cards : null)) aiCards(world.players.right, (seed || 1) ^ 0x3E91B);
+  if (duel) { world.duel = world.players.left.duel = world.players.right.duel = true; initCards(world.players.left, seed, opts.cards); initCards(world.players.right, (seed || 1) ^ 0x3E91B, opts.rightCards); }
+  else if (opts && opts.cards && initCards(world.players.left, seed, Array.isArray(opts.cards) ? opts.cards : null)) aiCards(world.players.right, (seed || 1) ^ 0x3E91B);
   return world;
 }
 
@@ -279,7 +282,7 @@ function evolveBuildings(world, p, list) {
  * Chaque stat a son propre compteur b.statUp[stat] ; coût escaladant : baseCost × growth^(niveau).
  * Demeure : multiplicatif et appliqué au spawn (après computeStats) ; futures vagues seulement.
  * Tour : effet IMMÉDIAT sur la tour (applyTowerStats), sans vitesse ni vision. Persiste à l'évolution. */
-function statUpgradeCost(level) { return Math.round(CFG.statUpgrade.baseCost * Math.pow(CFG.statUpgrade.growth, level)); }
+function statUpgradeCost(level) { return Math.round(CFG.statUpgrade.baseCost * SimMath.pow(CFG.statUpgrade.growth, level)); }
 
 function canUpgradeStat(world, p, b, stat) {
   if (!b || (b.type !== 'recruit' && b.type !== 'tower') || b.side !== p.side) return null;
@@ -355,7 +358,7 @@ function divinePowerLvl(p, idx) {
 function waveReach(lvl) { const R = CFG.tsunami.reach; return R[Math.min(R.length, lvl) - 1]; }
 /* Levels of a power other than the first, bought at the Sanctuary once it is unlocked. */
 function powerUpMaxed(p, idx) { const d = powerDef(p, idx); return !d.leveled || (p.powerLvls[idx] || 0) >= d.maxLvl - 1; }
-function powerUpCost(p, idx) { const u = powerDef(p, idx).up; return Math.round(u.baseCost * Math.pow(u.growth, p.powerLvls[idx] || 0)); }
+function powerUpCost(p, idx) { const u = powerDef(p, idx).up; return Math.round(u.baseCost * SimMath.pow(u.growth, p.powerLvls[idx] || 0)); }
 function upgradePower(world, p, idx) {
   if (idx <= 0 || !powerDef(p, idx) || !p.unlocked[idx]) return { ok: false, why: 'Pouvoir verrouillé' };
   if (powerUpMaxed(p, idx)) return { ok: false, why: 'Niveau maximal' };
@@ -398,9 +401,9 @@ function divineUpMaxed(p, track) {
   return p.faveurLvl >= CFG.faveurUp.maxLvl;
 }
 function divineUpCost(p, track) {
-  if (track === 'power') { const u = powerDef(p, 0).up; return Math.round(u.baseCost * Math.pow(u.growth, p.divineDmgLvl)); }
-  if (track === 'cooldown') return Math.round(CFG.divineUp.baseCost * Math.pow(CFG.divineUp.growth, p.divineCdLvl));
-  return Math.round(CFG.faveurUp.baseCost * Math.pow(CFG.faveurUp.growth, p.faveurLvl));
+  if (track === 'power') { const u = powerDef(p, 0).up; return Math.round(u.baseCost * SimMath.pow(u.growth, p.divineDmgLvl)); }
+  if (track === 'cooldown') return Math.round(CFG.divineUp.baseCost * SimMath.pow(CFG.divineUp.growth, p.divineCdLvl));
+  return Math.round(CFG.faveurUp.baseCost * SimMath.pow(CFG.faveurUp.growth, p.faveurLvl));
 }
 function upgradeDivine(world, p, track) {
   if (divineUpMaxed(p, track)) return { ok: false, why: 'Niveau maximal' };
@@ -419,7 +422,7 @@ function unlockPower(world, p, idx) {
 }
 
 /* Distance from `u` to the point (x, y) for a zone drawn as a disc ON THE GROUND (Y flattened by AOE_YSCALE). */
-function groundDist(u, x, y) { return Math.hypot(u.x - x, (u.y - y) / AOE_YSCALE); }
+function groundDist(u, x, y) { return SimMath.hypot(u.x - x, (u.y - y) / AOE_YSCALE); }
 /* Living creatures fighting against `side`, in the order of world.units. */
 function foesOf(world, side) { return world.units.filter(u => !u.dead && u.side !== side); }
 /* The creature of `list` nearest to a point of the ground, within `reach`, or null. */
@@ -447,12 +450,12 @@ function applyStrike(world, side, x, y, dmg, radius, crit, cast) {
   fxBolt(x, y, crit); addShake(crit ? 7 : 5);
   sfxCombat('thunder', { crit: crit });   // vrai tonnerre, calé sur le flash
   for (const u of world.units) {
-    if (u.side !== side && !u.dead && Math.hypot(u.x - x, u.y - y) <= radius) damage(world, u, dmg, 'magie');
+    if (u.side !== side && !u.dead && SimMath.hypot(u.x - x, u.y - y) <= radius) damage(world, u, dmg, 'magie');
   }
-  for (const b of world.buildings) { if (b.side !== side && !b.dead && Math.hypot(b.x - x, (b.y - 8) - y) <= radius) strikeStone(world, b, dmg, cast); }
+  for (const b of world.buildings) { if (b.side !== side && !b.dead && SimMath.hypot(b.x - x, (b.y - 8) - y) <= radius) strikeStone(world, b, dmg, cast); }
   for (const w of world.walls) if (w.side !== side && !w.dead && Math.abs(w.x - x) <= radius) damage(world, w, dmg, 'magie');
   const sanc = world.players[opposite(side)].sanctuaire;
-  if (Math.hypot(sanc.x - x, (sanc.y - 10) - y) <= radius) strikeStone(world, sanc, dmg, cast);
+  if (SimMath.hypot(sanc.x - x, (sanc.y - 10) - y) <= radius) strikeStone(world, sanc, dmg, cast);
 }
 
 /* =====================================================================
@@ -496,7 +499,7 @@ function abilityRange(u, cap) {
  * vision (scatter 0) et se disperse linéairement jusqu'à `spreadMax` à portée max. PARTAGÉ avec l'UI (réticule). */
 function abilityScatterRadius(u, cap, x, y) {
   const portee = abilityRange(u, cap), vision = u.vision || CFG.vision, spreadMax = cap.spreadMax || 0;
-  let d = Math.hypot(x - u.x, y - u.y);
+  let d = SimMath.hypot(x - u.x, y - u.y);
   if (d > portee) d = portee;                            // point visé clampé à la portée
   if (portee <= vision) return 0;                        // dégénéré (portée ≤ vision) → toujours précis
   const t = clamp((d - vision) / (portee - vision), 0, 1);
@@ -516,18 +519,18 @@ function applyAbilityStrike(world, src, side, x, y, dmg, attack, radius) {
   }
   for (const b of world.buildings) {
     if (b.side === side || b.dead) continue;
-    if (Math.hypot(b.x - x, ((b.y - 8) - y) / AOE_YSCALE) <= radius) damage(world, b, dmg, attack, src);
+    if (SimMath.hypot(b.x - x, ((b.y - 8) - y) / AOE_YSCALE) <= radius) damage(world, b, dmg, attack, src);
   }
   for (const w of world.walls) if (w.side !== side && !w.dead && Math.abs(w.x - x) <= radius) damage(world, w, dmg, attack, src);
   const sanc = world.players[opposite(side)].sanctuaire;
-  if (Math.hypot(sanc.x - x, ((sanc.y - 10) - y) / AOE_YSCALE) <= radius) damage(world, sanc, dmg, attack, src);
+  if (SimMath.hypot(sanc.x - x, ((sanc.y - 10) - y) / AOE_YSCALE) <= radius) damage(world, sanc, dmg, attack, src);
 }
 
 /* Timing of a gesture: `duration` = how long the unit is locked, `delay` = when the effect leaves (never after the lock). */
 function castTiming(cap) { const duration = cap.duration || 0; return { duration: duration, delay: Math.min((cap.releaseFrac || 0) * duration, duration) }; }
 /* Unit direction from `u` to the aimed point, and its distance `d`. Aimed at itself: straight ahead. */
 function aimDir(u, x, y) {
-  const dx = x - u.x, dy = y - u.y, d = Math.hypot(dx, dy);
+  const dx = x - u.x, dy = y - u.y, d = SimMath.hypot(dx, dy);
   return d < 1e-6 ? { x: u.side === 'left' ? 1 : -1, y: 0, d: 1 } : { x: dx / d, y: dy / d, d: d };
 }
 /* Already in the middle of a gesture: no other ability can start. */
@@ -925,7 +928,7 @@ function fireZoneAbility(world, u, cap, x, y) {
   if (aimed) return aimed(world, u, cap, x, y);
   const portee = abilityRange(u, cap);
   // 1) point visé clampé au disque de portée autour de l'unité
-  let dx = x - u.x, dy = y - u.y, d = Math.hypot(dx, dy);
+  let dx = x - u.x, dy = y - u.y, d = SimMath.hypot(dx, dy);
   if (d > portee && d > 0) { const k = portee / d; dx *= k; dy *= k; }
   const ax = u.x + dx, ay = u.y + dy;
   // 2) dispersion : décalage aléatoire uniforme dans le disque de rayon scatterR (déterministe, world.rng)
@@ -933,7 +936,7 @@ function fireZoneAbility(world, u, cap, x, y) {
   let ix = ax, iy = ay;
   if (scatterR > 0) {
     const r = scatterR * Math.sqrt(world.rng()), th = world.rng() * Math.PI * 2;
-    ix = ax + Math.cos(th) * r; iy = ay + Math.sin(th) * r * AOE_YSCALE;   // Y aplati → cercle au sol
+    ix = ax + SimMath.cos(th) * r; iy = ay + SimMath.sin(th) * r * AOE_YSCALE;   // Y aplati → cercle au sol
   }
   // 3) dispatch par behavior
   const dmg = Math.max(1, Math.round(u.dmg * (cap.dmgMult || 1)));
@@ -1095,7 +1098,7 @@ function updateWalls(world, dt) {
 function raiseAegis(world, u) {
   const A = CFG.gorgone.aegis, n = nearestFoe(world, u);
   if (!n.t || n.d > A.trigger) return false;
-  for (const a of world.units) if (!a.dead && a.side === u.side && Math.hypot(a.x - u.x, a.y - u.y) <= A.radius)
+  for (const a of world.units) if (!a.dead && a.side === u.side && SimMath.hypot(a.x - u.x, a.y - u.y) <= A.radius)
     applyStatus(a, { tag: 'egide', kind: 'egide', mode: 'fixed', dur: A.dur, source: u });
   fxRing(u.x, u.y - 6, '#ffe49a', 34); addShake(2);
   sfxCombat('power', 'aegis', u.x);
@@ -1155,8 +1158,8 @@ function applyBeamStrike(world, src, dir, portee, beamWidth, dmg, attack) {
  * successifs ne tombent jamais côte à côte, la zone se remplit de façon équilibrée. (Déterministe.) */
 const TEMPEST_GRID = (function () {
   const p = [{ x: 0, y: 0 }];                                                                                    // centre
-  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; p.push({ x: Math.cos(a) * 0.5, y: Math.sin(a) * 0.5 }); }            // anneau interne (4)
-  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + Math.PI / 8; p.push({ x: Math.cos(a) * 0.9, y: Math.sin(a) * 0.9 }); }  // anneau externe (8)
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; p.push({ x: SimMath.cos(a) * 0.5, y: SimMath.sin(a) * 0.5 }); }            // anneau interne (4)
+  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + Math.PI / 8; p.push({ x: SimMath.cos(a) * 0.9, y: SimMath.sin(a) * 0.9 }); }  // anneau externe (8)
   return [0, 5, 9, 1, 3, 12, 8, 11, 7, 10, 6, 4, 2].map(function (i) { return p[i]; });                          // permutation max-spread
 })();
 
@@ -1354,7 +1357,7 @@ function tightenRibbon(world, p) {
   o.from = list.map((u, i) => {
     const a = i / list.length * Math.PI * 2, k = CREATURES[u.creatureId] && CREATURES[u.creatureId].role === 'heavy' ? G.giant : 1, r = list.length > 1 ? G.spread : 0;
     applyStatus(u, { tag: 'gleipnir', rooted: true, dur: o.left });
-    return { u: u, x: u.x, y: u.y, dx: (o.x + Math.cos(a) * r - u.x) * k, dy: (o.y + Math.sin(a) * r - u.y) * k };
+    return { u: u, x: u.x, y: u.y, dx: (o.x + SimMath.cos(a) * r - u.x) * k, dy: (o.y + SimMath.sin(a) * r - u.y) * k };
   });
   return { ok: true, behavior: 'gleipnir', next: true };
 }
@@ -1507,7 +1510,8 @@ function beatDrum(world, p) {
   const T = CFG.tandava, o = activePower(world, p.side, 'tandava');
   if (!dancing(o)) return { ok: false, why: 'La danse est finie' };
   if (o.rest > 0) return { ok: true, behavior: 'tandava', next: true, idle: true };   // second hit of a double click: neither good nor bad
-  if (o.next > T.tol) { fxFloat(o.x, o.y - 30, tr('Trop tôt'), '#ff9a7a'); o.over = true; return { ok: true, behavior: 'tandava', next: true, missed: true }; }
+  const error = o.next + (world.orderLate || 0);   // where the drum was when the player struck
+  if (Math.abs(error) > T.tol) { fxFloat(o.x, o.y - 30, error > 0 ? tr('Trop tôt') : tr('Trop tard'), '#ff9a7a'); o.over = true; return { ok: true, behavior: 'tandava', next: true, missed: true }; }
   o.beat++; o.r = T.radii[o.beat]; o.rest = T.rest; o.rolled = false;
   o.log.push({ k: 'beat', r: o.r });
   for (const u of world.units.slice()) if (inFire(o, u)) damage(world, u, o.dmg, 'magie');
@@ -1522,7 +1526,7 @@ function updateDance(world, o, dt) {
   while (o.t >= T.tick) { o.t -= T.tick; for (const u of world.units.slice()) if (inFire(o, u)) damage(world, u, T.dps * T.tick, 'magie'); }
   if (o.next == null) { o.left -= dt; return o.left <= 0; }
   o.next -= dt;
-  if (o.next >= -T.tol) return false;
+  if (o.next >= -T.tol - (world.duel ? ORDER_LATE / 60 : 0)) return false;   // online, the blow may still be on its way
   fxFloat(o.x, o.y - 30, tr('Trop tard'), '#ff9a7a');
   return true;
 }
@@ -1782,7 +1786,7 @@ function castDivine(world, p, idx, x, y) {
       let bx = x, by = y;                             // dernier éclair (critique) : pile au centre de la zone visée
       if (!last) {                                    // les 3 premiers : sur le pourtour de la zone (rayon R)
         const a = world.rng() * Math.PI * 2, rad = R * (0.85 + world.rng() * 0.15);
-        bx = x + Math.cos(a) * rad; by = y + Math.sin(a) * rad * AOE_YSCALE;   // Y aplati → zone en disque au sol
+        bx = x + SimMath.cos(a) * rad; by = y + SimMath.sin(a) * rad * AOE_YSCALE;   // Y aplati → zone en disque au sol
       }
       queueStrike(world, side, bx, by, last ? dmg * 2 : dmg, last ? R * 1.5 : R, last, t, cast);
     }
@@ -1829,7 +1833,7 @@ function raAimRate(p) {
 /* Clampe un point monde {x,y} au disque de portée autour du Sanctuaire (réutilisable par l'UI). */
 function raClampToRange(p, x, y) {
   const c = raCenter(p.side), rng = raRange(p);
-  const dx = x - c.x, dy = y - c.y, d = Math.hypot(dx, dy);
+  const dx = x - c.x, dy = y - c.y, d = SimMath.hypot(dx, dy);
   if (d <= rng || d === 0) return { x: x, y: y };
   const k = rng / d; return { x: c.x + dx * k, y: c.y + dy * k };
 }
@@ -1862,7 +1866,7 @@ function raTargetPoint(world, p) {
   let best = null, bd = 1e9;
   for (const u of world.units) {
     if (u.dead || u.side === p.side) continue;
-    const dd = Math.hypot(u.x - c.x, u.y - c.y);
+    const dd = SimMath.hypot(u.x - c.x, u.y - c.y);
     if (dd > rng) continue;
     if (dd < bd - 1e-6 || (Math.abs(dd - bd) <= 1e-6 && best && u.id < best.id)) { bd = dd; best = u; }
   }
@@ -2331,7 +2335,8 @@ function damage(world, target, amount, attack, attacker) {
 
 /* BRUITAGES DE COMBAT (docs/07 §Audio) — cosmétique pur : Sound lit l'unité (famille, x, rang), ne touche à
  * aucun état de sim et n'utilise jamais world.rng. Garde typeof : Sound absent/inerte en headless/serveur. */
-function sfxCombat(fn, a, b) { if (typeof Sound !== 'undefined' && Sound && Sound[fn]) Sound[fn](a, b); }
+let simQuiet = false;   // online, while a cut is made up for (js3d/duel.js): no sound
+function sfxCombat(fn, a, b) { if (!simQuiet && typeof Sound !== 'undefined' && Sound && Sound[fn]) Sound[fn](a, b); }
 
 function handleDeath(world, target) {
   if (target.kind === 'sanctuaire') {
@@ -2565,9 +2570,9 @@ function collectBites(u, tgt, enemyList) {
   const others = [];                 // créatures ennemies dans le rayon, HORS cible principale (cibles de cleave)
   for (const e of enemyList) {
     if (e.dead || e.hp <= 0 || !e.creatureId) continue;   // seules les CRÉATURES (pas bâtiments/sanctuaire)
-    if (Math.hypot(e.x - u.x, e.y - u.y) > reach) continue;
+    if (SimMath.hypot(e.x - u.x, e.y - u.y) > reach) continue;
     adjacentCreatures.push(e);
-    if (e !== tgt) others.push({ e, d: Math.hypot(e.x - u.x, e.y - u.y) });
+    if (e !== tgt) others.push({ e, d: SimMath.hypot(e.x - u.x, e.y - u.y) });
   }
   others.sort((a, b) => a.d - b.d || a.e.id - b.e.id);     // déterministe
   const nOthers = Math.min(heads - 1, others.length);
@@ -2645,7 +2650,7 @@ function updateConstriction(world, u, dt, enemyList) {
   if (u.constrictTargets && u.constrictTargets.length) {
     for (let i = u.constrictTargets.length - 1; i >= 0; i--) {
       const c = u.constrictTargets[i], prey = c.prey;
-      const dist = (prey && !prey.dead && prey.hp > 0) ? Math.hypot(prey.x - u.x, prey.y - u.y) : 1e9;
+      const dist = (prey && !prey.dead && prey.hp > 0) ? SimMath.hypot(prey.x - u.x, prey.y - u.y) : 1e9;
       if (!prey || prey.dead || prey.hp <= 0 || dist > reach + 4) {   // proie morte/hors de portée → relâche
         releaseConstrictionStatuses(prey, u.id);
         u.constrictTargets.splice(i, 1);
@@ -2680,7 +2685,7 @@ function updateConstriction(world, u, dt, enemyList) {
     if (e.dead || e.hp <= 0 || !e.creatureId) continue;   // seules les CRÉATURES (pas bâtiments/sanctuaire)
     if (e.rank === 'legendaire') continue;                // légendaire IMMUNISÉ
     if (isConstrictedBy(u, e)) continue;                  // déjà enserrée par CE constricteur
-    const d = Math.hypot(e.x - u.x, e.y - u.y);
+    const d = SimMath.hypot(e.x - u.x, e.y - u.y);
     if (d > reach) continue;
     if (d < bd || (d === bd && best && e.id < best.id)) { bd = d; best = e; }
   }
@@ -2701,7 +2706,7 @@ function updateConstriction(world, u, dt, enemyList) {
 
 /* Un point (ex,ey) est-il dans le cône de sommet (ax,ay), d'axe unitaire `dir`, de demi-angle (cos = cosHalf) et de portée `range` ? */
 function inCone(ax, ay, dir, cosHalf, range, ex, ey) {
-  const dx = ex - ax, dy = ey - ay, d = Math.hypot(dx, dy);
+  const dx = ex - ax, dy = ey - ay, d = SimMath.hypot(dx, dy);
   if (d > range) return false;
   if (d < 1e-6) return true;                         // pile au sommet → dans le cône
   return (dx * dir.x + dy * dir.y) / d >= cosHalf;   // cos(angle entre (e−a) et l'axe) ≥ cos(demi-angle)
@@ -2740,7 +2745,7 @@ function recomputeCriStatus(s) {
 function fireCriAbility(world, u, cap) {
   const g = CFG.gorgone.cri;
   const dir = { x: (u.side === 'left' ? 1 : -1), y: 0 };   // « devant Euryale » = vers la base ennemie
-  const cosHalf = Math.cos(g.coneAngle * Math.PI / 180);
+  const cosHalf = SimMath.cos(g.coneAngle * Math.PI / 180);
   let n = 0;
   for (const e of world.units) {
     if (e.dead || e.hp <= 0 || e.side === u.side || !e.creatureId) continue;   // CRÉATURES ennemies uniquement
@@ -2793,7 +2798,7 @@ function applyPetrifyCone(world, u, cap, aimX, aimY) {
  * jamais avant le regard). Aucun world.rng. Renvoie le nb de cibles affectées. */
 function applyPetrifyDir(world, u, dir) {
   const g = CFG.gorgone.petrify;
-  const cosHalf = Math.cos(g.coneAngle * Math.PI / 180);
+  const cosHalf = SimMath.cos(g.coneAngle * Math.PI / 180);
   let n = 0;
   for (const e of world.units) {
     if (e.dead || e.hp <= 0 || e.side === u.side || !e.creatureId) continue;
@@ -2838,7 +2843,7 @@ function nearestTarget(u, list, roadOnly) {
   let best = null, bd = 1e9;
   for (const e of list) {
     const dx = e.x - u.x; if (dx >= bd || -dx >= bd || e.dead || e.hp <= 0) continue;   // cheapest test first: half the cost of a long game was here
-    const d = Math.hypot(dx, e.type === 'wall' ? 0 : (e.y - u.y) * 0.7);   // un mur occupe toute la largeur du couloir
+    const d = SimMath.hypot(dx, e.type === 'wall' ? 0 : (e.y - u.y) * 0.7);   // un mur occupe toute la largeur du couloir
     if (d < bd && !(roadOnly && !reachableFromRoad(u, e))) { bd = d; best = e; }
   }
   return { t: best, d: bd };
@@ -2857,15 +2862,15 @@ function acquireInSector(u, chief, list) {
   const C = (typeof CFG !== 'undefined' && CFG.phalange) ? CFG.phalange.defenseUltime : null;
   const half = ((C && C.sectorHalfAngle != null) ? C.sectorHalfAngle : 45) * Math.PI / 180;   // 45° : tout un CÔTÉ engage, jamais le côté opposé (cf. CFG.phalange.defenseUltime)
   const fx = chief.side === 'left' ? 1 : -1, s = u.squadSlot;
-  const slotAz = Math.atan2(s.l, s.f * fx);   // azimut MONDE du poste (outward) : forward = fx·x, lateral = y
+  const slotAz = SimMath.atan2(s.l, s.f * fx);   // azimut MONDE du poste (outward) : forward = fx·x, lateral = y
   let best = null, bd = 1e9;
   for (const e of list) {
     if (e.dead || e.hp <= 0 || !reachableFromRoad(u, e)) continue;
-    let diff = Math.atan2(e.y - chief.y, e.x - chief.x) - slotAz;   // azimut de l'ennemi DEPUIS LE CENTRE (chef), réel
+    let diff = SimMath.atan2(e.y - chief.y, e.x - chief.x) - slotAz;   // azimut de l'ennemi DEPUIS LE CENTRE (chef), réel
     while (diff > Math.PI) diff -= 2 * Math.PI;
     while (diff < -Math.PI) diff += 2 * Math.PI;
     if (Math.abs(diff) > half) continue;   // hors du secteur du poste → ignoré (un autre poste s'en charge)
-    const dx = e.x - u.x, dy = (e.y - u.y) * 0.7, d = Math.hypot(dx, dy);   // distance DEPUIS L'ESCORTE, métrique nearestTarget
+    const dx = e.x - u.x, dy = (e.y - u.y) * 0.7, d = SimMath.hypot(dx, dy);   // distance DEPUIS L'ESCORTE, métrique nearestTarget
     if (d < bd || (d === bd && best && e.id < best.id)) { bd = d; best = e; }   // tie-break stable : distance puis id
   }
   return { t: best, d: bd };
@@ -2876,7 +2881,7 @@ function acquireInSector(u, chief, list) {
  * VIVANT a le carré FORMÉ (chief.squareOn) → ciblage restreint à SON SECTEUR (acquireInSector). Hors ce cas (chef lui-même,
  * carré défait, escorte libérée à la mort du chef) → ciblage normal INCHANGÉ (aucune branche parasite). */
 function acquireTarget(u, list) {
-  if (u.grudge && !u.grudge.dead && u.grudge.hp > 0) return { t: u.grudge, d: Math.hypot(u.grudge.x - u.x, (u.grudge.y - u.y) * 0.7) };   // apple of discord
+  if (u.grudge && !u.grudge.dead && u.grudge.hp > 0) return { t: u.grudge, d: SimMath.hypot(u.grudge.x - u.x, (u.grudge.y - u.y) * 0.7) };   // apple of discord
   if (u.squadLeader != null && u.squadSlot) {
     const chief = u.squadLeaderRef;
     if (chief && !chief.dead && chief.squareOn) return acquireInSector(u, chief, list);
@@ -3409,7 +3414,7 @@ function updateWorld(world, dt) {
         // PAS 2D NORMALISÉ vers la cible (docs/01) : vrai vecteur (X ET Y à pleine vitesse selon la direction) au lieu
         //   du X plein signe + Y demi-vitesse d'avant → l'unité peut REBROUSSER CHEMIN vers un ennemi DERRIÈRE elle
         //   (nearestTarget est déjà omnidirectionnel). Le clamp de couloir (laneHalf) en aval reste le dernier mot.
-        const dx = tgt.x - u.x, dy = tgt.y - u.y, d = Math.hypot(dx, dy) || 1, step = spd * dt;
+        const dx = tgt.x - u.x, dy = tgt.y - u.y, d = SimMath.hypot(dx, dy) || 1, step = spd * dt;
         u.x += (dx / d) * step;
         // Composante Y BORNÉE au résidu à parcourir (anti-oscillation sur les blocs de Phalange : on ne dépasse jamais
         //   le Y de la cible, donc pas de va-et-vient quand séparation + steering se disputent le même pas).
@@ -3429,14 +3434,14 @@ function updateWorld(world, dt) {
     //   beamDir, enlacement constrictTargets) sont posés par leurs propres champs et restent PRIORITAIRES CÔTÉ RENDU :
     //   ces unités sont figées par un verrou (continue plus haut) → faceX/Y conserve sa valeur du pas précédent, non lue.
     if (tgt) {
-      const gdx = tgt.x - u.x, gdy = tgt.y - u.y, gd = Math.hypot(gdx, gdy);
+      const gdx = tgt.x - u.x, gdy = tgt.y - u.y, gd = SimMath.hypot(gdx, gdy);
       if (gd > 1e-6) { u.faceX = gdx / gd; u.faceY = gdy / gd; }        // regard vers la cible (norme 1)
       // cible EXACTEMENT superposée (gd≈0) → aucun vecteur défini : on CONSERVE le regard (déjà unitaire) du pas
       //   précédent ; s'il dégénérait aussi, repli sur la base ennemie. Garantit l'invariant « faceX/faceY unitaire ».
-      else if (!(Math.hypot(u.faceX || 0, u.faceY || 0) > 1e-6)) { u.faceX = (u.side === 'left' ? 1 : -1); u.faceY = 0; }
+      else if (!(SimMath.hypot(u.faceX || 0, u.faceY || 0) > 1e-6)) { u.faceX = (u.side === 'left' ? 1 : -1); u.faceY = 0; }
       u.faceTgt = true;
     } else {
-      const mvx = u.x - preMoveX, mvy = u.y - preMoveY, mv = Math.hypot(mvx, mvy);
+      const mvx = u.x - preMoveX, mvy = u.y - preMoveY, mv = SimMath.hypot(mvx, mvy);
       if (mv > 1e-6) { u.faceX = mvx / mv; u.faceY = mvy / mv; }
       else { u.faceX = (u.side === 'left' ? 1 : -1); u.faceY = 0; }
       u.faceTgt = false;
@@ -3476,7 +3481,7 @@ function updateWorld(world, dt) {
         let d = Math.sqrt(d2);
         if (d < 1e-4) { dx = 0; dy = (a.id < b.id ? -1 : 1); d = 1; }   // pile au même point : sépare en Y (déterministe)
         let nx = (dx / d) * 0.35, ny = (dy / d);          // amortit X, écarte surtout en Y
-        const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+        const nl = SimMath.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
         const push = (R - d) * 0.5 * k;
         a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
       }
@@ -3504,7 +3509,7 @@ function updateWorld(world, dt) {
   //     Sinon il fizzle proprement — aucun dégât sur une cible morte, aucun crash. Déterministe (délai en s).
   world.pendingHits = runPending(world.pendingHits, dt, h => {
     const tgt = h.target;
-    if (!tgt || tgt.dead || Math.hypot(tgt.x - h.src.x, tgt.y - h.src.y) > h.range + 8) return;
+    if (!tgt || tgt.dead || SimMath.hypot(tgt.x - h.src.x, tgt.y - h.src.y) > h.range + 8) return;
     sfxCombat('unitHit', h.src, tgt);                             // son d'impact À LA FRAME DE CONTACT (pas au windup)
     const parried = damage(world, tgt, h.dmg, h.attack, h.src);   // contact : le dégât (et le FX/flinch) tombe ICI ; `h.src` = source → crédit Faveur
     if (h.venom && !parried) biteVenom(world, h.src, tgt);        // VENIN (§9.4) au CONTACT, seulement si le coup a PORTÉ (une morsure PARÉE n'empoisonne pas, docs/14 §9.1)
@@ -3558,7 +3563,7 @@ function updateWorld(world, dt) {
     const tx = (pr.target && !pr.target.dead) ? pr.target.x : pr.tx;
     const ty = (pr.target && !pr.target.dead) ? pr.target.y - 6 : pr.ty;
     pr.tx = tx; pr.ty = ty;
-    const dx = tx - pr.x, dy = ty - pr.y, d = Math.hypot(dx, dy);
+    const dx = tx - pr.x, dy = ty - pr.y, d = SimMath.hypot(dx, dy);
     pr.dx = dx; pr.dy = dy;
     if (d < 4 || pr.life <= 0) {
       pr.done = true;
@@ -3645,7 +3650,7 @@ const PROJ_T_MIN_FAST = 0.12;    // plancher de durée pour un projectile à VIT
 //     rocher qui « décolle » bien plus lentement que la main. Pas de plafond (un jet puissant arrive vite) ;
 //     simple plancher de durée à courte portée. La vitesse n'excède jamais `launchSpeed`.
 function projFlight(x0, y0, tx, ty, launchSpeed) {
-  const dist = Math.hypot(tx - x0, ty - y0);
+  const dist = SimMath.hypot(tx - x0, ty - y0);
   if (launchSpeed && launchSpeed > 0) {
     const flightTime = Math.max(PROJ_T_MIN_FAST, dist / launchSpeed);
     return { speed: dist / flightTime, life: flightTime + PROJ_LIFE_MARGIN };

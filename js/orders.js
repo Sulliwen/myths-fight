@@ -1,0 +1,58 @@
+/* =====================================================================
+ * Myths Fight — orders.js
+ * Everything a player can ask of the simulation, as plain data (docs/08 « Ordres »): { k: kind, ... }. Creatures and buildings are
+ * named by their id. The interface only goes through here, so an order can be carried out at once (solo) or sent to both computers
+ * and carried out by each at the same step (online, js3d/duel.js). An order may come from the network: nothing in it is trusted.
+ * ===================================================================== */
+const ORDERS = (function () {
+  const finite = (v) => (typeof v === 'number' && isFinite(v) ? v : undefined);
+  const NO = { ok: false };
+  const mine = (list, p, id) => list.find((e) => e.id === id && !e.dead && e.side === p.side);
+  const building = (w, p, id) => mine(w.buildings, p, id);
+  const homes = (w, p, ids) => (Array.isArray(ids) ? ids : []).map((id) => building(w, p, id)).filter(Boolean);
+  const power = (p, i) => (Number.isInteger(i) && powerDef(p, i) ? i : -1);
+  return {
+    /* Cards (docs/18) */
+    card: (w, p, o) => (p.cards ? playCard(w, p, o.uid, o.b == null ? { x: finite(o.x), y: finite(o.y), facing: finite(o.facing) } : { b: building(w, p, o.b) }) : NO),
+    burn: (w, p, o) => (p.cards ? burnCard(p, o.uid) : NO),
+    pile: (w, p, o) => { if (!p.cards) return NO; chooseCardPile(p, o.pile); return { ok: true }; },
+    draw: (w, p, o) => (p.cards && CARD_PILES.indexOf(o.pile) >= 0 ? buyCard(p, o.pile) : NO),
+    /* Buildings */
+    build: (w, p, o) => { const x = finite(o.x), y = finite(o.y), d = Object.prototype.hasOwnProperty.call(BUILDING_DEFS, o.ref) && BUILDING_DEFS[o.ref]; return x == null || y == null || !d || d.faction !== p.faction ? NO : buyBuilding(w, p, o.ref, x, y, finite(o.facing)); },
+    evolve: (w, p, o) => evolveBuildings(w, p, homes(w, p, o.ids)),
+    stat: (w, p, o) => { const b = building(w, p, o.b); return b ? upgradeStat(w, p, b, o.stat) : NO; },
+    work: (w, p, o) => { const l = homes(w, p, o.ids).filter((b) => b.type === 'recruit'); return l.length ? { ok: true, paused: togglePauseAll(l) } : NO; },
+    muster: (w, p, o) => { const b = building(w, p, o.b); if (!b || b.type !== 'recruit') return NO; b.musterSize = clamp(o.n | 0, 0, CFG.muster.maxSize); return { ok: true }; },
+    release: (w, p, o) => ({ ok: !w.duel && forceRecruit(w, building(w, p, o.b)) }),   // developer tool
+    destroy: (w, p, o) => ({ ok: playerDestroy(w, building(w, p, o.id) || mine(w.units, p, o.id)) }),
+    /* Powers of the gods and of the creatures */
+    cast: (w, p, o) => { const i = power(p, o.i); return i < 0 ? NO : castDivine(w, p, i, finite(o.x) || 0, finite(o.y) || 0); },
+    toggle: (w, p, o) => { const i = power(p, o.i); return i < 0 ? NO : toggleDivine(w, p, i); },
+    unlock: (w, p, o) => { const i = power(p, o.i); return i < 0 || powerDef(p, i).reqLvl ? { ok: false, why: 'Pouvoir verrouillé' } : unlockPower(w, p, i); },
+    deepen: (w, p, o) => { const i = power(p, o.i); return i < 0 ? NO : upgradePower(w, p, i); },
+    divine: (w, p, o) => (['power', 'cooldown', 'faveur'].indexOf(o.track) >= 0 ? upgradeDivine(w, p, o.track) : NO),
+    manual: (w, p) => toggleRaManual(w, p),
+    aim: (w, p, o) => { const x = finite(o.x), y = finite(o.y); if (x == null || y == null) return NO; p.raAim = raClampToRange(p, x, y); return { ok: true }; },
+    ability: (w, p, o) => { const u = mine(w.units, p, o.u); return u ? castAbility(w, u, o.id, finite(o.x) || 0, finite(o.y) || 0) : { ok: false, why: 'Capacité indisponible' }; },
+  };
+})();
+
+/* Carries out the order of one side. Returns what the rule answers: { ok, why?, ... }. */
+function runOrder(world, side, o) {
+  const p = world.players[side];
+  if (!p || world.state !== 'playing' || !o || !Object.prototype.hasOwnProperty.call(ORDERS, o.k)) return { ok: false };
+  world.sight = null;   // what each side sees is remembered for a step, and drawing reads it too: orders look again
+  world.orderLate = world.duel ? clamp((world.tick || 0) - (o.at | 0), 0, ORDER_LATE) / 60 : 0;
+  return ORDERS[o.k](world, p, o) || { ok: false };
+}
+const ORDER_LATE = 18;   // steps of travel an order is forgiven where the rhythm counts (Shiva's drum)
+
+/* A short sum of everything that matters: two copies of a match that agree have the same one. */
+function worldSum(world) {
+  const f = new Float64Array(1), bits = new Uint32Array(f.buffer); let h = 2166136261;
+  const add = (v) => { f[0] = +v || 0; for (let i = 0; i < 2; i++) h = Math.imul(h ^ bits[i], 16777619); h ^= h >>> 15; };
+  for (const u of world.units) { add(u.id); add(u.x); add(u.y); add(u.hp); add(u.atkTimer); }
+  for (const b of world.buildings) { add(b.id); add(b.x); add(b.y); add(b.hp); add(b.rankNum); add(b.spawnTimer); }
+  for (const s of ['left', 'right']) { const p = world.players[s]; add(p.gold); add(p.faveur); add(p.sanctuaire.hp); if (p.cards) { add(p.cards.drawT); for (const c of p.cards.hand) add(c.uid); } }
+  add(world.t); return h >>> 0;
+}
