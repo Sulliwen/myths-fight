@@ -277,8 +277,9 @@ const CFG = {
   // (fade, never under floor), and the creatures hurt buildings and Sanctuaries more (crack). « à équilibrer »
   twilight: { start: 720, fade: 0.08, floor: 0.2, crack: 0.15 },
   // Tsunami (Colère de Poséidon) — vague balayant le couloir. « à équilibrer »
+  // reach : part de la route parcourue, par niveau ; seule la vague du dernier niveau touche le Sanctuaire ennemi
   // px/s · demi-épaisseur · dégâts magiques du choc · part de la vie maximale perdue à l'arrivée · étourdissement à l'arrivée (s) · distance d'arrêt devant le Sanctuaire ennemi · écart entre deux rangs emportés · dégâts au Sanctuaire
-  tsunami: { speed: 280, thickness: 16, hit: 20, hurt: 0.1, stun: 1, gate: 30, row: 7, sancDmg: 40 },
+  tsunami: { reach: [0.2, 0.4, 0.6, 0.8, 1], speed: 280, thickness: 16, hit: 20, hurt: 0.1, stun: 1, gate: 30, row: 7, sancDmg: 40 },
   // Thor's hammer (docs/05, Asgard): power cost = price of the shortest throw, + farCost at the longest. `radius` of the power = electric arc.
   // Planted: a discharge every sparkMin to sparkMax seconds (random), sparkFrac of its damage as magic, within sparkR.
   mjolnir: { farCost: 80, minDist: 120, maxDist: 840, halfW: 10, laneReach: 26, arcFrac: 0.5, flyMin: 0.6, flyMax: 1.2, stay: 8, sparkMin: 0.2, sparkMax: 1, sparkFrac: 0.15, sparkR: 45 },
@@ -755,7 +756,7 @@ const FACTIONS = {
       { id: 'orage', nom: 'Orage de Zeus', cost: 150, cooldown: 52, radius: 30, unlock: 0, leveled: false, behavior: 'orage', reqLvl: 6, baseCap: { sanctuary: 0.12, building: 0.35 } },
       { id: 'tempete', nom: 'Tempête de Zeus', cost: 240, cooldown: 90, radius: 150, unlock: 0, leveled: false, behavior: 'tempete', reqLvl: 13, critChance: 0.2, baseCap: { sanctuary: 0.2, building: 0.5 } },   // radius = zone de dispersion (= réticule) ; 5× l'Orage (30)
       // Colère de Poséidon : tsunami NON ciblé (part du sanctuaire allié vers l'ennemi) → lancé immédiatement (targeted:false).
-      { id: 'poseidon', nom: 'Colère de Poséidon', cost: 120, cooldown: 35, radius: 0, unlock: 700, leveled: false, behavior: 'tsunami', targeted: false, desc: "Une vague part de votre Sanctuaire et emporte les ennemis jusqu'à leur base. Le choc inflige 20 dégâts magiques. À l'arrivée, chacun perd 10 % de sa vie maximale et reste étourdi 1 s." },
+      { id: 'poseidon', nom: 'Colère de Poséidon', cost: 120, cooldown: 35, radius: 0, unlock: 700, leveled: true, maxLvl: 5, behavior: 'tsunami', targeted: false, up: { baseCost: 200, growth: 1.4, faveurStep: 0, dmgStep: 0 }, desc: "Une vague part de votre Sanctuaire et emporte les ennemis. Le choc inflige 20 dégâts magiques. Quand elle se brise, chacun perd 10 % de sa vie maximale et reste étourdi 1 s." },
       { id: 'discorde', nom: 'Pomme de discorde', cost: 100, cooldown: 40, radius: 45, unlock: 900, leveled: false, behavior: 'discorde', desc: "Un ennemi ramasse la pomme d'or. Pendant 6 s, ses voisins l'attaquent pour la lui prendre, et il se défend. S'il tombe, le plus proche s'en empare." },
     ],
     tower: { nom: 'Colonne de bronze', lore: "Gardien automate de bronze, façon Talos, qui veille sur le sanctuaire.",

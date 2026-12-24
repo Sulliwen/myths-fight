@@ -351,6 +351,8 @@ function divinePowerLvl(p, idx) {
   if (spellsDebug(p)) return powerDef(p, idx).maxLvl || 1;   // debug : Foudre niveau max
   return 1 + (idx === 0 ? p.divineDmgLvl : p.powerLvls[idx] || 0);   // slot 0 follows the Power of the Sanctuary, the others have their own levels
 }
+/* Share of the road that Poseidon's wave covers at a given level (docs/04). */
+function waveReach(lvl) { const R = CFG.tsunami.reach; return R[Math.min(R.length, lvl) - 1]; }
 /* Levels of a power other than the first, bought at the Sanctuary once it is unlocked. */
 function powerUpMaxed(p, idx) { const d = powerDef(p, idx); return !d.leveled || (p.powerLvls[idx] || 0) >= d.maxLvl - 1; }
 function powerUpCost(p, idx) { const u = powerDef(p, idx).up; return Math.round(u.baseCost * Math.pow(u.growth, p.powerLvls[idx] || 0)); }
@@ -1799,8 +1801,8 @@ function castDivine(world, p, idx, x, y) {
       queueStrike(world, side, bx, by, dmg * 2, boltR * 1.5, true, t + i * 0.02, cast);
     }
   } else if (d.behavior === 'tsunami') {              // Colère de Poséidon : vague qui balaie le couloir, du sanctuaire allié vers l'ennemi (cible ignorée)
-    const sanc = p.sanctuaire;
-    world.waves.push({ side: side, x: sanc.x, dir: side === 'left' ? 1 : -1, hit: {}, carried: [] });
+    const sanc = p.sanctuaire, dir = side === 'left' ? 1 : -1, reach = waveReach(divinePowerLvl(p, idx));   // how far it goes depends on its level
+    world.waves.push({ side: side, x: sanc.x, dir: dir, end: sanc.x + (world.players[opposite(side)].sanctuaire.x - sanc.x) * reach, full: reach >= 1, hit: {}, carried: [] });
     sfxCombat('power', 'tsunami', sanc.x);
   }
   return { ok: true, behavior: d.behavior };
@@ -3135,11 +3137,11 @@ function updateWorld(world, dt) {
     const s = world.pendingStrikes[i]; s.t -= dt;
     if (s.t <= 0) { applyStrike(world, s.side, s.x, s.y, s.dmg, s.radius, s.crit, s.cast); world.pendingStrikes.splice(i, 1); }
   }
-  // 1c) tsunamis (Colère de Poséidon) : la vague heurte chaque ennemi une fois, l'emporte jusqu'à sa base, puis le blesse et l'étourdit à l'arrivée
+  // 1c) tsunamis (Colère de Poséidon) : la vague heurte chaque ennemi une fois, l'emporte jusqu'où va son niveau, puis le blesse et l'étourdit en se brisant
   if (world.waves) for (let i = world.waves.length - 1; i >= 0; i--) {
     const wv = world.waves[i], T = CFG.tsunami;
     wv.x += wv.dir * T.speed * dt;
-    const enemySanc = world.players[opposite(wv.side)].sanctuaire, shore = enemySanc.x - wv.dir * T.gate;
+    const enemySanc = world.players[opposite(wv.side)].sanctuaire, shore = wv.full ? enemySanc.x - wv.dir * T.gate : wv.end;
     for (const u of world.units) {                    // une seule fois par vague et par unité (wv.hit)
       if (u.dead || u.side === wv.side || wv.hit[u.id]) continue;
       if (Math.abs(u.x - wv.x) <= T.thickness) {
@@ -3149,14 +3151,13 @@ function updateWorld(world, dt) {
         if (!u.dead) wv.carried.push({ u: u, back: Math.floor(wv.carried.length / 3) % 6 * T.row });   // par rangs de trois, pour ne pas tous finir au même point
       }
     }
-    for (const c of wv.carried) if (!c.u.dead) {        // portés par le front, jamais ramenés en arrière, jusqu'au pied de leur Sanctuaire
+    for (const c of wv.carried) if (!c.u.dead) {        // portés par le front, jamais ramenés en arrière, jusqu'au bout de la vague
       const front = (wv.x + wv.dir * T.thickness - shore) * wv.dir < 0 ? wv.x + wv.dir * T.thickness : shore, x = front - wv.dir * c.back;
       if ((x - c.u.x) * wv.dir > 0) c.u.x = x;
       applyStatus(c.u, { tag: 'tsunami', kind: 'emporte', rooted: true, disarmed: true, dur: 0.2 });
     }
-    const reached = wv.dir > 0 ? wv.x >= enemySanc.x : wv.x <= enemySanc.x;
-    if (reached) {                                     // arrivée au sanctuaire ennemi : un coup puis la vague s'éteint
-      damage(world, enemySanc, T.sancDmg, 'magie'); addShake(5); sfxCombat('power', 'shore', enemySanc.x);
+    if ((wv.x - wv.end) * wv.dir >= 0) {               // elle se brise ; au dernier niveau, contre le Sanctuaire ennemi, qu'elle blesse
+      if (wv.full) damage(world, enemySanc, T.sancDmg, 'magie'); addShake(wv.full ? 5 : 3); sfxCombat('power', 'shore', wv.end);
       for (const c of wv.carried) if (!c.u.dead) {
         damage(world, c.u, c.u.maxHp * T.hurt / typeMult('divine', c.u.armor), 'divine');   // the share itself, whatever the armour
         if (!c.u.dead) applyStatus(c.u, { tag: 'tsunami:fin', kind: 'etourdi', rooted: true, disarmed: true, dur: T.stun });

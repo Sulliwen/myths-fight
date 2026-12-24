@@ -182,6 +182,11 @@ function aiSave(world, p, dt) {
   p.ai.purse = Math.min(p.gold, p.ai.purse + p.income * AI_POWER_SHARE * dt / CFG.incomeTick);
   if (p.ai.purse >= powerDef(p, p.ai.wish).unlock && unlockPower(world, p, p.ai.wish).ok) { p.ai.wish = null; p.ai.purse = 0; p.ai.bought = (p.ai.bought || 0) + 1; }
 }
+/* A power she uses and that grows with gold (Poseidon's wave): one more level as soon as she can spare the price. */
+function aiDeepen(world, p) {
+  const i = FACTIONS[p.faction].powers.findIndex((d, k) => k > 0 && d.leveled && AI_BUYS.includes(d.behavior) && p.unlocked[k] && !powerUpMaxed(p, k));
+  if (i > 0 && p.gold >= powerUpCost(p, i) + AI_CARD_RESERVE) upgradePower(world, p, i);
+}
 /* Is this power open and affordable now? */
 function aiReady(world, p, idx) {
   return idx >= 0 && powerUnlocked(p, idx) && p.ai.castT <= 0 && p.powerCd[idx] <= 0 && p.faveur >= divineCost(p, idx);
@@ -207,10 +212,11 @@ function aiValhalla(world, p, lvl) {
   if (o) { if (o.phase === 'open' && o.souls >= o.cap) castDivine(world, p, idx, 0, 0); return; }
   if (aiReady(world, p, idx) && alliesOf(world, p).filter(u => u.faceTgt).length >= lvl.castMin + 2) aiCast(world, p, idx, lvl, 0, 0);
 }
-/* Poseidon's wave: when enough enemies have crossed the middle of the road, it carries them all back. */
+/* Poseidon's wave: when enough enemies have crossed the middle of the road, or the shorter way it covers at her level, it carries them all back. */
 function aiWave(world, p, lvl) {
   const idx = powerIdx(p, 'tsunami'); if (!aiReady(world, p, idx)) return;
-  if (visibleFoes(world, p).filter(u => Math.abs(u.x - p.sanctuaire.x) < MAP_W / 2).length >= lvl.castMin + 2) aiCast(world, p, idx, lvl, 0, 0);
+  const far = Math.min(MAP_W / 2, waveReach(divinePowerLvl(p, idx)) * Math.abs(world.players[opposite(p.side)].sanctuaire.x - p.sanctuaire.x));
+  if (visibleFoes(world, p).filter(u => Math.abs(u.x - p.sanctuaire.x) < far).length >= lvl.castMin + 2) aiCast(world, p, idx, lvl, 0, 0);
 }
 /* Vishnu's strides: on the front, each step against the last ; then her waves are called beside most of her army. */
 function aiStrides(world, p, lvl) {
@@ -277,6 +283,7 @@ function updateAI(p, world, dt) {
       const type = aiPickBuild(world, p);
       if (type) buyBuilding(world, p, type);
     }
+    if (lvl.sanctuary) aiDeepen(world, p);
     // améliore parfois son Sanctuaire quand l'or est confortable (puissance / cooldown / faveur)
     if (lvl.sanctuary && p.gold >= 400) {
       const tracks = ['power', 'faveur', 'cooldown'], track = tracks[p.divineDmgLvl % tracks.length];

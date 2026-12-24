@@ -29,7 +29,7 @@ window.PowerDemo = (() => {
     foudre:   { set: foes(7, 450), at: 475, view: [470, 40] },
     orage:    { set: foes(9, 440), at: 475, view: [470, 44] },
     tempete:  { set: foes(16, 370, { gap: 14, hp: 3000 }), at: 475, view: [475, 60] },
-    tsunami:  { set: foes(10, 330, { gap: 22 }), at: 0, view: [150, 56], follow: (w) => w.waves.length ? w.waves[0].x : null },
+    tsunami:  { set: foes(10, 120, { gap: 26 }), at: 0, view: [150, 56], follow: (w) => w.waves.length ? w.waves[0].x : null },
     thorfall: { set: foes(8, 450), at: 475, view: [470, 40] },
     thorchain: { set: (w) => { foes(4, 455, { hp: 1500 })(w); foes(5, 530, { gap: 45, hp: 1500 })(w); }, at: 470, view: [560, 58] },
     mjolnir:  { set: foes(9, 330, { gap: 26, hp: 1500 }), at: 480, view: [270, 66],

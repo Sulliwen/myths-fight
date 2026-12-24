@@ -174,12 +174,16 @@ const HUD3D = (function () {
     if (lvl >= CFG.osiris.fire.lvl) out.push(fill(tr('Feu de Rê : {0} dégâts par seconde aux ennemis au contact de vos créatures'), CFG.osiris.fire.dps));
     return out;
   }
+  function waveText(lvl) {   // how far Poseidon's wave goes at a given level
+    const r = waveReach(lvl); return [r < 1 ? fill(tr('Elle parcourt {0} % de la route'), Math.round(r * 100)) : fill(tr('Elle parcourt toute la route et inflige {0} dégâts au Sanctuaire ennemi'), CFG.tsunami.sancDmg)];
+  }
+  function levelText(pw, lvl) { return pw.behavior === 'tsunami' ? waveText(lvl) : osirisText(lvl); }
   function powerTip(p, i, plain) {   // plain: without how to use it, for the 3D gallery
     const pw = powersOf(p)[i], key = powerKey(i), out = [divineName(p, i) + (pw.leveled ? ' (' + tr('niv') + ' ' + divinePowerLvl(p, i) + '/' + pw.maxLvl + ')' : '')];
     const dmg = divineDmgVal(p, i), favour = divineCost(p, i), wait = ' ' + divineCooldownVal(p, i).toFixed(0) + ' s', toggle = pw.mode === 'toggle';
     const hit = pw.dmg || pw.behavior === 'thorchain' ? dmg + ' ' + (pw.behavior === 'agni' ? tr('dég. par s') : tr('dég.')) + '  ·  ' : '';
     const drain = toggle && tr('Drain') + ' : ' + powerDrain(p, i) + ' ' + tr('Faveur') + '/s', price = tr('Coût') + ' : ' + favour + ' ' + tr('Faveur');
-    if (pw.desc) out.push(pw.desc, hit + (toggle ? drain : tr('Recharge') + wait + '  ·  ' + price));
+    if (pw.desc) out.push(pw.desc, ...(pw.behavior === 'tsunami' ? waveText(divinePowerLvl(p, i)) : []), hit + (toggle ? drain : tr('Recharge') + wait + '  ·  ' + price));
     else if (pw.behavior === 'osiris_ward') out.push(...osirisText(divinePowerLvl(p, i)), drain);
     else if (toggle) out.push(hit + drain);
     else if (pw.behavior === 'mjolnir') {
@@ -357,7 +361,7 @@ const HUD3D = (function () {
         powersOf(p).forEach((pw, i) => {
           const el = b['gr' + i]; if (!el) return; const max = powerUpMaxed(p, i), c = powerUpCost(p, i), lvl = divinePowerLvl(p, i);
           put(b['gt' + i], 'text', pw.nom + ' ' + fill(tr('niv. {0}'), max ? lvl : lvl + 1)); put(b['gc' + i], 'text', max ? tr('MAX') : fill(tr('{0} or'), num(c)));
-          put(el, 'aria-disabled', max || p.gold < c ? 'true' : null); put(el, 'data-tip', [fill(tr('niv. {0}'), max ? lvl : lvl + 1)].concat(osirisText(max ? lvl : lvl + 1)).join('\n'));
+          put(el, 'aria-disabled', max || p.gold < c ? 'true' : null); put(el, 'data-tip', [fill(tr('niv. {0}'), max ? lvl : lvl + 1)].concat(levelText(pw, max ? lvl : lvl + 1)).join('\n'));
         });
         powersOf(p).forEach((pw, i) => { const el = b['un' + i]; if (el) { put(el, 'aria-disabled', p.cards || pw.reqLvl || p.gold < pw.unlock ? 'true' : null); put(el, 'data-tip', powerTip(p, i)); } });
       }
