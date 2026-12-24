@@ -7,6 +7,7 @@
 <title>Myths Fight</title>
 <link rel="stylesheet" href="assets/ui/menus/menus.css" />
 <link rel="stylesheet" href="assets/ui/menus/hud.css" />
+<link rel="stylesheet" href="assets/ui/menus/tutorial.css" />
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
   html,body { width:100%; height:100%; overflow:hidden; background:#0c1020; }
@@ -25,8 +26,8 @@
  * ===================================================================== */
 (function () {
   var SETS = {
-    '2d': { canvases: ['game'], scripts: ['js/i18n.js', 'js/data.js', 'js/render.js', 'js/sim.js', 'js/cards.js', 'js/ai.js', 'js/menu-ui.js', 'js/main.js', 'js/vendor/tweakpane.min.js', 'js/debug-stats.js'] },
-    '3d': { canvases: ['scene', 'hud'], scripts: ['js3d/vendor/three.min.js', 'js3d/vendor/GLTFLoader.js', 'js3d/vendor/SkeletonUtils.js', 'js/i18n.js', 'js/data.js', 'js/sim.js', 'js/cards.js', 'js/ai.js', 'js3d/models.js', 'js3d/render3d.js', 'js3d/fog3d.js', 'js3d/terrain3d.js', 'js3d/powers3d.js', 'js/menu-ui.js', 'js3d/cards3d.js', 'js3d/hud-ui.js', 'js/intro.js', 'js3d/main3d.js', 'js/vendor/tweakpane.min.js', 'js/debug-stats.js'] },
+    '2d': { canvases: ['game'], scripts: ['js/i18n.js', 'js/data.js', 'js/render.js', 'js/sim.js', 'js/cards.js', 'js/ai.js', 'js/progress.js', 'js/menu-ui.js', 'js/main.js', 'js/vendor/tweakpane.min.js', 'js/debug-stats.js'] },
+    '3d': { canvases: ['scene', 'hud'], scripts: ['js3d/vendor/three.min.js', 'js3d/vendor/GLTFLoader.js', 'js3d/vendor/SkeletonUtils.js', 'js/i18n.js', 'js/data.js', 'js/sim.js', 'js/cards.js', 'js/ai.js', 'js3d/models.js', 'js3d/render3d.js', 'js3d/fog3d.js', 'js3d/terrain3d.js', 'js3d/powers3d.js', 'js/progress.js', 'js/menu-ui.js', 'js3d/cards3d.js', 'js3d/hud-ui.js', 'js3d/tutorial.js', 'js/intro.js', 'js3d/main3d.js', 'js/vendor/tweakpane.min.js', 'js/debug-stats.js'] },
   };
   function getPref() { try { return localStorage.getItem('mythfight_render'); } catch (e) { return null; } }
   function setPref(v) { try { localStorage.setItem('mythfight_render', v); } catch (e) {} }

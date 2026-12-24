@@ -134,7 +134,7 @@ prises par son, choix fait à l'écoute. Même traitement maison (mono, découpe
 
 - Pouvoirs et capacités, une prise chacun : `mj_vol`, `mj_coup`, `thor`, `mj_plante`, `mj_retour`, `el_portes`, `el_ame`, `el_charge`, `gl_lien`,
   `gl_echo`, `gl_serre`, `vj_vritra`, `vj_coup`, `vajra`, `vj_eaux`, `ta_feu`, `ta_tambour`, `ta_final`, `ag_allume`, `ag_feu`,
-  `ag_offrande`, `pe_balance`, `pe_coeur`, `pe_ammit`, `pe_machoire`, `cr_monte`, `cr_retrait`, `tsunami`, `cri_gorgones`,
+  `ag_offrande`, `pe_balance`, `pe_coeur`, `pe_ammit`, `pe_machoire`, `cr_monte`, `cr_retrait`, `tsunami`, `ts_arrivee`, `cri_gorgones`,
   `petrify`, `egide`, `mur`, `win`, `lose`.
 - Trois prises en alternance (`_1..3`) : `hit_pierce`, `hit_bite`, `imp_arrow`, `shot_rock`, `imp_rock`, `shot_magic`,
   `death_human`, `death_beast`, `death_monster`, `death_flyer`, `shot_horn`, `shot_bolt`, `bld_destroy`, `sanct_destroy`, `spawn`.

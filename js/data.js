@@ -1750,6 +1750,7 @@ function buildZonesFor(side, defId) { return BUILDING_DEFS[defId] && BUILDING_DE
 
 /* --- Modes de jeu (docs/06). Seul « Joueur vs IA » est développé pour l'instant. --- */
 const GAME_MODES = [
+  { id: 'intro',   nom: 'Introduction',      available: true },   // didacticiel (js3d/tutorial.js) ; il ouvre les autres (js/progress.js)
   { id: 'ia',      nom: 'Joueur vs IA',      available: true },
   { id: 'multi',   nom: 'Multijoueur 1v1',   available: false },
   { id: 'sandbox', nom: 'Bac à sable',       available: true },
@@ -2592,7 +2593,7 @@ const POWER_SFX = {
   crue:     { loop: { rise: 'cr_monte' }, phase: { ebb: 'cr_retrait' } },
 };
 /* Other powers and creature abilities with their own bank, played by the simulation when the effect lands (Sound.power). */
-const ABILITY_SFX = { tsunami: 'tsunami', cri: 'cri_gorgones', petrify: 'petrify', aegis: 'egide', wall: 'mur' };
+const ABILITY_SFX = { tsunami: 'tsunami', shore: 'ts_arrivee', cri: 'cri_gorgones', petrify: 'petrify', aegis: 'egide', wall: 'mur' };
 
 /* Rank evolution (docs/07 §Audio): the bank follows the tier of the rank just reached (docs/03: 1-2, 3-4, 5-6, 7). */
 function evolveBank(rank) { const n = rankNum(rank || 1); return n >= 7 ? 'evolve_divin' : n >= 3 ? 'evolve_surnaturel' : 'evolve_mortel'; }
@@ -2624,7 +2625,7 @@ const Sound = (function () {
     mj_vol: 1, mj_coup: 1, thor: 1, mj_plante: 1, mj_retour: 1, el_portes: 1, el_ame: 1, el_charge: 1, gl_lien: 1, gl_echo: 1, gl_serre: 1,
     vj_vritra: 1, vj_coup: 1, vajra: 1, vj_eaux: 1, ta_feu: 1, ta_tambour: 1, ta_final: 1, ag_allume: 1, ag_feu: 1, ag_offrande: 1,
     pe_balance: 1, pe_coeur: 1, pe_ammit: 1, pe_machoire: 1, cr_monte: 1, cr_retrait: 1,
-    tsunami: 1, cri_gorgones: 1, petrify: 1, egide: 1, mur: 1,
+    tsunami: 1, ts_arrivee: 1, cri_gorgones: 1, petrify: 1, egide: 1, mur: 1,
     // Khemet, générés par IA (fal / ElevenLabs SFX v3, cf. NOTICE.md) : banques propres à une lignée + pouvoirs
     hit_jackal: 2, hit_croc: 2, hit_scorpion: 2, shot_cobra: 2, shot_falcon: 2, shot_sphinx: 2,
     death_jackal: 2, death_croc: 2, death_soldier: 2,
@@ -2645,7 +2646,7 @@ const Sound = (function () {
     gl_lien: 0.75, gl_echo: 0.6, gl_serre: 0.85, vj_vritra: 0.65, vj_coup: 0.4, vajra: 0.9, vj_eaux: 0.6,
     ta_feu: 0.6, ta_tambour: 0.8, ta_final: 0.9, ag_allume: 0.75, ag_feu: 0.3, ag_offrande: 0.5,
     pe_balance: 0.7, pe_coeur: 0.7, pe_ammit: 0.6, pe_machoire: 0.9, cr_monte: 0.45, cr_retrait: 0.65,
-    tsunami: 0.9, cri_gorgones: 0.5, petrify: 0.7, egide: 0.5, mur: 0.65,
+    tsunami: 0.9, ts_arrivee: 0.9, cri_gorgones: 0.5, petrify: 0.7, egide: 0.5, mur: 0.65,
   };
   // Écart minimal (s) entre deux départs d'une même banque : un cœur ou une corde ne se double pas quand deux ennemis frappent ensemble. À équilibrer.
   const POWER_GAP = { pe_coeur: 0.7, gl_echo: 0.4, vj_coup: 0.25, other: 0.12 };
@@ -3099,6 +3100,12 @@ const Sound = (function () {
       tone(t + 0.08, { f: 540, type: 'square',   vol: 0.05, dur: 0.12 });
     },
     // Évolution de rang : chœur de prêtres du palier atteint (`rank` = rang d'arrivée) ; repli synthé (arpège) si pas encore décodé.
+    /* A menu card turns over (docs/06): the card moves, then the choir of the Supernatural tier as its face appears, `delay` s later. */
+    reveal: function (delay) { if (!ensure()) return; const t = now();
+      hit(t, { f: 900, f2: 3200, q: 0.8, vol: 0.16, dur: delay, ftype: 'bandpass' });
+      tone(t + delay, { f: 130, f2: 62, type: 'sine', vol: 0.22, dur: 0.35 });
+      if (!playBank('evolve_surnaturel', { vol: 0.6, delay: delay })) tone(t + delay, { f: 523, type: 'triangle', vol: 0.1, dur: 0.7 });
+    },
     evolve: function (rank) { if (!ensure()) return; const t = now(), seq = [0, 4, 7, 12];
       if (playBank(evolveBank(rank), { vol: 0.6 })) return;
       for (let i = 0; i < seq.length; i++) { const f = 392 * SEMI(seq[i]);

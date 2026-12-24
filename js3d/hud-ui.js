@@ -459,8 +459,10 @@ const HUD3D = (function () {
     if (c.def.cible === 'self') said(castAbility(world, e, c.def.id, e.x, e.y), () => { Sound.cast(c.def.behavior); MFUI.abilityMode = null; });
     else enterAbilityMode(e, c.def.id);
   }
+  const LESSON_LATER = ['stat', 'prod', 'muster', 'release', 'divup', 'powup', 'unlock'];   // orders the introduction leaves for its last lesson
   function act(name, id) {
     const p = player(), e = MFUI.selected;
+    if (LESSON_LATER.indexOf(name) >= 0 && Tutorial.refuses(name, id)) return;
     if (name === 'style') { MFSettings.set('hudStyle', style() === 'cartes' ? 'bandeau' : 'cartes'); MFUI.buildMenu = false; }
     else if (name === 'speed') MFSettings.cycle('gameSpeed', SPEED_STEPS);
     else if (name === 'pause') MFUI.mode = 'pause';

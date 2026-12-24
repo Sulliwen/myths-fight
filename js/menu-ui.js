@@ -12,7 +12,7 @@
  * ===================================================================== */
 const MFMenu = (function () {
   const ART = 'assets/ui/menus/';
-  const MODE_ART = { ia: 'card-duel.jpg', sandbox: 'card-sable.jpg' };
+  const MODE_ART = { intro: 'card-intro.jpg', ia: 'card-duel.jpg', sandbox: 'card-sable.jpg' };
   const GOD_ART = { olympe: 'card-olympe.jpg', khemet: 'card-khemet.jpg', asgard: 'card-asgard.jpg', svarga: 'card-svarga.jpg' };
   const SKY_ART = { olympe: 'bg-olympe.jpg', khemet: 'bg-khemet.jpg', asgard: 'bg-asgard.jpg', svarga: 'bg-svarga.jpg' };
   // Fresco (assets/ui/menu-bg.png, 1672 px wide): x of each pantheon in the picture, and zoom of its band.
@@ -26,7 +26,7 @@ const MFMenu = (function () {
   const OTHER_ART = ['bg-options.jpg', 'bg-codex.jpg', 'card-reprendre.jpg', 'card-refaire.jpg', 'card-menu.jpg', 'card-film.jpg', 'card-histoire.jpg', 'card-galerie.jpg', 'card-guide.jpg'];
 
   let ui = null, start = null;          // MFUI and startGame() of the active renderer
-  let game = null;                      // 3D only: { world(), player(), restart(), sandbox(left, right), preload(faction), loading() → null or 0..1 }
+  let game = null;                      // 3D only: { world(), player(), restart(), tutorial(), sandbox(left, right), preload(faction), loading() → null or 0..1 }
   let page = 0, watched = '';           // Codex story page ; last options state painted
   let root = null, stage = null, toastEl = null;
   let built = '', langOpen = false, god = 'olympe', preloaded = false;
@@ -35,7 +35,13 @@ const MFMenu = (function () {
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const fill = (s, ...v) => s.replace(/\{(\d)\}/g, (_, i) => v[+i]);
   const img = (file, cls) => `<img${cls ? ` class="${cls}"` : ''} src="${ART + file}" alt="" draggable="false">`;
-  const modes = () => GAME_MODES.slice().sort((a, b) => b.available - a.available);   // playable modes first
+  const modes = () => GAME_MODES.slice().sort((a, b) => b.available - a.available);   // finished modes first
+  const canPlay = (m) => m.available && MFProgress.unlocked(m.id);   // the others stay face down (docs/06)
+  function lockNote(m) {
+    if (!m.available) return tr('À venir');
+    if (m.id === 'sandbox') return fill(tr("{0} victoires contre l'IA {1} ({2} / {0})"), MFProgress.HARD_WINS, AI_LEVELS[MFProgress.HARD_LEVEL].nom, MFProgress.wins());
+    return tr("Terminez l'introduction");
+  }
 
   function levelNote(id) {
     return { debutant: tr('Très lent, sans pouvoir divin'), mortelle: tr("Évolue jusqu'au Mythique"), mythique: tr('Vise le rang 7, sorts agressifs') }[id] || '';
@@ -54,12 +60,18 @@ const MFMenu = (function () {
   // Fog of war, chosen before the game (docs/01). The 2D renderer does not draw it: no switch there.
   const fog = () => (game ? `<button type="button" class="mfm-fog" role="switch" data-act="toggle" data-id="fogOfWar"><span>${esc(tr('Brouillard de guerre'))}</span><i class="mfm-toggle" aria-hidden="true"></i></button>` : '');
 
+  /* A card turning over: golden rays behind it and sparks around. The times are those of menus.css (mfm-turn). */
+  const TURN_AT = 0.7, TURN_HALF = 0.5, SPARKS = 18;
+  const burst = () => '<i class="mfm-rays" aria-hidden="true"></i>' + Array.from({ length: SPARKS }, (_, i) => `<i class="mfm-spark" aria-hidden="true" style="--a:${Math.round(i * 360 / SPARKS + (i % 3) * 7)}deg;--far:${1 + (i * 7 % 5) / 8}"></i>`).join('');
+  function chime() { setTimeout(() => { if (screen() === 'accueil') Sound.reveal(TURN_HALF); }, TURN_AT * 1000); }
+
   /* --- Cards --- */
   function cardsHome() {
     const cards = modes().map((m) => {
-      if (!m.available) return `<button type="button" class="mfm-mode" disabled><span class="mfm-card is-back">${img('card-dos.jpg')}<span class="mfm-label"><b>${esc(m.nom)}</b><small>${esc(tr('À venir'))}</small></span></span></button>`;
-      const note = m.id === 'sandbox' ? tr('Or illimité, les deux camps') : tr('Défier un dieu rival');
-      return `<button type="button" class="mfm-mode" data-act="mode" data-id="${m.id}"><span class="mfm-card"><span class="mfm-pic">${img(MODE_ART[m.id])}</span><b>${esc(m.nom)}</b><small>${esc(note)}</small></span></button>`;
+      if (!canPlay(m)) return `<button type="button" class="mfm-mode" disabled><span class="mfm-card is-back">${img('card-dos.jpg')}<span class="mfm-label"><b>${esc(m.nom)}</b><small>${esc(lockNote(m))}</small></span></span></button>`;
+      const isNew = MFProgress.isNew(m.id);   // just unlocked: the card turns over
+      const note = m.id === 'intro' ? tr('Apprendre à jouer') : m.id === 'sandbox' ? tr('Or illimité, les deux camps') : tr('Défier un dieu rival');
+      return `<button type="button" class="mfm-mode${isNew ? ' is-new' : ''}" data-act="mode" data-id="${m.id}">${isNew ? burst() : ''}<span class="mfm-card"><span class="mfm-pic">${img(MODE_ART[m.id])}</span><b>${esc(m.nom)}</b><small>${esc(note)}</small>${isNew ? img('card-dos.jpg', 'mfm-veil') : ''}</span></button>`;
     }).join('');
     return `<div class="mfm-bg">${img('bg-home.jpg')}</div><div class="mfm-fade"></div>`
       + `<h1 class="mfm-title">Myths<br>Fight</h1><nav class="mfm-modes" aria-label="${esc(tr('Modes de jeu'))}">${cards}</nav>`
@@ -85,10 +97,13 @@ const MFMenu = (function () {
       return `<div class="mfm-sky${locked ? ' is-locked' : ''}" data-band="${b.id}"><img src="assets/ui/menu-bg.png" alt="" draggable="false"><i></i>`
         + `<button type="button" data-act="god" data-id="${b.id}"><b>${esc(F.nom)}</b><small>${esc(locked ? tr('En développement') : tr('Jouable'))}</small></button></div>`;
     }).join('');
-    const nav = modes().map((m) => `<button type="button" data-act="mode" data-id="${m.id}"${m.available ? '' : ' disabled'}${m.id === 'ia' ? ' aria-pressed="true"' : ''}>${esc(m.nom)}${m.available ? '' : ' · ' + esc(tr('à venir'))}</button>`).join('');
+    const duel = MFProgress.unlocked('ia'), here = duel ? 'ia' : 'intro';
+    const nav = modes().map((m) => `<button type="button" data-act="mode" data-id="${m.id}"${canPlay(m) ? '' : ` disabled title="${esc(lockNote(m))}"`}${m.id === here ? ' aria-pressed="true"' : ''}>${esc(m.nom)}${canPlay(m) ? '' : ' · ' + esc(m.available ? tr('verrouillé') : tr('à venir'))}</button>`).join('');
+    const arena = duel ? `${levels()}<p class="mfm-note"></p>${fog()}<button type="button" class="mfm-play" data-act="play">${esc(tr("Entrer dans l'Arène"))}</button>`
+      : `<p>${esc(tr("Terminez l'introduction pour défier un dieu rival."))}</p><button type="button" class="mfm-play" data-act="mode" data-id="intro">${esc(tr("Commencer l'introduction"))}</button>`;
     return `${bands}<header class="mfm-top"><h1>Myths Fight</h1><nav class="mfm-tabs" aria-label="${esc(tr('Modes de jeu'))}">${nav}</nav>`
       + `<nav class="mfm-links" aria-label="${esc(tr('Menu'))}"><button type="button" data-act="codex">${esc(tr('Codex'))}</button><button type="button" data-act="options">${esc(tr('Options'))}</button>${langWidget()}</nav></header>`
-      + `<section class="mfm-arena"><h2></h2><p class="mfm-line"></p><div class="mfm-open">${levels()}<p class="mfm-note"></p>${fog()}<button type="button" class="mfm-play" data-act="play">${esc(tr("Entrer dans l'Arène"))}</button></div><p class="mfm-closed">${esc(tr('En développement'))}</p></section>`
+      + `<section class="mfm-arena"><h2></h2><p class="mfm-line"></p><div class="mfm-open">${arena}</div><p class="mfm-closed">${esc(tr('En développement'))}</p></section>`
       + `<button type="button" class="mfm-switch" data-act="style" data-id="cartes"><svg aria-hidden="true" viewBox="0 0 44 40"><g stroke="#12142B" stroke-width="1.5"><rect x="5" y="8" width="17" height="26" rx="2.5" fill="#B4AECB" transform="rotate(-14 13 21)"/><rect x="22" y="8" width="17" height="26" rx="2.5" fill="#F6C453" transform="rotate(14 31 21)"/><rect x="13.5" y="4" width="17" height="27" rx="2.5" fill="#FFF6E3"/></g><path d="M22 11L26 17.5L22 24L18 17.5Z" fill="#12142B"/></svg>${esc(tr('Menu cartes'))}</button>`;
   }
   // Places the four bands: slanted columns on a wide screen, slanted rows on a tall one. The chosen band is wider.
@@ -164,7 +179,7 @@ const MFMenu = (function () {
   function codex() {
     const notes = { histoire: tr('Le monde et le choc des panthéons'), bestiaire: tr('Créatures, bâtiments et sanctuaires'), guide: tr('Règles, économie et contrôles') };
     const art = { histoire: 'card-histoire.jpg', bestiaire: 'card-galerie.jpg', guide: 'card-guide.jpg' };
-    const film = bigCard('film', '', 'card-film.jpg', tr('Introduction'), tr("Le film d'ouverture"));
+    const film = bigCard('film', '', 'card-film.jpg', tr('Prologue'), tr("Le film d'ouverture"));
     return `<div class="mfm-bg">${img('bg-codex.jpg')}</div><div class="mfm-fade"></div><div class="mfm-page">${head(tr('Codex'))}<main class="mfm-trio">` + film
       + CODEX_ENTRIES.map((c) => bigCard('entry', c.id, art[c.id], c.label, notes[c.id])).join('') + '</main></div>';
   }
@@ -209,10 +224,25 @@ const MFMenu = (function () {
     const loser = won ? foe.faction : me.faction, name = (id) => FACTIONS[id].nom;
     const recap = w.sandbox ? fill(tr('{0} contre {1}, bac à sable, {2}'), name(me.faction), name(foe.faction), duration(w.t))
       : fill(tr('{0} contre {1}, IA {2}, {3}'), name(me.faction), name(foe.faction), AI_LEVELS[foe.aiLevel] ? AI_LEVELS[foe.aiLevel].nom : '', duration(w.t));
+    const g = w.progress, gain = !g ? '' : g.opened ? tr('Bac à sable débloqué !') : fill(tr('Bac à sable : {0} sur {1} victoires'), g.wins, MFProgress.HARD_WINS);
     return `<div class="mfm-bg">${img(SKY_ART[winner] || 'bg-codex.jpg')}</div><div class="mfm-fade"></div><i class="mfm-shade"></i><div class="mfm-page ${won ? 'is-won' : 'is-lost'}">`
       + `<div class="mfm-fall" aria-hidden="true"><div class="mfm-card is-fallen">${img(PORTRAIT[loser] || 'card-dos.jpg')}</div><div class="mfm-card is-winner"><span class="mfm-pic">${img(PORTRAIT[winner] || 'card-dos.jpg')}</span><b>${esc(name(winner))}</b><small>${esc(tr('règne sur cet âge'))}</small></div></div>`
-      + `<main class="mfm-verdict"><h1>${esc(won ? tr('Victoire !') : tr('Défaite'))}</h1><p>${esc(won ? tr('Le Sanctuaire ennemi est tombé.') : tr('Votre Sanctuaire est tombé.'))}</p><p class="mfm-recap">${esc(recap)}</p>`
+      + `<main class="mfm-verdict"><h1>${esc(won ? tr('Victoire !') : tr('Défaite'))}</h1><p>${esc(won ? tr('Le Sanctuaire ennemi est tombé.') : tr('Votre Sanctuaire est tombé.'))}</p><p class="mfm-recap">${esc(recap)}</p>${gain ? `<p class="mfm-gain">${esc(gain)}</p>` : ''}`
       + `<div><button type="button" class="mfm-play" data-act="restart">${esc(won ? tr('Rejouer') : tr('Revanche'))}</button><button type="button" class="mfm-second" data-act="quit">${esc(tr('Menu principal'))}</button></div></main></div>`;
+  }
+
+  /* End of the introduction (js3d/tutorial.js): what it opened, and what the game still lacks. */
+  function epilogue() {
+    const g = game.world().progress, missing = [
+      [tr('Arbre de compétences'), tr("Chaque lignée de créatures aura le sien, avec de vrais choix à faire.")],
+      [tr('Attaques et pouvoirs des créatures'), tr("Beaucoup de créatures n'ont pas encore leur façon de combattre ni leurs pouvoirs.")],
+      [tr('Decks'), tr("Vous composerez votre jeu de cartes avant la partie. Pour l'instant, vous jouez toutes celles de votre panthéon.")],
+      [tr('Multijoueur et éditeur de cartes'), tr("Leurs cartes restent face cachée dans le menu.")]];
+    return `<div class="mfm-bg">${img(SKY_ART.olympe)}</div><div class="mfm-fade"></div><i class="mfm-shade"></i><div class="mfm-page"><main class="mfm-epilogue"><section>`
+      + `<h1>${esc(tr('Victoire !'))}</h1><p>${esc(tr("La Grande Pyramide est tombée. Vous connaissez maintenant l'essentiel : bâtir, évoluer, foudroyer, et percer jusqu'au Sanctuaire."))}</p>`
+      + (g && g.opened ? `<p class="mfm-gain">${esc(tr('Joueur vs IA débloqué !'))}</p>` : '') + `<p class="mfm-recap">${esc(fill(tr("Gagnez {0} parties contre l'IA {1} pour ouvrir le Bac à sable. Votre progression est gardée dans ce navigateur."), MFProgress.HARD_WINS, AI_LEVELS[MFProgress.HARD_LEVEL].nom))}</p>`
+      + `<div><button type="button" class="mfm-play" data-act="mode" data-id="ia">${esc(tr("Défier l'IA"))}</button><button type="button" class="mfm-second" data-act="quit">${esc(tr('Menu principal'))}</button></div></section>`
+      + `<section class="mfm-panel"><h2>${esc(tr('Un jeu en cours de développement'))}</h2><p>${esc(tr("Vous venez de jouer une version de travail. Il lui manque encore des parties importantes :"))}</p><dl>${missing.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl></section></main></div>`;
   }
 
   // A game waits for its first models (render3d.js, loadGameModels).
@@ -224,13 +254,14 @@ const MFMenu = (function () {
 
   /* --- State → page --- */
   const INNER = { sandbox: ['sable', sandbox], options: ['options', options], codex: ['codex', codex], pause: ['pause', pause], over: ['fin', over] };
-  const VIEW_OF = { accueil: cardsHome, choix: cardsChoice, fresque: fresco, histoire: story, guide: guide, attente: loading };
+  const VIEW_OF = { accueil: cardsHome, choix: cardsChoice, fresque: fresco, histoire: story, guide: guide, attente: loading, epilogue: epilogue };
   Object.values(INNER).forEach((v) => { VIEW_OF[v[0]] = v[1]; });
   function screen() {   // '' = nothing to show, the game (or the 2D canvas menus) has the screen
     if (ui.mode === 'menu' || ui.mode === 'faction') return style() === 'fresque' ? 'fresque' : ui.mode === 'faction' ? 'choix' : 'accueil';
     if (!game) return '';
     if (ui.mode === 'codextext') return ui.codexPage === 'guide' ? 'guide' : 'histoire';
     if (ui.mode === 'play') return game.loading() == null ? '' : 'attente';
+    if (ui.mode === 'over' && game.world().tutorial) return 'epilogue';   // the introduction cannot be lost
     return INNER[ui.mode] ? INNER[ui.mode][0] : '';
   }
   const setting = (key) => (key === 'renderer' ? window.MF_RENDER : MFSettings.get(key));
@@ -245,7 +276,7 @@ const MFMenu = (function () {
     if (arena) {
       arena.querySelector('h2').textContent = F.nom;
       arena.querySelector('.mfm-line').textContent = fill(tr('{0}. {1} lignées, {2}.'), F.sanctuaire, F.lineages.length, F.divine.nom);
-      arena.querySelector('.mfm-note').textContent = levelNote(ui.difficulty);
+      const note = arena.querySelector('.mfm-note'); if (note) note.textContent = levelNote(ui.difficulty);
       arena.classList.toggle('is-locked', locked);
       layoutFresco();
     }
@@ -293,6 +324,8 @@ const MFMenu = (function () {
     root.lang = MFI18N.getLang();
     stage.innerHTML = VIEW_OF[s]();
     paint();
+    if (s === 'accueil' && GAME_MODES.some((m) => MFProgress.isNew(m.id))) chime();
+    if (s === 'accueil' || s === 'fresque') GAME_MODES.forEach((m) => MFProgress.shown(m.id));   // each card turns over once
     if (had) { const b = stage.querySelector('button:not([disabled])'); if (b) b.focus({ preventScroll: true }); }   // keyboard users keep their place
     if (!preloaded) {   // the next screen's pictures, once this one is on its way
       preloaded = true;
@@ -313,13 +346,15 @@ const MFMenu = (function () {
     else if (name === 'codex') { ui.codexFrom = 'menu'; ui.mode = 'codex'; }
     else if (name === 'options') { ui.optionsFrom = ui.mode === 'pause' ? 'pause' : 'menu'; ui.mode = 'options'; }
     else if (name === 'mode') {
-      if (id === 'sandbox') { ui.controlledSide = 'left'; ui.mode = 'sandbox'; }
-      else if (id === 'ia' && style() === 'cartes') ui.mode = 'faction';
+      if (!MFProgress.unlocked(id)) return;
+      if (id === 'intro') { if (game) game.tutorial(); else window.MF_toggleRenderer(); }   // the introduction is a 3D match
+      else if (id === 'sandbox') { ui.controlledSide = 'left'; ui.mode = 'sandbox'; }
+      else if (id === 'ia') ui.mode = style() === 'cartes' ? 'faction' : 'menu';
     }
     else if (name === 'back') goBack();
     else if (name === 'god') { god = id; paint(); }
     else if (name === 'level') { ui.difficulty = id; paint(); }
-    else if (name === 'play' && !factionLocked(god)) start(god);
+    else if (name === 'play' && MFProgress.unlocked('ia') && !factionLocked(god)) start(god);
     // Inner screens (3D)
     else if (name === 'entry') { if (id === 'bestiaire') openBestiaireOverlay(); else { ui.codexPage = id; page = 0; ui.mode = 'codextext'; } }
     else if (name === 'film') MFIntro.replay();
@@ -368,9 +403,10 @@ const MFMenu = (function () {
     },
     // Called every frame: shows the right screen, rebuilds it only when something it depends on changed.
     sync: function () {
+      if (ui.mode === 'faction' && !MFProgress.unlocked('ia')) ui.mode = 'menu';
       const now = screen();
       if (!now) { if (!root.hidden) { root.hidden = true; langOpen = false; built = ''; } return; }
-      const key = now + '|' + MFI18N.getLang() + '|' + langOpen;
+      const key = now + '|' + MFI18N.getLang() + '|' + langOpen + '|' + MFProgress.stamp();
       if (key !== built) { build(); built = key; }
       if (root.hidden) { root.hidden = false; paint(); }
       if (game && watched !== watch()) paint();

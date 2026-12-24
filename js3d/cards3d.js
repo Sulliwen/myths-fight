@@ -121,7 +121,7 @@ const Cards3D = (function () {
   const fanCard = (ref) => ({ uid: 'fan', kind: BUILDING_DEFS[ref].type === 'tower' ? 'tour' : 'lignee', ref: ref, fan: true });
   /* Pointer pressed on a card of the HUD. Released there: usual placement ; further: drag. */
   function take(ref) {
-    if (MFUI.mode !== 'play' || cards()) return;
+    if (MFUI.mode !== 'play' || cards() || Tutorial.refuses('build', ref)) return;
     const again = MFUI.placing === ref, card = fanCard(ref);
     start(card, 'press'); grab.fan = card; grab.again = again; pos.delete('fan'); measureFan();
   }

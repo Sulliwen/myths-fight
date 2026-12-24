@@ -49,8 +49,8 @@ function applyCatapultLunge(u) {
 
 /* Mode debug des sorts (réglage Options `debugSpells`, voir data.js) : pour le JOUEUR uniquement,
  * tous les pouvoirs divins deviennent débloqués + niveau max, sans cooldown ni coût en Faveur.
- * Réversible : désactiver rend aux sorts leur état réel de la partie. N'affecte jamais l'IA. */
-function spellsDebug(p) { return p && !p.isAI && typeof MFSettings !== 'undefined' && !!MFSettings.get('debugSpells'); }
+ * Réversible : désactiver rend aux sorts leur état réel de la partie. N'affecte jamais l'IA, ni l'introduction (`p.lesson`). */
+function spellsDebug(p) { return p && !p.isAI && !p.lesson && typeof MFSettings !== 'undefined' && !!MFSettings.get('debugSpells'); }
 
 function opposite(side) { return side === 'left' ? 'right' : 'left'; }
 
@@ -2954,7 +2954,7 @@ function updateWorld(world, dt) {
     }
     const reached = wv.dir > 0 ? wv.x >= enemySanc.x : wv.x <= enemySanc.x;
     if (reached) {                                     // arrivée au sanctuaire ennemi : un coup puis la vague s'éteint
-      damage(world, enemySanc, T.sancDmg, 'magie'); addShake(5);
+      damage(world, enemySanc, T.sancDmg, 'magie'); addShake(5); sfxCombat('power', 'shore', enemySanc.x);
       for (const c of wv.carried) if (!c.u.dead) {
         damage(world, c.u, c.u.maxHp * T.hurt / typeMult('divine', c.u.armor), 'divine');   // the share itself, whatever the armour
         if (!c.u.dead) applyStatus(c.u, { tag: 'tsunami:fin', kind: 'etourdi', rooted: true, disarmed: true, dur: T.stun });

@@ -1,0 +1,329 @@
+/* =====================================================================
+ * Myths Fight 3D — tutorial.js
+ * The introduction (docs/06 « Introduction »): a real match, Olympus against Khemet, that Athena explains step by step.
+ * The rules are those of sim.js. This file only stops time while she speaks, stages the enemy, hands out the gold a
+ * step needs, and refuses the orders that would skip a lesson.
+ *
+ * A step: { part, title, text, … } — see STEPS. With goals it ends when they are all met ; without, on « Continuer ».
+ *   live   time runs (otherwise the world is still)      cam    where the view goes : { x, y, zoom = share of the usual width }
+ *   spot   selector of the HUD element lit up            pin    place of the world under the arrow : { x, y, h }
+ *   allow  orders accepted : true, or { build, evolve, power, cast }      gold   gold the player is sure to have
+ *   right  her sheet starts on the right; it changes side by itself when it hides the target (`at`, else `pin`)
+ *   board  large sheet in the middle                     enter / tick   what happens in the world
+ * main3d.js calls: start, reset, tick (before the simulation), sync (after the HUD), refuses, key.
+ * Look: assets/ui/menus/tutorial.css.
+ * ===================================================================== */
+const Tutorial = (function () {
+  const HOME = 'oly_hoplite', ARCHERS = 'oly_chasseur', TOWER = 'oly_tour';
+  const FOE_HOMES = ['khe_bia', 'khe_serpent'], TROOP_X = 420;
+  const FLOOR = 0.4;            // own Sanctuary: Athena never lets it go under this share, the lesson cannot be lost
+  const CRACKED = 0.4;          // health left to the Great Pyramid for the last lesson
+  const GIFT = 300;             // gold given for the last lesson
+  const PARTS = 6, CHECK_T = 0.9, FLY_T = 1.5, TIP_T = 7, SLOW_FIGHT = 40;
+  const WIDEST = 80;           // step « Parcourir la route »: widest view (world units). Beyond 86 the whole road fits the screen and nothing scrolls any more
+  const ROAD_VIEW = 58;        // same step, view at the start: room to come closer and to move away, on a phone too
+  const AIM_ROOM = 90;         // Lightning: a click this close to the group (sim units), the arrow above it included, strikes its middle
+  const ROOM = 5;              // sim units left free on each side of the place shown for a building
+  const LOW_SCREEN = 1.35;     // phone on its side: the view stays wide enough to show both edges of the camp
+  const num = (v) => Number(v).toLocaleString(MFI18N.getLang());
+  const fill = (s, ...v) => s.replace(/\{(\d)\}/g, (_, i) => v[+i]);
+  // Finger or mouse, for the wording: the last pointer used. MFEnv.touch is also true on a computer that merely has a touch driver.
+  let finger = !!(window.matchMedia && matchMedia('(hover: none)').matches);
+  const touch = () => finger;
+
+  /* --- The world --- */
+  const mine = (w, id) => w.buildings.find((b) => !b.dead && b.side === 'left' && b.defId === id);
+  const units = (w, side) => w.units.filter((u) => !u.dead && u.side === side);
+  const mid = (list) => (list.length ? { x: list.reduce((a, u) => a + u.x, 0) / list.length, y: list.reduce((a, u) => a + u.y, 0) / list.length } : null);
+  const above = (e, h) => (e ? { x: e.x, y: e.y, h: h } : null);
+  /* Khemet's camp: built for good, but its dwellings sleep until the last lesson. */
+  function camp(w) {
+    const p = w.players.right;
+    for (const id of FOE_HOMES) { p.gold = BUILDING_DEFS[id].cost; buyBuilding(w, p, id); }
+    for (const b of w.buildings) if (b.side === 'right') b.paused = true;
+    p.gold = CFG.startGold;
+  }
+  function troop(w, id, n, x, hp) {
+    const b = w.buildings.find((o) => o.side === 'right' && o.defId === id), out = [];
+    for (let i = 0; b && i < n; i++) {
+      if (!spawnUnit(w, b)) break;
+      const u = w.units[w.units.length - 1]; u.x = x + Math.floor(i / 3) * 12; u.y = LANE_Y + (i % 3 - 1) * 11;
+      if (hp) u.hp = Math.min(u.hp, hp);
+      out.push(u);
+    }
+    return out;
+  }
+  function awake(w) {   // last lesson: Khemet plays for real, behind a cracked Pyramid
+    const s = w.players.right.sanctuaire; s.hp = Math.round(s.maxHp * CRACKED);
+    for (const b of w.buildings) if (b.side === 'right') b.paused = false;
+    w.players.left.gold += GIFT;
+  }
+  /* What always holds during the introduction. `last`: the last lesson has begun. */
+  function guard(w, last) {
+    const s = w.players.left.sanctuaire; s.hp = Math.max(s.hp, s.maxHp * FLOOR);
+    if (!last) { const f = w.players.right.sanctuaire; f.hp = f.maxHp; }
+  }
+  function hurry(foes, t) {   // a fight that lasts too long: the enemies weaken, then fall
+    if (t > SLOW_FIGHT) for (const u of foes) u.hp = Math.min(u.hp, 1);
+    if (t > SLOW_FIGHT * 1.8) for (const u of foes) u.dead = true;
+  }
+
+  /* --- Large sheets --- */
+  const ROLE_NOTE = {
+    oly_hoplite: () => tr("Première ligne. Solide, il tient la route."),
+    oly_chasseur: () => tr("Tireuses. Elles frappent de loin, mais tombent vite."),
+    oly_limier: () => tr("Bêtes rapides, bon marché. Elles sont les premières au combat."),
+    oly_serpent: () => tr("Magie. Leur venin traverse les armures lourdes."),
+    oly_geant: () => tr("Colosses. Lents et chers, très durs à abattre."),
+    oly_gorgone: () => tr("Tireuses. Leurs pouvoirs ralentissent, puis pétrifient."),
+    oly_tour: () => tr("Tour de défense. Aucune créature, aucun revenu : elle tire."),
+  };
+  function cardsBoard() {
+    return `<ul class="mft-cards">${FACTIONS.olympe.buildOrder.map((id) => { const d = BUILDING_DEFS[id];
+      return `<li${d.type === 'tower' ? ' class="is-tower"' : ''}><img src="assets/ui/build-icons/${id}.png" alt=""><b>${esc(d.nom)}</b><i>${fill(esc(tr('{0} or')), d.cost)}</i><span>${esc(ROLE_NOTE[id]())}</span></li>`; }).join('')}</ul>`;
+  }
+  function ranksBoard() {
+    const tiers = [[1, 2, tr('Mortel'), tr("Un homme, rien de plus.")], [3, 4, tr('Surnaturel'), tr("Le mythe devient vrai.")], [5, 6, tr('Mythologique'), tr("Un héros des grands récits.")], [7, 7, tr('Divin'), tr("Un dieu descend dans l'Arène.")]];
+    return `<ol class="mft-ranks">${tiers.map(([a, b, name, note], i) => `<li><img src="assets/ui/menus/tier-${i + 1}.jpg" alt=""><b>${esc(name)}</b><i>${esc(a === b ? fill(tr('Rang {0}'), a) : fill(tr('Rangs {0} et {1}'), a, b))}</i><strong>${esc(creatureName(HOME, a))}</strong><span>${esc(note)}</span></li>`).join('')}</ol>`
+      + `<p class="mft-quota"><span>${esc(tr('Places par rang'))}</span>${[1, 2, 3, 4, 5, 6, 7].map((r) => `<i><small>${r}</small>${CFG.rankQuota[r]}</i>`).join('')}</p>`;
+  }
+
+  /* --- The lessons --- */
+  const buildStep = (id, o) => Object.assign({
+    allow: { build: id }, gold: () => BUILDING_DEFS[id].cost,
+    pin: (w) => (carrying() ? o.at(w) : null), spot: () => (carrying() ? null : `.mfh-slot[data-id="${id}"]`), goals: () => [[fill(tr('Construire : {0}'), BUILDING_DEFS[id].nom), (w) => !!mine(w, id)]],
+  }, o);
+  const carrying = () => !!MFUI.placing || Cards3D.busy();
+  const STEPS = [
+    /* 1. The aim of the game */
+    { part: 1, wide: true, title: () => tr("Bienvenue dans l'Arène"), next: () => tr('Commencer'),
+      text: () => [tr("Je suis Athéna. Khemet veut régner sur cet âge, et l'Olympe vous a choisi pour champion. Six leçons, et la dernière est une bataille : je reste à vos côtés."),
+        ['note', tr("Myths Fight est en cours de développement. Des parties importantes du jeu manquent encore ; je vous les dirai à la fin.")]] },
+    { part: 1, title: () => tr('Votre Sanctuaire'), right: true, cam: () => ({ x: 60, zoom: 0.8 }), pin: (w) => above(w.players.left.sanctuaire, 6), spot: () => '.mfh-camp.is-left',
+      text: () => [tr("Le Parthénon est le cœur de votre camp. S'il tombe, vous perdez."), tr("Sa vie s'affiche en haut de l'écran.")] },
+    { part: 1, title: () => tr('Le but du jeu'), cam: () => ({ x: MAP_W - 60, zoom: 0.8 }), pin: (w) => above(w.players.right.sanctuaire, 6), spot: () => '.mfh-camp.is-right',
+      text: () => [tr("Au bout de la route se dresse la Grande Pyramide, le Sanctuaire de Khemet."), tr("Détruisez-la, et la victoire est à vous. Il n'y a pas d'autre moyen de gagner.")] },
+    { part: 1, title: () => tr('Parcourir la route'), free: true, allow: {}, cam: () => ({ x: MAP_W / 2, zoom: Math.min(1.3, ROAD_VIEW / defaultZoom(window.innerWidth)) }),
+      text: () => [touch() ? tr("Glissez un doigt pour déplacer la vue. Écartez deux doigts pour l'approcher.") : tr("Poussez la souris contre un bord de l'écran, ou tenez une flèche du clavier. La molette approche et éloigne la vue.")],
+      enter: (w, S) => { S.moved = 0; S.zoomed = 0; S.px = panX; S.pz = panZ; S.z = zoom; },
+      tick: (w, S) => { if (zoom > WIDEST) setZoom(WIDEST); if (!fly) { S.moved += Math.hypot(panX - S.px, panZ - S.pz); S.zoomed += Math.abs(zoom - S.z) / S.z; } S.px = panX; S.pz = panZ; S.z = zoom; },
+      goals: () => [[tr('Déplacer la vue'), (w, S) => S.moved > 8], [tr('Approcher ou éloigner la vue'), (w, S) => S.zoomed > 0.06]] },
+
+    /* 2. Gold and dwellings */
+    { part: 2, title: () => tr("L'or"), spot: () => '.mfh-gold', cam: () => ({ x: 130, zoom: 0.8 }),
+      text: () => [fill(tr("Tout se construit avec de l'or. Vous en recevez {0} toutes les {1} secondes, sans rien faire."), CFG.incomeBase, CFG.incomeTick), tr("C'est peu. À vous d'augmenter ce revenu.")] },
+    { part: 2, title: () => tr('Vos cartes'), spot: () => '.mfh-slot',
+      text: () => [tr("Chaque carte construit un bâtiment. Son prix est écrit dessus."), tr("La plupart sont des demeures. Une demeure produit toujours la même lignée de créatures, sans s'arrêter.")] },
+    buildStep(HOME, { part: 2, title: () => tr('Votre première demeure'), at: (w) => freeSpot(w, HOME, 170, 132),
+      text: () => [touch() ? tr("Glissez la carte du Gymnase vers votre camp, sur l'herbe, puis lâchez-la.") : tr("Cliquez sur la carte du Gymnase, puis sur l'herbe de votre camp. Vous pouvez aussi l'y glisser.")] }),
+    { part: 2, title: () => tr("Construire, c'est investir"), pin: (w) => above(mine(w, HOME), 4), cam: (w) => ({ x: mine(w, HOME).x, zoom: 0.7 }), spot: () => '.mfh-gold',
+      text: () => { const d = BUILDING_DEFS[HOME]; return [fill(tr("Le Gymnase forme un Hoplite toutes les {0} secondes."), num(d.interval)), fill(tr("Il ajoute aussi {0} or à chacun de vos versements. Plus vous avez de demeures, plus vite vous en bâtissez d'autres."), d.income)]; } },
+    { part: 2, title: () => tr('Le premier Hoplite'), live: true, allow: {}, pin: (w) => above(mine(w, HOME), 4),
+      text: () => [tr("L'anneau du Gymnase se remplit. Quand il est plein, un Hoplite en sort.")],
+      enter: (w) => { mine(w, HOME).spawnTimer = 4; }, goals: () => [[tr('Attendre un Hoplite'), (w, S) => { if (!units(w, 'left').length) return false; S.seen = S.seen || w.t; return w.t - S.seen > 1.6; }]] },
+    { part: 2, title: () => tr('Ils se battent seuls'), pin: (w) => above(units(w, 'left')[0], 3), cam: (w) => ({ x: units(w, 'left')[0].x + 40, zoom: 0.55 }),
+      text: () => [tr("Vos créatures marchent vers le Sanctuaire ennemi et combattent sans vous."), tr("Vous ne les dirigez pas. Votre art est de choisir qui sort de vos demeures, et quand.")] },
+
+    /* 3. The kinds of cards */
+    { part: 3, wide: true, title: () => tr('Les types de cartes'), board: cardsBoard, enter: camp,
+      text: () => [tr("Aucune ne gagne seule. Chaque attaque est forte contre certaines armures et faible contre d'autres : mélangez vos lignées.")] },
+    { part: 3, title: () => tr('Khemet attaque'), cam: () => ({ x: TROOP_X - 60, zoom: 0.8 }), pin: (w) => above(mid(units(w, 'right')), 4),
+      enter: (w) => { troop(w, 'khe_bia', 3, TROOP_X, 50); }, text: () => [tr("Des Conscrits avancent sur la route. Un seul Hoplite ne suffira pas."), tr("Je retiens le temps. Préparez votre défense.")] },
+    buildStep(ARCHERS, { part: 3, title: () => tr('Tirer de loin'), cam: () => ({ x: 170, zoom: 0.8 }), at: (w) => freeSpot(w, ARCHERS, 200, 132),
+      text: () => [tr("Construisez un Bois sacré. Ses chasseresses tirent par-dessus vos Hoplites, qui les protègent."), tr("L'or de cette leçon vous est offert.")] }),
+    buildStep(TOWER, { part: 3, title: () => tr('Une tour'), at: (w) => freeSpot(w, TOWER, 236, LANE_Y),
+      text: () => [tr("Posez maintenant une Colonne de bronze. Elle frappe tout ennemi qui passe à sa portée."), tr("C'est la seule carte qui se pose aussi sur la route.")] }),
+    { part: 3, title: () => tr('Tenir la route'), live: true, allow: {}, cam: () => ({ x: 300, zoom: 0.8 }),
+      enter: (w) => { mine(w, ARCHERS).spawnTimer = 1; mine(w, HOME).spawnTimer = Math.min(3, mine(w, HOME).spawnTimer); },
+      tick: (w, S) => hurry(units(w, 'right'), S.t),
+      text: () => [fill(tr("Regardez-les se battre. Chaque ennemi abattu vous rapporte {0} or."), CFG.bounty.mortel)], goals: () => [[tr("Repousser l'attaque"), (w) => !units(w, 'right').length]] },
+
+    /* 4. Evolution */
+    { part: 4, title: () => tr('Choisir une demeure'), allow: {}, cam: (w) => ({ x: mine(w, HOME).x + 30, zoom: 0.7 }), pin: (w) => above(mine(w, HOME), 4),
+      enter: () => { MFUI.selected = null; },
+      text: () => [touch() ? tr("Touchez votre Gymnase pour ouvrir sa fiche.") : tr("Cliquez sur votre Gymnase pour ouvrir sa fiche.")], goals: () => [[tr('Ouvrir la fiche du Gymnase'), (w) => MFUI.selected === mine(w, HOME)]] },
+    evolveStep(2, { title: () => tr('Évoluer'), text: () => [fill(tr("Une demeure évolue du rang 1 au rang 7. Le rang 2 coûte {0} or."), CFG.evolve[2]), tr("Seule cette demeure change : ses prochaines créatures naîtront plus fortes. Celles qui marchent déjà restent comme elles sont.")] }),
+    { part: 4, wide: true, title: () => tr('Sept rangs, quatre paliers'), board: ranksBoard,
+      text: () => [tr("Changer de palier change la créature et peut lui donner un pouvoir. Les places sont comptées, toutes lignées confondues : une seule demeure peut atteindre le rang 7.")] },
+    evolveStep(3, { title: () => tr('Franchir un palier'), text: () => [tr("Zeus vous offre l'or du rang 3. Montez encore le Gymnase.")] }),
+    { part: 4, title: () => tr('Le Myrmidon'), live: true, allow: {}, pin: (w) => above(elite(w) || mine(w, HOME), 4),
+      enter: (w) => { mine(w, HOME).spawnTimer = 3; MFUI.selected = null; }, text: () => [tr("Regardez qui sort du Gymnase.")],
+      goals: () => [[tr('Attendre un Myrmidon'), (w, S) => { if (!elite(w)) return false; S.seen = S.seen || w.t; return w.t - S.seen > 1.6; }]] },
+    { part: 4, title: () => tr('Une autre créature'), pin: (w) => above(elite(w), 3), cam: (w) => ({ x: elite(w).x + 30, zoom: 0.5 }),
+      text: () => [tr("Les Myrmidons d'Achille serrent leurs boucliers : côte à côte, ils encaissent mieux."), tr("En partie, cliquez sur n'importe quelle créature pour lire sa vie, son attaque, son armure et ses pouvoirs.")] },
+
+    /* 5. Favour and divine powers */
+    { part: 5, title: () => tr('La Faveur'), spot: () => '.mfh-faith', enter: (w) => { MFUI.selected = null; const p = w.players.left; p.faveur = faveurMax(p); },
+      text: () => [tr("Votre seconde ressource. Elle remonte toute seule, et ne sert qu'aux pouvoirs divins."), tr("Un pouvoir coûte de la Faveur, puis se recharge. Gardez-le pour le bon moment.")] },
+    { part: 5, title: () => tr('La Foudre de Zeus'), allow: { power: 0, cast: aimHelp }, no: () => tr('Visez les ennemis'),
+      cam: () => ({ x: TROOP_X, zoom: 0.7 }), spot: () => (MFUI.divineMode === 0 ? null : '.mfh-power[data-id="0"]'), pin: (w, S) => above(mid(S.foes), 4),
+      enter: (w, S) => { S.foes = troop(w, 'khe_bia', 6, TROOP_X, 30); w.players.left.powerCd[0] = 0; }, tick: (w, S) => { const p = w.players.left; if (!S.struck) p.faveur = faveurMax(p); S.struck = p.powerCd[0] > 0; },
+      text: () => [tr("Des ennemis se serrent sur la route : c'est le moment."), touch() ? tr("Touchez la Foudre, puis le milieu du groupe.") : fill(tr("Choisissez la Foudre, ou la touche {0}, puis cliquez au milieu du groupe."), keyLabel(Keybinds.get('power1')))],
+      goals: () => [[tr('Foudroyer le groupe'), (w, S) => !!S.struck]] },
+    { part: 5, title: () => tr('Le ciel répond'), live: true, allow: {}, text: () => [tr("Bien visée, la Foudre renverse un combat perdu.")],
+      tick: (w, S) => { if (S.t > 3) hurry(units(w, 'right'), S.t + SLOW_FIGHT * 0.7); }, goals: () => [[tr('Achever les survivants'), (w, S) => S.t > 2.5 && !units(w, 'right').length]] },
+    { part: 5, title: () => tr('Le trône des dieux'), right: true, allow: {}, cam: () => ({ x: 60, zoom: 0.8 }), pin: (w) => above(w.players.left.sanctuaire, 6),
+      text: () => [touch() ? tr("Touchez votre Sanctuaire : c'est là que grandissent vos pouvoirs.") : tr("Cliquez sur votre Sanctuaire : c'est là que grandissent vos pouvoirs.")],
+      goals: () => [[tr('Ouvrir la fiche du Sanctuaire'), (w) => MFUI.selected === w.players.left.sanctuaire]] },
+    { part: 5, title: () => tr('Renforcer vos pouvoirs'), spot: () => '.mfh-sheet',
+      text: () => { const P = FACTIONS.olympe.powers; return [tr("Ici, l'or rend la Foudre plus forte et plus fréquente, et agrandit votre réserve de Faveur."), fill(tr("Au niveau {0}, la Foudre ouvre l'Orage ; au niveau {1}, la Tempête. La Colère de Poséidon s'achète {2} or."), P[1].reqLvl, P[2].reqLvl, P[3].unlock)]; } },
+
+    /* 6. The battle */
+    { part: 6, title: () => tr('À vous de jouer'), next: () => tr("À l'assaut"), cam: () => ({ x: MAP_W - 60, zoom: 0.8 }), pin: (w) => above(w.players.right.sanctuaire, 6),
+      enter: () => { MFUI.selected = null; }, text: () => [tr("Khemet se réveille : ses demeures produisent à leur tour. Mais Zeus a fissuré la Grande Pyramide."), fill(tr("Voici {0} or. Construisez, évoluez, foudroyez, et abattez-la."), GIFT)] },
+    { part: 6, title: () => tr('Abattre la Grande Pyramide'), live: true, last: true, allow: true, enter: awake, cam: () => ({ x: 130, zoom: 1 }),
+      text: (w, S) => [tip(w, S)], goals: () => [[tr('Détruire le Sanctuaire de Khemet'), (w) => w.state === 'over']] },
+  ];
+  /* Lightning of the lesson: near the group, the bolt goes to its middle (`g`, the point aimed at, is moved there). */
+  function aimHelp(g, S) { const m = mid(S.foes); if (groundDist(m, g.x, g.y) > AIM_ROOM) return false; g.x = m.x; g.y = m.y; return true; }
+  function evolveStep(rank, o) {
+    const open = (w) => selectionOf(MFUI).length === 1 && MFUI.selected === mine(w, HOME);
+    return Object.assign({ part: 4, allow: { evolve: true }, gold: () => CFG.evolve[rank], spot: (w) => (open(w) ? '.mfh-evolve' : null), pin: (w) => (open(w) ? null : above(mine(w, HOME), 4)),
+      goals: () => [[fill(tr('Monter le Gymnase au rang {0}'), rank), (w) => mine(w, HOME).rankNum >= rank]] }, o);
+  }
+  /* The place shown for a building: the nearest to x on this row that is free, with some room around it. The first dwelling may stand anywhere. */
+  function freeSpot(w, id, x, y) {
+    const free = (a, b) => canPlaceBuilding(w, w.players.left, id, a, b).ok;
+    for (const row of [y, 132, 228]) for (let d = 0; d <= 120; d += 6) for (const a of [x - d, x + d]) if (free(a, row) && free(a - ROOM, row) && free(a + ROOM, row)) return { x: a, y: row, h: 1 };
+    return { x: x, y: y, h: 1 };
+  }
+  const elite = (w) => units(w, 'left').find((u) => u.creatureId === HOME && u.rankNum >= 3);
+  /* Last lesson: one piece of advice at a time, on what the player could do now. */
+  function tip(w, S) {
+    if (S.tip && S.t - S.tipT < TIP_T) return S.tip;
+    const p = w.players.left, homes = w.buildings.filter((b) => !b.dead && b.side === 'left' && b.type === 'recruit'), foes = units(w, 'right');
+    const cheap = Math.min(...FACTIONS.olympe.buildOrder.map((id) => BUILDING_DEFS[id].cost)), canBuild = p.gold >= cheap && demeuresAtRank(w, p, 1) < rankQuota(1);
+    const canEvolve_ = homes.some((b) => { const c = canEvolve(w, p, b); return c && c.ok && p.gold >= c.cost; });
+    const crowd = p.powerCd[0] <= 0 && p.faveur >= divineCost(p, 0) && foes.some((u) => foes.filter((o) => groundDist(o, u.x, u.y) <= powerDef(p, 0).radius).length >= 3);
+    const list = [crowd && tr("La Foudre est prête, et des ennemis se serrent. Visez-les."),
+      canBuild && homes.length < 5 && tr("Vous avez de l'or : jouez une carte. Chaque demeure augmente aussi votre revenu."),
+      canEvolve_ && tr("Une de vos demeures peut évoluer. Ouvrez sa fiche."),
+      canBuild && tr("Il vous reste de l'or. Ajoutez une lignée différente."),
+      tr("Vos créatures avancent. Suivez-les le long de la route.")].filter(Boolean);
+    S.tip = list.find((t) => t !== S.tip) || list[0]; S.tipT = S.t;
+    return S.tip;
+  }
+
+  /* --- Progress of the lesson --- */
+  const esc = (s) => MFMenu.esc(s);
+  let on = false, at = -1, S = null, fly = null;
+  const step = () => (on ? STEPS[at] : null);
+  const veiled = (s) => !s.goals;   // she speaks: the game takes no order
+  const goalsOf = (s) => (s.goals ? s.goals() : []);
+  function go(i, w) {
+    const s = STEPS[at = i]; S = { t: 0, check: 0, done: [], flip: !!s.right && !tall() };
+    cancelPlacing(); if (Cards3D.busy()) Cards3D.cancel(); MFUI.divineMode = null; MFUI.buildMenu = false; MFUI.toastT = 0;
+    if (s.enter) s.enter(w, S);
+    if (s.cam) { const c = s.cam(w); fly = { x: wx(c.x), zoom: defaultZoom(window.innerWidth) * Math.max(c.zoom || 1, window.innerHeight < 540 ? LOW_SCREEN : 0), t: 0 }; }
+  }
+  function next() { if (on && at < STEPS.length - 1) { Sound.select(); go(at + 1, world); } }
+  /* The player has seen enough: same reward as the end of the last lesson, then the main menu. */
+  function leave() { if (!on) return; Sound.select(); MFProgress.finishIntro(); reset(false); MFUI.overHud = false; MFUI.mode = 'menu'; }
+  function reset(start) { on = !!start; at = -1; S = null; fly = null; }
+  function flyOn(dt) {
+    if (!fly) return;
+    if (fly.set && !veiled(STEPS[at]) && (Math.abs(panX - fly.set[0]) > 0.01 || Math.abs(zoom - fly.set[1]) > 0.01)) { fly = null; return; }   // the player took the view
+    const k = 1 - Math.exp(-4.5 * dt); fly.t += dt;
+    setZoom(zoom + (fly.zoom - zoom) * k); panX += (fly.x - panX) * k; panZ -= panZ * k; clampPan(); fitCamera(); fly.set = [panX, zoom];
+    if (fly.t > FLY_T) fly = null;
+  }
+  /* Before the simulation, every frame of the match. Returns false when time must stand still. */
+  function tick(w, dt) {
+    if (!on) return true;
+    if (at < 0) { w.players.left.lesson = true; go(0, w); }   // `lesson`: the MAX button of the debug mode has no effect here (spellsDebug, sim.js)
+    const s = STEPS[at], p = w.players.left;
+    flyOn(dt); S.t += dt;
+    if (s.gold && !S.check) p.gold = Math.max(p.gold, s.gold());
+    if (s.tick) s.tick(w, S, dt);
+    guard(w, !!s.last);
+    if (s.goals && !s.last) {
+      S.done = goalsOf(s).map(([, met], i) => S.done[i] || !!met(w, S));
+      if (S.done.every(Boolean)) { if (!S.check) Sound.upgrade(); S.check += dt; if (S.check > CHECK_T) go(at + 1, w); }
+    }
+    return !!STEPS[at].live || !!S.struck;   // the bolt falls at once
+  }
+  /* An order of the player: true (and says why) when the lesson does not accept it now. */
+  function refuses(kind, arg) {
+    const s = step(); if (!s || s.allow === true) return false;
+    const a = s.allow && s.allow[kind];
+    if (!S.check && a != null && (a === true || a === arg || (typeof a === 'function' && a(arg, S)))) return false;
+    refuse(s.no && kind === 'cast' ? s.no() : tr("Suivez d'abord la leçon d'Athéna")); return true;
+  }
+  /* Keys: true when the lesson used the key, or keeps it from the game. */
+  function key(e) {
+    const s = step(); if (!s) return false;
+    const go_ = e.key === 'Enter' || e.key === ' ';
+    if (veiled(s)) { if (go_ && !e.repeat) next(); return true; }
+    if (s.free && e.key === 'Enter') { if (!e.repeat) next(); return true; }
+    if (s.allow === true) return false;
+    return e.code === Keybinds.get('sacrifice') || e.code === Keybinds.get('pauseProd') || (!!MFUI.selected && !!BUILDING_STAT_KEYS[e.key.toLowerCase()]);
+  }
+
+  /* --- On screen --- */
+  const tall = () => window.innerWidth / window.innerHeight < 0.8, CLEAR = 30;   // CLEAR: px kept free around the target
+  function uncover(s) {   // once per step: her sheet goes to the other side of the screen when it hides what the player must see
+    const a = !fly && !S.check && !S.swapped && (s.at ? s.at(world) : s.pin && s.pin(world, S)); if (!a) return;
+    const q = project(a.x, a.y, 0), r = els.say.getBoundingClientRect();
+    if (q.vis && q.x > r.left - CLEAR && q.x < r.right + CLEAR && q.y > r.top - CLEAR && q.y < r.bottom + CLEAR) { S.flip = !S.flip; S.swapped = true; }
+  }
+  let root = null, els = {}, shown = '';
+  function init() {
+    root = document.createElement('div'); root.className = 'mft'; root.hidden = true;
+    root.innerHTML = '<div class="mft-veil"></div><i class="mft-spot" aria-hidden="true"></i><i class="mft-pin" aria-hidden="true"><svg viewBox="0 0 40 48"><path d="M20 46L4 26H13V3H27V26H36Z"/></svg></i>'
+      + '<section class="mft-say" role="dialog" aria-live="polite"></section>';
+    const one = (c) => root.querySelector(c);
+    els = { veil: one('.mft-veil'), spot: one('.mft-spot'), pin: one('.mft-pin'), say: one('.mft-say') };
+    root.addEventListener('mousedown', (e) => e.preventDefault());   // the keyboard stays with the game
+    root.addEventListener('contextmenu', (e) => e.preventDefault());
+    root.addEventListener('pointerdown', () => Sound.resume());
+    root.addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (!b) return; const d = b.dataset.do; if (d === 'next') next(); else if (d === 'leave') leave(); else MFUI.mode = 'pause'; });
+    for (const t of ['pointerover', 'pointerout']) els.say.addEventListener(t, () => { MFUI.overHud = t === 'pointerover'; MFUI.mx = MFUI.my = -9999; });
+    for (const t of ['pointerdown', 'pointermove']) window.addEventListener(t, (e) => { finger = e.pointerType === 'touch'; }, true);
+    document.body.appendChild(root);
+  }
+  const glue = (t) => t.replace(/ ([:;!?])/g, '\u00A0$1');   // French punctuation stays on its line
+  const paragraph = (t) => (Array.isArray(t) ? `<p class="mft-${t[0]}">${esc(glue(t[1]))}</p>` : `<p>${esc(glue(t))}</p>`);
+  function render(s) {
+    els.say.innerHTML = `<header><img src="assets/ui/menus/athena.jpg" alt=""><div><small>${esc(tr('Athéna'))} · ${esc(fill(tr('Leçon {0} sur {1}'), s.part, PARTS))}</small><h2>${esc(s.title())}</h2></div>`
+      + `<button type="button" class="mft-pause" data-do="pause" aria-label="${esc(tr('Pause'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5V19M16 5V19"/></svg></button></header>`
+      + (s.board ? s.board() : '') + `<div class="mft-text">${s.text(world, S).map(paragraph).join('')}</div>`
+      + (s.goals ? `<ul class="mft-goals">${goalsOf(s).map(([label]) => `<li>${esc(label)}</li>`).join('')}</ul>` : '')
+      + `<footer><button type="button" class="mft-leave" data-do="leave">${esc(tr("Terminer l'introduction"))}</button>${!s.goals || s.free ? `<button type="button" class="mft-next" data-do="next">${esc(s.next ? s.next() : tr('Continuer'))}</button>` : ''}</footer>`;
+    root.classList.toggle('is-wide', !!s.wide); root.classList.toggle('is-veiled', veiled(s));
+    els.say.style.animation = 'none'; void els.say.offsetWidth; els.say.style.animation = '';
+  }
+  function box(sel) {   // the elements found, as one rectangle kept on the screen
+    let r = null;
+    document.querySelectorAll('.mfh ' + sel).forEach((e) => { const b = e.getBoundingClientRect(); if (!b.width) return; r = r ? { l: Math.min(r.l, b.left), t: Math.min(r.t, b.top), r: Math.max(r.r, b.right), b: Math.max(r.b, b.bottom) } : { l: b.left, t: b.top, r: b.right, b: b.bottom }; });
+    if (!r) return null;
+    const m = 8, l = Math.max(4, r.l - m), t = Math.max(4, r.t - m);
+    return { l: l, t: t, w: Math.min(window.innerWidth - 4, r.r + m) - l, h: Math.min(window.innerHeight - 4, r.b + m) - t };
+  }
+  function sync() {   // after the HUD, every frame
+    const s = MFUI.mode === 'play' && modelsReady() ? step() : null;
+    document.body.classList.toggle('is-lesson', !!s);
+    if (root.hidden === !!s) root.hidden = !s;
+    if (!s) return;
+    const sig = at + '|' + MFI18N.getLang() + '|' + touch();
+    if (sig !== shown) { shown = sig; render(s); }
+    if (s.last) { const t = tip(world, S), p = els.say.querySelector('.mft-text p'); if (p.textContent !== glue(t)) p.textContent = glue(t); }
+    uncover(s); root.classList.toggle('is-flip', S.flip);
+    els.say.querySelectorAll('.mft-goals li').forEach((li, i) => li.classList.toggle('is-done', !!S.done[i]));
+    const r = s.spot && !S.check ? box(s.spot(world, S) || 'x-none') : null;
+    els.spot.hidden = !r;
+    if (r) els.spot.style.cssText = `left:${r.l}px;top:${r.t}px;width:${r.w}px;height:${r.h}px`;
+    const a = s.pin && !S.check ? s.pin(world, S) : null, q = a && project(a.x, a.y, a.h);
+    els.pin.hidden = !(q && q.vis);
+    if (q) els.pin.style.transform = `translate(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px)`;
+  }
+
+  return {
+    init: init, reset: reset, tick: tick, sync: sync, refuses: refuses, key: key,
+    active: () => on,
+    leave: leave,
+    holdsCamera: () => on && veiled(STEPS[Math.max(0, at)]),
+    aiSleeps: () => on && !(at >= 0 && STEPS[at].last),
+    // For the tests and the capture tools
+    STEPS: STEPS, camp: camp, troop: troop, awake: awake, guard: guard, step: () => at, jump: (i) => go(i, world),
+  };
+})();

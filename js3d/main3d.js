@@ -36,8 +36,9 @@ function newGame(faction, level, opts) {
   let ai;
   if (opts.rightFaction && FACTIONS[opts.rightFaction]) ai = opts.rightFaction;
   else { ai = FACTION_IDS[(Math.random() * FACTION_IDS.length) | 0]; if (ai === faction) ai = FACTION_IDS[(FACTION_IDS.indexOf(faction) + 1) % FACTION_IDS.length]; }
-  const cardMode = !opts.sandbox && MFSettings.get('cardMode');   // prototype des cartes en partie (docs/18)
-  world = makeWorld((Math.random() * 1e9) | 0, faction, ai, level, { sandbox: !!opts.sandbox, cards: cardMode, fog: MFSettings.get('fogOfWar') });
+  const cardMode = !opts.sandbox && !opts.tutorial && MFSettings.get('cardMode');   // prototype des cartes en partie (docs/18)
+  world = makeWorld((Math.random() * 1e9) | 0, faction, ai, level, { sandbox: !!opts.sandbox, cards: cardMode, fog: !opts.tutorial && MFSettings.get('fogOfWar') });
+  world.tutorial = !!opts.tutorial; Tutorial.reset(world.tutorial);
   loadGameModels([faction, ai], opts.upTo);
   MFUI.selected = null; MFUI.divineMode = null; MFUI.abilityMode = null; MFUI.placing = null; MFUI.buildMenu = false; MFUI.toastT = 0;
   if (cardMode && !player().cards) toast(tr('Les cartes ne sont prêtes que pour Olympe.'));
@@ -48,8 +49,10 @@ function startGame(faction, level, rightFaction) { MFUI.controlledSide = 'left';
 // Relance la partie en cours avec les mêmes panthéons (et le même niveau d'IA).
 function restartGame() {
   const l = world.players.left, r = world.players.right;
-  if (world.sandbox) startSandbox(l.faction, r.faction); else startGame(l.faction, r.aiLevel, r.faction);
+  if (world.tutorial) startTutorial(); else if (world.sandbox) startSandbox(l.faction, r.faction); else startGame(l.faction, r.aiLevel, r.faction);
 }
+// L'introduction : une vraie partie, expliquée pas à pas (js3d/tutorial.js, docs/06).
+function startTutorial() { MFUI.controlledSide = 'left'; newGame('olympe', 'debutant', { rightFaction: 'khemet', tutorial: true }); MFUI.mode = 'play'; }
 // Bac à sable : deux factions choisies, or illimité, aucune IA. Le joueur contrôle J1 (gauche) au départ.
 function startSandbox(leftFaction, rightFaction) {
   MFUI.controlledSide = 'left';
@@ -66,6 +69,7 @@ function toggleControlledSide() {
 }
 
 function startPlacing(type) {
+  if (Tutorial.refuses('build', type)) return;
   const blocked = buildBlocked(world, player(), type);
   if (blocked) { refuse(tr(blocked.why)); return; }
   // on ne ferme PAS le menu de construction : il est masqué pendant le placement (buildMenu && !placing)
@@ -105,6 +109,7 @@ function enterAbilityMode(unit, abilityId) {
 
 /* Fait monter d'un rang les bâtiments sélectionnés (un ou plusieurs), dans la limite des quotas et de l'or. */
 function evolveSelection() {
+  if (Tutorial.refuses('evolve')) return;
   const r = evolveBuildings(world, player(), selectedBuildings(MFUI));
   if (r.ok) Sound.evolve(r.rankNum); else refuse(tr(r.why));
 }
@@ -188,7 +193,7 @@ function handlePrimaryTap(dbl) {
   if (MFUI.divineMode !== null) {
     if (hitButtons(MFUI.mx, MFUI.my) || pullMode()) return;
     const g = pickGround(MFUI.nx, MFUI.ny);
-    if (g) { const r = castDivine(world, player(), MFUI.divineMode, g.x, g.y); if (r.ok) { if (r.behavior !== 'foudre' && r.behavior !== 'orage') Sound.cast(powerDef(player(), MFUI.divineMode).behavior); MFUI.divineMode = null; if (r.behavior === 'tandava') toast(tr('Cliquez quand le cercle clair touche les flammes')); } else refuse(tr(r.why)); }
+    if (g && !Tutorial.refuses('cast', g)) { const r = castDivine(world, player(), MFUI.divineMode, g.x, g.y); if (r.ok) { if (r.behavior !== 'foudre' && r.behavior !== 'orage') Sound.cast(powerDef(player(), MFUI.divineMode).behavior); MFUI.divineMode = null; if (r.behavior === 'tandava') toast(tr('Cliquez quand le cercle clair touche les flammes')); } else refuse(tr(r.why)); }
     return;
   }
   if (dbl) { doubleTapSelect(MFUI, world); Sound.select(); return; }
@@ -426,7 +431,8 @@ window.addEventListener('keydown', e => {
   if (e.key === 'Escape') { backOrCancel(); return; }
   // Bac à sable : [Tab] bascule le camp contrôlé (J1 ↔ J2) et recadre la caméra.
   if (MFUI.mode === 'play' && world.sandbox && e.code === Keybinds.get('sandboxSide')) { e.preventDefault(); toggleControlledSide(); return; }
-  if (MFUI.mode !== 'play') { if ((e.key === 'Enter' || e.key === ' ') && MFUI.mode === 'menu' && !MFMenu.focused()) MFUI.mode = 'faction'; return; }
+  if (MFUI.mode !== 'play') { if ((e.key === 'Enter' || e.key === ' ') && MFUI.mode === 'menu' && !MFMenu.focused()) { if (MFProgress.unlocked('ia')) MFUI.mode = 'faction'; else startTutorial(); } return; }
+  if (Tutorial.key(e)) { e.preventDefault(); return; }   // introduction : Entrée ou Espace continue
   // Flèches : défilement de la caméra tant que la touche est tenue (cameraScroll), sauf si le joueur a donné cette touche à une action.
   if (PAN_KEYS[e.code] && !Keybinds.actionForCode(e.code)) { panKeys.add(e.code); e.preventDefault(); return; }
   // [Suppr] : sacrifie l'unité/bâtiment allié sélectionné (le Sanctuaire est protégé).
@@ -500,6 +506,7 @@ function updateRaAim(dt) {
 }
 function tryDivineMode(idx) {
   idx = idx || 0;
+  if (Tutorial.refuses('power', idx)) return;
   const p = player();
   // Pouvoir à BASCULE (auras de Khemet) : allumage/extinction immédiat via toggleDivine ; un pouvoir ciblé éteint passe par la visée, plus bas.
   if (powerDef(p, idx).mode === 'toggle' && (!powerDef(p, idx).targeted || p.toggles[idx])) {
@@ -1291,12 +1298,18 @@ function drawRaReticle(g) {
 
 /* --- Boucle --- */
 // Tous les écrans de menu sont en HTML au-dessus du canvas (js/menu-ui.js, docs/07).
-MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, sandbox: startSandbox,
+MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, sandbox: startSandbox, tutorial: startTutorial,
   preload: (faction) => requestModels([faction], 1), loading: () => (modelsReady() ? null : modelsProgress()) } });
-HUD3D.init();
+HUD3D.init(); Tutorial.init();
 const TRY = (/[?&]essai=(\w+)/.exec(location.search) || [])[1];   // ?essai=asgard : straight into a duel with a pantheon still locked in the menu (docs/06)
 const DEMO = window.PowerDemo;   // ?pouvoir=asgard.thorfall : one divine power, over and over, for the 3D gallery
 if (DEMO) DEMO.launch(); else if (FACTIONS[TRY]) startGame(TRY, 'debutant', TRY === 'olympe' ? 'khemet' : 'olympe'); else MFIntro.launch();   // opening film, over the menu
+// Une victoire peut ouvrir un mode de jeu (js/progress.js) ; l'écran de fin lit world.progress.
+function recordWin() {
+  if (world.sandbox || world.winner !== player().side) return;
+  if (world.tutorial) world.progress = { opened: MFProgress.finishIntro() };
+  else if (!world.debugged) world.progress = MFProgress.winDuel(world.players.right.aiLevel);
+}
 function frame(now) {
   let dt = (now - last) / 1000; last = now; if (dt > 0.05) dt = 0.05; gt += dt;
   const film = MFIntro.sync(MFUI.mode);
@@ -1307,14 +1320,16 @@ function frame(now) {
   // Éditeur d'équilibrage (Tweakpane) : visible UNIQUEMENT en partie de Bac à sable (idempotent).
   if (window.MFDebugStats && !DEMO) MFDebugStats.setEnabled(MFSettings.get('debugMode') && world.sandbox && (MFUI.mode === 'play' || MFUI.mode === 'pause'));
   const sp = (MFUI.mode === 'play' && !DEMO) ? (MFSettings.get('gameSpeed') || 1) : 1;
-  const sdt = dt * sp;   // tempo de la simulation (et des animations) à la vitesse choisie
+  const still = MFUI.mode === 'play' && modelsReady() && !Tutorial.tick(world, dt);   // introduction : le temps s'arrête quand Athéna parle
+  const sdt = still ? 0 : dt * sp;   // tempo de la simulation (et des animations) à la vitesse choisie
   if (MFUI.mode === 'play' && modelsReady()) {   // the game waits for its first models, behind the loading screen (js/menu-ui.js)
-    updateWorld(world, sdt);
+    if (!still) updateWorld(world, sdt);
+    if (spellsDebug(player())) world.debugged = true;   // partie aidée (bouton MAX) : elle ne compte pas pour ouvrir le Bac à sable
     if (MFUI.duskIn !== world && twilight(world) > 0) { MFUI.duskIn = world; toast(tr('Crépuscule des dieux : pouvoirs et tours faiblissent, les Sanctuaires se fissurent.')); MFUI.toastT = 6; }   // told once per game
-    for (const s of ['left', 'right']) { const ap = world.players[s]; if (ap.isAI) updateAI(ap, world, sdt); }
-    if (DEMO) DEMO.tick(sdt); else cameraScroll(dt);
+    for (const s of ['left', 'right']) { const ap = world.players[s]; if (ap.isAI && !Tutorial.aiSleeps()) updateAI(ap, world, sdt); }
+    if (DEMO) DEMO.tick(sdt); else if (!Tutorial.holdsCamera()) cameraScroll(dt);
     updateRaAim(sdt);   // mode manuel de Rê : la cible rattrape le curseur avec inertie (raAimRate)
-    if (world.state === 'over') { MFUI.mode = 'over'; (world.winner === player().side ? Sound.win : Sound.lose)(); }
+    if (world.state === 'over') { MFUI.mode = 'over'; recordWin(); (world.winner === player().side ? Sound.win : Sound.lose)(); }
   }
   // Boucle SOUTENUE du rayon de Rê pilotée par l'état (joueur humain) : suit raFiring tant qu'on est en jeu,
   // coupée (fondu) hors 'play' (pause/menu/fin) — l'API est idempotente.
@@ -1327,7 +1342,7 @@ function frame(now) {
   syncPull();
   syncAbilityAim();      // Trait d'Atalante : arc BANDÉ figé sur le tireur source pendant la visée (flag client, purement visuel)
 
-  if (MFUI.mode !== 'play' && MFUI.mode !== 'pause' && MFUI.mode !== 'over') { HUD3D.sync(); MFMenu.sync(); requestAnimationFrame(frame); return; }   // these menus are opaque: no scene to draw behind them
+  if (MFUI.mode !== 'play' && MFUI.mode !== 'pause' && MFUI.mode !== 'over') { HUD3D.sync(); Tutorial.sync(); MFMenu.sync(); requestAnimationFrame(frame); return; }   // these menus are opaque: no scene to draw behind them
 
   syncScene(world, gt, sdt);
   Cards3D.sync(MFUI.mode === 'pause' ? 0 : sdt);
@@ -1353,7 +1368,7 @@ function frame(now) {
   hctx.restore();
 
   if (!DEMO) HUD3D.sync();
-  MFMenu.sync();
+  Tutorial.sync(); MFMenu.sync();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
