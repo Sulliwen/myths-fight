@@ -40,7 +40,7 @@ const DeckLesson = (function () {
     { title: () => tr('Votre collection'), mode: 'collection', show: [LINE, LINE + '.1'], spot: () => '.mfd-detail',
       text: () => [tr("Chaque carte obtenue est un exemplaire. Un deck n'utilise que ceux que vous possédez."), fill(tr('{0} cartes identiques, hors de vos decks, se réunissent en une carte du rang suivant.'), LOTS.fuse)] },
     { title: () => tr('Obtenir des cartes'), mode: 'lots', spot: () => '.mfd-lots',
-      text: () => [fill(tr("Vos parties contre l'IA rapportent des Braises. La Cartomancienne les échange contre des lots de {0} cartes."), LOTS.cards), tr("Un lot arrive voilé. Il s'ouvre après votre prochaine partie, ou tout de suite contre un Présage.")] },
+      text: () => [fill(tr("Battez l'IA, et piochez à l'aveugle dans son deck : jusqu'à {0} cartes si la victoire est large."), LOTS.loot[2]), fill(tr("Vos parties contre l'IA rapportent aussi des Braises. La Cartomancienne les échange contre des lots de {0} cartes."), LOTS.cards), tr("Un lot arrive voilé. Il s'ouvre après votre prochaine partie, ou tout de suite contre un Présage.")] },
     { wide: true, title: () => tr('À vous de composer'), next: () => tr('Voir mes decks'), show: [LINE],
       text: () => [tr("Ce deck servait d'exercice. Les vôtres vous attendent, et celui de départ est prêt à jouer."), tr('Pour revoir cette leçon, choisissez « Leçon », en haut de cet écran.')] },
   ];
