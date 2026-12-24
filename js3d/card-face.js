@@ -72,7 +72,13 @@ const CardFace = (function () {
     return (frames[kind] = c);
   }
   function fit(g, text, max, size, family, weight) { do { g.font = weight + ' ' + size + 'px ' + family; size -= 1; } while (size > 11 && g.measureText(text).width > max); }
-  /* A whole card. o: { kind, image (or null), cover (the image fills the card), rank, cost, name, label, off (cannot be played) } ; k: pixels per unit. */
+  /* Beside the cost: still in sight when the hand is lowered, or when the next card covers the right side. */
+  function padlock(g, x, y) {
+    g.fillStyle = '#2A1822'; g.strokeStyle = '#FFF3DC'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 24, 0, 7); g.fill(); g.stroke();
+    g.lineWidth = 4.5; g.beginPath(); g.arc(x, y - 4, 7.5, Math.PI, 0); g.lineTo(x + 7.5, y + 1); g.moveTo(x - 7.5, y - 4); g.lineTo(x - 7.5, y + 1); g.stroke();
+    g.fillStyle = '#FFF3DC'; g.fillRect(x - 12, y, 24, 15); g.fillStyle = '#2A1822'; g.fillRect(x - 2, y + 4, 4, 7);
+  }
+  /* A whole card. o: { kind, image (or null), cover (the image fills the card), rank, cost, name, label, off (cannot be played: 'gold' = only gold is missing, 'lock' = anything else), lit (off, but under the pointer: lighter) } ; k: pixels per unit. */
   function draw(o, k) {
     const M = KINDS[o.kind], im = o.image, [c, g] = canvas(k);
     g.save(); g.beginPath(); inset(g, 5, 14); g.clip();
@@ -81,7 +87,7 @@ const CardFace = (function () {
       const w = o.cover ? W - 40 : W - 64, h = o.cover ? H - 40 : 230, s = Math[o.cover ? 'max' : 'min'](w / im.naturalWidth, h / im.naturalHeight), iw = im.naturalWidth * s, ih = im.naturalHeight * s;
       g.drawImage(im, (W - iw) / 2, o.cover ? 20 + (h - ih) * 0.4 : 292 - ih, iw, ih);
     }
-    if (o.off) { g.globalCompositeOperation = 'saturation'; g.fillStyle = '#808080'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over'; g.fillStyle = 'rgba(20,14,28,0.45)'; g.fillRect(0, 0, W, H); }   // the frame keeps its colour: the tier stays readable
+    if (o.off) { g.globalCompositeOperation = 'saturation'; g.fillStyle = '#808080'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over'; g.fillStyle = `rgba(20,14,28,${o.lit ? 0.1 : 0.45})`; g.fillRect(0, 0, W, H); }   // the frame keeps its colour: the tier stays readable
     g.restore();
     g.drawImage(frame(o.kind), 0, 0, W, H);
     g.fillStyle = '#FFF3DC'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.shadowColor = '#000000'; g.shadowBlur = 5 * k;
@@ -90,7 +96,8 @@ const CardFace = (function () {
       g.font = '400 60px ' + TITLE; g.textAlign = 'left'; g.lineJoin = 'round'; g.lineWidth = 8; g.strokeStyle = '#2A1822'; g.strokeText(NUMERALS[o.rank], 27, 138); g.fillText(NUMERALS[o.rank], 27, 138);
     }
     for (const [r, fill] of [[37, INK], [34.5, metal(g, M)], [28.5, '#2A1822']]) { g.fillStyle = fill; g.beginPath(); g.arc(45, 45, r, 0, 7); g.fill(); }   // gold cost, top left
-    g.fillStyle = '#FFD54A'; g.textAlign = 'center'; g.textBaseline = 'middle'; fit(g, '' + o.cost, 48, 31, BODY, 800); g.fillText('' + o.cost, 45, 47);
+    if (o.off === 'lock') padlock(g, 110, 45);
+    g.fillStyle = o.off === 'gold' ? '#FF6A55' : '#FFD54A'; g.textAlign = 'center'; g.textBaseline = 'middle'; fit(g, '' + o.cost, 48, 31, BODY, 800); g.fillText('' + o.cost, 45, 47);
     return c;
   }
 

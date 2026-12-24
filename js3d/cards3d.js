@@ -52,12 +52,13 @@ const Cards3D = (function () {
     return image(CardFace.portrait(card.ref, rankOf(card)));
   }
   const label = (card) => (card.kind === 'pouvoir' ? tr('Pouvoir divin') : card.kind === 'artefact' ? tr('Artefact') : isTowerCard(card) ? tr('Tour') : rankLabel(card.rank || 1));
-  function face(card, off) {
+  const offOf = (why) => (!why ? '' : why === "Pas assez d'or" ? 'gold' : 'lock');   // cardBlocked → look of the card
+  function face(card, off, lit) {
     const im = picture(card), ready = im.complete && im.naturalWidth > 0, cost = cardCost(player(), card), rank = rankOf(card);
-    const key = [MFI18N.getLang(), card.kind === 'pouvoir' ? player().faction : '', card.kind, card.ref, rank, cost, !!off, ready, art].join('|');
+    const key = [MFI18N.getLang(), card.kind === 'pouvoir' ? player().faction : '', card.kind, card.ref, rank, cost, off || '', !!(off && lit), ready, art].join('|');
     let c = faces.get(key);
     if (c) return c;
-    c = CardFace.draw({ kind: CardFace.kindOf(card), image: ready ? im : null, cover: !hasRank(card), rank: rank, cost: cost, name: cardName(card), label: label(card), off: off }, FACE_K);
+    c = CardFace.draw({ kind: CardFace.kindOf(card), image: ready ? im : null, cover: !hasRank(card), rank: rank, cost: cost, name: cardName(card), label: label(card), off: off, lit: lit }, FACE_K);
     c.mfKey = key; faces.set(key, c);
     return c;
   }
@@ -343,11 +344,11 @@ const Cards3D = (function () {
     return px(Math.min(...list.map((q) => q.x - w(q))), Math.min(...list.map((q) => q.y - h(q))), Math.min(edge, Math.max(...list.map((q) => q.x + w(q)))), Math.max(...list.map((q) => q.y + h(q))));
   }
   function backImage() { if (!back) { back = new Image(); back.src = 'assets/ui/menus/card-dos.jpg'; } return back; }
-  function paint(g, card, q, dim) {
+  function paint(g, card, q, off, lit) {
     const w = layout.cw * q.s, h = w * RATIO;
     g.save(); g.globalAlpha = q.a; g.translate(q.x, q.y); g.rotate(q.r || 0);
     g.shadowColor = 'rgba(10,4,8,0.55)'; g.shadowBlur = 14; g.shadowOffsetY = 6;
-    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(face(card, dim), -w / 2, -h / 2, w, h);
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(face(card, off, lit), -w / 2, -h / 2, w, h);
     g.restore();
   }
   function drawPile(g, pile, x, L) {
@@ -392,10 +393,10 @@ const Cards3D = (function () {
       const ty = hot ? H - L.ch * 1.55 / 2 - 8 : slot.y - (up ? L.ch * 0.3 : 0);
       q.x += (slot.x - q.x) * k; q.y += (ty - q.y) * k; q.s += (s - q.s) * k; q.a = 1; q.r = hot ? 0 : slot.r;
       if (hot) { hovered = card; return; }
-      paint(g, card, q, !!cardBlocked(world, p, card));
+      paint(g, card, q, offOf(cardBlocked(world, p, card)));
     });
     if (hovered) {
-      const why = cardBlocked(world, p, hovered), q = pos.get(hovered.uid); paint(g, hovered, q, false);
+      const why = cardBlocked(world, p, hovered), q = pos.get(hovered.uid); paint(g, hovered, q, offOf(why), true);
       const y = q.y - L.ch * q.s / 2 - 10; T(g, why ? tr(why) : tr('Glisser pour jouer'), q.x, y, why ? '#ffb0a0' : '#ffe39a', 'center', 13);
       if (hovered.kind === 'artefact') drawRule(g, artefactText(hovered.ref), q.x, y - 22, L);
     }
@@ -427,7 +428,7 @@ const Cards3D = (function () {
     const px = q.x; q.x += (tx - q.x) * ease(30, dt); q.y += (ty - q.y) * ease(30, dt); q.s += ((grab.over ? 0.8 : 1.12 - 0.5 * s) - q.s) * ease(16, dt); q.a = Math.max(0, 1 - s * 1.35);
     q.r = Math.max(-0.35, Math.min(0.35, (q.x - px) * 0.02));   // leans with the movement
     const why = cardBlocked(world, player(), card);
-    if (q.a > 0.02) paint(g, card, q, !!why && !grab.over);
+    if (q.a > 0.02) paint(g, card, q, grab.over ? '' : offOf(why));
     q.a = 1;
     if (why && !grab.over) T(g, tr(why), q.x, q.y - L.ch * q.s / 2 - 10, '#ffb0a0', 'center', 13);
     else if (!held && kindOf(card).target === 'sol' && !grab.over && !MFEnv.compact) T(g, tr('molette = orienter'), MFUI.mx, L.H - (card.fan ? 96 : 58), '#9fe0ff', 'center', 13, 'normal');

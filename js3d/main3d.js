@@ -454,7 +454,7 @@ window.addEventListener('keydown', e => {
   if (e.key === 'Escape') { backOrCancel(); return; }
   // Bac à sable : [Tab] bascule le camp contrôlé (J1 ↔ J2) et recadre la caméra.
   if (MFUI.mode === 'play' && world.sandbox && e.code === Keybinds.get('sandboxSide')) { e.preventDefault(); toggleControlledSide(); return; }
-  if (MFUI.mode !== 'play') { if ((e.key === 'Enter' || e.key === ' ') && MFUI.mode === 'menu' && !MFMenu.focused()) { if (MFProgress.unlocked('ia')) MFUI.mode = 'faction'; else startTutorial(); } return; }
+  if (MFUI.mode !== 'play') { if ((e.key === 'Enter' || e.key === ' ') && MFUI.mode === 'menu' && !MFMenu.focused()) { if (MFProgress.unlocked('ia')) MFUI.mode = 'faction'; else if (MFProgress.unlocked('decks')) MFUI.mode = 'decks'; else startTutorial(); } return; }
   if (Trials3D.key(e)) { e.preventDefault(); return; }   // épreuve : Entrée ou Espace commence
   if (Tutorial.key(e)) { e.preventDefault(); return; }   // introduction : Entrée ou Espace continue
   // Flèches : défilement de la caméra tant que la touche est tenue (cameraScroll), sauf si le joueur a donné cette touche à une action.
@@ -1339,6 +1339,7 @@ const DEMO = window.PowerDemo;   // ?pouvoir=asgard.thorfall : one divine power,
 if (DEMO) DEMO.launch(); else if (Duel.resume() || Duel.invited()) {} else if (FACTIONS[TRY]) startGame(TRY, 'debutant', TRY === 'olympe' ? 'khemet' : 'olympe'); else MFIntro.launch();   // opening film, over the menu
 // Une victoire peut ouvrir un mode de jeu (js/progress.js) ; l'écran de fin lit world.progress.
 function recordWin() {
+  if (!world.sandbox && !world.tutorial && !world.debugged) MFProgress.played(player().faction);   // won or lost: opens the Codex (docs/06)
   if (world.duel) return;   // online: only the stake, settled by js3d/duel.js. No embers, or two friends could make them at will (docs/06 §2)
   if (!world.sandbox && !world.tutorial && !world.debugged && !MFCollection.hasPower('olympe', 0)) {   // the quest against Zeus (docs/20): opened by the first defeat, then every game counts, won or lost
     if (world.trial && world.trial.def.id === QUESTS.egide.trial && world.winner !== player().side) world.watched = MFQuests.open('egide', world.trial.t);

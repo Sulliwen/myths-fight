@@ -50,7 +50,7 @@ const DeckLesson = (function () {
       text: () => [tr("Ce sont les cartes les plus puissantes. La Cartomancienne n'en vend pas, et l'IA vaincue n'en laisse aucune."), tr("Un pouvoir ne se gagne qu'en remportant l'épreuve de son dieu, dans le Défi des dieux.")]
         .concat(Object.keys(CARD_DECKS).some((sky) => !trialsOf(sky).length) ? [tr('Certains panthéons n\'ont pas encore d\'épreuve : en attendant, leurs pouvoirs sont offerts.')] : []) },
     { wide: true, title: () => tr('À vous de composer'), next: () => tr('Voir mes decks'), show: [LINE],
-      text: () => [tr("Ce deck servait d'exercice. Les vôtres vous attendent, et celui de départ est prêt à jouer."), tr('Pour revoir cette leçon, choisissez « Leçon », en haut de cet écran.')] },
+      text: () => [tr("Ce deck servait d'exercice. Les vôtres vous attendent, et celui de départ est prêt à jouer."), tr('Pour revoir cette leçon, choisissez « Leçon », en haut de cet écran.')].concat(MFProgress.unlocked('ia') ? [] : [tr("Au menu, « L'Arène » et « Défi des dieux » s'ouvrent à vous.")]) },
   ];
 
   /* --- Progress of the lesson --- */
