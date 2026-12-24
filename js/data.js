@@ -3191,6 +3191,25 @@ const Sound = (function () {
       tone(t + delay, { f: 130, f2: 62, type: 'sine', vol: 0.22, dur: 0.35 });
       if (!playBank('evolve_surnaturel', { vol: 0.6, delay: delay })) tone(t + delay, { f: 523, type: 'triangle', vol: 0.1, dur: 0.7 });
     },
+    /* Cards laid one by one on a table, `gap` s apart (js3d/decks-ui.js): a short rub, then the tap of the card. */
+    deal: function (n, gap) { if (!ensure()) return; const t = now();
+      for (let i = 0; i < n; i++) { const at = t + i * gap;
+        hit(at, { f: 2600 + (i % 3) * 350, f2: 900, q: 0.9, vol: 0.075, dur: 0.09, ftype: 'bandpass' });
+        hit(at + 0.06, { f: 420, f2: 160, q: 1.2, vol: 0.09, dur: 0.05, ftype: 'lowpass' });
+      }
+    },
+    /* A sky is chosen at the fortune teller's: the card rises, then a chord of bells, one key per sky, over the choir. */
+    sky: function (i) { if (!ensure()) return; const t = now(), root = 392 * SEMI([0, -4, 3, -2][i & 3]), D = 0.32;
+      hit(t, { f: 600, f2: 4200, q: 1, vol: 0.11, dur: D, ftype: 'bandpass' });
+      tone(t + D, { f: 98, f2: 62, type: 'sine', vol: 0.2, dur: 0.5 });
+      [0, 7, 12, 16, 19, 24].forEach((n, k) => { const at = t + D + k * 0.05; tone(at, { f: root * SEMI(n), type: 'sine', vol: 0.1 - k * 0.011, dur: 1.9 - k * 0.15 }); tone(at, { f: root * SEMI(n) * 2.76, type: 'sine', vol: 0.014, dur: 0.6 }); });
+      playBank('evolve_surnaturel', { vol: 0.28, delay: D });
+    },
+    /* A closed sky: the veil stirs and does not lift. */
+    veil: function () { if (!ensure()) return; const t = now();
+      hit(t, { f: 500, f2: 1300, q: 0.7, vol: 0.08, dur: 0.22, ftype: 'bandpass' });
+      tone(t + 0.05, { f: 196, f2: 185, type: 'sine', vol: 0.11, dur: 0.6 }); tone(t + 0.05, { f: 233, f2: 220, type: 'sine', vol: 0.06, dur: 0.6 });
+    },
     /* The decks appear in the menu (docs/06): lights gather, higher and higher, then a bell chord as the word shows, `delay` s later. */
     appear: function (delay) { if (!ensure()) return; const t = now(), up = [0, 4, 7, 9, 12, 16, 19, 21, 24], bell = [0, 7, 12, 16, 24];
       hit(t, { f: 700, f2: 6200, q: 1.4, vol: 0.07, dur: delay, ftype: 'bandpass' });

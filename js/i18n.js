@@ -1445,6 +1445,19 @@
     "Première crue": "First Flood",
     "Premier hiver": "First Winter",
     "Première aube": "First Dawn",
+    "Choisissez un ciel": "Choose a sky",
+    "{0} lignées sur {1}": "{0} of {1} lineages",
+    "Ouvrir : {0} Braises": "Open: {0} Embers",
+    "Paquet {0}": "Pack {0}",
+    "Choisissez un paquet": "Choose a pack",
+    "Choisissez une pile": "Choose a pile",
+    "À découvrir dans un lot du hasard": "Discover it in a random lot first",
+    "Changer de ciel": "Change sky",
+    "« Celui-là garde son voile. Quelques Braises, et il s'ouvre à toi. »": "“That one keeps its veil. A few Embers, and it opens to you.”",
+    "« Chaque ciel a laissé tomber ses mythes sur mon seuil. Lequel veux-tu ramasser ? »": "“Every sky has let its myths fall on my threshold. Which will you pick up?”",
+    "Payer {0} Braises": "Pay {0} Embers",
+    "« La braise est tombée, les cartes se réveillent. Laisse ta main choisir. »": "“The ember has fallen, the cards are waking. Let your hand choose.”",
+    "« Les Braises d'abord. La main choisit ensuite. »": "“Embers first. Then the hand chooses.”",
     /* DICT_EN_END */
   });
 
@@ -2800,6 +2813,19 @@
     "Première crue": "初次泛滥",
     "Premier hiver": "初冬",
     "Première aube": "初曙",
+    "Choisissez un ciel": "选择一片天空",
+    "{0} lignées sur {1}": "谱系 {0}/{1}",
+    "Ouvrir : {0} Braises": "开启：{0} 余烬",
+    "Paquet {0}": "第 {0} 包",
+    "Choisissez un paquet": "选择一包牌",
+    "Choisissez une pile": "选择一叠牌",
+    "À découvrir dans un lot du hasard": "需先在随机之签中发现",
+    "Changer de ciel": "更换天空",
+    "« Celui-là garde son voile. Quelques Braises, et il s'ouvre à toi. »": "“那一片仍蒙着面纱。几缕余烬，它便向你敞开。”",
+    "« Chaque ciel a laissé tomber ses mythes sur mon seuil. Lequel veux-tu ramasser ? »": "“每片天空都有神话落在我的门槛上。你想拾起哪一片？”",
+    "Payer {0} Braises": "支付 {0} 余烬",
+    "« La braise est tombée, les cartes se réveillent. Laisse ta main choisir. »": "“余烬已落，纸牌醒来。让你的手去选吧。”",
+    "« Les Braises d'abord. La main choisit ensuite. »": "“先付余烬，再由你的手来选。”",
     /* DICT_ZH_END */
   });
 

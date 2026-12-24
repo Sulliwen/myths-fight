@@ -398,7 +398,7 @@ const MFMenu = (function () {
     else if (name === 'codex') { ui.codexFrom = 'menu'; ui.mode = 'codex'; }
     else if (name === 'decks') { if (el.classList.contains('mfm-deck')) MFDecks.sky(god); ui.mode = 'decks'; }
     else if (name === 'reward') { MFCollection.rewardSeen(); if (id) { MFDecks.sky(id); ui.mode = 'decks'; } }
-    else if (name === 'spoils') { MFDeckUI.unveiled(game.world().spoils.keys); ui.mode = 'lots'; }
+    else if (name === 'spoils') { MFDeckUI.spoils(game.world().spoils.keys); ui.mode = 'lots'; }
     else if (name === 'deck-lesson') game.deckLesson();
     else if (name === 'deck-play') { if (MFDecks.ready(MFDecks.cur())) game.playDeck(); }
     else if (/^(deck|col|lot)-/.test(name)) { if (MFDeckUI.act(name, id, ui)) redraw(); }
@@ -438,6 +438,7 @@ const MFMenu = (function () {
 
   return {
     esc: esc, fill: fill,   // also used by the HUD (js3d/hud-ui.js)
+    burst: burst,
     refresh: function () { built = ''; },   // the same screen has something else to show
     /* Keys 1, 2, 3... choose the order of the cards, where there is a choice (js3d/decks-ui.js). Not Ctrl + digit: browsers keep it to change tab.
      * `code` is the place of the key, so a French keyboard needs no Shift. */

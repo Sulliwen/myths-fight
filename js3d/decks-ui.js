@@ -9,7 +9,8 @@ const MFDeckUI = (function () {
   const sky = () => MFDecks.cur().faction;   // pantheon on screen, the same in the three screens
   const skyOf = (c) => (c.kind === 'pouvoir' ? sky() : BUILDING_DEFS[c.ref].faction);   // cards just obtained may come from another one
   const EXTRAS = 'autres';                 // tab of the powers
-  let tab = '', want = '', ask = '', said = 0;   // ask: pantheon to buy
+  let tab = '', want = '', ask = '', said = 0;   // want: pile chosen on the right stand ; ask: closed sky chosen, to be bought
+  let atTable = false, going = '', held = 0, pack = -1, deal = false, spread = false, landed = 0;   // fortune teller: sky chosen or not yet ; card rising ; lot paid for, whose pack is not taken yet ; pack taken ; cards to deal, packs to shuffle at the next drawing ; lot just bought
   let picked = '', lotId = 0, fresh = [];   // card chosen in the collection ; lot chosen at the fortune teller's ; cards just obtained
 
   const esc = (s) => MFMenu.esc(s), fill = (s, ...v) => MFMenu.fill(s, ...v);
@@ -118,15 +119,11 @@ const MFDeckUI = (function () {
 
   /* --- Fortune teller --- */
   // Her first line is that of docs/15 ; index = `said`.
-  const lines = () => [tr("« Je ne choisis pas pour toi : je répartis. Le lot tombe ; à toi d'en faire une vie. »"), tr('« Un lot de plus sur tes genoux. Laisse-lui son voile, ou lève-le. »'), tr("« Tu n'as pas attendu. Regarde, alors. »")];
+  const lines = () => [tr("« Je ne choisis pas pour toi : je répartis. Le lot tombe ; à toi d'en faire une vie. »"), tr('« Un lot de plus sur tes genoux. Laisse-lui son voile, ou lève-le. »'), tr("« Tu n'as pas attendu. Regarde, alors. »"),
+    tr('« La braise est tombée, les cartes se réveillent. Laisse ta main choisir. »'), tr("« Les Braises d'abord. La main choisit ensuite. »")];
   const EMBER = '<svg aria-hidden="true" viewBox="0 0 28 34"><path d="M14 1C20 10 27 14 26 23C25 30 20 33 14 33C8 33 3 30 2 23C2 17 7 15 9 9C12 12 13 14 13 17C16 13 16 7 14 1Z" fill="#FF8A45"/><path d="M14 19C18 23 19 26 17 29C15 31 12 31 11 29C9 26 12 23 14 19Z" fill="#FFE3A0"/></svg>';
   const OMEN = '<svg aria-hidden="true" viewBox="0 0 38 26"><path d="M1 13C9 1 29 1 37 13C29 25 9 25 1 13Z" fill="#A993FF"/><circle cx="19" cy="13" r="7" fill="#2A1840"/></svg>';
   const num = (n) => n.toLocaleString(MFI18N.getLang());
-  function lot(kind, pic, name, note, cost, extra) {
-    const lack = cost - MFCollection.embers();
-    return `<article class="mfd-lot${pic.indexOf('.webp') > 0 ? ' is-being' : ''}"><div class="mfd-pic">${img(pic)}</div><h2>${esc(name)}</h2><div class="mfd-note"><p>${esc(note)}</p>${extra || ''}</div>`
-      + `<button type="button" class="mfd-pay" data-act="lot-draw" data-id="${kind}"${lack > 0 ? ' aria-disabled="true"' : ''}>${esc(lack > 0 ? fill(tr('Il manque {0} Braises'), num(lack)) : fill(tr('{0} Braises'), num(cost)))}</button></article>`;
-  }
   const purse = (icon, n, name) => `<span class="mfd-purse">${icon}<strong>${num(n)}</strong>${esc(name)}</span>`;
   const news = (key) => fresh.filter((k) => k === key).length;
   // Small card of the collection and of an opened lot.
@@ -141,19 +138,50 @@ const MFDeckUI = (function () {
   }
   // One sentence per pantheon: French does not say « de » the same way before each name.
   const anyNote = () => ({ olympe: tr("{0} cartes d'Olympe. Les lignées à découvrir sortent plus souvent."), khemet: tr('{0} cartes de Khemet. Les lignées à découvrir sortent plus souvent.'), asgard: tr("{0} cartes d'Asgard. Les lignées à découvrir sortent plus souvent."), svarga: tr('{0} cartes de Svarga. Les lignées à découvrir sortent plus souvent.') }[sky()]);
-  function sortelle() {
-    const refs = MFCollection.named(), lots = MFCollection.lots(), shut = MFCollection.closed(); if (refs.indexOf(want) < 0) want = refs[0]; if (shut.indexOf(ask) < 0) ask = shut[0];
-    const others = `<select data-act="lot-ask" aria-label="${esc(tr('Panthéon'))}">${shut.map((id) => `<option value="${id}"${id === ask ? ' selected' : ''}>${esc(FACTIONS[id].nom)}</option>`).join('')}</select>`;
+  /* Two moments. First she lays out one card per sky, face down when it is closed ; the player chooses one (GO_MS: it rises, the others go
+   * back to her). Then she deals that sky on two stands. Left, a fairground game: pay, she shuffles and spreads the packs, take one (PICK_MS: it
+   * rises, then falls among the lots). Right, a pile per lineage, face up.
+   * The lot is drawn and saved as soon as it is paid: a player who leaves without taking a pack finds it among the lots. */
+  const GO_MS = 1350, PICK_MS = 900, PAID_MS = 350, PACKS = 5, DEAL_GAP = 0.09;   // DEAL_GAP: s between two cards dealt, as in decks.css
+  const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function dealt(n) { if (!deal) return ''; deal = false; if (!calm()) Sound.deal(n, DEAL_GAP); return ' is-dealing'; }
+  function enter(sky) { said = 0; ask = sky || ''; lotId = 0; fresh = []; held = 0; pack = -1; going = ''; atTable = false; deal = true; }
+  function toTable() { going = ''; ask = ''; said = 0; held = 0; pack = -1; want = ''; atTable = true; deal = true; }
+  // Pays: greyed, and saying why, while nothing is chosen or embers are short.
+  function pay(kind, cost, missing, label) {
+    const lack = cost - MFCollection.embers(), off = missing || lack > 0;
+    return `<button type="button" class="mfd-pay" data-act="lot-draw" data-id="${kind}"${off ? ' aria-disabled="true"' : ''}>${esc(missing || fill(lack > 0 ? tr('Il manque {0} Braises') : label || tr('Payer {0} Braises'), num(lack > 0 ? lack : cost)))}</button>`;
+  }
+  function skyChoice() {
+    const all = MFCollection.skies(), shut = MFCollection.closed(), ids = FACTION_MENU_IDS.filter((id) => all.indexOf(id) >= 0 || shut.indexOf(id) >= 0); if (shut.indexOf(ask) < 0) ask = '';
+    const card = (id, i) => {
+      const F = FACTIONS[id], refs = MFCollection.lineages(id), open = all.indexOf(id) >= 0;
+      const inner = open ? `<span class="mfm-card"><span class="mfm-pic">${img(ART + 'card-' + id + '.jpg')}</span><b>${esc(F.nom)}</b><small>${esc(fill(tr('{0} lignées sur {1}'), refs.filter((r) => !isTower(r) && MFCollection.discovered(r)).length, F.lineages.length))}</small></span>`
+        : `<span class="mfm-card is-back">${img(ART + 'card-dos.jpg')}<span class="mfm-label"><b>${esc(F.nom)}</b><small>${esc(fill(tr('{0} Braises'), num(LOTS.faction)))}</small></span></span>`;
+      return `<button type="button" class="${id === going ? 'is-going' : id === ask ? 'is-asked' : ''}" style="--i:${i}" data-act="lot-table" data-id="${id}" aria-pressed="${id === (going || ask)}">${id === going ? MFMenu.burst() : ''}${inner}</button>`;
+    };
+    return `<section class="mfd-spread${dealt(ids.length)}${going ? ' is-leaving' : ''}"><h2>${esc(tr('Choisissez un ciel'))}</h2><div class="mfd-skycards">${ids.map(card).join('')}</div>`
+      + `<div class="mfd-open">${ask ? `<p><b>${esc(FACTIONS[ask].nom)}</b> ${esc(tr('Un panthéon, avec son deck de départ.'))}</p>` + pay('faction', LOTS.faction, '', tr('Ouvrir : {0} Braises')) : ''}</div>`
+      + `<ul class="mfd-later" aria-label="${esc(tr('À venir'))}">${UPCOMING_SKIES.map((u) => `<li>${img(ART + 'card-dos.jpg')}<span><b>${esc(u.nom)}</b><small>${esc(tr('À venir'))}</small></span></li>`).join('')}</ul></section>`;
+  }
+  function stands() {
+    const refs = MFCollection.lineages(), found = MFCollection.named(), lots = MFCollection.lots().filter((l) => l.id !== held); if (refs.indexOf(want) < 0) want = '';
     const news1 = MFCollection.skies().reduce((a, id) => a.concat(cardsOf(id)), []).filter((c) => rankOf(c) && news(c.key));
-    const select = `<select data-act="lot-want" aria-label="${esc(tr('Lignée du lot'))}">${refs.map((r) => `<option value="${r}"${r === want ? ' selected' : ''}>${esc(lineage(r))}</option>`).join('')}</select>`;
-    return `<div class="mfm-bg">${img(ART + 'bg-codex.jpg')}</div><i class="mfd-dim"></i><div class="mfd-keeper">${img(ART + 'sortelle.jpg')}</div><div class="mfm-page mfd-shop"><header class="mfm-head mfd-head"><h1>${esc(tr('Cartomancienne'))}</h1>${skies()}${purse(EMBER, MFCollection.embers(), tr('Braises'))}${purse(OMEN, MFCollection.omens(), tr('Présages'))}${btn('col-open', '', tr('Collection'))}${btn('back', '', tr('Retour'))}</header>`
-      + `<main class="mfd-stall"><section class="mfd-her"><p role="status">${esc(lines()[said])}</p></section><div class="mfd-trade"><section class="mfd-lots${shut.length ? '' : ' is-two'}" aria-label="${esc(tr('Lots'))}">`
-      + lot('any', ART + 'card-dos.jpg', tr('Lot du hasard'), fill(anyNote(), LOTS.cards), LOTS.any) + lot('chosen', portrait(want, 1), tr('Lot choisi'), fill(tr('{0} cartes de la lignée que vous nommez.'), LOTS.cards), LOTS.chosen, select)
-      + (shut.length ? lot('faction', ART + `card-${ask}.jpg`, tr('Un autre ciel'), tr('Un panthéon, avec son deck de départ.'), LOTS.faction, others) : '')
-      + `</section><section class="mfd-stock" aria-label="${esc(tr('Vos lots'))}"><h2>${esc(tr('Vos lots'))}</h2><div><div class="mfd-row">`
-      + lots.map((l) => `<button type="button" data-act="lot-pick" data-id="${l.id}" aria-pressed="${l.id === lotId}" aria-label="${esc(tr('Lot voilé'))}">${img(ART + 'card-dos.jpg', 'is-veiled')}<em>×${l.keys.length}</em></button>`).join('')
+    const back = (i) => `<button type="button" style="--i:${i}" data-act="lot-pack" data-id="${i}"${held || !i ? '' : ' tabindex="-1"'} aria-pressed="${i === pack}" aria-label="${esc(fill(tr('Paquet {0}'), i + 1))}">${img(ART + 'card-dos.jpg')}</button>`;
+    const packs = !held ? ' is-shut' : pack >= 0 ? ' is-picked' : spread ? ' is-spread' : ''; spread = false;
+    const pile = (ref, i) => `<button type="button" class="${found.indexOf(ref) < 0 ? 'is-unknown' : ''}" style="--i:${PACKS + i}" data-act="lot-pile" data-id="${ref}" aria-pressed="${ref === want}"><span>${img(portrait(ref, 1))}</span><b${lineage(ref).length > 9 ? ' class="is-long"' : ''}>${esc(lineage(ref))}</b></button>`;
+    return `<section class="mfd-lots${dealt(PACKS + refs.length)}" aria-label="${esc(tr('Lots'))}"><article class="mfd-stand"><h2>${esc(tr('Lot du hasard'))}</h2><p>${esc(fill(anyNote(), LOTS.cards))}</p><div class="mfd-packs${packs}" role="group" aria-label="${esc(tr('Lot du hasard'))}">${Array.from({ length: PACKS }, (_, i) => back(i)).join('')}</div>${held ? `<p class="mfd-cue">${esc(tr('Choisissez un paquet'))}</p>` : pay('any', LOTS.any)}</article>`
+      + `<article class="mfd-stand"><h2>${esc(tr('Lot choisi'))}</h2><p>${esc(fill(tr('{0} cartes de la lignée que vous nommez.'), LOTS.cards))}</p><div class="mfd-heaps" role="group" aria-label="${esc(tr('Lignée du lot'))}">${refs.map(pile).join('')}</div>${pay('chosen', LOTS.chosen, !want ? tr('Choisissez une pile') : found.indexOf(want) < 0 ? tr('À découvrir dans un lot du hasard') : '')}</article></section>`
+      + `<section class="mfd-stock" aria-label="${esc(tr('Vos lots'))}"><h2>${esc(tr('Vos lots'))}</h2><div><div class="mfd-row">`
+      + lots.map((l) => `<button type="button" data-act="lot-pick" data-id="${l.id}"${l.id === landed ? ' data-landed' : ''} aria-pressed="${l.id === lotId}" aria-label="${esc(tr('Lot voilé'))}">${img(ART + 'card-dos.jpg', 'is-veiled')}<em>×${l.keys.length}</em></button>`).join('')
       + news1.map((c) => mini(c, '+' + news(c.key))).join('')
-      + `</div><div class="mfd-do">${doLot(lots)}</div></div></section><footer><p>${esc(tr('Chances de chaque carte :') + ' ' + LOTS.odds.map((o, i) => NUMERALS[i + 1] + ' ' + o + ' %').join(', ') + '.')}</p></footer></div></main></div>`;
+      + `</div><div class="mfd-do">${doLot(lots)}</div></div></section><footer><p>${esc(tr('Chances de chaque carte :') + ' ' + LOTS.odds.map((o, i) => NUMERALS[i + 1] + ' ' + o + ' %').join(', ') + '.')}</p></footer>`;
+  }
+  function sortelle() {
+    const body = atTable ? stands() : skyChoice(); landed = 0;
+    const line = atTable ? lines()[said] : ask ? tr("« Celui-là garde son voile. Quelques Braises, et il s'ouvre à toi. »") : tr('« Chaque ciel a laissé tomber ses mythes sur mon seuil. Lequel veux-tu ramasser ? »');
+    return `<div class="mfm-bg">${img(ART + (atTable ? `bg-${sky()}.jpg` : 'bg-codex.jpg'))}</div><i class="mfd-dim"></i><div class="mfd-keeper">${img(ART + 'sortelle.jpg')}</div><div class="mfm-page mfd-shop"><header class="mfm-head mfd-head"><h1>${esc(tr('Cartomancienne'))}</h1>${purse(EMBER, MFCollection.embers(), tr('Braises'))}${purse(OMEN, MFCollection.omens(), tr('Présages'))}${atTable ? btn('lot-skies', '', tr('Changer de ciel')) : ''}${btn('col-open', '', tr('Collection'))}${btn('back', '', tr('Retour'))}</header>`
+      + `<main class="mfd-stall"><section class="mfd-her"><p role="status">${esc(line.replace(/« /g, '«\u00a0').replace(/ (?=[?!;:»])/g, '\u00a0').replace(/-/g, '-\u2060'))}</p></section><div class="mfd-trade">${body}</div></main></div>`;
   }
 
   /* --- Collection: one row per lineage, one column per rank. Uniting cards gives one in the next column. --- */
@@ -203,16 +231,35 @@ const MFDeckUI = (function () {
     else if (name === 'deck-copy') MFDecks.copy(tr('Deck'));
     else if (name === 'deck-drop') { const d = MFDecks.cur(); if (total(d) && !confirm(fill(tr('Supprimer le deck « {0} » ?'), MFDecks.title(d)))) return false; MFDecks.drop(); }
     else if (name === 'deck-trim') MFDecks.trim();
-    else if (name === 'deck-lots') { said = 0; lotId = 0; fresh = []; ui.mode = 'lots'; return false; }
+    else if (name === 'deck-lots') { enter(); ui.mode = 'lots'; return false; }
     else if (name === 'deck-sky') { if (id === sky() || !MFDecks.sky(id)) return false; picked = ''; fresh = []; lotId = 0; }
-    else if (name === 'lot-sky') { said = 0; ask = id; lotId = 0; fresh = []; ui.mode = 'lots'; return false; }
+    else if (name === 'lot-sky') { enter(id); ui.mode = 'lots'; return false; }
+    else if (name === 'lot-skies') { enter(); Sound.select(); }
+    else if (name === 'lot-table') {
+      if (going) return false;
+      if (!MFCollection.open(id)) { if (ask === id) return false; ask = id; Sound.veil(); return true; }
+      ask = ''; going = id; Sound.sky(MFCollection.skies().indexOf(id));
+      setTimeout(() => { if (going !== id || ui.mode !== 'lots' || !MFDecks.sky(id)) return; toTable(); MFMenu.refresh(); }, calm() ? 300 : GO_MS);
+    }
+    else if (name === 'lot-pack') {
+      if (pack >= 0) return false;
+      if (!held) { if (said === 4) return false; said = 4; Sound.veil(); return true; }   // embers first
+      const taken = held; pack = +id; Sound.deal(1, 0);
+      setTimeout(() => { if (held !== taken || ui.mode !== 'lots') return; lotId = landed = held; held = 0; pack = -1; said = 1; Sound.deal(3, 0.07); MFMenu.refresh(); }, calm() ? 300 : PICK_MS);
+    }
+    else if (name === 'lot-pile') { want = id; Sound.deal(1, 0); }
     else if (name === 'col-open') { const m = RANK_KEY.exec(picked); if (m) MFDecks.sky(BUILDING_DEFS[m[1]].faction); ui.mode = 'collection'; return false; }
     else if (name === 'col-pick') picked = id;
     else if (name === 'col-fuse') { const to = MFCollection.fuse(id); if (!to) return false; unveiled([to]); Sound.reveal(0); }
     else if (name === 'col-burn') { if (!MFCollection.burn(id)) return false; fresh = []; Sound.upgrade(); }
     else if (name === 'col-reset') { if (!confirm(tr('Remettre la collection à zéro ? Vos cartes et vos Braises seront perdues.'))) return false; MFCollection.reset(); unveiled([]); }
-    else if (name === 'lot-draw' && id === 'faction') { if (MFCollection.openSky(ask)) unveiled([]); return false; }   // the reward screen comes next (js/menu-ui.js)
-    else if (name === 'lot-draw') { const l = MFCollection.draw(id === 'chosen' ? want : null); if (!l) return false; unveiled([]); lotId = l.id; said = 1; Sound.select(); }
+    else if (name === 'lot-draw' && id === 'faction') { if (ask && MFCollection.openSky(ask)) toTable(); return false; }   // the reward screen comes first (js/menu-ui.js), then its cards
+    else if (name === 'lot-draw') {
+      if (id === 'chosen' ? !want : held) return false;
+      const l = MFCollection.draw(id === 'chosen' ? want : null); if (!l) return false; unveiled([]);
+      if (id === 'chosen') { lotId = landed = l.id; said = 1; Sound.deal(3, 0.07); }
+      else { held = l.id; pack = -1; spread = true; said = 3; Sound.upgrade(); if (!calm()) setTimeout(() => { if (held === l.id) Sound.deal(9, 0.1); }, PAID_MS); }
+    }
     else if (name === 'lot-pick') { lotId = +id; fresh = []; }
     else if (name === 'lot-reveal') { const keys = MFCollection.reveal(id); if (!keys) return false; unveiled(keys); said = 2; Sound.reveal(0.3); }
     else return false;
@@ -220,12 +267,12 @@ const MFDeckUI = (function () {
   }
   /* A field changed: the deck name is written in place, so that typing is never interrupted. True: redraw. */
   function input(el, root) {
-    if (el.dataset.act === 'lot-want') { want = el.value; return true; }
-    if (el.dataset.act === 'lot-ask') { ask = el.value; return true; }
     if (el.dataset.act === 'deck-name') { MFDecks.rename(el.value); const b = root.querySelector('.mfd-list [aria-pressed="true"] b'); if (b) b.textContent = MFDecks.title(MFDecks.cur()); }
     return false;
   }
   /* Lesson on decks (js3d/deck-lesson.js): opens a tab, and chooses a card of the collection. */
-  function show(id, key) { tab = id; picked = key || ''; fresh = []; lotId = 0; said = 0; }
-  return { decks: decks, collection: collection, sortelle: sortelle, act: act, input: input, unveiled: unveiled, show: show, tab: () => tab };
+  function show(id, key) { atTable = true; deal = false; held = 0; pack = -1; going = ''; tab = id; picked = key || ''; fresh = []; lotId = 0; said = 0; }
+  /* From the end of a match: straight to the table, where the lots have just opened. */
+  function spoils(keys) { enter(); toTable(); unveiled(keys); if (keys[0]) MFDecks.sky(BUILDING_DEFS[RANK_KEY.exec(keys[0])[1]].faction); }
+  return { spoils: spoils, decks: decks, collection: collection, sortelle: sortelle, act: act, input: input, show: show, tab: () => tab };
 })();
