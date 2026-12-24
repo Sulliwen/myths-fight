@@ -40,7 +40,7 @@ const DeckLesson = (function () {
     { title: () => tr('Votre collection'), mode: 'collection', show: [LINE, LINE + '.1'], spot: () => '.mfd-detail',
       text: () => [tr("Chaque carte obtenue est un exemplaire. Un deck n'utilise que ceux que vous possédez."), fill(tr('{0} cartes identiques, hors de vos decks, se réunissent en une carte du rang suivant.'), LOTS.fuse)] },
     { title: () => tr('Trois façons d\'obtenir des cartes'), mode: 'ways', spot: () => '.mfd-ways main',
-      text: () => [tr("Battre l'IA, battre un joueur, ou aller chez la Cartomancienne."), tr('Les cartes à gagner contre un autre joueur arriveront plus tard.')] },
+      text: () => [tr("Battre l'IA, battre un joueur, ou aller chez la Cartomancienne."), tr('Entre joueurs, si les deux mettent leur deck en jeu, le gagnant pioche dans celui du perdant.')] },
     { title: () => tr("Battre l'IA"), mode: 'loot', spot: () => '.mfd-loot-spread',
       enter: () => { if (!MFCollection.loot()) { MFCollection.addLoot(FOE, CARD_DECKS[FOE], LOTS.loot[2]); MFCollection.lootDraw(4); } },   // the real screen, with one card already turned over
       text: () => [tr("Une victoire étale devant vous la pioche de Terre de l'adversaire, face cachée."), fill(tr("Vous y prenez des cartes de rang I ou II : une seule, ou jusqu'à {0} si la victoire est large."), LOTS.loot[2]), tr('Vos parties rapportent aussi des Braises.')] },

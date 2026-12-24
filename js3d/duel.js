@@ -7,7 +7,7 @@
  * The screens are in js/menu-ui.js: view() tells them what to show.
  * ===================================================================== */
 const Duel = (function () {
-  const SERVER = '';   // wss://… of server/worker.mjs, once it is online. Empty: no online play on the published site
+  const SERVER = 'wss://myths-fight-duel.myths-fight.workers.dev';   // server/worker.mjs. Empty: no online play on the published site
   const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   const URL_ = local ? 'ws://' + location.host : SERVER;
   const STEP = 1 / 60, STEPS = 6;          // a turn of the server (TURN_MS) = 6 steps
@@ -26,8 +26,8 @@ const Duel = (function () {
   /* What both computers must share: the rules themselves and every number they use. Words are left out, they follow the language. */
   async function fingerprint() {
     if (rules) return rules;
-    const numbers = JSON.stringify([CFG, BUILDING_DEFS, CREATURES, CARD_DECKS], (k, v) => (typeof v === 'string' ? undefined : v));
-    const code = await Promise.all(['js/sim.js', 'js/cards.js', 'js/orders.js'].map((f) => fetch(f).then((r) => r.text())));
+    const numbers = JSON.stringify([CFG, BUILDING_DEFS, CREATURES, CARD_DECKS, DECK_RULES, LOTS.loot], (k, v) => (typeof v === 'string' ? undefined : v));
+    const code = await Promise.all(['js/sim.js', 'js/cards.js', 'js/orders.js', 'js/decks.js'].map((f) => fetch(f).then((r) => r.text())));
     let h = 2166136261; const all = numbers + code.join('').replace(/\r/g, ''); for (let i = 0; i < all.length; i++) h = Math.imul(h ^ all.charCodeAt(i), 16777619);
     return (rules = (h >>> 0).toString(36) + '.' + all.length);
   }
@@ -53,7 +53,7 @@ const Duel = (function () {
   function settle() { const l = [...match.waits.values()]; match.waits.clear(); for (const done of l) done({ ok: false, why: 'Connexion perdue' }); }
 
   function receive(m) {
-    if (m.t === 'room') { tries = 0; room.side = m.side; room.token = m.token; room.busy = false; if (match) match.down = false; else if (m.pick) room.faction = m.pick.faction; keep(); if (!match) pick(room.ok); changed(); }
+    if (m.t === 'room') { tries = 0; room.side = m.side; room.token = m.token; room.busy = false; if (match) match.down = false; else if (m.pick) { room.faction = m.pick.faction; room.stake = !!m.pick.stake; } keep(); if (!match) pick(room.ok); changed(); }
     else if (m.t === 'peer') { room.peer = m.peer; if (room.side === 'right') room.fog = m.fog; if (match && m.peer && m.peer.on) match.away = 0; changed(); }
     else if (m.t === 'start') begin(m);
     else if (m.t === 'log' && match) { let at = match.next; for (const [n, c] of m.c) if (n >= at) { while (at < n) { match.turns.push(null); at++; } match.turns.push(c); at++; } while (at < m.n) { match.turns.push(null); at++; } match.next = at; }
@@ -67,11 +67,42 @@ const Duel = (function () {
     }
   }
 
+  /* --- Stake (docs/17 « Mise ») ---
+   * Written down when the match starts and struck out when it is settled, once: whoever closes the page finds out at the next visit how it ended. */
+  const STAKES = 'mythfight_stakes';
+  function stakes(change) {
+    let l = []; try { l = JSON.parse(localStorage.getItem(STAKES)) || []; } catch (e) {}
+    if (!Array.isArray(l)) l = [];
+    if (change) { l = change(l); try { if (l.length) localStorage.setItem(STAKES, JSON.stringify(l)); else localStorage.removeItem(STAKES); } catch (e) {} }
+    return l;
+  }
+  const canStake = (sky) => { const l = MFDecks.lines(sky); return !!l && MFCollection.holds(l); };
+  /* The cards change hands. Returns { won: how many to draw } or { lost: keys }, or null when there is nothing to settle. */
+  function settle(id, token, m) {
+    const p = stakes().find((e) => e.id === id && e.token === token); if (!p) return null;
+    stakes((l) => l.filter((e) => e.id !== id || e.token !== token));
+    if (m.winner !== 'left' && m.winner !== 'right') return null;   // cancelled: everyone keeps their cards
+    const loser = p[opposite(m.winner)], deck = lines(loser), n = LOTS.loot[m.tier] || LOTS.loot[0]; if (!deck) return null;
+    const keys = stakeDraw(deck, n, id);
+    if (m.winner === p.side) { MFCollection.addLoot(loser.faction, deck, n, null, keys); return { won: keys.length }; }
+    return { lost: MFCollection.lose(keys) };
+  }
+  function tellLost(r) { if (r && r.lost && r.lost.length) toast(MFMenu.fill(tr('Mise perdue : {0}'), r.lost.map(MFDeckUI.fullName).join(', '))); changed(); }
+  /* Duels for cards left before their end: asks the server. */
+  function settleOld() {
+    const l = stakes(); if (!l.length || !URL_) return;
+    for (const p of l) {
+      const s = new WebSocket(URL_ + '/duel/' + p.code); s.onopen = () => s.send(JSON.stringify({ t: 'claim', token: p.token, id: p.id }));
+      s.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === 'result' && !m.wait) tellLost(settle(p.id, p.token, m)); };
+    }
+    setTimeout(settleOld, 70000);   // one still running, or the server out of reach
+  }
+
   /* --- Room --- */
   function open(code, hello) {
     if (ws) { const s = ws; ws = null; s.close(); }
     error = ''; tries = 0; const sky = MFDecks.cur().faction;
-    room = { code: code, side: '', token: '', peer: null, faction: MFDecks.lines(sky) ? sky : 'olympe', ok: false, fog: MFSettings.get('fogOfWar'), busy: true };
+    room = { code: code, side: '', token: '', peer: null, faction: MFDecks.lines(sky) ? sky : 'olympe', ok: false, fog: MFSettings.get('fogOfWar'), stake: false, busy: true };
     connect(hello); changed();
   }
   function host() { let c = ''; for (const v of crypto.getRandomValues(new Uint32Array(5))) c += LETTERS[v % LETTERS.length]; open(c, { as: 'host' }); }
@@ -92,12 +123,16 @@ const Duel = (function () {
   }
   function pick(ok) {
     const lines = MFDecks.lines(room.faction) || CARD_DECKS[room.faction]; room.ok = !!ok;
-    tell({ t: 'pick', faction: room.faction, deck: lines, ok: room.ok, fog: room.fog }); changed();
+    room.stake = room.stake && canStake(room.faction);
+    tell({ t: 'pick', faction: room.faction, deck: lines, ok: room.ok, fog: room.fog, stake: room.stake }); changed();
   }
   /* `why`: the server or the line put an end to it, not the player. The result of a finished match stays on screen. */
   function leave(why) {
     if (why && match && (match.ended || match.verdict)) { const s = ws; ws = null; room = null; if (s) s.close(); keep(); changed(); return; }
-    const was = match; tell({ t: 'quit' }); const s = ws; ws = null; room = null; match = null; if (s) s.close(); keep();
+    const was = match, id = was && was.stake && !was.ended ? was.id : 0, token = room && room.token; tell({ t: 'quit' }); const s = ws; ws = null; room = null; match = null; keep();
+    if (s && id) {   // the server still has to say what this costs
+      s.onclose = null; s.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === 'end') { tellLost(settle(id, token, m)); s.close(); } }; setTimeout(settleOld, 8000);
+    } else if (s) s.close();
     error = why ? text(why) : ''; if (was && error) MFUI.mode = 'multi';
     changed();
   }
@@ -114,7 +149,8 @@ const Duel = (function () {
   function begin(m) {
     if (match && m.again && !match.ended) { match.ready = false; match.live = false; return; }   // back after a cut: the match goes on from where it is
     const left = lines(m.left), right = lines(m.right); if (!left || !right) { leave('deck'); return; }
-    match = { turns: [], next: 0, turn: 0, left: 0, acc: 0, live: false, ready: false, seq: 0, waits: new Map(), away: 0, down: false, ended: null };
+    match = { turns: [], next: 0, turn: 0, left: 0, acc: 0, live: false, ready: false, seq: 0, waits: new Map(), away: 0, down: false, ended: null, id: m.seed, stake: !!m.stake };
+    if (m.stake) stakes((l) => (l.some((e) => e.id === m.seed && e.token === room.token) ? l : l.concat({ id: m.seed, code: room.code, token: room.token, side: room.side, left: m.left, right: m.right })));
     startDuel({ side: room.side, seed: m.seed, fog: !!m.fog, left: m.left.faction, right: m.right.faction, cards: left, rightCards: right });
   }
   function send(o, done) {
@@ -122,9 +158,10 @@ const Duel = (function () {
     const s = ++match.seq; if (done) match.waits.set(s, done);
     tell({ t: 'o', o: Object.assign({}, o, { s: s, at: world.tick }) });
   }
+  const tiers = () => [lootTier(world, 'left'), lootTier(world, 'right')];   // what each victory would be worth
   function openTurn() {
     const orders = match.turns.shift(), n = match.turn++; match.left = STEPS;
-    if (n % SUM_EVERY === 0) tell({ t: 'h', n: n, h: worldSum(world) });
+    if (n % SUM_EVERY === 0) tell({ t: 'h', n: n, h: worldSum(world), k: tiers() });
     for (const e of orders || []) {
       const r = runOrder(world, e[0], e[1]), done = e[0] === MFUI.controlledSide && match.waits.get(e[1].s);
       if (done) { match.waits.delete(e[1].s); done(r); }
@@ -144,7 +181,7 @@ const Duel = (function () {
     }
     simQuiet = false;
     if (!match) return 0;
-    if (world.state === 'over' && !match.told) { match.told = true; tell({ t: 'over', w: world.winner }); }
+    if (world.state === 'over' && !match.told) { match.told = true; tell({ t: 'over', w: world.winner, k: tiers() }); }
     else if (match.verdict && !match.turns.length && world.state === 'playing') close(match.verdict);
     return Math.min(n * STEP, 0.05);
   }
@@ -153,9 +190,10 @@ const Duel = (function () {
     close(m);
   }
   function close(m) {
-    if (m.why === 'desync' || m.why === 'long') { match = null; error = text(m.why); MFUI.mode = 'multi'; changed(); return; }
+    if (m.why === 'desync' || m.why === 'long' || m.why === 'line') { if (match.stake) settle(match.id, room.token, m); match = null; error = text(m.why); MFUI.mode = 'multi'; changed(); return; }
     if (world.state === 'playing') { world.state = 'over'; world.winner = m.winner; world.forfeit = m.why === 'forfeit'; }
-    match.ended = m; if (room) room.ok = false; changed();
+    if (match.stake && room) { const r = settle(match.id, room.token, m); if (r && r.won) world.spoils = { embers: 0, omen: false, keys: [], tier: m.tier }; else if (r) world.lost = r.lost; }
+    match.ended = m; if (room) pick(false); changed();   // the deck may have lost cards: the other player sees whether it can still be staked
   }
   /* After the match: the same pantheons and decks again, once both have asked. */
   function again() { if (room && !room.ok) pick(true); }
@@ -170,6 +208,7 @@ const Duel = (function () {
     if (!banner) { banner = document.createElement('p'); banner.className = 'mfm-line-state'; banner.setAttribute('role', 'status'); document.body.appendChild(banner); }
     banner.hidden = !text; if (text && banner.textContent !== text) banner.textContent = text;
   }
+  if (URL_) setTimeout(settleOld, 2000);
   if (URL_) GAME_MODES.find((m) => m.id === 'multi').available = true;
 
   return {
@@ -177,8 +216,9 @@ const Duel = (function () {
     /* The other computer has not finished loading, or has not started the clock: the match is not shown yet. */
     waiting: () => !!match && !match.live && !match.turn && !match.turns.length,
     side: () => room && room.side, ready: () => pick(!room.ok),
-    choose: (faction) => { if (room && !room.ok && MFDecks.lines(faction)) { room.faction = faction; pick(false); } },
+    choose: (faction) => { if (room && !room.ok && MFCollection.open(faction)) { room.faction = faction; pick(false); } },
     toggleFog: () => { if (room && room.side === 'left' && !room.ok) { room.fog = !room.fog; pick(false); } },
+    toggleStake: () => { if (room && !room.ok && canStake(room.faction)) { room.stake = !room.stake; pick(false); } }, canStake: canStake, staked: () => !!match && match.stake,
     typed: (v) => { typed = v; },
     link: () => location.origin + location.pathname + '?duel=' + room.code,
     view: () => ({ room: room, error: error, typed: typed, ended: match && match.ended }),

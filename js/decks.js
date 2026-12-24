@@ -32,6 +32,11 @@ function lootTier(world, side) {
   return world.push[foe] < Math.abs(world.players[foe].sanctuaire.x - border) ? 2 : home.hp >= home.maxHp ? 1 : 0;
 }
 
+/* The cards of a deck that can change hands (docs/17 « Butin »), copy by copy: not the powers, which everyone has, nor rank 7, which takes a trial. */
+function lootKeys(lines) { const keys = []; for (const l of lines) if (l.kind !== 'pouvoir' && l.rank !== 7) for (let i = 0; i < l.n; i++) keys.push(cardKey(l)); return keys; }
+/* Online stake (docs/17 « Mise »): the cards the loser gives up. Drawn from the seed of the match, so that both computers name the same ones without a word ; the winner still turns over places of their choice. */
+const stakeDraw = (lines, n, seed) => shuffleCards(lootKeys(lines), makeRNG(seed)).slice(0, n);
+
 /* The cards the player owns, copy by copy, and what buys more of them. Olympe is open from the start, the other pantheons are bought (docs/17).
  * `sky`, wherever it may be left out, is the pantheon of the current deck.
  * Real accounts will draw on the server (docs/17), so plain chance is enough here ; `rnd` is only for the tests. */
@@ -62,13 +67,15 @@ const MFCollection = (function () {
     for (const k of ['embers', 'omens', 'wins', 'seq']) s[k] = Math.max(0, raw[k] | 0);
     if (Array.isArray(raw.lots)) s.lots = raw.lots.filter((l) => l && Array.isArray(l.keys)).map((l) => ({ id: l.id | 0, keys: l.keys.filter((k) => known.indexOf(k) >= 0) }));
     if (Array.isArray(raw.loots)) s.loots = raw.loots.filter((l) => l && Array.isArray(l.keys) && Array.isArray(l.got) && SKIES.indexOf(l.sky) >= 0 && l.keys.every((k) => known.indexOf(k) >= 0))
-      .map((l) => ({ id: l.id | 0, sky: l.sky, keys: l.keys, n: Math.min(l.n | 0, l.keys.length), got: l.got.filter((i) => l.keys[i]) }));
-    for (const l of s.loots) if (!l.got.length) { l.keys = l.keys.filter((k) => /\.[12]$/.test(k)); l.n = Math.min(l.n, l.keys.length); }   // laid out when the AI still gave every rank
+      .map((l) => ({ id: l.id | 0, sky: l.sky, keys: l.keys, n: Math.min(l.n | 0, l.keys.length), got: l.got.filter((i) => l.keys[i]), due: Array.isArray(l.due) && l.due.every((k) => l.keys.indexOf(k) >= 0) ? l.due : undefined }));
+    for (const l of s.loots) if (!l.got.length && !l.due) { l.keys = l.keys.filter((k) => /\.[12]$/.test(k)); l.n = Math.min(l.n, l.keys.length); }   // laid out when the AI still gave every rank ; a stake keeps them all
     s.loots = s.loots.filter((l) => l.n > 0);
     // A collection from before the tower ranks gets those of the starter deck, once.
     if (old) { for (const line of CARD_DECKS[FIRST]) if (line.kind === 'rang' && BUILDING_DEFS[line.ref].type === 'tower') s.own[cardKey(line)] = own0[cardKey(line)]; save(); }
   }
   load();
+  /* Another window of the same browser may have changed the cards (two windows, one duel): read them again before cards change hands. */
+  function reread() { try { if (!kept && localStorage.getItem(KEY)) load(); } catch (e) {} }
   const all = () => MFSettings.get('allCards');
   const real = (key) => s.own[key] || 0;
   const discovered = (ref) => [1, 2, 3, 4, 5, 6, 7].some((r) => real(ref + '.' + r));
@@ -129,20 +136,25 @@ const MFCollection = (function () {
       const omen = won && ++s.wins % L.omenEvery === 0; if (omen) s.omens++;
       s.embers += gain; save(); return { embers: gain, omen: omen, keys: keys };
     },
-    /* A victory: the deck the opponent played (`lines`, as in CARD_DECKS) is laid out face down, and `n` of its cards can be drawn. Only its Earth: the AI gives ranks 1 and 2, towers included.
-     * It waits, even from one visit to the next, until the player has drawn. */
-    addLoot: function (sky, lines, n, rnd) {
-      const keys = []; for (const l of lines) if (cardPile(l) === 'terre') for (let i = 0; i < l.n; i++) keys.push(cardKey(l));
-      if (keys.length) { s.loots.push({ id: ++s.seq, sky: sky, keys: shuffleCards(keys, rnd || Math.random), n: Math.min(n, keys.length), got: [] }); save(); }
+    /* A victory: the deck the opponent played (`lines`, as in CARD_DECKS) is laid out face down, and `n` of its cards can be drawn. Against the AI, only its Earth: ranks 1 and 2, towers included.
+     * It waits, even from one visit to the next, until the player has drawn.
+     * `due` (online stake): the cards that will be drawn, already lost by the opponent (stakeDraw) ; then the whole deck is laid out. */
+    addLoot: function (sky, lines, n, rnd, due) {
+      const keys = lootKeys(due ? lines : lines.filter((l) => cardPile(l) === 'terre')); reread();
+      if (keys.length) { s.loots.push({ id: ++s.seq, sky: sky, keys: shuffleCards(keys, rnd || Math.random), n: Math.min(n, keys.length), got: [], due: due }); save(); }
     },
     loot: () => s.loots[0] || null,
     /* Turns over the card at place `i`: it joins the collection. Returns its key, or ''. */
     lootDraw: function (i) {
-      const l = s.loots[0]; if (!l || !l.keys[i] || l.got.length >= l.n || l.got.indexOf(i) >= 0) return '';
+      reread(); const l = s.loots[0]; if (!l || !l.keys[i] || l.got.length >= l.n || l.got.indexOf(i) >= 0) return '';
+      if (l.due) { const k = l.due[l.got.length], j = l.keys[i] === k ? i : l.keys.findIndex((v, p) => v === k && l.got.indexOf(p) < 0); l.keys[j] = l.keys[i]; l.keys[i] = k; }   // all face down: nobody can tell
       l.got.push(i); s.own[l.keys[i]] = real(l.keys[i]) + 1; save(); return l.keys[i];
     },
     /* Everything is drawn: puts the deck away. Returns the cards won, or null. */
     lootDone: function () { const l = s.loots[0]; if (!l || l.got.length < l.n) return null; s.loots.shift(); save(); return l.got.map((i) => l.keys[i]); },
+    /* Online stake: does the player really own every card of this deck? And the cards a lost duel takes away. */
+    holds: (lines) => lines.every((l) => l.kind === 'pouvoir' || real(cardKey(l)) >= l.n),
+    lose: function (keys) { reread(); const gone = keys.filter((k) => { if (!real(k)) return false; if (!--s.own[k]) delete s.own[k]; return true; }); save(); return gone; },
     reset: function () { s = fresh(); save(); },
     /* Lesson on decks (js3d/deck-lesson.js): the cards of a new player, and those of this deck. Nothing is saved until practice(null), which gives the player's own back. */
     practice: function (n) {
