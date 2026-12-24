@@ -257,7 +257,7 @@ const HUD3D = (function () {
   const statValue = (k, v) => (k === 'hp' ? num(Math.round(v)) : num(v, k === 'atkSpeed' ? 2 : v < 10 ? 1 : 0));
   const statName = (k) => STAT_UP_LIST.find((s) => s.key === k).label;
   const rankPips = (r) => `<div class="mfh-rank" role="img" aria-label="${esc(rankLabel(r) + ' / ' + RANK_MAX)}">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<i class="is-r${n}${n <= r ? ' is-on' : ''}">${n}</i>`).join('')}</div>`;
-  const picture = (e) => (e.kind === 'sanctuaire' ? `${SCREENS}sanctuaries/${e.faction}.png` : e.type ? `${SCREENS}build-icons/${e.defId}.png` : '');
+  const picture = (e) => (e.kind === 'sanctuaire' ? `${SCREENS}sanctuaries/${e.faction}.png` : '');   // a building shows its card
   function heading(title, lines, pic) {
     return `<header>${pic ? `<img src="${pic}" alt="" draggable="false">` : ''}<div><h2>${esc(title)}</h2>${lines.map((l, i) => (l == null ? '' : `<p${i ? ' class="mfh-small"' : ''}>${l}</p>`)).join('')}</div></header>`;
   }
@@ -327,9 +327,10 @@ const HUD3D = (function () {
       const e = MFUI.selected, p = player();
       return [k, k === 'group' ? shown().map(uid).join('.') : uid(e), e.rankNum, k === 'temple' ? p.unlocked.join() : '', k === 'unit' ? creatureCaps(e).map((c) => c.def.id).join() : '', MFSettings.get('debugMode')].join('|');
     },
-    html: () => { const k = kindOf(), e = MFUI.selected; return `<div class="mfh-in is-${k}">` + VIEW[k](e) + '</div>' + corner(['home', 'tower', 'temple'].indexOf(k) >= 0); },
+    html: () => { const k = kindOf(), e = MFUI.selected; return (k !== 'group' && e.type ? '<div class="mfh-card" data-b="card" aria-hidden="true"></div>' : '') + `<div class="mfh-in is-${k}">` + VIEW[k](e) + '</div>' + corner(['home', 'tower', 'temple'].indexOf(k) >= 0); },
     live: (b) => {
       const k = kindOf(), e = MFUI.selected, p = player();
+      if (b.card) { const c = Cards3D.faceOf(e); if (b.card.firstChild !== c) b.card.replaceChildren(c); }   // drawn again once its picture is loaded
       if (b.makes) put(b.makes, 'text', fill(tr('{0}, toutes les {1} s'), creatureName(e.creatureId, e.rankNum || e.rank), num(e.interval, 1)));
       if (b.life) put(b.life, 'text', tr('PV') + ' ' + hpText(e) + (k === 'temple' ? '' : e.type === 'recruit' ? '  ·  ' + fill(tr('+{0} or / {1} s'), num(e.income), CFG.incomeTick) : ''));
       if (b.shp || b.sdmg) {
@@ -387,6 +388,7 @@ const HUD3D = (function () {
   /* --- Parts and frame loop --- */
   const parts = { duel, tools, aside, gold, homes, slots, faith, sheet, lore };
   function refresh() {
+    Cards3D.preload();
     for (const n in parts) {
       const p = parts[n], k = p.key();
       if (k !== p.sig) {
@@ -405,7 +407,7 @@ const HUD3D = (function () {
     const p = player(), now = performance.now(), look = [style(), p.faction, MFI18N.getLang(), !!p.cards, MFUI.touch, MFEnv.compact].join('|');
     if (look !== dress) {
       dress = look; lastRefresh = 0;
-      root.className = `mfh is-${style()} fac-${p.faction}${p.cards || style() === 'cartes' ? ' is-float' : ' is-docked'}${p.cards ? ' has-cards' : ''}${MFUI.touch ? ' is-touch' : ''}`; root.lang = MFI18N.getLang();
+      root.className = `mfh is-${style()} fac-${p.faction}${p.cards || style() === 'cartes' ? ' is-float' : ' is-docked'}${p.cards ? ' has-cards' : ''}${MFUI.touch ? ' is-touch' : ''}`; root.lang = MFI18N.getLang(); seen.delete(root);   // className has just dropped the states written by put()
       for (const n in parts) parts[n].sig = null;
     }
     // While something is dragged (building being turned, selection box, card, camera), the panels let the pointer through.

@@ -57,6 +57,13 @@ const Cards3D = (function () {
     c.mfKey = key; faces.set(key, c);
     return c;
   }
+  /* The card of a building that stands, at its rank (sheet of the selection, js3d/hud-ui.js). */
+  function faceOf(b) {
+    const rank = b.rankNum || 1, kind = rank > 1 ? 'rang' : BUILDING_DEFS[b.defId].type === 'tower' ? 'tour' : 'lignee';
+    return face({ kind: kind, ref: b.defId, rank: rank });
+  }
+  /* Loads the pictures of the standing buildings, so that a sheet opens with its own. */
+  function preload() { for (const b of world.buildings) if (!b.dead) image(CardFace.portrait(b.defId, b.rankNum || 1)); }
   function texture(card) {
     const c = face(card); let t = textures.get(c.mfKey);
     if (!t) { t = new THREE.CanvasTexture(c); t.anisotropy = 8; textures.set(c.mfKey, t); }
@@ -408,5 +415,5 @@ const Cards3D = (function () {
     else if (!held && kindOf(card).target === 'sol' && !grab.over && !MFEnv.compact) T(g, tr('molette = orienter'), MFUI.mx, L.H - (card.fan ? 96 : 58), '#9fe0ff', 'center', 13, 'normal');
   }
 
-  return { active, busy, rect, choosePile, otherPile, take, down, move, up, tap, hold, holdIndex, place, spot, cancel, wheel, updateAim, sync, draw, drawFan, reset, state: () => grab };
+  return { active, busy, rect, faceOf, preload, choosePile, otherPile, take, down, move, up, tap, hold, holdIndex, place, spot, cancel, wheel, updateAim, sync, draw, drawFan, reset, state: () => grab };
 })();
