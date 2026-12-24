@@ -6,6 +6,7 @@
  *
  * Browsers refuse sound before a first gesture. When that happens the film
  * waits behind a title screen, and the gesture that opens it starts the film.
+ * That screen also offers the language, since the film speaks it.
  * Spec: docs/07 « Film d'introduction ». Look: assets/ui/menus/menus.css (.mfi).
  * ===================================================================== */
 const MFIntro = (function () {
@@ -41,23 +42,38 @@ const MFIntro = (function () {
     if (e.repeat) return;
     if (e.code === Keybinds.get('mute')) { Sound.toggleMute(); level(); }
     else if (e.key === 'Escape') { e.preventDefault(); close(); }
-    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); press(); }
+    else if (e.key === 'Enter' || e.key === ' ') { if (e.target.closest && e.target.closest('.mfi-lang')) return; e.preventDefault(); press(); }
   }
   function onHide() { if (started()) { if (document.hidden) video.pause(); else video.play().catch(() => {}); } }
+
+  function speak() {   // every text of the screen, and the film itself, in the current language
+    const lang = MFI18N.getLang();
+    root.lang = lang; root.setAttribute('aria-label', tr("Film d'introduction"));
+    root.querySelector('.mfi-start').textContent = tr('Commencer');
+    root.querySelector('.mfi-skip').textContent = matchMedia('(pointer: coarse)').matches ? tr('Toucher pour passer') : tr('Cliquer pour passer');
+    root.querySelector('.mfi-lang').setAttribute('aria-label', tr('Langue'));
+    root.querySelectorAll('.mfi-lang button').forEach((b) => b.setAttribute('aria-pressed', String(b.lang === lang)));
+    video.src = FILM(lang);
+  }
+  function onLang(e) {   // a click here, even beside a button, must not start the film
+    e.stopPropagation();
+    const b = e.target.closest('button');
+    if (b && !started() && b.lang !== MFI18N.getLang()) { MFI18N.setLang(b.lang); speak(); }
+  }
 
   function open(launch) {
     if (root) return;
     atLaunch = !!launch; startedAt = 0;
     root = document.createElement('div');
-    root.className = 'mfi'; root.tabIndex = -1; root.lang = MFI18N.getLang();
-    root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', tr("Film d'introduction"));
-    root.innerHTML = '<video playsinline preload="auto"></video><div class="mfi-title"><h1>Myths<br>Fight</h1><button type="button" class="mfi-start"></button></div><button type="button" class="mfi-skip"></button>';
-    root.querySelector('.mfi-start').textContent = tr('Commencer');
-    root.querySelector('.mfi-skip').textContent = matchMedia('(pointer: coarse)').matches ? tr('Toucher pour passer') : tr('Cliquer pour passer');
+    root.className = 'mfi'; root.tabIndex = -1;
+    root.setAttribute('role', 'dialog');
+    root.innerHTML = '<video playsinline preload="auto"></video><div class="mfi-title"><h1>Myths<br>Fight</h1><button type="button" class="mfi-start"></button><div class="mfi-lang" role="group">'
+      + MFI18N.LANGS.map((l) => `<button type="button" lang="${l.code}">${l.label}</button>`).join('') + '</div></div><button type="button" class="mfi-skip"></button>';
     video = root.querySelector('video');
     video.addEventListener('playing', function () { if (root) root.classList.add('is-playing'); });
     video.addEventListener('ended', close);
-    video.src = FILM(MFI18N.getLang());
+    speak();
+    root.querySelector('.mfi-lang').addEventListener('click', onLang);
     root.addEventListener('click', press);
     root.addEventListener('contextmenu', (e) => { e.preventDefault(); if (started()) close(); });
     root.addEventListener('pointermove', () => { if (started()) hint(); });
