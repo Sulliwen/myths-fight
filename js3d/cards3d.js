@@ -265,8 +265,10 @@ const Cards3D = (function () {
     const p = player(), c = p && p.cards;
     if (c !== deckOf) { reset(); deckOf = c; }
     if (!c) { if (plate || grab) syncGrab(); return; }
-    for (const b of c.placed) {
+    const foe = p === world.players.left ? world.players.right : world.players.left;   // the opponent plays cards too: his lie under his buildings
+    for (const b of foe.cards ? c.placed.concat(foe.cards.placed) : c.placed) {
       const bed = beds.get(b.id) || newBed(b), o = B3.get(b.id);
+      bed.group.visible = !Fog3D.hides(b);
       if (bed.count !== b.cards.length) {   // new card on this building: born, or raised in rank
         bed.born = bed.count === 0; bed.t = 0; bed.dur = bed.born ? BORN_T : RANK_T; bed.count = b.cards.length;
         fxBurst(b.x, b.y, bed.born ? '#ffd98a' : RANK_AURA[b.rank], 16, 60);

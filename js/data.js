@@ -514,6 +514,8 @@ const CFG = {
  *   castMin    : amas minimal d'unités ennemies pour déclencher le pouvoir divin
  *   castWait   : délai de réessai quand aucune cible (s)
  *   castPad    : délai imposé après un lancer de pouvoir (s)
+ *   deck       : son deck, dans une partie avec cartes (docs/18) : copies des cartes de rang 1 à 7 pour chacune de ses lignées,
+ *                tirées au sort à chaque partie, puis pour sa tour, et nombre de pouvoirs. Mêmes règles que le joueur (DECK_RULES).
  * ===================================================================== */
 const AI_BUILD_BASE = [2.4, 4.2];   // cadence de construction à 100 % (Mythique) — ai.js la divise par difficulty
 const AI_POWER_FROM = 3, AI_POWER_SHARE = 0.4, AI_POWER_MAX = 2;   // rang de demeure à partir duquel l'IA met de côté pour un pouvoir divin, part de son revenu, achats au plus par partie. « à équilibrer »
@@ -521,18 +523,22 @@ const AI_LEVELS = {
   debutant: {
     nom: 'Débutant', desc: 'Apprentissage (25 %) : très lent, reste au rang Mortel, pas de pouvoir divin.',
     difficulty: 0.25, evolve: 2, sanctuary: false, cast: false,
+    deck: { lines: [[5, 2, 4, 3], [4, 2, 3, 3], [3, 1, 3, 2]], tower: [2, 1, 1], powers: 1 },   // she stays at ranks 1 and 2: more dwellings
   },
   mortelle: {
     nom: 'Mortelle', desc: 'Difficulté moyenne (50 %) : évolue en Mythique (pas de Légendaire).',
     difficulty: 0.5, evolve: 4, sanctuary: true,
     cast: true, castMin: 5, castWait: 2.0, castPad: 4.0, rhythm: 0.6,
+    deck: { lines: [[4, 3, 4, 3], [3, 2, 3, 3], [3, 1, 2, 2], [2, 1, 2]], tower: [1], powers: 1 },   // four lineages: more dwellings, hence more income
   },
   mythique: {
     nom: 'Mythique', desc: 'Difficulté maximale (100 %) : build soutenu, 1 Légendaire, sorts agressifs.',
     difficulty: 1.0, evolve: 7, sanctuary: true,
     cast: true, castMin: 4, castWait: 1.5, castPad: 4.0, rhythm: 0.85,
+    deck: { lines: [[4, 3, 3, 2, 2, 1, 1], [3, 2, 2, 2, 1], [3, 1, 2, 1], [2, 1, 1]], tower: [1], powers: 2 },
   },
 };
+const AI_CARD_RESERVE = 100;   // or qu'une IA avec cartes garde après une carte payée. « à équilibrer »
 const AI_LEVEL_IDS = Object.keys(AI_LEVELS);
 function aiLevelDef(id) { return AI_LEVELS[id] || AI_LEVELS.mythique; }
 

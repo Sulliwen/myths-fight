@@ -4,6 +4,7 @@
  * Émet les mêmes actions qu'un joueur humain. Trois niveaux (Débutant /
  * Mortelle / Mythique) : le comportement est piloté par AI_LEVELS (data.js),
  * résolu via p.aiLevel. Tous les tirages passent par world.rng (déterministe).
+ * Avec des cartes (docs/18), elle joue la main d'un vrai deck, aux mêmes prix et aux mêmes règles que le joueur.
  * ===================================================================== */
 
 /* The dwellings of the faction in an order drawn once per game, the tower last: no faction owes its strength to the order of its lineages. */
@@ -45,6 +46,57 @@ function aiTryEvolve(world, p, lvl) {
     if (c && c.ok && p.gold >= c.cost + 120) { best = b; bestRank = r; }
   }
   return best ? evolveBuilding(world, p, best).ok : false;
+}
+
+/* --- With cards (docs/18) --- */
+/* The deck of an AI: lineages drawn at random for each game, copies set by her level (AI_LEVELS), powers she knows how to use. */
+function aiDeck(faction, level, rng) {
+  const D = aiLevelDef(level).deck, homes = [], order = FACTIONS[faction].buildOrder, pool = order.filter(id => BUILDING_DEFS[id].type === 'recruit');
+  const pick = (list) => list.splice(Math.floor(rng() * list.length), 1)[0];
+  for (const copies of D.lines) homes.push(...rankCards(pick(pool), copies));
+  const powers = FACTIONS[faction].powers.map((d, i) => i).filter(i => AI_BUYS.includes(FACTIONS[faction].powers[i].behavior));
+  const gods = []; for (let i = 0; i < D.powers && powers.length; i++) gods.push({ kind: 'pouvoir', ref: pick(powers), n: 1 });
+  return homes.concat(rankCards(order.find(id => BUILDING_DEFS[id].type === 'tower'), D.tower, 'tour'), gods);
+}
+function aiCards(p, seed) { return initCards(p, seed, aiDeck(p.faction, p.aiLevel, makeRNG(seed >>> 0))); }
+
+/* How far a card is from being playable: 0 now (gold aside), 1 or more = ranks still missing below it, Infinity = never. */
+function aiCardGap(world, p, lvl, card, mine) {
+  if (card.kind === 'pouvoir') return lvl.cast && !p.unlocked[card.ref] ? 0 : Infinity;
+  if (card.kind !== 'rang') return 0;
+  if (card.rank > lvl.evolve) return Infinity;
+  const below = mine.filter(b => b.defId === card.ref && b.rankNum < card.rank).map(b => b.rankNum);
+  return card.rank - 1 - (below.length ? Math.max(...below) : 0);
+}
+/* One decision with cards: raise the most advanced building, install a power, build, or else pay for one more card. Cards that serve no purpose are burnt. */
+function aiPlayCards(world, p, lvl) {
+  const c = p.cards, mine = world.buildings.filter(b => !b.dead && b.side === p.side), homes = mine.filter(b => b.type === 'recruit');
+  const top = Math.max(0, ...homes.map(b => b.rankNum)), gap = new Map(c.hand.map(card => [card, aiCardGap(world, p, lvl, card, mine)]));
+  // Next free draw: the Sky once more dwellings wait for a high rank than for the second one, or for a new neighbour.
+  const room = (b) => b.rankNum < lvl.evolve && demeuresAtRank(world, p, b.rankNum + 1) < rankQuota(b.rankNum + 1), lacks = (b) => room(b) && !c.hand.some(k => k.kind === 'rang' && k.ref === b.defId && k.rank === b.rankNum + 1);
+  const high = homes.filter(b => b.rankNum >= 2 && lacks(b)).length, low = homes.filter(b => b.rankNum === 1 && lacks(b)).length;
+  chooseCardPile(p, lvl.evolve > 2 && high > low + (c.hand.some(k => k.kind === 'lignee') ? 0 : 1) ? 'ciel' : 'terre');
+  const onlyGold = (card) => [null, "Pas assez d'or"].includes(cardBlocked(world, p, card));   // neither the quota nor the ground stops it
+  // Same order as without cards: ranks first, towers one rank behind the army, one tower for each round of dwellings.
+  const towerMax = Math.max(1, Math.floor(homes.length / aiLevelDef(p.aiLevel).deck.lines.length)), wanted = (card) => {   // 0: not now, whatever the gold
+    if (gap.get(card) > 0 || !onlyGold(card)) return 0;
+    if (card.kind === 'rang') return isTowerCard(card) && card.rank >= top ? 0 : 10 + card.rank;
+    if (card.kind === 'pouvoir') return top >= AI_POWER_FROM ? 12 : 0;
+    return isTowerCard(card) ? (homes.length > 2 && mine.length - homes.length < towerMax ? 1 : 0) : 2;
+  };
+  const same = (card) => mine.filter(b => b.defId === card.ref).length;   // a new lineage first, then the cheapest: an army of one kind does not hold
+  const spare = c.hand.some(k => k.kind === 'lignee' && wanted(k)) ? 120 : 0;   // a rank never takes the gold of the next dwelling
+  for (const card of c.hand.filter(k => wanted(k)).sort((a, b) => wanted(b) - wanted(a) || same(a) - same(b) || cardCost(p, a) - cardCost(p, b) || a.uid - b.uid)) {
+    if (cardBlocked(world, p, card) || (card.kind === 'rang' && p.gold < cardCost(p, card) + spare)) continue;
+    const K = CARD_KINDS[card.kind].target, at = K === 'sol' ? findFreeSpot(world, p, card.ref) : K === 'batiment' ? { b: cardTargets(world, p, card)[0] } : {};
+    if (at && playCard(world, p, card.uid, at).ok) return true;
+  }
+  const saving = c.hand.some(k => wanted(k));   // a card only waits for its gold
+  // A full hand stops the free draw: burn the card that is the furthest from being useful. One that will never serve goes at once.
+  const worst = c.hand.filter(k => gap.get(k) > 0 || (!saving && !wanted(k))).sort((a, b) => gap.get(b) - gap.get(a) || a.uid - b.uid)[0];
+  if (worst && (gap.get(worst) === Infinity || c.hand.length >= CFG.cards.handMax)) burnCard(p, worst.uid);
+  if (!saving && p.gold >= cardBuyCost(p) + AI_CARD_RESERVE) return buyCard(p, c.next).ok;
+  return false;
 }
 
 /* Enemy creatures the AI may know about: the fog of war applies to it too. */
@@ -213,7 +265,8 @@ function updateAI(p, world, dt) {
   if (p.ai.buildT <= 0) {
     const aside = p.ai.wish == null ? 0 : p.ai.purse; p.gold -= aside;
     p.ai.buildT = rr(world.rng, AI_BUILD_BASE[0] / lvl.difficulty, AI_BUILD_BASE[1] / lvl.difficulty);
-    if (!aiTryEvolve(world, p, lvl)) {
+    if (p.cards) aiPlayCards(world, p, lvl);
+    else if (!aiTryEvolve(world, p, lvl)) {
       const type = aiPickBuild(world, p);
       if (type) buyBuilding(world, p, type);
     }

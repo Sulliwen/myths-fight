@@ -132,7 +132,8 @@ function makeWorld(seed, leftFaction, rightFaction, aiLevel, opts) {
     units: [], buildings: [], projectiles: [], pendingProjectiles: [], pendingStrikes: [], pendingHits: [], pendingCatapults: [], pendingBeams: [], pendingTraits: [], pendingGazes: [], pendingRallies: [], beams: [], cries: [], gazes: [], walls: [], waves: [], powers: [], regrows: [],
     state: 'playing', winner: null,
   };
-  if (opts && opts.cards) initCards(world.players.left, seed, Array.isArray(opts.cards) ? opts.cards : null);   // cartes en partie (docs/18, js/cards.js) : joueur humain seul
+  // Cartes en partie (docs/18, js/cards.js) : les deux camps, ou aucun. Chacun a son propre flux de tirage.
+  if (opts && opts.cards && initCards(world.players.left, seed, Array.isArray(opts.cards) ? opts.cards : null)) aiCards(world.players.right, (seed || 1) ^ 0x3E91B);
   return world;
 }
 

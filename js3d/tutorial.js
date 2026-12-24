@@ -52,7 +52,7 @@ const Tutorial = (function () {
   function openingHand(w) { const c = w.players.left.cards; for (const k of c.hand.splice(0)) c.piles[cardPile(k)].push(k); deal(w, OPENING); }
   /* Khemet's camp: built for good, but its dwellings sleep until the last lesson. */
   function camp(w) {
-    const p = w.players.right;
+    const p = w.players.right; p.cards = null;   // the foe of the lessons follows a script, without a deck
     for (const id of FOE_HOMES) { p.gold = BUILDING_DEFS[id].cost; buyBuilding(w, p, id); }
     for (const b of w.buildings) if (b.side === 'right') b.paused = true;
     p.gold = CFG.startGold;
