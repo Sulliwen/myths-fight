@@ -1816,13 +1816,9 @@ const GAME_MODES = [
   { id: 'intro',   nom: 'Introduction',      available: true },   // didacticiel (js3d/tutorial.js) ; il ouvre les autres (js/progress.js)
   { id: 'ia',      nom: "Défier l'IA",       available: true },
   { id: 'decks',   nom: 'Decks',             available: true },   // 3D seulement
-  { id: 'multi',   nom: 'Multijoueur',       available: false },   // sa carte ouvre le choix ci-dessous
+  { id: 'multi',   nom: 'Multijoueur',       available: false },   // en ligne
   { id: 'sandbox', nom: 'Bac à sable',       available: true },
   { id: 'editeur', nom: 'Éditeur de cartes',  available: false },
-];
-const MULTI_MODES = [
-  { id: 'hotseat', nom: 'Hot seat', note: 'Deux joueurs, un seul écran',       available: false },
-  { id: 'online',  nom: 'En ligne', note: 'Deux joueurs, chacun chez soi', available: false },
 ];
 
 /* =====================================================================
@@ -2404,7 +2400,6 @@ const I18N_SRC = (function captureFrenchSource() {
     roleComp: (function () { const r = {}; for (const k in ROLE_COMP) r[k] = ROLE_COMP[k].slice(); return r; })(),
     aiLevels: (function () { const r = {}; for (const id in AI_LEVELS) r[id] = { nom: AI_LEVELS[id].nom, desc: AI_LEVELS[id].desc }; return r; })(),
     gameModes: GAME_MODES.map(function (m) { return m.nom; }),
-    multiModes: MULTI_MODES.map(function (m) { return { nom: m.nom, note: m.note }; }),
     upcomingSkies: UPCOMING_SKIES.map(function (u) { return u.nom; }),
     keybinds: KEYBIND_DEFS.map(function (k) { return k.label; }),
     atk: copyVals(ATK_LABELS), arm: copyVals(ARM_LABELS),
@@ -2458,7 +2453,6 @@ function localizeData() {
   // 3) Données d'UI.
   for (const id in AI_LEVELS) { AI_LEVELS[id].nom = tr(S.aiLevels[id].nom); AI_LEVELS[id].desc = tr(S.aiLevels[id].desc); }
   for (let i = 0; i < GAME_MODES.length; i++) GAME_MODES[i].nom = tr(S.gameModes[i]);
-  for (let i = 0; i < MULTI_MODES.length; i++) { MULTI_MODES[i].nom = tr(S.multiModes[i].nom); MULTI_MODES[i].note = tr(S.multiModes[i].note); }
   for (let i = 0; i < UPCOMING_SKIES.length; i++) UPCOMING_SKIES[i].nom = tr(S.upcomingSkies[i]);
   for (let i = 0; i < KEYBIND_DEFS.length; i++) KEYBIND_DEFS[i].label = tr(S.keybinds[i]);
   for (const k in ATK_LABELS) ATK_LABELS[k] = tr(S.atk[k]);
@@ -3132,7 +3126,7 @@ const Sound = (function () {
     curFaction = faction || curFaction;
     if (!ensure() || ac.state !== 'running') return;    // attend le 1er geste utilisateur (resume)
     let want = null;
-    if (mode === 'menu' || mode === 'faction' || mode === 'multi' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext') want = 'menu';
+    if (mode === 'menu' || mode === 'faction' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext') want = 'menu';
     else if (mode === 'decks' || mode === 'collection' || mode === 'lots') want = 'decks';
     else if (mode === 'play' || mode === 'pause') want = TRACKS[faction] ? faction : 'olympe';
     // 'over' → want = null : on coupe la musique pour laisser sonner le sting de fin.
