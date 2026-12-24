@@ -83,6 +83,7 @@ const MFIntro = (function () {
     // Start of the game. `?intro=0` in the address skips the film.
     launch: function () { if (!seen() && !/[?&]intro=0\b/.test(location.search)) open(true); },
     replay: function () { open(false); },
+    playing: function () { return !!root; },
     // Called every frame. True while the film covers the screen: nothing to draw behind it.
     sync: function (mode) {
       if (root && atLaunch && mode !== 'menu') close();   // a game started without the menu (capture tools)

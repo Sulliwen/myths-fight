@@ -1740,17 +1740,40 @@ const CARD_DECKS = {
     ...rankCards('oly_tour',     [3, 1, 1, 0, 0, 0, 0], 'tour'),
     { kind: 'pouvoir', ref: 3, n: 1 },   // Colère de Poséidon ; la Foudre est le pouvoir d'ouverture
   ],
+  // Même structure pour les quatre : 3 lignées (aux rangs 6, 4 et 4), 5 cartes de tour, 1 pouvoir.
+  khemet: [
+    ...rankCards('khe_bia',     [4, 3, 3, 3, 2, 1, 0]),
+    ...rankCards('khe_serpent', [3, 2, 3, 2, 0, 0, 0]),
+    ...rankCards('khe_chacal',  [2, 2, 2, 2, 0, 0, 0]),
+    ...rankCards('khe_tour',    [3, 1, 1, 0, 0, 0, 0], 'tour'),
+    { kind: 'pouvoir', ref: 3, n: 1 },   // Crue du Nil
+  ],
+  asgard: [
+    ...rankCards('asg_berserker', [4, 3, 3, 3, 2, 1, 0]),
+    ...rankCards('asg_valkyrie',  [3, 2, 3, 2, 0, 0, 0]),
+    ...rankCards('asg_loup',      [2, 2, 2, 2, 0, 0, 0]),
+    ...rankCards('asg_tour',      [3, 1, 1, 0, 0, 0, 0], 'tour'),
+    { kind: 'pouvoir', ref: 3, n: 1 },   // Élus d'Odin
+  ],
+  svarga: [
+    ...rankCards('sva_rakshasa', [4, 3, 3, 3, 2, 1, 0]),
+    ...rankCards('sva_naga',     [3, 2, 3, 2, 0, 0, 0]),
+    ...rankCards('sva_vanara',   [2, 2, 2, 2, 0, 0, 0]),
+    ...rankCards('sva_tour',     [3, 1, 1, 0, 0, 0, 0], 'tour'),
+    { kind: 'pouvoir', ref: 1, n: 1 },   // Brasier d'Agni
+  ],
 };
-/* Règles d'un deck composé par le joueur (docs/18, js/decks.js) : cartes par pioche, copies par carte, cartes de rang 7 et copies d'un pouvoir. « à équilibrer » */
-const DECK_RULES = { pile: 20, copies: 5, divine: 1, power: 1, maxDecks: 4, nameMax: 18, starterName: 'Première phalange' };
-/* Portrait d'une carte de rang (assets/ui/cards/<lignée ou tour>-<n>.webp) : rang → n. Une lignée absente suit `base` ; une tour a un modèle par palier. */
-const CARD_PORTRAITS = { base: [1, 1, 3, 3, 5, 5, 7], tower: [1, 1, 3, 3, 3, 3, 7], oly_gorgone: [1, 1, 3, 4, 5, 5, 7] };
-function cardPortraits(ref) { return CARD_PORTRAITS[ref] || (BUILDING_DEFS[ref].type === 'tower' ? CARD_PORTRAITS.tower : CARD_PORTRAITS.base); }
-/* Collection et lots de Sortelle (docs/17 « Contre l'IA », js/decks.js). « à équilibrer »
- * cards : cartes par lot ; odds : chances (%) des rangs 1 à 6 ; discover : poids d'une lignée pas encore découverte ; burn : Braises
+/* Règles d'un deck composé par le joueur (docs/18, js/decks.js) : cartes par pioche, copies par carte, cartes de rang 7, copies d'un pouvoir, et decks par panthéon. « à équilibrer » */
+const DECK_RULES = { pile: 20, copies: 5, divine: 1, power: 1, maxDecks: 4, nameMax: 18, starterName: { olympe: 'Première phalange', khemet: 'Première crue', asgard: 'Premier hiver', svarga: 'Première aube' } };
+/* Portrait d'une carte de rang (assets/ui/cards/<lignée ou tour>-<n>.webp) : rang → n. Une lignée absente suit son panthéon, sinon `base` ; une tour a un modèle par palier. */
+const CARD_PORTRAITS = { base: [1, 1, 3, 3, 5, 5, 7], tower: [1, 1, 3, 3, 3, 3, 7], asgard: [1, 2, 3, 3, 5, 5, 7], svarga: [1, 2, 3, 3, 5, 5, 7],
+  oly_gorgone: [1, 1, 3, 4, 5, 5, 7], khe_bia: [1, 2, 3, 4, 5, 6, 7], asg_loup: [1, 2, 3, 3, 5, 6, 7], asg_draugr: [1, 2, 3, 4, 5, 5, 7] };
+function cardPortraits(ref) { return CARD_PORTRAITS[ref] || (BUILDING_DEFS[ref].type === 'tower' ? CARD_PORTRAITS.tower : CARD_PORTRAITS[BUILDING_DEFS[ref].faction] || CARD_PORTRAITS.base); }
+/* Collection et lots de la Cartomancienne (docs/17 « Contre l'IA », js/decks.js). « à équilibrer »
+ * faction : prix d'un nouveau panthéon, avec tout son deck de départ ; introGift : celui qu'offre la fin de l'introduction ; cards : cartes par lot ; odds : chances (%) des rangs 1 à 6 ; discover : poids d'une lignée pas encore découverte ; burn : Braises
  * rendues par carte brûlée, rang 1 à 6 (toujours moins que son prix, sinon l'autel fabriquerait des Braises) ; towers : Tours de rang 1 au départ ; fuse : cartes identiques à réunir pour une
  * carte du rang suivant, jusqu'au rang 6. */
-const LOTS = { embers: 200, omens: 2, towers: 5, cards: 5, any: 100, chosen: 250, faction: 1100, odds: [45, 30, 14, 7, 3, 1], discover: 2, burn: [5, 5, 10, 10, 20, 30], fuse: 3,
+const LOTS = { embers: 200, omens: 2, towers: 5, cards: 5, any: 100, chosen: 250, faction: 1100, introGift: 'khemet', odds: [45, 30, 14, 7, 3, 1], discover: 2, burn: [5, 5, 10, 10, 20, 30], fuse: 3,
   win: 60, loss: 25, lossAfter: 360, ai: { debutant: 0.5, mortelle: 0.75, mythique: 1 }, omenEvery: 10 };
 /* Espacement minimal entre centres de bâtiments, PAR AXE (rectangle d'emprise, pas un cercle) : deux bâtiments
  * sont trop proches si |dx| < BUILD_MIN_DX ET |dy| < BUILD_MIN_DY. 42 sim × 0,105 = 4,4 u ; 24 × 0,18 = 4,3 u
