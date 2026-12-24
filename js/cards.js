@@ -36,8 +36,11 @@ function initCards(p, seed, lines) {
   for (const line of deck) for (let i = 0; i < line.n; i++) c.piles[cardPile(line)].push({ uid: ++uid, kind: line.kind, ref: line.ref, rank: line.rank });
   for (const pile of CARD_PILES) shuffleCards(c.piles[pile], c.rng);
   p.cards = c;
-  const S = CFG.cards.start;   // opening hand: a guaranteed number of lineages, then the top of each pile
-  for (let i = 0; i < S.lignee; i++) { const k = c.piles.terre.findIndex(card => card.kind === 'lignee'); if (k >= 0) c.hand.push(c.piles.terre.splice(k, 1)[0]); }
+  const S = CFG.cards.start;   // opening hand: a guaranteed number of lineages, different ones as long as the deck has some, then the top of each pile
+  for (let i = 0; i < S.lignee; i++) {
+    const homes = c.piles.terre.filter(card => card.kind === 'lignee'), card = homes.find(k => !c.hand.some(h => h.ref === k.ref)) || homes[0];
+    if (card) { c.piles.terre.splice(c.piles.terre.indexOf(card), 1); c.hand.push(card); }
+  }
   for (const pile of CARD_PILES) for (let i = 0; i < S[pile]; i++) drawCard(p, pile);
   return true;
 }

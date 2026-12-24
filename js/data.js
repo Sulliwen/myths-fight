@@ -252,7 +252,7 @@ const CFG = {
   // Cartes en partie (docs/18, règles dans js/cards.js). « à équilibrer »
   cards: {
     handMax: 7,                                   // cartes en main au plus
-    start: { lignee: 2, terre: 1, ciel: 2 },      // main de départ : lignées garanties, puis dessus de chaque pioche
+    start: { lignee: 2, terre: 1, ciel: 2 },      // main de départ : lignées garanties, différentes si possible, puis dessus de chaque pioche
     drawEvery: 20,                                // secondes entre deux pioches gratuites
     buy: { baseCost: 50, growth: 1.35 },          // pioche payante : prix × growth à chaque achat, sans plafond
     burnGold: 10,                                 // or rendu par une carte brûlée
@@ -1758,8 +1758,8 @@ const CARD_DECKS = {
   ],
   asgard: [
     ...rankCards('asg_berserker', [4, 3, 3, 3, 2, 1, 0]),
-    ...rankCards('asg_valkyrie',  [3, 2, 3, 2, 0, 0, 0]),
-    ...rankCards('asg_loup',      [2, 2, 2, 2, 0, 0, 0]),
+    ...rankCards('asg_draugr',    [3, 2, 3, 2, 0, 0, 0]),
+    ...rankCards('asg_valkyrie',  [2, 2, 2, 2, 0, 0, 0]),
     ...rankCards('asg_tour',      [3, 1, 1, 0, 0, 0, 0], 'tour'),
     { kind: 'pouvoir', ref: 3, n: 1 },   // Élus d'Odin
   ],
