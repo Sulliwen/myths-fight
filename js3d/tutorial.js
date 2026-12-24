@@ -23,6 +23,7 @@ const Tutorial = (function () {
   const WIDEST = 80;           // step « Parcourir la route »: widest view (world units). Beyond 86 the whole road fits the screen and nothing scrolls any more
   const ROAD_VIEW = 58;        // same step, view at the start: room to come closer and to move away, on a phone too
   const AIM_ROOM = 90;         // Lightning: a click this close to the group (sim units), the arrow above it included, strikes its middle
+  const LEAVE_T = 0.5;         // s: a new sheet may open under a click meant for the folded bar, it must not end the introduction
   const ROOM = 5;              // sim units left free on each side of the place shown for a building
   const LOW_SCREEN = 1.35;     // phone on its side: the view stays wide enough to show both edges of the camp
   const num = (v) => Number(v).toLocaleString(MFI18N.getLang());
@@ -211,7 +212,7 @@ const Tutorial = (function () {
   const veiled = (s) => !s.goals;   // she speaks: the game takes no order
   const goalsOf = (s) => (s.goals ? s.goals() : []);
   function go(i, w) {
-    const s = STEPS[at = i]; S = { t: 0, check: 0, done: [], flip: !!s.right && !tall() };
+    const s = STEPS[at = i]; S = { t: 0, check: 0, done: [], flip: !!s.right && !tall(), folded: false };   // folded: her sheet is a small bar, until the next step
     cancelPlacing(); if (Cards3D.busy()) Cards3D.cancel(); MFUI.divineMode = null; MFUI.buildMenu = false; MFUI.toastT = 0;
     if (s.enter) s.enter(w, S);
     if (s.cam) { const c = s.cam(w); fly = { x: wx(c.x), zoom: defaultZoom(window.innerWidth) * Math.max(c.zoom || 1, window.innerHeight < 540 ? LOW_SCREEN : 0), t: 0 }; }
@@ -276,20 +277,28 @@ const Tutorial = (function () {
     root.addEventListener('mousedown', (e) => e.preventDefault());   // the keyboard stays with the game
     root.addEventListener('contextmenu', (e) => e.preventDefault());
     root.addEventListener('pointerdown', () => Sound.resume());
-    root.addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (!b) return; const d = b.dataset.do; if (d === 'next') next(); else if (d === 'leave') leave(); else MFUI.mode = 'pause'; });
+    root.addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (!b) return; const d = b.dataset.do; if (d === 'next') next(); else if (d === 'leave') { if (S.t > LEAVE_T) leave(); } else if (d === 'fold') fold(); else MFUI.mode = 'pause'; });
     for (const t of ['pointerover', 'pointerout']) els.say.addEventListener(t, () => { MFUI.overHud = t === 'pointerover'; MFUI.mx = MFUI.my = -9999; });
     for (const t of ['pointerdown', 'pointermove']) window.addEventListener(t, (e) => { finger = e.pointerType === 'touch'; }, true);
     document.body.appendChild(root);
+  }
+  function fold() { S.folded = !S.folded; Sound.select(); syncFold(); }
+  function syncFold() {
+    const b = els.say.querySelector('.mft-fold'), h = els.say.querySelector('header'); root.classList.toggle('is-folded', S.folded); if (!b) return;
+    b.title = S.folded ? tr('Rouvrir la fiche') : tr('Réduire la fiche'); b.setAttribute('aria-label', b.title); b.setAttribute('aria-expanded', String(!S.folded));
+    if (S.folded) h.dataset.do = 'fold'; else delete h.dataset.do;   // the whole bar opens it again
   }
   const glue = (t) => t.replace(/ ([:;!?])/g, '\u00A0$1');   // French punctuation stays on its line
   const paragraph = (t) => (Array.isArray(t) ? `<p class="mft-${t[0]}">${esc(glue(t[1]))}</p>` : `<p>${esc(glue(t))}</p>`);
   function render(s) {
     els.say.innerHTML = `<header><img src="assets/ui/menus/athena.jpg" alt=""><div><small>${esc(tr('Athéna'))} · ${esc(fill(tr('Leçon {0} sur {1}'), s.part, PARTS))}</small><h2>${esc(s.title())}</h2></div>`
+      + (s.wide ? '' : '<button type="button" class="mft-fold" data-do="fold"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15L12 8L19 15"/></svg></button>')
       + `<button type="button" class="mft-pause" data-do="pause" aria-label="${esc(tr('Pause'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5V19M16 5V19"/></svg></button></header>`
       + (s.board ? s.board() : '') + `<div class="mft-text">${s.text(world, S).map(paragraph).join('')}</div>`
       + (s.goals ? `<ul class="mft-goals">${goalsOf(s).map(([label]) => `<li>${esc(label)}</li>`).join('')}</ul>` : '')
       + `<footer><button type="button" class="mft-leave" data-do="leave">${esc(tr("Terminer l'introduction"))}</button>${!s.goals || s.free ? `<button type="button" class="mft-next" data-do="next">${esc(s.next ? s.next() : tr('Continuer'))}</button>` : ''}</footer>`;
     root.classList.toggle('is-wide', !!s.wide); root.classList.toggle('is-veiled', veiled(s));
+    syncFold();
     els.say.style.animation = 'none'; void els.say.offsetWidth; els.say.style.animation = '';
   }
   function box(sel) {   // the elements found, as one rectangle kept on the screen

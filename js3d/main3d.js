@@ -400,7 +400,7 @@ hud.addEventListener('touchend', e => {
     // Un appui maintenu (tHeld) a déjà montré le tooltip → on NE déclenche PAS l'action.
     if (tStart && !tMoved && !tHeld) { touchPt({ clientX: tStart.x, clientY: tStart.y }); handlePrimaryTap(doubleTapNow3D()); }
     commitPlacement();   // tap ou appui maintenu : le relâchement construit
-    endTouchHold();
+    endTouchHold(); MFUI.mx = MFUI.my = -9999;   // doigt levé près d'un bord : la vue ne défile pas toute seule
     tStart = null; tMoved = false; tOrbLast = null; tPinchDist = 0;
   } else if (e.touches.length === 1) {
     // on repasse d'un pinch à un doigt : réamorcer le pan sans déclencher de tap
@@ -1256,7 +1256,7 @@ function cameraScroll(dt) {
   for (const code of panKeys) { kx += PAN_KEYS[code][0]; ky += PAN_KEYS[code][1]; }   // deux flèches opposées s'annulent
   if (!panH) kx = 0;
   if (!panV) ky = 0;
-  if (!MFUI.overHud) {         // la souris posée sur un panneau du HUD ne défile pas ; le clavier, si
+  if (!MFUI.overHud && MFUI.mx > -9999) {   // la souris posée sur un panneau du HUD ne défile pas, ni un doigt levé (-9999) ; le clavier, si
     const W = window.innerWidth, H = window.innerHeight;
     // sur un même axe, le clavier l'emporte sur la souris : les vitesses ne s'additionnent pas
     if (panH && !kx) { if (MFUI.mx <= EDGE_SCROLL_PX) panDir = -1; else if (MFUI.mx >= W - EDGE_SCROLL_PX) panDir = 1; }

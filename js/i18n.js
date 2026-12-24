@@ -1231,6 +1231,8 @@
     "Vous venez de jouer une version de travail. Il lui manque encore des parties importantes :": "You have just played a work in progress. Important parts are still missing:",
     "Zeus vous offre l'or du rang 3. Montez encore le Gymnase.": "Zeus gives you the gold for rank 3. Raise the Gymnasium again.",
     "Terminer l'introduction": "Finish the introduction now",
+    "Réduire la fiche": "Collapse the panel",
+    "Rouvrir la fiche": "Expand the panel",
     /* DICT_EN_END */
   });
 
@@ -2372,6 +2374,8 @@
     "Vous venez de jouer une version de travail. Il lui manque encore des parties importantes :": "你刚刚体验的是开发中的版本，仍缺少一些重要内容：",
     "Zeus vous offre l'or du rang 3. Montez encore le Gymnase.": "宙斯赐你升至 3 阶的金币。再次提升竞技馆。",
     "Terminer l'introduction": "立即结束教程",
+    "Réduire la fiche": "收起面板",
+    "Rouvrir la fiche": "展开面板",
     /* DICT_ZH_END */
   });
 
