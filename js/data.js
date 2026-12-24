@@ -560,8 +560,8 @@ const AI_LEVELS = {
     deck: { lines: [[5, 2, 4, 3], [4, 2, 3, 3], [3, 1, 3, 2]], tower: [2, 1, 1], powers: 1 },   // she stays at ranks 1 and 2: more dwellings
   },
   mortelle: {
-    nom: 'Mortelle', desc: 'Difficulté moyenne (50 %) : évolue en Mythique (pas de Légendaire).',
-    difficulty: 0.5, evolve: 4, sanctuary: true, points: 0.75,
+    nom: 'Mortelle', desc: "Difficulté moyenne (35 %) : s'arrête au premier rang Mythique, lance des pouvoirs divins.",
+    difficulty: 0.35, evolve: 3, sanctuary: false, points: 0.75,
     cast: true, castMin: 5, castWait: 2.0, castPad: 4.0, rhythm: 0.6,
     deck: { lines: [[4, 3, 4, 3], [3, 2, 3, 3], [3, 1, 2, 2], [2, 1, 2]], tower: [1], powers: 1 },   // four lineages: more dwellings, hence more income
   },
@@ -1848,6 +1848,7 @@ const STAT_POINTS = { max: 12, each: 5, start: { hp: 1, dmg: 1 }, step: 3, ai: [
 /* « Défi des dieux » (docs/20, js/trials.js): each god is an opponent, who plays the pantheon the trial belongs to. « à équilibrer »
  * power: the one he strikes with, and the one to win ; hold: seconds to last ; ai: how he plays his cards (AI_LEVELS) ; gold: what he gets on top of his income, per second ;
  * first, every: seconds before his first strike, then between two ; min: creatures it takes to be worth one ; level: of his power at the start, one more every `grow` seconds. */
+const GOD_PLAY = { difficulty: 0.5, evolve: 4, sanctuary: true };   // how a god builds, over his AI level: the levels of the menu can change without touching the trials
 const TRIALS = {
   olympe: [
     { id: 'zeus', power: 0, hold: 300, ai: 'mortelle', gold: 3, first: 30, every: 15, min: 2, level: 3, grow: 45 },
