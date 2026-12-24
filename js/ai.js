@@ -49,17 +49,28 @@ function aiTryEvolve(world, p, lvl) {
 }
 
 /* --- With cards (docs/18) --- */
+/* Fights hand to hand. Shooters without fighters in front of them are swept away in the first minutes. */
+function aiFrontline(id) { const role = BUILDING_DEFS[id].role; return role !== 'ranged' && role !== 'flyer'; }
 /* The deck of an AI: lineages drawn at random for each game, copies set by her level (AI_LEVELS), powers she knows how to use, artefacts her first lineage can carry. */
 function aiDeck(faction, level, rng) {
   const D = aiLevelDef(level).deck, homes = [], order = FACTIONS[faction].buildOrder, pool = order.filter(id => BUILDING_DEFS[id].type === 'recruit');
   const pick = (list) => list.splice(Math.floor(rng() * list.length), 1)[0];
-  for (const copies of D.lines) homes.push(...rankCards(pick(pool), copies));
+  const main = pick(pool.filter(aiFrontline)); pool.splice(pool.indexOf(main), 1);   // her main lineage holds the line
+  D.lines.forEach((copies, i) => homes.push(...rankCards(i ? pick(pool) : main, copies)));
   const powers = FACTIONS[faction].powers.map((d, i) => i).filter(i => AI_BUYS.includes(FACTIONS[faction].powers[i].behavior));
   const gods = []; for (let i = 0; i < D.powers && powers.length; i++) gods.push({ kind: 'pouvoir', ref: pick(powers), n: 1 });
   const relics = Object.keys(ARTEFACTS).filter(id => canCarry(id, homes[0].ref)); for (let i = 0; i < (D.artefacts || 0) && relics.length; i++) gods.push({ kind: 'artefact', ref: pick(relics), n: 1 });
   return homes.concat(rankCards(order.find(id => BUILDING_DEFS[id].type === 'tower'), D.tower, 'tour'), gods);
 }
-function aiCards(p, seed) { return initCards(p, seed, aiDeck(p.faction, p.aiLevel, makeRNG(seed >>> 0))); }
+function aiCards(p, seed) {
+  if (!initCards(p, seed, aiDeck(p.faction, p.aiLevel, makeRNG(seed >>> 0)))) return false;
+  const c = p.cards, front = (k) => k.kind === 'lignee' && aiFrontline(k.ref);
+  if (!c.hand.some(front)) {   // opening hand of shooters only: one of them goes back for a fighter
+    const i = c.hand.findIndex(k => k.kind === 'lignee'), j = c.piles.terre.findIndex(front);
+    if (i >= 0 && j >= 0) [c.hand[i], c.piles.terre[j]] = [c.piles.terre[j], c.hand[i]];
+  }
+  return true;
+}
 
 /* How far a card is from being playable: 0 now (gold aside), 1 or more = ranks still missing below it, Infinity = never. */
 function aiCardGap(world, p, lvl, card, mine) {
@@ -99,10 +110,11 @@ function aiPlayCards(world, p, lvl) {
     if (isTowerCard(card) && pressed && towers < AI_TOWERS_PRESSED) return 20;
     return isTowerCard(card) ? (homes.length > 2 && towers < towerMax ? 1 : 0) : 2;
   };
+  const front = homes.filter(b => aiFrontline(b.defId)).length, exposed = (card) => card.kind === 'lignee' && !aiFrontline(card.ref) && homes.length - front >= front ? 1 : 0;   // no more shooters than fighters, if the hand allows it
   const same = (card) => mine.filter(b => b.defId === card.ref).length;   // a new lineage first, then the cheapest: an army of one kind does not hold
   const spare = c.hand.some(k => k.kind === 'lignee' && wanted(k)) ? 120 : 0;   // a rank never takes the gold of the next dwelling
   if (pressed && towers < AI_TOWERS_PRESSED && c.hand.some(k => wanted(k) === 20 && p.gold < cardCost(p, k))) return false;   // a tower costs more than a dwelling: she saves for it
-  for (const card of c.hand.filter(k => wanted(k)).sort((a, b) => wanted(b) - wanted(a) || same(a) - same(b) || cardCost(p, a) - cardCost(p, b) || a.uid - b.uid)) {
+  for (const card of c.hand.filter(k => wanted(k)).sort((a, b) => wanted(b) - wanted(a) || exposed(a) - exposed(b) || same(a) - same(b) || cardCost(p, a) - cardCost(p, b) || a.uid - b.uid)) {
     if (card.kind === 'artefact' && p.gold < cardCost(p, card)) return false;   // she saves for it, otherwise a cheaper card always comes first
     if (cardBlocked(world, p, card) || (card.kind === 'rang' && p.gold < cardCost(p, card) + spare)) continue;
     const K = CARD_KINDS[card.kind].target, at = K === 'sol' ? findFreeSpot(world, p, card.ref) : K === 'batiment' ? { b: aiCardTarget(world, p, card, homes) } : {};
