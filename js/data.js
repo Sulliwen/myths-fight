@@ -1867,9 +1867,9 @@ const TRIALS = {
  * piece brings against him: `strikes` turned back on his own army, and `gold` at the start. « à équilibrer » */
 const QUESTS = {
   egide: { trial: 'zeus', strikes: 7, gold: 50, pieces: [{ id: 'peau', stat: 'kills', n: 100 }, { id: 'serpents', stat: 'towers', n: 3 }, { id: 'meduse', stat: 'rank', n: 3, best: true }] },
-  /* « La Rame d'Ulysse » (js/oar.js), against Poseidon. home: from the Sanctuary, where the oar waits ; foot: from the enemy Sanctuary, where it is delivered: the edge of the enemy's camp ; nearer: added after each game in which it was carried and lost, up to footMax: the people come to meet it ; guard: share of the damage its bearer takes ; pick: how close a creature picks it up ;
-   * river: half width ; road: half width of the road ; hp: once planted ; again: seconds before planting it anew, `lift` if the player took it back ; shore: from the enemy Sanctuary, no nearer ; splash: the wave that breaks falls back on the creatures of the god, up to `r` from the oar: share of their life, seconds of stun ; gold: more at the start of the trial. */
-  rame: { trial: 'poseidon', gold: 300, home: 60, foot: 230, nearer: 60, footMax: 410, guard: 0.5, pick: 26, river: 26, road: 40, hp: 900, again: 10, lift: 4, shore: 60, splash: { r: 110, hurt: 1, stun: 2 }, pieces: [{ id: 'rame', stat: 'oar', n: 1, best: true }] },
+  /* « La Rame d'Ulysse » (js/oar.js), against Poseidon. home: from the Sanctuary, where the oar waits ; foot: from the enemy Sanctuary, where it is delivered: the edge of the enemy's camp ; nearer: added after each game in which it was carried and lost, up to footMax: the people come to meet it ; guard: share of the damage its bearer takes ; reach: how close a creature must be to take it once planted ;
+   * river: half width ; hp: once planted ; splash: the wave that breaks falls back on the creatures of the god, up to `r` from the oar: share of their life, seconds of stun ; gold: more at the start of the trial. */
+  rame: { trial: 'poseidon', gold: 300, home: 60, foot: 230, nearer: 60, footMax: 410, guard: 0.5, reach: 60, river: 26, hp: 900, splash: { r: 110, hurt: 1, stun: 2 }, pieces: [{ id: 'rame', stat: 'oar', n: 1, best: true }] },
 };
 /* Players from before the trials lose the power of their starter deck ; this Sky card takes its place (js/decks.js). */
 const TRIAL_GIFT = { olympe: 'oly_limier.3' };

@@ -20,7 +20,7 @@ const Trials3D = (function () {
     serpents: [() => tr('La frange de serpents'), (n) => fill(tr('Construire {0} tours'), n)],
     meduse: [() => tr('La tête de Méduse'), (n) => fill(tr('Monter une demeure au rang {0}'), ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][n])],
   };
-  const INLAND = 'assets/ui/menus/bg-home.jpg';   // cropped to its hills at sunset (menus.css): far from the sea, until Tiresias has his portrait
+  const SEER = 'assets/ui/menus/tiresias.jpg';
   /* The quest that is open for a power still to win: one at a time, as the trials open one after the other. */
   const quests = () => Object.keys(QUESTS).find((id) => MFQuests.isOpen(id) && MFQuests.needed(id)) || '', helps = (trial) => { const id = quests(); return id && QUESTS[id].trial === trial ? id : ''; };
   /* Someone watched the first defeat against a god: one line at a time, then the quest. `held`: how long the player lasted. Athena after Zeus ; after Poseidon, Tiresias, who gives Odysseus the riddle of the oar (Odyssey, XI, 121-131). */
@@ -30,13 +30,13 @@ const Trials3D = (function () {
     () => tr("On ne gagne pas contre la foudre de Zeus : on la lui renvoie. Un seul bouclier le peut, l'Égide, le mien."),
     () => tr("Mon père ne me pardonnerait pas de vous la donner. Je l'ai donc cachée sur vos champs de bataille, en trois morceaux."),
     () => tr("Battez-vous, même si vous perdez : chaque bataille vous en rapproche. Puis retournez le voir, et rendez-lui sa foudre."),
-  ] }, rame: { who: () => tr('Tirésias, le devin'), face: () => INLAND, last: () => tr('Emporter la rame'), lines: [
+  ] }, rame: { who: () => tr('Tirésias, le devin'), face: () => SEER, last: () => tr('Emporter la rame'), lines: [
     (held) => fill(tr("Je suis Tirésias, le devin. Mes yeux ne voient plus, mais j'ai suivi votre combat : {0} face à Poséidon."), held),
     () => tr("Il a poursuivi Ulysse pendant dix ans. Je sais comment Ulysse a fait la paix avec lui."),
     () => tr("Je lui ai dit : mets une rame sur ton épaule, et marche. Porte-la là où nul ne sait ce que c'est."),
     () => tr("Cette rame vous attend près de votre Sanctuaire, dans L'Arène. Une seule créature peut la porter, et elle aura les mains prises."),
-    () => tr("Quand on lui demandera ce qu'elle porte, la rame sera à vous. Plantez-la face à Poséidon : ses vagues s'y briseront."),
-    () => tr("Puis reprenez-la, et plantez-la plus loin, toujours à hauteur de vos troupes. C'est ainsi qu'on arrive chez lui."),
+    () => tr("Si elle tombe, la rame revient chez vous. Faites-la planter à temps : une autre créature qui passe pourra la saisir, et la porter plus loin."),
+    () => tr("Quand on lui demandera ce qu'elle porte, la rame sera à vous. Faites de même face à Poséidon : ses vagues se brisent sur une rame plantée."),
   ] } };
   let speaker = 'egide'; const S = () => SPEECH[speaker];
   let spoken = 0, unveiled = false;
@@ -54,11 +54,11 @@ const Trials3D = (function () {
   }
   /* What the pieces already found bring against Zeus. */
   const gift = (n) => fill(tr("Votre Égide renvoie ses {0} premières frappes sur son armée, et vous donne {1} or de plus au départ."), n * QUESTS.egide.strikes, n * QUESTS.egide.gold);
-  const oarGift = () => fill(tr("Votre rame est prête. Les vagues s'y brisent et emportent les troupes de Poséidon tout autour. Reprenez-la et plantez-la plus loin à mesure que vous avancez. Vous avez aussi {0} or de plus au départ."), QUESTS.rame.gold);
+  const oarGift = () => fill(tr("Votre rame est prête. Plantée, elle brise les vagues, qui emportent les troupes de Poséidon tout autour. Entre deux vagues, faites-la porter plus loin. Vous avez aussi {0} or de plus au départ."), QUESTS.rame.gold);
   function oarQuest() {
     const got = MFQuests.count('rame') > 0, first = unveiled; unveiled = false;
-    return `<section class="mfm-quest is-one${first ? ' is-new' : ''}"><img src="${INLAND}" alt="" draggable="false"><div><h2>${esc(tr("La Rame d'Ulysse"))}</h2><p>${esc(got ? oarGift() : tr("« Portez-la là où nul ne sait ce que c'est. »"))}</p></div>`
-      + `<ul><li${got ? ' class="is-done"' : ''}><b>${esc(got ? tr('Elle vous attend contre Poséidon') : tr("Elle est dans L'Arène, près de votre Sanctuaire"))}</b><span>${esc(got ? tr('Trouvée') : tr('Confiez-la à une créature : elle marche sans se battre, aux autres de lui ouvrir la route. Hermès protège les voyageurs : les coups lui font moitié moins mal.'))}</span></li></ul></section>`;
+    return `<section class="mfm-quest is-one${first ? ' is-new' : ''}"><img src="${SEER}" alt="" draggable="false"><div><h2>${esc(tr("La Rame d'Ulysse"))}</h2><p>${esc(got ? oarGift() : tr("« Portez-la là où nul ne sait ce que c'est. »"))}</p></div>`
+      + `<ul><li${got ? ' class="is-done"' : ''}><b>${esc(got ? tr('Elle vous attend contre Poséidon') : tr("Elle est dans L'Arène, près de votre Sanctuaire"))}</b><span>${esc(got ? tr('Trouvée') : tr("Confiez-la à une créature : elle marche sans se battre, et Hermès, qui protège les voyageurs, réduit de moitié les coups reçus. Si elle meurt, la rame revient au Sanctuaire. Plantez-la avant : une autre qui passe pourra la saisir."))}</span></li></ul></section>`;
   }
   function quest() {
     if (quests() === 'rame') return oarQuest();

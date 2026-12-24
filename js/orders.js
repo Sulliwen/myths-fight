@@ -33,7 +33,7 @@ const ORDERS = (function () {
     divine: (w, p, o) => (['power', 'cooldown', 'faveur'].indexOf(o.track) >= 0 ? upgradeDivine(w, p, o.track) : NO),
     manual: (w, p) => toggleRaManual(w, p),
     aim: (w, p, o) => { const x = finite(o.x), y = finite(o.y); if (x == null || y == null) return NO; p.raAim = raClampToRange(p, x, y); return { ok: true }; },
-    oar: (w, p, o) => { if (!w.oar || w.oar.side !== p.side) return NO; if (o.u != null) return giveOar(w, mine(w.units, p, o.u)); if (o.lift) return liftOar(w); const x = finite(o.x), y = finite(o.y); return x == null || y == null ? NO : plantOar(w, x, y); },   // js/oar.js
+    oar: (w, p, o) => { if (!w.oar || w.oar.side !== p.side) return NO; if (o.u != null) return giveOar(w, mine(w.units, p, o.u)); return o.plant ? plantOar(w) : NO; },   // js/oar.js
     ability: (w, p, o) => { const u = mine(w.units, p, o.u); return u ? castAbility(w, u, o.id, finite(o.x) || 0, finite(o.y) || 0) : { ok: false, why: 'Capacité indisponible' }; },
   };
 })();

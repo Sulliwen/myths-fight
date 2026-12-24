@@ -193,7 +193,8 @@ function doubleTapNow3D() { return isDoubleTap(MFUI, MFUI.mx, MFUI.my, DOUBLE_TA
 // `dbl` : ce contact est le second d'un double clic sur une entité → il ne doit PAS cliquer la fiche que le premier vient d'ouvrir.
 function handlePrimaryTap(dbl) {
   if (MFUI.mode !== 'play') return;   // menus : HTML au-dessus du canvas (js/menu-ui.js)
-  if (Oar3D.aiming()) { if (!hitButtons(MFUI.mx, MFUI.my)) Oar3D.tap(); return; }   // the oar of Odysseus, to entrust or to plant (js3d/oar3d.js)
+  if (Oar3D.aiming()) { if (!hitButtons(MFUI.mx, MFUI.my)) Oar3D.tap(); return; }   // the oar of Odysseus, to entrust (js3d/oar3d.js)
+  if (!MFUI.placing && MFUI.divineMode === null && MFUI.abilityMode === null && !Cards3D.busy() && Oar3D.tapOar()) return;   // planted, to take further
   if (Cards3D.tap()) return;   // carte de rang ou de pouvoir en main → jouée sur la cible
   if (MFUI.placing) {
     if (hitButtons(MFUI.mx, MFUI.my)) return;          // tap palette = change de bâtiment
@@ -1378,7 +1379,7 @@ function frame(now) {
     const step = simSteps(sdt);   // online, Duel.advance has already played the turns of the server
     for (let i = 0; i < step.n && !still && !net && world.state !== 'over'; i++) {
       if (world.trial) updateTrial(world, step.dt);
-      if (world.oar) { updateOar(world, step.dt); if (world.oar.quest && world.oar.state === 'done' && !world.debugged) MFQuests.record('rame', player().tally); }   // kept at once, even if the game is left
+      if (world.oar) { updateOar(world); if (world.oar.quest && world.oar.state === 'done' && !world.debugged) MFQuests.record('rame', player().tally); }   // kept at once, even if the game is left
       updateWorld(world, step.dt);
       for (const s of ['left', 'right']) { const ap = world.players[s]; if (ap.isAI && !Tutorial.aiSleeps()) updateAI(ap, world, step.dt); }
     }
