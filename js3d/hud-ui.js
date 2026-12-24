@@ -20,24 +20,7 @@ const HUD3D = (function () {
     speed: 'M5 6L11 12L5 18M12 6L18 12L12 18',
     vision: 'M2.500 12C6 6 18 6 21.500 12C18 18 6 18 2.500 12ZM12 9.500A2.500 2.500 0 1 0 12.010 9.500',
   };
-  const POWER = {
-    foudre: 'M13 2L5 13.500H11L10 22L19 9.500H12.500Z',
-    orage: 'M7 14A4 4 0 0 1 7.500 6.500A5 5 0 0 1 17 7A3.800 3.800 0 0 1 17 14ZM10 14L8.500 18H11L10 21M15.500 16L14.500 19',
-    tempete: 'M4 8H16A2.500 2.500 0 1 0 13.500 5.500M4 12H19A2.500 2.500 0 1 1 16.500 14.500M4 16H12A2.500 2.500 0 1 1 9.500 18.500',
-    tsunami: 'M12 3V21M5 4V9A7 5 0 0 0 19 9V4M9 21H15',
-    thor: 'M5 4H19V11H5ZM12 11V21M10 21H14',
-    thorfall: 'M6 11H18V18H6ZM12 3V11M10 3H14M3 22H21',
-    thorchain: 'M3 3H15V9H3ZM9 9V15M16 10L12 16H17L13 22',
-    elus: 'M4 21V9L12 3L20 9V21M8 21V12H16V21M12 6V9M12 14V19',
-    agni: 'M12 2C13 7 18 9 18 15A6 6 0 0 1 6 15C6 12 8 11 8 8C10 9 11 6 12 2ZM4 21H20',
-    pesee: 'M12 3V21M8 21H16M4 6H20M4 6L1.500 13H6.500ZM20 6L17.500 13H22.500Z',
-    crue: 'M2 8C5 5 7 5 10 8S15 11 18 8L22 6M2 14C5 11 7 11 10 14S15 17 18 14L22 12M2 20H22',
-    tandava: 'M5 3H19L13 12L19 21H5L11 12ZM8 12H16M3 9A9 9 0 0 0 3 15M21 9A9 9 0 0 1 21 15',
-    gleipnir: 'M3 8C7 3 11 3 12 8S17 13 21 8M3 16C7 11 11 11 12 16S17 21 21 16',
-    vajra: 'M12 2V22M7 4C7 9 17 9 17 4M7 20C7 15 17 15 17 20M9 12H15',
-    ra_burn: 'M12 8A4 4 0 1 0 12.010 8M12 2V4.500M12 19.500V22M2 12H4.500M19.500 12H22M4.900 4.900L6.700 6.700M17.300 17.300L19.100 19.100M4.900 19.100L6.700 17.300M17.300 6.700L19.100 4.900',
-    osiris_ward: 'M12 3L20 6V12C20 17 16 20 12 22C8 20 4 17 4 12V6ZM12 8V16M9 11H15',
-  };
+  const POWER_AT = { thorfall: 62, thorchain: 78, thor: 58, elus: 38, gleipnir: 38, foudre: 45, orage: 24, tempete: 22, poseidon: 30, re: 45, osiris: 26, crue: 24, vajra: 40, agni: 34, tandava: 26 };   // height (%) of the subject in its painting, when the card shows only a part of it
   const GLYPH = {
     pause: 'M8 5V19M16 5V19', close: 'M6 6L18 18M18 6L6 18', back: 'M10 5L4 11L10 17M4 11H15A5 5 0 0 1 15 21H12',
     aim: 'M12 4A8 8 0 1 0 12.010 4M12 1V7M12 17V23M1 12H7M17 12H23', book: 'M12 6C9 4 5 4 3 5V19C5 18 9 18 12 20C15 18 19 18 21 19V5C19 4 15 4 12 6ZM12 6V20',
@@ -59,7 +42,7 @@ const HUD3D = (function () {
   const pct = (k) => Math.max(0, Math.ceil(k * 100)) + (MFI18N.getLang() === 'fr' ? '\u00a0%' : '%');
   const svg = (d, cls) => `<svg${cls ? ` class="${cls}"` : ''} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="${d}"/></svg>`;
   const free = (p) => world.sandbox || spellsDebug(p);          // unlimited gold
-  const powerSvg = (pw) => svg(POWER[pw.behavior] || POWER[pw.id] || POWER.foudre, pw.behavior === 'foudre' ? 'is-full' : '');
+  const powerImg = (pw) => `<img src="${powerArt(pw)}" alt="" draggable="false" style="--at:${POWER_AT[pw.id] || 50}%">`;
   const keyboard = matchMedia('(hover: hover)');   // a mouse, so a keyboard: shortcuts are worth showing
   const powerKey = (i) => (i < 5 && keyboard.matches ? keyLabel(Keybinds.get('power' + (i + 1))) : '');
   const cost = (v) => `<span class="mfh-cost">${COIN}<span>${v}</span></span>`;
@@ -218,10 +201,11 @@ const HUD3D = (function () {
     key: () => { const p = player(); return p.faction + powersOf(p).map((_, i) => +powerUnlocked(p, i)).join('') + hasManualRa(p) + !!p.cards; },
     html: () => {
       const p = player(), list = powersOf(p);
-      return `<div class="mfh-powers" style="--n:${list.length}">` + list.map((pw, i) => {
+      const cells = list.length + hasManualRa(p);
+      return `<div class="mfh-powers" style="--cols:${cells === 4 ? 2 : 3}">` + list.map((pw, i) => {
         const open = powerUnlocked(p, i);
-        return `<button type="button" class="mfh-power${open ? '' : ' is-locked'}" data-act="power" data-id="${i}" data-b="p${i}"><i class="mfh-wait"></i>${powerSvg(pw)}<b data-b="n${i}"></b>${open && pw.leveled ? `<small data-b="l${i}"></small>` : ''}<span class="mfh-name" data-b="m${i}">${esc(divineName(p, i))}</span></button>`;
-      }).join('') + (hasManualRa(p) ? `<button type="button" class="mfh-power is-aim" data-act="raaim" data-b="aim">${svg(GLYPH.aim)}<b>${esc(keyLabel(Keybinds.get('raAim')))}</b></button>` : '')
+        return `<button type="button" class="mfh-power${open ? '' : ' is-locked'}" data-act="power" data-id="${i}" data-b="p${i}" data-art="${powerArt(pw)}" style="--at:${POWER_AT[pw.id] || 50}%">${powerImg(pw)}<i class="mfh-wait"></i><b data-b="n${i}"></b><kbd data-b="k${i}"></kbd>${open && pw.leveled ? `<small data-b="l${i}"></small>` : ''}<em data-b="w${i}"></em><span class="mfh-name" data-b="m${i}">${esc(divineName(p, i))}</span></button>`;
+      }).join('') + (hasManualRa(p) ? `<button type="button" class="mfh-power is-aim" data-act="raaim" data-b="aim">${svg(GLYPH.aim)}<kbd>${esc(keyLabel(Keybinds.get('raAim')))}</kbd></button>` : '')
         + `</div><div class="mfh-favor"><p><span>${esc(tr('Faveur'))} <b data-b="fav"></b></span><span data-b="regen"></span></p><i class="mfh-bar" data-b="bar"><i></i><u></u></i></div>`;
     },
     live: (b) => {
@@ -234,11 +218,13 @@ const HUD3D = (function () {
         const el = b['p' + i], open = powerUnlocked(p, i), toggle = pw.mode === 'toggle', on = toggle && !!p.toggles[i], armed = MFUI.divineMode === i, cd = toggle ? 0 : p.powerCd[i], key = powerKey(i);
         const next = secondStep(world, p, i);   // running: the button plays its second step
         const ready = next ? !next.busy : open && (on || (p.faveur >= divineCost(p, i) && cd <= 0));
-        put(el, '.is-ready', ready && !toggle); put(el, '.is-on', on || armed); put(el, 'aria-disabled', open && !ready && !armed ? 'true' : null);
+        put(el, '.is-ready', ready && !toggle); put(el, '.is-poor', open && !toggle && !next && cd <= 0 && !ready); put(el, '.is-wait', open && cd > 0 && !next && !armed); put(el, '.is-on', on || armed); put(el, 'aria-disabled', open && !ready && !armed ? 'true' : null);
         if (toggle) put(el, 'aria-pressed', String(on));
         put(el, '--k', open && cd > 0 ? Math.min(1, cd / divineCooldownVal(p, i)).toFixed(3) : '0');
-        const what = !open ? powerNeed(p, i) : next ? (next.busy ? next.note || '…' : b['m' + i].offsetParent ? tr('gratuit') : tr(next.label)) : armed ? tr('Annuler') : toggle ? (on ? '−' + powerDrain(p, i) + ' / s' : tr('Inactif')) : cd > 0 ? Math.ceil(cd) + ' s' : '' + divineCost(p, i);
-        put(b['n' + i], 'text', open && !armed && key ? key + ' · ' + what : what);
+        const price = toggle ? powerDrain(p, i) + '/s' : '' + divineCost(p, i);
+        const mid = !open ? powerNeed(p, i) : next ? (next.busy ? next.note || '…' : b['m' + i].offsetParent ? tr('gratuit') : tr(next.label)) : armed ? tr('Annuler') : cd > 0 ? '' + Math.ceil(cd) : '';   // across the card
+        const what = mid ? mid + (cd > 0 && open && !next && !armed ? ' s' : '') : price + ' ' + tr('Faveur') + (toggle ? ', ' + (on ? tr('Actif') : tr('Inactif')) : '');
+        put(b['n' + i], 'text', mid ? '' : (on ? '−' : '') + price); put(b['w' + i], 'text', mid); put(b['k' + i], 'text', open && key ? key : '');
         put(b['l' + i], 'text', tr('niv') + ' ' + divinePowerLvl(p, i));
         put(el, 'data-tip', armed ? null : powerTip(p, i));
         const label = next && next.label ? tr(next.label) : divineName(p, i);
@@ -298,7 +284,7 @@ const HUD3D = (function () {
       const p = player(), list = powersOf(p), locked = list.map((pw, i) => i).filter((i) => !p.unlocked[i]), grown = list.map((pw, i) => i).filter((i) => i > 0 && list[i].leveled && p.unlocked[i]);
       return heading(FACTIONS[p.faction].sanctuaire, [esc(FACTIONS[p.faction].nom), `<span data-b="life"></span>`], picture(e))
         + `<div class="mfh-ups">${TRACKS.map((t) => `<button type="button" data-act="divup" data-id="${t[0]}" data-b="up${t[0]}"><b data-b="ut${t[0]}"></b><span data-b="uc${t[0]}"></span></button>`).join('')}</div>`
-        + `<div class="mfh-unlocks">${grown.map((i) => `<button type="button" data-act="powup" data-id="${i}" data-b="gr${i}">${powerSvg(list[i])}<b data-b="gt${i}"></b><span data-b="gc${i}"></span></button>`).join('')}${locked.length ? locked.map((i) => `<button type="button" data-act="unlock" data-id="${i}" data-b="un${i}">${powerSvg(list[i])}<b>${esc(list[i].nom)}</b><span>${p.cards || list[i].reqLvl ? esc(powerNeed(p, i)) : cost(num(list[i].unlock))}</span></button>`).join('') : grown.length ? '' : `<p class="mfh-note">${esc(tr('Tous les pouvoirs sont débloqués.'))}</p>`}</div>`;
+        + `<div class="mfh-unlocks">${grown.map((i) => `<button type="button" data-act="powup" data-id="${i}" data-b="gr${i}">${powerImg(list[i])}<b data-b="gt${i}"></b><span data-b="gc${i}"></span></button>`).join('')}${locked.length ? locked.map((i) => `<button type="button" data-act="unlock" data-id="${i}" data-b="un${i}">${powerImg(list[i])}<b>${esc(list[i].nom)}</b><span>${p.cards || list[i].reqLvl ? esc(powerNeed(p, i)) : cost(num(list[i].unlock))}</span></button>`).join('') : grown.length ? '' : `<p class="mfh-note">${esc(tr('Tous les pouvoirs sont débloqués.'))}</p>`}</div>`;
     },
     group: () => {
       const rows = groupInfo(shown()), max = 6, more = rows.length - max;
@@ -437,7 +423,8 @@ const HUD3D = (function () {
   /* --- Tooltips: hover, or a long press on a touch screen --- */
   function fillTip() {
     const t = tipOwner.dataset.tip || ''; if (!t) { hideTip(); return; }
-    const cut = t.indexOf('\n');
+    const cut = t.indexOf('\n'), art = tipOwner.dataset.art || '';   // a power shows its painting
+    put(els.tip, '.is-art', !!art); if (art) { put(els.tipImg, 'src', art); put(els.tipImg, '--at', tipOwner.style.getPropertyValue('--at')); }
     put(els.tipTitle, 'text', cut < 0 ? t : t.slice(0, cut)); put(els.tipText, 'text', cut < 0 ? '' : t.slice(cut + 1));
   }
   function showTip(el) {
@@ -446,7 +433,12 @@ const HUD3D = (function () {
     const t = els.tip; t.hidden = false; t.style.left = t.style.top = '0px';
     const a = el.getBoundingClientRect(), b = t.getBoundingClientRect(), m = 8;
     let y = a.top - b.height - m; if (y < m) y = Math.min(window.innerHeight - b.height - m, a.bottom + m);
-    t.style.left = Math.max(m, Math.min(window.innerWidth - b.width - m, a.left + a.width / 2 - b.width / 2)) + 'px'; t.style.top = Math.max(m, y) + 'px';
+    let x = a.left + a.width / 2 - b.width / 2;
+    if (el.dataset.art) {   // beside the powers, or above them: never over the other cards
+      const f = parts.faith.box.getBoundingClientRect(), beside = style() === 'cartes' && f.left - b.width - 2 * m > window.innerWidth / 2;
+      x = beside ? f.left - b.width - 2 * m : f.right - b.width; y = beside ? f.bottom - b.height : f.top - b.height - 2 * m;
+    }
+    t.style.left = Math.max(m, Math.min(window.innerWidth - b.width - m, x)) + 'px'; t.style.top = Math.max(m, y) + 'px';
   }
   function hideTip() { clearTimeout(tipTimer); tipOwner = null; if (els.tip) els.tip.hidden = true; }
 
@@ -494,10 +486,10 @@ const HUD3D = (function () {
     root = document.createElement('div'); root.hidden = true;
     root.innerHTML = '<section class="mfh-duel" data-part="duel"></section><div class="mfh-tools" data-part="tools"></div><div class="mfh-aside" data-part="aside"></div>'
       + '<div class="mfh-dock"><i class="mfh-frieze" aria-hidden="true"></i><section class="mfh-gold" data-part="gold"></section><section class="mfh-build"><div class="mfh-homes" data-part="homes"></div><div class="mfh-slots" data-part="slots"></div></section><section class="mfh-sheet" data-part="sheet"></section><section class="mfh-faith" data-part="faith"></section></div>'
-      + `<aside class="mfh-lore" data-part="lore"></aside><button type="button" class="mfh-back" data-act="back" aria-label="${esc(tr('Retour / Annuler'))}" hidden>${svg(GLYPH.back)}</button><p class="mfh-toast" role="status" hidden></p><div class="mfh-tip" role="tooltip" hidden><b></b><p></p></div>`;
+      + `<aside class="mfh-lore" data-part="lore"></aside><button type="button" class="mfh-back" data-act="back" aria-label="${esc(tr('Retour / Annuler'))}" hidden>${svg(GLYPH.back)}</button><p class="mfh-toast" role="status" hidden></p><div class="mfh-tip" role="tooltip" hidden><img alt=""><b></b><p></p></div>`;
     root.querySelectorAll('[data-part]').forEach((box) => { parts[box.dataset.part].box = box; });
     const one = (s) => root.querySelector(s);
-    Object.assign(els, { dock: one('.mfh-dock'), back: one('.mfh-back'), toast: one('.mfh-toast'), tip: one('.mfh-tip'), tipTitle: one('.mfh-tip b'), tipText: one('.mfh-tip p') });
+    Object.assign(els, { dock: one('.mfh-dock'), back: one('.mfh-back'), toast: one('.mfh-toast'), tip: one('.mfh-tip'), tipImg: one('.mfh-tip img'), tipTitle: one('.mfh-tip b'), tipText: one('.mfh-tip p') });
     // The pointer is on a panel: the canvas must not believe that it is still where it left it.
     root.addEventListener('pointerover', (e) => {
       MFUI.overHud = true; MFUI.mx = MFUI.my = -9999;

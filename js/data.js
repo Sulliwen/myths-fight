@@ -1810,6 +1810,8 @@ function powerIcon(power) {
   if (POWER_ICONS[power.id]) return POWER_ICONS[power.id].icon;
   return 'bolt';
 }
+/* Painted card of a power: 3D HUD, cards of a match, decks (docs/07 « HUD »). The glyphs above stay for the 2D. */
+function powerArt(power) { return 'assets/ui/cards/pouvoir-' + power.id + '.jpg'; }
 /* Icônes de CAPACITÉS de créature (docs/14) par identifiant visuel. Comme POWER_ICONS, le mapping
  * capacité→icon est dérivé du `behavior` puis de l'`id` (data-driven) ; repli sûr sur 'ability'
  * (glyphe générique d'éclat). Les glyphes vivent dans drawIcon2D/3D (parité 2D/3D). */

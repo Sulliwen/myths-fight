@@ -55,9 +55,15 @@ const Cards3D = (function () {
     do { g.font = (weight || 400) + ' ' + size + 'px ' + family; size -= 1; } while (size > 11 && g.measureText(text).width > max);
   }
   function roundPath(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+  const powerImages = {};
+  function powerImage(ref) {
+    const pw = FACTIONS[player().faction].powers[ref];
+    if (!powerImages[pw.id]) { const im = powerImages[pw.id] = new Image(); im.src = powerArt(pw); }
+    return powerImages[pw.id];
+  }
   function face(card) {
-    const im = card.kind === 'pouvoir' ? null : buildIcon(card.ref), ready = !im || (im.complete && im.naturalWidth > 0);
-    const key = MFI18N.getLang() + '|' + card.kind + '|' + card.ref + '|' + rankOf(card) + '|' + ready + '|' + art;
+    const painted = card.kind === 'pouvoir', im = painted ? powerImage(card.ref) : buildIcon(card.ref), ready = im.complete && im.naturalWidth > 0;
+    const key = MFI18N.getLang() + '|' + (painted ? player().faction : '') + card.kind + '|' + card.ref + '|' + rankOf(card) + '|' + ready + '|' + art;
     let c = faces.get(key);
     if (c) return c;
     const S = styleOf(card), numeral = NUMERALS[rankOf(card)], g = (c = document.createElement('canvas')).getContext('2d');
@@ -66,8 +72,8 @@ const Cards3D = (function () {
     g.save(); roundPath(g, 14, 14, FACE_W - 28, 262, 9); g.clip();
     const sky = g.createLinearGradient(0, 14, 0, 276); sky.addColorStop(0, S.sky[0]); sky.addColorStop(1, S.sky[1]);
     g.fillStyle = sky; g.fillRect(0, 0, FACE_W, 280);
-    if (im && ready) g.drawImage(im, 22, 50, 212, 212);
-    else if (card.kind === 'pouvoir') drawIcon3D(g, powerIcon(FACTIONS[player().faction].powers[card.ref]), 63, 78, 130, '#ffe08a');
+    if (ready && painted) { const w = FACE_W - 28, h = w * im.naturalHeight / im.naturalWidth; g.drawImage(im, 14, 14 - (h - 262) / 2, w, h); }   // fills the frame
+    else if (ready) g.drawImage(im, 22, 50, 212, 212);
     g.restore();
     if (numeral) {   // rank given by the card
       g.font = '400 60px ' + TITLE; g.textAlign = 'left'; g.textBaseline = 'alphabetic';   // left side: the next card of the hand covers the right one
