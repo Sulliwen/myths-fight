@@ -306,7 +306,7 @@ const CFG = {
   // Vishnu's three strides: radius of each step, seconds of fall, to place the next one, of holy ground, longest stride, distance kept from the enemy Sanctuary, seconds to push out, speed of the push at the edge.
   vishnou: { radii: [40, 55, 70], fall: 0.35, wait: 6, last: 10, stride: 230, gate: 70, slide: 0.4, push: 200 },
   // Weapons of Durga: seconds, givers, reach of the click, strength passed on, damage refused per giver.
-  durga: { last: 10, givers: 8, pick: 45, gift: 1.25, guard: 0.07 },
+  durga: { last: 10, givers: 8, pick: 45, gift: 1.75, guard: 0.08 },
   // Boon of Brahma: seconds, reach of the click, possible flaws (attack types), least time between two blows shown as refused.
   brahma: { last: 10, pick: 45, flaws: ['tranchant', 'perce', 'contondant', 'magie', 'siege'], beat: 0.15 },
   // Gleipnir: seconds bound, creatures bound, share of a wound passed on, pull and hold in seconds, spread once pulled, share of the way for giants.
@@ -518,7 +518,7 @@ const CFG = {
  *                tirées au sort à chaque partie, puis pour sa tour, et nombre de pouvoirs. Mêmes règles que le joueur (DECK_RULES).
  * ===================================================================== */
 const AI_BUILD_BASE = [2.4, 4.2];   // cadence de construction à 100 % (Mythique) — ai.js la divise par difficulty
-const AI_POWER_FROM = 3, AI_POWER_SHARE = 0.4, AI_POWER_MAX = 2;   // rang de demeure à partir duquel l'IA met de côté pour un pouvoir divin, part de son revenu, achats au plus par partie. « à équilibrer »
+const AI_POWER_FROM = 3, AI_POWER_SHARE = 0.4, AI_POWER_MAX = 2, AI_GATES = 110;   // rang de demeure à partir duquel l'IA met de côté pour un pouvoir divin, part de son revenu, achats au plus par partie, distance du Sanctuaire où l'ennemi est « aux portes ». « à équilibrer »
 const AI_LEVELS = {
   debutant: {
     nom: 'Débutant', desc: 'Apprentissage (25 %) : très lent, reste au rang Mortel, pas de pouvoir divin.',
