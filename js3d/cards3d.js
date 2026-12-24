@@ -30,30 +30,30 @@ const Cards3D = (function () {
   const active = () => MFUI.mode === 'play' && !!cards();
   const busy = () => !!grab;
   const kindOf = (card) => CARD_KINDS[card.kind];
-  const rankOf = (card) => (card.kind === 'lignee' ? 1 : card.rank || 0);   // 0: tower or power
+  const rankOf = (card) => (card.kind === 'pouvoir' ? 0 : card.rank || 1);
   const ease = (k, dt) => 1 - Math.exp(-k * dt);
 
   /* --- Card faces (canvas, js3d/card-face.js): the same picture serves the HUD and the ground --- */
   function cardName(card) {
     if (card.kind === 'pouvoir') return FACTIONS[player().faction].powers[card.ref].nom;
     const def = BUILDING_DEFS[card.ref];
-    if (card.kind === 'tour') return towerIdentity(card.ref, 1).nom;
+    if (isTowerCard(card)) return towerIdentity(card.ref, rankOf(card)).nom;
     return card.kind === 'lignee' ? def.nom : creatureName(def.creatureId, card.rank);
   }
   const images = {};
   const image = (src) => { if (!images[src]) (images[src] = new Image()).src = src; return images[src]; };
-  /* The creature given by the card, the painting of a power, or the tower. */
+  /* The creature given by the card, the tower, or the painting of a power. */
   function picture(card) {
     if (card.kind === 'pouvoir') { const pw = FACTIONS[player().faction].powers[card.ref]; return image(powerArt(pw)); }
-    return card.kind === 'tour' ? buildIcon(card.ref) : image(CardFace.portrait(card.ref, rankOf(card)));
+    return image(CardFace.portrait(card.ref, rankOf(card)));
   }
-  const LABEL = { tour: () => tr('Tour'), pouvoir: () => tr('Pouvoir divin') };
+  const label = (card) => (card.kind === 'pouvoir' ? tr('Pouvoir divin') : isTowerCard(card) ? tr('Tour') : rankLabel(card.rank || 1));
   function face(card, off) {
     const im = picture(card), ready = im.complete && im.naturalWidth > 0, cost = cardCost(player(), card), rank = rankOf(card);
     const key = [MFI18N.getLang(), card.kind === 'pouvoir' ? player().faction : '', card.kind, card.ref, rank, cost, !!off, ready, art].join('|');
     let c = faces.get(key);
     if (c) return c;
-    c = CardFace.draw({ kind: CardFace.kindOf(card), image: ready ? im : null, cover: card.kind === 'pouvoir', rank: rank, cost: cost, name: cardName(card), label: LABEL[card.kind] ? LABEL[card.kind]() : rankLabel(rank), off: off }, FACE_K);
+    c = CardFace.draw({ kind: CardFace.kindOf(card), image: ready ? im : null, cover: card.kind === 'pouvoir', rank: rank, cost: cost, name: cardName(card), label: label(card), off: off }, FACE_K);
     c.mfKey = key; faces.set(key, c);
     return c;
   }
@@ -205,7 +205,7 @@ const Cards3D = (function () {
       grab.spot = gd && (card.fan || !buildBlocked(world, p, card.ref)) && snapSpot(world, p, card.ref, gd.x, gd.y, grab.facing, MAGNET_REACH, MAP.sx, MAP.sz);
     } else {
       let best = SNAP_PX;
-      for (const e of K.target === 'demeure' ? cardTargets(world, p, card) : [p.sanctuaire]) {
+      for (const e of K.target === 'batiment' ? cardTargets(world, p, card) : [p.sanctuaire]) {
         const s = project(e.x, e.y, 1.2), d = Math.hypot(s.x / us - MFUI.mx, s.y / us - MFUI.my);
         if (s.vis && d < best) { best = d; grab.target = e; }
       }
@@ -298,7 +298,7 @@ const Cards3D = (function () {
     let n = 0;
     if (card && grab.mode !== 'press' && kindOf(card).target !== 'sol' && !cardBlocked(world, player(), card)) {
       const pulse = 0.55 + 0.35 * Math.sin(gt * 6);
-      for (const e of kindOf(card).target === 'demeure' ? cardTargets(world, player(), card) : [player().sanctuaire]) {
+      for (const e of kindOf(card).target === 'batiment' ? cardTargets(world, player(), card) : [player().sanctuaire]) {
         if (!rings[n]) { const m = new THREE.Mesh(new THREE.RingGeometry(2.35, 2.75, 40), light('#ffd24a', 1)); m.rotation.x = -Math.PI / 2; m.renderOrder = 4; scene.add(m); rings.push(m); }
         const r = rings[n++], hot = grab.target === e; r.visible = true; r.material.opacity = hot ? 1 : pulse; r.scale.setScalar((hot ? 1.12 : 1) * (e.kind === 'sanctuaire' ? 2.6 : 1)); r.position.set(wx(e.x), 0.15, wz(e.y));
       }

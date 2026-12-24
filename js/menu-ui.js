@@ -63,6 +63,9 @@ const MFMenu = (function () {
   // A deck is played against the AI: no link before that mode is open (docs/06). 3D only.
   const decksLink = () => (game && MFProgress.unlocked('ia') ? `<button type="button" data-act="decks">${esc(tr('Decks'))}</button>` : '');
 
+  // Against the AI, a pantheon that has cards is played with the chosen deck (docs/18). Hidden for the others: see paint().
+  const deckChip = () => (game ? '<button type="button" class="mfm-deck" data-act="decks" hidden></button>' : '');
+
   /* A card turning over: golden rays behind it and sparks around. The times are those of menus.css (mfm-turn). */
   const TURN_AT = 0.7, TURN_HALF = 0.5, SPARKS = 18;
   const burst = () => '<i class="mfm-rays" aria-hidden="true"></i>' + Array.from({ length: SPARKS }, (_, i) => `<i class="mfm-spark" aria-hidden="true" style="--a:${Math.round(i * 360 / SPARKS + (i % 3) * 7)}deg;--far:${1 + (i * 7 % 5) / 8}"></i>`).join('');
@@ -90,7 +93,7 @@ const MFMenu = (function () {
     return `<div class="mfm-bg">${Object.keys(SKY_ART).map((id) => `<img data-sky="${id}" src="${ART + SKY_ART[id]}" alt="" draggable="false">`).join('')}</div><div class="mfm-fade"></div>`
       + `<div class="mfm-choice"><header><h1>${esc(tr('Sous quel ciel ?'))}</h1><button type="button" data-act="back">${esc(tr('Retour'))}</button></header>`
       + `<div class="mfm-gods" role="group" aria-label="${esc(tr('Panthéon'))}">${gods}</div>`
-      + `<footer>${levels()}${fog()}<button type="button" class="mfm-play" data-act="play">${esc(tr('Jouer ce lot'))}</button></footer></div>`;
+      + `<footer>${levels()}<div class="mfm-set">${fog()}${deckChip()}</div><button type="button" class="mfm-play" data-act="play">${esc(tr('Jouer ce lot'))}</button></footer></div>`;
   }
 
   /* --- Fresco --- */
@@ -102,7 +105,7 @@ const MFMenu = (function () {
     }).join('');
     const duel = MFProgress.unlocked('ia'), here = duel ? 'ia' : 'intro';
     const nav = modes().map((m) => `<button type="button" data-act="mode" data-id="${m.id}"${canPlay(m) ? '' : ` disabled title="${esc(lockNote(m))}"`}${m.id === here ? ' aria-pressed="true"' : ''}>${esc(m.nom)}${canPlay(m) ? '' : ' · ' + esc(m.available ? tr('verrouillé') : tr('à venir'))}</button>`).join('');
-    const arena = duel ? `${levels()}<p class="mfm-note"></p>${fog()}<button type="button" class="mfm-play" data-act="play">${esc(tr("Entrer dans l'Arène"))}</button>`
+    const arena = duel ? `${levels()}<p class="mfm-note"></p>${fog()}${deckChip()}<button type="button" class="mfm-play" data-act="play">${esc(tr("Entrer dans l'Arène"))}</button>`
       : `<p>${esc(tr("Terminez l'introduction pour défier un dieu rival."))}</p><button type="button" class="mfm-play" data-act="mode" data-id="intro">${esc(tr("Commencer l'introduction"))}</button>`;
     return `${bands}<header class="mfm-top"><h1>Myths Fight</h1><nav class="mfm-tabs" aria-label="${esc(tr('Modes de jeu'))}">${nav}</nav>`
       + `<nav class="mfm-links" aria-label="${esc(tr('Menu'))}">${decksLink()}<button type="button" data-act="codex">${esc(tr('Codex'))}</button><button type="button" data-act="options">${esc(tr('Options'))}</button>${langWidget()}</nav></header>`
@@ -173,7 +176,7 @@ const MFMenu = (function () {
     return `<div class="mfm-bg">${img('bg-options.jpg')}</div><div class="mfm-page">${head(tr('Options'))}<main class="mfm-panels"><div class="mfm-panel">`
       + `<section><h2>${esc(tr('Interface'))}</h2>${seg('menuStyle', tr('Menu'), [['cartes', tr('Cartes')], ['fresque', tr('Fresque')]])}${game ? seg('hudStyle', tr('En jeu'), [['cartes', tr('Cartes')], ['bandeau', tr('Bandeau')]]) : ''}${renderer}${toggle('showHealthBars', tr('Barres de vie'))}</section>`
       + `<section><h2>${esc(tr('Sons'))}</h2>${slider()}${seg('menuTheme', tr('Musique du menu'), [[1, '1'], [2, '2'], [3, '3']])}</section>`
-      + `<section><h2>${esc(tr('Jeu'))}</h2>${seg('gameSpeed', tr('Vitesse'), SPEED_STEPS.map((v) => [v, '× ' + v.toLocaleString(MFI18N.getLang())]))}${renderer ? toggle('cardMode', tr('Cartes en partie (prototype, Olympe)')) : ''}${toggle('debugMode', tr('Mode debug'))}${game && MFSettings.get('debugMode') ? toggle('allCards', tr('Toutes les cartes dans les decks (test)')) : ''}</section></div>`
+      + `<section><h2>${esc(tr('Jeu'))}</h2>${seg('gameSpeed', tr('Vitesse'), SPEED_STEPS.map((v) => [v, '× ' + v.toLocaleString(MFI18N.getLang())]))}${toggle('debugMode', tr('Mode debug'))}${game && MFSettings.get('debugMode') ? toggle('allCards', tr('Toutes les cartes dans les decks (test)')) : ''}</section></div>`
       + `<section class="mfm-panel"><h2>${esc(tr('Raccourcis'))}</h2><div>${KEYBIND_DEFS.map((a) => row(a.label, `<button type="button" class="mfm-key" data-act="rebind" data-id="${a.id}"></button>`)).join('')}</div>`
       + `<div class="mfm-row is-note"><span>${esc(tr('1 à 8, H, D, C, T, S, V et Échap sont fixes'))}</span><button type="button" class="mfm-link" data-act="resetkeys">${esc(tr('Tout rétablir'))}</button></div></section></main></div>`;
   }
@@ -240,7 +243,7 @@ const MFMenu = (function () {
     const g = game.world().progress, missing = [
       [tr('Arbre de compétences'), tr("Chaque lignée de créatures aura le sien, avec de vrais choix à faire.")],
       [tr('Attaques et pouvoirs des créatures'), tr("Beaucoup de créatures n'ont pas encore leur façon de combattre ni leurs pouvoirs.")],
-      [tr('Decks'), tr("Une première version est dans le menu, pour Olympe contre l'IA. Les artefacts et les autres panthéons manquent encore.")],
+      [tr('Decks'), tr("Avec Olympe, vous défiez l'IA avec un deck : chaque bâtiment se construit et monte de rang en posant sa carte. Les artefacts et les autres panthéons manquent encore.")],
       [tr('Multijoueur et éditeur de cartes'), tr("Leurs cartes restent face cachée dans le menu.")]];
     return `<div class="mfm-bg">${img(SKY_ART.olympe)}</div><div class="mfm-fade"></div><i class="mfm-shade"></i><div class="mfm-page"><main class="mfm-epilogue"><section>`
       + `<h1>${esc(tr('Victoire !'))}</h1><p>${esc(tr("La Grande Pyramide est tombée. Vous connaissez maintenant l'essentiel : bâtir, évoluer, foudroyer, et percer jusqu'au Sanctuaire."))}</p>`
@@ -277,6 +280,8 @@ const MFMenu = (function () {
     root.querySelectorAll('[data-act="level"]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === ui.difficulty));
     root.querySelectorAll('[data-sky]').forEach((i) => i.classList.toggle('is-on', i.dataset.sky === (i.dataset.side ? ui[i.dataset.side === 'left' ? 'sandboxLeft' : 'sandboxRight'] : god)));
     if (game) { paintInner(); preload(); }
+    const chip = root.querySelector('.mfm-deck');
+    if (chip) { const d = MFDecks.cur(); chip.hidden = !CARD_DECKS[god]; chip.textContent = MFDecks.lines(god) ? fill(tr('Deck : {0}'), d.name || tr('Sans nom')) : tr('Deck incomplet : deck de départ'); }
     const arena = root.querySelector('.mfm-arena');
     if (arena) {
       arena.querySelector('h2').textContent = F.nom;
@@ -397,6 +402,13 @@ const MFMenu = (function () {
 
   return {
     esc: esc, fill: fill,   // also used by the HUD (js3d/hud-ui.js)
+    /* Keys 1, 2, 3... choose the order of the cards, where there is a choice (js3d/decks-ui.js). Not Ctrl + digit: browsers keep it to change tab.
+     * `code` is the place of the key, so a French keyboard needs no Shift. */
+    sortKey: function (code) {
+      const m = /^(?:Digit|Numpad)([1-9])$/.exec(code), b = m && !root.hidden && stage.querySelectorAll('.mfd-sort button')[m[1] - 1];
+      if (!b) return false;
+      b.click(); return true;
+    },
     init: function (opts) {
       ui = opts.ui; start = opts.start; game = opts.game || null;
       root = document.createElement('div'); root.hidden = true;

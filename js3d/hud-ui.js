@@ -146,9 +146,9 @@ const HUD3D = (function () {
     html: () => {
       const order = FACTIONS[player().faction].buildOrder;
       return order.map((id, i) => {
-        const def = BUILDING_DEFS[id], d = i - (order.length - 1) / 2, card = CardFace.kindOf({ kind: def.type === 'tower' ? 'tour' : 'lignee' });
+        const def = BUILDING_DEFS[id], d = i - (order.length - 1) / 2, card = CardFace.kindOf({ kind: def.type === 'tower' ? 'tour' : 'lignee', ref: id });
         // as a card, the creature it gives ; in the panel, the building
-        const pic = style() === 'cartes' && def.type === 'recruit' ? CardFace.portrait(id, 1) : `${SCREENS}build-icons/${id}.png`;
+        const pic = style() === 'cartes' ? CardFace.portrait(id, 1) : `${SCREENS}build-icons/${id}.png`;
         const note = def.type === 'recruit' ? CREATURES[def.creatureId].nom.mortel + ', ' + num(def.interval, 1) + ' s' : tr('Tour de défense');
         return `<button type="button" class="mfh-slot ${CardFace.KINDS[card].css}" data-act="build" data-id="${id}" data-b="${id}" style="--d:${d};--dd:${d * d};--step:${order.length > 7 ? 112 : 126}" aria-label="${esc(def.nom + ', ' + def.cost + ' ' + tr('or') + ', ' + (i + 1))}"><span class="mfh-price">${COIN}<b>${def.cost}</b></span><kbd>${i + 1}</kbd><img src="${pic}" alt="" draggable="false"><b class="mfh-name">${esc(def.nom)}</b><small>${esc(note)}</small></button>`;
       }).join('');
@@ -262,7 +262,8 @@ const HUD3D = (function () {
   const corner = (book) => `<div class="mfh-corner">${book ? loreBtn() : ''}<button type="button" class="mfh-icon" data-act="close" aria-label="${esc(tr('Fermer'))}" data-tip="${esc(tr('Fermer') + '  ·  ' + tr('Échap'))}">${svg(GLYPH.close)}</button></div>`;
   const statCells = (e, buy) => `<div class="mfh-stats">${statKeys(e).map((k) => (buy ? `<button type="button" data-act="stat" data-id="${k}" data-b="s${k}">${svg(STAT[k])}<b data-b="v${k}"></b>${cost(`<span data-b="c${k}"></span>`)}</button>`
     : `<span tabindex="-1" data-b="s${k}">${svg(STAT[k])}<b data-b="v${k}"></b></span>`)).join('')}</div>`;
-  const evolveBtn = () => `<button type="button" class="mfh-evolve" data-act="evolve" data-b="evolve"><b data-b="evTitle"></b><small data-b="evCost"></small></button>`;
+  // With cards, a building is raised by the card laid on it (docs/18): the sheet only tells which one.
+  const evolveBtn = () => (player().cards ? '<p class="mfh-need" data-b="need"><b data-b="needTitle"></b><small data-b="needCard"></small></p>' : `<button type="button" class="mfh-evolve" data-act="evolve" data-b="evolve"><b data-b="evTitle"></b><small data-b="evCost"></small></button>`);
   const pauseBtn = () => '<button type="button" data-act="prod" data-b="prod"></button>';
   const muster = () => `<div class="mfh-step" role="group" aria-label="${esc(tr('Sortie groupée'))}" data-tip="${esc(tr('Sortie groupée') + '\n' + tr('retient les unités produites puis libère le bloc'))}"><button type="button" data-act="muster" data-id="-1" data-b="less" aria-label="${esc(tr('Réduire la taille du bloc'))}">${svg(GLYPH.minus)}</button><span data-b="muster" aria-live="polite"></span><button type="button" data-act="muster" data-id="1" data-b="more" aria-label="${esc(tr('Agrandir le bloc'))}">${svg(GLYPH.plus)}</button></div>`;
   const TRACKS = [['power', 'foudre'], ['cooldown', ''], ['faveur', '']];
@@ -292,10 +293,16 @@ const HUD3D = (function () {
       const rows = groupInfo(shown()), max = 6, more = rows.length - max;
       return heading(tr('Sélection multiple'), [`×${shown().length}`])
         + `<div class="mfh-chips">${rows.slice(0, max).map((r, i) => `<p><b>${r.count}×</b> <span>${esc(r.nom)}<small data-b="g${i}"></small></span></p>`).join('')}${more > 0 ? `<p>+${more}</p>` : ''}</div>`
-        + (selectedBuildings(MFUI).length ? evolveBtn() : '') + (selectedDemeures(MFUI).length ? `<div class="mfh-row">${pauseBtn()}</div>` : '');
+        + (selectedBuildings(MFUI).length && !player().cards ? evolveBtn() : '') + (selectedDemeures(MFUI).length ? `<div class="mfh-row">${pauseBtn()}</div>` : '');
     },
   };
   function liveEvolve(b) {
+    if (b.need) {
+      const e = selectedBuildings(MFUI)[0], c = e && nextRankCard(world, player(), e); if (!e) return;
+      put(b.needTitle, 'text', c ? rankLabel(c.rank) + '  ·  ' + fill(tr('{0} or'), num(c.cost)) : tr('Rang maximal atteint'));
+      put(b.needCard, 'text', !c ? '' : c.card ? tr('Sa carte est dans votre main : posez-la ici') : tr('Posez ici la carte de ce rang'));
+      b.need.classList.toggle('is-ready', !!(c && c.card));
+    }
     if (!b.evolve) return;
     const list = selectedBuildings(MFUI), key = keyLabel(Keybinds.get('evolve')); if (!list.length) return;
     let title, sub, off;

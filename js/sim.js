@@ -219,8 +219,7 @@ function canEvolve(world, p, b, byCard) {
   const nr = b.rankNum + 1;
   if (nr > RANK_MAX) return null;
   if (b.type === 'recruit' && demeuresAtRank(world, p, nr) >= rankQuota(nr)) return { ok: false, why: 'Quota du rang visé atteint' };
-  const card = p.cards && !byCard && rankNeedsCard(p, b, nr);   // docs/18 : une carte par montée, à tous les rangs
-  if (card) return { ok: false, why: card };
+  if (p.cards && !byCard) return { ok: false, why: 'Il faut la carte de ce rang' };   // docs/18 : une carte par montée, demeures et tours
   return { ok: true, rank: tierOfRank(nr), rankNum: nr, cost: demeureParams(b.defId, nr).cost };
 }
 
@@ -257,7 +256,7 @@ function evolvePlan(world, p, list, gold) {
     let why = null, cost = 0;
     if (nr > RANK_MAX) why = 'Déjà au rang max';
     else if (home && count[nr] >= rankQuota(nr)) why = 'Quota du rang visé atteint';
-    else if (p.cards && rankNeedsCard(p, b, nr)) why = rankNeedsCard(p, b, nr);
+    else if (p.cards) why = 'Il faut la carte de ce rang';
     else { cost = demeureParams(b.defId, nr).cost; if (plan.cost + cost > gold) why = "Pas assez d'or"; }
     if (why) { if (!plan.why) plan.why = why; continue; }
     if (home) { count[nr]++; count[b.rankNum]--; }

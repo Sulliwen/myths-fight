@@ -7,19 +7,19 @@
  * sim.js is unchanged. Every card of the deck is always in exactly one place: a pile, a discard, the
  * hand, under a building (`b.cards`) or at the Sanctuary (`p.cards.installed`).
  *
- * card = { uid, kind, ref, rank } ; ref = building id (js/data.js BUILDING_DEFS) or power index for a 'pouvoir' ; rank for a 'rang'.
+ * card = { uid, kind, ref, rank } ; ref = building id (js/data.js BUILDING_DEFS), a dwelling or a tower, or power index for a 'pouvoir' ; rank for a 'rang'.
  * ===================================================================== */
 
-/* pile: where the card is drawn from; target: what it is played on. One card per lineage AND per rank (docs/18):
- * 'lignee' is the rank 1 card, it builds the dwelling; 'rang' raises a dwelling of its lineage to `card.rank` (2 to 7). */
+/* pile: where the card is drawn from; target: what it is played on. One card per lineage AND per rank (docs/18), towers included:
+ * 'lignee' and 'tour' are the rank 1 cards, they build the dwelling or the tower; 'rang' raises one of them to `card.rank` (2 to 7). */
 const CARD_KINDS = {
   lignee:   { pile: 'terre', target: 'sol' },
   tour:     { pile: 'terre', target: 'sol' },
-  rang:     { pile: 'ciel',  target: 'demeure' },
+  rang:     { pile: 'ciel',  target: 'batiment' },
   pouvoir:  { pile: 'ciel',  target: 'sanctuaire' },
 };
 const CARD_PILES = ['terre', 'ciel'];
-/* The Earth holds the Mortal ranks (1 and 2) and the towers, the Sky everything above. */
+/* The Earth holds the Mortal ranks (1 and 2), the Sky everything above and the powers. */
 function cardPile(card) { return card.rank === 2 ? 'terre' : CARD_KINDS[card.kind].pile; }
 
 function shuffleCards(list, rng) {
@@ -95,28 +95,32 @@ function burnCard(p, uid) {
 function cardCost(p, card) {
   const K = CARD_KINDS[card.kind];
   if (K.target === 'sol') return BUILDING_DEFS[card.ref].cost;
-  return K.target === 'demeure' ? demeureParams(card.ref, card.rank).cost : CFG.cards.powerCost;
+  return K.target === 'batiment' ? demeureParams(card.ref, card.rank).cost : CFG.cards.powerCost;
 }
 
-/* Dwellings that can receive a rank card: same lineage, exactly one rank below. */
+/* Buildings that can receive a rank card: same lineage, or same tower, exactly one rank below. */
 function cardTargets(world, p, card) {
   const K = CARD_KINDS[card.kind];
-  if (K.target !== 'demeure') return [];
-  return world.buildings.filter(b => !b.dead && b.side === p.side && b.type === 'recruit' && b.defId === card.ref && b.rankNum === card.rank - 1);
+  if (K.target !== 'batiment') return [];
+  return world.buildings.filter(b => !b.dead && b.side === p.side && b.defId === card.ref && b.rankNum === card.rank - 1);
 }
+
+const isTowerCard = (card) => card.kind !== 'pouvoir' && BUILDING_DEFS[card.ref].type === 'tower';
+const NO_TOWER = { why: 'Aucune tour au bon rang' }, NO_DWELLING = { why: 'Aucune demeure de cette lignée au bon rang' };
+const noTarget = (card) => (isTowerCard(card) ? NO_TOWER : NO_DWELLING).why;
 
 /* Why this card cannot be played anywhere right now, or null. */
 function cardBlocked(world, p, card) {
   const K = CARD_KINDS[card.kind];
   if (K.target === 'sol') { const r = buildBlocked(world, p, card.ref); return r && r.why; }
-  if (K.target === 'demeure') {
-    if (!cardTargets(world, p, card).length) return 'Aucune demeure de cette lignée au bon rang';
-    if (demeuresAtRank(world, p, card.rank) >= rankQuota(card.rank)) return 'Quota du rang visé atteint';
+  if (K.target === 'batiment') {
+    if (!cardTargets(world, p, card).length) return noTarget(card);
+    if (!isTowerCard(card) && demeuresAtRank(world, p, card.rank) >= rankQuota(card.rank)) return 'Quota du rang visé atteint';
   } else if (p.unlocked[card.ref]) return 'Déjà débloqué';
   return p.gold < cardCost(p, card) ? "Pas assez d'or" : null;
 }
 
-/* Plays a card of the hand. target = { x, y, facing } (ground), { b } (dwelling) or nothing (Sanctuary).
+/* Plays a card of the hand. target = { x, y, facing } (ground), { b } (building) or nothing (Sanctuary).
  * On refusal the card stays in hand and nothing is paid. */
 function playCard(world, p, uid, target) {
   const card = handCard(p, uid); target = target || {};
@@ -130,8 +134,8 @@ function playCard(world, p, uid, target) {
     r.b.cards = [card]; p.cards.placed.push(r.b); takeFromHand(p, card);
     return r;
   }
-  if (K.target === 'demeure') {
-    if (cardTargets(world, p, card).indexOf(target.b) < 0) return { ok: false, why: 'Aucune demeure de cette lignée au bon rang' };
+  if (K.target === 'batiment') {
+    if (cardTargets(world, p, card).indexOf(target.b) < 0) return { ok: false, why: noTarget(card) };
     const r = evolveBuilding(world, p, target.b, true);
     if (!r.ok) return r;
     target.b.cards.push(card); takeFromHand(p, card);
@@ -142,9 +146,12 @@ function playCard(world, p, uid, target) {
   return { ok: true };
 }
 
-/* Refusal of a plain gold evolution: with cards, every rank of a dwelling needs its own card (docs/18). Towers are never concerned. */
-const NO_RANK_CARD = { why: 'Il faut la carte de ce rang' };
-function rankNeedsCard(p, b, rank) { return b.type === 'recruit' && rank >= 2 ? NO_RANK_CARD.why : null; }
+/* What the next rank of a building asks for: { rank, cost, card } (card: the one of the hand that would raise it now, or null) ; null at rank 7. */
+function nextRankCard(world, p, b) {
+  const rank = b.rankNum + 1;
+  if (rank > RANK_MAX) return null;
+  return { rank: rank, cost: demeureParams(b.defId, rank).cost, card: p.cards.hand.find(c => c.kind === 'rang' && c.rank === rank && c.ref === b.defId) || null };
+}
 
 /* Magnet: the valid spot closest to (x, y), within `reach` (world units), or null. Tries the point itself, then flush
  * against the edges of the zones and of the neighbouring buildings. `sx`/`sy` convert sim units to world units. */

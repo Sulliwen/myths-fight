@@ -180,6 +180,8 @@
 .mfm-toggle { position: relative; width: 76px; height: 40px; border-radius: 20px; background: #9A8772 !important; }
 .mfm-toggle::after { content: ''; position: absolute; top: 5px; left: 5px; width: 30px; height: 30px; border-radius: 50%; background: #FFF9EC; transition: left .15s; }
 .mfm-toggle[aria-checked="true"], [aria-checked="true"] > .mfm-toggle { background: #C2411C !important; } .mfm-toggle[aria-checked="true"]::after, [aria-checked="true"] > .mfm-toggle::after { left: 41px; }
+.mfm-set { flex: none; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 6); }
+.mfm-deck { flex: none; min-height: 44px; max-width: calc(var(--u) * 420); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: max(14px, calc(var(--u) * 22)) !important; font-weight: 700; text-decoration: underline; text-underline-offset: 5px; } .mfm-deck[hidden] { display: none; }
 .mfm-fog { display: flex; align-items: center; gap: 14px; min-height: 44px; flex: none; font-size: max(14px, calc(var(--u) * 22)) !important; } .mfm-fog .mfm-toggle { flex: none; }
 .mfm-key { min-width: calc(var(--u) * 78); min-height: max(34px, calc(var(--u) * 44)); padding: 0 calc(var(--u) * 14) !important; border-radius: 8px; background: #D6C7A8 !important; font-size: max(13px, calc(var(--u) * 19)) !important; font-weight: 800 !important; white-space: nowrap; }
 .mfm-key.is-waiting { background: var(--fire) !important; }

@@ -3,9 +3,13 @@
  * What the player prepares before a match: the cards they own (docs/17 « Contre l'IA »), and their decks (docs/18 « L'éditeur de
  * deck »). Rules and storage only, no drawing: the screens live in js3d/decks-ui.js.
  * There is no account yet: both are kept in the browser (localStorage), as js/progress.js does.
- * A card is known everywhere by its key: 'oly_hoplite.3' (lineage and rank), 'oly_tour.0', 'pouvoir.3'.
+ * A card is known everywhere by its key: 'oly_hoplite.3' (lineage or tower, and rank), 'pouvoir.3'.
  * ===================================================================== */
-const cardKey = (c) => (c.kind === 'pouvoir' ? 'pouvoir.' + c.ref : c.ref + '.' + (c.kind === 'tour' ? 0 : c.rank || 1));
+const cardKey = (c) => (c.kind === 'pouvoir' ? 'pouvoir.' + c.ref : c.ref + '.' + (c.rank || 1));
+/* Until 2026-12-24 towers had no rank and their key ended in .0: what the browser kept is read as rank 1. */
+const OLD_TOWER = /_tour\.0$/;
+function currentKeys(n) { const out = {}; for (const k in n) out[k.replace(OLD_TOWER, '_tour.1')] = n[k]; return out; }
+const towersOf = (faction) => Object.keys(BUILDING_DEFS).filter((id) => BUILDING_DEFS[id].faction === faction && BUILDING_DEFS[id].type === 'tower');
 /* Every card a deck of this pantheon may hold: { key, kind, ref, rank, pile, max }. */
 const cardsOf = (function () {
   const known = {}, R = DECK_RULES;
@@ -13,8 +17,9 @@ const cardsOf = (function () {
     if (known[faction]) return known[faction];
     const F = FACTIONS[faction], out = [];
     const add = (kind, ref, rank, max) => { const c = { kind: kind, ref: ref, rank: rank, max: max }; c.key = cardKey(c); c.pile = cardPile(c); out.push(c); };
-    for (const L of F.lineages) for (let r = 1; r <= 7; r++) add(r === 1 ? 'lignee' : 'rang', L.creatureId, r === 1 ? undefined : r, r === 7 ? R.divine : R.copies);
-    for (const id in BUILDING_DEFS) if (BUILDING_DEFS[id].faction === faction && BUILDING_DEFS[id].type === 'tower') add('tour', id, undefined, R.copies);
+    const ranks = (first, ref) => { for (let r = 1; r <= 7; r++) add(r === 1 ? first : 'rang', ref, r === 1 ? undefined : r, r === 7 ? R.divine : R.copies); };
+    for (const L of F.lineages) ranks('lignee', L.creatureId);
+    for (const id of towersOf(faction)) ranks('tour', id);
     F.powers.forEach((pw, i) => { if (pw.unlock > 0) add('pouvoir', i, undefined, R.power); });   // the others are open from the start, or come with a level
     return (known[faction] = out);
   };
@@ -25,7 +30,7 @@ const cardsOf = (function () {
 const MFCollection = (function () {
   const KEY = 'mythfight_collection', L = LOTS, FACTION = 'olympe';
   let s = null, isNew = false;   // own: { key → copies } ; lots: [{ id, keys }], still veiled ; wins: duels won
-  const lineages = () => FACTIONS[FACTION].lineages.map((l) => l.creatureId);
+  const lineages = () => FACTIONS[FACTION].lineages.map((l) => l.creatureId).concat(towersOf(FACTION));   // the tower is collected as a lineage is
   function fresh() {
     const own = {};
     for (const line of CARD_DECKS[FACTION]) own[cardKey(line)] = line.kind === 'tour' ? L.towers : line.n;
@@ -36,10 +41,12 @@ const MFCollection = (function () {
     let raw = null; try { raw = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
     s = fresh(); isNew = !raw || !raw.own;
     if (isNew) { save(); return; }
-    const known = cardsOf(FACTION).map((c) => c.key);
-    s.own = {}; for (const k of known) if (raw.own[k] > 0) s.own[k] = raw.own[k] | 0;
+    const known = cardsOf(FACTION).map((c) => c.key), old = Object.keys(raw.own).some((k) => OLD_TOWER.test(k)), own0 = s.own;
+    raw.own = currentKeys(raw.own); s.own = {}; for (const k of known) if (raw.own[k] > 0) s.own[k] = raw.own[k] | 0;
     for (const k of ['embers', 'omens', 'wins', 'seq']) s[k] = Math.max(0, raw[k] | 0);
     if (Array.isArray(raw.lots)) s.lots = raw.lots.filter((l) => l && Array.isArray(l.keys)).map((l) => ({ id: l.id | 0, keys: l.keys.filter((k) => known.indexOf(k) >= 0) }));
+    // A collection from before the tower ranks gets those of the starter deck, once.
+    if (old) { for (const line of CARD_DECKS[FACTION]) if (line.kind === 'rang' && BUILDING_DEFS[line.ref].type === 'tower') s.own[cardKey(line)] = own0[cardKey(line)]; save(); }
   }
   load();
   const all = () => MFSettings.get('allCards');
@@ -68,11 +75,11 @@ const MFCollection = (function () {
     },
     /* Lifts the veil of a lot for one omen. Returns its cards, or null. */
     reveal: function (id) { const lot = s.lots.find((l) => l.id === +id); if (!lot || s.omens < 1) return null; s.omens--; const keys = unveil(lot); save(); return keys; },
-    /* Embers for one copy, 0 when this card cannot be burnt (towers, powers and rank 7 cannot be won back). */
-    burnValue: function (key) { const c = cardsOf(FACTION).find((k) => k.key === key); return c && (c.kind === 'lignee' || c.kind === 'rang') ? L.burn[(c.rank || 1) - 1] || 0 : 0; },
+    /* Embers for one copy, 0 when this card cannot be burnt (powers and rank 7 cannot be won back). */
+    burnValue: function (key) { const c = cardsOf(FACTION).find((k) => k.key === key); return c && c.kind !== 'pouvoir' ? L.burn[(c.rank || 1) - 1] || 0 : 0; },
     /* Copies that no deck needs: the only ones that can be burnt or united. */
     spare: (key) => Math.max(0, real(key) - MFDecks.needed(key)),
-    /* The card obtained by uniting copies of this one, or '' (towers, powers, and rank 7, which takes a trial). */
+    /* The card obtained by uniting copies of this one, or '' (powers, and rank 7, which takes a trial). */
     fusion: (key) => { const m = /^(oly_\w+)\.([1-5])$/.exec(key); return m ? m[1] + '.' + (+m[2] + 1) : ''; },
     fuse: function (key) {
       const to = this.fusion(key); if (!to || this.spare(key) < L.fuse) return '';
@@ -106,7 +113,7 @@ const MFDecks = (function () {
   // Whatever the browser gives back, a deck only holds cards of its pantheon, within the limits. Cards not owned stay: see `lacking`.
   function clean(d) {
     if (!d || !CARD_DECKS[d.faction]) return null;
-    const n = {}, from = d.n || {}, cards = cardsOf(d.faction);
+    const n = {}, from = currentKeys(d.n), cards = cardsOf(d.faction);
     for (const c of cards) { const v = Math.max(0, Math.min(c.max, from[c.key] | 0)); if (v) n[c.key] = v; }
     let divine = 0;   // a single rank 7 card in the whole deck
     for (const c of cards) if (c.rank === 7 && n[c.key]) { if (divine >= R.divine) delete n[c.key]; else divine += n[c.key]; }
@@ -135,9 +142,9 @@ const MFDecks = (function () {
   /* Copies the deck counts on but the player does not own. */
   const lacking = (d) => cardsOf(d.faction).reduce((t, c) => t + Math.max(0, copies(d, c.key) - MFCollection.owned(c.key)), 0);
   const ready = (d) => { const t = count(d); return t.terre === R.pile && t.ciel === R.pile && !lacking(d); };
-  /* Copies of each rank (1 to 7) of a lineage. */
+  /* Copies of each rank (1 to 7) of a lineage, or of the tower. */
   const ranks = (d, ref) => [1, 2, 3, 4, 5, 6, 7].map((r) => copies(d, ref + '.' + r));
-  /* A dwelling climbs one card at a time. top: highest rank it can reach ; gap: missing rank that makes higher cards useless, or 0. */
+  /* A building climbs one card at a time. top: highest rank it can reach ; gap: missing rank that makes higher cards useless, or 0. */
   function chain(d, ref) {
     const n = ranks(d, ref); let top = 0;
     while (top < 7 && n[top]) top++;

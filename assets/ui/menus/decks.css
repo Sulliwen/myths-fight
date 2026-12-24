@@ -9,9 +9,9 @@
 
 .mfm-page > .mfd-main { display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--u) * 436); gap: calc(var(--u) * 46); }
 .mfd-left { min-height: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 12); }
-.mfd-tabs { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: calc(var(--u) * 8); }
+.mfd-tabs { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: calc(var(--u) * 8); }
 .mfd-tabs button { position: relative; height: calc(var(--u) * 98); min-height: 58px; padding: calc(var(--u) * 6) 2px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; border-radius: calc(var(--u) * 10); background: rgba(74, 35, 56, .92); }
-.mfd-tabs img { flex: 1; min-height: 0; max-width: 100%; object-fit: contain; } .mfd-tabs b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: max(11px, calc(var(--u) * 18)); line-height: 1.2; font-weight: 700; white-space: nowrap; }
+.mfd-tabs img { flex: 1; min-height: 0; max-width: 100%; object-fit: contain; } .mfd-tabs b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: max(11px, calc(var(--u) * 17)); line-height: 1.2; font-weight: 700; white-space: nowrap; }
 .mfd-tabs span { position: absolute; right: calc(var(--u) * 8); top: calc(var(--u) * 6); font-weight: 800; }
 .mfd-tabs [aria-pressed="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 0 0 calc(var(--u) * 4) var(--fire); }
 
@@ -41,6 +41,12 @@
 .mfd-piles { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 16); } .mfd-pile { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: calc(var(--u) * 5); }
 .mfd-pile b { font: 400 max(15px, calc(var(--u) * 25))/1 var(--title); } .mfd-pile span { font-size: max(13px, calc(var(--u) * 21)); font-weight: 800; } .mfd-pile.is-off span { color: #A03412; }
 .mfd-pile i { grid-column: 1 / -1; height: calc(var(--u) * 10); min-height: 6px; overflow: hidden; border-radius: 5px; background: #C6B596; } .mfd-pile i::after { content: ''; display: block; height: 100%; background: #A8622A; transform: scaleX(var(--k)); transform-origin: 0 50%; transition: transform .2s; } .mfd-pile.is-ciel i::after { background: #3C6FB4; }
+/* Order of the cards */
+.mfd-bar { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 16px; } .mfd-sort { display: flex; align-items: center; gap: calc(var(--u) * 6); font-size: max(13px, calc(var(--u) * 19)); color: #D9C7B4; } .mfd-sort span { margin-right: calc(var(--u) * 6); white-space: nowrap; }
+.mfd-sort button { position: relative; min-height: 0; padding: calc(var(--u) * 4) calc(var(--u) * 13); border-radius: 99px; font-weight: 700; white-space: nowrap; color: #FFF3DC; } .mfd-sort button::after { content: ''; position: absolute; inset: -9px 0; } .mfd-sort [aria-pressed="true"] { background: var(--paper); color: var(--ink); }
+.mfd-sort kbd { margin-left: calc(var(--u) * 8); padding: 0 .4em; border-radius: 5px; background: rgba(255, 243, 220, .16); color: inherit; font-size: .8em; } .mfd-sort [aria-pressed="true"] kbd { background: rgba(42, 24, 34, .14); } @media (hover: none) { .mfd-sort kbd { display: none; } }
+.mfd-board.is-rank { grid-template-rows: auto 1fr 1fr; } .mfd-tabs button > i { flex: 1; display: grid; place-items: center; font: 400 max(20px, calc(var(--u) * 42))/1 var(--title); }
+.mfd-grid.is-flat section { flex: 1; min-height: 0; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: calc(var(--u) * 112); align-content: start; overflow-y: auto; padding: calc(var(--u) * 5); margin: calc(var(--u) * -5); }
 .mfd-table { display: flex; flex-direction: column; gap: 3px; } .mfd-table > * { display: grid; grid-template-columns: calc(var(--u) * 124) repeat(7, minmax(0, 1fr)); gap: 3px; width: 100%; border-radius: 6px; font-size: max(12px, calc(var(--u) * 18)); font-weight: 700; }
 .mfd-table > div i { font: 400 max(11px, calc(var(--u) * 17))/1.3 var(--title); text-align: center; } .mfd-table button { min-height: max(30px, calc(var(--u) * 36)); align-items: stretch; } .mfd-table .is-on { background: #D6C7A8; }
 .mfd-table span { align-self: center; padding-left: calc(var(--u) * 6); text-align: left; white-space: nowrap; } .mfd-table button i { display: grid; place-items: center; border: 2px solid #CDBD9E; border-radius: 5px; font-style: normal; font-weight: 800; }
@@ -107,6 +113,6 @@
   .mfm-page.mfd, .mfm-page.mfd-shop, .mfm-page.mfd-coll { --u: calc(100vw / 600); width: calc(100% - 24px); gap: 10px; } .mfm .mfd-head { flex-wrap: wrap; gap: 4px 16px; } .mfm .mfd-head h1 { flex: 1 0 100%; } .mfd-shop .mfd-head > button { margin-left: auto; } .mfd-list { order: 9; flex: 1 0 100%; overflow-x: auto; } .mfd-list button { flex: none; }
   .mfm-page > .mfd-main, .mfm-page > .mfd-stall { display: flex; flex-direction: column; gap: 16px; overflow-y: auto; padding: 4px; } .mfd-main > *, .mfd-stall > *, .mfd-left > * { flex: none; }
   .mfd-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); } .mfd-board { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: none; gap: 8px; } .mfd-card { height: 196px; padding: calc(var(--u) * 11); } .mfd-step { margin: 0 0 calc(var(--u) * 5); } .mfd-info, .mfd-info.is-wide, .mfd-info.is-two { grid-column: 1 / -1; order: 1; padding: 4px 0; } .mfd-info > img { width: 90px; } .mfd-table > * { grid-template-columns: 104px repeat(7, minmax(0, 1fr)); }
-  .mfd-coll .mfd-detail { order: -1; } .mfd-grid section { grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto 64px; gap: 4px; } .mfd-grid h2 { grid-column: 1 / -1; } .mfd-grid footer { flex-wrap: wrap; }
+  .mfd-coll .mfd-detail { order: -1; } .mfd-grid section { grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto 64px; gap: 4px; } .mfd-grid.is-flat section { flex: none; grid-template-rows: none; grid-auto-rows: 64px; overflow: visible; } .mfd-board.is-rank { grid-template-rows: none; } .mfd-grid h2 { grid-column: 1 / -1; } .mfd-grid footer { flex-wrap: wrap; }
   .mfd-her { min-height: 210px; } .mfd-keeper { right: 0; bottom: auto; -webkit-mask: linear-gradient(#000 70%, transparent); mask: linear-gradient(#000 70%, transparent); } .mfd-lots { grid-template-columns: 1fr; } .mfd-lot .mfd-pic { flex: none; height: 150px; } .mfd-note { min-height: 0; } .mfd-stock > div { flex-direction: column; } .mfd-do { width: 100%; }
 }

@@ -36,21 +36,19 @@ function newGame(faction, level, opts) {
   let ai;
   if (opts.rightFaction && FACTIONS[opts.rightFaction]) ai = opts.rightFaction;
   else { ai = FACTION_IDS[(Math.random() * FACTION_IDS.length) | 0]; if (ai === faction) ai = FACTION_IDS[(FACTION_IDS.indexOf(faction) + 1) % FACTION_IDS.length]; }
-  const cardMode = !opts.sandbox && !opts.tutorial && (opts.cards || MFSettings.get('cardMode'));   // prototype des cartes en partie (docs/18)
-  world = makeWorld((Math.random() * 1e9) | 0, faction, ai, level, { sandbox: !!opts.sandbox, cards: cardMode && (MFDecks.lines(faction) || true), fog: !opts.tutorial && MFSettings.get('fogOfWar') });
+  const cards = !opts.sandbox && !opts.tutorial && !!CARD_DECKS[faction] && (MFDecks.lines(faction) || true);   // docs/18 : le deck choisi, sinon celui de départ ; une faction sans deck joue sans cartes
+  world = makeWorld((Math.random() * 1e9) | 0, faction, ai, level, { sandbox: !!opts.sandbox, cards: cards, fog: !opts.tutorial && MFSettings.get('fogOfWar') });
   world.tutorial = !!opts.tutorial; Tutorial.reset(world.tutorial);
   loadGameModels([faction, ai], opts.upTo);
   MFUI.selected = null; MFUI.divineMode = null; MFUI.abilityMode = null; MFUI.placing = null; MFUI.buildMenu = false; MFUI.toastT = 0;
-  if (cardMode && !player().cards) toast(tr('Les cartes ne sont prêtes que pour Olympe.'));
   resetCamera(player().side);   // cadre la vue sur le camp du joueur au début de chaque partie
 }
 // `rightFaction` fige l'adversaire (Recommencer / Rejouer) ; omis = tiré au sort.
-// `cards` : jouer avec le deck choisi (js/decks.js), même si l'option « Cartes en partie » est coupée.
-function startGame(faction, level, rightFaction, cards) { MFUI.controlledSide = 'left'; newGame(faction, level, { rightFaction: rightFaction, cards: cards }); MFUI.mode = 'play'; }
+function startGame(faction, level, rightFaction) { MFUI.controlledSide = 'left'; newGame(faction, level, { rightFaction: rightFaction }); MFUI.mode = 'play'; }
 // Relance la partie en cours avec les mêmes panthéons (et le même niveau d'IA).
 function restartGame() {
   const l = world.players.left, r = world.players.right;
-  if (world.tutorial) startTutorial(); else if (world.sandbox) startSandbox(l.faction, r.faction); else startGame(l.faction, r.aiLevel, r.faction, !!l.cards);
+  if (world.tutorial) startTutorial(); else if (world.sandbox) startSandbox(l.faction, r.faction); else startGame(l.faction, r.aiLevel, r.faction);
 }
 // L'introduction : une vraie partie, expliquée pas à pas (js3d/tutorial.js, docs/06).
 function startTutorial() { MFUI.controlledSide = 'left'; newGame('olympe', 'debutant', { rightFaction: 'khemet', tutorial: true }); MFUI.mode = 'play'; }
@@ -430,6 +428,7 @@ window.addEventListener('keydown', e => {
   }
   if (e.code === Keybinds.get('mute')) { toast(Sound.toggleMute() ? '🔇 ' + tr('Son coupé') : '🔊 ' + tr('Son activé')); return; }
   if (MFMenu.turnPage(e.key)) { e.preventDefault(); return; }   // pages de l'Histoire du Codex (flèches)
+  if (MFUI.mode !== 'play' && MFMenu.sortKey(e.code)) { e.preventDefault(); return; }   // tri des cartes, Decks et Collection
   if (e.key === 'Escape') { backOrCancel(); return; }
   // Bac à sable : [Tab] bascule le camp contrôlé (J1 ↔ J2) et recadre la caméra.
   if (MFUI.mode === 'play' && world.sandbox && e.code === Keybinds.get('sandboxSide')) { e.preventDefault(); toggleControlledSide(); return; }
@@ -1301,7 +1300,7 @@ function drawRaReticle(g) {
 /* --- Boucle --- */
 // Tous les écrans de menu sont en HTML au-dessus du canvas (js/menu-ui.js, docs/07).
 MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, sandbox: startSandbox, tutorial: startTutorial,
-  playDeck: () => startGame(MFDecks.cur().faction, MFUI.difficulty, null, true),
+  playDeck: () => startGame(MFDecks.cur().faction, MFUI.difficulty),
   preload: (faction) => requestModels([faction], 1), loading: () => (modelsReady() ? null : modelsProgress()) } });
 HUD3D.init(); Tutorial.init();
 const TRY = (/[?&]essai=(\w+)/.exec(location.search) || [])[1];   // ?essai=asgard : straight into a duel with a pantheon still locked in the menu (docs/06)

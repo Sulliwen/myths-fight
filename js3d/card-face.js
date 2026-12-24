@@ -21,9 +21,13 @@ const CardFace = (function () {
     pouvoir:      { css: 'is-pouvoir', lo: '#36217A', mid: '#8A6AD6', hi: '#DCCFFF', enamel: '#1F1244', sky: ['#1C1240', '#6A4BB8'], deco: 3 },
   };
   const METAL = (M) => [[0, M.hi], [0.16, M.mid], [0.34, M.lo], [0.5, M.mid], [0.6, M.hi], [0.74, M.mid], [1, M.lo]];
-  /* Frame of a card: its tier (ranks 5 and 6 have their own), or its kind when it has no rank. */
-  const kindOf = (card) => { const r = card.kind === 'tour' || card.kind === 'pouvoir' ? 0 : card.rank || 1; return !r ? card.kind : r === 5 || r === 6 ? 'mythologique' : tierOfRank(r); };
-  const portrait = (ref, rank) => `assets/ui/cards/${ref}-${(CARD_PORTRAITS[ref] || CARD_PORTRAITS.base)[rank - 1]}.webp`;
+  /* Frame of a card: its tier (ranks 5 and 6 have their own). A tower is of stone at its first tier ; a power has no rank. */
+  function kindOf(card) {
+    const r = card.rank || 1;
+    if (card.kind === 'pouvoir') return 'pouvoir';
+    return r < 3 && isTowerCard(card) ? 'tour' : r === 5 || r === 6 ? 'mythologique' : tierOfRank(r);
+  }
+  const portrait = (ref, rank) => `assets/ui/cards/${ref}-${cardPortraits(ref)[rank - 1]}.webp`;
 
   /* --- Drawing --- */
   function box(g, x, y, w, h, r) { g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
