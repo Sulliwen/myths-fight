@@ -102,6 +102,7 @@ function makePlayer(side, isAI, faction, aiLevel) {
     aiLevel: AI_LEVELS[aiLevel] ? aiLevel : 'mythique',   // niveau d'IA (docs/06) — ignoré si humain
     gold: CFG.startGold, income: CFG.incomeBase, faveur: 20,
     incomeTimer: CFG.incomeTick,
+    powerLvls: [], osirisT: 0,   // levels bought for the powers other than the first, by index ; clock of the fire of Ra (Osiris)
     divineDmgLvl: 0, divineCdLvl: 0, faveurLvl: 0,   // améliorations du Sanctuaire (puissance / cooldown / faveur)
     unlocked: FACTIONS[faction].powers.map(function (pw) { return pw.unlock === 0; }),
     powerCd: FACTIONS[faction].powers.map(function () { return 0; }),
@@ -123,17 +124,32 @@ function makePlayer(side, isAI, faction, aiLevel) {
 function makeWorld(seed, leftFaction, rightFaction, aiLevel, opts) {
   const sandbox = !!(opts && opts.sandbox);
   const world = {
-    t: 0, rng: makeRNG(seed || 1), sandbox: sandbox,
+    t: 0, rng: makeRNG(seed || 1), sandbox: sandbox, fog: !!(opts && opts.fog),
     players: {
       left: makePlayer('left', false, leftFaction || 'olympe'),
       right: makePlayer('right', !sandbox, rightFaction || 'asgard', aiLevel),
     },
-    units: [], buildings: [], projectiles: [], pendingProjectiles: [], pendingStrikes: [], pendingHits: [], pendingCatapults: [], pendingBeams: [], pendingTraits: [], pendingGazes: [], pendingRallies: [], beams: [], cries: [], gazes: [], walls: [], waves: [], regrows: [],
+    units: [], buildings: [], projectiles: [], pendingProjectiles: [], pendingStrikes: [], pendingHits: [], pendingCatapults: [], pendingBeams: [], pendingTraits: [], pendingGazes: [], pendingRallies: [], beams: [], cries: [], gazes: [], walls: [], waves: [], powers: [], regrows: [],
     state: 'playing', winner: null,
   };
   if (opts && opts.cards) initCards(world.players.left, seed);   // cartes en partie (docs/18, js/cards.js) : joueur humain seul
   return world;
 }
+
+/* --- Brouillard de guerre (docs/01) : ce que voit un camp. Lu par le rendu et par l'IA ; ne change ni le ciblage ni le combat des créatures --- */
+function sightSources(world, side) {   // recalculé une fois par pas de simulation et par camp
+  const memo = world.sight || (world.sight = {}), m = memo[side];
+  if (m && m.t === world.t) return m.list;
+  const s = world.players[side].sanctuaire, list = [{ x: s.x, y: s.y, r: CFG.fog.sanctuary }];
+  for (const b of world.buildings) if (!b.dead && b.side === side) list.push({ x: b.x, y: b.y, r: Math.max(CFG.fog.building, b.range || 0) });
+  for (const u of world.units) if (!u.dead && u.side === side) list.push({ x: u.x, y: u.y, r: Math.max(u.vision || CFG.vision, u.range || 0) });
+  memo[side] = { t: world.t, list: list };
+  return list;
+}
+function sideSees(world, side, x, y, slack) {
+  return sightSources(world, side).some(s => { const dx = x - s.x, dy = y - s.y, r = s.r + (slack || 0); return dx * dx + dy * dy <= r * r; });
+}
+function seenBy(world, side, e) { return !world.fog || e.side === side || sideSees(world, side, e.x, e.y); }
 
 function recomputeIncome(world, p) {
   let inc = CFG.incomeBase;
@@ -326,12 +342,27 @@ function faveurMax(p) { return CFG.faveurMax + p.faveurLvl * CFG.faveurUp.step; 
  * Croît avec faveurLvl (la Faveur max monte) → un joueur évolué régénère plus vite et peut compenser
  * le coût continu des pouvoirs à bascule (Rê/Osiris). Voir docs/02. */
 function faveurRegenVal(p) { return CFG.faveurRegenPct * faveurMax(p); }
-function pDivine(p) { return FACTIONS[p.faction].powers[0]; }
+/* Index of the player's power with this behavior, -1 if the faction has none ; litPower: only while that toggle is on. */
+function powerIdx(p, behavior) { return FACTIONS[p.faction].powers.findIndex(d => d.behavior === behavior); }
+function litPower(p, behavior) { const i = powerIdx(p, behavior); return i >= 0 && p.toggles[i] ? i : -1; }
 function divinePowerLvl(p, idx) {
-  if (!(idx === 0 && powerDef(p, idx).leveled)) return 1;
+  if (!powerDef(p, idx).leveled) return 1;
   if (spellsDebug(p)) return powerDef(p, idx).maxLvl || 1;   // debug : Foudre niveau max
-  return 1 + p.divineDmgLvl;
+  return 1 + (idx === 0 ? p.divineDmgLvl : p.powerLvls[idx] || 0);   // slot 0 follows the Power of the Sanctuary, the others have their own levels
 }
+/* Levels of a power other than the first, bought at the Sanctuary once it is unlocked. */
+function powerUpMaxed(p, idx) { const d = powerDef(p, idx); return !d.leveled || (p.powerLvls[idx] || 0) >= d.maxLvl - 1; }
+function powerUpCost(p, idx) { const u = powerDef(p, idx).up; return Math.round(u.baseCost * Math.pow(u.growth, p.powerLvls[idx] || 0)); }
+function upgradePower(world, p, idx) {
+  if (idx <= 0 || !powerDef(p, idx) || !p.unlocked[idx]) return { ok: false, why: 'Pouvoir verrouillé' };
+  if (powerUpMaxed(p, idx)) return { ok: false, why: 'Niveau maximal' };
+  const cost = powerUpCost(p, idx);
+  if (p.gold < cost) return { ok: false, why: "Pas assez d'or" };
+  p.gold -= cost; p.powerLvls[idx] = (p.powerLvls[idx] || 0) + 1;
+  return { ok: true };
+}
+/* Favour per second of a toggle, at its current level. */
+function toggleDrain(p, idx) { const d = powerDef(p, idx); return d.behavior === 'ra_burn' ? raDrain(p) : d.drain + (divinePowerLvl(p, idx) - 1) * ((d.up && d.up.drainStep) || 0); }
 /* Pouvoir castable ? `reqLvl` → débloqué par le NIVEAU de la Foudre (idx 0) ; sinon état statique (d'emblée / acheté à l'or). */
 function powerUnlocked(p, idx) {
   if (spellsDebug(p)) return true;                           // debug : tout débloqué
@@ -384,19 +415,20 @@ function unlockPower(world, p, idx) {
   p.gold -= d.unlock; p.unlocked[idx] = true; return { ok: true };
 }
 
-/* File de frappes : permet d'enchaîner des éclairs séquentiels (orage, ultime).
-   `snd` = clé sonore de l'impact ('thunder' pour la Foudre d'Olympe, 'divine' sinon). */
-function queueStrike(world, side, x, y, dmg, radius, crit, delay, slow, snd) {
-  world.pendingStrikes.push({ side: side, x: x, y: y, dmg: dmg, radius: radius, crit: !!crit, slow: !!slow, t: delay || 0, snd: snd || 'divine' });
+/* Distance from `u` to the point (x, y) for a zone drawn as a disc ON THE GROUND (Y flattened by AOE_YSCALE). */
+function groundDist(u, x, y) { return Math.hypot(u.x - x, (u.y - y) / AOE_YSCALE); }
+/* Living creatures fighting against `side`, in the order of world.units. */
+function foesOf(world, side) { return world.units.filter(u => !u.dead && u.side !== side); }
+
+/* File de frappes : permet d'enchaîner des éclairs séquentiels (Foudre, Orage, Tempête de Zeus). */
+function queueStrike(world, side, x, y, dmg, radius, crit, delay) {
+  world.pendingStrikes.push({ side: side, x: x, y: y, dmg: dmg, radius: radius, crit: !!crit, t: delay || 0 });
 }
-function applyStrike(world, side, x, y, dmg, radius, crit, slow, snd) {
+function applyStrike(world, side, x, y, dmg, radius, crit) {
   fxBolt(x, y, crit); addShake(crit ? 7 : 5);
-  if (typeof Sound !== 'undefined' && Sound) {
-    if (snd === 'thunder' && Sound.thunder) Sound.thunder({ crit: crit });   // vrai tonnerre, calé sur le flash
-    else (crit ? Sound.divineCrit : Sound.divine)();
-  }
+  sfxCombat('thunder', { crit: crit });   // vrai tonnerre, calé sur le flash
   for (const u of world.units) {
-    if (u.side !== side && !u.dead && Math.hypot(u.x - x, u.y - y) <= radius) { damage(world, u, dmg, 'magie'); if (slow && !u.dead) { u.slowT = 3; u.slowMul = 0.5; } }
+    if (u.side !== side && !u.dead && Math.hypot(u.x - x, u.y - y) <= radius) damage(world, u, dmg, 'magie');
   }
   for (const b of world.buildings) { if (b.side !== side && !b.dead && Math.hypot(b.x - x, (b.y - 8) - y) <= radius) damage(world, b, dmg, 'magie'); }
   for (const w of world.walls) if (w.side !== side && !w.dead && Math.abs(w.x - x) <= radius) damage(world, w, dmg, 'magie');
@@ -458,20 +490,29 @@ function abilityScatterRadius(u, cap, x, y) {
 function applyAbilityStrike(world, src, side, x, y, dmg, attack, radius) {
   addShake(5);
   fxBurst(x, y, '#c8b890');
-  if (typeof Sound !== 'undefined' && Sound && Sound.divine) Sound.divine();
-  const ys = AOE_YSCALE || 1;
+  sfxCombat('divine');
   for (const u of world.units) {
     if (u.side === side || u.dead) continue;
-    if (Math.hypot(u.x - x, (u.y - y) / ys) <= radius) damage(world, u, dmg, attack, src);
+    if (groundDist(u, x, y) <= radius) damage(world, u, dmg, attack, src);
   }
   for (const b of world.buildings) {
     if (b.side === side || b.dead) continue;
-    if (Math.hypot(b.x - x, ((b.y - 8) - y) / ys) <= radius) damage(world, b, dmg, attack, src);
+    if (Math.hypot(b.x - x, ((b.y - 8) - y) / AOE_YSCALE) <= radius) damage(world, b, dmg, attack, src);
   }
   for (const w of world.walls) if (w.side !== side && !w.dead && Math.abs(w.x - x) <= radius) damage(world, w, dmg, attack, src);
   const sanc = world.players[opposite(side)].sanctuaire;
-  if (Math.hypot(sanc.x - x, ((sanc.y - 10) - y) / ys) <= radius) damage(world, sanc, dmg, attack, src);
+  if (Math.hypot(sanc.x - x, ((sanc.y - 10) - y) / AOE_YSCALE) <= radius) damage(world, sanc, dmg, attack, src);
 }
+
+/* Timing of a gesture: `duration` = how long the unit is locked, `delay` = when the effect leaves (never after the lock). */
+function castTiming(cap) { const duration = cap.duration || 0; return { duration: duration, delay: Math.min((cap.releaseFrac || 0) * duration, duration) }; }
+/* Unit direction from `u` to the aimed point, and its distance `d`. Aimed at itself: straight ahead. */
+function aimDir(u, x, y) {
+  const dx = x - u.x, dy = y - u.y, d = Math.hypot(dx, dy);
+  return d < 1e-6 ? { x: u.side === 'left' ? 1 : -1, y: 0, d: 1 } : { x: dx / d, y: dy / d, d: d };
+}
+/* Already in the middle of a gesture: no other ability can start. */
+function inGesture(u) { return u.throwLock > 0 || u.castLock > 0 || u.chargeLock > 0 || u.traitLock > 0 || u.rallyLock > 0 || u.gazeLock > 0; }
 
 /* TRAIT D'ATALANTE (Chasseresses d'Artémis, docs/14 §9.2) — capacité activable LÉGENDAIRE, jauge Faveur.
  * Tir INFAILLIBLE à PORTÉE = toute la carte (le point visé n'est PAS clampé — appelé AVANT le clamp de fireZoneAbility) :
@@ -501,15 +542,13 @@ function fireTraitShot(world, u, cap, x, y) {
   if (!best) return;   // aucune créature ennemie désignée (clic à vide) — la jauge est consommée par l'appelant, pas de geste
   // VERROU D'ANIM : Atalante joue le clip 'Attack' (tir à l'arc) figé le temps du geste (≠ Catapulter : PAS de root-motion
   //   → la sim ne déplace ni ne recale u.x/u.y). La flèche est décochée à releaseFrac × duration (pendingTraits).
-  const duration = (cap.duration != null) ? cap.duration : 0;
-  const releaseFrac = (cap.releaseFrac != null) ? cap.releaseFrac : 0;
-  const releaseDelay = Math.min(releaseFrac * duration, duration);
+  const { duration, delay } = castTiming(cap);
   const mult = (typeof CFG !== 'undefined' && CFG.chasseresse) ? CFG.chasseresse.traitDmgMult : 1;
   const rec = { src: u, srcId: u.id, side: u.side, target: best, attack: cap.attack || u.attack, mult: mult,
-    projKind: cap.projKind || 'trait-arrow', t: releaseDelay, done: false };
-  if (duration > 0) { u.traitLock = duration; u.traitDur = duration; u.anim = 'trait'; }
+    projKind: cap.projKind || 'trait-arrow', t: delay, done: false };
+  if (duration > 0) { u.traitLock = duration; u.anim = 'trait'; }
   fxRing(u.x, u.y - 6, '#ffe49a', 14);   // éclat de tension à l'arc (au tireur)
-  if (releaseDelay > 0) world.pendingTraits.push(rec);
+  if (delay > 0) world.pendingTraits.push(rec);
   else spawnTraitArrow(world, rec);   // pas de verrou (duration nulle) → décoche immédiate
 }
 /* Décoche la flèche SUBLIMÉE du Trait (projKind 'trait-arrow') vers la cible figée. Tireur mort → rien à lancer ; cible
@@ -536,7 +575,7 @@ function spawnTraitArrow(world, t) {
   sfxCombat('unitShot', u, 'trait-arrow');   // décoche = instant du lâcher (releaseFrac)
 }
 /* Applique l'effet INFAILLIBLE du Trait à l'IMPACT de la flèche (mono-cible, sur la cible FIGÉE au cast). Cible
- * disparue/morte en vol → fizzle propre (aucun effet). Logique IDENTIQUE à l'ancien applyTraitShot, juste DIFFÉRÉE :
+ * disparue/morte en vol → fizzle propre (aucun effet). L'effet, DIFFÉRÉ :
  *   - cible mortelle/mythique → MORT (handleDeath, prime de kill au camp d'Atalante) ;
  *   - cible légendaire → DÉGÂT MASSIF NON LÉTAL (chunk clampé à hp−1) appliqué EN DIRECT (déterministe, hors damage()).
  * AUCUN world.rng (comme avant) : le différé ne change que l'INSTANT, pas le flux d'aléa. `u` = source (crédit de kill). */
@@ -566,12 +605,6 @@ function applyTraitHit(world, u, best, info) {
     best.hp = 0; handleDeath(world, best);   // MORT (le trait qui ne manque jamais), `u` = source → prime de kill
   }
 }
-// Compat harness QA : le point d'entrée du Trait a été renommé applyTraitShot → fireTraitShot (le cast ARME désormais
-//   un geste + une flèche différée, combat-sync docs/10 & 14 §9.2 ; l'EFFET vit dans applyTraitHit). L'ancien nom reste
-//   exposé (test/harness.js EPILOGUE le liste) → alias vers fireTraitShot, MÊME signature (world, u, cap, x, y). QA :
-//   la réconciliation des assertions « effet instantané au cast » (chasseresse.test.js) est différée à l'impact (cf. rapport).
-var applyTraitShot = fireTraitShot;
-
 /* CHARGE D'ARÈS (Phalange Champion, docs/14 §9.1) — capacité ACTIVABLE légendaire, jauge Faveur. Le Champion FONCE en
  * LIGNE vers le point visé (direction figée, distance clampée à cap.portee). Ce N'EST PLUS un effet INSTANTANÉ :
  * au cast on ARME un état de charge (verrou u.chargeLock, à la manière de throwLock/castLock) ; puis à CHAQUE PAS,
@@ -587,13 +620,11 @@ var applyTraitShot = fireTraitShot;
 function applyChargeAres(world, u, cap, x, y) {
   const P = (typeof CFG !== 'undefined' && CFG.phalange) ? CFG.phalange.charge : null; if (!P) return;
   const portee = abilityRange(u, cap);
-  let dx = x - u.x, dy = y - u.y, d = Math.hypot(dx, dy);
-  if (d < 1e-6) { dx = (u.side === 'left' ? 1 : -1); dy = 0; d = 1; }   // point sur soi → charge droit devant (sécurité)
-  const ux = dx / d, uy = dy / d;                                        // direction unitaire de charge (figée)
-  const dist = Math.min(d, portee);                                      // longueur de charge (clampée à la portée)
+  const dir = aimDir(u, x, y);                                           // direction unitaire de charge (figée)
+  const dist = Math.min(dir.d, portee);                                      // longueur de charge (clampée à la portée)
   // ARME l'état de charge : le dash effectif se déroule dans updateCharge (glissement + piétinement au passage).
   u.chargeLock = (P.dur > 0) ? P.dur : 1e-6; u.chargeDur = u.chargeLock;
-  u.chargeUx = ux; u.chargeUy = uy;                                      // direction unitaire FIGÉE
+  u.chargeUx = dir.x; u.chargeUy = dir.y;                                      // direction unitaire FIGÉE
   u.chargeSx = u.x; u.chargeSy = u.y;                                    // origine du couloir de piétinement
   u.chargeDist = dist; u.chargeProg = 0;                                 // longueur clampée + avance courante (0 → dist)
   u.chargeDmg = Math.max(1, Math.round(u.dmg * P.dmgMult));              // dégâts de piétinement figés au cast
@@ -700,11 +731,9 @@ function spawnSquad(world, chief, cap) {
  * du HUD) et la capacité 'appel' effacée → l'appel ne se relance JAMAIS (les Myrmidons tombés ne sont pas remplacés).
  * Ne dépend d'AUCUN ennemi (cible 'self'). Aucun world.rng. NE consomme pas via consumeGauge (la jauge est retirée ici). */
 function fireRally(world, u, cap) {
-  const duration = (cap.duration != null) ? cap.duration : 0;
-  const releaseFrac = (cap.releaseFrac != null) ? cap.releaseFrac : 0;
-  const releaseDelay = Math.min(releaseFrac * duration, duration);
-  if (duration > 0) { u.rallyLock = duration; u.rallyDur = duration; u.anim = 'rally'; }   // verrou d'anim (lance levée) — figé pendant l'appel
-  if (releaseDelay > 0) world.pendingRallies.push({ chief: u, chiefId: u.id, cap: cap, t: releaseDelay });
+  const { duration, delay } = castTiming(cap);
+  if (duration > 0) { u.rallyLock = duration; u.anim = 'rally'; }   // verrou d'anim (lance levée) — figé pendant l'appel
+  if (delay > 0) world.pendingRallies.push({ chief: u, chiefId: u.id, cap: cap, t: delay });
   else spawnSquad(world, u, cap);   // pas de verrou → escouade immédiate
   // ONE-SHOT : retire définitivement la jauge Charisme + la capacité 'appel'. abilityReady tombe à false (jauge 0/0) et
   //   la jauge disparaît du HUD (creatureGauges saute charismeMax=0) ; u.squadCalled bloque toute ré-init (recomputeLiveUnits).
@@ -858,61 +887,65 @@ function biteVenom(world, src, tgt) {
   applyStatus(tgt, { tag: 'venom:' + src.id, kind: 'venin', dot: CFG.lerne.venom.dps, mode: 'fixed', dur: CFG.lerne.venom.dur, source: src });
 }
 
+/* Abilities that aim by themselves, without the range and the scatter of a zone: (world, unit, cap, x, y). */
+const AIMED_CASTS = {
+  petrify: fireGazeAbility,          // REGARD PÉTRIFIANT (Méduse, docs/14 §9.6) : geste + pétrification différée (world.pendingGazes)
+  trait: fireTraitShot,              // TRAIT D'ATALANTE (docs/14 §9.2) : tir INFAILLIBLE pleine carte, geste + flèche différée
+  charge: applyChargeAres,           // CHARGE D'ARÈS (Phalange, docs/14 §9.1) : lunge en ligne (piétine/repousse/étourdit)
+  'defense-ultime': toggleSquare,    // DÉFENSE ULTIME (Phalange, docs/14 §9.1) : BASCULE du carré (u.squareOn), (x,y) ignoré
+};
+/* 'auto' abilities on the unit itself: (world, unit) → true if it really started. */
+const SELF_CASTS = { fury: startFury, wall: raiseWall, aegis: raiseAegis };
+
 /* Tir d'une capacité de ZONE depuis une unité vers un point visé (x,y) — cœur partagé activable + auto-cast.
  * Clampe (x,y) au disque de portée, calcule l'impact dispersé (tirage uniforme disque via world.rng, docs/14 §4)
  * et planifie la frappe selon `cap.behavior`. NE consomme PAS la jauge (les appelants le font). */
-function fireZoneAbility(world, u, cap) {
-  return function (x, y) {
-    if (cap.behavior === 'petrify') { fireGazeAbility(world, u, cap, x, y); return; }   // REGARD PÉTRIFIANT (Méduse, docs/14 §9.6, combat-sync) : geste + pétrification DIFFÉRÉE à releaseFrac × duration (world.pendingGazes)
-    if (cap.behavior === 'trait') { fireTraitShot(world, u, cap, x, y); return; }         // TRAIT D'ATALANTE (docs/14 §9.2) : tir INFAILLIBLE pleine carte (AUCUN clamp) — geste + flèche différée (combat-sync)
-    if (cap.behavior === 'charge') { applyChargeAres(world, u, cap, x, y); return; }      // CHARGE D'ARÈS (Phalange, docs/14 §9.1) : lunge en ligne (piétine/repousse/étourdit), pas de dispersion de zone
-    if (cap.behavior === 'defense-ultime') { toggleSquare(world, u); return; }   // DÉFENSE ULTIME (Phalange, docs/14 §9.1) : BASCULE du carré (u.squareOn) — cible 'self', (x,y) ignoré
-    const portee = abilityRange(u, cap);
-    // 1) point visé clampé au disque de portée autour de l'unité
-    let dx = x - u.x, dy = y - u.y, d = Math.hypot(dx, dy);
-    if (d > portee && d > 0) { const k = portee / d; dx *= k; dy *= k; }
-    const ax = u.x + dx, ay = u.y + dy;
-    // 2) dispersion : décalage aléatoire uniforme dans le disque de rayon scatterR (déterministe, world.rng)
-    const scatterR = abilityScatterRadius(u, cap, ax, ay);
-    let ix = ax, iy = ay;
-    if (scatterR > 0) {
-      const r = scatterR * Math.sqrt(world.rng()), th = world.rng() * Math.PI * 2;
-      ix = ax + Math.cos(th) * r; iy = ay + Math.sin(th) * r * (AOE_YSCALE || 1);   // Y aplati → cercle au sol
+function fireZoneAbility(world, u, cap, x, y) {
+  const aimed = AIMED_CASTS[cap.behavior];
+  if (aimed) { aimed(world, u, cap, x, y); return; }
+  const portee = abilityRange(u, cap);
+  // 1) point visé clampé au disque de portée autour de l'unité
+  let dx = x - u.x, dy = y - u.y, d = Math.hypot(dx, dy);
+  if (d > portee && d > 0) { const k = portee / d; dx *= k; dy *= k; }
+  const ax = u.x + dx, ay = u.y + dy;
+  // 2) dispersion : décalage aléatoire uniforme dans le disque de rayon scatterR (déterministe, world.rng)
+  const scatterR = abilityScatterRadius(u, cap, ax, ay);
+  let ix = ax, iy = ay;
+  if (scatterR > 0) {
+    const r = scatterR * Math.sqrt(world.rng()), th = world.rng() * Math.PI * 2;
+    ix = ax + Math.cos(th) * r; iy = ay + Math.sin(th) * r * AOE_YSCALE;   // Y aplati → cercle au sol
+  }
+  // 3) dispatch par behavior
+  const dmg = Math.max(1, Math.round(u.dmg * (cap.dmgMult || 1)));
+  const attack = cap.attack || u.attack;
+  if (cap.behavior === 'catapult') {
+    // CATAPULTER (combat-sync, docs/10 & 14) : le tir n'est plus INSTANTANÉ. Le Cyclope joue le clip 'Throw'
+    // (geste de jet à grande amplitude) et :
+    //   1) LÂCHE le rocher à releaseFrac × duration (pas au cast) — le rocher est DIFFÉRÉ (world.pendingCatapults),
+    //      mais sa cible/dispersion (ix,iy) est FIGÉE ICI, au cast (déterminisme : pas de re-tirage au release).
+    //   2) AVANCE physiquement vers l'avant pendant l'armé (profil front-loadé) — piloté ci-dessous par la SIM
+    //      (l'anim est in-place côté GLB → pas de double déplacement).
+    // À l'échéance du délai, un rocher VISUEL (projKind 'rock', aoe) naît de la MAIN (launchBone, échantillonné par
+    // le renderer comme le rocher d'attaque) et s'abat sur (ix,iy) ; l'impact AoE tombe à l'arrivée (applyAbilityStrike).
+    const { duration, delay } = castTiming(cap);
+    // ÉTAT D'ANIMATION : verrou le temps du clip → la sim joue 'throw' (one-shot côté render3d) et GÈLE l'unité.
+    //   L'avance est désormais ANIM-DRIVEN (le clip 'Throw' porte son root-motion) : la sim ne déplace plus
+    //   u.x/u.y pendant le geste, et RECALE la position à la fin du verrou (applyCatapultLunge) selon la visée.
+    if (duration > 0) {
+      u.throwLock = duration; u.throwDur = duration;
+      u.throwLunge = cap.lunge || null;   // forme du déplacement net du root (PAR RANG, data.js) : {forward, lateral, scale}
+      u.anim = 'throw';
+      u.throwTx = ax; u.throwTy = ay;   // POINT VISÉ (clampé, avant dispersion) → renderer oriente + sim recale via ce yaw
     }
-    // 3) dispatch par behavior
-    const dmg = Math.max(1, Math.round(u.dmg * (cap.dmgMult || 1)));
-    const attack = cap.attack || u.attack;
-    if (cap.behavior === 'catapult') {
-      // CATAPULTER (combat-sync, docs/10 & 14) : le tir n'est plus INSTANTANÉ. Le Cyclope joue le clip 'Throw'
-      // (geste de jet à grande amplitude) et :
-      //   1) LÂCHE le rocher à releaseFrac × duration (pas au cast) — le rocher est DIFFÉRÉ (world.pendingCatapults),
-      //      mais sa cible/dispersion (ix,iy) est FIGÉE ICI, au cast (déterminisme : pas de re-tirage au release).
-      //   2) AVANCE physiquement vers l'avant pendant l'armé (profil front-loadé) — piloté ci-dessous par la SIM
-      //      (l'anim est in-place côté GLB → pas de double déplacement).
-      // À l'échéance du délai, un rocher VISUEL (projKind 'rock', aoe) naît de la MAIN (launchBone, échantillonné par
-      // le renderer comme le rocher d'attaque) et s'abat sur (ix,iy) ; l'impact AoE tombe à l'arrivée (applyAbilityStrike).
-      const duration = (cap.duration != null) ? cap.duration : 0;
-      const releaseFrac = (cap.releaseFrac != null) ? cap.releaseFrac : 0;
-      const releaseDelay = Math.min(releaseFrac * duration, duration);   // borné à la durée du verrou
-      // ÉTAT D'ANIMATION : verrou le temps du clip → la sim joue 'throw' (one-shot côté render3d) et GÈLE l'unité.
-      //   L'avance est désormais ANIM-DRIVEN (le clip 'Throw' porte son root-motion) : la sim ne déplace plus
-      //   u.x/u.y pendant le geste, et RECALE la position à la fin du verrou (applyCatapultLunge) selon la visée.
-      if (duration > 0) {
-        u.throwLock = duration; u.throwDur = duration;
-        u.throwLunge = cap.lunge || null;   // forme du déplacement net du root (PAR RANG, data.js) : {forward, lateral, scale}
-        u.throwReleaseFrac = releaseFrac; u.anim = 'throw';
-        u.throwTx = ax; u.throwTy = ay;   // POINT VISÉ (clampé, avant dispersion) → renderer oriente + sim recale via ce yaw
-      }
-      // Rocher DIFFÉRÉ : impact (ix,iy) figé au cast ; spawn à releaseDelay. Si délai nul (anim absente), spawn immédiat.
-      const rock = { src: u, srcId: u.id, side: u.side, ix: ix, iy: iy, dmg: dmg, attack: attack,
-        color: u.projColor || '#c8b890', aoeRadius: cap.aoeRadius || 0, t: releaseDelay, done: false };
-      if (releaseDelay > 0) world.pendingCatapults.push(rock);
-      else spawnCatapultRock(world, rock);
-    } else {
-      // behavior inconnu → frappe AoE immédiate au point d'impact (filet de sécurité, jamais atteint en l'état).
-      applyAbilityStrike(world, u, u.side, ix, iy, dmg, attack, cap.aoeRadius || 0);
-    }
-  };
+    // Rocher DIFFÉRÉ : impact (ix,iy) figé au cast ; spawn à `delay`. Si délai nul (anim absente), spawn immédiat.
+    const rock = { src: u, srcId: u.id, side: u.side, ix: ix, iy: iy, dmg: dmg, attack: attack,
+      color: u.projColor || '#c8b890', aoeRadius: cap.aoeRadius || 0, t: delay, done: false };
+    if (delay > 0) world.pendingCatapults.push(rock);
+    else spawnCatapultRock(world, rock);
+  } else {
+    // behavior inconnu → frappe AoE immédiate au point d'impact (filet de sécurité, jamais atteint en l'état).
+    applyAbilityStrike(world, u, u.side, ix, iy, dmg, attack, cap.aoeRadius || 0);
+  }
 }
 
 /* Crée le rocher de CATAPULTER (projKind 'rock', aoe) vers le point d'impact figé (rock.ix, rock.iy). Même modèle
@@ -939,12 +972,12 @@ function spawnCatapultRock(world, rock) {
  *   - 'Capacité en charge'   : jauge insuffisante. */
 function castAbility(world, unit, abilityId, x, y) {
   if (!unit || unit.dead || unit.hp <= 0 || !Array.isArray(unit.capacites)) return { ok: false, why: 'Capacité indisponible' };
-  if (unit.throwLock > 0 || unit.castLock > 0 || unit.chargeLock > 0 || unit.traitLock > 0 || unit.rallyLock > 0 || unit.gazeLock > 0) return { ok: false, why: 'Capacité indisponible' };   // déjà en plein geste (Catapulter / Rayon / Charge / Trait / Appel / Regard)
+  if (inGesture(unit)) return { ok: false, why: 'Capacité indisponible' };
   let cap = null;
   for (const c of unit.capacites) if (c.id === abilityId) { cap = c; break; }
   if (!cap || cap.type !== 'activable') return { ok: false, why: 'Capacité indisponible' };
   if (!abilityReady(unit, cap)) return { ok: false, why: 'Capacité en charge' };
-  fireZoneAbility(world, unit, cap)(x, y);
+  fireZoneAbility(world, unit, cap, x, y);
   consumeGauge(unit, cap);
   return { ok: true };
 }
@@ -963,15 +996,13 @@ function consumeGauge(u, cap) {
  * mais le « non activable » est réellement câblé (docs/14 §1). Déterministe (même dispatch que castAbility). */
 function updateAutoAbilities(world, u, atk) {
   if (!Array.isArray(u.capacites) || !u.capacites.length) return;
-  if (u.castLock > 0 || u.throwLock > 0 || u.chargeLock > 0 || u.traitLock > 0 || u.rallyLock > 0 || u.gazeLock > 0) return;   // déjà en plein geste de capacité (rayon / Catapulter / Charge / Trait / Appel / Regard) → ne pas en relancer une
+  if (inGesture(u)) return;
   for (const cap of u.capacites) {
     if (cap.type !== 'auto' || !abilityReady(u, cap)) continue;
     if (cap.behavior === 'constrict') continue;   // CONSTRICTION (Engeance de Lerne, docs/14 §9.4) : logique de canal dédiée (updateConstriction), pas un tir one-shot
     if (cap.behavior === 'rally') { fireRally(world, u, cap); continue; }   // L'APPEL AUX ARMES (docs/14 §9.1) : cible 'self', AUCUN ennemi requis → traité AVANT le gate de vision. fireRally consomme/retire la jauge (one-shot)
-    if (cap.behavior === 'fury' || cap.behavior === 'wall' || cap.behavior === 'aegis') {   // pouvoirs de palier d'Olympe : chacun a sa condition
-      if ((cap.behavior === 'fury' ? startFury : cap.behavior === 'wall' ? raiseWall : raiseAegis)(world, u)) consumeGauge(u, cap);
-      continue;
-    }
+    const self = SELF_CASTS[cap.behavior];   // pouvoirs de palier d'Olympe : chacun a sa condition
+    if (self) { if (self(world, u)) consumeGauge(u, cap); continue; }
     const res = nearestTarget(u, atk[opposite(u.side)]);
     if (!res.t || res.d > (u.vision || CFG.vision)) continue;   // une cible ennemie EN VISION conditionne le tir
     if (cap.cible === 'cone') {
@@ -980,7 +1011,7 @@ function updateAutoAbilities(world, u, atk) {
       if (fireCriAbility(world, u, cap) > 0) consumeGauge(u, cap);
     } else if (cap.cible === 'zone') {
       // capacité offensive de zone → tire sur l'ennemi le plus proche EN VISION.
-      fireZoneAbility(world, u, cap)(res.t.x, res.t.y);
+      fireZoneAbility(world, u, cap, res.t.x, res.t.y);
       consumeGauge(u, cap);
     } else if (cap.cible === 'ligne') {
       // RAYON PERÇANT (docs/14 §6) : direction = vers l'ennemi le plus proche (figée au cast). Le geste est DIFFÉRÉ
@@ -992,7 +1023,7 @@ function updateAutoAbilities(world, u, atk) {
 }
 
 /* Nearest living enemy CREATURE (walls and buildings ignored), or null. */
-function nearestFoe(world, u) { return nearestTarget(u, world.units.filter(e => e.side !== u.side && !e.dead)); }
+function nearestFoe(world, u) { return nearestTarget(u, foesOf(world, u.side)); }
 
 /* FUREUR DE L'OURSE (docs/14 §9.2) : an enemy too close → she drops the bow and claws for a few seconds. The combat profile is
  * swapped on the unit itself, so every rule that reads it (contact hit, dodge, statue breaking, HUD) follows. */
@@ -1018,7 +1049,7 @@ function raiseWall(world, u) {
   world.walls.push({ id: _uid++, type: 'wall', side: u.side, x: x, y: LANE_Y, hp: hp, maxHp: hp, armor: 'batiment', age: 0, flash: 0, dead: false });
   u.animLock = Math.max(u.animLock, 0.9);
   addShake(3); fxBurst(x, LANE_Y, '#c8b890', 16, 50);
-  if (typeof Sound !== 'undefined' && Sound && Sound.divine) Sound.divine();
+  sfxCombat('power', 'wall', x);
   return true;
 }
 /* Stops the enemies of each wall on the side they came from. `x0` = positions at the start of the step, so a dash cannot jump it. */
@@ -1045,7 +1076,7 @@ function raiseAegis(world, u) {
   for (const a of world.units) if (!a.dead && a.side === u.side && Math.hypot(a.x - u.x, a.y - u.y) <= A.radius)
     applyStatus(a, { tag: 'egide', kind: 'egide', mode: 'fixed', dur: A.dur, source: u });
   fxRing(u.x, u.y - 6, '#ffe49a', 34); addShake(2);
-  if (typeof Sound !== 'undefined' && Sound && Sound.divine) Sound.divine();
+  sfxCombat('power', 'aegis', u.x);
   return true;
 }
 
@@ -1054,23 +1085,19 @@ function raiseAegis(world, u) {
  * rayon PART à `releaseFrac × duration` (file `world.pendingBeams`), pas au cast. Déterministe : direction figée ici,
  * dégâts recalculés à l'échéance sur les ennemis alors présents dans le couloir. NE consomme PAS la jauge (l'appelant le fait). */
 function fireBeamAbility(world, u, cap, tx, ty) {
-  let dx = tx - u.x, dy = ty - u.y, d = Math.hypot(dx, dy);
-  if (d < 1e-6) { dx = (u.side === 'left' ? 1 : -1); dy = 0; d = 1; }   // cible sur soi → tir droit devant (sécurité)
-  const dir = { x: dx / d, y: dy / d };
-  const duration = (cap.duration != null) ? cap.duration : 0;
-  const releaseFrac = (cap.releaseFrac != null) ? cap.releaseFrac : 0;
-  const releaseDelay = Math.min(releaseFrac * duration, duration);
+  const dir = aimDir(u, tx, ty);
+  const { duration, delay } = castTiming(cap);
   // VERROU D'ANIM : pendant le geste, le Cyclope est FIGÉ (n'engage/attaque/marche pas). Pas de root-motion (≠ Catapulter)
   //   → la sim ne recale pas la position ; seule la TÊTE s'incline (procédural, renderer). dir figée → yaw du renderer.
   if (duration > 0) {
-    u.castLock = duration; u.castDur = duration; u.castReleaseFrac = releaseFrac;
+    u.castLock = duration; u.castDur = duration; u.castReleaseFrac = cap.releaseFrac || 0;
     u.beamDir = dir; u.anim = 'cast';
   }
   const dmg = Math.max(1, Math.round(u.dmg * (cap.dmgMult || 1)));
   const beam = { src: u, srcId: u.id, side: u.side, dir: dir, portee: abilityRange(u, cap),
     beamWidth: cap.beamWidth || 0, dmg: dmg, attack: cap.attack || u.attack, color: cap.color || '#b388ff',
-    t: releaseDelay, done: false };
-  if (releaseDelay > 0) world.pendingBeams.push(beam);
+    t: delay, done: false };
+  if (delay > 0) world.pendingBeams.push(beam);
   else spawnBeam(world, beam);
 }
 
@@ -1111,20 +1138,393 @@ const TEMPEST_GRID = (function () {
   return [0, 5, 9, 1, 3, 12, 8, 11, 7, 10, 6, 4, 2].map(function (i) { return p[i]; });                          // permutation max-spread
 })();
 
+/* =====================================================================
+ * Two-step powers (docs/05): one object per running power in world.powers, read by the renderer (docs/19).
+ * Common fields: id, kind, side, x, y, phase, log (events, append only). Removed from the list when it is over.
+ * ===================================================================== */
+function activePower(world, side, kind) { return world.powers.find(o => o.side === side && o.kind === kind) || null; }
+
+/* Puts a power in world.powers, with the common fields and its `own` ones. Returns the answer of the cast. */
+function addPower(world, p, idx, x, y, phase, own) {
+  const kind = powerDef(p, idx).behavior;
+  world.powers.push(Object.assign({ id: _uid++, kind: kind, side: p.side, x: x, y: y, phase: phase, log: [], idx: idx }, own));
+  return { ok: true, behavior: kind };
+}
+
+/* THOR'S HAMMER (docs/05, Asgard). Where a throw towards `x` really lands: never further than the map, nor than
+ * the player can pay. Shared with the UI (reticle, price). ok = false: not even the shortest throw is affordable. */
+function hammerAim(p, x) {
+  const M = CFG.mjolnir, home = p.sanctuaire.x, dir = p.side === 'left' ? 1 : -1, base = divineCost(p, 0), free = spellsDebug(p);
+  const payable = free ? 1 : clamp((p.faveur - base) / M.farCost, 0, 1);
+  const wanted = clamp(((x - home) * dir - M.minDist) / (M.maxDist - M.minDist), 0, 1), k = Math.min(wanted, payable);
+  return { x: home + dir * (M.minDist + k * (M.maxDist - M.minDist)), far: k, cost: free ? 0 : Math.floor(base + k * M.farCost), short: wanted > payable, ok: free || p.faveur >= base };
+}
+function throwHammer(world, p, idx, x) {
+  const M = CFG.mjolnir, aim = hammerAim(p, x), home = p.sanctuaire.x;
+  if (!aim.ok) return { ok: false, why: 'Pas assez de Faveur' };
+  p.faveur -= aim.cost;
+  const dmg = divineDmgVal(p, idx);
+  return addPower(world, p, idx, home, LANE_Y, 'out', {
+    x0: home, tx: aim.x, left: M.stay, speed: Math.abs(aim.x - home) / (M.flyMin + aim.far * (M.flyMax - M.flyMin)),
+    dmg: dmg, arc: dmg * M.arcFrac, arcR: powerDef(p, idx).radius, recall: false, struck: {}, shocked: {},
+  });
+}
+/* Free. During the flight out, the call is kept: the hammer leaves again as soon as it lands. */
+function recallHammer(world, p) {
+  const h = activePower(world, p.side, 'mjolnir');
+  if (!h || h.phase === 'back' || h.recall) return { ok: false, why: 'Le marteau revient déjà' };
+  h.recall = true;
+  return { ok: true, behavior: 'mjolnir', recall: true };
+}
+/* Enemy creatures crossed between two positions: one blow and one arc at most per creature and per trip. */
+function hammerSweep(world, h, from, to) {
+  const M = CFG.mjolnir, lo = Math.min(from, to) - M.halfW, hi = Math.max(from, to) + M.halfW;
+  const foes = foesOf(world, h.side);
+  for (const u of foes) {
+    if (h.struck[u.id] || u.x < lo || u.x > hi || Math.abs(u.y - h.y) > M.laneReach) continue;
+    h.struck[u.id] = true;
+    damage(world, u, h.dmg, 'contondant');
+    const near = foes.filter(o => !h.shocked[o.id] && groundDist(o, u.x, u.y) <= h.arcR);
+    for (const o of near) { h.shocked[o.id] = true; damage(world, o, h.arc, 'magie'); }
+    h.log.push({ k: 'hit', id: u.id, to: near.filter(o => o !== u).map(o => o.id) });
+  }
+}
+/* Planted: lightning on every enemy creature around, at random intervals. */
+function hammerSpark(world, h) {
+  const near = foesOf(world, h.side).filter(u => groundDist(u, h.x, h.y) <= CFG.mjolnir.sparkR);
+  for (const u of near) damage(world, u, h.dmg * CFG.mjolnir.sparkFrac, 'magie');
+  h.log.push({ k: 'spark', to: near.map(u => u.id) });
+}
+function updateHammer(world, h, dt) {
+  const M = CFG.mjolnir;
+  if (h.phase === 'stuck') {
+    h.left -= dt;
+    if (h.left > 0 && !h.recall) {
+      h.sparkT -= dt;
+      if (h.sparkT <= 0) { hammerSpark(world, h); h.sparkT += rr(world.rng, M.sparkMin, M.sparkMax); }
+      return false;
+    }
+    h.phase = 'back'; h.struck = {}; h.shocked = {};
+  }
+  const goal = h.phase === 'out' ? h.tx : h.x0, from = h.x, step = h.speed * dt;
+  h.x = Math.abs(goal - from) <= step ? goal : from + Math.sign(goal - from) * step;
+  hammerSweep(world, h, from, h.x);
+  if (h.x !== goal) return false;
+  if (h.phase === 'out') { h.phase = 'stuck'; h.sparkT = rr(world.rng, M.sparkMin, M.sparkMax); addShake(6); return false; }
+  return true;
+}
+
+/* ODIN'S CHOSEN (docs/05, Asgard). The Valhalla is open: every ally who falls is taken in (gatherSoul, called by
+ * handleDeath). The second step, or the end of the delay, sends them all back as spectral creatures. */
+function openValhalla(world, p, idx) {
+  if (!payPower(p, idx)) return { ok: false, why: 'Pas assez de Faveur' };
+  const E = CFG.elus, dir = p.side === 'left' ? 1 : -1;
+  return addPower(world, p, idx, p.sanctuaire.x + dir * E.gate, LANE_Y, 'open', { cap: E.cap, souls: 0, left: E.open, roster: [] });
+}
+function gatherSoul(world, u) {
+  const o = activePower(world, u.side, 'elus');
+  if (!o || o.phase !== 'open' || o.souls >= o.cap || u.spectral || (u.rankNum || 1) >= CFG.elus.rankOut) return;
+  o.souls++; o.roster.push({ creatureId: u.creatureId, rankNum: u.rankNum, statUp: u.statUp });
+  o.log.push({ k: 'soul', id: u.id, x: u.x, y: u.y });
+}
+function sendChosen(world, p) {
+  const o = activePower(world, p.side, 'elus');
+  if (o.phase !== 'open') return { ok: false, why: 'Les Élus sont déjà partis' };
+  if (!o.souls) return { ok: false, why: 'Aucun mort à renvoyer' };
+  o.phase = 'charge'; o.left = 0.4;   // long enough to be seen by the renderer
+  o.roster.forEach((r, i) => {
+    const b = { side: p.side, x: o.x, creatureId: r.creatureId, rankNum: r.rankNum, statUp: r.statUp };
+    if (!spawnUnit(world, b, musterSpread(b, i))) return;   // unit cap reached
+    const u = world.units[world.units.length - 1];
+    u.spectral = true; u.spectralT = CFG.elus.fight; u.spectralLife = CFG.elus.life; u.speed *= CFG.elus.dash; u.dashing = true;
+  });
+  return { ok: true, behavior: 'elus', next: true };
+}
+function updateChosen(world, o, dt) {
+  o.left -= dt;
+  if (o.left > 0) return false;
+  return o.phase === 'charge' || !sendChosen(world, world.players[o.side]).ok;   // nobody fell: the doors just close
+}
+/* The fight is counted from the first enemy in sight. Returns true when the creature has gone. */
+function updateSpectral(world, u, dt) {
+  if (u.dashing && u.faceTgt) { u.dashing = false; u.speed /= CFG.elus.dash; }
+  u.spectralLife -= dt; if (!u.dashing) u.spectralT -= dt;
+  if (u.spectralT > 0 && u.spectralLife > 0) return false;
+  u.faded = true; u.hp = 0; handleDeath(world, u);
+  return true;
+}
+
+/* GLEIPNIR (docs/05, Asgard). First step: binds the enemies nearest to the point ; a wound of one is felt by the others
+ * (shareWound, called by every loss of hp). Second step, or the end of the delay: they are dragged together and held. */
+function bindFoes(world, p, idx, x, y) {
+  const G = CFG.gleipnir, R = powerDef(p, idx).radius, far = u => groundDist(u, x, y);
+  const near = foesOf(world, p.side).filter(u => far(u) <= R).sort((a, b) => far(a) - far(b) || a.id - b.id).slice(0, G.max);
+  if (!near.length) return { ok: false, why: 'Aucun ennemi dans la zone' };
+  if (!payPower(p, idx)) return { ok: false, why: 'Pas assez de Faveur' };
+  near.sort((a, b) => (a.x - b.x) * (p.side === 'left' ? 1 : -1) || a.id - b.id);   // the ribbon goes away from the caster
+  const mean = k => near.reduce((s, u) => s + u[k], 0) / near.length;
+  return addPower(world, p, idx, mean('x'), mean('y'), 'bound', { ids: near.map(u => u.id), left: G.bound, from: null });
+}
+function boundFoes(world, o) { return world.units.filter(u => !u.dead && o.ids.includes(u.id)); }
+function shareWound(world, target, lost) {
+  for (const o of world.powers) {
+    if (o.kind !== 'gleipnir' || o.phase !== 'bound' || !o.ids.includes(target.id)) continue;
+    const felt = Math.round(lost * CFG.gleipnir.share);
+    if (felt < 1) continue;
+    o.log.push({ k: 'echo', id: target.id });
+    for (const u of boundFoes(world, o)) {
+      if (u === target || hasStatus(u, 'immuneRanged')) continue;   // a statue feels nothing
+      applyHpLoss(world, u, felt); u.flash = 0.12; fxFloat(u.x, u.y - 16, '-' + felt, '#ff9a7a');
+    }
+  }
+}
+function tightenRibbon(world, p) {
+  const G = CFG.gleipnir, o = activePower(world, p.side, 'gleipnir'), list = boundFoes(world, o);
+  if (o.phase !== 'bound' || !list.length) return { ok: false, why: 'Le lien est déjà serré' };
+  o.phase = 'pulled'; o.left = G.pull + G.hold; o.t = 0;
+  o.x = list.reduce((s, u) => s + u.x, 0) / list.length; o.y = LANE_Y;
+  o.from = list.map((u, i) => {
+    const a = i / list.length * Math.PI * 2, k = CREATURES[u.creatureId] && CREATURES[u.creatureId].role === 'heavy' ? G.giant : 1, r = list.length > 1 ? G.spread : 0;
+    applyStatus(u, { tag: 'gleipnir', rooted: true, dur: o.left });
+    return { u: u, x: u.x, y: u.y, dx: (o.x + Math.cos(a) * r - u.x) * k, dy: (o.y + Math.sin(a) * r - u.y) * k };
+  });
+  return { ok: true, behavior: 'gleipnir', next: true };
+}
+function updateRibbon(world, o, dt) {
+  o.left -= dt;
+  if (o.phase === 'bound') {
+    if (!boundFoes(world, o).length) return true;
+    if (o.left <= 0) tightenRibbon(world, world.players[o.side]);
+    return false;
+  }
+  const P = CFG.gleipnir.pull, before = o.t; o.t += dt;
+  if (before < P) slideUnits(o.from, o.t, P);
+  return o.left <= 0;
+}
+
+/* INDRA'S VAJRA (docs/05, Svarga). Vritra coils around one enemy: every wound he takes swells the waters (swellWaters).
+ * After a while, or as soon as he dies, the vajra falls: the waters hurt and push the enemies around, and heal the allies. */
+function vajraTarget(world, p, x, y) {
+  const far = u => groundDist(u, x, y); let best = null;
+  for (const u of world.units) if (!u.dead && u.side !== p.side && far(u) <= CFG.vajra.pick && (!best || far(u) < far(best) || (far(u) === far(best) && u.id < best.id))) best = u;
+  return best;
+}
+function castVajra(world, p, idx, x, y) {
+  const u = vajraTarget(world, p, x, y);
+  if (!u) return { ok: false, why: 'Aucun ennemi à cet endroit' };
+  if (!payPower(p, idx)) return { ok: false, why: 'Pas assez de Faveur' };
+  return addPower(world, p, idx, u.x, u.y, 'coil', { target: u.id, prey: u, fill: 0, r: powerDef(p, idx).radius, left: CFG.vajra.coil, wounds: 0, dmg: divineDmgVal(p, idx), pushed: null, t: 0 });
+}
+function swellWaters(world, target, lost, attacker) {
+  for (const o of world.powers) if (o.kind === 'vajra' && o.phase === 'coil' && o.target === target.id) {
+    const from = attacker || target;
+    o.wounds += lost; o.fill = o.wounds / (o.wounds + CFG.vajra.half); o.log.push({ k: 'hit', x: from.x, y: from.y });
+  }
+}
+function updateVajra(world, o, dt) {
+  const V = CFG.vajra;
+  if (o.phase !== 'burst' && !o.prey.dead) { o.x = o.prey.x; o.y = o.prey.y; }
+  o.left -= dt;
+  if (o.phase === 'coil') { if (o.left <= 0 || o.prey.dead) { o.phase = 'fall'; o.left = V.fall; } return false; }
+  if (o.phase === 'fall') {
+    if (o.left > 0) return false;
+    o.phase = 'burst'; o.left = V.slide;
+    const inside = u => !u.dead && groundDist(u, o.x, o.y) <= o.r, near = world.units.filter(inside), healed = [], hurt = o.dmg + o.wounds * V.share;
+    for (const u of near) {
+      if (u.side !== o.side) { damage(world, u, hurt, 'magie'); continue; }
+      if (u.hp < u.maxHp && platoonLeader(u) == null) { u.hp = Math.min(u.maxHp, u.hp + Math.round(u.maxHp * V.heal)); healed.push(u.id); }
+    }
+    if (healed.length) o.log.push({ k: 'heal', ids: healed });
+    const back = o.side === 'left' ? V.push : -V.push;   // always towards their own side: the waters never carry an enemy forward
+    o.pushed = near.filter(u => u.side !== o.side && !u.dead && u !== o.prey).map(u => ({ u: u, x: u.x, y: u.y, dx: clamp(u.x + back, CATAPULT_X_MIN, CATAPULT_X_MAX) - u.x, dy: 0 }));
+    return false;
+  }
+  o.t += dt; slideUnits(o.pushed, o.t, V.slide);
+  return o.left <= 0;
+}
+
+/* AGNI'S PYRE (docs/05, Svarga). Burns the enemies inside ; every creature that dies there, of either side, feeds it (feedPyres, called by handleDeath). */
+function lightPyre(world, p, idx, x) {
+  if (!payPower(p, idx)) return { ok: false, why: 'Pas assez de Faveur' };
+  return addPower(world, p, idx, clamp(x, CATAPULT_X_MIN, CATAPULT_X_MAX), LANE_Y, 'burn', { r: powerDef(p, idx).radius, left: CFG.agni.left, life: CFG.agni.life, dps: divineDmgVal(p, idx), t: 0 });
+}
+function feedPyres(world, u) {
+  for (const o of world.powers) if (o.kind === 'agni' && groundDist(u, o.x, o.y) <= o.r) {
+    o.r = Math.min(CFG.agni.max, o.r + CFG.agni.grow); o.left = CFG.agni.left; o.log.push({ k: 'feed', x: u.x, y: u.y });
+  }
+}
+function updatePyre(world, o, dt) {
+  const A = CFG.agni;
+  o.left -= dt; o.life -= dt; o.t += dt;
+  while (o.t >= A.tick) {
+    o.t -= A.tick;
+    for (const u of world.units) if (!u.dead && u.side !== o.side && groundDist(u, o.x, o.y) <= o.r) damage(world, u, o.dps * A.tick, 'magie');
+  }
+  return o.left <= 0 || o.life <= 0;
+}
+
+/* WEIGHING OF THE HEART (docs/05, Khemet), a toggle on a zone. The scales add up what each enemy inflicts from inside the zone (weighHeart,
+ * called by damage). When the time is up, Ammit devours the one who did the most harm. Without a guilty heart, the clock waits. */
+function raiseScales(world, p, idx, x, y) {
+  addPower(world, p, idx, clamp(x, CATAPULT_X_MIN, CATAPULT_X_MAX), LANE_Y, 'weigh', { r: powerDef(p, idx).radius, target: null, weight: 0, harm: {}, clock: 0, left: 0, prey: null, beat: 0 });
+}
+function weighHeart(world, attacker, target, lost) {
+  if (!attacker || !attacker.creatureId || lost <= 0) return;
+  for (const o of world.powers) if (o.kind === 'pesee' && o.phase === 'weigh' && attacker.side !== o.side && target.side === o.side && onScales(o, attacker)) {
+    o.harm[attacker.id] = (o.harm[attacker.id] || 0) + lost;
+    if (o.beat <= 0) { o.beat = CFG.pesee.beat; o.log.push({ k: 'hit', x: attacker.x, y: attacker.y }); }
+  }
+}
+function onScales(o, u) { return !u.dead && groundDist(u, o.x, o.y) <= o.r; }
+function updateScales(world, o, dt) {
+  const K = CFG.pesee, off = powerOff(world, o);
+  o.beat -= dt;
+  if (o.phase === 'weigh') {
+    if (off) return true;
+    let worst = null;
+    for (const u of world.units) if (o.harm[u.id] && onScales(o, u) && (!worst || o.harm[u.id] > o.harm[worst.id])) worst = u;   // a tie goes to the first in the list
+    o.target = worst ? worst.id : null;
+    if (worst) o.clock += dt;
+    o.weight = worst ? Math.min(1, o.clock / K.every) : 0;
+    if (o.clock >= K.every && worst) { o.phase = 'rise'; o.left = K.rise; o.prey = worst; applyStatus(worst, { tag: 'pesee', rooted: true, dur: K.rise }); }
+    return false;
+  }
+  o.left -= dt;
+  if (o.left > 0) return false;
+  const u = o.prey;   // already dead of something else: she eats the body
+  o.log.push({ k: 'devour', id: u.id, x: u.x, y: u.y });
+  if (!u.dead) {
+    const L = platoonLeader(u);
+    if (L || (u.rankNum || 1) >= K.rankBite) { const part = Math.round((L && L.pool != null ? L.poolMax : u.maxHp) * K.bite); fxFloat(u.x, u.y - 16, '-' + part, '#ff9a7a'); applyHpLoss(world, u, part); }
+    else { u.hp = 0; handleDeath(world, u); }
+  }
+  o.phase = 'weigh'; o.harm = {}; o.clock = 0; o.target = null; o.weight = 0; o.prey = null;
+  return false;
+}
+
+/* FLOOD OF THE NILE (docs/05, Khemet), a toggle. The water moves forward while the Favour is paid, then goes back and leaves black earth. */
+function openFlood(world, p, idx) {
+  const x = p.sanctuaire.x + (p.side === 'left' ? 1 : -1) * CFG.crue.gate;
+  addPower(world, p, idx, x, LANE_Y, 'rise', { x0: x, front: x, far: x, left: CFG.crue.silt, t: 0 });
+}
+function updateFlood(world, o, dt) {
+  const N = CFG.crue, dir = o.side === 'left' ? 1 : -1, len = () => (o.front - o.x0) * dir;
+  if (o.phase === 'rise') {
+    if (powerOff(world, o)) o.phase = 'ebb';
+    else { o.front = o.x0 + dir * Math.min(N.reach, len() + N.speed * dt); o.far = o.front; }
+  } else if (o.phase === 'ebb') { o.front = o.x0 + dir * Math.max(0, len() - N.back * dt); if (len() <= 0) o.phase = 'silt'; }
+  else o.left -= dt;
+  const floods = world.powers.filter(q => q.kind === 'crue' && q.side === o.side);
+  if (floods[0] === o) soak(world, floods, dir, dt);   // one pass per side: waters and black earths never add up
+  return o.left <= 0;
+}
+function soak(world, floods, dir, dt) {
+  const N = CFG.crue, lead = floods[0], from = lead.x0, under = (u, k) => floods.some(q => (u.x - from) * dir <= (q[k] - from) * dir);
+  lead.t += dt; const heal = lead.t >= N.tick; if (heal) lead.t -= N.tick;
+  for (const u of world.units) {
+    if (u.dead || (u.x - from) * dir < 0) continue;
+    const wet = under(u, 'front');
+    if (u.side !== lead.side) { if (wet && (CREATURES[u.creatureId] || {}).role !== 'flyer') applyStatus(u, { tag: 'crue', slowMove: N.slow, dur: 0.2 }); continue; }
+    if (heal && u.hp < u.maxHp && platoonLeader(u) == null && (wet || under(u, 'far'))) u.hp = Math.min(u.maxHp, u.hp + Math.max(1, Math.round(u.maxHp * (wet ? N.heal : N.siltHeal) * N.tick)));
+  }
+}
+/* A toggle that lives in world.powers has been switched off (by the player, or for lack of Favour), or lit again since. */
+function powerOff(world, o) { return !!o.closed || !world.players[o.side].toggles[o.idx]; }
+
+/* SHIVA'S TANDAVA (docs/05, Svarga). A ring of fire and at most four drum beats. `next` counts down to the beat, and a little below zero:
+ * striking around zero widens the fire (beatDrum) ; striking elsewhere, or not at all, ends the dance. The tempo never follows the player's error. */
+function startDance(world, p, idx, x) {
+  if (!payPower(p, idx)) return { ok: false, why: 'Pas assez de Faveur' };
+  const T = CFG.tandava;
+  return addPower(world, p, idx, clamp(x, CATAPULT_X_MIN, CATAPULT_X_MAX), LANE_Y, 'dance', { r: T.radii[0], beat: 0, next: T.lead, period: T.lead, rest: T.rest, left: 0, dmg: divineDmgVal(p, idx), t: 0, over: false, rolled: false });
+}
+function dancing(o) { return !o.over && o.next != null; }
+function beatDrum(world, p) {
+  const T = CFG.tandava, o = activePower(world, p.side, 'tandava');
+  if (!dancing(o)) return { ok: false, why: 'La danse est finie' };
+  if (o.rest > 0) return { ok: true, behavior: 'tandava', next: true, idle: true };   // second hit of a double click: neither good nor bad
+  if (o.next > T.tol) { fxFloat(o.x, o.y - 30, tr('Trop tôt'), '#ff9a7a'); o.over = true; return { ok: true, behavior: 'tandava', next: true, missed: true }; }
+  o.beat++; o.r = T.radii[o.beat]; o.rest = T.rest; o.rolled = false;
+  o.log.push({ k: 'beat', r: o.r });
+  for (const u of world.units.slice()) if (inFire(o, u)) damage(world, u, o.dmg, 'magie');
+  if (o.beat >= T.radii.length - 1) { o.next = null; o.left = T.tail; } else { o.next += T.period; o.period = T.period; }
+  return { ok: true, behavior: 'tandava', next: true, beat: o.beat };
+}
+function inFire(o, u) { return !u.dead && u.side !== o.side && groundDist(u, o.x, o.y) <= o.r; }
+function updateDance(world, o, dt) {
+  const T = CFG.tandava;
+  if (o.over) return true;
+  o.rest -= dt; o.t += dt;
+  while (o.t >= T.tick) { o.t -= T.tick; for (const u of world.units.slice()) if (inFire(o, u)) damage(world, u, T.dps * T.tick, 'magie'); }
+  if (o.next == null) { o.left -= dt; return o.left <= 0; }
+  o.next -= dt;
+  if (o.next >= -T.tol) return false;
+  fxFloat(o.x, o.y - 30, tr('Trop tard'), '#ff9a7a');
+  return true;
+}
+
+/* Moves a list of { u, x, y, dx, dy } along its way, eased, t seconds after the start. */
+function slideUnits(list, t, dur) {
+  const k = clamp(t / dur, 0, 1), e = k * k * (3 - 2 * k);
+  for (const m of list) if (!m.u.dead) { m.u.x = m.x + m.dx * e; m.u.y = m.y + m.dy * e; }
+}
+/* Everything that reacts to a wound really taken by a creature. */
+function onWound(world, target, lost, attacker) { shareWound(world, target, lost); swellWaters(world, target, lost, attacker); }
+/* Where a targeted power would fall, for the reticle: { x, y, r }. */
+function powerSpot(world, p, idx, x, y) {
+  const d = powerDef(p, idx), u = d.behavior === 'vajra' ? vajraTarget(world, p, x, y) : null;
+  if (d.behavior === 'tandava') return { x: clamp(x, CATAPULT_X_MIN, CATAPULT_X_MAX), y: LANE_Y, r: d.radius, r0: CFG.tandava.radii[0] };   // widest and first fire
+  if (d.behavior === 'agni') return { x: clamp(x, CATAPULT_X_MIN, CATAPULT_X_MAX), y: LANE_Y, r: d.radius };
+  return u ? { x: u.x, y: u.y, r: d.radius } : { x: x, y: y, r: d.behavior === 'vajra' ? 8 : d.radius };
+}
+
+/* Table of the powers that live in world.powers, by behavior. cast = first step (pays, may refuse) ; next = second step, free, if any ;
+ * light = for a toggle, called by toggleDivine ; step(world, power, dt) returns true when the power is over ; busy = the second step is not available now. */
+const TWO_STEP = {
+  mjolnir:  { cast: throwHammer,  next: recallHammer,  step: updateHammer, label: 'Rappel',   busy: o => o.recall || o.phase === 'back' },
+  elus:     { cast: openValhalla, next: sendChosen,    step: updateChosen, label: 'Renvoyer', busy: o => o.phase !== 'open' || !o.souls, note: o => o.souls + ' / ' + o.cap },
+  vajra:    { cast: castVajra,    step: updateVajra, busy: () => true, note: o => o.phase === 'coil' ? Math.ceil(o.left) + ' s' : '' },
+  agni:     { cast: lightPyre,    step: updatePyre,  busy: () => true, note: o => Math.ceil(o.left) + ' s' },
+  pesee:    { light: raiseScales, step: updateScales },
+  crue:     { light: openFlood,   step: updateFlood },
+  tandava:  { cast: startDance,   next: beatDrum,    step: updateDance,  label: 'Frapper',  busy: o => !dancing(o), note: o => o.beat + ' / ' + (CFG.tandava.radii.length - 1) },
+  gleipnir: { cast: bindFoes,     next: tightenRibbon, step: updateRibbon, label: 'Serrer',   busy: o => o.phase !== 'bound' },
+};
+function payPower(p, idx) {
+  if (spellsDebug(p)) return true;
+  const cost = divineCost(p, idx); if (p.faveur < cost) return false;
+  p.faveur -= cost; return true;
+}
+/* For the UI: { label, busy, note } while the power is running, else null. No label = no second step, only the note. */
+function secondStep(world, p, idx) {
+  const S = TWO_STEP[powerDef(p, idx).behavior], o = S && !S.light && activePower(world, p.side, powerDef(p, idx).behavior);
+  return o ? { label: S.label, busy: S.busy(o), note: S.note ? S.note(o) : '' } : null;
+}
+function updatePowers(world, dt) {
+  for (const o of world.powers.slice()) {
+    if (!TWO_STEP[o.kind].step(world, o, dt)) continue;
+    world.powers.splice(world.powers.indexOf(o), 1);
+    const p = world.players[o.side]; if (!TWO_STEP[o.kind].light && !spellsDebug(p)) p.powerCd[o.idx] = divineCooldownVal(p, o.idx);   // recharge starts once it is over
+  }
+}
+
 function castDivine(world, p, idx, x, y) {
   idx = idx | 0;
   const d = powerDef(p, idx);
+  if (d && d.mode === 'toggle' && d.targeted) return toggleDivine(world, p, idx, x, y);   // lit where the player points
+  const two = d && TWO_STEP[d.behavior];
+  if (two && activePower(world, p.side, d.behavior)) return two.next ? two.next(world, p) : { ok: false, why: 'Pouvoir déjà en cours' };
   if (!d || !powerUnlocked(p, idx)) return { ok: false, why: 'Pouvoir verrouillé' };
   if (d.mode === 'toggle') return { ok: false, why: 'Pouvoir à bascule (utiliser toggleDivine)' };   // non ciblé, géré par toggleDivine/updateToggles
   const dbg = spellsDebug(p);                          // debug : ni cooldown ni coût en Faveur
   if (!dbg && p.powerCd[idx] > 0) return { ok: false, why: 'Pouvoir en recharge' };
-  const cost = divineCost(p, idx);
-  if (!dbg && p.faveur < cost) return { ok: false, why: 'Pas assez de Faveur' };
-  if (!dbg) { p.faveur -= cost; p.powerCd[idx] = divineCooldownVal(p, idx); }
+  if (two) return two.cast(world, p, idx, x, y);   // pays by itself ; the recharge comes at the end
+  if (!payPower(p, idx)) return { ok: false, why: 'Pas assez de Faveur' };
+  if (!dbg) p.powerCd[idx] = divineCooldownVal(p, idx);
   const dmg = divineDmgVal(p, idx), R = d.radius, side = p.side;
   if (d.behavior === 'foudre') {                      // Foudre de Zeus : éclair unique, critique (rouge) dès le niv 3
     const crit = divinePowerLvl(p, 0) >= 3;
-    queueStrike(world, side, x, y, crit ? dmg * 2 : dmg, crit ? R * 1.5 : R, crit, 0, false, 'thunder');
+    queueStrike(world, side, x, y, crit ? dmg * 2 : dmg, crit ? R * 1.5 : R, crit, 0);
   } else if (d.behavior === 'orage') {                // Orage de Zeus : 3 éclairs sur le pourtour, puis le dernier critique pile au centre
     let t = 0;                                        // délai cumulé : intervalle aléatoire 0,3–0,7 s entre éclairs successifs
     for (let i = 0; i < 4; i++) {
@@ -1135,7 +1535,7 @@ function castDivine(world, p, idx, x, y) {
         const a = world.rng() * Math.PI * 2, rad = R * (0.85 + world.rng() * 0.15);
         bx = x + Math.cos(a) * rad; by = y + Math.sin(a) * rad * AOE_YSCALE;   // Y aplati → zone en disque au sol
       }
-      queueStrike(world, side, bx, by, last ? dmg * 2 : dmg, last ? R * 1.5 : R, last, t, false, 'thunder');
+      queueStrike(world, side, bx, by, last ? dmg * 2 : dmg, last ? R * 1.5 : R, last, t);
     }
   } else if (d.behavior === 'tempete') {              // Tempête de Zeus : 12 éclairs étalés sur le quadrillage, puis 13e COUP = salve finale de 13 éclairs critiques sur tout le quadrillage
     const boltR = powerDef(p, 0).radius, pc = d.critChance || 0.2, G = TEMPEST_GRID;   // chaque éclair = une mini-Foudre ; dmg = Foudre niveau max (Tempête débloquée à niv 13)
@@ -1144,18 +1544,17 @@ function castDivine(world, p, idx, x, y) {
       if (i > 0) t += rr(world.rng, 0.12, 0.32);
       const gp = G[i], bx = x + gp.x * R, by = y + gp.y * R * AOE_YSCALE;   // Y aplati → quadrillage en disque au sol
       const crit = world.rng() < pc;
-      queueStrike(world, side, bx, by, crit ? dmg * 2 : dmg, crit ? boltR * 1.5 : boltR, crit, t, false, 'thunder');
+      queueStrike(world, side, bx, by, crit ? dmg * 2 : dmg, crit ? boltR * 1.5 : boltR, crit, t);
     }
     t += rr(world.rng, 0.4, 0.55);                    // 13e COUP (finale) : tout le quadrillage frappé quasi d'un coup, TOUS critiques
     for (let i = 0; i < G.length; i++) {
       const gp = G[i], bx = x + gp.x * R, by = y + gp.y * R * AOE_YSCALE;   // Y aplati → quadrillage en disque au sol
-      queueStrike(world, side, bx, by, dmg * 2, boltR * 1.5, true, t + i * 0.02, false, 'thunder');
+      queueStrike(world, side, bx, by, dmg * 2, boltR * 1.5, true, t + i * 0.02);
     }
   } else if (d.behavior === 'tsunami') {              // Colère de Poséidon : vague qui balaie le couloir, du sanctuaire allié vers l'ennemi (cible ignorée)
     const sanc = p.sanctuaire;
-    world.waves.push({ side: side, x: sanc.x, dir: side === 'left' ? 1 : -1, dmg: dmg, hit: {}, hitSanc: false });
-  } else {                                            // éclair simple (autres factions)
-    queueStrike(world, side, x, y, dmg, R, divinePowerLvl(p, idx) >= 3, 0);
+    world.waves.push({ side: side, x: sanc.x, dir: side === 'left' ? 1 : -1, hit: {}, carried: [] });
+    sfxCombat('power', 'tsunami', sanc.x);
   }
   return { ok: true, behavior: d.behavior };
 }
@@ -1221,10 +1620,10 @@ function raTargetPoint(world, p) {
   return best ? { x: best.x, y: best.y } : null;
 }
 
-/* Bascule d'un pouvoir mode:'toggle' (non ciblé). Renvoie { ok, active, why? }.
+/* Bascule d'un pouvoir mode:'toggle'. (x, y) = point visé, pour un pouvoir `targeted` seulement. Renvoie { ok, active, why? }.
  * Refuse l'ALLUMAGE si le pouvoir est verrouillé ou si la Faveur ne couvre pas ~1 s de drain
  * (sauf debug). L'extinction est toujours permise. L'UI lit ensuite p.toggles[idx]. */
-function toggleDivine(world, p, idx) {
+function toggleDivine(world, p, idx, x, y) {
   idx = idx | 0;
   const d = powerDef(p, idx);
   if (!d || d.mode !== 'toggle') return { ok: false, why: "Pouvoir non bascule" };
@@ -1236,7 +1635,10 @@ function toggleDivine(world, p, idx) {
   if (!powerUnlocked(p, idx)) return { ok: false, active: false, why: 'Pouvoir verrouillé' };
   const dbg = spellsDebug(p);
   if (!dbg && p.faveur < d.drain) return { ok: false, active: false, why: 'Pas assez de Faveur' };   // au moins ~1 s de drain
+  const own = TWO_STEP[d.behavior];
+  if (own && d.targeted && x == null) return { ok: false, active: false, why: 'Choisissez une cible' };
   p.toggles[idx] = true;
+  if (own) { for (const o of world.powers) if (o.kind === d.behavior && o.side === p.side) o.closed = true; own.light(world, p, idx, x, y); }
   if (d.behavior === 'ra_burn') { p.raPhase = 'idle'; p.raPhaseT = 0; }   // (re)part au repos : cherche une cible dès le prochain pas
   return { ok: true, active: true };
 }
@@ -1254,9 +1656,10 @@ function updateToggles(world, p, dt) {
     if (d.behavior === 'ra_burn') { raTick(world, p, i, dt, dbg); continue; }   // Rê : drain conditionnel géré dans raTick
     // Autres bascules (ex. Osiris) : drain de Faveur continu tant qu'actif, auto-coupure à 0.
     if (!dbg) {
-      p.faveur -= d.drain * dt;
+      p.faveur -= toggleDrain(p, i) * dt;
       if (p.faveur <= 0) { p.faveur = 0; p.toggles[i] = false; continue; }   // auto-désactivation
     }
+    if (d.behavior === 'osiris_ward') burnAround(world, p, dt);
   }
 }
 
@@ -1275,7 +1678,7 @@ function raTick(world, p, i, dt, dbg) {
     if (raTargetPoint(world, p)) {
       p.raPhase = 'charge'; p.raPhaseT = R.chargeDur;
       // SFX montée d'énergie : entrée en combat seulement (pas de re-charge entre deux cibles), camp humain.
-      if (!p.isAI && typeof Sound !== 'undefined' && Sound && Sound.raCharge) Sound.raCharge();
+      if (!p.isAI) sfxCombat('raCharge');
     }
     return;
   }
@@ -1371,13 +1774,12 @@ function spawnUnit(world, b, offset) {
     meleeImpactFrac: st.meleeImpactFrac,   // mêlée : instant de CONTACT en FRACTION du cycle (0–1) → dégât retardé à la frame d'estoc (null = dégât au tick)
     atkTimer: world.rng() * 0.5, flash: 0, lunge: 0, phase: world.rng() * 6.28, dead: false,
     furyT: 0, furyBase: null,    // FUREUR DE L'OURSE (docs/14 §9.2) : temps restant + profil de combat à rendre
-    slowT: 0, slowMul: 1,        // ralentissement (ex. Colère de Poséidon)
     anim: 'walk', animLock: 0,   // état d'animation (docs/10) : 'walk' | 'attack' | 'idle' | 'throw'
-    throwLock: 0, throwDur: 0, throwLunge: null, throwReleaseFrac: 0, throwTx: 0, throwTy: 0,   // verrou + forme de recalage (anim-driven) + cible visée du clip 'Throw' (Catapulter, combat-sync)
+    throwLock: 0, throwDur: 0, throwLunge: null, throwTx: 0, throwTy: 0,   // verrou + forme de recalage (anim-driven) + cible visée du clip 'Throw' (Catapulter, combat-sync)
     chargeLock: 0, chargeDur: 0, chargeUx: 0, chargeUy: 0, chargeSx: 0, chargeSy: 0, chargeDist: 0, chargeProg: 0, chargeDmg: 0, chargeAttack: 'perce', chargeHit: null,   // état du DASH de la Charge d'Arès (docs/14 §9.1) : direction/origine figées, avance courante, ennemis déjà piétinés
-    traitLock: 0, traitDur: 0,   // verrou d'anim du geste de tir à l'arc (Trait d'Atalante, docs/14 §9.2, combat-sync) — flèche différée via world.pendingTraits
-    gazeLock: 0, gazeDur: 0, gazeDir: null,   // verrou d'anim du REGARD PÉTRIFIANT (Méduse, docs/14 §9.6, combat-sync) — direction figée au cast, pétrification différée via world.pendingGazes
-    rallyLock: 0, rallyDur: 0,   // verrou d'anim de l'APPEL AUX ARMES (Champion d'Arès, docs/14 §9.1, combat-sync) — escouade différée via world.pendingRallies
+    traitLock: 0,   // verrou d'anim du geste de tir à l'arc (Trait d'Atalante, docs/14 §9.2, combat-sync) — flèche différée via world.pendingTraits
+    gazeLock: 0, gazeDir: null,   // verrou d'anim du REGARD PÉTRIFIANT (Méduse, docs/14 §9.6, combat-sync) — direction figée au cast, pétrification différée via world.pendingGazes
+    rallyLock: 0,   // verrou d'anim de l'APPEL AUX ARMES (Champion d'Arès, docs/14 §9.1, combat-sync) — escouade différée via world.pendingRallies
     squadCalled: false,          // ESCOUADE : l'Appel a-t-il été lancé ? (one-shot) → bloque la ré-init de la jauge Charisme (recomputeLiveUnits) ; l'escouade ne se rappelle jamais
     squad: null,                 // ESCOUADE (Champion d'Arès, docs/14 §9.1) : refs des escortes (Champion only) ; null = pas un chef ; posé par spawnSquad (à l'APPEL, plus au spawn)
     squadLeader: null,           // ESCOUADE : id du Champion chef (escorte only) ; null = pas une escorte ; effacé à la mort du chef → redevient Myrmidon normal
@@ -1395,7 +1797,7 @@ function spawnUnit(world, b, offset) {
   // SEULEMENT les jauges réellement utilisées par ses capacités (pas de pollution sur les unités sans capacité).
   const _spawned = world.units[world.units.length - 1];
   initGauges(_spawned, st);
-  if (typeof Sound !== 'undefined' && Sound) Sound.spawn(b.side, _spawned);   // unité passée pour la banque propre à sa faction (cosmétique)
+  sfxCombat('spawn', b.side, _spawned);   // unité passée pour la banque propre à sa faction (cosmétique)
   // ESCOUADE (docs/14 §9.1) : le Champion d'Arès (oly_hoplite légendaire) arrive désormais SEUL. Sa jauge CHARISME se
   //   remplit dès le recrutement (régén passive, initGauges) ; à jauge pleine l'APPEL AUX ARMES (fireRally, capacité
   //   'auto') fait apparaître l'escouade DERRIÈRE lui. spawnSquad n'est donc PLUS appelé ici.
@@ -1518,11 +1920,26 @@ function recomputeLiveBuildings(world) {
 
 /* --- Dégâts (gère unités / bâtiments / sanctuaire) --- */
 /* Bouclier d'Osiris actif côté `side` ? (pouvoir à bascule behavior:'osiris_ward'). */
-function osirisActive(world, side) {
-  const p = world.players && world.players[side]; if (!p || !p.toggles) return false;
-  const powers = FACTIONS[p.faction].powers;
-  for (let i = 0; i < powers.length; i++) if (powers[i].behavior === 'osiris_ward' && p.toggles[i]) return true;
-  return false;
+function osirisActive(world, side) { return osirisLevel(world, side) > 0; }
+/* Level of the lit shield, 0 when it is off. From its level: osirisStone (buildings, Sanctuary), osirisAllies (creatures), osirisFire (fire of Ra). */
+function osirisLevel(world, side) {
+  const p = world.players && world.players[side]; if (!p || !p.toggles) return 0;
+  const i = litPower(p, 'osiris_ward');
+  return i < 0 ? 0 : divinePowerLvl(p, i);
+}
+function osirisStoneAt(lvl) { return lvl > 0 ? CFG.osiris.resist + (lvl - 1) * CFG.osiris.resistStep : 0; }
+function osirisAlliesAt(lvl) { return lvl > 0 ? CFG.osiris.allies[Math.min(lvl, CFG.osiris.allies.length) - 1] : 0; }
+function osirisAllies(world, side) { return osirisAlliesAt(osirisLevel(world, side)); }
+function osirisFire(world, side) { return osirisLevel(world, side) >= CFG.osiris.fire.lvl; }
+/* Fire of Ra around the protected creatures: an enemy near several of them burns only once. */
+function burnAround(world, p, dt) {
+  const F = CFG.osiris.fire;
+  if (!osirisFire(world, p.side)) { p.osirisT = 0; return; }
+  p.osirisT += dt;
+  if (p.osirisT < F.tick) return;
+  p.osirisT -= F.tick;
+  const ours = world.units.filter(u => !u.dead && u.side === p.side);
+  for (const e of world.units.slice()) if (!e.dead && e.side !== p.side && ours.some(u => groundDist(u, e.x, e.y) <= F.radius)) damage(world, e, F.dps * F.tick, 'magie');
 }
 
 /* PÉTRIFICATION — prédicats de chemin de dégât (docs/14 §9.6, §9.7). Une STATUE (pétrifiée) porte
@@ -1581,7 +1998,9 @@ function damage(world, target, amount, attack, attacker) {
   }
   // Bouclier d'Osiris : bâtiments + Sanctuaire du camp protégé encaissent des dégâts réduits (tous types d'attaque, y c. pouvoir divin).
   const isBuilding = target.type === 'recruit' || target.type === 'tower', isSancT = target.kind === 'sanctuaire';
-  if ((isBuilding || isSancT) && osirisActive(world, target.side)) dealt = Math.max(1, Math.round(dealt * (1 - CFG.osiris.resist)));
+  // Dès le niveau 3, les créatures alliées aussi, d'une part plus faible.
+  const ward = isBuilding || isSancT ? osirisStoneAt(osirisLevel(world, target.side)) : target.creatureId ? osirisAllies(world, target.side) : 0;
+  if (ward > 0) dealt = Math.max(1, Math.round(dealt * (1 - ward)));
   // SYNASPISMOS (Phalange, docs/14 §9.1) : mur de boucliers — RÉDUCTION DE DÉGÂT (multiplicative, plafonnée) ∝ nb
   // d'alliés Phalange en formation (u.formCount, maintenu par updateFormations). DÉTERMINISTE (aucun world.rng). Reste
   // un % (jamais une annulation → l'AoE/venin punit encore le regroupement). N'affecte que les porteurs (u.formation).
@@ -1621,7 +2040,10 @@ function damage(world, target, amount, attack, attacker) {
   //   retranche le dégât (après TOUTES les réductions ci-dessus, DR de carré comprise) du POOL COMMUN si la cible est un
   //   membre d'un peloton FORMÉ (hp individuel GELÉ → effondrement à 0), sinon de son hp (mort normale à 0). Le retour
   //   visuel (flash/floater/hit) reste sur le membre EFFECTIVEMENT touché → le joueur voit où ça frappe.
+  const lost = Math.min(dealt, target.hp);
   applyHpLoss(world, target, dealt);
+  weighHeart(world, attacker, target, lost);   // Khemet's scales
+  if (target.creatureId) onWound(world, target, lost, attacker);   // Gleipnir, vajra
   target.flash = 0.12;
   const isUnit = !!target.creatureId, isSanc = target.kind === 'sanctuaire';
   const fy = isSanc ? target.y - 30 : (isUnit ? target.y - 16 : target.y - 28);
@@ -1650,7 +2072,7 @@ function handleDeath(world, target) {
   if (target.kind === 'sanctuaire') {
     target.hp = 0; addShake(6);
     fxBurst(target.x, target.y - 10, '#ffd24a', 30, 90);
-    if (typeof Sound !== 'undefined' && Sound) Sound.sanctuaryDestroy(target);
+    sfxCombat('sanctuaryDestroy', target);
     return;
   }
   if (target.type === 'wall') { target.dead = true; fxBurst(target.x, target.y, '#c8b890', 22, 70); addShake(3); return; }   // mur cyclopéen : ni prime ni revenu
@@ -1658,12 +2080,14 @@ function handleDeath(world, target) {
     target.dead = true;
     recomputeIncome(world, world.players[target.side]);
     fxBurst(target.x, target.y - 8, '#caa', 22, 70); addShake(3);
-    if (typeof Sound !== 'undefined' && Sound) Sound.buildingDestroy(target);
+    sfxCombat('buildingDestroy', target);
     return;
   }
   // unité
   target.dead = true;
-  sfxCombat('unitDeath', target);   // cri de mort par famille (humanoïde/bête/monstre/volant)
+  gatherSoul(world, target);   // Odin's chosen
+  if (!target.faded) feedPyres(world, target);   // Agni
+  if (!target.faded) sfxCombat('unitDeath', target);   // cri de mort par famille (humanoïde/bête/monstre/volant)
   // ESCOUADE (Défense ultime, docs/14 §9.1) : un Champion mort LIBÈRE ses escortes (squadLeader effacé → elles
   //   redeviennent des Myrmidons normaux et rejoignent le Synaspismos). Escouade one-shot : les escortes mortes ne
   //   sont pas remplacées (updateSquad saute les morts).
@@ -1683,7 +2107,7 @@ function handleDeath(world, target) {
   }
   fxBurst(target.x, target.y - 6, SIDE_COL[target.side].cloak, 9, 45);
   // prime de mise à mort : la créature rapporte de l'or au camp adverse (celui qui l'a tuée)
-  const bounty = (CFG.bounty && CFG.bounty[target.rank]) || 0;
+  const bounty = target.spectral ? 0 : (CFG.bounty && CFG.bounty[target.rank]) || 0;
   if (bounty > 0) {
     world.players[opposite(target.side)].gold += bounty;
     fxFloat(target.x, target.y - 18, '+' + bounty + '◆', '#ffd54a');
@@ -1705,7 +2129,7 @@ function playerDestroy(world, target) {
   } else {                                                       // créature
     fxBurst(target.x, target.y - 6, SIDE_COL[target.side].cloak, 9, 45);
   }
-  if (typeof Sound !== 'undefined' && Sound) Sound.buildingDestroy(target);
+  sfxCombat('buildingDestroy', target);
   return true;
 }
 
@@ -1821,7 +2245,9 @@ function applyDotDamage(world, u, amount) {
   const dealt = Math.max(1, Math.round(amount * typeMult('magie', u.armor)));
   // PV MIS EN COMMUN (docs/14 §9.1) : un membre de peloton FORMÉ ne meurt PAS seul d'un venin → le DoT draine le POOL
   //   (applyHpLoss : pool si formé, sinon hp + mort). Effondrement si le pool tombe à 0.
+  const lost = Math.min(dealt, u.hp);
   applyHpLoss(world, u, dealt); u.flash = 0.12;
+  onWound(world, u, lost, null);   // Gleipnir, vajra
 }
 
 /* Interrogation d'état (zéro coût sans statut). `kind` = nom sémantique (tag/kind) OU atome d'effet. */
@@ -2058,7 +2484,7 @@ function fireCriAbility(world, u, cap) {
     n++;
   }
   if (n > 0) {
-    addShake(2); fxRing(u.x, u.y - 6, '#c8a0e0'); if (typeof Sound !== 'undefined' && Sound && Sound.divine) Sound.divine();
+    addShake(2); fxRing(u.x, u.y - 6, '#c8a0e0'); sfxCombat('power', 'cri', u.x);
     // Marqueur VISUEL transitoire (patron world.beams) : le renderer propage une ONDE d'anneaux dans le CÔNE depuis
     //   Euryale, SYNCHRONISÉE sur cet instant (l'entrave vient d'être appliquée). Purement client (aucun world.rng).
     if (world.cries) world.cries.push({ id: _uid++, srcId: u.id, side: u.side, x: u.x, y: u.y,
@@ -2072,19 +2498,15 @@ function fireCriAbility(world, u, cap) {
  * clip 'attack'). Le faisceau PART + la pétrification tombe à `releaseFrac × duration` (file `world.pendingGazes`), pas au
  * cast. Même patron que le Rayon de l'œil (`pendingBeams`) / le Trait (`pendingTraits`). NE consomme PAS la jauge (l'appelant le fait). */
 function fireGazeAbility(world, u, cap, aimX, aimY) {
-  let dx = aimX - u.x, dy = aimY - u.y, d = Math.hypot(dx, dy);
-  if (d < 1e-6) { dx = (u.side === 'left' ? 1 : -1); dy = 0; d = 1; }   // visée sur soi → cône droit devant (sécurité)
-  const dir = { x: dx / d, y: dy / d };
-  const duration = (cap.duration != null) ? cap.duration : 0;
-  const releaseFrac = (cap.releaseFrac != null) ? cap.releaseFrac : 0;
-  const releaseDelay = Math.min(releaseFrac * duration, duration);   // borné à la durée du verrou
+  const dir = aimDir(u, aimX, aimY);
+  const { duration, delay } = castTiming(cap);
   // VERROU D'ANIM : Méduse est FIGÉE le temps du geste (n'engage/attaque/marche pas). Pas de root-motion (≠ Catapulter)
   //   → la sim ne recale pas la position ; le corps FAIT FACE à la direction figée (renderer, u.gazeDir).
   if (duration > 0) {
-    u.gazeLock = duration; u.gazeDur = duration; u.gazeDir = dir; u.anim = 'gaze';
+    u.gazeLock = duration; u.gazeDir = dir; u.anim = 'gaze';
   }
-  const gaze = { src: u, srcId: u.id, side: u.side, dir: dir, t: releaseDelay, done: false };
-  if (releaseDelay > 0) world.pendingGazes.push(gaze);
+  const gaze = { src: u, srcId: u.id, side: u.side, dir: dir, t: delay, done: false };
+  if (delay > 0) world.pendingGazes.push(gaze);
   else spawnGaze(world, gaze);   // pas de verrou (duration nulle) → regard immédiat
 }
 /* Émet le REGARD à l'instant de RELEASE (releaseFrac × duration après le cast, ou immédiatement si pas de verrou) :
@@ -2097,9 +2519,7 @@ function spawnGaze(world, gaze) {
  * l'effet IMMÉDIATEMENT. Utilisée par les appelants qui veulent le résultat sur place (tests, futurs auto-casts). Le tir
  * JOUEUR passe par fireGazeAbility (geste + différé). Renvoie le nb de cibles affectées. */
 function applyPetrifyCone(world, u, cap, aimX, aimY) {
-  let dx = aimX - u.x, dy = aimY - u.y, d = Math.hypot(dx, dy);
-  if (d < 1e-6) { dx = (u.side === 'left' ? 1 : -1); dy = 0; d = 1; }   // visée sur soi → cône droit devant (sécurité)
-  return applyPetrifyDir(world, u, { x: dx / d, y: dy / d });
+  return applyPetrifyDir(world, u, aimDir(u, aimX, aimY));
 }
 /* Cœur de l'effet : pétrifie chaque CRÉATURE ennemie du cône (direction unitaire `dir` déjà figée) selon son rang, et
  * pose le marqueur VISUEL du faisceau AU MÊME INSTANT que l'effet → ordre visuel = ordre sim (la statue ne « tombe »
@@ -2114,7 +2534,7 @@ function applyPetrifyDir(world, u, dir) {
     petrifyTarget(e, u, g); n++;
   }
   if (n > 0) {
-    addShake(5); fxBurst(u.x, u.y - 6, '#b7c0c8', 12, 50); if (typeof Sound !== 'undefined' && Sound && Sound.divine) Sound.divine();
+    addShake(5); fxBurst(u.x, u.y - 6, '#b7c0c8', 12, 50); if (typeof Sound !== 'undefined' && Sound && Sound.power) Sound.power('petrify', u.x);
     // Marqueur VISUEL transitoire (patron world.beams) : le renderer projette un FAISCEAU/cône pétrifiant depuis les
     //   YEUX de Méduse (os de tête échantillonné) qui balaie la zone. Posé au MÊME instant que la pétrification (effet
     //   appliqué juste au-dessus) → ordre visuel = ordre sim, la statue ne « tombe » pas avant le regard. Aucun world.rng.
@@ -2139,11 +2559,18 @@ function petrifyTarget(e, source, g) {
   }
 }
 
+/* Units never leave the road: can `u` hit `e` from its edge (docs/01)? Only buildings stand off the road. Compared to the
+ * bare range, not engageRange (+2): the slack leaves room for several attackers side by side. */
+function reachableFromRoad(u, e) {
+  if (e.type !== 'recruit' && e.type !== 'tower') return true;
+  return (Math.abs(e.y - LANE_Y) - CFG.separation.laneHalf) * 0.7 < u.range;
+}
+
 /* --- Acquisition de cible : le plus proche parmi les ennemis attaquables --- */
-function nearestTarget(u, list) {
+function nearestTarget(u, list, roadOnly) {
   let best = null, bd = 1e9;
   for (const e of list) {
-    if (e.dead || e.hp <= 0) continue;
+    if (e.dead || e.hp <= 0 || (roadOnly && !reachableFromRoad(u, e))) continue;
     const dx = e.x - u.x, dy = e.type === 'wall' ? 0 : (e.y - u.y) * 0.7;   // un mur occupe toute la largeur du couloir
     const d = Math.hypot(dx, dy);
     if (d < bd) { bd = d; best = e; }
@@ -2167,7 +2594,7 @@ function acquireInSector(u, chief, list) {
   const slotAz = Math.atan2(s.l, s.f * fx);   // azimut MONDE du poste (outward) : forward = fx·x, lateral = y
   let best = null, bd = 1e9;
   for (const e of list) {
-    if (e.dead || e.hp <= 0) continue;
+    if (e.dead || e.hp <= 0 || !reachableFromRoad(u, e)) continue;
     let diff = Math.atan2(e.y - chief.y, e.x - chief.x) - slotAz;   // azimut de l'ennemi DEPUIS LE CENTRE (chef), réel
     while (diff > Math.PI) diff -= 2 * Math.PI;
     while (diff < -Math.PI) diff += 2 * Math.PI;
@@ -2179,7 +2606,7 @@ function acquireInSector(u, chief, list) {
 }
 
 /* Acquisition de cible d'une unité (point d'extension unique du ciblage d'unité, exporté par le harness de test). Cas
- * général = ennemi le plus proche (nearestTarget). SEULE dérogation : une ESCORTE de Champion (u.squadLeader) dont le chef
+ * général = ennemi le plus proche (nearestTarget) atteignable depuis la route (reachableFromRoad). SEULE dérogation : une ESCORTE de Champion (u.squadLeader) dont le chef
  * VIVANT a le carré FORMÉ (chief.squareOn) → ciblage restreint à SON SECTEUR (acquireInSector). Hors ce cas (chef lui-même,
  * carré défait, escorte libérée à la mort du chef) → ciblage normal INCHANGÉ (aucune branche parasite). */
 function acquireTarget(u, list) {
@@ -2187,7 +2614,7 @@ function acquireTarget(u, list) {
     const chief = u.squadLeaderRef;
     if (chief && !chief.dead && chief.squareOn) return acquireInSector(u, chief, list);
   }
-  return nearestTarget(u, list);
+  return nearestTarget(u, list, true);
 }
 
 /* SYNASPISMOS (Phalange, docs/14 §9.1) — SCAN DE FORMATION (déterministe, aucun world.rng). Pour chaque porteur
@@ -2403,9 +2830,19 @@ function avoidRoadTowers(world, dt) {
       if (free(y) && d < bd - 1e-6) { best = y; bd = d; }
     }
     if (best == null) continue;
-    const step = (u.slowT > 0 ? u.speed * u.slowMul : u.speed) * moveFactor(u) * dt * 1.5;   // > recentrage de marche (×0,4)
+    const step = u.speed * moveFactor(u) * dt * 1.5;   // > recentrage de marche (×0,4)
     u.y += clamp(best - u.y, -step, step);
   }
+}
+
+/* Delayed actions (combat-sync): counts each one down, then fires it once. Cancelled if its author dies first. Returns those still waiting. */
+function runPending(list, dt, fire) {
+  for (const q of list) {
+    q.t -= dt;
+    if (q.src.dead) q.done = true;
+    else if (q.t <= 0) { q.done = true; fire(q); }
+  }
+  return list.filter(q => !q.done);
 }
 
 function updateWorld(world, dt) {
@@ -2431,27 +2868,39 @@ function updateWorld(world, dt) {
   // 1b) frappes en attente (éclairs séquentiels)
   for (let i = world.pendingStrikes.length - 1; i >= 0; i--) {
     const s = world.pendingStrikes[i]; s.t -= dt;
-    if (s.t <= 0) { applyStrike(world, s.side, s.x, s.y, s.dmg, s.radius, s.crit, s.slow, s.snd); world.pendingStrikes.splice(i, 1); }
+    if (s.t <= 0) { applyStrike(world, s.side, s.x, s.y, s.dmg, s.radius, s.crit); world.pendingStrikes.splice(i, 1); }
   }
-  // 1c) tsunamis (Colère de Poséidon) : la vague balaie le couloir et inflige dégâts + ralentissement 30 s aux ennemis traversés
+  // 1c) tsunamis (Colère de Poséidon) : la vague heurte chaque ennemi une fois, l'emporte jusqu'à sa base, puis le blesse et l'étourdit à l'arrivée
   if (world.waves) for (let i = world.waves.length - 1; i >= 0; i--) {
     const wv = world.waves[i], T = CFG.tsunami;
     wv.x += wv.dir * T.speed * dt;
+    const enemySanc = world.players[opposite(wv.side)].sanctuaire, shore = enemySanc.x - wv.dir * T.gate;
     for (const u of world.units) {                    // une seule fois par vague et par unité (wv.hit)
       if (u.dead || u.side === wv.side || wv.hit[u.id]) continue;
       if (Math.abs(u.x - wv.x) <= T.thickness) {
         wv.hit[u.id] = true;
-        damage(world, u, wv.dmg, 'magie');
-        if (!u.dead) { u.slowT = T.slowDur; u.slowMul = T.slowMul; }
+        if (hasStatus(u, 'immuneRanged')) continue;     // une statue ne bouge pas
+        damage(world, u, T.hit, 'magie');
+        if (!u.dead) wv.carried.push({ u: u, back: Math.floor(wv.carried.length / 3) % 6 * T.row });   // par rangs de trois, pour ne pas tous finir au même point
       }
     }
-    const enemySanc = world.players[opposite(wv.side)].sanctuaire;
+    for (const c of wv.carried) if (!c.u.dead) {        // portés par le front, jamais ramenés en arrière, jusqu'au pied de leur Sanctuaire
+      const front = (wv.x + wv.dir * T.thickness - shore) * wv.dir < 0 ? wv.x + wv.dir * T.thickness : shore, x = front - wv.dir * c.back;
+      if ((x - c.u.x) * wv.dir > 0) c.u.x = x;
+      applyStatus(c.u, { tag: 'tsunami', kind: 'emporte', rooted: true, disarmed: true, dur: 0.2 });
+    }
     const reached = wv.dir > 0 ? wv.x >= enemySanc.x : wv.x <= enemySanc.x;
     if (reached) {                                     // arrivée au sanctuaire ennemi : un coup puis la vague s'éteint
-      if (!wv.hitSanc) { damage(world, enemySanc, wv.dmg, 'magie'); addShake(5); }
+      damage(world, enemySanc, T.sancDmg, 'magie'); addShake(5);
+      for (const c of wv.carried) if (!c.u.dead) {
+        damage(world, c.u, c.u.maxHp * T.hurt / typeMult('divine', c.u.armor), 'divine');   // the share itself, whatever the armour
+        if (!c.u.dead) applyStatus(c.u, { tag: 'tsunami:fin', kind: 'etourdi', rooted: true, disarmed: true, dur: T.stun });
+      }
       world.waves.splice(i, 1);
     }
   }
+
+  updatePowers(world, dt);   // two-step powers (docs/05)
 
   // 1d) REPOUSSE des têtes de l'Hydre (docs/14 §9.4) : après regrowDelay, +regrowCount têtes (plafond headMax) +
   //     heal healFrac × PV max. La perte (-1) a eu lieu au moment du coup tranchant (damage()) → net +1 par cycle.
@@ -2489,9 +2938,9 @@ function updateWorld(world, dt) {
       if (b.reserve > 0 && (b.musterSize === 0 || b.reserve >= b.musterSize)) releaseMuster(world, b);
     } else { // tour — n'attaque que les unités ennemies
       b.atkTimer -= dt;
-      const enemyUnits = world.units.filter(u => !u.dead && u.side !== b.side);
-      const nt = nearestTarget(b, enemyUnits);
-      if (nt.t && nt.d <= b.range && b.atkTimer <= 0) {
+      if (b.atkTimer > 0) continue;   // recharge : aucune cible à chercher
+      const nt = nearestFoe(world, b);
+      if (nt.t && nt.d <= b.range) {
         b.atkTimer = 1 / b.atkSpeed;
         const shot = BUILDING_DEFS[b.defId].shot;   // apparence du tir par faction (docs/04 « Tir des tours »)
         spawnProjectile(world, b, nt.t, b.dmg, b.attack, shot.c, shot.kind);
@@ -2502,11 +2951,11 @@ function updateWorld(world, dt) {
   // 4) unités : vision limitée → engage si une cible est en vue, sinon marche centrale
   for (const u of world.units) {
     if (u.dead) continue;
+    if (u.spectral && updateSpectral(world, u, dt)) continue;
     u.flash = Math.max(0, u.flash - dt);
     u.lunge = Math.max(0, u.lunge - dt);
     u.spearWall = false;   // Synaspismos : recalculé chaque frame dans la boucle de frappe (false par défaut = pas de mur de lances ce pas)
     u.animLock = Math.max(0, u.animLock - dt);
-    u.slowT = Math.max(0, u.slowT - dt);
     if (u.furyT > 0) { u.furyT -= dt; if (u.furyT <= 0) endFury(u); }   // FUREUR DE L'OURSE (docs/14 §9.2)
     if (u.abilityCds) for (const k in u.abilityCds) if (u.abilityCds[k] > 0) u.abilityCds[k] = Math.max(0, u.abilityCds[k] - dt);   // cooldowns de capacité génériques — déterministe
     u.atkTimer -= dt;
@@ -2555,7 +3004,6 @@ function updateWorld(world, dt) {
     if (u.traitLock > 0) {
       u.traitLock = Math.max(0, u.traitLock - dt);
       u.anim = u.traitLock > 0 ? 'trait' : 'idle';
-      if (u.traitLock <= 0) u.traitDur = 0;
       continue;   // figé pendant le tir infaillible
     }
     // VERROU DE REGARD (« Regard pétrifiant » de Méduse, combat-sync docs/10 & 14 §9.6) : pendant le geste, Méduse est
@@ -2565,7 +3013,7 @@ function updateWorld(world, dt) {
     if (u.gazeLock > 0) {
       u.gazeLock = Math.max(0, u.gazeLock - dt);
       u.anim = u.gazeLock > 0 ? 'gaze' : 'idle';
-      if (u.gazeLock <= 0) { u.gazeDur = 0; u.gazeDir = null; }
+      if (u.gazeLock <= 0) u.gazeDir = null;
       continue;   // figé pendant la projection du regard
     }
     // VERROU D'APPEL (« Appel aux armes », combat-sync docs/10 & 14 §9.1) : pendant le geste, le Champion est FIGÉ, lance
@@ -2575,7 +3023,6 @@ function updateWorld(world, dt) {
     if (u.rallyLock > 0) {
       u.rallyLock = Math.max(0, u.rallyLock - dt);
       u.anim = u.rallyLock > 0 ? 'rally' : 'idle';
-      if (u.rallyLock <= 0) u.rallyDur = 0;
       continue;   // figé pendant l'appel
     }
     // VISÉE DU TRAIT (docs/14 §9.2) : tant que le joueur VISE avec le Trait, l'unité SOURCE (u.aimingAbility, posé par la
@@ -2605,8 +3052,8 @@ function updateWorld(world, dt) {
     }
     // Position AVANT tout déplacement de ce pas → sert à dériver la direction de regard « par défaut » (contrat faceX/Y).
     const preMoveX = u.x, preMoveY = u.y;
-    // SOCLE DE STATUTS (docs/14 §9.7) : ralenti de déplacement (produit des slowMove) COMBINÉ au ralenti tsunami existant.
-    let spd = (u.slowT > 0 ? u.speed * u.slowMul : u.speed) * moveFactor(u);   // vitesse effective
+    // SOCLE DE STATUTS (docs/14 §9.7) : ralenti de déplacement (produit des slowMove).
+    let spd = u.speed * moveFactor(u);   // vitesse effective
     // BASCULE Défense ultime (docs/14 §9.1) : le Champion ralentit quand son carré est formé (posture). Les escortes
     //   sont placées par updateSquad (position overridée) → seul le Champion (u.squareOn) porte ce ralenti d'avance.
     if (u.squareOn && CFG.phalange && CFG.phalange.defenseUltime) spd *= (CFG.phalange.defenseUltime.slowMul || 1);
@@ -2781,78 +3228,44 @@ function updateWorld(world, dt) {
 
   // 4c) projectiles en armement (wind-up) : laissés en attente le temps que l'anim « ramasse → lève » se déroule,
   //     puis lancés. Si la source ou la cible meurt avant la fin du délai, le jet est annulé (rien à lancer).
-  for (const q of world.pendingProjectiles) {
-    q.t -= dt;
-    if (q.src.dead) { q.done = true; continue; }     // lanceur mort → annulé
-    if (q.t <= 0) {
-      q.done = true;
-      const tgt = (q.target && !q.target.dead) ? q.target : null;
-      if (tgt) spawnProjectile(world, q.src, tgt, q.dmg, q.attack, q.color, q.kind);
-    }
-  }
-  world.pendingProjectiles = world.pendingProjectiles.filter(q => !q.done);
+  world.pendingProjectiles = runPending(world.pendingProjectiles, dt, q => {
+    if (q.target && !q.target.dead) spawnProjectile(world, q.src, q.target, q.dmg, q.attack, q.color, q.kind);
+  });
 
   // 4d) coups de mêlée retardés (combat-sync) : le dégât a été planifié à la frame de CONTACT de l'arme (estoc).
   //     Comme un projectile à l'arrivée, le coup ne porte QUE si la cible est toujours valide à l'échéance :
   //     attaquant vivant, cible vivante, et encore à portée raisonnable (la cible a pu reculer/être repoussée).
   //     Sinon il fizzle proprement — aucun dégât sur une cible morte, aucun crash. Déterministe (délai en s).
-  for (const h of world.pendingHits) {
-    h.t -= dt;
-    if (h.src.dead) { h.done = true; continue; }                 // attaquant mort → coup annulé
-    if (h.t <= 0) {
-      h.done = true;
-      const tgt = h.target;
-      if (tgt && !tgt.dead && Math.hypot(tgt.x - h.src.x, tgt.y - h.src.y) <= h.range + 8) {
-        sfxCombat('unitHit', h.src, tgt);                             // son d'impact À LA FRAME DE CONTACT (pas au windup)
-        const parried = damage(world, tgt, h.dmg, h.attack, h.src);   // contact : le dégât (et le FX/flinch) tombe ICI ; `h.src` = source → crédit Faveur
-        if (h.venom && !parried) biteVenom(world, h.src, tgt);        // VENIN (§9.4) au CONTACT, seulement si le coup a PORTÉ (une morsure PARÉE n'empoisonne pas, docs/14 §9.1)
-      }
-    }
-  }
-  world.pendingHits = world.pendingHits.filter(h => !h.done);
+  world.pendingHits = runPending(world.pendingHits, dt, h => {
+    const tgt = h.target;
+    if (!tgt || tgt.dead || Math.hypot(tgt.x - h.src.x, tgt.y - h.src.y) > h.range + 8) return;
+    sfxCombat('unitHit', h.src, tgt);                             // son d'impact À LA FRAME DE CONTACT (pas au windup)
+    const parried = damage(world, tgt, h.dmg, h.attack, h.src);   // contact : le dégât (et le FX/flinch) tombe ICI ; `h.src` = source → crédit Faveur
+    if (h.venom && !parried) biteVenom(world, h.src, tgt);        // VENIN (§9.4) au CONTACT, seulement si le coup a PORTÉ (une morsure PARÉE n'empoisonne pas, docs/14 §9.1)
+  });
 
   // 4e) ROCHERS DE CATAPULTER différés (combat-sync) : le rocher a été planifié au CAST avec son impact (ix,iy) FIGÉ
   //      (déterminisme : pas de re-tirage de dispersion), mais ne NAÎT qu'à releaseFrac × duration — l'instant où la
   //      main lâche le rocher dans le clip 'Throw'. À l'échéance, il spawne (origine main côté renderer) ; si le lanceur
   //      est mort entre-temps, le jet est annulé (rien à lancer). Déterministe (délai en s, dt).
-  for (const c of world.pendingCatapults) {
-    c.t -= dt;
-    if (c.src.dead) { c.done = true; continue; }     // lanceur mort → annulé
-    if (c.t <= 0) { c.done = true; spawnCatapultRock(world, c); }
-  }
-  world.pendingCatapults = world.pendingCatapults.filter(c => !c.done);
+  world.pendingCatapults = runPending(world.pendingCatapults, dt, c => spawnCatapultRock(world, c));
 
   // 4f) RAYONS DE L'ŒIL différés (combat-sync) : la direction a été FIGÉE au cast (déterminisme) ; le rayon ne PART
   //      qu'à releaseFrac × duration — l'instant où la tête atteint son inclinaison max. À l'échéance, les dégâts
   //      perçants tombent sur le couloir (spawnBeam → applyBeamStrike) et le marqueur visuel naît. Lanceur mort → annulé.
-  for (const bm of world.pendingBeams) {
-    bm.t -= dt;
-    if (bm.src.dead) { bm.done = true; continue; }   // lanceur mort → annulé
-    if (bm.t <= 0) { bm.done = true; spawnBeam(world, bm); }
-  }
-  world.pendingBeams = world.pendingBeams.filter(bm => !bm.done);
+  world.pendingBeams = runPending(world.pendingBeams, dt, bm => spawnBeam(world, bm));
 
   // 4f-0) REGARDS PÉTRIFIANTS différés (combat-sync, docs/14 §9.6) : la direction du cône a été FIGÉE au cast
   //      (déterminisme) ; le faisceau ne PART + la pétrification ne tombe qu'à releaseFrac × duration — l'instant où
   //      Méduse projette son regard. À l'échéance, spawnGaze applique l'effet (applyPetrifyDir) et pose le marqueur
   //      visuel world.gazes → le regard part PUIS les statues apparaissent. Lanceuse morte avant → annulé (fizzle).
-  for (const gz of world.pendingGazes) {
-    gz.t -= dt;
-    if (gz.src.dead) { gz.done = true; continue; }   // lanceuse morte → annulé
-    if (gz.t <= 0) { gz.done = true; spawnGaze(world, gz); }
-  }
-  world.pendingGazes = world.pendingGazes.filter(gz => !gz.done);
+  world.pendingGazes = runPending(world.pendingGazes, dt, gz => spawnGaze(world, gz));
 
   // 4f-bis) FLÈCHES DU TRAIT différées (combat-sync, docs/14 §9.2) : la cible a été FIGÉE au cast (déterminisme) ; la
   //      flèche SUBLIMÉE ne PART qu'à releaseFrac × duration — l'instant où Atalante décoche. À l'échéance, spawnTraitArrow
   //      crée le projectile 'trait-arrow' (homing vers la cible) ; l'EFFET tombe à l'ARRIVÉE (marqueur pr.trait), pas ici.
   //      Tireur mort entre-temps → annulé ; cible morte à la décoche → fizzle propre (dans spawnTraitArrow). Délai en s, dt.
-  for (const t of world.pendingTraits) {
-    t.t -= dt;
-    if (t.src.dead) { t.done = true; continue; }     // tireur mort → annulé
-    if (t.t <= 0) { t.done = true; spawnTraitArrow(world, t); }
-  }
-  world.pendingTraits = world.pendingTraits.filter(t => !t.done);
+  world.pendingTraits = runPending(world.pendingTraits, dt, t => spawnTraitArrow(world, t));
 
   // 4f-ter) APPEL AUX ARMES différé (combat-sync, docs/14 §9.1) : l'escouade a été planifiée au CAST mais ne NAÎT qu'à
   //      releaseFrac × duration — l'instant où la lance atteint le sommet. À l'échéance, spawnSquad la pose DERRIÈRE le
@@ -2916,6 +3329,7 @@ function updateWorld(world, dt) {
  *               'rock' (rocher du Cyclope d'Olympe — le renderer dessine un caillou, PAS une flèche).
  *               Tours (docs/04 « Tir des tours ») : 'rock', 'wave' (onde de cor), 'sunray' et 'bolt'. Ces deux derniers ne
  *               volent pas à l'écran : le trajet sim = temps de CHARGE, la frappe se dessine à la disparition du projectile.
+ *               Créatures de Svarga : 'venom' (gouttes de venin), 'breath' (fumée et flammes), 'note' (note de lumière), 'plume' (volée de plumes).
  *   pr.c      : couleur de teinte/traînée (repli '#ffe9a0').
  *   pr.x/y    : position courante ; pr.x0/y0 position de DÉPART figée (arc balistique VISUEL) ;
  *               pr.tx/ty cible courante ; pr.dx/dy direction (mise à jour par updateWorld).

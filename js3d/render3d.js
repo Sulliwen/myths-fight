@@ -62,6 +62,8 @@ let camYaw = 0, camPitch = CAM_PITCH_DEF;
 
 /* --- Caches géométrie / matériaux (perf : partage entre unités) --- */
 const _geo = {}, _mat = {}, _emat = {};
+/* A geometry built once and shared by every mesh that asks for this key. Never dispose it. */
+function sharedG(k, make) { return _geo[k] || (_geo[k] = make()); }
 function boxG(w, h, d) { const k = w + '_' + h + '_' + d; if (!_geo[k]) _geo[k] = new THREE.BoxGeometry(w, h, d); return _geo[k]; }
 function mat(c) { if (!_mat[c]) _mat[c] = new THREE.MeshLambertMaterial({ color: new THREE.Color(c) }); return _mat[c]; }
 function emat(c, o) { const k = c + (o || 0.6); if (!_emat[k]) _emat[k] = new THREE.MeshBasicMaterial({ color: new THREE.Color(c), transparent: true, opacity: o || 0.6 }); return _emat[k]; }
@@ -81,7 +83,7 @@ function stoneMat() { if (!_stoneMat) _stoneMat = new THREE.MeshLambertMaterial(
 function setPetrified3D(o, on) {
   if (!o.model || o.petrified === on) return;
   o.petrified = on;
-  if (!o.meshList) { o.meshList = []; o.model.traverse(function (m) { if (m.isMesh) o.meshList.push(m); }); }
+  if (!o.meshList) { o.meshList = []; o.model.traverse(function (m) { if (m.isMesh && !m.userData.unitFx) o.meshList.push(m); }); }
   const sm = stoneMat();
   for (const m of o.meshList) {
     if (on) { if (m.userData._origMat === undefined) m.userData._origMat = m.material; m.material = sm; }
@@ -141,74 +143,93 @@ function init3D(canvas) {
   groundMesh.rotation.x = -Math.PI / 2; groundMesh.name = 'pickPlane';
   scene.add(groundMesh);
 
-  loadModels();
   resize3D(window.innerWidth, window.innerHeight);
 }
 
-/* Charge le modèle de test (Fox — CC0 / CC-BY, voir assets/models/NOTICE.md).
- * Asynchrone : les unités créées avant le chargement utilisent le modèle procédural. */
-function loadModels() {
+/* Model files, fetched on demand (docs/08 « Chargement des modèles »): only the pantheons of the current game, the first
+ * ones needed first. A model's `need` is the lowest rank that shows it: 1 = sanctuary, buildings and Mortel creatures, without
+ * which a game does not start (modelsReady) ; the rest comes during the game, and replaces the lower tier standing in for it. */
+const MODELS_AT_ONCE = 6;               // parallel downloads
+const TIER_NEED = { mythique: 3, mythologique: 5, legendaire: 7 };
+const modelFiles = new Map();           // url → { url, fac, need, uses, gltf, done } : a file shared by several ranks is fetched and parsed once
+const modelKeysAsked = new Set();
+let gltfLoader = null, modelsLoading = 0, modelFactions = [];
+const factionPrefix = (fid) => fid.slice(0, 3);                     // olympe → oly : prefix of its creatures and buildings (js/data.js)
+
+function wantModel(fac, need, key, def, use) {
+  if (modelKeysAsked.has(key)) return;
+  modelKeysAsked.add(key);
+  let f = modelFiles.get(def.url);
+  if (!f) modelFiles.set(def.url, f = { url: def.url, fac: fac, need: need, uses: [], gltf: null, done: false, started: false });
+  f.need = Math.min(f.need, need);
+  if (f.gltf) use(f.gltf); else f.uses.push(use);
+}
+/* Asks for the models of these pantheons, up to the rank `upTo` (all of them by default). Asking twice is free. */
+function requestModels(factions, upTo) {
   if (!THREE.GLTFLoader) return;
-  const loader = new THREE.GLTFLoader();
-  const users = {};   // url → [key, def]… : a file shared by several ranks is fetched and parsed once
-  function loadUnit(key, def) {
-    if (users[def.url]) { users[def.url].push([key, def]); return; }
-    users[def.url] = [[key, def]];
-    loader.load(def.url,
-      function (gltf) {
-        // Créatures = meshes low-poly « shell soup » hand-editées (greffes, fills, recombinaisons) :
-        // leurs normales sont peu fiables -> on rend les matériaux DOUBLE-FACE pour qu'aucune face
-        // (normale inversée ou paroi) ne disparaisse par backface culling (sinon « trous » en jeu/galerie).
-        gltf.scene.traverse(function (o) {
-          if (!o.isMesh) return;
-          const mats = Array.isArray(o.material) ? o.material : [o.material];
-          for (const mat of mats) if (mat) {
-            mat.side = THREE.DoubleSide;
-            // Le rendu sort en linéaire. Garder les couleurs du JPEG 2K sans réencoder le fichier.
-            if (mat.userData.mfDisplayTexture && mat.map && renderer.outputEncoding === THREE.LinearEncoding) {
-              mat.map.encoding = THREE.LinearEncoding;
-            }
-          }
-        });
-        for (const [k, d] of users[def.url]) loadedModels[k] = { scene: gltf.scene, animations: gltf.animations, def: d };
-      },
-      undefined,
-      function () { console.warn('Myths Fight: modèle non chargé', def.url, '(servir via http, pas file://)'); });
-  }
+  upTo = upTo || 7;
+  const prefixes = factions.map(factionPrefix), of = (id) => prefixes.indexOf(id.split('_')[0]);
+  const unit = (fac, need, id, key, def) => {
+    if (need <= upTo) wantModel(fac, need, key, def, (gltf) => { prepareUnitScene(gltf.scene); loadedModels[key] = { scene: gltf.scene, animations: gltf.animations, def: def }; invalidateUnits(id); });
+  };
+  const building = (fac, need, key, def, then) => { if (need <= upTo) wantModel(fac, need, 'b:' + key, def, (gltf) => { loadedBuildingModels[key] = { scene: gltf.scene, def: def }; then(key); }); };
   for (const id in UNIT_MODELS) {
-    const base = UNIT_MODELS[id];
-    loadUnit(id, base);                                   // modèle de base (rang Mortel par défaut)
-    if (base.ranks) for (const rk in base.ranks) {        // variantes par PALIER (héritent du base, surchargent url/clips/scale…)
-      loadUnit(id + '@' + rk, unitModelDef(base, rk));
-    }
-    if (base.byRank) for (const n in base.byRank) {       // variantes par RANG 1-7 (fusionnées par-dessus leur palier, cf. models.js)
-      loadUnit(id + '#' + n, unitModelDef(base, tierOfRank(+n), +n));
-    }
+    const base = UNIT_MODELS[id], i = of(id); if (i < 0) continue;   // neu_* : animals of the gallery, never in a game
+    const fac = factions[i];
+    unit(fac, 1, id, id, base);
+    for (const rk in base.ranks) unit(fac, TIER_NEED[rk], id, id + '@' + rk, unitModelDef(base, rk));                 // par PALIER (hérite de la base)
+    for (const n in base.byRank) unit(fac, +n, id, id + '#' + n, unitModelDef(base, tierOfRank(+n), +n));             // par RANG 1-7 (par-dessus son palier)
   }
-  // bâtiments (recrutement + tour)
-  const buildingDefs = {};
   for (const id in BUILDING_MODELS) {
-    const d = BUILDING_MODELS[id]; buildingDefs[id] = d;
-    if (d.tiers) for (const tier in d.tiers) buildingDefs[id + '@' + tier] = d.tiers[tier];   // variantes par palier (Sphinx)
+    const d = BUILDING_MODELS[id], i = of(id); if (i < 0) continue;
+    building(factions[i], 1, id, d, invalidateBuildings);
+    for (const tier in d.tiers) building(factions[i], TIER_NEED[tier] || 1, id + '@' + tier, d.tiers[tier], invalidateBuildings);   // variantes par palier (Sphinx)
   }
-  for (const id in buildingDefs) {
-    (function (def, key) {
-      loader.load(def.url,
-        function (gltf) { loadedBuildingModels[key] = { scene: gltf.scene, def: def }; invalidateBuildings(key); },
-        undefined,
-        function () { console.warn('Myths Fight: bâtiment non chargé', def.url); });
-    })(buildingDefs[id], id);
-  }
-  // sanctuaires (par faction)
-  for (const fac in SANCTUARY_MODELS) {
-    (function (def, key) {
-      loader.load(def.url,
-        function (gltf) { loadedBuildingModels[key] = { scene: gltf.scene, def: def }; invalidateSanctuaires(); },
-        undefined,
-        function () { console.warn('Myths Fight: sanctuaire non chargé', def.url); });
-    })(SANCTUARY_MODELS[fac], 'sanc_' + fac);
+  for (const fac of factions) if (SANCTUARY_MODELS[fac]) building(fac, 1, 'sanc_' + fac, SANCTUARY_MODELS[fac], invalidateSanctuaires);
+  pumpModels();
+}
+/* A new game: its two pantheons go to the head of the queue. */
+function loadGameModels(factions) { modelFactions = factions; requestModels(factions); }
+const gameModelsNeeded = () => [...modelFiles.values()].filter((f) => f.need <= 1 && modelFactions.includes(f.fac));
+function modelsReady() { return gameModelsNeeded().every((f) => f.done); }
+function modelsProgress() { const l = gameModelsNeeded(); return l.length ? l.filter((f) => f.done).length / l.length : 1; }
+
+function pumpModels() {
+  gltfLoader = gltfLoader || new THREE.GLTFLoader();
+  const late = (f) => (modelFactions.includes(f.fac) ? 0 : 10) + f.need;
+  while (modelsLoading < MODELS_AT_ONCE) {
+    let f = null;
+    for (const c of modelFiles.values()) if (!c.started && (!f || late(c) < late(f))) f = c;
+    if (!f) return;
+    f.started = true; modelsLoading++;
+    const end = () => { f.done = true; f.uses = []; modelsLoading--; pumpModels(); };
+    gltfLoader.load(f.url,
+      (gltf) => { f.gltf = gltf; try { for (const use of f.uses) use(gltf); } finally { end(); } },
+      undefined,
+      () => { console.warn('Myths Fight: modèle non chargé', f.url, '(servir via http, pas file://)'); end(); });   // repli procédural
   }
 }
+/* Créatures = meshes low-poly « shell soup » hand-editées (greffes, fills, recombinaisons) : leurs normales sont peu fiables ->
+ * matériaux DOUBLE-FACE pour qu'aucune face (normale inversée ou paroi) ne disparaisse par backface culling (sinon « trous »). */
+function prepareUnitScene(root) {
+  root.traverse(function (o) {
+    if (!o.isMesh) return;
+    for (const mat of Array.isArray(o.material) ? o.material : [o.material]) if (mat) {
+      mat.side = THREE.DoubleSide;
+      // Le rendu sort en linéaire. Garder les couleurs du JPEG 2K sans réencoder le fichier.
+      if (mat.userData.mfDisplayTexture && mat.map && renderer.outputEncoding === THREE.LinearEncoding) mat.map.encoding = THREE.LinearEncoding;
+    }
+  });
+}
+/* A creature's model has just arrived: its units drawn with a stand-in (lower tier or simple shapes) are built again. */
+function invalidateUnits(creatureId) {
+  for (const [id, o] of U3) {
+    const u = o.group.userData.simRef;
+    if (!u || u.creatureId !== creatureId || o.modelKey === bestModelKey(creatureId, u.rank, u.rankNum)) continue;
+    scene.remove(o.group); U3.delete(id);
+  }
+}
+const bestModelKey = (creatureId, rank, rankNum) => unitModelKeys(creatureId, rank, rankNum).find((k) => loadedModels[k]);
 
 /* Modèle chargé après coup : purge les instances bâties en repli procédural
  * pour qu'elles soient reconstruites avec le vrai modèle au prochain syncScene. */
@@ -324,14 +345,20 @@ function visibleWorldD() { return _visD; }
 /* --- Modèles : unités --- */
 function auraRing(rank, scale) {
   const a = RANK_AURA[rank]; if (!a) return null;
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.85, 20), emat(a, 0.5));
+  const ring = new THREE.Mesh(sharedG('rankRing', () => new THREE.RingGeometry(0.55, 0.85, 20)), emat(a, 0.5));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; ring.scale.setScalar(scale);
   return ring;
 }
+/* First bone of `root` with this name, punctuation ignored (GLTFLoader drops the ':'), or null. */
+function findBone(root, name, anyCase) {
+  const norm = s => { const k = s.replace(/[^a-zA-Z0-9]/g, ''); return anyCase ? k.toLowerCase() : k; }, want = norm(name);
+  let bone = null;
+  root.traverse(n => { if (!bone && n.isBone && norm(n.name) === want) bone = n; });
+  return bone;
+}
 function buildModelUnit(creatureId, side, rank, kind, rankNum) {
   // modèle du RANG 1-7 s'il est déclaré (byRank, ex. Légion du Bia), sinon celui du PALIER (ex. Mythique → Myrmidon), sinon le modèle de base
-  let M = null;
-  for (const k of unitModelKeys(creatureId, rank, rankNum)) if (loadedModels[k]) { M = loadedModels[k]; break; }
+  const M = loadedModels[bestModelKey(creatureId, rank, rankNum)];
   const g = new THREE.Group();
   const clone = THREE.SkeletonUtils.clone(M.scene);
   // def.rankScale (facultatif) = échelle propre à CE rang (croissance progressive, docs/03 règle 15) ; sinon l'échelle du palier.
@@ -353,7 +380,7 @@ function buildModelUnit(creatureId, side, rank, kind, rankNum) {
   });
   g.add(clone);
   // anneau d'équipe (le modèle n'est pas teinté par camp) + aura de rang
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.72, 18), emat(SIDE_COL[side].accent, 0.6));
+  const ring = new THREE.Mesh(sharedG('teamRing', () => new THREE.RingGeometry(0.5, 0.72, 18)), emat(SIDE_COL[side].accent, 0.6));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; g.add(ring);
   const aura = auraRing(rank, 1); if (aura) g.add(aura);
   // mixer + une action par état d'animation (via la clip map)
@@ -367,16 +394,11 @@ function buildModelUnit(creatureId, side, rank, kind, rankNum) {
   // au lancer). On résout le bone une fois ici (le clone est skinné) ; null si la créature n'a pas de launchBone.
   // ⚠️ GLTFLoader ASSAINIT les noms (retire ':' → 'mixamorig:RightHand' devient 'mixamorigRightHand') : on compare
   //    donc les noms NORMALISÉS (caractères non alphanumériques retirés) pour retrouver l'os quel que soit le rig.
-  let launchBone = null;
-  if (def.launchBone) {
-    const want = def.launchBone.replace(/[^a-zA-Z0-9]/g, '');
-    clone.traverse(function (n) { if (!launchBone && n.isBone && n.name.replace(/[^a-zA-Z0-9]/g, '') === want) launchBone = n; });
-  }
+  const launchBone = def.launchBone ? findBone(clone, def.launchBone) : null;
   // OS RACINE (Hips Mixamo) — sert à faire SUIVRE les éléments visuels (anneaux + HUD projeté) le déplacement
   //   root-motion du modèle pendant une capacité ANIM-DRIVEN (ex. Catapulter : le groupe est figé à wx(u.x) et
   //   c'est l'anim qui avance le corps). null si introuvable (rig non-Mixamo) → suivi désactivé, ancrage sim (avant).
-  let rootBone = null;
-  clone.traverse(function (n) { if (!rootBone && n.isBone && n.name.replace(/[^a-zA-Z0-9]/g, '').toLowerCase() === 'mixamorighips') rootBone = n; });
+  const rootBone = findBone(clone, 'mixamorighips', true);
   // CONTRAT « Rayon de l'œil » (combat-sync, docs/10) : os de TÊTE (inclinaison procédurale + origine du rayon) +
   //   ancre de l'ŒIL. Résolus UNE fois (clone skinné). Le rayon n'existe que pour le Cyclope myth/lég, mais l'os est
   //   résolu pour les 3 rangs (contrat hérité) — inerte tant que u.anim n'est pas 'cast'. Noms d'os NORMALISÉS (le
@@ -384,8 +406,7 @@ function buildModelUnit(creatureId, side, rank, kind, rankNum) {
   //   LOCAL constant (forward/up de la face, calculé depuis la pose de repos) → elle suit lacet + inclinaison.
   let headBone = null, eyeAnchor = null;
   if (def.beamHeadBone) {
-    const wantH = def.beamHeadBone.replace(/[^a-zA-Z0-9]/g, '');
-    clone.traverse(function (n) { if (!headBone && n.isBone && n.name.replace(/[^a-zA-Z0-9]/g, '') === wantH) headBone = n; });
+    headBone = findBone(clone, def.beamHeadBone);
     if (headBone) {
       clone.updateWorldMatrix(true, true);
       // forward MONDE de la face au repos = direction du facing par défaut (baseYaw = ±π/2 + faceOffset), exprimée
@@ -409,7 +430,7 @@ function buildModelUnit(creatureId, side, rank, kind, rankNum) {
   //   initialisait current:'walk', updateUnit court-circuiterait switchAction (want===current) et la marche
   //   resterait au timeScale par défaut 1 (walkRate jamais appliqué) jusqu'à la 1re transition (bug : Cyclope
   //   rang 2/3 marchait trop vite au spawn puis ralentissait après le 1er throw/idle/attaque).
-  return { group: g, kind: kind || 'bete', side: side, rank: rank, sc: sc, animated: true, mixer: mixer, actions: actions, activeAction: null, current: null, launchBone: launchBone,
+  const o = { group: g, kind: kind || 'bete', side: side, rank: rank, sc: sc, animated: true, mixer: mixer, actions: actions, activeAction: null, current: null, launchBone: launchBone,
     nockedArrow: clone.getObjectByName('NockedArrow'), soles: soles,
     // suivi visuel root-motion (cf. updateUnit) : os racine + anneaux au sol à décaler + position VISUELLE (coords sim)
     rootBone: rootBone, rings: [ring, aura].filter(Boolean), throwBase: null, vx: null, vy: null,
@@ -426,6 +447,98 @@ function buildModelUnit(creatureId, side, rank, kind, rankNum) {
     // orientation : `model` = mesh tourné (≠ groupe), `baseYaw` = facing par défaut vers l'ennemi (restauré hors lancer),
     //   `faceOffset` = correction d'axe avant du modèle (reportée quand on vise une cible — cf. Catapulter).
     model: clone, baseYaw: clone.rotation.y, faceOffset: (def.faceOffset || 0) };
+  if (def.ghost || def.flames) attachUnitFx(o, def);
+  return o;
+}
+/* EFFETS PORTÉS par un modèle (docs/10), déclarés dans js3d/models.js. Purement visuels.
+ *   ghost: { model, scale, back, up, color, opacity, lag, hide } = double translucide d'un autre modèle, dressé derrière l'unité, qui
+ *     répète ses gestes (Böðvarr Bjarki : l'ours de fumée). `model` = clé de loadedModels aux mêmes clips ; `hide` = os effacés (armes).
+ *   flames: { radius, height, color, core } = cercle de flammes au sol (Brynhild). */
+// Fumée : contour plus dense que le centre, volutes qui montent, pieds dissous. Une passe de profondeur (smokeDepth) garde une seule épaisseur.
+function smokeMaterial(color) {
+  const m = new THREE.MeshLambertMaterial({ transparent: true, opacity: 0, depthWrite: false, skinning: true });
+  m.userData.u = { uT: { value: 0 }, uCol: { value: new THREE.Color(color) } };
+  m.onBeforeCompile = function (sh) {
+    Object.assign(sh.uniforms, m.userData.u);
+    sh.vertexShader = 'varying float vRim; varying vec3 vW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' +
+      'vRim = 1.0 - abs(dot(normalize(transformedNormal), normalize(-mvPosition.xyz))); vW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'varying float vRim; varying vec3 vW; uniform float uT; uniform vec3 uCol;\n' + sh.fragmentShader.replace('#include <dithering_fragment>',
+      'float w = sin(vW.y * 3.1 - uT * 2.3 + sin(vW.x * 2.7 + uT) * 1.4) * 0.5 + 0.5; w = mix(w, sin(vW.y * 7.3 - uT * 3.7 + vW.z * 4.0 + vW.x * 3.0) * 0.5 + 0.5, 0.35);' +
+      'float a = (0.68 + 0.32 * smoothstep(0.1, 0.8, vRim)) * (0.66 + 0.34 * w) * smoothstep(0.1, 1.9, vW.y);' +
+      'gl_FragColor = vec4(uCol * (0.6 + 0.8 * vRim), opacity * a);');
+  };
+  return m;
+}
+// Flammes : langues qui montent et se déchirent, rouge sombre en haut, cœur clair en bas.
+function flameMaterial(color, core, alpha, seed) {
+  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { uT: { value: 0 }, uA: { value: alpha }, uS: { value: seed }, uCol: { value: new THREE.Color(color) }, uCore: { value: new THREE.Color(core) } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: [
+      'varying vec2 vUv; uniform float uT, uA, uS; uniform vec3 uCol, uCore;',
+      'float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
+      'float n(vec2 p, float w) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); float a = mod(i.x, w), b = mod(i.x + 1.0, w);',
+      '  return mix(mix(h(vec2(a, i.y)), h(vec2(b, i.y)), f.x), mix(h(vec2(a, i.y + 1.0)), h(vec2(b, i.y + 1.0)), f.x), f.y); }',
+      'void main() {',
+      '  float x = vUv.x + uT * 0.06, y = vUv.y;',   // the ring turns slowly
+      '  float a = n(vec2(x * 14.0 + uS, y * 1.6 - uT * 1.9), 14.0) * 0.62 + n(vec2(x * 32.0 + uS, y * 3.4 - uT * 3.3), 32.0) * 0.38;',
+      '  float d = a * 1.25 - y;',
+      '  float k = smoothstep(0.0, 0.16, d); if (k < 0.01) discard;',
+      '  vec3 c = mix(uCol * 0.75, uCol, smoothstep(0.0, 0.25, d)); c = mix(c, uCore, smoothstep(0.3, 0.75, d));',
+      '  gl_FragColor = vec4(c, k * uA * (1.0 - 0.45 * y) * smoothstep(0.0, 0.05, y));',
+      '}'].join('\n') });
+}
+let _smokeDepth = null;
+const smokeDepth = () => _smokeDepth || (_smokeDepth = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true, skinning: true }));
+function attachUnitFx(o, def) {
+  if (def.ghost && loadedModels[def.ghost.model]) {
+    const G = def.ghost, M = loadedModels[G.model], c = THREE.SkeletonUtils.clone(M.scene), actions = {}, hide = [];
+    const m = smokeMaterial(G.color), skins = [];
+    c.traverse(function (n) {
+      if (n.isMesh) { n.material = Array.isArray(n.material) ? n.material.map(function () { return m; }) : m; n.castShadow = false; n.userData.unitFx = true; n.frustumCulled = false; n.renderOrder = 3; if (n.isSkinnedMesh) skins.push(n); }
+      if (n.isBone && (G.hide || []).indexOf(n.name) >= 0) hide.push(n);
+    });
+    for (const n of skins) {
+      const d = new THREE.SkinnedMesh(n.geometry, smokeDepth()); d.bind(n.skeleton, n.bindMatrix);
+      d.position.copy(n.position); d.quaternion.copy(n.quaternion); d.scale.copy(n.scale);
+      d.userData.unitFx = true; d.frustumCulled = false; d.renderOrder = 2; n.parent.add(d);
+    }
+    const k = G.scale / o.modelScale;   // enfant du modèle : hérite de son orientation et de son échelle
+    c.scale.setScalar(k); c.position.set(0, (G.up || 0) / o.modelScale, -(G.back || 0) / o.modelScale);
+    o.model.add(c);
+    const mixer = new THREE.AnimationMixer(c), clips = Object.assign({}, UNIT_MODELS[G.model.split('@')[0]].clips, M.def.clips);
+    for (const st in clips) { const cl = M.animations.find(function (a) { return a.name === clips[st]; }); if (cl) { actions[st] = mixer.clipAction(cl); actions[st]._dur = cl.duration; } }
+    o.ghost = { mixer: mixer, actions: actions, active: null, mat: m, max: G.opacity, lag: G.lag || 0, hide: hide, root: c };
+  }
+  if (def.flames) {
+    const F = def.flames;   // two open cylinders, flame tongues cut in the shader
+    o.flames = [[1, 1, 0.9], [0.86, 0.7, 0.75]].map(function (d, i) {
+      const geo = sharedG('flame' + F.radius + '_' + F.height + '_' + i, () => new THREE.CylinderGeometry(F.radius * d[0] * 0.93, F.radius * d[0], F.height * d[1], 40, 6, true).translate(0, F.height * d[1] / 2, 0));
+      const f = new THREE.Mesh(geo, flameMaterial(F.color, F.core, d[2], i * 3.7));
+      f.position.y = 0.03; f.renderOrder = 2; o.group.add(f); return f;
+    });
+  }
+}
+const GHOST_FADE = 0.15;
+function updateUnitFx(o, dt, dead) {
+  if (o.ghost) {
+    const G = o.ghost, st = o.current, act = G.actions[st] || G.actions.idle, src = o.activeAction;
+    if (act && src && act !== G.active) {
+      if (G.active) G.active.fadeOut(GHOST_FADE);
+      act.reset(); act.setEffectiveWeight(1); if (G.active) act.fadeIn(GHOST_FADE); act.play(); act.timeScale = 0; G.active = act;
+    }
+    if (G.active && src) {   // même instant du geste que l'unité, avec un léger retard de fumée
+      const f = src.time / (src._dur || 1) - (dead || st === 'attack' ? 0 : G.lag);
+      G.active.time = (dead ? Math.min(1, f) : ((f % 1) + 1) % 1) * G.active._dur;
+    }
+    G.mixer.update(dt);
+    for (const b of G.hide) b.scale.setScalar(1e-4);
+    const goal = dead || o.petrified ? 0 : G.max * (0.86 + 0.14 * Math.sin(o.mixer.time * 2.1));
+    G.mat.opacity += (goal - G.mat.opacity) * Math.min(1, dt * 3);
+    G.mat.userData.u.uT.value = o.mixer.time;
+    G.root.visible = G.mat.opacity > 0.01;
+  }
+  if (o.flames) for (const f of o.flames) { f.visible = !dead && !o.petrified; f.material.uniforms.uT.value = o.mixer.time; }
 }
 // TRAIT D'ATALANTE (combat-sync, docs/10 & 14 §9.2) : fraction du clip 'Attack' où l'on FIGE l'arc bandé pendant la VISÉE
 //   ('aim'). Juste avant la décoche (releaseFrac 0,62 du contrat modèle) → tension max, corde tirée. Purement RENDU.
@@ -643,6 +756,7 @@ function updateDying(dt) {
   for (let i = DEAD3.length - 1; i >= 0; i--) {
     const d = DEAD3[i], o = d.o;
     o.mixer.update(d0); d.t += d0;
+    if (o.ghost || o.flames) updateUnitFx(o, d0, true);
     if (o.soles && o.soles.until) groundBlendedPose(o);
     const ts = d.t - d.dur - DEATH_HOLD;
     if (ts <= 0) continue;
@@ -798,6 +912,7 @@ function updateUnit(o, u, t, dt) {
       const ang = pT * (o.beamPitchDeg * Math.PI / 180) * (o.beamPitchSign || 1);
       o.headBone.quaternion.multiply(_qPitch.setFromAxisAngle(o.beamPitchAxis, ang));
     }
+    if (o.ghost || o.flames) updateUnitFx(o, (dt || 0) * arate, false);
     return;
   }
   const bob = Math.sin(t * 7 + o.phase) * 0.06 * o.sc;
@@ -811,7 +926,7 @@ function updateUnit(o, u, t, dt) {
 
 /* --- Modèles : bâtiments --- */
 function makeAura() {
-  const aura = new THREE.Mesh(new THREE.RingGeometry(1.4, 1.9, 24), emat('#ffffff', 0.4));
+  const aura = new THREE.Mesh(sharedG('buildingRing', () => new THREE.RingGeometry(1.4, 1.9, 24)), emat('#ffffff', 0.4));
   aura.rotation.x = -Math.PI / 2; aura.position.y = 0.04; aura.visible = false; return aura;
 }
 function buildRecruit(defId, side) {
@@ -831,8 +946,7 @@ function buildRecruit(defId, side) {
   // bannière
   g.add(box(0.06, 1.1, 0.06, '#6a5535', 0.85, 1.7, 0.7));
   const flag = box(0.5, 0.4, 0.06, t.banner, 1.05, 2.0, 0.7); g.add(flag);
-  const aura = new THREE.Mesh(new THREE.RingGeometry(1.4, 1.9, 24), emat('#ffffff', 0.4));
-  aura.rotation.x = -Math.PI / 2; aura.position.y = 0.04; aura.visible = false; g.add(aura);
+  const aura = makeAura(); g.add(aura);
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   return { group: g, type: 'recruit', roofMat: roofMat, aura: aura, rank: 'mortel', base: g.children[0] };
 }
@@ -879,11 +993,10 @@ function applyRank(o, rank) {
   if (rank !== 'mortel') { o.aura.visible = true; o.aura.material = emat(RANK_AURA[rank], 0.45); }
   o.group.scale.setScalar(rank === 'legendaire' ? 1.18 : rank === 'mythique' ? 1.08 : 1.0);
 }
-function updateBuilding(o, b, t) {
+function updateBuilding(o, b) {
   o.group.position.set(wx(b.x), 0, wz(b.y));
   if (o.type === 'tower') applyTowerRank(o, b); else applyRank(o, b.rank);
   if (o.crystal) o.crystal.rotation.y += 0.04;
-  const pulse = b.flash > 0 ? 1 + b.flash * 0.6 : 1;
   if (b.flash > 0) o.group.position.y = (fxr() - 0.5) * 0.05;
 }
 
@@ -919,19 +1032,34 @@ function ensureSanctuaires(world) {
     scene.add(o.group); sanc3[side] = o;
   }
 }
+/* One object per entry of `list`, kept by id in `map`: built when the entry appears, updated and hidden by the fog at each frame,
+ * removed once it is gone (`drop` = what is left to do then). `spot` = what the fog looks at, when it is not the entry itself. */
+function syncPool(map, list, build, update, drop, spot) {
+  const seen = new Set();
+  for (const e of list) {
+    seen.add(e.id);
+    let o = map.get(e.id);
+    if (!o) { o = build(e); scene.add(o.group); map.set(e.id, o); }
+    update(o, e);
+    o.group.visible = !Fog3D.hides(spot ? spot(e) : e);
+  }
+  for (const [id, o] of map) if (!seen.has(id)) { scene.remove(o.group); map.delete(id); if (drop) drop(o); }
+}
 function syncScene(world, t, dt) {
   if (typeof ensureTerrain === 'function') ensureTerrain(world);   // terrain par faction (terrain3d.js), reconstruit si les factions changent
   ensureSanctuaires(world);
   selectables.length = 0;
   selectables.push(sanc3.left.group, sanc3.right.group);
+  Fog3D.sync();
   // unités
   const seen = new Set();
   for (const u of world.units) {
     seen.add(u.id);
     let o = U3.get(u.id);
-    if (!o) { o = buildUnit(u.kind, u.side, u.rank, u.creatureId, u.rankNum); o.group.userData.simRef = u; scene.add(o.group); U3.set(u.id, o); }
+    if (!o) { o = buildUnit(u.kind, u.side, u.rank, u.creatureId, u.rankNum); o.modelKey = bestModelKey(u.creatureId, u.rank, u.rankNum); o.group.userData.simRef = u; scene.add(o.group); U3.set(u.id, o); }
     updateUnit(o, u, t, dt);
-    selectables.push(o.group);
+    o.group.visible = !Fog3D.hides(u);   // brouillard de guerre (fog3d.js) : ni vue, ni cliquable
+    if (o.group.visible) selectables.push(o.group);
   }
   // MORT JOUÉE (docs/10 « Mort jouée en jeu ») : une unité retirée de la sim dont le modèle porte clips.death reste en
   //   scène le temps du clip Death (hors selectables/HUD : elle n'est plus dans world.units), puis s'enfonce et disparaît.
@@ -946,58 +1074,29 @@ function syncScene(world, t, dt) {
     const md = BUILDING_MODELS[b.defId];
     if (o && o.tier !== b.rank && md && md.tiers) { scene.remove(o.group); o = null; }   // changement de palier → autre modèle
     if (!o) { o = buildBuilding(b); o.group.userData.simRef = b; scene.add(o.group); B3.set(b.id, o); }
-    updateBuilding(o, b, t);
-    selectables.push(o.group);
+    updateBuilding(o, b);
+    o.group.visible = !Fog3D.hides(b);
+    if (o.group.visible) selectables.push(o.group);
   }
   for (const [id, o] of B3) if (!seenB.has(id)) { scene.remove(o.group); B3.delete(id); }
-  // projectiles (flèches / rochers) — poolés par id, arc + orientation purement RENDU (la sim vole à plat)
-  const seenP = new Set();
-  for (const pr of world.projectiles) {
-    seenP.add(pr.id);
-    let o = P3.get(pr.id);
-    if (!o) { o = buildProjectile(pr); scene.add(o.group); P3.set(pr.id, o); }
-    updateProjectile(o, pr, dt);
-  }
-  for (const [id, o] of P3) if (!seenP.has(id)) { scene.remove(o.group); P3.delete(id); if (o.strike) spawnTowerStrike(o); else spawnProjImpact(o.lastPos, o.kind, o.color); }
-  // RAYONS DE L'ŒIL (world.beams) — poolés par id ; origine échantillonnée à l'ŒIL à la naissance, fondu sur t/life.
-  const seenBeam = new Set();
-  for (const bm of world.beams) {
-    seenBeam.add(bm.id);
-    let o = BEAM3.get(bm.id);
-    if (!o) { o = buildBeam(bm); scene.add(o.group); BEAM3.set(bm.id, o); }
-    updateBeam(o, bm);
-  }
-  for (const [id, o] of BEAM3) if (!seenBeam.has(id)) { scene.remove(o.group); disposeBeam(o); BEAM3.delete(id); }
-  // ONDES DU CRI D'EURYALE (world.cries) — anneaux concentriques se propageant dans le cône, poolés par id, fondu t/life.
-  //   À la naissance d'un marqueur, on arme un geste de CRI côté source (client-only, aucun impact sim).
-  const seenCri = new Set();
-  if (world.cries) for (const cm of world.cries) {
-    seenCri.add(cm.id);
-    let o = CRI3.get(cm.id);
-    if (!o) { o = buildCriWave(cm); scene.add(o.group); CRI3.set(cm.id, o); const su = U3.get(cm.srcId); if (su) su.gestureT = cm.life; }
-    updateCriWave(o, cm);
-  }
-  for (const [id, o] of CRI3) if (!seenCri.has(id)) { scene.remove(o.group); disposeFxGroup(o); CRI3.delete(id); }
-  // FAISCEAUX DU REGARD PÉTRIFIANT (world.gazes) — cône de lumière depuis les yeux de Méduse, poolés par id, fondu t/life.
-  const seenGaze = new Set();
-  if (world.gazes) for (const gm of world.gazes) {
-    seenGaze.add(gm.id);
-    let o = GAZE3.get(gm.id);
-    if (!o) { o = buildGazeCone(gm); scene.add(o.group); GAZE3.set(gm.id, o); const su = U3.get(gm.srcId); if (su) su.gestureT = gm.life; }
-    updateGazeCone(o, gm);
-  }
-  for (const [id, o] of GAZE3) if (!seenGaze.has(id)) { scene.remove(o.group); disposeFxGroup(o); GAZE3.delete(id); }
+  // projectiles (flèches / rochers) — arc + orientation purement RENDU (la sim vole à plat)
+  syncPool(P3, world.projectiles, buildProjectile, (o, pr) => updateProjectile(o, pr, dt), o => {
+    if (!o.group.visible) return;
+    if (o.strike) spawnTowerStrike(o); else spawnProjImpact(o.lastPos, o.kind, o.color);
+  });
+  // RAYONS DE L'ŒIL (world.beams) — origine échantillonnée à l'ŒIL à la naissance, fondu sur t/life.
+  syncPool(BEAM3, world.beams, buildBeam, updateBeam, disposeFxGroup, bm => ({ side: bm.side, x: bm.x0, y: bm.y0 }));
+  // ONDES DU CRI D'EURYALE (world.cries), anneaux concentriques dans le cône, et FAISCEAUX DU REGARD PÉTRIFIANT (world.gazes),
+  //   cône de lumière depuis les yeux de Méduse : à la naissance, on arme un geste côté source (client-only, aucun impact sim).
+  const withGesture = build => m => { const o = build(m), su = U3.get(m.srcId); if (su) su.gestureT = m.life; return o; };
+  syncPool(CRI3, world.cries, withGesture(buildCriWave), updateCriWave, disposeFxGroup);
+  syncPool(GAZE3, world.gazes, withGesture(buildGazeCone), updateGazeCone, disposeFxGroup);
   // MURS CYCLOPÉENS (world.walls) : surgissent du sol pendant `rise`, s'y renfoncent à la fin.
-  const seenWall = new Set();
-  for (const w of world.walls) {
-    seenWall.add(w.id);
-    let o = WALL3.get(w.id);
-    if (!o) { o = { group: buildWall3D(w) }; scene.add(o.group); WALL3.set(w.id, o); }
+  syncPool(WALL3, world.walls, w => ({ group: buildWall3D(w) }), (o, w) => {
     const W = CFG.cyclope.wall, k = clamp(Math.min(w.age / W.rise, (W.dur - w.age) / 0.6), 0, 1);
     o.group.position.y = (k - 1) * WALL_H;
     o.group.rotation.z = w.flash > 0 ? Math.sin(t * 70) * 0.02 : 0;
-  }
-  for (const [id, o] of WALL3) if (!seenWall.has(id)) { scene.remove(o.group); WALL3.delete(id); }
+  });
   // SPIRALES D'ENLACEMENT (constriction Python/Hydre) — lues DIRECTEMENT sur l'état sim persistant (u.constrictTargets) :
   //   une spirale par proie enserrée, resserrement ∝ avancement de l'étouffement (t vs n+m). Disparaît net au relâchement.
   const seenCoil = new Set();
@@ -1011,6 +1110,7 @@ function syncScene(world, t, dt) {
       const cp = c.params || { n: 5, m: 5 };
       const prog = clamp(c.t / ((cp.n + cp.m) || 1), 0, 1);
       updateCoil(o, prey, prog, t);
+      o.group.visible = !Fog3D.hides(u);
     }
   }
   for (const [id, o] of COIL3) if (!seenCoil.has(id)) { scene.remove(o.group); disposeFxGroup(o); COIL3.delete(id); }
@@ -1021,6 +1121,7 @@ function syncScene(world, t, dt) {
     o.core.material = emat(SIDE_COL[side].accent, 0.3 + 0.65 * ratio);
     o.group.position.y = s.flash > 0 ? (fxr() - 0.5) * 0.08 : 0;
   }
+  Powers3D.sync(world, dt);   // divine powers in the scene (powers3d.js, docs/19)
 }
 
 /* --- Bâtiment fantôme + zone de construction (placement façon RTS) --- */
@@ -1059,11 +1160,10 @@ function setGhost(type) {
   ghostGroup = new THREE.Group(); ghostGroup.add(o.group); ghostBody = o.group;   // l'emprise reste alignée sur la carte, seul le corps tourne
   // Emprise au sol (= rectangle d'espacement BUILD_MIN_DX × BUILD_MIN_DY de la sim) : montre la place réellement
   // occupée → le joueur voit d'avance où le prochain bâtiment pourra (ou non) se poser.
-  const fp = new THREE.Mesh(new THREE.PlaneGeometry(BUILD_MIN_DX * MAP.sx, BUILD_MIN_DY * MAP.sz), ghostMatOk);
+  const fp = new THREE.Mesh(sharedG('footprint', () => new THREE.PlaneGeometry(BUILD_MIN_DX * MAP.sx, BUILD_MIN_DY * MAP.sz)), ghostMatOk);
   fp.rotation.x = -Math.PI / 2; fp.position.y = 0.12; fp.renderOrder = 3; ghostGroup.add(fp); ghostFoot = fp;
   // flèche au sol : direction de la façade, visible dès que le joueur oriente
-  const tri = new THREE.Shape(); tri.moveTo(4.3, 0); tri.lineTo(3.2, 0.75); tri.lineTo(3.2, -0.75);
-  const arrow = new THREE.Mesh(new THREE.ShapeGeometry(tri), ghostMatArrow); arrow.rotation.x = -Math.PI / 2; arrow.position.y = 0.14; arrow.renderOrder = 4;
+  const arrow = new THREE.Mesh(sharedG('facingArrow', () => { const tri = new THREE.Shape(); tri.moveTo(4.3, 0); tri.lineTo(3.2, 0.75); tri.lineTo(3.2, -0.75); return new THREE.ShapeGeometry(tri); }), ghostMatArrow); arrow.rotation.x = -Math.PI / 2; arrow.position.y = 0.14; arrow.renderOrder = 4;
   ghostArrow = new THREE.Group(); ghostArrow.add(arrow); ghostGroup.add(ghostArrow);
   ghostGroup.traverse(function (m) { if (m.isMesh) { m.castShadow = false; if (m.material !== ghostMatArrow) ghostMeshes.push(m); } });
   scene.add(ghostGroup);
@@ -1112,7 +1212,7 @@ function pickEntity(nx, ny) {   // unité, bâtiment ou sanctuaire sous le curse
 /* =====================================================================
  * FX (écran) — requis par sim.js. Projetés depuis les coords sim.
  * ===================================================================== */
-const FX = { parts: [], floaters: [], bolts: [], rings: [], shake: 0 };
+const FX = { parts: [], floaters: [], rings: [], shake: 0 };
 function project(x, y, h) {
   const v = toWorld(x, y, h || 0.5).project(camera);
   return { x: (v.x + 1) / 2 * VW, y: (1 - (v.y + 1) / 2) * VH, vis: v.z < 1 };
@@ -1122,29 +1222,29 @@ function project(x, y, h) {
 //   pour suivre l'unité. Sans rendu (bâtiment, projectile, fallback procédural) → repli sur la position-sim.
 function unitVis(u) { const o = U3.get(u.id); return (o && o.vx != null) ? { x: o.vx, y: o.vy } : { x: u.x, y: u.y }; }
 function addShake(a) { FX.shake = Math.min(7, FX.shake + a); }
+/* Where an effect is drawn on the screen, or null when it is behind the camera or hidden by the fog. */
+function fxSpot(x, y) { const p = project(x, y); return p.vis && !Fog3D.veiled(x, y, 25) ? p : null; }
 function fxBurst(x, y, color, n, spread) {
-  const p = project(x, y); if (!p.vis) return; n = n || 8; spread = (spread || 40) * 0.9;
+  const p = fxSpot(x, y); if (!p) return; n = n || 8; spread = (spread || 40) * 0.9;
   for (let i = 0; i < n; i++) { const a = fxr() * 6.28, s = rr(fxr, spread * 0.2, spread); FX.parts.push({ x: p.x, y: p.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 14, life: rr(fxr, 0.3, 0.7), max: 0.7, c: color, s: ri(fxr, 2, 4) }); }
 }
 function fxHit(x, y, color) {
-  const p = project(x, y); if (!p.vis) return;
+  const p = fxSpot(x, y); if (!p) return;
   for (let i = 0; i < 4; i++) { const a = fxr() * 6.28, s = rr(fxr, 14, 48); FX.parts.push({ x: p.x, y: p.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 16, life: rr(fxr, 0.15, 0.35), max: 0.35, c: color || '#fff', s: 2 }); }
 }
-function fxFloat(x, y, s, color) { const p = project(x, y); if (!p.vis) return; FX.floaters.push({ x: p.x, y: p.y, s: s, c: color || '#fff', life: 0.85 }); }
-function fxRing(x, y, color, r) { const p = project(x, y); if (!p.vis) return; FX.rings.push({ x: p.x, y: p.y, c: color, r: 4, max: r || 26, life: 0.45 }); }
-function fxBolt(x, y, crit) { const p = project(x, y); if (!p.vis) return; const s = crit ? 1.7 : 1; FX.bolts.push({ x: p.x, y: p.y, life: crit ? 0.5 : 0.38, crit: !!crit }); fxRing(x, y, '#ffffff', 60 * s); fxRing(x, y, crit ? '#ff8a6a' : '#fff6c0', 44 * s); if (crit) fxRing(x, y, '#ff2a18', 80); fxBurst(x, y, crit ? '#ff6a4a' : '#fff2b0', crit ? 36 : 20, crit ? 120 : 80); }
+function fxFloat(x, y, s, color) { const p = fxSpot(x, y); if (!p) return; FX.floaters.push({ x: p.x, y: p.y, s: s, c: color || '#fff', life: 0.85 }); }
+function fxRing(x, y, color, r) { const p = fxSpot(x, y); if (!p) return; FX.rings.push({ x: p.x, y: p.y, c: color, r: 4, max: r || 26, life: 0.45 }); }
+function fxBolt(x, y, crit) { Powers3D.strike(x, y, crit); }   // divine strike, drawn in the scene (powers3d.js, docs/19)
 function updateFX(dt) {
   FX.shake = Math.max(0, FX.shake - dt * 18);
   for (let i = FX.parts.length - 1; i >= 0; i--) { const p = FX.parts[i]; p.life -= dt; if (p.life <= 0) { FX.parts.splice(i, 1); continue; } p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 90 * dt; }
   for (let i = FX.floaters.length - 1; i >= 0; i--) { const f = FX.floaters[i]; f.life -= dt; f.y -= 22 * dt; if (f.life <= 0) FX.floaters.splice(i, 1); }
-  for (let i = FX.bolts.length - 1; i >= 0; i--) { FX.bolts[i].life -= dt; if (FX.bolts[i].life <= 0) FX.bolts.splice(i, 1); }
   for (let i = FX.rings.length - 1; i >= 0; i--) { const r = FX.rings[i]; r.life -= dt; r.r += (r.max - r.r) * Math.min(1, dt * 9); if (r.life <= 0) FX.rings.splice(i, 1); }
   updateProjFX(dt);   // FX d'impact 3D des projectiles (anneaux + débris en monde, pas en overlay écran)
 }
 function drawFXOverlay(g) {
   for (const r of FX.rings) { g.globalAlpha = clamp(r.life / 0.45, 0, 1); g.strokeStyle = r.c; g.lineWidth = 2; g.beginPath(); g.arc(r.x, r.y, r.r, 0, 7); g.stroke(); }
   g.globalAlpha = 1;
-  for (const b of FX.bolts) { const w = b.crit ? 5 : 3, jit = b.crit ? 30 : 18; if (b.crit) { g.shadowColor = '#ff5a3a'; g.shadowBlur = 16; } g.strokeStyle = b.crit ? (b.life > 0.2 ? '#ff6a4a' : '#d01404') : (b.life > 0.2 ? '#ffffff' : '#ffd24a'); g.lineWidth = b.life > 0.2 ? w : w - 1; g.beginPath(); let yy = 0, xx = b.x; g.moveTo(xx, 0); while (yy < b.y) { yy += 22; xx = b.x + (fxr() - 0.5) * jit; g.lineTo(xx, Math.min(yy, b.y)); } g.stroke(); g.shadowBlur = 0; }
   for (const p of FX.parts) { g.globalAlpha = clamp(p.life / p.max, 0, 1); g.fillStyle = p.c; g.fillRect(p.x, p.y, p.s, p.s); }
   g.globalAlpha = 1;
   g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -1189,16 +1289,25 @@ function projGeo() {
     pos.setXYZ(i, pos.getX(i) * k, pos.getY(i) * k, pos.getZ(i) * k);
   }
   rock.computeVertexNormals();
-  _projGeo = { shaft, head, fletch, rock };
+  // Javelot (Valkyries d'Asgard) : hampe longue et fine, fer en feuille aplati, sans empennage.
+  const jShaft = new THREE.CylinderGeometry(0.035, 0.025, 1.9, 6); jShaft.rotateX(Math.PI / 2);
+  const jHead = new THREE.ConeGeometry(0.1, 0.42, 4); jHead.scale(1, 1, 0.45); jHead.rotateX(Math.PI / 2); jHead.translate(0, 0, 1.14);
+  _projGeo = { shaft, head, fletch, rock, jShaft, jHead };
   return _projGeo;
 }
 // Géométries LUMINEUSES du Trait d'Atalante (flèche sublimée) — construites une seule fois, partagées par toutes les flèches.
-let _traitHaloGeo = null, _traitTrailGeo = null;
-function traitHaloGeo() { if (!_traitHaloGeo) _traitHaloGeo = new THREE.SphereGeometry(0.32, 10, 8); return _traitHaloGeo; }
+function traitHaloGeo() { return sharedG('traitHalo', () => new THREE.SphereGeometry(0.32, 10, 8)); }
 function traitTrailGeo() {   // cône effilé (comète) orienté vers l'arrière (−Z) : base à l'arrière de la hampe, pointe qui s'estompe
-  if (!_traitTrailGeo) { const c = new THREE.ConeGeometry(0.18, 1.7, 8); c.rotateX(-Math.PI / 2); c.translate(0, 0, -0.85); _traitTrailGeo = c; }
-  return _traitTrailGeo;
+  return sharedG('traitTrail', () => new THREE.ConeGeometry(0.18, 1.7, 8).rotateX(-Math.PI / 2).translate(0, 0, -0.85));
 }
+/* Volley of Garuda's birds: one flat feather, quill at the back (−Z), pale shaft on both faces. */
+function featherGeo() {
+  return sharedG('feather', () => {
+    const s = new THREE.Shape(); s.moveTo(0, -0.62); s.quadraticCurveTo(0.2, -0.3, 0.17, 0.18); s.quadraticCurveTo(0.12, 0.5, 0, 0.68); s.quadraticCurveTo(-0.1, 0.45, -0.12, 0.1); s.quadraticCurveTo(-0.14, -0.3, 0, -0.62);
+    return new THREE.ShapeGeometry(s, 5).rotateX(Math.PI / 2);
+  });
+}
+function quillGeo() { return sharedG('quill', () => new THREE.CylinderGeometry(0.012, 0.024, 1.5, 4).rotateX(Math.PI / 2).translate(0, 0, -0.1)); }
 /* TIR DES TOURS (docs/04) — départ du tir : `muzzle` du modèle du palier (js3d/models.js), en monde (orientation et taille de rang incluses). */
 function towerMuzzle(b, out) {
   const o = B3.get(b.id), d = BUILDING_MODELS[b.defId], m = d && ((d.tiers && d.tiers[b.rank]) || d).muzzle;
@@ -1209,20 +1318,31 @@ function towerMuzzle(b, out) {
 const _chargeMat = {};
 function chargeMat(c, o) { return _chargeMat[c] || (_chargeMat[c] = new THREE.MeshBasicMaterial({ color: new THREE.Color(c), transparent: true, opacity: o, depthTest: false, depthWrite: false })); }
 const SHOT_SIZE = { mortel: 0.8, mythique: 1, legendaire: 1.4 };   // le tir grossit avec le palier de la tour
-let _waveGeo = null, _strikeGeo = null;
-function waveGeo() { if (!_waveGeo) _waveGeo = new THREE.TorusGeometry(0.5, 0.055, 6, 22); return _waveGeo; }   // anneau face à +Z (sens du vol)
-function strikeGeo() { if (!_strikeGeo) _strikeGeo = new THREE.CylinderGeometry(1, 1, 1, 7); return _strikeGeo; }   // segment unité, mis à l'échelle
+function waveGeo() { return sharedG('wave', () => new THREE.TorusGeometry(0.5, 0.055, 6, 22)); }   // anneau face à +Z (sens du vol)
+function strikeGeo() { return sharedG('strike', () => new THREE.CylinderGeometry(1, 1, 1, 7)); }   // segment unité, mis à l'échelle
 const _boneWorld = new THREE.Vector3();
 const _rootWorld = new THREE.Vector3();   // temp : position monde de l'os racine (suivi visuel root-motion, updateUnit)
 const _headWorld = new THREE.Vector3();   // temp : position monde de l'ŒIL (origine du Rayon de l'œil, buildBeam)
 const _qPitch = new THREE.Quaternion();   // temp : rotation de pitch additive de la tête (Rayon de l'œil, updateUnit)
+/* Tirs des créatures de Svarga (docs/04, contrat du projectile) : venin des Nagas, souffle de Vasuki, note de Vishvavasu.
+ * Chaque ligne = une sphère [couleur (null = projColor), opacité, taille, allongement, x, y, z, lumineuse (true), en volume et opaque ('solid') ou voile sans profondeur ('soft')]. */
+const SVARGA_SHOTS = {
+  venom:  [[null, 1, 0.36, 1.6, 0, 0, 0, 'solid'], [null, 1, 0.2, 1.5, 0.07, -0.04, -0.32, 'solid'], [null, 1, 0.12, 1.3, -0.05, 0.04, -0.52, 'solid'], [null, 0.35, 0.6, 1.8, 0, 0, -0.08, true]],
+  breath: [[null, 0.22, 1.5, 1.3, 0.05, 0.3, -1.55, 'soft'], [null, 0.36, 1.3, 1.3, -0.1, 0.2, -1.15, 'soft'], [null, 0.5, 1.1, 1.3, 0.08, 0.1, -0.78, 'soft'],
+    ['#d8401c', 0.62, 1, 1.6, -0.04, 0.03, -0.42, 'soft'], ['#ff7a22', 0.75, 0.84, 1.7, 0.03, 0, -0.12, 'soft'], ['#ffb93c', 0.85, 0.6, 1.8, 0, -0.01, 0.12, 'soft'], ['#fff0b0', 0.9, 0.34, 1.9, 0, 0, 0.26, 'soft']],
+  note:   [['#fffbe8', 0.95, 0.42, 1, 0, 0, 0, true], [null, 0.5, 0.95, 1, 0, 0, 0, true], [null, 0.35, 0.4, 3.2, 0, 0, -0.7, true]],
+};
+const _featherMat = {};
+function featherMat(c) { return _featherMat[c] || (_featherMat[c] = new THREE.MeshLambertMaterial({ color: new THREE.Color(c), side: THREE.DoubleSide })); }
+const _softMat = {};
+function softMat(c, o) { const k = c + o; return _softMat[k] || (_softMat[k] = new THREE.MeshBasicMaterial({ color: new THREE.Color(c), transparent: true, opacity: o, depthWrite: false })); }
 function buildProjectile(pr) {
   const G = projGeo();
   const g = new THREE.Group();
   // On PRÉSERVE le kind exact ('rock' / 'arrow' / 'trait-arrow') : le Trait d'Atalante est une flèche SUBLIMÉE, distincte
   //   du tir de base (halo radiant + traînée cométaire + pointe lumineuse). updateProjectile la traite comme une flèche
   //   (arc tendu, orientée vélocité) car o.kind !== 'rock'.
-  const kind = ['rock', 'trait-arrow', 'wave', 'sunray', 'bolt'].indexOf(pr.kind) >= 0 ? pr.kind : 'arrow';
+  const kind = ['rock', 'trait-arrow', 'wave', 'sunray', 'bolt', 'javelin', 'venom', 'breath', 'note', 'plume'].indexOf(pr.kind) >= 0 ? pr.kind : 'arrow';
   const tower = pr.src && pr.src.type === 'tower' ? pr.src : null, size = tower ? SHOT_SIZE[tower.rank] || 1 : 1;
   const strike = kind === 'sunray' || kind === 'bolt';   // charge sur la tour, puis frappe instantanée (spawnTowerStrike)
   const tint = pr.c || '#ffe9a0';
@@ -1249,6 +1369,23 @@ function buildProjectile(pr) {
     const halo = new THREE.Mesh(traitHaloGeo(), gmat(core.glow, 0.5)); g.add(halo);   // halo sphérique doux
     const trail = new THREE.Mesh(traitTrailGeo(), gmat(core.trail, 0.55));            // comète effilée vers l'arrière (−Z)
     trail.position.z = -0.9; g.add(trail);
+  } else if (SVARGA_SHOTS[kind]) {
+    let order = 0;   // drawn back to front, in the order of the table
+    for (const [c, o, k, len, x, y, z, glow] of SVARGA_SHOTS[kind]) {
+      const m = new THREE.Mesh(traitHaloGeo(), glow === 'solid' ? mat(c || tint) : glow === 'soft' ? softMat(c || tint, o) : (glow ? gmat : emat)(c || tint, o)); m.scale.set(k, k, k * len); m.position.set(x, y, z); m.renderOrder = ++order; g.add(m);
+    }
+    if (kind === 'note') { const r = new THREE.Mesh(waveGeo(), emat(tint, 0.8)); r.scale.setScalar(0.7); g.add(r); }
+  } else if (kind === 'plume') {   // three feathers in a fan, each rolled its own way
+    for (const [x, y, z, yaw, roll, k] of [[0, 0, 0.24, 0, 0.5, 0.8], [0.2, 0.04, -0.1, 0.16, 1.1, 0.64], [-0.2, -0.03, -0.16, -0.16, -0.5, 0.64]]) {
+      const f = new THREE.Group(), vane = new THREE.Mesh(featherGeo(), featherMat(tint));
+      f.add(vane, new THREE.Mesh(quillGeo(), mat('#f4ead2'))); f.position.set(x, y, z); f.rotation.set(0, yaw, roll); f.scale.setScalar(k); g.add(f);
+    }
+  } else if (kind === 'javelin') {
+    g.add(new THREE.Mesh(G.jShaft, mat(pr.c && pr.c !== '#ffe9a0' ? '#33251d' : '#8a6a3c')), new THREE.Mesh(G.jHead, mat('#c9d2dc')));
+    if (pr.c && pr.c !== '#ffe9a0') {   // projColor de la créature (rangs 3 à 7) : la pointe jette des étincelles
+      const tip = new THREE.Mesh(traitHaloGeo(), gmat(pr.c, 0.75)); tip.scale.setScalar(0.24); tip.position.z = 1.15; g.add(tip);
+      const trail = new THREE.Mesh(traitTrailGeo(), gmat(pr.c, 0.4)); trail.scale.set(0.35, 0.35, 0.9); trail.position.z = -0.3; g.add(trail);
+    }
   } else {
     g.add(new THREE.Mesh(G.shaft, mat('#8a6a3c')));         // hampe bois
     const head = new THREE.Mesh(G.head, mat('#d8c690')); g.add(head);   // pointe bronze
@@ -1312,8 +1449,9 @@ function updateProjectile(o, pr, dt) {
   const slope0 = (o.kind === 'rock') ? ROCK_TAN : ARROW_TAN;
   const cQuad = (PROJ_LAUNCH_Y - h0 - slope0 * Dhand) / (Dhand * Dhand);
   const xh = s * Dhand;                                     // distance horizontale parcourue depuis la main
-  const ny = o.kind === 'wave' ? h0 + (PROJ_LAUNCH_Y - h0) * s : h0 + slope0 * xh + cQuad * xh * xh;   // l'onde file tout droit
-  if (o.kind === 'wave') o.group.scale.setScalar((0.6 + 0.9 * p) * o.size);
+  const flat = o.kind === 'wave' || o.kind === 'breath' || o.kind === 'note';   // onde, souffle et note filent tout droit
+  const ny = flat ? h0 + (PROJ_LAUNCH_Y - h0) * s : h0 + slope0 * xh + cQuad * xh * xh;
+  if (o.kind === 'wave' || o.kind === 'breath') o.group.scale.setScalar((0.6 + 0.9 * p) * o.size);
   if (o.kind === 'rock') {
     o.group.position.set(nx, ny, nz);
     o.group.rotateOnAxis(o.spinAxis, o.spinSpeed * (dt || 0));   // culbute continue
@@ -1336,9 +1474,8 @@ function updateProjectile(o, pr, dt) {
 
 /* --- FX d'impact 3D (poof flèche / éclat de poussière rocher) — meshes éphémères poolés, recyclés à mort --- */
 const PFX = { ring: [], debris: [], strike: [] };
-let _ringGeo = null, _debrisGeo = null;
-function ringGeo() { if (!_ringGeo) _ringGeo = new THREE.RingGeometry(0.2, 0.55, 16); return _ringGeo; }
-function debrisGeo() { if (!_debrisGeo) _debrisGeo = new THREE.IcosahedronGeometry(0.12, 0); return _debrisGeo; }
+function ringGeo() { return sharedG('impactRing', () => new THREE.RingGeometry(0.2, 0.55, 16)); }
+function debrisGeo() { return sharedG('debris', () => new THREE.IcosahedronGeometry(0.12, 0)); }
 /* Éclat lumineux à l'impact : halo qui s'étend + gerbe d'étincelles (Trait d'Atalante, rayon et éclair des tours). */
 function spawnFlash(x, y, z, core, glow, n, k) {
   const flash = new THREE.Mesh(traitHaloGeo(), gmat(core, 0.9)); flash.material = flash.material.clone();
@@ -1388,6 +1525,7 @@ function spawnProjImpact(posVec, kind, color) {
     spawnFlash(x, y, z, fx.core, fx.glow, 10, 1);
     return;
   }
+  if (kind === 'breath' || kind === 'note') { spawnFlash(x, y, z, kind === 'note' ? '#fffbe8' : '#ffb347', kind === 'note' ? color : '#ff6a2a', 6, 0.7); return; }
   // anneau de poussière qui s'étend (au sol sous l'impact)
   const ring = new THREE.Mesh(ringGeo(), emat(kind === 'rock' ? '#b8a888' : (color || '#ffe9a0'), 0.6));
   ring.material = ring.material.clone(); ring.rotation.x = -Math.PI / 2;
@@ -1476,9 +1614,6 @@ function updateBeam(o, bm) {
   o.glow.material.opacity = 0.4 * op;
   o.flash.material.opacity = 0.85 * op;
   o.flash.scale.setScalar(0.7 + 0.6 * op);   // l'éclat de départ se resserre en fondant
-}
-function disposeBeam(o) {
-  o.group.traverse(function (n) { if (n.isMesh) { n.geometry.dispose(); n.material.dispose(); } });
 }
 /* Cyclopean wall: courses of rough blocks over the lane width. Block sizes vary with the wall id only (no world.rng);
  * geometries and materials come from the shared box()/mat() caches, so nothing is disposed. */

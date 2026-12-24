@@ -13,8 +13,8 @@
 const MFMenu = (function () {
   const ART = 'assets/ui/menus/';
   const MODE_ART = { ia: 'card-duel.jpg', sandbox: 'card-sable.jpg' };
-  const GOD_ART = { olympe: 'card-olympe.jpg', khemet: 'card-khemet.jpg' };
-  const SKY_ART = { olympe: 'bg-olympe.jpg', khemet: 'bg-khemet.jpg' };
+  const GOD_ART = { olympe: 'card-olympe.jpg', khemet: 'card-khemet.jpg', asgard: 'card-asgard.jpg', svarga: 'card-svarga.jpg' };
+  const SKY_ART = { olympe: 'bg-olympe.jpg', khemet: 'bg-khemet.jpg', asgard: 'bg-asgard.jpg', svarga: 'bg-svarga.jpg' };
   // Fresco (assets/ui/menu-bg.png, 1672 px wide): x of each pantheon in the picture, and zoom of its band.
   // openZoom: closer when chosen, so that the neighbour's gods do not show twice.
   const FRESCO = { w: 1672, h: 941, bands: [
@@ -22,12 +22,11 @@ const MFMenu = (function () {
     { id: 'svarga', fx: 1095, zoom: 1.25 }, { id: 'asgard', fx: 1445, zoom: 1.25, openZoom: 1.8 },
   ] };
 
-  // Portraits for the end screen: the AI may play any pantheon, even one the player cannot pick yet.
-  const PORTRAIT = Object.assign({ asgard: 'card-asgard.jpg', svarga: 'card-svarga.jpg' }, GOD_ART);
+  const PORTRAIT = GOD_ART;   // end screen
   const OTHER_ART = ['bg-options.jpg', 'bg-codex.jpg', 'card-reprendre.jpg', 'card-refaire.jpg', 'card-menu.jpg', 'card-film.jpg', 'card-histoire.jpg', 'card-galerie.jpg', 'card-guide.jpg'];
 
   let ui = null, start = null;          // MFUI and startGame() of the active renderer
-  let game = null;                      // 3D only: { world(), player(), restart(), sandbox(left, right) }
+  let game = null;                      // 3D only: { world(), player(), restart(), sandbox(left, right), preload(faction), loading() → null or 0..1 }
   let page = 0, watched = '';           // Codex story page ; last options state painted
   let root = null, stage = null, toastEl = null;
   let built = '', langOpen = false, god = 'olympe', preloaded = false;
@@ -52,6 +51,9 @@ const MFMenu = (function () {
   const levels = () => `<div class="mfm-levels" role="group" aria-label="${esc(tr('Difficulté'))}">`
     + AI_LEVEL_IDS.map((id) => `<button type="button" data-act="level" data-id="${id}"><b>${esc(AI_LEVELS[id].nom)}</b><small>${esc(levelNote(id))}</small></button>`).join('') + '</div>';
 
+  // Fog of war, chosen before the game (docs/01). The 2D renderer does not draw it: no switch there.
+  const fog = () => (game ? `<button type="button" class="mfm-fog" role="switch" data-act="toggle" data-id="fogOfWar"><span>${esc(tr('Brouillard de guerre'))}</span><i class="mfm-toggle" aria-hidden="true"></i></button>` : '');
+
   /* --- Cards --- */
   function cardsHome() {
     const cards = modes().map((m) => {
@@ -73,7 +75,7 @@ const MFMenu = (function () {
     return `<div class="mfm-bg">${Object.keys(SKY_ART).map((id) => `<img data-sky="${id}" src="${ART + SKY_ART[id]}" alt="" draggable="false">`).join('')}</div><div class="mfm-fade"></div>`
       + `<div class="mfm-choice"><header><h1>${esc(tr('Sous quel ciel ?'))}</h1><button type="button" data-act="back">${esc(tr('Retour'))}</button></header>`
       + `<div class="mfm-gods" role="group" aria-label="${esc(tr('Panthéon'))}">${gods}</div>`
-      + `<footer>${levels()}<button type="button" class="mfm-play" data-act="play">${esc(tr('Jouer ce lot'))}</button></footer></div>`;
+      + `<footer>${levels()}${fog()}<button type="button" class="mfm-play" data-act="play">${esc(tr('Jouer ce lot'))}</button></footer></div>`;
   }
 
   /* --- Fresco --- */
@@ -86,7 +88,7 @@ const MFMenu = (function () {
     const nav = modes().map((m) => `<button type="button" data-act="mode" data-id="${m.id}"${m.available ? '' : ' disabled'}${m.id === 'ia' ? ' aria-pressed="true"' : ''}>${esc(m.nom)}${m.available ? '' : ' · ' + esc(tr('à venir'))}</button>`).join('');
     return `${bands}<header class="mfm-top"><h1>Myths Fight</h1><nav class="mfm-tabs" aria-label="${esc(tr('Modes de jeu'))}">${nav}</nav>`
       + `<nav class="mfm-links" aria-label="${esc(tr('Menu'))}"><button type="button" data-act="codex">${esc(tr('Codex'))}</button><button type="button" data-act="options">${esc(tr('Options'))}</button>${langWidget()}</nav></header>`
-      + `<section class="mfm-arena"><h2></h2><p class="mfm-line"></p><div class="mfm-open">${levels()}<p class="mfm-note"></p><button type="button" class="mfm-play" data-act="play">${esc(tr("Entrer dans l'Arène"))}</button></div><p class="mfm-closed">${esc(tr('En développement'))}</p></section>`
+      + `<section class="mfm-arena"><h2></h2><p class="mfm-line"></p><div class="mfm-open">${levels()}<p class="mfm-note"></p>${fog()}<button type="button" class="mfm-play" data-act="play">${esc(tr("Entrer dans l'Arène"))}</button></div><p class="mfm-closed">${esc(tr('En développement'))}</p></section>`
       + `<button type="button" class="mfm-switch" data-act="style" data-id="cartes"><svg aria-hidden="true" viewBox="0 0 44 40"><g stroke="#12142B" stroke-width="1.5"><rect x="5" y="8" width="17" height="26" rx="2.5" fill="#B4AECB" transform="rotate(-14 13 21)"/><rect x="22" y="8" width="17" height="26" rx="2.5" fill="#F6C453" transform="rotate(14 31 21)"/><rect x="13.5" y="4" width="17" height="27" rx="2.5" fill="#FFF6E3"/></g><path d="M22 11L26 17.5L22 24L18 17.5Z" fill="#12142B"/></svg>${esc(tr('Menu cartes'))}</button>`;
   }
   // Places the four bands: slanted columns on a wide screen, slanted rows on a tall one. The chosen band is wider.
@@ -140,7 +142,7 @@ const MFMenu = (function () {
         + FACTION_MENU_IDS.map((id) => (factionLocked(id) || !GOD_ART[id]
           ? `<button type="button" disabled>${img('card-dos.jpg')}<b>${esc(FACTIONS[id].nom)}</b><small>${esc(tr('À venir'))}</small></button>`
           : `<button type="button" data-act="side" data-side="${side}" data-id="${id}">${img(GOD_ART[id])}<b>${esc(FACTIONS[id].nom)}</b></button>`)).join('') + '</div></div></section>').join(`<i class="mfm-versus" aria-hidden="true">${esc(tr('contre'))}</i>`)
-      + `</main><footer><p>${fill(esc(tr("Or illimité, aucune IA. Vous jouez les deux camps : {0} passe de l'un à l'autre.")), `<kbd>${esc(keyLabel(Keybinds.get('sandboxSide')))}</kbd>`)}</p><button type="button" class="mfm-play" data-act="sandbox">${esc(tr('Lancer la partie'))}</button></footer></div>`;
+      + `</main><footer><p>${fill(esc(tr("Or illimité, aucune IA. Vous jouez les deux camps : {0} passe de l'un à l'autre.")), `<kbd>${esc(keyLabel(Keybinds.get('sandboxSide')))}</kbd>`)}</p>${fog()}<button type="button" class="mfm-play" data-act="sandbox">${esc(tr('Lancer la partie'))}</button></footer></div>`;
   }
 
   /* --- Options, key bindings included --- */
@@ -213,14 +215,22 @@ const MFMenu = (function () {
       + `<div><button type="button" class="mfm-play" data-act="restart">${esc(won ? tr('Rejouer') : tr('Revanche'))}</button><button type="button" class="mfm-second" data-act="quit">${esc(tr('Menu principal'))}</button></div></main></div>`;
   }
 
+  // A game waits for its first models (render3d.js, loadGameModels).
+  function loading() {
+    const me = game.player().faction, w = game.world(), foe = w.players[w.players.left.faction === me ? 'right' : 'left'].faction;
+    return `<div class="mfm-bg">${img(SKY_ART[me] || 'bg-codex.jpg')}</div><div class="mfm-fade"></div>`
+      + `<div class="mfm-wait"><h1>${esc(fill(tr('{0} contre {1}'), FACTIONS[me].nom, FACTIONS[foe].nom))}</h1><p role="status">${esc(tr('Chargement…'))}</p><i aria-hidden="true"><b></b></i></div>`;
+  }
+
   /* --- State → page --- */
   const INNER = { sandbox: ['sable', sandbox], options: ['options', options], codex: ['codex', codex], pause: ['pause', pause], over: ['fin', over] };
-  const VIEW_OF = { accueil: cardsHome, choix: cardsChoice, fresque: fresco, histoire: story, guide: guide };
+  const VIEW_OF = { accueil: cardsHome, choix: cardsChoice, fresque: fresco, histoire: story, guide: guide, attente: loading };
   Object.values(INNER).forEach((v) => { VIEW_OF[v[0]] = v[1]; });
   function screen() {   // '' = nothing to show, the game (or the 2D canvas menus) has the screen
     if (ui.mode === 'menu' || ui.mode === 'faction') return style() === 'fresque' ? 'fresque' : ui.mode === 'faction' ? 'choix' : 'accueil';
     if (!game) return '';
     if (ui.mode === 'codextext') return ui.codexPage === 'guide' ? 'guide' : 'histoire';
+    if (ui.mode === 'play') return game.loading() == null ? '' : 'attente';
     return INNER[ui.mode] ? INNER[ui.mode][0] : '';
   }
   const setting = (key) => (key === 'renderer' ? window.MF_RENDER : MFSettings.get(key));
@@ -230,7 +240,7 @@ const MFMenu = (function () {
     root.querySelectorAll('[data-act="god"]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === god));
     root.querySelectorAll('[data-act="level"]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === ui.difficulty));
     root.querySelectorAll('[data-sky]').forEach((i) => i.classList.toggle('is-on', i.dataset.sky === (i.dataset.side ? ui[i.dataset.side === 'left' ? 'sandboxLeft' : 'sandboxRight'] : god)));
-    if (game) paintInner();
+    if (game) { paintInner(); preload(); }
     const arena = root.querySelector('.mfm-arena');
     if (arena) {
       arena.querySelector('h2').textContent = F.nom;
@@ -239,6 +249,11 @@ const MFMenu = (function () {
       arena.classList.toggle('is-locked', locked);
       layoutFresco();
     }
+  }
+  function preload() {   // the first models of the pantheon being chosen: the game then starts without waiting
+    const s = screen();
+    if (s === 'choix' || s === 'fresque') { if (!factionLocked(god)) game.preload(god); }
+    else if (s === 'sable') { game.preload(ui.sandboxLeft); game.preload(ui.sandboxRight); }
   }
   function paintInner() {
     const each = (sel, fn) => root.querySelectorAll(sel).forEach(fn), one = (sel, fn) => { const e = root.querySelector(sel); if (e) fn(e); };
@@ -329,6 +344,7 @@ const MFMenu = (function () {
   }
 
   return {
+    esc: esc, fill: fill,   // also used by the HUD (js3d/hud-ui.js)
     init: function (opts) {
       ui = opts.ui; start = opts.start; game = opts.game || null;
       root = document.createElement('div'); root.hidden = true;
@@ -358,6 +374,7 @@ const MFMenu = (function () {
       if (key !== built) { build(); built = key; }
       if (root.hidden) { root.hidden = false; paint(); }
       if (game && watched !== watch()) paint();
+      if (now === 'attente') root.querySelector('.mfm-wait b').style.transform = `scaleX(${game.loading()})`;
       const msg = ui.toastT > 0 ? ui.toastMsg : '';
       if (toastEl.hidden === !!msg) toastEl.hidden = !msg;
       if (msg && toastEl.textContent !== msg) toastEl.textContent = msg;

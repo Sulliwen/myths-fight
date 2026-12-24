@@ -26,6 +26,12 @@ const HUD3D = (function () {
     tempete: 'M4 8H16A2.500 2.500 0 1 0 13.500 5.500M4 12H19A2.500 2.500 0 1 1 16.500 14.500M4 16H12A2.500 2.500 0 1 1 9.500 18.500',
     tsunami: 'M12 3V21M5 4V9A7 5 0 0 0 19 9V4M9 21H15',
     thor: 'M5 4H19V11H5ZM12 11V21M10 21H14',
+    elus: 'M4 21V9L12 3L20 9V21M8 21V12H16V21M12 6V9M12 14V19',
+    agni: 'M12 2C13 7 18 9 18 15A6 6 0 0 1 6 15C6 12 8 11 8 8C10 9 11 6 12 2ZM4 21H20',
+    pesee: 'M12 3V21M8 21H16M4 6H20M4 6L1.500 13H6.500ZM20 6L17.500 13H22.500Z',
+    crue: 'M2 8C5 5 7 5 10 8S15 11 18 8L22 6M2 14C5 11 7 11 10 14S15 17 18 14L22 12M2 20H22',
+    tandava: 'M5 3H19L13 12L19 21H5L11 12ZM8 12H16M3 9A9 9 0 0 0 3 15M21 9A9 9 0 0 1 21 15',
+    gleipnir: 'M3 8C7 3 11 3 12 8S17 13 21 8M3 16C7 11 11 11 12 16S17 21 21 16',
     vajra: 'M12 2V22M7 4C7 9 17 9 17 4M7 20C7 15 17 15 17 20M9 12H15',
     ra_burn: 'M12 8A4 4 0 1 0 12.010 8M12 2V4.500M12 19.500V22M2 12H4.500M19.500 12H22M4.900 4.900L6.700 6.700M17.300 17.300L19.100 19.100M4.900 19.100L6.700 17.300M17.300 6.700L19.100 4.900',
     osiris_ward: 'M12 3L20 6V12C20 17 16 20 12 22C8 20 4 17 4 12V6ZM12 8V16M9 11H15',
@@ -46,9 +52,8 @@ const HUD3D = (function () {
 
   /* --- Small tools --- */
   const style = () => (MFSettings.get('hudStyle') === 'bandeau' ? 'bandeau' : 'cartes');
-  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const fill = (s, ...v) => s.replace(/\{(\d)\}/g, (_, i) => v[+i]);
-  const num = (v, d) => (+v).toLocaleString(MFI18N.getLang(), { maximumFractionDigits: d || 0 });
+  const { esc, fill } = MFMenu, formats = {};   // one number format per language and precision: too slow to build at each refresh
+  const num = (v, d = 0) => { const lang = MFI18N.getLang(), k = lang + d; return (formats[k] || (formats[k] = new Intl.NumberFormat(lang, { maximumFractionDigits: d }))).format(+v); };
   const pct = (k) => Math.max(0, Math.ceil(k * 100)) + (MFI18N.getLang() === 'fr' ? '\u00a0%' : '%');
   const svg = (d, cls) => `<svg${cls ? ` class="${cls}"` : ''} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="${d}"/></svg>`;
   const free = (p) => world.sandbox || spellsDebug(p);          // unlimited gold
@@ -77,7 +82,7 @@ const HUD3D = (function () {
   /* --- Duel: both Sanctuaries, and the front line --- */
   function front() {   // 0 = left Sanctuary, 1 = right Sanctuary
     let l = -1, r = MAP_W + 1;
-    for (const u of world.units) { if (u.dead) continue; if (u.side === 'left') l = Math.max(l, u.x); else r = Math.min(r, u.x); }
+    for (const u of world.units) { if (u.dead || Fog3D.hides(u)) continue; if (u.side === 'left') l = Math.max(l, u.x); else r = Math.min(r, u.x); }
     const a = world.players.left.sanctuaire.x, b = world.players.right.sanctuaire.x;
     const x = l < 0 && r > MAP_W ? (a + b) / 2 : l < 0 ? r : r > MAP_W ? l : (l + r) / 2;
     return Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -147,7 +152,7 @@ const HUD3D = (function () {
   function buildTip(def) {
     const why = buildBlocked(world, player(), def.id), out = [def.nom];
     if (why) out.push(tr(why.why));
-    if (def.type === 'recruit') out.push(fill(tr('{0}, toutes les {1} s'), CREATURES[def.creatureId].nom.mortel, num(def.interval, 1)) + '  ·  ' + (ROLE_LBL[def.role] || def.role), fill(tr('Rapporte {0} or par versement'), def.income));
+    if (def.type === 'recruit') out.push(fill(tr('{0}, toutes les {1} s'), CREATURES[def.creatureId].nom.mortel, num(def.interval, 1)) + '  ·  ' + (ROLE_LBL[def.recruitRole] || def.role), fill(tr('Rapporte {0} or par versement'), def.income));
     else out.push(tr('Tour de défense') + '  ·  ' + tr('Peut se poser sur la route'));
     return out.concat('', def.lore || '').join('\n');
   }
@@ -175,11 +180,28 @@ const HUD3D = (function () {
     const pw = powersOf(p)[i];
     return pw.reqLvl ? fill(tr('Foudre {0}'), pw.reqLvl) : p.cards ? tr('par carte') : fill(tr('{0} or'), pw.unlock);
   }
-  function powerDrain(p, i) { const pw = powersOf(p)[i]; return pw.behavior === 'ra_burn' ? Math.round(raDrain(p)) : pw.drain || 0; }
+  function powerDrain(p, i) { return Math.round(toggleDrain(p, i)); }
+  function osirisText(lvl) {   // what the shield does at a given level
+    const pct = (k) => Math.round(k * 100), out = [fill(tr('Bâtiments et Sanctuaire : −{0} % de dégâts'), pct(osirisStoneAt(lvl)))];
+    if (osirisAlliesAt(lvl)) out.push(fill(tr('Créatures alliées : −{0} % de dégâts'), pct(osirisAlliesAt(lvl))));
+    if (lvl >= CFG.osiris.fire.lvl) out.push(fill(tr('Feu de Rê : {0} dégâts par seconde aux ennemis au contact de vos créatures'), CFG.osiris.fire.dps));
+    return out;
+  }
   function powerTip(p, i) {
     const pw = powersOf(p)[i], key = powerKey(i), out = [divineName(p, i) + (pw.leveled ? ' (' + tr('niv') + ' ' + divinePowerLvl(p, i) + '/' + pw.maxLvl + ')' : '')];
-    if (pw.mode === 'toggle') out.push((pw.dmg ? divineDmgVal(p, i) + ' ' + tr('dég.') + '  ·  ' : '') + tr('Drain') + ' : ' + powerDrain(p, i) + ' ' + tr('Faveur') + '/s');
-    else out.push(divineDmgVal(p, i) + ' ' + tr('dég.') + '  ·  ' + tr('recharge') + ' ' + divineCooldownVal(p, i).toFixed(0) + ' s', tr('Coût') + ' : ' + divineCost(p, i) + ' ' + tr('Faveur'));
+    const dmg = divineDmgVal(p, i), favour = divineCost(p, i), wait = ' ' + divineCooldownVal(p, i).toFixed(0) + ' s', toggle = pw.mode === 'toggle';
+    const hit = pw.dmg ? dmg + ' ' + (pw.behavior === 'agni' ? tr('dég. par s') : tr('dég.')) + '  ·  ' : '';
+    const drain = toggle && tr('Drain') + ' : ' + powerDrain(p, i) + ' ' + tr('Faveur') + '/s', price = tr('Coût') + ' : ' + favour + ' ' + tr('Faveur');
+    if (pw.desc) out.push(pw.desc, hit + (toggle ? drain : tr('Recharge') + wait + '  ·  ' + price));
+    else if (pw.behavior === 'osiris_ward') out.push(...osirisText(divinePowerLvl(p, i)), drain);
+    else if (toggle) out.push(hit + drain);
+    else if (pw.behavior === 'mjolnir') {
+      const M = CFG.mjolnir;
+      out.push(dmg + ' ' + tr('contondant') + ' + ' + Math.round(dmg * M.arcFrac) + ' ' + tr('magique') + '  ·  ' + tr('recharge') + wait,
+        tr('Coût') + ' : ' + favour + ' ' + tr('à') + ' ' + (favour + M.farCost) + ' ' + tr('Faveur'),
+        tr('Étirez la souris à l’opposé de la cible, puis relâchez'), tr('Un second clic le rappelle. Il frappe à l’aller et au retour.'),
+        tr('Planté, il foudroie autour de lui') + ' : ' + Math.max(1, Math.round(dmg * M.sparkFrac)) + ' ' + tr('magique') + ' ' + tr('toutes les 0,2 à 1 s'));
+    } else out.push(dmg + ' ' + tr('dég.') + '  ·  ' + tr('recharge') + wait, price);
     if (!powerUnlocked(p, i)) out.push(tr('Verrouillé') + ' : ' + powerNeed(p, i));
     else {
       if (pw.behavior === 'ra_burn') out.push(tr('Draine la Faveur seulement en tirant'));
@@ -188,14 +210,14 @@ const HUD3D = (function () {
     }
     return out.join('\n');
   }
-  const hasManualRa = (p) => powersOf(p).some((pw) => pw.behavior === 'ra_burn') && raManualUnlocked(p);
+  const hasManualRa = (p) => powerIdx(p, 'ra_burn') >= 0 && raManualUnlocked(p);
   const faith = {
     key: () => { const p = player(); return p.faction + powersOf(p).map((_, i) => +powerUnlocked(p, i)).join('') + hasManualRa(p) + !!p.cards; },
     html: () => {
       const p = player(), list = powersOf(p);
       return `<div class="mfh-powers" style="--n:${list.length}">` + list.map((pw, i) => {
         const open = powerUnlocked(p, i);
-        return `<button type="button" class="mfh-power${open ? '' : ' is-locked'}" data-act="power" data-id="${i}" data-b="p${i}"><i class="mfh-wait"></i>${powerSvg(pw)}<b data-b="n${i}"></b>${open && pw.leveled ? `<small data-b="l${i}"></small>` : ''}<span class="mfh-name">${esc(divineName(p, i))}</span></button>`;
+        return `<button type="button" class="mfh-power${open ? '' : ' is-locked'}" data-act="power" data-id="${i}" data-b="p${i}"><i class="mfh-wait"></i>${powerSvg(pw)}<b data-b="n${i}"></b>${open && pw.leveled ? `<small data-b="l${i}"></small>` : ''}<span class="mfh-name" data-b="m${i}">${esc(divineName(p, i))}</span></button>`;
       }).join('') + (hasManualRa(p) ? `<button type="button" class="mfh-power is-aim" data-act="raaim" data-b="aim">${svg(GLYPH.aim)}<b>${esc(keyLabel(Keybinds.get('raAim')))}</b></button>` : '')
         + `</div><div class="mfh-favor"><p><span>${esc(tr('Faveur'))} <b data-b="fav"></b></span><span data-b="regen"></span></p><i class="mfh-bar" data-b="bar"><i></i><u></u></i></div>`;
     },
@@ -207,15 +229,17 @@ const HUD3D = (function () {
       put(b.bar, '--tick', first > 0 && first < max ? (first / max).toFixed(3) : '-1');
       list.forEach((pw, i) => {
         const el = b['p' + i], open = powerUnlocked(p, i), toggle = pw.mode === 'toggle', on = toggle && !!p.toggles[i], armed = MFUI.divineMode === i, cd = toggle ? 0 : p.powerCd[i], key = powerKey(i);
-        const ready = open && (on || (p.faveur >= divineCost(p, i) && cd <= 0));
+        const next = secondStep(world, p, i);   // running: the button plays its second step
+        const ready = next ? !next.busy : open && (on || (p.faveur >= divineCost(p, i) && cd <= 0));
         put(el, '.is-ready', ready && !toggle); put(el, '.is-on', on || armed); put(el, 'aria-disabled', open && !ready && !armed ? 'true' : null);
         if (toggle) put(el, 'aria-pressed', String(on));
         put(el, '--k', open && cd > 0 ? Math.min(1, cd / divineCooldownVal(p, i)).toFixed(3) : '0');
-        const what = !open ? powerNeed(p, i) : armed ? tr('Annuler') : toggle ? (on ? '−' + powerDrain(p, i) + ' / s' : tr('Inactif')) : cd > 0 ? Math.ceil(cd) + ' s' : '' + divineCost(p, i);
+        const what = !open ? powerNeed(p, i) : next ? (next.busy ? next.note || '…' : b['m' + i].offsetParent ? tr('gratuit') : tr(next.label)) : armed ? tr('Annuler') : toggle ? (on ? '−' + powerDrain(p, i) + ' / s' : tr('Inactif')) : cd > 0 ? Math.ceil(cd) + ' s' : '' + divineCost(p, i);
         put(b['n' + i], 'text', open && !armed && key ? key + ' · ' + what : what);
         put(b['l' + i], 'text', tr('niv') + ' ' + divinePowerLvl(p, i));
         put(el, 'data-tip', armed ? null : powerTip(p, i));
-        put(el, 'aria-label', divineName(p, i) + ', ' + what);
+        const label = next && next.label ? tr(next.label) : divineName(p, i);
+        put(b['m' + i], 'text', label); put(el, 'aria-label', label + ', ' + what);
       });
       if (b.aim) { put(b.aim, 'aria-pressed', String(!!p.raManual)); put(b.aim, '.is-on', !!p.raManual); put(b.aim, 'aria-label', tr('Contrôle manuel')); put(b.aim, 'data-tip', tr('Contrôle manuel') + '\n' + (p.raManual ? tr('Actif — cliquer pour repasser en auto') : tr('Cliquer pour viser manuellement'))); }
     },
@@ -268,10 +292,10 @@ const HUD3D = (function () {
         + `<p class="mfh-text">${esc(info.lore)}</p>`;
     },
     temple: (e) => {
-      const p = player(), list = powersOf(p), locked = list.map((pw, i) => i).filter((i) => !p.unlocked[i]);
+      const p = player(), list = powersOf(p), locked = list.map((pw, i) => i).filter((i) => !p.unlocked[i]), grown = list.map((pw, i) => i).filter((i) => i > 0 && list[i].leveled && p.unlocked[i]);
       return heading(FACTIONS[p.faction].sanctuaire, [esc(FACTIONS[p.faction].nom), `<span data-b="life"></span>`], picture(e))
         + `<div class="mfh-ups">${TRACKS.map((t) => `<button type="button" data-act="divup" data-id="${t[0]}" data-b="up${t[0]}"><b data-b="ut${t[0]}"></b><span data-b="uc${t[0]}"></span></button>`).join('')}</div>`
-        + `<div class="mfh-unlocks">${locked.length ? locked.map((i) => `<button type="button" data-act="unlock" data-id="${i}" data-b="un${i}">${powerSvg(list[i])}<b>${esc(list[i].nom)}</b><span>${p.cards || list[i].reqLvl ? esc(powerNeed(p, i)) : cost(num(list[i].unlock))}</span></button>`).join('') : `<p class="mfh-note">${esc(tr('Tous les pouvoirs sont débloqués.'))}</p>`}</div>`;
+        + `<div class="mfh-unlocks">${grown.map((i) => `<button type="button" data-act="powup" data-id="${i}" data-b="gr${i}">${powerSvg(list[i])}<b data-b="gt${i}"></b><span data-b="gc${i}"></span></button>`).join('')}${locked.length ? locked.map((i) => `<button type="button" data-act="unlock" data-id="${i}" data-b="un${i}">${powerSvg(list[i])}<b>${esc(list[i].nom)}</b><span>${p.cards || list[i].reqLvl ? esc(powerNeed(p, i)) : cost(num(list[i].unlock))}</span></button>`).join('') : grown.length ? '' : `<p class="mfh-note">${esc(tr('Tous les pouvoirs sont débloqués.'))}</p>`}</div>`;
     },
     group: () => {
       const rows = groupInfo(shown()), max = 6, more = rows.length - max;
@@ -332,6 +356,11 @@ const HUD3D = (function () {
           put(b['ut' + t], 'text', max && t === 'power' ? tr('Puissance') : label[t]); put(b['uc' + t], 'text', max ? tr('MAX') : fill(tr('{0} or'), num(c)));
           put(b['up' + t], 'aria-disabled', max || p.gold < c ? 'true' : null); put(b['up' + t], 'data-tip', tip[t]);
         }
+        powersOf(p).forEach((pw, i) => {
+          const el = b['gr' + i]; if (!el) return; const max = powerUpMaxed(p, i), c = powerUpCost(p, i), lvl = divinePowerLvl(p, i);
+          put(b['gt' + i], 'text', pw.nom + ' ' + fill(tr('niv. {0}'), max ? lvl : lvl + 1)); put(b['gc' + i], 'text', max ? tr('MAX') : fill(tr('{0} or'), num(c)));
+          put(el, 'aria-disabled', max || p.gold < c ? 'true' : null); put(el, 'data-tip', [fill(tr('niv. {0}'), max ? lvl : lvl + 1)].concat(osirisText(max ? lvl : lvl + 1)).join('\n'));
+        });
         powersOf(p).forEach((pw, i) => { const el = b['un' + i]; if (el) { put(el, 'aria-disabled', p.cards || pw.reqLvl || p.gold < pw.unlock ? 'true' : null); put(el, 'data-tip', powerTip(p, i)); } });
       }
       if (k === 'unit') {
@@ -379,7 +408,7 @@ const HUD3D = (function () {
     }
     // While something is dragged (building being turned, selection box, card, camera), the panels let the pointer through.
     const g = Cards3D.state(), card = !!g && (g.mode === 'drag' || g.mode === 'press');
-    put(root, '.is-through', !!(MFUI.aim || Marquee3D.pending || orbiting || card));
+    put(root, '.is-through', !!(MFUI.aim || MFUI.pull || Marquee3D.pending || orbiting || card));
     put(root, '.is-carrying', card && g.mode === 'drag');
     put(root, '.is-aiming', canCancel());
     put(root, '.is-picked', !!MFUI.selected); put(root, '.is-up', MFUI.buildMenu);
@@ -419,12 +448,12 @@ const HUD3D = (function () {
   function hideTip() { clearTimeout(tipTimer); tipOwner = null; if (els.tip) els.tip.hidden = true; }
 
   /* --- Commands --- */
-  const said = (r, ok) => { if (r.ok) ok(r); else { toast(tr(r.why)); Sound.error(); } };
+  const said = (r, ok) => { if (r.ok) ok(r); else refuse(tr(r.why)); };
   function castCap(i) {
     const e = MFUI.selected, c = creatureCaps(e)[i];
     if (!c || c.type !== 'activable' || e.side !== player().side) return;
-    if (!c.ready) { toast(c.reason || tr('En charge')); Sound.error(); return; }
-    if (c.def.cible === 'self') said(castAbility(world, e, c.def.id, e.x, e.y), () => { Sound.divine(); MFUI.abilityMode = null; });
+    if (!c.ready) { refuse(c.reason || tr('En charge')); return; }
+    if (c.def.cible === 'self') said(castAbility(world, e, c.def.id, e.x, e.y), () => { Sound.cast(c.def.behavior); MFUI.abilityMode = null; });
     else enterAbilityMode(e, c.def.id);
   }
   function act(name, id) {
@@ -449,6 +478,7 @@ const HUD3D = (function () {
     else if (name === 'muster') e.musterSize = Math.max(0, Math.min(CFG.muster.maxSize, (e.musterSize | 0) + +id));
     else if (name === 'release') { if (forceRecruit(world, e)) { Sound.spawn(e.side); toast(tr('Créature sortie immédiatement')); } }
     else if (name === 'divup') said(upgradeDivine(world, p, id), () => Sound.upgrade());
+    else if (name === 'powup') said(upgradePower(world, p, +id), () => Sound.upgrade());
     else if (name === 'unlock') said(powersOf(p)[+id].reqLvl ? { ok: false, why: 'Pouvoir verrouillé' } : unlockPower(world, p, +id), () => Sound.upgrade());
     else if (name === 'cap') castCap(+id);
     lastRefresh = 0;
@@ -495,7 +525,7 @@ const HUD3D = (function () {
     const lift = (e) => { if (!finger) return; const drag = finger.drag; finger = null; if (!drag) return; e.preventDefault(); if (e.type === 'touchend') Cards3D.up(); else Cards3D.cancel(); MFUI.mx = MFUI.my = -9999; };
     root.addEventListener('touchend', lift, { passive: false }); root.addEventListener('touchcancel', lift, { passive: false });
     root.addEventListener('contextmenu', (e) => { e.preventDefault(); if (canCancel()) backOrCancel(); });
-    root.addEventListener('wheel', (e) => { if (e.target.closest('.mfh-text, .mfh-lore, .mfh-slots.is-scroll')) return; e.preventDefault(); setZoom(zoom * (e.deltaY > 0 ? 0.92 : 1.08)); }, { passive: false });
+    root.addEventListener('wheel', (e) => { if (e.target.closest('.mfh-text, .mfh-lore, .mfh-slots.is-scroll')) return; e.preventDefault(); setZoom(zoom * (e.deltaY > 0 ? 1.08 : 0.92)); }, { passive: false });
     root.addEventListener('click', (e) => {
       if (held) { held = false; return; }   // that was a long press: it showed the tooltip
       if (e.detail && cardOf(e)) return;   // pointer: already handled on press and release (keyboard clicks have no detail)

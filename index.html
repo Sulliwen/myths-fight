@@ -26,7 +26,7 @@
 (function () {
   var SETS = {
     '2d': { canvases: ['game'], scripts: ['js/i18n.js', 'js/data.js', 'js/render.js', 'js/sim.js', 'js/cards.js', 'js/ai.js', 'js/menu-ui.js', 'js/main.js', 'js/vendor/tweakpane.min.js', 'js/debug-stats.js'] },
-    '3d': { canvases: ['scene', 'hud'], scripts: ['js3d/vendor/three.min.js', 'js3d/vendor/GLTFLoader.js', 'js3d/vendor/SkeletonUtils.js', 'js/i18n.js', 'js/data.js', 'js/sim.js', 'js/cards.js', 'js/ai.js', 'js3d/models.js', 'js3d/render3d.js', 'js3d/terrain3d.js', 'js/menu-ui.js', 'js3d/cards3d.js', 'js3d/hud-ui.js', 'js/intro.js', 'js3d/main3d.js', 'js/vendor/tweakpane.min.js', 'js/debug-stats.js'] },
+    '3d': { canvases: ['scene', 'hud'], scripts: ['js3d/vendor/three.min.js', 'js3d/vendor/GLTFLoader.js', 'js3d/vendor/SkeletonUtils.js', 'js/i18n.js', 'js/data.js', 'js/sim.js', 'js/cards.js', 'js/ai.js', 'js3d/models.js', 'js3d/render3d.js', 'js3d/fog3d.js', 'js3d/terrain3d.js', 'js3d/powers3d.js', 'js/menu-ui.js', 'js3d/cards3d.js', 'js3d/hud-ui.js', 'js/intro.js', 'js3d/main3d.js', 'js/vendor/tweakpane.min.js', 'js/debug-stats.js'] },
   };
   function getPref() { try { return localStorage.getItem('mythfight_render'); } catch (e) { return null; } }
   function setPref(v) { try { localStorage.setItem('mythfight_render', v); } catch (e) {} }
@@ -38,16 +38,13 @@
   // crée les canvas nécessaires au rendu choisi
   SETS[cur].canvases.forEach(function (id) { var c = document.createElement('canvas'); c.id = id; document.body.appendChild(c); });
 
-  // charge les scripts en séquence (préserve l'ordre des globals)
-  (function load(i) {
-    var list = SETS[cur].scripts;
-    if (i >= list.length) return;
+  // scripts téléchargés ensemble, exécutés dans l'ordre de la liste (async = false préserve l'ordre des globals)
+  SETS[cur].scripts.forEach(function (src) {
     var s = document.createElement('script');
-    s.src = list[i];
-    s.onload = function () { load(i + 1); };
-    s.onerror = function () { console.error('Myths Fight: échec de chargement', list[i]); };
+    s.src = src; s.async = false;
+    s.onerror = function () { console.error('Myths Fight: échec de chargement', src); };
     document.body.appendChild(s);
-  })(0);
+  });
 })();
 </script>
 </body>

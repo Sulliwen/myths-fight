@@ -926,7 +926,7 @@ function drawWorldOverlays2D(g) {
   drawRaAimReticle2D(g);
   g.restore();
 }
-/* Créature ennemie vivante la plus proche d'un point (mirroir de applyTraitShot — surlignage UNIQUEMENT). */
+/* Créature ennemie vivante la plus proche d'un point (miroir de fireTraitShot — surlignage UNIQUEMENT). */
 function nearestEnemyCreatureToPoint(u, x, y) {
   let best = null, bd = Infinity;
   for (const e of world.units) {

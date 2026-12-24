@@ -164,6 +164,7 @@ const MFSettings = (function () {
     debugSpells: false,         // GOD‑MODE (sorts illimités/niveau max + or illimité) — activé via le bouton MAX en jeu
                                 // (visible seulement quand debugMode). Opt‑in : OFF par défaut, même en local.
     menuTheme: 1,           // thème musical du menu : 1 (défaut, liste de quatre pistes), 2 (second seul) ou 3 (réarrangement orchestral du 1) — voir MENU_THEMES
+    fogOfWar: false,        // brouillard de guerre, choisi avant la partie (docs/01, rendu 3D) ; lu une fois, au lancement
     cardMode: false,        // prototype des cartes en partie (docs/18) : Olympe, rendu 3D, contre l'IA
     menuStyle: 'cartes',    // look du menu principal : 'cartes' ou 'fresque' (js/menu-ui.js, docs/07)
     hudStyle: 'cartes',     // HUD de la 3D : 'cartes' ou 'bandeau' (js3d/hud-ui.js, docs/07)
@@ -231,6 +232,7 @@ const CFG = {
   // 0.0667 ≈ 8/120 → conserve la régén de base historique (~8/s au faveurLvl 0). « à équilibrer »
   faveurRegenPct: 0.0667, // fraction de la Faveur max régénérée par seconde
   unitCap: 130,           // borne anti-explosion (perf)
+  fog: { sanctuary: 230, building: 120 },   // brouillard de guerre (docs/01) : rayon éclairé par un Sanctuaire (toute sa zone) et par un bâtiment « à équilibrer »
   vision: 80,             // champ de vision par défaut (rayon d'acquisition de cible) — voir docs/01
   evolve: { 2: 100, 3: 180, 4: 260, 5: 360, 6: 480, 7: 640 },   // coût PAR DEMEURE pour atteindre ce rang (docs/03) « à équilibrer »
   rankQuota: { 1: 7, 2: 6, 3: 5, 4: 4, 5: 3, 6: 2, 7: 1 },      // demeures max par joueur à ce rang, toutes lignées confondues (docs/03)
@@ -268,7 +270,26 @@ const CFG = {
   sanctuaire: { hp: 1000, armor: 'batiment' },
   buildingArmor: 'batiment',
   // Tsunami (Colère de Poséidon) — vague balayant le couloir. « à équilibrer »
-  tsunami: { speed: 280, thickness: 16, slowDur: 30, slowMul: 0.5 },   // px/s · demi-épaisseur · durée du ralentissement (s) · facteur de vitesse
+  // px/s · demi-épaisseur · dégâts magiques du choc · part de la vie maximale perdue à l'arrivée · étourdissement à l'arrivée (s) · distance d'arrêt devant le Sanctuaire ennemi · écart entre deux rangs emportés · dégâts au Sanctuaire
+  tsunami: { speed: 280, thickness: 16, hit: 20, hurt: 0.1, stun: 1, gate: 30, row: 7, sancDmg: 40 },
+  // Thor's hammer (docs/05, Asgard): power cost = price of the shortest throw, + farCost at the longest. `radius` of the power = electric arc.
+  // Planted: a discharge every sparkMin to sparkMax seconds (random), sparkFrac of its damage as magic, within sparkR.
+  mjolnir: { farCost: 60, minDist: 120, maxDist: 840, halfW: 10, laneReach: 26, arcFrac: 0.5, flyMin: 0.6, flyMax: 1.2, stay: 8, sparkMin: 0.2, sparkMax: 1, sparkFrac: 0.15, sparkR: 45 },
+  // Odin's chosen: seconds the Valhalla stays open, places, first rank refused, seconds of fight (from the first enemy met) and at most, speed until then.
+  elus: { open: 12, cap: 8, rankOut: 7, fight: 10, life: 25, dash: 2.2, gate: 18 },
+  // Indra's vajra: seconds coiled, seconds of fall, share of the wounds given back, health given to allies, push, reach of the click, wounds that half fill the waters.
+  vajra: { coil: 5, fall: 0.33, share: 0.5, heal: 0.25, push: 26, slide: 0.3, pick: 45, half: 80 },
+  // Agni's pyre: seconds without an offering, growth per offering, widest (width of the road), seconds between two burns, longest life.
+  // Shiva's tandava: radius of the fire after 0 to 4 beats, seconds before the first beat, seconds between beats, tolerance around a beat (wide: streamed games lag),
+  // seconds without a second hit after a good beat, burn per second and its step, seconds of fire after the last beat.
+  tandava: { radii: [24, 38, 52, 66, 80], lead: 1.6, period: 1.1, tol: 0.25, rest: 0.3, dps: 10, tick: 0.25, tail: 1 },
+  agni: { left: 6, grow: 3, max: 40, tick: 0.25, life: 45 },
+  // Weighing of the heart: seconds of weighing, seconds before the bite, first rank that is only bitten, share of life it loses, least time between two hearts drawn.
+  pesee: { every: 8, rise: 0.58, rankBite: 7, bite: 0.5, beat: 0.15 },
+  // Flood of the Nile: speed forward and back, furthest reach, distance of the source, health per second (water, black earth), seconds of black earth, seconds between two heals, speed kept by enemies.
+  crue: { speed: 16, back: 200, reach: 700, gate: 18, heal: 0.03, siltHeal: 0.01, silt: 15, tick: 0.5, slow: 0.65 },
+  // Gleipnir: seconds bound, creatures bound, share of a wound passed on, pull and hold in seconds, spread once pulled, share of the way for giants.
+  gleipnir: { bound: 6, max: 6, share: 1 / 3, pull: 0.5, hold: 2, spread: 7, giant: 0.5 },
   // --- Pouvoirs à BASCULE de Khemet (auras à drain de Faveur continu, voir docs/04). « à équilibrer » ---
   // Protection de Rê : rayon solaire AUTO-CIBLANT tiré depuis le centre du Sanctuaire. Tant qu'actif,
   // se TÉLÉGRAPHIE une fois (charge) puis tire un FLUX CONTINU sur l'ennemi le plus proche du Sanctuaire
@@ -295,7 +316,9 @@ const CFG = {
   // lourd) au niveau juste avant l'ultime (aimRateTop, quasi instantané), puis INSTANTANÉ au niveau ultime (maxLvl).
   raProtection: { drainBase: 14, drainPerLvl: 2, chargeDur: 0.5, dmgTick: 0.1, aoeRadius: 34, baseRange: 210, rangePerLvl: 14, manualReqLvl: 6, aimRateBase: 3.5, aimRateTop: 18 },
   // Bouclier d'Osiris : résistance globale des bâtiments + Sanctuaire (tous types d'attaque). drain 12/s → ~40 s d'autonomie.
-  osiris: { drain: 12, resist: 0.5 },
+  // resist : part retirée aux dégâts des bâtiments et du Sanctuaire au niveau 1, + resistStep par niveau. allies : part retirée aux créatures alliées, par niveau.
+  // fire : feu de Rê autour des alliés à partir du niveau `lvl` ; un ennemi au contact de plusieurs alliés ne brûle qu'une fois.
+  osiris: { drain: 12, resist: 0.5, resistStep: 0.05, allies: [0, 0, 0.2, 0.25, 0.3], fire: { lvl: 5, radius: 16, dps: 8, tick: 0.5 } },
   // séparation douce des unités (anti-empilement) — voir docs/01. « à équilibrer »
   // radius < portée de mêlée (≈12) : ne pousse que les unités réellement superposées.
   separation: { radius: 7, strength: 0.5, laneHalf: 16 },
@@ -320,14 +343,14 @@ const CFG = {
   //               chaque pas par le constricteur → libérés vite si le canal rompt (mort du constricteur).
   //   choke     = par rang de la CIBLE : n = durée (s) de décroissance de cadence → ÉTOUFFEMENT ; m = durée (s)
   //               d'étouffement → MORT (timer létal du socle §9.7). Rang 3 (légendaire) ABSENT = IMMUNISÉ.
-  //               L'Hydre divise n ET m par `hydraChokeDiv` (étouffement/mort 2× plus rapides).
+  //               L'Hydre divise n ET m par son `rankConstrict.*.chokeDiv` (étouffement/mort 2× plus rapides).
   //   slowFloor = plancher du facteur de cadence en fin de phase 1 (évite un cooldown quasi infini avant l'étouffement).
   //   Hydre : headStart→headMax têtes (5→9) ; maxConstrict canaux simultanés ; repousse au TRANCHANT (headLossChance
   //           → -1 tête, +regrowCount en regrowDelay s, plafond headMax, + heal healFrac × PV max) ; venin (DoT léger).
   lerne: {
     reach: 10, leash: 0.3, slowFloor: 0.05,
     choke: { mortel: { n: 5, m: 5 }, mythique: { n: 7, m: 7 } },   // legendaire absent = immunisé
-    headStart: 5, headMax: 9, maxConstrict: 3, hydraChokeDiv: 2,
+    headStart: 5, headMax: 9, maxConstrict: 3,
     headLossChance: 0.2, regrowDelay: 5, regrowCount: 2, healFrac: 0.2,
     venom: { dps: 4, dur: 3 },   // filet de poison : DoT léger (magie), rester léger (la constriction reste l'outil de kill)
   },
@@ -445,7 +468,6 @@ const CFG = {
     //   groupEps = MARGE D'HYSTÉRÉSIS DE GROUPE (X) : un porteur déjà dans un groupe arrière garde une pénalité de rang
     //              −formGroup·groupEps → il s'ENGAGE dans le groupe arrière au lieu de se disputer la dernière place du
     //              groupe avant (anti-oscillation quand des traînards sont agglutinés). Garder ≲ rowGap.
-    //   maxRow   = (legacy) borne d'ancien empilement en colonne ; superseded par la partition en groupes (2 rangs/groupe), plus consulté par alignFormations.
     //   holdMax  = plafond (s) du temps d'ATTENTE d'un porteur de 1re ligne du GROUPE 0 (ralentit son avance pour laisser un
     //              traînard combler un créneau latéral libre). Au-delà, ou si aucun traînard proche, le bloc reprend sa marche → anti-stall.
     //   holdReach= portée (unités-sim) de détection d'un traînard rattrapable qui déclenche l'attente (borne la coalescence).
@@ -454,7 +476,7 @@ const CFG = {
     //              occupait (u.formSlot) et ne le cède à un rival que si celui-ci est plus proche du créneau de PLUS de slotEps
     //              → deux porteurs ne se disputent jamais le même interstice frame après frame (anti-oscillation de la 2ᵉ ligne
     //              d'un bloc serré, docs/14 §9.1). ≈ rayon de séparation ; trop grand = un porteur s'accroche à un créneau lointain.
-    align: { frontMax: 4, groupMax: 7, rowGap: 13, strength: 0.06, frontEps: 7, groupEps: 10, slotEps: 6, maxRow: 2, holdMax: 1.5, holdReach: 60, holdSlow: 0.2 },
+    align: { frontMax: 4, groupMax: 7, rowGap: 13, strength: 0.06, frontEps: 7, groupEps: 10, slotEps: 6, holdMax: 1.5, holdReach: 60, holdSlow: 0.2 },
   },
 };
 
@@ -467,6 +489,7 @@ const CFG = {
  *   evolve     : rang maximal (1..7) jusqu'où l'IA fait évoluer ses demeures
  *   sanctuary  : améliore-t-elle son Sanctuaire (puissance/cooldown/faveur) ?
  *   cast       : lance-t-elle des pouvoirs divins ? (false → jamais, ex. Débutant)
+ *   rhythm     : chances de tenir chaque battement du Tāndava de Shiva
  *   castMin    : amas minimal d'unités ennemies pour déclencher le pouvoir divin
  *   castWait   : délai de réessai quand aucune cible (s)
  *   castPad    : délai imposé après un lancer de pouvoir (s)
@@ -480,12 +503,12 @@ const AI_LEVELS = {
   mortelle: {
     nom: 'Mortelle', desc: 'Difficulté moyenne (50 %) : évolue en Mythique (pas de Légendaire).',
     difficulty: 0.5, evolve: 4, sanctuary: true,
-    cast: true, castMin: 5, castWait: 2.0, castPad: 4.0,
+    cast: true, castMin: 5, castWait: 2.0, castPad: 4.0, rhythm: 0.6,
   },
   mythique: {
     nom: 'Mythique', desc: 'Difficulté maximale (100 %) : build soutenu, 1 Légendaire, sorts agressifs.',
     difficulty: 1.0, evolve: 7, sanctuary: true,
-    cast: true, castMin: 4, castWait: 1.5, castPad: 4.0,
+    cast: true, castMin: 4, castWait: 1.5, castPad: 4.0, rhythm: 0.85,
   },
 };
 const AI_LEVEL_IDS = Object.keys(AI_LEVELS);
@@ -684,7 +707,7 @@ const ROLE_COMP = {
   aoe: ['Frappe lourde (magique)', 'Brise les blindés', 'Lent'],
   flyer: ['Volant', 'Mobile', 'Harcèle à distance'],
   heavy: ['Tank de siège', 'Très résistant', 'Lent mais dévastateur'],
-  // 'heavy' = preset PARTAGÉ de mêlée lourde (Troll d'Asgard, Sobek de Khemet, Éléphant de Svarga, et désormais
+  // 'heavy' = preset PARTAGÉ de mêlée lourde (Géants d'Asgard, Sobek de Khemet, Éléphant de Svarga, et désormais
   // les 3 rangs du Cyclope d'Olympe — cf. réconciliation 2026-06-29, attaque de base en mêlée).
   // 'heavySiege' = preset de traits « lanceur de rochers » — RÉSERVÉ / actuellement inutilisé (le Cyclope, son
   // ancien porteur, est repassé en mêlée ; le lancer de rochers est désormais la capacité Catapulter). Conservé
@@ -703,7 +726,7 @@ const FACTIONS = {
       { id: 'orage', nom: 'Orage de Zeus', cost: 150, cooldown: 52, radius: 30, unlock: 0, leveled: false, behavior: 'orage', reqLvl: 6 },
       { id: 'tempete', nom: 'Tempête de Zeus', cost: 240, cooldown: 90, radius: 150, unlock: 0, leveled: false, behavior: 'tempete', reqLvl: 13, critChance: 0.2 },   // radius = zone de dispersion (= réticule) ; 5× l'Orage (30)
       // Colère de Poséidon : tsunami NON ciblé (part du sanctuaire allié vers l'ennemi) → lancé immédiatement (targeted:false).
-      { id: 'poseidon', nom: 'Colère de Poséidon', cost: 120, cooldown: 35, radius: 0, dmg: 40, unlock: 700, leveled: false, behavior: 'tsunami', targeted: false },
+      { id: 'poseidon', nom: 'Colère de Poséidon', cost: 120, cooldown: 35, radius: 0, unlock: 700, leveled: false, behavior: 'tsunami', targeted: false, desc: "Une vague part de votre Sanctuaire et emporte les ennemis jusqu'à leur base. Le choc inflige 20 dégâts magiques. À l'arrivée, chacun perd 10 % de sa vie maximale et reste étourdi 1 s." },
     ],
     tower: { nom: 'Colonne de bronze', lore: "Gardien automate de bronze, façon Talos, qui veille sur le sanctuaire.",
       shot: { kind: 'rock', c: '#8f8a80' } },   // `shot` = apparence du tir (docs/04 « Tir des tours ») : aucun effet sur les dégâts ni leur délai
@@ -877,7 +900,7 @@ const FACTIONS = {
       //  - Le LANCER DE ROCHERS subsiste, mais UNIQUEMENT comme capacité activable « Catapulter » (rankCapacites, clip
       //    Throw, jauge de Faveur) portée par Artisan + Ouranien : frappe de zone à longue portée déclenchée par le
       //    joueur, ≠ attaque de base. Voir `rankCapacites` plus bas (portée propre `portee`, découplée de la mêlée).
-      //  - Le Troll d'Asgard (même rôle 'heavy') reste un tank de mêlée identique — aucun changement.
+      //  - La lignée des Géants d'Asgard (même rôle 'heavy') reste un tank de mêlée identique — aucun changement.
       { id: 'geant', role: 'heavy', b: 'Forge des Cyclopes', lignee: 'Cyclope',
         // Profil de MÊLÉE lourde PARTAGÉ par les 3 rangs : portée de contact 14, gros dégât d'écrasement, cadence
         //   lente, hp de tank. PAS de projectile. « à équilibrer ».
@@ -978,7 +1001,7 @@ const FACTIONS = {
       //   PAR RANG via rankBase. projColor verdâtre = teinte de pétrification (méta projectile, repli projKind 'arrow').
       { id: 'gorgone', role: 'ranged', b: 'Antre des Gorgones', lignee: 'Sœurs Gorgones', projReleaseFrac: 0.57, projColor: '#9fe6a0',
         // Mortel (rangs 1-2) = Dame aux tresses : une archère, flèche ordinaire lâchée comme celle de la Chasseresse (0,62).
-        rankBase: { mortel: { projReleaseFrac: 0.62, projColor: '#ffe9a0' }, mythique: { projReleaseFrac: 0.57 }, mythologique: { projReleaseFrac: 0.57 }, legendaire: { projReleaseFrac: 0.57 } },
+        rankBase: { mortel: { projReleaseFrac: 0.62, projColor: '#ffe9a0' } },
         // CAPACITÉS DE CRÉATURE (docs/14 §9.6) — jauge MANA partagée (régén passive), résolue par rang :
         //   - Euryale (mythique) : « Le Cri d'Euryale » — AUTO, onde en cône qui empile une entrave (→ racine au plafond).
         //   - Méduse (légendaire) : cumule Le Cri + « Regard pétrifiant » — ACTIVABLE en cône (pétrifie par rang de la cible).
@@ -1013,20 +1036,75 @@ const FACTIONS = {
     ],
   },
   asgard: {
-    nom: 'Asgard', accent: '#9fe0ff', banner: '#cfe8ff', sanctuaire: 'Valhalla', locked: true,
-    powers: [{ id: 'thor', nom: 'Marteau de Thor', cost: 50, cooldown: 7, radius: 34, dmg: 60, unlock: 0, leveled: true, maxLvl: 6, behavior: 'strike', up: { baseCost: 130, growth: 1.5, faveurStep: 6, dmgStep: 0.4 } }],
+    nom: 'Asgard', accent: '#9fe0ff', banner: '#cfe8ff', sanctuaire: 'Valhalla', locked: false,
+    powers: [{ id: 'thor', nom: 'Marteau de Thor', cost: 40, cooldown: 20, radius: 34, dmg: 24, unlock: 0, leveled: true, maxLvl: 6, behavior: 'mjolnir', up: { baseCost: 130, growth: 1.5, faveurStep: 6, dmgStep: 0.35 } },
+      { id: 'elus', nom: "Élus d'Odin", cost: 90, cooldown: 45, radius: 0, unlock: 700, leveled: false, behavior: 'elus', targeted: false, desc: "Pendant 12 s, le Valhalla recueille vos morts, huit au plus. Un second clic les renvoie se battre, à pleine vie, pour 10 s." },
+      { id: 'gleipnir', nom: 'Gleipnir', cost: 80, cooldown: 30, radius: 60, unlock: 900, leveled: false, behavior: 'gleipnir', desc: "Lie jusqu'à six ennemis pendant 6 s : quand l'un est blessé, les autres le sont aussi, pour un tiers. Un second clic les traîne ensemble et les immobilise." }],
     tower: { nom: 'Veille de Heimdall', lore: "Tour de guet du gardien du Bifröst, qui voit et entend tout.", shot: { kind: 'wave', c: '#ffd24a' } },   // onde du Gjallarhorn
-    // CONTRAT DE TIMING (combat-sync, docs/10) — fractions MESURÉES sur le clip Attack des nouveaux modèles 2026-12
-    //   (cf. asg_* dans js3d/models.js et docs/12 « Cas du … »). meleeImpactFrac = frame de CONTACT (dégât différé à
-    //   frac × cycle via pendingHits) ; projReleaseFrac = frame où le projectile quitte le bec (Corbeau). Pas de `ranks:`
-    //   côté modèle → même clip, donc même fraction pour les 3 paliers. Timing seulement ; stats « à équilibrer ».
+    // CONTRAT DE TIMING (combat-sync, docs/10) — fractions du clip Attack, communes aux sept rangs de chaque lignée
+    //   (cf. asg_* dans js3d/models.js et docs/12 « Cas des … »). meleeImpactFrac = frame de CONTACT (dégât différé à
+    //   frac × cycle via pendingHits) ; projReleaseFrac = frame où le javelot quitte la main (Valkyries).
+    //   Un corps par palier, mais même durée et même image de contact. Timing seulement ; stats « à équilibrer ».
     lineages: [
-      { id: 'berserker', role: 'melee', b: "Hall d'hydromel", lignee: 'Guerrier viking', meleeImpactFrac: 0.489, noms: { mortel: 'Raider', mythique: 'Berserker', legendaire: 'Einherjar' }, lore: "Le pillard viking, puis le berserker en transe de fureur, enfin l'Einherjar, élu mort au combat et accueilli au Valhalla." },
-      { id: 'loup', role: 'fast', b: 'Tanière des Úlfheðnar', lignee: 'Loups du Ragnarök', meleeImpactFrac: 0.4375, noms: { mortel: 'Loup', mythique: 'Vargr', legendaire: 'Fenrir' }, lore: "Le loup, le Vargr (loup-hors-la-loi), puis Fenrir, le loup monstrueux fils de Loki qui dévorera Odin au Ragnarök." },
-      { id: 'geant', role: 'heavy', b: 'Glacier de Niflheim', lignee: 'Géant de givre', meleeImpactFrac: 0.667, noms: { mortel: 'Troll', mythique: 'Jötunn', legendaire: 'Ymir' }, lore: "Le troll, le Jötunn (géant de givre), puis Ymir, géant primordial né du gel d'où fut façonné le monde." },
-      { id: 'valkyrie', role: 'flyer', b: 'Bosquet des corbeaux', lignee: 'Aile d\'Odin', projReleaseFrac: 0.476, noms: { mortel: 'Corbeau', mythique: 'Valkyrie', legendaire: 'Brynhild' }, lore: "Le corbeau messager d'Odin, la Valkyrie qui choisit les morts au combat, puis Brynhild, la plus illustre des Valkyries." },
-      { id: 'draugr', role: 'tank', b: 'Tertre funéraire', lignee: 'Mort-vivant de Hel', meleeImpactFrac: 0.556, noms: { mortel: 'Draugr', mythique: 'Haugbúi', legendaire: 'Élu de Hel' }, lore: "Le draugr (mort-vivant), le haugbúi qui hante son tertre, puis le champion de Hel, déesse du royaume des morts." },
-      { id: 'serpent', role: 'aoe', b: 'Fjord de Midgard', lignee: 'Engeance de Midgard', meleeImpactFrac: 0.528, noms: { mortel: 'Serpent', mythique: 'Lindorm', legendaire: 'Jörmungandr' }, lore: "Le serpent, le Lindorm, puis Jörmungandr, le serpent-monde si grand qu'il ceint Midgard en se mordant la queue." },
+      { id: 'berserker', role: 'melee', b: "Hall d'hydromel", lignee: "Guerriers-ours", meleeImpactFrac: 0.489,
+        noms: { mortel: "Raider", mythique: "Berserker", mythologique: "Böðvarr Bjarki", legendaire: "Einheri" },
+        rankLore: {
+          mortel: "Dans la brume, le veilleur a crié à l'ours. C'était un homme sous une peau d'ours, la tête de la bête sur le crâne, la hache au poing. Le veilleur n'a pas eu le temps de rire de son erreur.",
+          mythique: "La peau ne s'enlève plus. Il va sans cotte, mord le bord de son bouclier, et ni le feu ni le fer ne le blessent. Quand la fureur retombe, il demande qui a gagné.",
+          mythologique: "Le roi Hrólfr se battait, et Bjarki restait assis dans la salle. Devant le roi, un ours géant brisait les rangs. On vint tirer Bjarki de son banc : il se leva, et l'ours disparut.",
+          legendaire: "Il est mort debout, et une Valkyrie l'a vu. Au Valhalla, il tombe chaque jour sous les coups de ses frères, et chaque soir ils boivent ensemble. Il s'exerce pour la bataille qu'ils perdront.",
+        },
+        lore: "Le raider, que sa peau d'ours fait prendre pour la bête ; le Berserker, dont la peau ne s'enlève plus ; Böðvarr Bjarki, assis dans la salle pendant que son ours combat pour le roi ; enfin l'Einheri, élu du Valhalla, qui tombe le jour et festoie le soir en attendant le Ragnarök." },
+      { id: 'loup', role: 'fast', b: 'Tanière des Úlfheðnar', lignee: "Loups du Ragnarök", meleeImpactFrac: 0.4375,
+        noms: { mortel: "Loup", mythique: "Vargr", mythologique: "Sköll", 6: "Hati", legendaire: "Fenrir" },
+        rankLore: {
+          mortel: "Gris, maigre, le museau rouge du dernier repas. Un lien rompu lui pend au cou : quelqu'un a cru pouvoir l'attacher. On n'a retrouvé ni l'autre bout, ni la main qui le tenait.",
+          mythique: "Dans la forêt de Fer, une vieille géante nourrit la race de Fenrir. Celui-ci est haut comme un cheval, et le rouge de sa gueule ne part plus. Dans le Nord, un même mot dit le loup et le hors-la-loi.",
+          mythologique: "Le soleil ne traverse pas le ciel, il fuit. Sköll court derrière lui, une braise déjà prise entre les dents. Il n'a jamais ralenti. Le jour de la morsure est écrit.",
+          6: "À son frère le soleil, à lui la lune. Hati la suit chaque nuit, gris comme elle, du sang sur le poil. Le soir où il la tiendra, les étoiles quitteront le ciel avec elle.",
+          legendaire: "Deux chaînes de fer ont cédé. Le troisième lien était doux comme la soie ; il a coûté sa main à Týr, et il a cédé aussi. Une épée est restée plantée dans sa gueule. Odin sait qui vient.",
+        },
+        lore: "Le loup au museau rouge, qu'aucun lien n'a retenu ; le Vargr de la forêt de Fer, de la race de Fenrir ; Sköll, qui chasse le soleil, et Hati, qui chasse la lune ; enfin Fenrir, fils de Loki, qui rompt son lien pour dévorer Odin au Ragnarök." },
+      { id: 'geant', role: 'heavy', b: 'Glacier de Niflheim', lignee: "Géant de givre", meleeImpactFrac: 0.667,
+        noms: { mortel: "Colosse des hauts", mythique: "Jötunn", mythologique: "Hymir", legendaire: "Ymir" },
+        rankLore: {
+          mortel: "Un bûcheron des hauts, large comme deux hommes sous ses peaux de renne, la barbe prise dans la glace. Quand il neige, on le confond avec le glacier. Au dégel, on voit bien que c'est un homme. Le dégel est loin.",
+          mythique: "La glace de sa barbe ne fond plus : elle pousse. Ceux de sa race ont connu le gel avant le soleil, et n'ont jamais bien compris à quoi servait l'autre. Il avance, et l'hiver avec lui.",
+          mythologique: "Quand Hymir rentre de la chasse, sa barbe tinte et les glaciers résonnent. Sur son dos, un chaudron profond d'une lieue, assez pour la bière de tous les dieux. Thor le lui a pris une fois. Il n'y en aura pas deux.",
+          legendaire: "Au temps d'Ymir, il n'y avait ni sable ni mer, rien que le gouffre. De sa chair on fit la terre, de son sang les vagues, de son crâne le ciel. Vous marchez sur lui depuis toujours. Il se relève.",
+        },
+        lore: "Le colosse des hauts, un bûcheron que la neige fait prendre pour un glacier ; le Jötunn, du peuple du givre, dont la barbe est de vraie glace ; Hymir, le vieux géant de la mer gelée, son chaudron sur le dos ; enfin Ymir, le premier corps, dans lequel fut taillé le monde. Lents comme la glace ; comme elle, ils broient." },
+      // Valkyries : à pied au javelot aux rangs 1-2, en vol dès le rang 3 (docs/05). L'altitude est dans js3d/models.js (yOffset) ; aucune règle de sim.
+      //   recruitRole = étiquette de la demeure, qui recrute au rang 1. projColor = pointe qui étincelle, absente au rang Mortel.
+      { id: 'valkyrie', role: 'flyer', recruitRole: 'ranged', b: 'Bosquet des corbeaux', lignee: "Aile d'Odin", projReleaseFrac: 0.476, projKind: 'javelin',
+        rankBase: { mythique: { projColor: '#a9dcff' }, mythologique: { projColor: '#ff8a3c' }, legendaire: { projColor: '#e4ecff' } },
+        noms: { mortel: "Vierge au bouclier", mythique: "Valkyrie", mythologique: "Brynhild", legendaire: "Skuld" },
+        rankLore: {
+          mortel: "Elle a cousu des plumes de corbeau sur sa cape. Quand elle court, le vent l'ouvre, et ceux d'en face jurent avoir vu des ailes. Elle a les deux pieds dans la boue, et le javelot déjà levé.",
+          mythique: "Cette fois, ce sont bien des ailes. Elle passe au-dessus de la mêlée, des étincelles à la pointe de sa lance, et choisit ceux qui tomberont. Être choisi est un honneur. Il ne se refuse pas.",
+          mythologique: "Odin avait promis la victoire à un vieux roi ; Brynhild le coucha dans l'herbe. Odin la piqua d'une épine de sommeil et ferma sur elle un mur de flammes. Elle s'est réveillée. Les flammes l'ont suivie.",
+          legendaire: "La plus jeune des nornes, qui va au combat avec les Valkyries. Son nom dit la dette, et ce qui doit venir. Elle grave dans le bois le jour de chacun, puis passe le réclamer elle-même.",
+        },
+        lore: "La vierge au bouclier, qui se bat à pied, le javelot au poing, sous une cape en plumes de corbeau ; la Valkyrie, à qui les ailes sont venues et qui choisit les morts ; Brynhild, qu'Odin endormit derrière un mur de flammes ; enfin Skuld, valkyrie et norne, qui connaît le jour de chacun." },
+      { id: 'draugr', role: 'tank', b: 'Tertre funéraire', lignee: "Morts-vivants", meleeImpactFrac: 0.556,
+        noms: { mortel: "L'enterré vif", mythique: "Draugr", 4: "Haugbúi", mythologique: "Glámr", legendaire: "Champion de Hel" },
+        rankLore: {
+          mortel: "On l'a mis en terre trop tôt. Il a creusé seul, dans le sol gelé, et il est rentré au village, la peau bleue de froid, une pelle à la main. Personne ne lui a ouvert. Il s'en souvient.",
+          mythique: "Celui-là est bien mort. Gros comme un bœuf, bleu-noir, sans une trace de pourriture, il pèse si lourd que les attelages renoncent. On l'a enterré deux fois. Deux fois, il est revenu.",
+          4: "Assis dans le noir de son tertre, il a compté son or pendant des siècles. Cette nuit, il manquait un anneau. Le Haugbúi s'est levé.",
+          mythologique: "Vivant, il gardait les moutons ; mort, il chevauche les toits et brise les maisons. Grettir le terrassa et vit ses yeux sous la lune. Grettir, qui n'avait peur de rien, n'a plus jamais aimé le noir.",
+          legendaire: "Une moitié couleur de chair, l'autre bleu-noir, comme sa maîtresse. Hel ne choisit pas ses morts, elle les reçoit. À celui-ci, elle a tendu une épée. Les poèmes ne disent pas son nom.",
+        },
+        lore: "L'enterré vif, qu'on prend pour un revenant et qui n'a que froid ; le Draugr, bleu-noir et lourd comme un bœuf ; le Haugbúi, qui veille sur l'or de son tertre ; Glámr, le berger mort dont les yeux firent peur à Grettir ; enfin le Champion de Hel, le bras de celle qui reçoit les morts. Ils sont déjà tombés une fois : ils savent se relever." },
+      { id: 'serpent', role: 'aoe', b: 'Fjord de Midgard', lignee: "Engeance de Midgard", meleeImpactFrac: 0.528,
+        noms: { mortel: "Vipère des tertres", mythique: "Lindorm", mythologique: "Fáfnir", legendaire: "Jörmungandr" },
+        rankLore: {
+          mortel: "Une vipère grise, un zigzag noir sur le dos. Elle s'est glissée dans un collier d'or, au fond d'un tertre, et n'en est plus sortie. Quand le métal brille, elle paraît deux fois plus grosse. On raconte déjà qu'elle grandit.",
+          mythique: "Une jeune fille posa un petit serpent sur de l'or. Il grandit, et l'or avec lui ; bientôt il fit le tour de la maison, et il lui fallut un bœuf à chaque repas. L'or est toujours dessous. Personne ne vient le chercher.",
+          mythologique: "Il fut un homme. Pour un trésor maudit, il tua son père, chassa son frère et se coucha sur l'or jusqu'à devenir dragon. Le venin coule devant lui, les pièces lui collent au ventre. Le regard, lui, n'a pas changé.",
+          legendaire: "Odin le jeta dans la mer. Il y grandit jusqu'à faire le tour du monde et se mordre la queue. Le jour où il lâchera prise, Thor l'abattra, puis fera neuf pas. Neuf, et pas un de plus.",
+        },
+        lore: "La vipère des tertres, prise dans un collier d'or ; le Lindorm, que l'or fait grandir ; Fáfnir, l'homme que l'or a changé en dragon et dont le venin précède la gueule ; enfin Jörmungandr, si grand qu'il ceint Midgard en se mordant la queue, et que Thor retrouvera au Ragnarök." },
     ],
   },
   khemet: {
@@ -1039,10 +1117,12 @@ const FACTIONS = {
       //   qui monte sur les 13 niveaux via up.dmgStep (niv 1 = 18/s ; niv 13 = round(18×5.2) = 94/s). divineDmgVal(p,0) = dps du flux continu ;
       //   le DoT applique dps par petits pas de raProtection.dmgTick via accumulateur (cf. raProtection). « à équilibrer »
       // `drain` statique = seuil d'allumage (garde de toggleDivine) ; aligné sur raProtection.drainBase. La source de vérité du drain réel reste raDrain() (drainBase + drainPerLvl×niveau).
-      { id: 're', nom: 'Protection de Rê', cost: 0, cooldown: 0, radius: 0, dmg: 18, unlock: 0, leveled: true, maxLvl: 13, mode: 'toggle', behavior: 'ra_burn', drain: 14, up: { baseCost: 130, growth: 1.28, faveurStep: 0, dmgStep: 0.35 } },
+      { id: 're', nom: 'Protection de Rê', cost: 0, cooldown: 0, radius: 0, dmg: 18, unlock: 0, leveled: true, maxLvl: 13, mode: 'toggle', behavior: 'ra_burn', drain: CFG.raProtection.drainBase, up: { baseCost: 130, growth: 1.28, faveurStep: 0, dmgStep: 0.35 } },
       // Bouclier d'Osiris : réduit tous les dégâts subis par les bâtiments + Sanctuaire du joueur (tous types).
       // resist : la valeur qui fait foi vit dans CFG.osiris.resist (lue par damage()).
-      { id: 'osiris', nom: "Bouclier d'Osiris", cost: 0, cooldown: 0, radius: 0, unlock: 700, leveled: false, mode: 'toggle', behavior: 'osiris_ward', drain: 12 },
+      { id: 'osiris', nom: "Bouclier d'Osiris", cost: 0, cooldown: 0, radius: 0, unlock: 700, leveled: true, maxLvl: 5, mode: 'toggle', behavior: 'osiris_ward', drain: CFG.osiris.drain, up: { baseCost: 300, growth: 1.4, drainStep: 1 } },
+      { id: 'pesee', nom: 'Pesée du cœur', cost: 0, cooldown: 0, radius: 70, unlock: 900, leveled: false, mode: 'toggle', targeted: true, behavior: 'pesee', drain: 14, desc: "Dans la zone choisie, la balance pèse les dégâts de chaque ennemi. Au bout de 8 s, Ammit dévore le plus meurtrier, puis la pesée recommence. Un rang 7 perd seulement la moitié de sa vie." },
+      { id: 'crue', nom: 'Crue du Nil', cost: 0, cooldown: 0, radius: 0, unlock: 900, leveled: false, mode: 'toggle', behavior: 'crue', drain: 12, desc: "L'eau sort de la Pyramide et avance tant que la Faveur est payée. Elle soigne vos créatures et ralentit les ennemis. Éteinte, elle laisse une terre noire qui soigne encore un peu pendant 15 s." },
     ],
     // Tour : le SPHINX (remplace l'Obélisque). 3 stades à corps de lion, fidèles à Karnak.
     // `stages` = nom et fiche par PALIER de rang (1-2, 3-6, 7), cf. towerIdentity ; les stats suivent CFG.tower comme toute tour.
@@ -1070,46 +1150,142 @@ const FACTIONS = {
       { id: 'bia', role: 'tank', b: 'Caserne du Bia', lignee: 'Légion du Bia', meleeImpactFrac: 0.422,
         noms: { mortel: 'Conscrit', mythique: 'Veilleur du Seuil', legendaire: "L'Impérissable" }, lore: "Au Premier Temps, quand les dieux régnaient sur la terre, le ciel était de bia, le métal ; ce qui en tombait, on l'appela l'os de Seth, et Horus le dompta. Le conscrit n'en porte qu'un reflet sous la peau : rang après rang, le métal monte des os à la chair, jusqu'à l'Impérissable, dont les membres sont des étoiles du nord qui ne se couchent jamais." },
       // 2. Serpopard — mêlée/contrôle ; signature Enlacement mortel (immobilise + dégâts).
-      // Contrat de mêlée du Léopard du Nil, rang Mortel seul (leopard.glb, corps IA + rig maison 2026-12-21) : la gueule claque à l'image 16/32 du clip Attack
-      //   (extension max de l'os Jaw mesurée à la fraction 0,484) → 0,5. Le Lion à queue de serpent et le Serpopard jouent d'autres clips : sans fraction, dégât au tick.
-      //   Miroir du contrat khe_serpopard (js3d/models.js).
-      { id: 'serpopard', role: 'melee', b: 'Antre du Serpopard', lignee: 'Félin prédynastique', rankBase: { mortel: { meleeImpactFrac: 0.5 } }, noms: { mortel: 'Léopard du Nil', mythique: 'Lion au cou de serpent', legendaire: 'Serpopard' }, lore: "Le léopard du Nil, le lion au cou de serpent, enfin le Serpopard des palettes prédynastiques, dont les longs cous enlacés disent le chaos ployé sous la main du roi. Enlacement mortel : son étreinte fige une cible clé." },
+      // Contrat de mêlée, identique aux quatre paliers (même moteur félin) : la gueule claque à l'image 16/32 du clip Attack → 0,5. Au rang 7, la tête à couronne
+      //   blanche mord. Queue de serpent dès le rang 3 : licence demandée par le concepteur (docs/05). Miroir du contrat khe_serpopard (js3d/models.js).
+      { id: 'serpopard', role: 'melee', b: 'Antre du Serpopard', lignee: "Félin prédynastique", meleeImpactFrac: 0.5,
+        noms: { mortel: "Léopard du Nil", mythique: "Serpopard", mythologique: "Serpopard de Narmer", legendaire: "Serpopard des Deux Terres" },
+        rankLore: {
+          mortel: "Le léopard des rives du Nil. Dans les hautes herbes, on ne voit que sa tête et son dos : le guetteur jure que son cou n'a pas de fin. Le guetteur se trompe. Pour l'instant.",
+          mythique: "Le cou s'est allongé pour de bon, et la queue s'est couverte d'écailles. Les graveurs des premiers rois l'ont mis dans la pierre sans écrire son nom : ceux qui le savaient n'ont pas jugé utile de le dire.",
+          mythologique: "La bête de la palette du roi Narmer. Deux hommes la tenaient en laisse au jour où l'on comptait les vaincus. La corde est rompue ; la pierre, elle, est restée sur sa peau.",
+          legendaire: "Une tête porte la couronne blanche, l'autre la rouge, et un seul cœur bat dessous. Tant que les deux regardent du même côté, les Deux Terres tiennent.",
+        },
+        lore: "Le léopard du Nil, dont on jure dans les hautes herbes que le cou n'en finit pas ; le Serpopard des palettes, au cou et à la queue de serpent ; celui de Narmer, que deux hommes tenaient en laisse ; enfin le Serpopard des Deux Terres, un seul corps sous deux couronnes. Enlacement mortel : son étreinte fige une cible clé." },
       // 3. Chacal/Anubis — rapide mêlée ; signature Charge de meute.
       // CHACAL (morsure, mêlée) — meleeImpactFrac = image où la gueule CLAQUE, en fraction du cycle (dégât différé via pendingHits).
-      //   Mortel seul (chacal.glb, corps IA + rig maison 2026-12-21) : image 16/32 du clip Attack = extension max de l'os Jaw → 0,5, posé dans
-      //   rankBase.mortel pour NE PAS toucher les deux autres rangs : le Gardien d'Anubis et Anubis jouent d'autres clips dont le contact n'est pas
-      //   mesurable de façon fiable (glb-check --contact : portée 0,02) → ils restent sans fraction (dégât au tick, comme avant). Miroir du contrat khe_chacal (js3d/models.js).
-      { id: 'chacal', role: 'fast', b: "Sanctuaire d'Anubis", lignee: 'Chacal d\'Anubis', rankBase: { mortel: { meleeImpactFrac: 0.5 } }, noms: { mortel: 'Chacal du désert', mythique: "Gardien d'Anubis", legendaire: 'Anubis' }, lore: "Le chacal du désert qui rôde aux lisières des nécropoles ; le gardien d'Anubis, couché en sentinelle sur le coffre des tombes ; puis Anubis lui-même, dressé en homme à tête de chacal, qui veille sur la balance et conduit les morts. Charge de meute : harcèle les arrières." },
+      //   Rangs 1 à 6 (chacals, même armature) : image 16/32 du clip Attack = extension max de l'os Jaw → 0,5. Rang 7 (Anubis debout, coup de sceptre ouas) :
+      //   image 14/32, os SceptreTip → 0,4375. Miroir du contrat khe_chacal (js3d/models.js).
+      { id: 'chacal', role: 'fast', b: "Sanctuaire d'Anubis", lignee: "Chacal d'Anubis", meleeImpactFrac: 0.5, rankBase: { legendaire: { meleeImpactFrac: 0.4375 } },
+        noms: { mortel: "Chacal du désert", mythique: "Gardien d'Anubis", mythologique: "Haleur de la barque de Rê", legendaire: "Anubis" },
+        rankLore: {
+          mortel: "Il rôde au bord des nécropoles, là où le sable garde les morts. On le chasse, il revient. On a fini par croire qu'il veillait.",
+          mythique: "Noir comme la terre qui rend la vie, l'oreille bordée d'or, il se couche sur le coffre des tombes et n'en bouge plus. Aucun sceau ne vaut son regard.",
+          mythologique: "Quand le soleil meurt à l'ouest, sa barque ne sait plus avancer seule. Les chacaux prennent la corde et la halent jusqu'au matin. Il n'a jamais lâché la corde.",
+          legendaire: "Celui qui est sur sa montagne. Il a lié les bandelettes d'Osiris, il tient la balance et sait le poids de chaque cœur. Il ne juge pas dans la colère. Un dieu ne meurt pas : vaincu, il se retire.",
+        },
+        lore: "Le chacal du désert qui rôde aux lisières des nécropoles ; le gardien d'Anubis, couché en sentinelle sur le coffre des tombes ; le haleur, qui tire la barque de Rê dans la nuit ; puis Anubis lui-même, qui veille sur la balance et conduit les morts. Charge de meute : harcèle les arrières." },
       // 4. Scorpions d'Isis — zone/poison ; signature Piqûre venimeuse (DoT empilable). Les Sept scorpions qui escortent Isis
-      //   (stèle Metternich) : Mythique = Befen, Légendaire = Tefen, chef des Sept (2026-12-21, audit mythologue). Serket retirée
-      //   de la lignée : son lien avec les Sept n'est pas dans la stèle (interprétation moderne). Cf. docs/15 §4.
-      // Contrat de mêlée du Scorpion noir, rang Mortel seul (scorpion.glb, corps IA + rig maison 2026-12-21) : le dard est planté à l'image 18/36 du clip Attack
-      //   = extension max de l'os Stinger (glb-check --contact Stinger : frac 0,5) → 0,5, posé dans rankBase.mortel pour NE PAS toucher les deux autres rangs
-      //   (Scorpion géant et Tefen gardent le dégât au tick). Miroir du contrat khe_scorpion (js3d/models.js).
-      { id: 'scorpion', role: 'aoe', b: 'Nid des Sept', lignee: "Scorpions d'Isis", rankBase: { mortel: { meleeImpactFrac: 0.5 } }, noms: { mortel: 'Scorpion noir', mythique: 'Befen', legendaire: 'Tefen, chef des Sept' }, lore: "Le scorpion noir du désert ; Befen, qui marche derrière Isis quand elle fuit Seth ; puis Tefen, chef des Sept, au dard de qui ses frères versèrent tout leur venin le soir où l'on ferma une porte à la déesse. Piqûre venimeuse : dégâts sur la durée empilables." },
-      // 5. Serpent — distance ; signature Crachat de venin. Forme de serpent constante (règle 15, docs/03) : Serpent des sables → Rerek
-      //   (Livre des Morts ch. 39) → Apophis, l'ennemi de Rê (2026-12-21, audit mythologue ; l'Uræus/Ouadjet sort de la lignée).
+      //   (stèle Metternich) : Befen (3-4), Tefen (5-6, les autres versent leur venin sur sa queue), puis la déesse-scorpion Isis-Hededyt (7). Serket reste hors
+      //   de la lignée : son lien avec les Sept n'est pas dans la stèle (interprétation moderne). Cf. docs/05 et docs/15 §4.
+      // Contrat de mêlée, identique aux quatre paliers : le dard est planté à l'image 18/36 du clip Attack (extension max de l'os Stinger) → 0,5.
+      //   Miroir du contrat khe_scorpion (js3d/models.js).
+      { id: 'scorpion', role: 'aoe', b: 'Nid des Sept', lignee: "Scorpions d'Isis", meleeImpactFrac: 0.5,
+        noms: { mortel: "Scorpion noir", mythique: "Befen", mythologique: "Tefen, dard des Sept", legendaire: "Isis-Hededyt" },
+        rankLore: {
+          mortel: "Il dort sous la pierre plate, et la pierre est chaude. Celui qui la soulève n'a qu'une chose à apprendre, et il l'apprend une fois.",
+          mythique: "Isis fuyait Seth, son enfant contre elle, et sept scorpions l'escortaient. Befen marchait derrière. Qui suit une déesse ne regarde pas en arrière : c'est à lui de le faire.",
+          mythologique: "Une riche femme ferma sa porte à Isis. Alors les six autres versèrent leur venin sur la queue de Tefen, et Tefen passa sous la porte. Toutes les couleurs de sa queue sont des frères.",
+          legendaire: "Le visage est celui d'Isis, le dard est resté. À Edfou, la déesse-scorpion se tient près de Rê et frappe ce qui s'en approche. Une déesse ne meurt pas : vaincue, elle se retire.",
+        },
+        lore: "Le scorpion noir du désert ; Befen, qui marche derrière Isis quand elle fuit Seth ; Tefen, sur le dard de qui ses frères versèrent tout leur venin le soir où l'on ferma une porte à la déesse ; puis Isis-Hededyt, la déesse-scorpion qui défend Rê. Piqûre venimeuse : dégâts sur la durée empilables." },
+      // 5. Serpent — distance ; signature Crachat de venin. Forme de serpent constante (règle 15, docs/03) : Serpent des sables → Rerek (Livre des Morts ch. 39)
+      //   → Serpent de Bakhou (ch. 108) → Apophis, l'ennemi de Rê. Le venin part de l'os Mouth à l'image 14/30 → 0,467 aux quatre paliers.
       //   Licence (docs/15 §4) : Apophis ne sert personne, Khemet le lâche contre l'ennemi ; jamais « allié », jamais « Seigneur du Chaos ».
-      { id: 'serpent', role: 'ranged', b: 'Marais du Nil', lignee: 'Serpent du chaos', rankBase: { mortel: { projReleaseFrac: 0.467 } }, noms: { mortel: 'Serpent des sables', mythique: 'Rerek', legendaire: "Apophis, l'ennemi de Rê" }, lore: "Le serpent des sables qui guette sous la dune ; Rerek, le frappeur venu d'Apophis, que le Livre des Morts repousse au nom de Rê ; puis Apophis, l'ennemi de Rê. Apophis ne sert personne : Khemet le lâche contre ses ennemis comme on ouvre une digue ; ce chaos que le soleil terrasse chaque nuit, on le tourne une fois contre ceux qui viennent du dehors. Crachat de venin à distance." },
+      { id: 'serpent', role: 'ranged', b: 'Marais du Nil', lignee: "Serpent du chaos", projReleaseFrac: 0.467,
+        noms: { mortel: "Serpent des sables", mythique: "Rerek", mythologique: "Serpent de Bakhou", legendaire: "Apophis, l'ennemi de Rê" },
+        rankLore: {
+          mortel: "Deux yeux au ras de la dune, et le sable qui respire. Les caravaniers disent qu'il attend. Il attend, en effet.",
+          mythique: "Les morts ont une formule contre lui : arrière, Rerek, ne bouge plus. On l'écrit sur leurs rouleaux depuis des siècles, et depuis des siècles il faut la réécrire.",
+          mythologique: "Trente coudées sur la montagne du levant, l'avant du corps cuirassé de silex et de métal. Son nom est « celui qui est dans sa flamme ». Chaque soir, son œil se tourne vers la barque de Rê.",
+          legendaire: "Chaque nuit il se dresse devant la barque, chaque nuit on l'abat, chaque nuit il revient. Il ne sert personne. Khemet l'a seulement tourné, une fois, vers ceux qui viennent du dehors.",
+        },
+        lore: "Le serpent des sables qui guette sous la dune ; Rerek, que le Livre des Morts repousse au nom de Rê ; le serpent de Bakhou, couché sur la montagne du levant, celui qui est dans sa flamme ; puis Apophis, l'ennemi de Rê. Apophis ne sert personne : Khemet le lâche contre ses ennemis comme on ouvre une digue. Crachat de venin à distance." },
       // 6. Sobek — lourd/siège ; signature Terreur (repousse à l'engagement).
-      // Contrat de mêlée du Crocodile du Nil, rang Mortel seul (sobek.glb, corps IA + rig maison 2026-12-21) : la gueule claque à l'image 18/36 du clip Attack
-      //   (extension max de l'os Jaw, fraction 0,5). Le Crocodile sacré et Sobek jouent d'autres clips : sans fraction, dégât au tick. Miroir du contrat khe_sobek (js3d/models.js).
-      { id: 'sobek', role: 'heavy', b: 'Bassin de Sobek', lignee: 'Crocodile de Sobek', rankBase: { mortel: { meleeImpactFrac: 0.5 } }, noms: { mortel: 'Crocodile du Nil', mythique: 'Crocodile sacré de Sobek', legendaire: 'Sobek, fils de Neith' }, lore: "Le crocodile du Nil ; le crocodile sacré, paré d'or et nourri au lac de Shedet ; puis Sobek, fils de Neith, seigneur de Shedet, au visage vigilant. Terreur : effraie et repousse brièvement les mêlées légères à l'engagement." },
+      // Contrat de mêlée, identique aux quatre paliers (même armature reptile) : la gueule claque à l'image 18/36 du clip Attack → 0,5.
+      //   Miroir du contrat khe_sobek (js3d/models.js).
+      { id: 'sobek', role: 'heavy', b: 'Bassin de Sobek', lignee: "Crocodile de Sobek", meleeImpactFrac: 0.5,
+        noms: { mortel: "Crocodile du Nil", mythique: "Crocodile de cire", mythologique: "Crocodile de Ménès", legendaire: "Sobek, fils de Neith" },
+        rankLore: {
+          mortel: "Un tronc qui dérive, et qui remonte le courant. Le Nil nourrit tout le monde, lui compris.",
+          mythique: "Un prêtre trompé le modela dans la cire, long comme la main, et le posa sur l'eau. Il grandit jusqu'à sept coudées et emporta l'amant au fond du lac. Il attend qu'on le rappelle ; alors il redeviendra cire.",
+          mythologique: "Le premier roi fuyait ses propres chiens. Le lac était devant lui, et le crocodile lui offrit son dos. Ménès bâtit une ville sur l'autre rive. Le passeur, lui, porte encore ses fleurs.",
+          legendaire: "Fils de Neith, seigneur de Shedet, au visage vigilant. Les eaux sont sa sueur et les rives verdissent quand il passe. Un dieu ne meurt pas : vaincu, il se retire.",
+        },
+        lore: "Le crocodile du Nil ; le crocodile de cire, qu'un prêtre jeta dans l'eau et qui devint vrai ; le crocodile de Ménès, qui porta le premier roi sur son dos à travers le lac ; puis Sobek, fils de Neith, seigneur de Shedet, au visage vigilant. Terreur : effraie et repousse brièvement les mêlées légères à l'engagement." },
       // 7. Faucon de Rê — volant ; signature Éclair solaire (tir perçant, anti-aérien).
-      { id: 'aigle', role: 'flyer', b: 'Pic de Rê', lignee: 'Faucon de Rê', rankBase: { mortel: { projReleaseFrac: 0.476 } }, noms: { mortel: 'Faucon du désert', mythique: 'Faucon solaire de Rê', legendaire: 'Rê-Horakhty' }, lore: "Le faucon du désert qui fend l'aube ; le faucon solaire de Rê, aux ailes brûlées de lumière ; enfin Rê-Horakhty, le faucon des deux horizons, couronné du disque que ceint l'uræus : le soleil même fait oiseau, du levant au couchant. Éclair solaire : tir perçant à distance, couvre l'anti-aérien." },
+      { id: 'aigle', role: 'flyer', b: 'Pic de Rê', lignee: "Faucon de Rê", projReleaseFrac: 0.476,
+        noms: { mortel: "Faucon du désert", mythique: "Faucon solaire de Rê", mythologique: "Faucon d'or", legendaire: "Rê-Horakhty" },
+        rankLore: {
+          mortel: "Il tourne si haut que la chaleur le porte. À midi, on ne peut pas le regarder : il s'est mis devant le soleil.",
+          mythique: "Il a volé trop près, trop longtemps. Le bord de ses ailes ne s'est jamais éteint ; il a cessé de s'en étonner.",
+          mythologique: "« Je suis apparu en grand faucon d'or, sorti de l'œuf. » Le mort qui sait ces mots se lève avec un dos de sept coudées et des ailes de pierre verte. Rien ne finit : on change de forme.",
+          legendaire: "Le faucon des deux horizons. Le matin naît sous son aile gauche, le soir se couche sous la droite. Un dieu ne meurt pas : vaincu, il se retire jusqu'à l'aube.",
+        },
+        lore: "Le faucon du désert qui fend l'aube ; le faucon solaire de Rê, aux ailes brûlées de lumière ; le Faucon d'or, forme que prend le mort justifié pour monter au ciel ; enfin Rê-Horakhty, le faucon des deux horizons, couronné du disque que ceint l'uræus. Éclair solaire : tir perçant à distance, couvre l'anti-aérien." },
     ],
   },
   svarga: {
-    nom: 'Svarga', accent: '#ffb066', banner: '#7f9bff', sanctuaire: 'Mont Meru', locked: true,
-    powers: [{ id: 'vajra', nom: "Vajra d'Indra", cost: 50, cooldown: 7, radius: 34, dmg: 60, unlock: 0, leveled: true, maxLvl: 6, behavior: 'strike', up: { baseCost: 130, growth: 1.5, faveurStep: 6, dmgStep: 0.4 } }],
+    nom: 'Svarga', accent: '#ffb066', banner: '#7f9bff', sanctuaire: 'Mont Meru', locked: false,
+    powers: [{ id: 'vajra', nom: "Vajra d'Indra", cost: 90, cooldown: 25, radius: 50, dmg: 25, unlock: 0, leveled: true, maxLvl: 6, behavior: 'vajra', up: { baseCost: 130, growth: 1.5, faveurStep: 6, dmgStep: 0.4 }, desc: "Désignez un ennemi. Pendant 5 s, chaque coup qu'il reçoit gonfle les eaux. Puis le vajra tombe : les ennemis proches subissent la moitié de ces dégâts et sont repoussés, vos créatures sont soignées." },
+      { id: 'agni', nom: "Brasier d'Agni", cost: 90, cooldown: 35, radius: 22, dmg: 12, unlock: 700, leveled: false, behavior: 'agni', desc: "Un autel brûle les ennemis sur la route. Chaque créature qui y meurt, des deux camps, l'élargit et le ranime. Après 6 s sans offrande, il s'éteint." },
+      { id: 'tandava', nom: 'Tāndava de Shiva', cost: 110, cooldown: 45, radius: 80, dmg: 15, unlock: 900, leveled: false, behavior: 'tandava', desc: "Un cercle de flammes s'ouvre au son du tambour. Cliquez quand le cercle clair touche les flammes : à chaque battement réussi, quatre au plus, le feu s'élargit et frappe. Une erreur arrête la danse." }],
     tower: { nom: 'Vajra-stupa', lore: "Stûpa surmonté du vajra (foudre) d'Indra, qui frappe les intrus.", shot: { kind: 'bolt', c: '#35c8ff' } },
     lineages: [
-      { id: 'naga', role: 'ranged', b: 'Patala', lignee: 'Peuple Naga', noms: { mortel: 'Naga', mythique: 'Nagaraja', legendaire: 'Vasuki' }, lore: "Le naga (être-serpent), le Nagaraja (roi-serpent), puis Vasuki, serpent cosmique qui servit de corde au barattage de l'océan de lait." },
-      { id: 'garuda', role: 'flyer', b: 'Aire de Garuda', lignee: 'Oiseau céleste', noms: { mortel: 'Suparna', mythique: 'Garuda', legendaire: 'Garuda de Vishnu' }, lore: "L'oiseau Suparna, le Garuda (homme-aigle), puis Garuda monture de Vishnu — ennemi juré et dévoreur des Naga." },
-      { id: 'rakshasa', role: 'melee', b: 'Lanka', lignee: 'Démon de Lanka', noms: { mortel: 'Rakshasa', mythique: 'Asura', legendaire: 'Ravana' }, lore: "Le rakshasa (démon), l'asura (anti-dieu), puis Ravana, le roi-démon à dix têtes de Lanka du Ramayana." },
-      { id: 'vanara', role: 'fast', b: 'Forêt de Kishkindha', lignee: 'Peuple Vanara', noms: { mortel: 'Vanara', mythique: 'Garde de Kishkindha', legendaire: 'Hanuman' }, lore: "Le vanara (homme-singe), le garde du royaume de Kishkindha, puis Hanuman, dieu-singe fils du vent, héros du Ramayana." },
-      { id: 'elephant', role: 'heavy', b: "Étable d'Airavata", lignee: 'Éléphant d\'Indra', noms: { mortel: 'Éléphant de guerre', mythique: 'Gaja', legendaire: 'Airavata' }, lore: "L'éléphant de guerre, le Gaja sacré, puis Airavata, l'éléphant blanc à plusieurs défenses, monture du roi des dieux Indra." },
-      { id: 'gandharva', role: 'ranged', b: 'Cour des Gandharvas', lignee: 'Musicien céleste', noms: { mortel: 'Kinnara', mythique: 'Gandharva', legendaire: 'Chitraratha' }, lore: "Le kinnara (mi-homme mi-oiseau), le Gandharva (musicien-guerrier céleste), puis Chitraratha, roi des Gandharvas." },
+      { id: 'naga', role: 'ranged', b: 'Patala', lignee: "Nagas", rankBase: { mortel: { projReleaseFrac: 0.619 }, mythique: { projReleaseFrac: 0.472, projKind: 'venom', projColor: '#a6e04a' }, mythologique: { projReleaseFrac: 0.5, projKind: 'venom', projColor: '#6fbf3a' }, legendaire: { projReleaseFrac: 0.5, projKind: 'breath', projColor: '#3a3440' } },
+        noms: { mortel: "Dévot du cobra", mythique: "Naga", mythologique: "Takshaka", legendaire: "Vasuki" },
+        rankLore: {
+          mortel: "À contre-jour, un cobra se dresse, plus haut qu'un homme, le capuchon ouvert. Approche : ce sont des feuilles de palmier tressées, et dessous, un archer. Sa flèche est partie pendant que tu regardais la coiffe.",
+          mythique: "Cherche où la coiffe est nouée : il n'y a plus de nœud. Le capuchon s'ouvre quand il respire, et la langue qui goûte l'air est fendue. Son peuple a ses palais sous la terre. Il te regarde comme on regarde quelqu'un qui rêve.",
+          mythologique: "On avait annoncé au roi Parikshit la morsure de Takshaka, avant sept jours. Le roi s'enferma dans un palais dressé sur un seul pilier. Le dernier soir, un ver couleur de cuivre sortit d'un fruit, et le roi sourit. C'était Takshaka.",
+          legendaire: "Pour tirer l'ambroisie de l'océan, il fallait une corde. Ce fut Vasuki, enroulé autour d'une montagne, les dieux d'un côté, les Asuras de l'autre. Il souffla une fumée noire mêlée de flammes ; elle devint nuage, et sa pluie rafraîchit ceux qui tiraient. Sept têtes te font face. Qui tient la corde, à présent ?",
+        },
+        lore: "Le dévot du cobra, un archer que sa coiffe de palmes fait prendre pour un serpent ; le Naga, dont le capuchon est devenu chair ; Takshaka, qui se cacha dans un fruit pour mordre un roi ; enfin Vasuki, la corde vivante avec laquelle on baratta l'océan, et dont le souffle mêle la fumée et la flamme." },
+      { id: 'garuda', role: 'flyer', b: 'Aire de Garuda', lignee: "Oiseaux de Garuda", projReleaseFrac: 0.476, projKind: 'plume', projColor: '#8a3f20',
+        rankBase: { mythique: { projColor: '#c06a1c' }, mythologique: { projColor: '#5a5f68' }, legendaire: { projColor: '#d8901c' } },
+        noms: { mortel: "Milan brahmane", mythique: "Suparna", mythologique: "Jatayu", legendaire: "Garuda" },
+        rankLore: {
+          mortel: "Un rapace roux à tête blanche, comme il en tourne au-dessus des ports. Le soir, le soleil prend dans ses ailes, et des gens joignent les mains : ils ont vu Garuda. Ce n'est qu'un milan, dit le sceptique. Ceux qui joignent les mains le savent aussi.",
+          mythique: "Grand comme un homme, il descend des fils de Garuda. Des plumes blanches dessinent sur sa poitrine un nœud de bon augure. Le serpent qui pend à ses serres est son cousin. Son peuple ne vit que de ses parents les serpents, et c'est pourquoi, dit-on, la sainteté des brahmanes lui reste fermée.",
+          mythologique: "Il avait soixante mille ans, et il dormait, quand Sita appela. Ravana était jeune, armé, debout sur son char. Jatayu brisa l'arc, puis le char, et ne tomba que les ailes tranchées. Rama le pleura comme un père. Entre ses serres, il serre encore un morceau du char.",
+          legendaire: "Pour libérer sa mère, esclave des serpents, il traversa l'armée des dieux et un mur de feu. Il prit l'ambroisie et n'en but pas une goutte. Vishnu lui offrit un vœu : il voulut être placé plus haut que lui. Il en offrit un à son tour : Vishnu lui demanda de le porter. Tous deux ont dit oui. Lequel est au-dessus de l'autre ?",
+        },
+        lore: "Le milan brahmane, que le soleil du soir fait prendre pour Garuda ; le Suparna, du peuple d'oiseaux qui se nourrit de serpents ; Jatayu, le vieux vautour qui brisa le char de Ravana et y laissa ses ailes ; enfin Garuda, l'oiseau d'or qui vola l'ambroisie aux dieux et devint la monture de Vishnu." },
+      { id: 'rakshasa', role: 'melee', b: 'Lanka', lignee: "Démons de Lanka", meleeImpactFrac: 0.5,
+        noms: { mortel: "Guerrier masqué de Lanka", mythique: "Rakshasa", mythologique: "Kumbhakarna", legendaire: "Ravana" },
+        rankLore: {
+          mortel: "De longs crocs, des yeux exorbités, une crinière couleur de nuit. Tout cela est en bois peint, et derrière respire un soldat de l'île, trapu, le sabre à la main. Il ne retire plus son masque, même pour dormir. Ses compagnons n'osent plus lui demander pourquoi.",
+          mythique: "Il a voulu ôter le masque. Il n'y avait plus de masque. Une nuit, à Lanka, Hanuman a vu ceux de son peuple : les uns difformes, les autres beaux. Ils prennent la forme qui leur plaît, et celui-ci a choisi les crocs.",
+          mythologique: "Il dort six mois et veille un jour. Pour le réveiller, on a battu les tambours et fait marcher des éléphants sur lui ; il a bâillé. Il a dit à Ravana, son frère, qu'enlever Sita était une faute. Puis il a pris sa pique, et il y est allé.",
+          legendaire: "Tous les mille ans, il jetait au feu une de ses têtes. À la dixième, Brahma l'arrêta et lui rendit les neuf autres. Il n'eut pas l'immortalité, seulement la promesse que ni les dieux ni les démons ne le tueraient. Les hommes ? De la paille, disait-il. Dix visages, et pas un ne l'a prévenu.",
+        },
+        lore: "Le guerrier masqué de Lanka, dont les crocs sont en bois peint ; le Rakshasa, qui n'a plus de masque à ôter ; Kumbhakarna, le géant qu'on réveille pour une guerre dont il a blâmé la cause ; enfin Ravana, le roi aux dix têtes et aux vingt bras, que les dieux ne pouvaient tuer et qui prenait les hommes pour de la paille." },
+      { id: 'vanara', role: 'fast', b: 'Forêt de Kishkindha', lignee: "Peuple Vanara", meleeImpactFrac: 0.4444,
+        noms: { mortel: "Guerrier au singe", mythique: "Vanara de Kishkindha", mythologique: "Vali", legendaire: "Hanuman" },
+        rankLore: {
+          mortel: "Il file sous les arbres, et une longue queue rayée fouette l'air derrière lui. C'est une bande d'étoffe, nouée à la ceinture. Un singe est peint sur son plastron, un bâton tourne dans ses mains. Au village, on jure l'avoir vu grimper avec cette queue. Il n'a pas démenti.",
+          mythique: "Plus rien n'est noué à sa ceinture, et la queue fouette toujours. Pelage doré, fleur rouge à l'oreille, il se bat avec ce que la forêt lui tend : un rocher, un arbre entier. Son visage te rappelle quelqu'un. Lequel de vous deux imite l'autre ?",
+          mythologique: "Avant chaque aurore, il va d'un océan à l'autre saluer le soleil, et revient sans être essoufflé. Un démon à forme de buffle l'a défié à sa porte ; il l'a pris par les cornes. À son cou brille la guirlande d'or d'Indra, son père. Il a tout vu venir, sauf une flèche, et le pardon qu'il devait à son frère.",
+          legendaire: "Devant l'océan, chaque Vanara comptait jusqu'où il saurait bondir, et Hanuman se taisait. Il fallut lui rappeler qui il était : le fils du vent. Alors il grandit, et d'un seul bond il fut à Lanka, l'anneau de Rama dans la main, pour rendre l'espoir à Sita. Il demeure tant que l'on conte cette histoire. S'il quitte le combat, c'est qu'on la conte ailleurs.",
+        },
+        lore: "Le guerrier au singe, un éclaireur dont la queue n'est qu'une étoffe ; le Vanara de Kishkindha, qui arrache les arbres pour se battre ; Vali, le roi que protège la guirlande d'or d'Indra ; enfin Hanuman, le fils du vent, qui franchit l'océan d'un bond pour retrouver Sita. Entre les voir et les avoir sur soi, il n'y a qu'un bond." },
+      { id: 'elephant', role: 'heavy', b: "Étable d'Airavata", lignee: "Éléphants d'Indra", meleeImpactFrac: 0.5,
+        noms: { mortel: "Éléphant de guerre", mythique: "Gaja", mythologique: "Saumanasa", legendaire: "Airavata" },
+        rankLore: {
+          mortel: "Un éléphant blanc, à quatre défenses : l'ennemi recule, et c'est tout ce qu'on voulait. Deux défenses sont en bois doré, attachées au harnais. La blancheur est de la craie. Quand il pleut, il redevient gris. Il ne devient pas plus léger.",
+          mythique: "Il a plu toute la nuit, et il est resté clair comme un nuage. On a cherché les attaches des deux autres défenses : elles poussent. On a vu ses pareils aux portes du palais de Ravana. Il avance sans hâte, et c'est le chemin qui raccourcit.",
+          mythologique: "Les fils de Sagara creusaient la terre quand ils trouvèrent, à l'ouest, une montagne qui respirait. C'était Saumanasa, l'un des quatre éléphants qui soutiennent le monde. Ils firent le tour de lui avec respect, prirent de ses nouvelles et creusèrent plus loin. S'il est ici, qui porte l'ouest ?",
+          legendaire: "On barattait l'océan, et l'océan rendait ses merveilles : la lune, une déesse, un cheval blanc. Puis parut Airavata, immense, avec ses quatre défenses blanches, et Indra le prit pour monture. Un voile de nuages s'accroche à ses pattes. Suit-il l'orage, ou l'orage le suit-il ?",
+        },
+        lore: "L'éléphant de guerre, blanchi à la craie et paré de deux fausses défenses ; le Gaja, qui en a quatre vraies et la couleur des nuages ; Saumanasa, qui soutient l'ouest du monde ; enfin Airavata, l'éléphant blanc sorti de l'océan baratté, monture d'Indra. Rien ne les presse : ce qu'ils poussent finit par céder." },
+      { id: 'gandharva', role: 'ranged', b: 'Cour des Gandharvas', lignee: "Gandharvas", projReleaseFrac: 0.625, rankBase: { legendaire: { projReleaseFrac: 0.5, projKind: 'note', projColor: '#ffd873' } },
+        noms: { mortel: "Joueur de vina", mythique: "Gandharva", mythologique: "Chitraratha", legendaire: "Vishvavasu" },
+        rankLore: {
+          mortel: "De loin, il marche sans toucher terre. C'est l'écharpe : le vent la gonfle, et l'œil fait le reste. Il joue de la vina à la cour, et porte à la main un petit arc que personne ne remarque. On écoute la dernière note ; on n'entend pas la flèche.",
+          mythique: "Le vent est tombé, et l'écharpe flotte encore. Regarde l'herbe sous ses pieds : elle n'est pas couchée. Le Rig-Veda dit que les Gandharvas ont le vent pour chevelure. Il tend son arc comme on accorde un instrument, l'oreille contre la corde.",
+          mythologique: "Une nuit, il interdit la rive du Gange aux fils de Pandu. Arjuna répondit que le fleuve est à tous, et brûla son char. Le vaincu offrit au vainqueur l'art de voir tout ce que l'on désire voir, et ils furent amis. Son nom parle d'un char splendide. Il le porte à pied.",
+          legendaire: "Le Rig-Veda lui demande de chanter ce qui est vrai, et ce que nous ne savons pas. Il mesure l'espace entre la terre et le ciel. Les yeux clos, il joue, et l'horizon tient entre ses mains. Quand la note s'arrête, tu ne sais plus si tu l'écoutais ou si tu en faisais partie.",
+        },
+        lore: "Le joueur de vina, que son écharpe gonflée semble soulever de terre ; le Gandharva, musicien du ciel à la chevelure de vent ; Chitraratha, l'archer qui défia Arjuna au bord du Gange et y perdit son char ; enfin Vishvavasu, le Gandharva céleste du Rig-Veda, qui mesure l'espace. Leur musique vient de loin ; leurs flèches aussi." },
     ],
   },
 };
@@ -1200,7 +1376,7 @@ function factionLocked(fid) { return !!(FACTIONS[fid] && FACTIONS[fid].locked); 
       };
       BUILDING_DEFS[cid] = {
         id: cid, nom: L.b, type: 'recruit', cost: build.cost, income: build.income, interval: build.interval,
-        creatureId: cid, faction: fid, role: L.role,
+        creatureId: cid, faction: fid, role: L.role, recruitRole: L.recruitRole || L.role,
         competences: ['Produit : ' + L.noms.mortel, 'Évoluable (rangs 2 à 7)', 'Génère du revenu'],
         lore: 'Bâtiment de recrutement (' + F.nom + '). ' + (L.lore || ''),
       };
@@ -1600,11 +1776,18 @@ const POWER_ICONS = {
   orage:   { icon: 'storm',   label: 'Orage' },
   tempete: { icon: 'tempest', label: 'Tempête' },
   tsunami: { icon: 'wave',    label: 'Vague' },
-  strike:  { icon: 'hammer',  label: 'Frappe divine' },
+  mjolnir: { icon: 'hammer',  label: 'Marteau de Thor' },
+  elus:     { icon: 'shield', label: "Élus d'Odin" },
+  gleipnir: { icon: 'bolt',   label: 'Gleipnir' },
+  vajra:    { icon: 'bolt',   label: "Vajra d'Indra" },
+  agni:     { icon: 'sun',    label: "Brasier d'Agni" },
+  tandava:  { icon: 'sun',    label: 'Tāndava de Shiva' },
   // Pouvoirs à bascule de Khemet (auras à drain de Faveur). Icônes `sun`/`shield` à dessiner par les
   // deux renderers (nouveaux glyphes) ; repli sûr sur 'bolt' si non encore implémentés (cf. powerIcon).
   ra_burn:     { icon: 'sun',    label: 'Protection de Rê' },
   osiris_ward: { icon: 'shield', label: "Bouclier d'Osiris" },
+  pesee:       { icon: 'shield', label: 'Pesée du cœur' },
+  crue:        { icon: 'sun',    label: 'Crue du Nil' },
 };
 /* Identifiant d'icône d'un pouvoir (data-driven, jamais en dur dans le rendu). */
 function powerIcon(power) {
@@ -1629,17 +1812,6 @@ const ABILITY_ICONS = {
   wall: 'armWall',        // Mur cyclopéen (docs/14 §9.5)
   aegis: 'armDivine',     // Égide (docs/14 §9.6)
   constrict: 'constrict', // Constriction (Engeance de Lerne, docs/14 §9.4) : serpent qui enserre (auto — icône informative)
-};
-/* Icônes de PASSIVES / effets de rang « informatifs » (docs/14 §9) — pas des capacités jouables (aucune
- * jauge/mode visée) mais des effets permanents résolus par rang. Rendues comme icônes+tooltip à côté des
- * capacités dans le dashboard. Glyphes dessinés dans drawIcon2D/3D (parité 2D/3D). */
-const PASSIVE_ICONS = {
-  synaspismos: 'synaspismos',  // mur de boucliers/lances (Phalange en formation)
-  dodge: 'dodge',              // Esquive des tirs (Chasseresses)
-  bite: 'bite',               // Double/Triple morsure (Nichée d'Échidna)
-  tetany: 'tetany',           // Tétanie (Cerbère)
-  venom: 'venom',             // Venin (Hydre de Lerne)
-  regrow: 'regrow',           // Repousse des têtes (Hydre de Lerne)
 };
 function abilityIcon(cap) {
   if (!cap) return 'ability';
@@ -1696,14 +1868,16 @@ function statusFX(u) {
   const form = u.formCount || 0;                                 // Synaspismos : membres de la formation
   const fury = u.furyT > 0;                                      // Fureur de l'ourse (docs/14 §9.2)
   if (!hasSt && !constricting && heads == null && form <= 0 && !fury) return null;
-  let aegis = false, statue = false, poison = false, choke = false, immob = false, root = false, slowed = false, slowStacks = 0;
+  let aegis = false, statue = false, poison = false, choke = false, immob = false, stun = false, root = false, slowed = false, slowStacks = 0;
   if (hasSt) for (const s of st) {
+    if (s.kind === 'emporte') continue;                          // porté par la vague de Poséidon : la vague se voit, pas d'icône
     if (s.kind === 'egide') { aegis = true; continue; }          // sous l'Égide (docs/14 §9.6)
     if (s.dot > 0) poison = true;                                // venin (DoT) — orthogonal au reste
     if (s.kind === 'petrifie' && s.immuneRanged) { statue = true; continue; }   // STATUE (mortel/mythique) ≠ pétrif. partielle légendaire
     if (s.kind === 'etouffement') { choke = true; continue; }    // étouffement (constriction phase 2 / timer létal)
     if (s.kind === 'constriction') { immob = true; continue; }   // enserré (phase 1) → immobilisé
-    if (s.kind === 'etourdi' || s.kind === 'tetany') { immob = true; continue; }   // étourdi (Charge) / tétanisé (Cerbère)
+    if (s.kind === 'etourdi') { immob = stun = true; continue; }   // étourdi (Charge, vague de Poséidon) : spirale
+    if (s.kind === 'tetany') { immob = true; continue; }           // tétanisé (Cerbère)
     if (s.kind === 'entrave') { if (s.rooted) root = true; else if (s.stacks > 0) { slowed = true; slowStacks = Math.max(slowStacks, s.stacks); } continue; }   // Cri : ralenti empilable → racine
     if (s.rooted && s.disarmed) { immob = true; continue; }      // repli générique : ni bouger ni attaquer
     if (s.rooted) { root = true; continue; }                     // enraciné seul (peut encore attaquer)
@@ -1716,6 +1890,7 @@ function statusFX(u) {
     poison: poison && !statue,                                   // la statue est inerte au venin
     choke: choke && !statue,
     immob: immob && !statue && !choke,
+    stun: stun && !statue && !choke,
     root: root && !statue && !choke && !immob,
     slowed: slowed && !statue,
     slowStacks: slowStacks,
@@ -2122,7 +2297,7 @@ const I18N_SRC = (function captureFrenchSource() {
     fac[fid] = {
       nom: F.nom, sanctuaire: F.sanctuaire,
       towerNom: F.tower ? F.tower.nom : '', towerLore: F.tower ? (F.tower.lore || '') : '',
-      powers: F.powers.map(function (p) { return p.nom; }),
+      powers: F.powers.map(function (p) { return p.nom; }), powerDescs: F.powers.map(function (p) { return p.desc || ''; }),
       lineages: F.lineages.map(function (L) {
         return {
           b: L.b, lore: L.lore || '', lignee: L.lignee || L.noms.mortel,
@@ -2155,7 +2330,7 @@ function localizeData() {
     const F = FACTIONS[fid], s = S.fac[fid];
     F.nom = tr(s.nom); F.sanctuaire = tr(s.sanctuaire);
     if (F.tower) { F.tower.nom = tr(s.towerNom); F.tower.lore = tr(s.towerLore); }
-    for (let i = 0; i < F.powers.length; i++) F.powers[i].nom = tr(s.powers[i]);
+    for (let i = 0; i < F.powers.length; i++) { F.powers[i].nom = tr(s.powers[i]); if (s.powerDescs[i]) F.powers[i].desc = tr(s.powerDescs[i]); }
     for (let j = 0; j < F.lineages.length; j++) {
       const L = F.lineages[j], ls = s.lineages[j];
       L.b = tr(ls.b); L.lore = tr(ls.lore); L.lignee = tr(ls.lignee);
@@ -2249,7 +2424,7 @@ function codexGuide() {
     "",
     { h: tr('Contrôles') },
     tr("Clic gauche : poser, sélectionner, cibler. Clic droit ou Échap : annuler."),
-    tr("Molette : zoom. Souris au bord : défilement. Alt et clic glissé : angle de vue."),
+    tr("Molette : zoom. Souris au bord ou flèches du clavier : défilement. Alt et clic glissé : angle de vue."),
     tpl("Touche « {0} » : couper le son. Échap : pause.", kl((typeof Keybinds !== 'undefined') ? Keybinds.get('mute') : 'KeyM')),
   ];
 }
@@ -2333,7 +2508,7 @@ const RANK_AURA = { mortel: null, mythique: '#d4ecff', legendaire: '#ffd24a' };
  * Une famille peut être une LISTE de candidates (['leopard', 'bite']) : la première dont la banque existe dans
  * SFX_BANKS est jouée, sinon la dernière (qui doit donc toujours être une banque présente) — une banque pas
  * encore livrée retombe ainsi sur l'ancien son, jamais sur un silence. `rank` surcharge par rang
- * (mortel / mythique / legendaire) : un dieu à forme humaine ne mord pas comme la bête du rang Mortel. */
+ * (mortel / mythique / mythologique, rangs 5-6 / legendaire) : un dieu à forme humaine ne mord pas comme la bête du rang Mortel. */
 const COMBAT_SFX = {
   // Olympe
   oly_hoplite:  { hit: 'pierce', death: 'human' },
@@ -2345,9 +2520,9 @@ const COMBAT_SFX = {
   // Asgard
   asg_berserker: { hit: 'blade', death: 'human' },
   asg_loup:      { hit: 'bite',  death: 'beast' },
-  asg_geant:     { hit: 'blunt', death: 'monster' },
-  asg_valkyrie:  { hit: 'pierce', shot: 'bow', death: 'flyer' },
-  asg_draugr:    { hit: 'blade', death: 'human' },
+  asg_geant:     { hit: 'blunt', death: 'monster', rank: { mortel: { death: 'human' } } },   // Mortel : un homme
+  asg_valkyrie:  { hit: 'pierce', shot: 'bow', death: 'human' },   // javelot
+  asg_draugr:    { hit: 'blade', death: 'human', rank: { mythique: { hit: 'blunt' } } },   // pelle, puis poings nus (3-6), puis épée
   asg_serpent:   { hit: 'bite',  death: 'monster' },
   // Khemet
   // Khemet — every sound must come from the faction's OWN AI-generated set (cf. assets/audio/NOTICE.md).
@@ -2359,25 +2534,24 @@ const COMBAT_SFX = {
   khe_serpopard: { hit: ['leopard', 'bite'], death: ['leopard', 'beast'] },
   khe_chacal:    { hit: 'jackal', death: 'jackal',
                    rank: { legendaire: { hit: ['khopesh', 'jackal'], death: ['god', 'jackal'] } } },
-  khe_scorpion:  { hit: 'scorpion', death: ['scorpion', 'monster'],
-                   rank: { legendaire: { death: ['scorpion', 'monster'] } } },   // Tefen is a scorpion (provisional model: enlarged ornate scorpion)
+  khe_scorpion:  { hit: 'scorpion', death: ['scorpion', 'monster'] },   // Isis-Hededyt (rank 7) keeps the scorpion body, so its sounds too
   khe_serpent:   { hit: 'bite',   shot: 'cobra', death: ['cobra', 'monster'] },   // ranged only : `hit` is never triggered
   khe_sobek:     { hit: 'croc',   death: 'croc' },   // Sobek, fils de Neith, is a crocodile at every rank (rule 15)
   khe_aigle:     { hit: 'bite',   shot: 'falcon', death: ['falcon', 'flyer'],     // ranged only : `hit` is never triggered
                    rank: { legendaire: { shot: ['sunbolt', 'falcon'], death: ['falcon', 'flyer'] } } },   // Rê-Horakhty in falcon form
   // Svarga
-  sva_naga:      { hit: 'blade', shot: 'bow',   death: 'monster' },
-  sva_garuda:    { hit: 'bite',  shot: 'bow',   death: 'flyer' },
-  sva_rakshasa:  { hit: 'blade', death: 'monster' },
-  sva_vanara:    { hit: 'blunt', death: 'beast' },
+  sva_naga:      { hit: 'blade', shot: 'spit',  death: 'monster', rank: { mortel: { shot: 'bow', death: 'human' }, legendaire: { shot: 'magic' } } },   // archer, puis venin, puis souffle
+  sva_garuda:    { hit: 'bite',  shot: ['falcon', 'bow'], death: 'flyer' },   // volée de plumes
+  sva_rakshasa:  { hit: 'blade', death: 'monster', rank: { mortel: { death: 'human' }, mythique: { hit: 'bite' }, mythologique: { hit: 'pierce' } } },   // sabre, griffes, pique, épée
+  sva_vanara:    { hit: 'blunt', death: 'beast', rank: { mortel: { death: 'human' }, legendaire: { death: ['god', 'beast'] } } },   // Hanuman s'envole, il ne meurt pas
   sva_elephant:  { hit: 'blunt', death: 'beast' },
-  sva_gandharva: { hit: 'blade', shot: 'magic', death: 'human' },
+  sva_gandharva: { hit: 'blade', shot: 'bow',   death: 'human', rank: { legendaire: { shot: 'magic' } } },   // arc, puis vina au rang 7
 };
 /* Tir des TOURS par faction (même format que COMBAT_SFX, clé = faction). Faction absente → famille 'bow'. */
 const TOWER_SFX = {
   olympe: { shot: 'rock' },     // rocher de Talos
-  asgard: { shot: 'horn' },     // Gjallarhorn : note de cor synthétisée (HORN_BLAST)
-  svarga: { shot: 'bolt' },     // vajra : claquement synthétisé, joué à la FRAPPE (fin de charge), pas au début
+  asgard: { shot: 'horn' },     // Gjallarhorn : appel de cor
+  svarga: { shot: 'bolt' },     // vajra : claquement joué à la FRAPPE (fin de charge), pas au début
   khemet: { shot: 'sphinx' },   // Sphinx : jet de feu solaire, pas une flèche
 };
 /* Bascules de pouvoir (mode:'toggle') et de visée : behavior → banque à l'allumage / à l'extinction.
@@ -2387,6 +2561,23 @@ const TOGGLE_SFX = {
   ra_burn:     { on: 'ra_on',       off: 'ra_off' },
   ra_aim:      { on: 'ra_aim',      off: 'ra_aim' },   // visée manuelle / automatique du rayon de Rê
 };
+
+/* Divine powers that live in world.powers (docs/19): what is heard at each step. Read each frame by Sound.powers, for both sides ;
+ * the simulation never calls it. start = the power appears ; phase = it enters this phase (a list = together) ; loop = held during
+ * this phase ; log = for each event: once = only the first one of the power, last = the bank of the final beat.
+ * A bank missing from SFX_BANKS stays silent: `mj_coup` and `el_ame` are wired but wait for the designer's ear (docs/07 §Audio). */
+const POWER_SFX = {
+  mjolnir:  { start: 'mj_vol', phase: { stuck: 'thor', back: 'mj_retour' }, loop: { stuck: 'mj_plante' }, log: { hit: { bank: 'mj_coup' } } },
+  elus:     { start: 'el_portes', phase: { charge: 'el_charge' }, log: { soul: { bank: 'el_ame', once: true } } },
+  gleipnir: { start: 'gl_lien', phase: { pulled: 'gl_serre' }, log: { echo: { bank: 'gl_echo' } } },
+  vajra:    { start: 'vj_vritra', phase: { burst: ['vajra', 'vj_eaux'] }, log: { hit: { bank: 'vj_coup' } } },
+  tandava:  { start: 'ta_feu', log: { beat: { bank: 'ta_tambour', last: 'ta_final' } } },
+  agni:     { start: 'ag_allume', loop: { burn: 'ag_feu' }, log: { feed: { bank: 'ag_offrande' } } },
+  pesee:    { start: 'pe_balance', phase: { rise: 'pe_ammit' }, log: { hit: { bank: 'pe_coeur' }, devour: { bank: 'pe_machoire' } } },
+  crue:     { loop: { rise: 'cr_monte' }, phase: { ebb: 'cr_retrait' } },
+};
+/* Other powers and creature abilities with their own bank, played by the simulation when the effect lands (Sound.power). */
+const ABILITY_SFX = { tsunami: 'tsunami', cri: 'cri_gorgones', petrify: 'petrify', aegis: 'egide', wall: 'mur' };
 
 const Sound = (function () {
   const SEMI = i => Math.pow(2, i / 12);          // ratio de fréquence pour i demi-tons
@@ -2403,12 +2594,18 @@ const Sound = (function () {
      assets/audio/sfx/<groupe>_<i>.ogg (ou <groupe>.ogg si 1 seule variante). Une variante est tirée
      au hasard (Math.random, jamais world.rng) à chaque déclenchement, sans répéter la précédente. */
   const SFX_BANKS = {
-    hit_blade: 4, hit_blunt: 4, hit_pierce: 4, hit_bite: 4,             // impacts de mêlée par arme
-    shot_bow: 3, shot_spit: 3, shot_rock: 2, shot_magic: 2,             // tirs (au lâcher)
-    imp_arrow: 4, imp_rock: 2, imp_spit: 2,                             // impacts de projectile
-    death_human: 4, death_beast: 4, death_monster: 4, death_flyer: 2,   // morts d'unité
-    ui_select: 1, ui_error: 1, ui_build: 2, ui_upgrade: 1, ui_evolve: 1, spawn: 2,
-    bld_destroy: 2, sanct_destroy: 1, sanct_rubble: 1,
+    hit_blade: 4, hit_blunt: 4, hit_pierce: 3, hit_bite: 3,             // impacts de mêlée par arme
+    shot_bow: 3, shot_spit: 3, shot_rock: 3, shot_magic: 3,             // tirs (au lâcher)
+    shot_horn: 3, shot_bolt: 3,                                         // tours : Gjallarhorn, éclair du Vajra
+    imp_arrow: 3, imp_rock: 3, imp_spit: 2,                             // impacts de projectile
+    death_human: 3, death_beast: 3, death_monster: 3, death_flyer: 3,   // morts d'unité
+    ui_select: 1, ui_error: 1, ui_build: 2, ui_upgrade: 1, ui_evolve: 1, spawn: 3,
+    bld_destroy: 3, sanct_destroy: 3, win: 1, lose: 1,
+    // Pouvoirs divins et capacités (2026-12-24, prises choisies par le concepteur) : cf. POWER_SFX et ABILITY_SFX
+    mj_vol: 1, thor: 1, mj_plante: 1, mj_retour: 1, el_portes: 1, el_charge: 1, gl_lien: 1, gl_echo: 1, gl_serre: 1,
+    vj_vritra: 1, vj_coup: 1, vajra: 1, vj_eaux: 1, ta_feu: 1, ta_tambour: 1, ta_final: 1, ag_allume: 1, ag_feu: 1, ag_offrande: 1,
+    pe_balance: 1, pe_coeur: 1, pe_ammit: 1, pe_machoire: 1, cr_monte: 1, cr_retrait: 1,
+    tsunami: 1, cri_gorgones: 1, petrify: 1, egide: 1, mur: 1,
     // Khemet, générés par IA (fal / ElevenLabs SFX v3, cf. NOTICE.md) : banques propres à une lignée + pouvoirs
     hit_jackal: 2, hit_croc: 2, hit_scorpion: 2, shot_cobra: 2, shot_falcon: 2, shot_sphinx: 2,
     death_jackal: 2, death_croc: 2, death_soldier: 2,
@@ -2422,6 +2619,18 @@ const Sound = (function () {
   /* Rayon de Rê : points de boucle (s) de ra_beam.ogg. Le fichier est PÉRIODIQUE de part et d'autre des deux
      points (marge de 0,15 s recopiée avant et après le corps de 3,4 s) → couture sans clic. Liés au fichier. */
   const RA_BEAM_LOOP = { start: 0.15, end: 3.55 };
+  /* Boucles des pouvoirs divins : le fichier se joue depuis son début, puis tourne entre ces deux points (fondu enchaîné fait hors ligne). */
+  const POWER_LOOPS = { mj_plante: { start: 0.3, end: 2.5 }, ag_feu: { start: 0.4, end: 5.9 }, cr_monte: { start: 0.4, end: 4.5 } };
+  const POWER_VOL = {   // gain par banque — à équilibrer
+    mj_vol: 0.6, mj_coup: 0.45, thor: 0.9, mj_plante: 0.28, mj_retour: 0.65, el_portes: 0.7, el_ame: 0.5, el_charge: 0.75,
+    gl_lien: 0.75, gl_echo: 0.6, gl_serre: 0.85, vj_vritra: 0.65, vj_coup: 0.4, vajra: 0.9, vj_eaux: 0.6,
+    ta_feu: 0.6, ta_tambour: 0.8, ta_final: 0.9, ag_allume: 0.75, ag_feu: 0.3, ag_offrande: 0.5,
+    pe_balance: 0.7, pe_coeur: 0.7, pe_ammit: 0.6, pe_machoire: 0.9, cr_monte: 0.45, cr_retrait: 0.65,
+    tsunami: 0.9, cri_gorgones: 0.5, petrify: 0.7, egide: 0.5, mur: 0.65,
+  };
+  // Écart minimal (s) entre deux départs d'une même banque : un cœur ou une corde ne se double pas quand deux ennemis frappent ensemble. À équilibrer.
+  const POWER_GAP = { pe_coeur: 0.7, gl_echo: 0.4, vj_coup: 0.25, other: 0.12 };
+  const powerGap = (bank) => POWER_GAP[bank] || POWER_GAP.other;
   for (const g in SFX_BANKS) {
     const n = SFX_BANKS[g];
     if (n === 1) SAMPLES[g] = 'assets/audio/sfx/' + g + '.ogg';
@@ -2535,7 +2744,7 @@ const Sound = (function () {
   const CMB_LIMIT = { hit: 6, shot: 4, imp: 4, death: 4 }, CMB_TOTAL = 12, CMB_GAP = 0.035;
   const CMB_VOL = {   // gain de base par banque (compense l'énergie des fichiers + hiérarchie du mix)
     hit_blade: 0.45, hit_blunt: 0.5, hit_pierce: 0.7, hit_bite: 0.6,
-    shot_bow: 0.3, shot_spit: 0.45, shot_rock: 0.55, shot_magic: 0.35,
+    shot_bow: 0.3, shot_spit: 0.45, shot_rock: 0.55, shot_magic: 0.35, shot_horn: 0.35, shot_bolt: 0.5,
     imp_arrow: 0.32, imp_rock: 0.65, imp_spit: 0.4,
     death_human: 0.5, death_beast: 0.5, death_monster: 0.6, death_flyer: 0.5,
     hit_jackal: 0.5, hit_croc: 0.6, hit_scorpion: 0.6, shot_cobra: 0.45,   // banques par lignée (Khemet) — à équilibrer
@@ -2544,6 +2753,7 @@ const Sound = (function () {
     hit_spear: 0.55, hit_khopesh: 0.5, hit_leopard: 0.5, shot_sunbolt: 0.4, imp_venom: 0.4, imp_sunbolt: 0.35,
     death_leopard: 0.5, death_scorpion: 0.55, death_cobra: 0.5, death_falcon: 0.4, death_god: 0.6, death_goddess: 0.55,
   };
+  const CMB_SLOW = { shot_horn: 0.5 };   // écart minimal propre à une banque longue : quelques cors ne doivent pas prendre toutes les voix de tir
   // Famille de tir → banque d'impact du projectile (liste de candidates : même règle que COMBAT_SFX).
   const SHOT_IMPACT = { bow: 'imp_arrow', rock: 'imp_rock', spit: 'imp_spit', magic: null, horn: null, bolt: null,
     cobra: ['imp_venom', 'imp_spit'], falcon: ['imp_sunbolt', 'imp_arrow'], sunbolt: ['imp_sunbolt', 'imp_arrow'], sphinx: ['imp_sunbolt', 'imp_arrow'] };
@@ -2576,7 +2786,7 @@ const Sound = (function () {
   function cmbFamily(u) {
     const e = (u && u.type === 'tower' ? (typeof TOWER_SFX !== 'undefined' && TOWER_SFX[factionOf(u)])
       : (u && u.creatureId && typeof COMBAT_SFX !== 'undefined' && COMBAT_SFX[u.creatureId])) || {};
-    const r = (e.rank && u.rank && e.rank[u.rank]) || {};   // surcharge de rang (dieu à forme humaine ≠ bête)
+    const r = (e.rank && u.rank && rankContent(e.rank, u.rankNum || u.rank)) || {};   // surcharge de rang (dieu à forme humaine ≠ bête)
     const atk = u && u.attack, beast = u && u.kind === 'bete';
     return {
       hit: firstBank('hit_', r.hit || e.hit) || (atk === 'contondant' || atk === 'siege' ? 'blunt' : atk === 'perce' ? 'pierce' : beast ? 'bite' : 'blade'),
@@ -2590,18 +2800,18 @@ const Sound = (function () {
   function combat(cat, bank, x, u, extra) {
     if (!ensure() || ac.state !== 'running' || muted || !bank) return false;
     const t = now();
-    if (lastBankT[bank] != null && t - lastBankT[bank] < CMB_GAP) return false;
+    if (lastBankT[bank] != null && t - lastBankT[bank] < (CMB_SLOW[bank] || CMB_GAP)) return false;
     let total = 0;
     for (const k in voices) { const l = voices[k]; let n = 0; for (const e of l) if (e > t) l[n++] = e; l.length = n; total += n; }
     if (voices[cat].length >= CMB_LIMIT[cat] || total >= CMB_TOTAL) return false;
     const sp = spatial(x), g = (CMB_VOL[bank] || 0.4) * rankVol(u) * sp.gain;
     if (g < 0.02) return false;
-    let end = playBank(bank, { vol: g, pan: sp.pan, bus: cmbBus, rate: rankRate(u) });
+    let end = playBank(bank, { vol: g, pan: sp.pan, bus: cmbBus, rate: rankRate(u) }); const rec = !!end;
     if (!end) {                                     // échantillon pas encore décodé → clic synthétique discret
       hit(t, { f: 1600, f2: 300, q: 0.8, vol: 0.05 * g, dur: 0.07, pan: sp.pan, bus: cmbBus });
       end = t + 0.07;
     }
-    if (extra) extra(t, g, sp.pan);
+    if (extra) extra(t, g, sp.pan, rec);
     lastBankT[bank] = t; voices[cat].push(end);
     return true;
   }
@@ -2611,6 +2821,33 @@ const Sound = (function () {
     cmbBus.gain.cancelScheduledValues(t);
     cmbBus.gain.setTargetAtTime(COMBAT_DUCK, t, 0.03);
     cmbBus.gain.setTargetAtTime(COMBAT_VOL, duckUntil, 0.35);
+  }
+
+  /* --- Pouvoirs divins et capacités (POWER_SFX, ABILITY_SFX) --- un pouvoir s'entend toujours, même hors de la vue. */
+  let pwWorld = null; const pwSeen = new Map(), pwLoops = new Map(), pwLast = {};   // power id → { phase, n, done } ; "id:phase" → loop
+  function powerPlace(x) { const sp = spatial(x); return { pan: sp.pan, gain: Math.max(0.35, sp.gain) }; }
+  function playPower(bank, x, delay, strong) {
+    if (!SFX_BANKS[bank]) return false;
+    const t = now(); if (pwLast[bank] != null && t - pwLast[bank] < powerGap(bank)) return false;
+    const sp = powerPlace(x), end = playBank(bank, { vol: (POWER_VOL[bank] || 0.6) * sp.gain, pan: sp.pan, delay: delay });
+    if (end) { pwLast[bank] = t; if (strong) duckCombat(0.8); }
+    return end;
+  }
+  function startPowerLoop(bank, x) {
+    const buf = sampleBuf[bank], L = POWER_LOOPS[bank]; if (!buf || !L) return null;   // not decoded yet: tried again next frame
+    const t = now(), sp = powerPlace(x), s = ac.createBufferSource(), g = ac.createGain(), pn = panNode(sp.pan);
+    s.buffer = buf; s.loop = true; s.loopStart = L.start; s.loopEnd = Math.min(L.end, buf.duration);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(POWER_VOL[bank] * sp.gain, t + 0.15);
+    s.connect(g); if (pn) { g.connect(pn); pn.connect(sfxBus); } else g.connect(sfxBus);
+    s.start(t); return { s: s, g: g, pn: pn, bank: bank, t: t };
+  }
+  function movePowerLoop(l, x) {
+    const t = now(); if (t - l.t < 0.2) return;   // leaves the fade-in alone
+    const sp = powerPlace(x); l.g.gain.setTargetAtTime(POWER_VOL[l.bank] * sp.gain, t, 0.1); if (l.pn) l.pn.pan.setTargetAtTime(sp.pan, t, 0.1);
+  }
+  function stopPowerLoop(key) {
+    const l = pwLoops.get(key), t = now(); pwLoops.delete(key);
+    l.g.gain.cancelScheduledValues(t); l.g.gain.setTargetAtTime(0.0001, t, 0.08); try { l.s.stop(t + 0.5); } catch (e) {}
   }
 
   /* --- Musique procédurale ------------------------------------------------
@@ -2870,10 +3107,40 @@ const Sound = (function () {
        quand toggleDivine / toggleRaManual réussit. La banque vient de TOGGLE_SFX (allumage / extinction) ;
        livrée aujourd'hui : l'allumage du Bouclier d'Osiris (`osiris_ward`, gong + verrou de pierre). Banque
        pas encore livrée ou échantillon pas prêt → « boum » générique divine(). */
-    divineToggle: function (behavior, active) { if (!ensure()) return;
+    divineToggle: function (behavior, active) { if (!ensure() || POWER_SFX[behavior]) return;   // Pesée, Crue : Sound.powers
       const e = typeof TOGGLE_SFX !== 'undefined' && TOGGLE_SFX[behavior], bank = e && (active ? e.on : e.off);
       if (bank && SFX_BANKS[bank] && playBank(bank, { vol: 0.8 })) { if (behavior !== 'ra_aim') duckCombat(0.8); return; }
       this.divine();
+    },
+    /* Player's click on a power or an ability: silent when it has its own sounds, played when things happen (powers, power). */
+    cast: function (behavior) { if (!POWER_SFX[behavior] && !ABILITY_SFX[behavior]) this.divine(); },
+    /* One-shot of ABILITY_SFX, called by the simulation at the instant of the effect ; generic boom until the sample is decoded. */
+    power: function (behavior, x) { if (!ensure()) return;
+      const bank = ABILITY_SFX[behavior], t = now();
+      if (pwLast[bank] != null && t - pwLast[bank] < powerGap(bank)) return;
+      if (!playPower(bank, x, 0, true)) this.divine();
+    },
+    /* Powers of world.powers, called EACH FRAME by the render loop. Only reads the world: a new power, a new phase or a new event
+       starts its sound ; a loop lasts as long as its phase. `playing` false (pause, menu, end) fades the loops out. */
+    powers: function (world, playing) { if (!ensure()) return;
+      if (world !== pwWorld) { for (const k of Array.from(pwLoops.keys())) stopPowerLoop(k); pwSeen.clear(); pwWorld = world; }
+      const held = new Set(), alive = new Set();
+      if (playing) for (const o of world.powers) {
+        const S = POWER_SFX[o.kind]; alive.add(o.id); if (!S) continue;
+        const x = o.kind === 'crue' ? o.front : o.x;
+        let m = pwSeen.get(o.id); if (!m) { pwSeen.set(o.id, m = { phase: o.phase, n: 0, done: {} }); if (S.start) playPower(S.start, x, 0, true); }
+        if (m.phase !== o.phase) { m.phase = o.phase; [].concat((S.phase && S.phase[o.phase]) || []).forEach(function (b, i) { playPower(b, x, i * 0.05, true); }); }
+        const heard = {};   // one start at most per kind of event and per frame
+        for (; m.n < o.log.length; m.n++) {
+          const e = o.log[m.n], r = S.log && S.log[e.k]; if (!r || heard[e.k] || (r.once && m.done[e.k])) continue;
+          heard[e.k] = true; m.done[e.k] = true;
+          playPower(r.last && o.next == null ? r.last : r.bank, e.x == null ? x : e.x, 0, !!r.last);
+        }
+        const lb = S.loop && S.loop[o.phase];
+        if (lb) { const k = o.id + ':' + o.phase, l = pwLoops.get(k); held.add(k); if (l) movePowerLoop(l, x); else { const nl = startPowerLoop(lb, x); if (nl) pwLoops.set(k, nl); } }
+      }
+      for (const k of Array.from(pwLoops.keys())) if (!held.has(k)) stopPowerLoop(k);
+      if (playing) for (const id of Array.from(pwSeen.keys())) if (!alive.has(id)) pwSeen.delete(id);
     },
     /* Foudre d'Olympe : vrai coup de tonnerre enregistré (échantillon) + socle sub
        synthétique pour le poids. Calé sur le flash de l'éclair (appelé depuis applyStrike).
@@ -2977,13 +3244,13 @@ const Sound = (function () {
         if (!quiet && SFX_BANKS.ra_beam_end) playBank('ra_beam_end', { vol: 0.4 });   // extinction du rayon : seulement quand le flux s'arrête EN JEU
       }
     },
-    win: function () { if (!ensure()) return; const t = now(), seq = [0, 4, 7, 12, 16];   // fanfare majeure
+    win: function () { if (!ensure() || playSample('win', { vol: 0.8 })) return; const t = now(), seq = [0, 4, 7, 12, 16];   // fanfare majeure
       for (let i = 0; i < seq.length; i++) { const f = 523.25 * SEMI(seq[i]);
         tone(t + i * 0.13, { f: f,       type: 'triangle', vol: 0.14, dur: 0.6 });
         tone(t + i * 0.13, { f: f * 1.5, type: 'sine',     vol: 0.04, dur: 0.5 });
       }
     },
-    lose: function () { if (!ensure()) return; const t = now(), seq = [0, -2, -3, -5];   // descente mineure
+    lose: function () { if (!ensure() || playSample('lose', { vol: 0.8 })) return; const t = now(), seq = [0, -2, -3, -5];   // descente mineure
       for (let i = 0; i < seq.length; i++) tone(t + i * 0.22, { f: 311.13 * SEMI(seq[i]), type: 'sawtooth', vol: 0.13, atk: 0.01, dur: 0.7 });
     },
     error: function () { if (!ensure()) return;
@@ -2998,17 +3265,14 @@ const Sound = (function () {
     },
     buildingDestroy: function (b) { if (!ensure()) return; const t = now();   // b (optionnel) = bâtiment détruit → banque propre à sa faction
       const db = facBank('bld_destroy', factionOf(b));              // bld_destroy_<faction> si livrée (jouée seule, sans socle synthé)
-      if (playBank(db, { vol: 0.75 })) { if (db === 'bld_destroy') tone(t, { f: 110, f2: 40, type: 'sine', vol: 0.18, dur: 0.6 }); return; }   // effondrement enregistré + socle sub
+      if (playBank(db, { vol: 0.75 })) return;
       hit(t,  { f: 800, f2: 80, q: 0.7, vol: 0.20, dur: 0.5 });
       tone(t, { f: 120, f2: 50, type: 'square', vol: 0.12, dur: 0.4 });
     },
     sanctuaryDestroy: function (sanc) { if (!ensure()) return; const t = now();   // l'événement décisif : long et grave
       duckCombat(2.5);
       const sb = facBank('sanct_destroy', factionOf(sanc));   // sanct_destroy_<faction> si livrée : jouée seule (elle porte son éboulis et son grave)
-      if (playSample(variant(sb), { vol: 0.95 })) {            // explosion sourde enregistrée + éboulis + sub
-        if (sb === 'sanct_destroy') { playSample('sanct_rubble', { vol: 0.7, delay: 0.25 }); tone(t, { f: 80, f2: 28, type: 'sine', vol: 0.3, dur: 1.6 }); }
-        return;
-      }
+      if (playSample(variant(sb), { vol: 0.95 })) return;
       tone(t, { f: 90,  f2: 30, type: 'sine',     vol: 0.42, dur: 1.6 });    // boom profond
       tone(t, { f: 160, f2: 40, type: 'sawtooth', vol: 0.16, dur: 1.0 });
       hit(t,  { f: 4000, f2: 120, q: 0.5, vol: 0.28, dur: 1.4 });            // effondrement
@@ -3029,7 +3293,8 @@ const Sound = (function () {
       const f = kind === 'rock' ? 'rock' : cmbFamily(src).shot;
       if (kind === 'bolt') return;          // l'éclair se charge en silence, il claque à la frappe (unitImpact)
       if (f === 'horn') {
-        combat('shot', 'shot_horn', src && src.x, src, function (t, g, pan) {   // cor : quinte grave, attaque douce
+        combat('shot', 'shot_horn', src && src.x, src, function (t, g, pan, rec) {   // repli synthé : quinte grave, attaque douce
+          if (rec) return;
           tone(t, { f: 147, f2: 156, type: 'sawtooth', vol: 0.10 * g, dur: 0.42, pan: pan, bus: cmbBus });
           tone(t + 0.03, { f: 220, f2: 233, type: 'triangle', vol: 0.12 * g, dur: 0.38, pan: pan, bus: cmbBus });
         });
@@ -3043,7 +3308,8 @@ const Sound = (function () {
     unitImpact: function (pr) {
       if (!pr) return;
       if (pr.kind === 'bolt') {
-        combat('shot', 'shot_bolt', pr.x, pr.src, function (t, g, pan) {        // claquement sec + grondement court
+        combat('shot', 'shot_bolt', pr.x, pr.src, function (t, g, pan, rec) {        // repli synthé : claquement sec + grondement court
+          if (rec) return;
           hit(t, { f: 6500, f2: 500, q: 0.6, vol: 0.5 * g, dur: 0.16, pan: pan, bus: cmbBus });
           tone(t, { f: 180, f2: 55, type: 'sawtooth', vol: 0.14 * g, dur: 0.22, pan: pan, bus: cmbBus });
         });

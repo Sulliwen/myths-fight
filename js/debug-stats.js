@@ -577,8 +577,6 @@
       _shown = on;
     },
     toggle: function () { API.setEnabled(!_shown); },
-    isBuilt: function () { return !!pane; },
-    isShown: function () { return _shown; },
   };
   window.MFDebugStats = API;
 })();

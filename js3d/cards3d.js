@@ -54,6 +54,7 @@ const Cards3D = (function () {
   function fitFont(g, text, max, size, family, weight) {
     do { g.font = (weight || 400) + ' ' + size + 'px ' + family; size -= 1; } while (size > 11 && g.measureText(text).width > max);
   }
+  function roundPath(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
   function face(card) {
     const im = card.kind === 'pouvoir' ? null : buildIcon(card.ref), ready = !im || (im.complete && im.naturalWidth > 0);
     const key = MFI18N.getLang() + '|' + card.kind + '|' + card.ref + '|' + rankOf(card) + '|' + ready + '|' + art;
@@ -61,9 +62,8 @@ const Cards3D = (function () {
     if (c) return c;
     const S = styleOf(card), numeral = NUMERALS[rankOf(card)], g = (c = document.createElement('canvas')).getContext('2d');
     c.width = FACE_W; c.height = FACE_H; c.mfKey = key;
-    const round = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
-    round(0, 0, FACE_W, FACE_H, 18); g.fillStyle = S.frame; g.fill();
-    g.save(); round(14, 14, FACE_W - 28, 262, 9); g.clip();
+    roundPath(g, 0, 0, FACE_W, FACE_H, 18); g.fillStyle = S.frame; g.fill();
+    g.save(); roundPath(g, 14, 14, FACE_W - 28, 262, 9); g.clip();
     const sky = g.createLinearGradient(0, 14, 0, 276); sky.addColorStop(0, S.sky[0]); sky.addColorStop(1, S.sky[1]);
     g.fillStyle = sky; g.fillRect(0, 0, FACE_W, 280);
     if (im && ready) g.drawImage(im, 22, 50, 212, 212);
@@ -79,27 +79,6 @@ const Cards3D = (function () {
     g.fillStyle = card.kind === 'pouvoir' ? '#FFF3DC' : '#2A1822'; g.textBaseline = 'alphabetic';
     const name = cardName(card); fitFont(g, name, FACE_W - 28, 37, TITLE); g.fillText(name, FACE_W / 2, 319);
     const label = S.label ? S.label() : rankLabel(rankOf(card)); fitFont(g, label, FACE_W - 40, 25, BODY, 700); g.fillText(label, FACE_W / 2, 354);
-    faces.set(key, c);
-    return c;
-  }
-  /* Same look as the building cards of the HUD (.is-cartes .mfh-slot, assets/ui/menus/hud.css). */
-  function fanFace(card) {
-    const im = buildIcon(card.ref), ready = im.complete && im.naturalWidth > 0, key = 'fan|' + MFI18N.getLang() + '|' + card.ref + '|' + ready + '|' + art;
-    let c = faces.get(key);
-    if (c) return c;
-    const def = BUILDING_DEFS[card.ref], g = (c = document.createElement('canvas')).getContext('2d'), r = 20;
-    c.width = FACE_W; c.height = FACE_H; c.mfKey = key;
-    const pill = (x, y, w, h, q) => { g.beginPath(); g.moveTo(x + q, y); g.arcTo(x + w, y, x + w, y + h, q); g.arcTo(x + w, y + h, x, y + h, q); g.arcTo(x, y + h, x, y, q); g.arcTo(x, y, x + w, y, q); g.fill(); };
-    g.fillStyle = '#E9DEC8'; pill(0, 0, FACE_W, FACE_H, r);
-    g.textBaseline = 'middle'; g.textAlign = 'center'; g.font = '800 38px ' + BODY;
-    const w = g.measureText('' + def.cost).width + 36; g.fillStyle = '#2A1822'; pill(16, 16, w, 54, 27); g.fillStyle = '#FFD98A'; g.fillText('' + def.cost, 16 + w / 2, 45);
-    if (ready) g.drawImage(im, 43, 74, 170, 170);
-    g.fillStyle = '#2A1822'; g.textBaseline = 'alphabetic'; g.font = '400 35px ' + TITLE;
-    const words = def.nom.split(' '), lines = [''];
-    for (const word of words) { const next = (lines[lines.length - 1] + ' ' + word).trim(); if (g.measureText(next).width > FACE_W - 28 && lines[lines.length - 1]) lines.push(word); else lines[lines.length - 1] = next; }
-    const shown = lines.length > 2 ? [def.nom] : lines;
-    shown.forEach((line, i) => { fitFont(g, line, FACE_W - 24, 35, TITLE); g.fillText(line, FACE_W / 2, (shown.length > 1 ? 280 : 298) + i * 36); });
-    const note = card.kind === 'tour' ? tr('Tour de défense') : CREATURES[def.creatureId].nom.mortel; fitFont(g, note, FACE_W - 30, 27, BODY, 500); g.fillText(note, FACE_W / 2, 354);
     faces.set(key, c);
     return c;
   }
@@ -193,7 +172,7 @@ const Cards3D = (function () {
   /* Takes a card with a click or a key [1-7]: the next click plays it. */
   function hold(card) {
     const why = cardBlocked(world, player(), card);
-    if (why) { grab = null; toast(tr(why)); Sound.error(); return; }
+    if (why) { grab = null; refuse(tr(why)); return; }
     start(card, 'held');
     if (kindOf(card).target === 'sol') { MFUI.placing = card.ref; MFUI.facing = null; }
     Sound.select();
@@ -204,7 +183,7 @@ const Cards3D = (function () {
     if (!grab || grab.mode !== 'held' || MFUI.placing) return false;
     if (hitButtons(MFUI.mx, MFUI.my)) return true;
     aim();
-    if (grab.target) drop(); else { toast(tr('Choisissez une cible')); Sound.error(); }
+    if (grab.target) drop(); else refuse(tr('Choisissez une cible'));
     return true;
   }
   /* Usual placement, with the held card: called by commitPlacement (main3d.js). */
@@ -225,8 +204,8 @@ const Cards3D = (function () {
     if (g.spot || g.target) {
       const r = card.fan ? buyBuilding(world, p, card.ref, g.spot.x, g.spot.y, g.facing) : playCard(world, p, card.uid, g.spot ? { x: g.spot.x, y: g.spot.y, facing: g.facing } : { b: g.target });
       if (r.ok) { pos.delete(card.uid); (g.spot ? Sound.build : Sound.evolve)(); return; }
-      toast(tr(r.why)); Sound.error();
-    } else if (MFUI.my < layout.H - layout.ch) { const why = cardBlocked(world, p, card); toast(why ? tr(why) : kindOf(card).target === 'sol' ? tr('Emplacement invalide') : tr('Choisissez une cible')); Sound.error(); }
+      refuse(tr(r.why));
+    } else if (MFUI.my < layout.H - layout.ch) { const why = cardBlocked(world, p, card); refuse(why ? tr(why) : kindOf(card).target === 'sol' ? tr('Emplacement invalide') : tr('Choisissez une cible')); }
     if (q) { q.x = MFUI.mx; q.y = MFUI.my; }   // the card flies back to the hand from where it was released
   }
   function cancel() { if (!grab) return false; const placing = MFUI.placing; grab = null; if (placing) cancelPlacing(); hideGhost(); return true; }
@@ -360,7 +339,7 @@ const Cards3D = (function () {
     g.shadowColor = 'rgba(10,4,8,0.55)'; g.shadowBlur = 14; g.shadowOffsetY = 6;
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(face(card), -w / 2, -h / 2, w, h);
     g.shadowColor = 'transparent';
-    if (dim) { g.fillStyle = 'rgba(16,12,24,0.4)'; const r = w * 0.07; g.beginPath(); g.moveTo(-w / 2 + r, -h / 2); g.arcTo(w / 2, -h / 2, w / 2, h / 2, r); g.arcTo(w / 2, h / 2, -w / 2, h / 2, r); g.arcTo(-w / 2, h / 2, -w / 2, -h / 2, r); g.arcTo(-w / 2, -h / 2, w / 2, -h / 2, r); g.fill(); }
+    if (dim) { g.fillStyle = 'rgba(16,12,24,0.4)'; roundPath(g, -w / 2, -h / 2, w, h, w * 0.07); g.fill(); }
     g.restore();
   }
   function drawPile(g, pile, x, L) {
@@ -379,7 +358,7 @@ const Cards3D = (function () {
     if (L.tucked) return;
     const cost = cardBuyCost(p), dis = full || !left || p.gold < cost;
     winBtn(g, x - 3, L.H - 34, w + 6, 26, '+1 ◆' + cost, { center: true, size: L.narrow ? 9 : 12, disabled: dis, color: dis ? '#cc9' : '#ffd54a', border: '#7a5cff',
-      tooltip: tr('Acheter une carte') + ' (' + name + ')\n' + tr('Le prix monte à chaque achat'), action: () => { const r = buyCard(p, pile); if (r.ok) Sound.select(); else { toast(tr(r.why)); Sound.error(); } } });
+      tooltip: tr('Acheter une carte') + ' (' + name + ')\n' + tr('Le prix monte à chaque achat'), action: () => { const r = buyCard(p, pile); if (r.ok) Sound.select(); else refuse(tr(r.why)); } });
   }
   let lastDraw = 0;
   function draw(g, W, H) {

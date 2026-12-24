@@ -21,6 +21,13 @@
 .mfm-bg img { position: absolute; left: 0; top: 0; width: 100%; height: max(42.5vw, 76vh); object-fit: cover; object-position: 50% 0; }
 .mfm-fade { position: absolute; inset: auto 0 0; height: 48%; background: linear-gradient(to top, var(--night) 0, var(--night) 50%, rgba(24, 18, 28, 0) 100%); }
 
+/* Waiting for the first models of a game */
+.mfm-wait { position: absolute; left: 50%; bottom: 14%; width: min(calc(var(--u) * 760), 84vw); transform: translateX(-50%); text-align: center; }
+.mfm-wait h1 { margin: 0; font: 400 max(34px, calc(var(--u) * 72))/1.05 var(--title); color: #FFF3DC; }
+.mfm-wait p { margin: calc(var(--u) * 14) 0; }
+.mfm-wait i { display: block; height: 6px; border-radius: 3px; overflow: hidden; background: rgba(233, 222, 200, .22); }
+.mfm-wait b { height: 100%; background: var(--fire); transform: scaleX(0); transform-origin: 0 50%; transition: transform .25s; }
+
 /* Cards */
 .mfm-card { position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; padding: calc(var(--u) * 12); border-radius: calc(var(--u) * 14);
   background: var(--paper); color: var(--ink); text-align: center; box-shadow: 0 calc(var(--u) * 22) calc(var(--u) * 40) rgba(10, 4, 8, .55); transition: transform .25s cubic-bezier(.2, .8, .2, 1), box-shadow .25s; }
@@ -160,7 +167,8 @@
 .mfm-seg button[aria-pressed="true"] { background: var(--ink); color: #FFE9C8; }
 .mfm-toggle { position: relative; width: 76px; height: 40px; border-radius: 20px; background: #9A8772 !important; }
 .mfm-toggle::after { content: ''; position: absolute; top: 5px; left: 5px; width: 30px; height: 30px; border-radius: 50%; background: #FFF9EC; transition: left .15s; }
-.mfm-toggle[aria-checked="true"] { background: #C2411C !important; } .mfm-toggle[aria-checked="true"]::after { left: 41px; }
+.mfm-toggle[aria-checked="true"], [aria-checked="true"] > .mfm-toggle { background: #C2411C !important; } .mfm-toggle[aria-checked="true"]::after, [aria-checked="true"] > .mfm-toggle::after { left: 41px; }
+.mfm-fog { display: flex; align-items: center; gap: 14px; min-height: 44px; flex: none; font-size: max(14px, calc(var(--u) * 22)) !important; } .mfm-fog .mfm-toggle { flex: none; }
 .mfm-key { min-width: calc(var(--u) * 78); min-height: max(34px, calc(var(--u) * 44)); padding: 0 calc(var(--u) * 14) !important; border-radius: 8px; background: #D6C7A8 !important; font-size: max(13px, calc(var(--u) * 19)) !important; font-weight: 800 !important; white-space: nowrap; }
 .mfm-key.is-waiting { background: var(--fire) !important; }
 .mfm-link { min-height: 44px; font-weight: 700 !important; text-decoration: underline !important; text-underline-offset: 4px; white-space: nowrap; }
@@ -214,6 +222,8 @@
 /* Phone on its side */
 @media (max-height: 540px) and (min-aspect-ratio: 4/5) {
   .mfm.is-accueil { --u: min(calc(100vw / 1500), calc(100vh / 740)); }
+  .mfm-fog { gap: 10px; } .mfm-fog .mfm-toggle { width: 52px; height: 28px; } .mfm-fog .mfm-toggle::after { top: 4px; left: 4px; width: 20px; height: 20px; } .mfm-fog[aria-checked="true"] .mfm-toggle::after { left: 28px; }
+  .is-choix .mfm-play { flex: none; width: auto; min-width: 124px; padding: 0 14px; } .is-choix .mfm-levels { flex: 0 1 auto; min-width: 0; } .is-choix .mfm-levels button { flex: 0 1 auto; padding: 0 10px; }
   .mfm-mode small, .mfm-god small, .mfm-note, .is-choix .mfm-levels small { display: none; }
   .mfm-mode .mfm-label small { display: block; font-size: 11px; }
   .mfm-tabs button:disabled { display: none; }
@@ -225,7 +235,8 @@
 }
 /* Phone upright, tall windows */
 @media (max-aspect-ratio: 4/5) {
-  .mfm { --u: min(calc(100vw / 600), calc(100vh / 1180)); } .mfm.is-sable { --u: min(calc(100vw / 600), calc(100vh / 1330)); }
+  .mfm { --u: min(calc(100vw / 600), calc(100vh / 1180)); } .mfm.is-sable { --u: min(calc(100vw / 600), calc(100vh / 1430)); }
+  .mfm-fog { gap: 10px; } .mfm-fog .mfm-toggle { width: 52px; height: 28px; } .mfm-fog .mfm-toggle::after { top: 4px; left: 4px; width: 20px; height: 20px; } .mfm-fog[aria-checked="true"] .mfm-toggle::after { left: 28px; }
   .mfm-bg img { height: 62vh; } .is-codex .mfm-bg img, .is-histoire .mfm-bg img, .is-guide .mfm-bg img { -webkit-mask-image: linear-gradient(#000 45%, transparent); mask-image: linear-gradient(#000 45%, transparent); } .is-choix .mfm-bg img { height: 74vh; }
   .mfm-fade { height: 66%; } .is-accueil .mfm-fade { background: linear-gradient(to top, var(--night) 60%, rgba(24, 18, 28, 0) 100%); }
   .is-accueil .mfm-title { left: 0; top: calc(var(--u) * 40); }

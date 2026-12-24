@@ -66,7 +66,6 @@ function _vn(x, y, s) {   // smooth value noise [0,1)
 }
 function _fbm(x, y, s) { return 0.55 * _vn(x, y, s) + 0.3 * _vn(x * 2.1, y * 2.1, s + 7) + 0.15 * _vn(x * 4.3, y * 4.3, s + 13); }
 function _sm(a, b, x) { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
-function _rng(seed) { let s = seed >>> 0; return function () { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 // Albedo scale: the scene is lit by hemisphere (0.85) + sun (0.95) → raw palette colours would blow out to near-white
 // and kill the contrast with units/selection rings. Terrain albedo is therefore kept mid-tone (docs/07 « Terrain »).
 const TERRAIN_EXPOSURE = 0.7;
@@ -118,7 +117,7 @@ function _merge(parts) {
   g.computeBoundingSphere();
   return g;
 }
-const _M4 = new THREE.Matrix4(), _Q = new THREE.Quaternion(), _E = new THREE.Euler(), _V = new THREE.Vector3(), _S = new THREE.Vector3();
+const _Q = new THREE.Quaternion(), _E = new THREE.Euler(), _V = new THREE.Vector3(), _S = new THREE.Vector3();
 function _tm(x, y, z, rx, ry, rz, sx, sy, sz) {
   _E.set(rx || 0, ry || 0, rz || 0); _Q.setFromEuler(_E);
   return new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), _Q, new THREE.Vector3(sx || 1, sy == null ? (sx || 1) : sy, sz == null ? (sx || 1) : sz));
@@ -336,7 +335,7 @@ function ensureTerrain(world) {
 
   /* 3) Static decals: paved plazas + paved road ends (slabs), bridge, build-zone corner posts */
   {
-    const parts = [], rnd = _rng(seed * 13 + 5);
+    const parts = [], rnd = makeRNG(seed * 13 + 5);
     // slabs around each sanctuary and along the road from the base (fading out toward the front)
     L.sanc.forEach(function (sx, si) {
       const B = si ? BR : BL, dir = si ? -1 : 1, slabCol = B.slab, sz = 1.3, gap = 0.09;
@@ -393,7 +392,7 @@ function ensureTerrain(world) {
   const inst = { };   // key 'side|kind|near' → [{x,z,y,s,ry,k}]
   const push = (side, kind, near, it) => { const k = side + '|' + kind + '|' + (near ? 1 : 0); (inst[k] = inst[k] || []).push(it); };
   {
-    const rnd = _rng(seed * 101 + 9), cell = 2.5;
+    const rnd = makeRNG(seed * 101 + 9), cell = 2.5;
     for (let gx = -130; gx < 130; gx += cell) for (let gz = -95; gz < 95; gz += cell) {
       const x = gx + rnd() * cell, z = gz + rnd() * cell;
       const r1 = rnd(), r2 = rnd(), r3 = rnd();
@@ -455,7 +454,7 @@ function ensureTerrain(world) {
 
   /* 6) Mountain ring + clouds (merged: 2 draw calls) — replaces the old buildHorizon() */
   {
-    const parts = [], rnd = _rng(seed * 7 + 3), N = 46;
+    const parts = [], rnd = makeRNG(seed * 7 + 3), N = 46;
     for (let i = 0; i < N; i++) {
       const a = (i / N) * Math.PI * 2 + (rnd() - 0.5) * 0.08;
       const rr = 118 + rnd() * 26, x = Math.cos(a) * rr, z = Math.sin(a) * rr * 0.92;

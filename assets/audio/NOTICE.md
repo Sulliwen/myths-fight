@@ -126,6 +126,24 @@ Précisions sur le lot du 2026-12-21 (second passage) :
     `build_khemet_1` 0,13 s (un seul choc).
 - Outils de traitement (hors dépôt) : `~/MythFight/sfx-test/tools/` (`process2.js`, `build_loop.js`, `verify.js`, `seam.js`).
 
+### Prises choisies par le concepteur (généré par IA, 2026-12-24)
+
+Sons **générés**, sans source tierce : **ElevenLabs Sound Effects v3** via **fal.ai** (`prompt_influence` 0,4), trois
+prises par son, choix fait à l'écoute. Même traitement maison (mono, découpe, RMS ≈ -17 dBFS, crête ≤ -1,5 dBFS, OGG).
+**Conditions d'usage commercial des sorties à vérifier** (fal.ai et ElevenLabs) avant toute diffusion commerciale.
+
+- Pouvoirs et capacités, une prise chacun : `mj_vol`, `thor`, `mj_plante`, `mj_retour`, `el_portes`, `el_charge`, `gl_lien`,
+  `gl_echo`, `gl_serre`, `vj_vritra`, `vj_coup`, `vajra`, `vj_eaux`, `ta_feu`, `ta_tambour`, `ta_final`, `ag_allume`, `ag_feu`,
+  `ag_offrande`, `pe_balance`, `pe_coeur`, `pe_ammit`, `pe_machoire`, `cr_monte`, `cr_retrait`, `tsunami`, `cri_gorgones`,
+  `petrify`, `egide`, `mur`, `win`, `lose`.
+- Trois prises en alternance (`_1..3`) : `hit_pierce`, `hit_bite`, `imp_arrow`, `shot_rock`, `imp_rock`, `shot_magic`,
+  `death_human`, `death_beast`, `death_monster`, `death_flyer`, `shot_horn`, `shot_bolt`, `bld_destroy`, `sanct_destroy`, `spawn`.
+- Boucles : `mj_plante` (0,3–2,5 s), `ag_feu` (0,4–5,9 s), `cr_monte` (0,4–4,5 s). La fin du corps est fondue avec ce qui
+  précède le point de départ (`POWER_LOOPS` dans `js/data.js`).
+- **Remplacent les fichiers CC0 de même nom** du tableau plus haut ; `sanct_destroy`, `sanct_rubble` et les variantes `_4` de
+  `hit_pierce`, `hit_bite`, `imp_arrow`, `death_human`, `death_beast`, `death_monster` sont retirés du dépôt.
+- Prompts, prises brutes et outils (hors dépôt) : `~/MythFight/sfx-test/comparatif/` (`set.js`, `pouvoirs-set.js`, `raw/`, `boucles.js`).
+
 ## Musique
 
 - `menu-theme-1.mp3`, `menu-theme-2.mp3` (thèmes de menu interchangeables, « Thème 1 » / « Thème 2 »

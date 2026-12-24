@@ -18,6 +18,7 @@ const MFUI = { mode: 'menu', optionsFrom: 'menu', codexFrom: 'menu', codexPage: 
 // Camp contrôlé par le joueur humain. Toujours 'left' hors Bac à sable ; en sandbox, bascule J1/J2 (Tab).
 const player = () => world.players[MFUI.controlledSide];
 function toast(m) { MFUI.toastMsg = m; MFUI.toastT = 1.7; }
+function refuse(m) { toast(m); Sound.error(); }   // the action is not possible: says why
 
 init3D(sceneCanvas);
 
@@ -36,7 +37,8 @@ function newGame(faction, level, opts) {
   if (opts.rightFaction && FACTIONS[opts.rightFaction]) ai = opts.rightFaction;
   else { ai = FACTION_IDS[(Math.random() * FACTION_IDS.length) | 0]; if (ai === faction) ai = FACTION_IDS[(FACTION_IDS.indexOf(faction) + 1) % FACTION_IDS.length]; }
   const cardMode = !opts.sandbox && MFSettings.get('cardMode');   // prototype des cartes en partie (docs/18)
-  world = makeWorld((Math.random() * 1e9) | 0, faction, ai, level, { sandbox: !!opts.sandbox, cards: cardMode });
+  world = makeWorld((Math.random() * 1e9) | 0, faction, ai, level, { sandbox: !!opts.sandbox, cards: cardMode, fog: MFSettings.get('fogOfWar') });
+  loadGameModels([faction, ai]);
   MFUI.selected = null; MFUI.divineMode = null; MFUI.abilityMode = null; MFUI.placing = null; MFUI.buildMenu = false; MFUI.toastT = 0;
   if (cardMode && !player().cards) toast(tr('Les cartes ne sont prêtes que pour Olympe.'));
   resetCamera(player().side);   // cadre la vue sur le camp du joueur au début de chaque partie
@@ -65,7 +67,7 @@ function toggleControlledSide() {
 
 function startPlacing(type) {
   const blocked = buildBlocked(world, player(), type);
-  if (blocked) { toast(tr(blocked.why)); Sound.error(); return; }
+  if (blocked) { refuse(tr(blocked.why)); return; }
   // on ne ferme PAS le menu de construction : il est masqué pendant le placement (buildMenu && !placing)
   // et réapparaît si on annule le placement (Échap), tout en restant fermé si on n'avait pas ouvert la grille.
   MFUI.placing = type; MFUI.aim = null; MFUI.facing = null; MFUI.divineMode = null; MFUI.abilityMode = null; MFUI.selected = null;
@@ -74,7 +76,7 @@ function cancelPlacing() { MFUI.placing = null; MFUI.aim = null; hideGhost(); }
 /* Pose en deux temps : l'appui fixe l'emplacement (`MFUI.aim`), glisser oriente la façade vers le curseur, relâcher construit. */
 function beginPlacement(x, y) {
   const r = canPlaceBuilding(world, player(), MFUI.placing, x, y), refusal = r.ok ? buildBlocked(world, player(), MFUI.placing) : r;
-  if (refusal) { toast(tr(refusal.why)); Sound.error(); return; }
+  if (refusal) { refuse(tr(refusal.why)); return; }
   MFUI.aim = { x: x, y: y };
 }
 function commitPlacement() {
@@ -82,7 +84,7 @@ function commitPlacement() {
   if (!a || !MFUI.placing || MFUI.mode !== 'play') return;
   const byCard = Cards3D.busy(), r = byCard ? Cards3D.place(a.x, a.y, MFUI.facing) : buyBuilding(world, player(), MFUI.placing, a.x, a.y, MFUI.facing);
   if (r.ok) { Sound.build(); if ((byCard && !Cards3D.busy()) || buildBlocked(world, player(), MFUI.placing)) cancelPlacing(); }   // carte jouée, ou plus de quoi en construire un autre
-  else { toast(tr(r.why)); Sound.error(); }
+  else refuse(tr(r.why));
 }
 function trackAim() { if (!MFUI.aim) return; const g = pickGround(MFUI.nx, MFUI.ny); if (g) aimAt(MFUI, g.x, g.y); }
 
@@ -104,7 +106,7 @@ function enterAbilityMode(unit, abilityId) {
 /* Fait monter d'un rang les bâtiments sélectionnés (un ou plusieurs), dans la limite des quotas et de l'or. */
 function evolveSelection() {
   const r = evolveBuildings(world, player(), selectedBuildings(MFUI));
-  if (r.ok) Sound.evolve(); else { toast(tr(r.why)); Sound.error(); }
+  if (r.ok) Sound.evolve(); else refuse(tr(r.why));
 }
 
 function resize() {
@@ -124,6 +126,7 @@ function backOrCancel() {
   if (MFUI.aim) { MFUI.aim = null; return true; }   // orientation en cours → on relâche l'emplacement, la pose continue
   if (MFUI.placing) { cancelPlacing(); return true; }
   if (MFUI.abilityMode !== null) { MFUI.abilityMode = null; return true; }
+  if (MFUI.pull) { MFUI.pull = null; return true; }   // stretch let go, still aiming
   if (MFUI.divineMode !== null) { MFUI.divineMode = null; return true; }
   if (MFUI.buildMenu) { MFUI.buildMenu = false; return true; }
   if (MFUI.mode === 'play' && MFUI.selected) { MFUI.selected = null; return true; }
@@ -179,13 +182,13 @@ function handlePrimaryTap(dbl) {
     const a = activeAbility();
     if (!a) { MFUI.abilityMode = null; return; }   // unité morte / capacité disparue → on sort proprement
     const g = pickGround(MFUI.nx, MFUI.ny);
-    if (g) { const r = castAbility(world, a.unit, a.cap.id, g.x, g.y); if (r.ok) { Sound.divine(); MFUI.abilityMode = null; } else { toast(tr(r.why)); Sound.error(); } }
+    if (g) { const r = castAbility(world, a.unit, a.cap.id, g.x, g.y); if (r.ok) { Sound.cast(a.cap.behavior); MFUI.abilityMode = null; } else refuse(tr(r.why)); }
     return;
   }
   if (MFUI.divineMode !== null) {
-    if (hitButtons(MFUI.mx, MFUI.my)) return;
+    if (hitButtons(MFUI.mx, MFUI.my) || pullMode()) return;
     const g = pickGround(MFUI.nx, MFUI.ny);
-    if (g) { const r = castDivine(world, player(), MFUI.divineMode, g.x, g.y); if (r.ok) { if (r.behavior !== 'foudre' && r.behavior !== 'orage') Sound.divine(); MFUI.divineMode = null; } else { toast(r.why); Sound.error(); } }
+    if (g) { const r = castDivine(world, player(), MFUI.divineMode, g.x, g.y); if (r.ok) { if (r.behavior !== 'foudre' && r.behavior !== 'orage') Sound.cast(powerDef(player(), MFUI.divineMode).behavior); MFUI.divineMode = null; if (r.behavior === 'tandava') toast(tr('Cliquez quand le cercle clair touche les flammes')); } else refuse(tr(r.why)); }
     return;
   }
   if (dbl) { doubleTapSelect(MFUI, world); Sound.select(); return; }
@@ -195,6 +198,47 @@ function handlePrimaryTap(dbl) {
 }
 
 /* ---------- Souris (desktop) ---------- */
+/* --- Thor's hammer: thrown by stretching away from the target (docs/05, Asgard) ---
+ * MFUI.pull = where the stretch started, in screen pixels ; the same code serves the mouse and the finger.
+ * The camera shows the whole road meanwhile (syncAbilityZoom), so both ends are read again on the ground at each frame. */
+const PULL_MIN = 24, PULL_FULL = 0.38;   // px before the stretch counts ; share of the screen width for the longest throw
+function pullMode() { return MFUI.divineMode !== null && powerDef(player(), MFUI.divineMode).behavior === 'mjolnir'; }
+function startPull() {
+  if (MFUI.mode !== 'play' || !pullMode() || buttonAt(MFUI.mx, MFUI.my)) return false;
+  MFUI.pull = { mx: MFUI.mx, my: MFUI.my }; return true;
+}
+/* { x, cost, far, ok, short } of the throw being aimed, or null while the stretch is too short or towards the enemy. */
+function pullAim() {
+  const s = MFUI.pull; if (!s || !pullMode()) return null;
+  const us = hudScale(), W = window.innerWidth, H = window.innerHeight, len = Math.hypot(MFUI.mx - s.mx, MFUI.my - s.my) * us;
+  if (len < PULL_MIN) return null;
+  const a = pickGround(s.mx * us / W * 2 - 1, 1 - s.my * us / H * 2), b = pickGround(MFUI.nx, MFUI.ny), p = player(), dir = p.side === 'left' ? 1 : -1;
+  if (!a || !b || (a.x - b.x) * dir <= 0) return null;
+  const M = CFG.mjolnir, k = Math.min(1, (len - PULL_MIN) / (W * PULL_FULL - PULL_MIN));
+  return hammerAim(p, p.sanctuaire.x + dir * (M.minDist + k * (M.maxDist - M.minDist)));
+}
+function endPull() {
+  if (!MFUI.pull) return false;
+  const aim = pullAim(); MFUI.pull = null;
+  if (!aim) { if (pullMode()) toast(tr('Étirez la souris à l’opposé de la cible, puis relâchez')); return true; }
+  const r = castDivine(world, player(), MFUI.divineMode, aim.x, LANE_Y);
+  if (r.ok) MFUI.divineMode = null; else refuse(tr(r.why));
+  return true;
+}
+/* Handed to the effects (docs/19): the stretched hammer, the trail on the ground and the landing circle. */
+function syncPull() {
+  if (MFUI.pull && !pullMode()) MFUI.pull = null;
+  const aim = pullAim(); Powers3D.aim = aim ? { kind: 'mjolnir', side: player().side, x: aim.x, pull: aim.far } : null;
+}
+/* Shiva's tandava: while the player dances, a press anywhere on the field strikes the drum, at once (not on release). */
+function danceIdx() { const p = player(), i = powerIdx(p, 'tandava'); return i >= 0 && secondStep(world, p, i) ? i : -1; }
+function drumTap() {
+  if (MFUI.mode !== 'play' || MFUI.placing || MFUI.divineMode !== null || MFUI.abilityMode !== null || buttonAt(MFUI.mx, MFUI.my)) return false;
+  const i = danceIdx(); if (i < 0) return false;
+  if (!secondStep(world, player(), i).busy) strikeDrum(i);
+  return true;
+}
+function strikeDrum(i) { const r = castDivine(world, player(), i, 0, 0); if (r.missed) Sound.error(); }   // a good beat is heard through Sound.powers
 let orbiting = false, orbLastX = 0, orbLastY = 0;   // ALT + clic gauche glissé = changer l'angle caméra
 /* --- Sélection RTS au cliqué-glissé (marquee), souris/desktop seulement (docs/01) ---
  * Le glissé gauche SANS Alt (l'orbite caméra reste sur ALT+glisser, le pan sur les bords) arme un
@@ -226,6 +270,7 @@ hud.addEventListener('mousemove', e => {
 window.addEventListener('mouseup', e => {
   orbiting = false;
   if (e.button === 0 && Cards3D.busy() && !MFUI.aim) { setMouse(e); if (Cards3D.up()) return; }
+  if (e.button === 0 && MFUI.pull) { setMouse(e); endPull(); return; }
   if (e.button === 0 && MFUI.aim) { setMouse(e); trackAim(); commitPlacement(); return; }
   if (e.button === 0 && Marquee3D.pending) {
     if (Marquee3D.drag) resolveMarquee3D();   // glissé → rectangle de sélection
@@ -238,6 +283,7 @@ hud.addEventListener('mousedown', e => {
   Sound.resume(); setMouse(e);
   if (e.altKey && MFUI.mode === 'play') { orbiting = true; orbLastX = e.clientX; orbLastY = e.clientY; e.preventDefault(); return; }   // orbite caméra
   if (Cards3D.down()) return;   // saisie d'une carte de la main
+  if (startPull() || drumTap()) return;
   // Marquee : armé seulement hors bouton HUD et hors visée/placement. Les chemins HUD/visée/placement
   // restent gérés au mousedown par handlePrimaryTap, inchangés.
   const dbl = marqueeArmable3D() && doubleTapNow3D();
@@ -248,11 +294,11 @@ hud.addEventListener('mousedown', e => {
   handlePrimaryTap();
 });
 hud.addEventListener('dragstart', e => e.preventDefault());
-hud.addEventListener('contextmenu', e => { e.preventDefault(); if (Marquee3D.pending) { cancelMarquee3D(); return; } if (MFUI.aim) MFUI.aim = null; else if (Cards3D.cancel()) return; else if (MFUI.placing) cancelPlacing(); else if (MFUI.abilityMode !== null) MFUI.abilityMode = null; else if (MFUI.divineMode !== null) MFUI.divineMode = null; });
+hud.addEventListener('contextmenu', e => { e.preventDefault(); if (Marquee3D.pending) { cancelMarquee3D(); return; } if (MFUI.pull) MFUI.pull = null; else if (MFUI.aim) MFUI.aim = null; else if (Cards3D.cancel()) return; else if (MFUI.placing) cancelPlacing(); else if (MFUI.abilityMode !== null) MFUI.abilityMode = null; else if (MFUI.divineMode !== null) MFUI.divineMode = null; });
 hud.addEventListener('wheel', e => {
   e.preventDefault();
   if (Cards3D.wheel(e.deltaY > 0 ? 1 : -1)) return;   // carte tenue : la molette oriente la façade
-  setZoom(zoom * (e.deltaY > 0 ? 0.92 : 1.08));
+  setZoom(zoom * (e.deltaY > 0 ? 1.08 : 0.92));
 }, { passive: false });
 
 /* ---------- Tactile (mobile) : tap = clic ; 1 doigt glissé = pan ; 2 doigts = pinch zoom + orbite ----------
@@ -301,10 +347,11 @@ hud.addEventListener('touchstart', e => {
     tStart = { x: t.clientX, y: t.clientY, time: performance.now() }; tMoved = false;
     tPanLast = t.clientX; tPanLastY = t.clientY; tOrbLast = null; tPinchDist = 0;
     if (Cards3D.down()) { tCard = true; tStart = null; e.preventDefault(); return; }   // le doigt tient une carte
+    if (startPull() || drumTap()) { tStart = null; e.preventDefault(); return; }
     startTouchHold({ clientX: t.clientX, clientY: t.clientY });   // amorce l'appui maintenu (tooltip)
   } else if (e.touches.length === 2) {
     if (tCard) { Cards3D.cancel(); tCard = false; }
-    endTouchHold(); MFUI.aim = null;   // un 2e doigt annule l'appui maintenu (tooltip ou orientation)
+    endTouchHold(); MFUI.aim = null; MFUI.pull = null;   // un 2e doigt annule l'appui maintenu (tooltip ou orientation)
     tPinchDist = dist2(e.touches[0], e.touches[1]); tPinchZoom = zoom;
     tOrbLast = { x: (e.touches[0].clientX + e.touches[1].clientX) / 2, y: (e.touches[0].clientY + e.touches[1].clientY) / 2 };
     tStart = null; tMoved = true;   // 2 doigts = jamais un tap
@@ -342,6 +389,7 @@ hud.addEventListener('touchmove', e => {
 hud.addEventListener('touchend', e => {
   if (bestiaireOpen()) return;
   if (tCard) { tCard = false; Cards3D.up(); MFUI.mx = MFUI.my = -9999; e.preventDefault(); return; }   // plus de doigt = plus de survol
+  if (MFUI.pull) { endPull(); MFUI.mx = MFUI.my = -9999; e.preventDefault(); return; }
   if (e.touches.length === 0) {
     // fin du dernier doigt : un contact court et quasi-immobile = TAP (= clic primaire).
     // Un appui maintenu (tHeld) a déjà montré le tooltip → on NE déclenche PAS l'action.
@@ -379,12 +427,14 @@ window.addEventListener('keydown', e => {
   // Bac à sable : [Tab] bascule le camp contrôlé (J1 ↔ J2) et recadre la caméra.
   if (MFUI.mode === 'play' && world.sandbox && e.code === Keybinds.get('sandboxSide')) { e.preventDefault(); toggleControlledSide(); return; }
   if (MFUI.mode !== 'play') { if ((e.key === 'Enter' || e.key === ' ') && MFUI.mode === 'menu' && !MFMenu.focused()) MFUI.mode = 'faction'; return; }
+  // Flèches : défilement de la caméra tant que la touche est tenue (cameraScroll), sauf si le joueur a donné cette touche à une action.
+  if (PAN_KEYS[e.code] && !Keybinds.actionForCode(e.code)) { panKeys.add(e.code); e.preventDefault(); return; }
   // [Suppr] : sacrifie l'unité/bâtiment allié sélectionné (le Sanctuaire est protégé).
   if (e.code === Keybinds.get('sacrifice')) {
     const s = MFUI.selected;
-    if (selectionOf(MFUI).length > 1) { toast(tr('Sélectionnez un seul élément pour le détruire.')); Sound.error(); }   // un groupe ne se détruit pas d'une touche
+    if (selectionOf(MFUI).length > 1) refuse(tr('Sélectionnez un seul élément pour le détruire.'));   // un groupe ne se détruit pas d'une touche
     else if (s && !s.dead && s.side === MFUI.controlledSide) {
-      if (s.kind === 'sanctuaire') { toast(tr('Le Sanctuaire ne peut pas être détruit.')); Sound.error(); }
+      if (s.kind === 'sanctuaire') refuse(tr('Le Sanctuaire ne peut pas être détruit.'));
       else if (playerDestroy(world, s)) MFUI.selected = null;
     }
     e.preventDefault(); return;
@@ -402,16 +452,16 @@ window.addEventListener('keydown', e => {
     if (ds.length && e.code === Keybinds.get('evolve')) { evolveSelection(); e.preventDefault(); return; }
     if (ds.length === 1 && selectionOf(MFUI).length === 1) {
       const k = e.key.toLowerCase();
-      if (BUILDING_STAT_KEYS[k]) { const r = upgradeStat(world, player(), s, BUILDING_STAT_KEYS[k]); if (r.ok) Sound.upgrade(); else { toast(tr(r.why)); Sound.error(); } e.preventDefault(); return; }
+      if (BUILDING_STAT_KEYS[k]) { const r = upgradeStat(world, player(), s, BUILDING_STAT_KEYS[k]); if (r.ok) Sound.upgrade(); else refuse(tr(r.why)); e.preventDefault(); return; }
     }
   }
   // Visée manuelle de la Protection de Rê (rebindable) : bascule sans cliquer le bouton → le curseur reste sur la cible.
   if (e.code === Keybinds.get('raAim')) {
     const p = player();
-    if (FACTIONS[p.faction].powers.some(pw => pw.behavior === 'ra_burn')) {
+    if (powerIdx(p, 'ra_burn') >= 0) {
       const r = toggleRaManual(world, p);
       if (r.ok) { Sound.divineToggle('ra_aim', r.manual); toast(r.manual ? tr('Visée manuelle de Rê') : tr('Visée automatique de Rê')); }
-      else { toast(tr(r.why)); Sound.error(); }
+      else refuse(tr(r.why));
       e.preventDefault(); return;
     }
   }
@@ -429,15 +479,12 @@ window.addEventListener('keydown', e => {
   if (dg) { const i = +dg[1] - 1; if (order[i]) startPlacing(order[i]); return; }
   // pouvoirs divins : raccourcis personnalisables (défaut A/Z/E/R = Q/W/E/R par position), ordre des sorts
   const act = Keybinds.actionForCode(e.code);
-  if (act && act.indexOf('power') === 0) { const i = +act.slice(5) - 1; if (FACTIONS[player().faction].powers[i]) tryDivineMode(i); return; }
+  if (act && act.indexOf('power') === 0) { if (e.repeat) return; const i = +act.slice(5) - 1; if (FACTIONS[player().faction].powers[i]) tryDivineMode(i); return; }
 });
+window.addEventListener('keyup', e => { panKeys.delete(e.code); });
+window.addEventListener('blur', () => { panKeys.clear(); });   // fenêtre quittée touche enfoncée : le keyup n'arrive jamais
 // Le joueur a-t-il la Protection de Rê active en mode manuel (visée libre) ?
-function raManualActive(p) {
-  if (!p.raManual || !raManualUnlocked(p)) return false;
-  const powers = FACTIONS[p.faction].powers;
-  for (let i = 0; i < powers.length; i++) if (powers[i].behavior === 'ra_burn' && p.toggles[i]) return true;
-  return false;
-}
+function raManualActive(p) { return p.raManual && raManualUnlocked(p) && litPower(p, 'ra_burn') >= 0; }
 // Mode manuel de Rê : projette le curseur au sol ; la cible RATTRAPE ce point avec de la « lourdeur »
 // (inertie du pyramidion) qui s'allège avec le niveau, jusqu'au contrôle instantané au niveau ultime (raAimRate).
 function updateRaAim(dt) {
@@ -454,20 +501,26 @@ function updateRaAim(dt) {
 function tryDivineMode(idx) {
   idx = idx || 0;
   const p = player();
-  // Pouvoir à BASCULE (auras de Khemet) : non ciblé, allumage/extinction immédiat via toggleDivine.
-  if (powerDef(p, idx).mode === 'toggle') {
+  // Pouvoir à BASCULE (auras de Khemet) : allumage/extinction immédiat via toggleDivine ; un pouvoir ciblé éteint passe par la visée, plus bas.
+  if (powerDef(p, idx).mode === 'toggle' && (!powerDef(p, idx).targeted || p.toggles[idx])) {
     cancelPlacing(); MFUI.divineMode = null; MFUI.abilityMode = null;
     const r = toggleDivine(world, p, idx);
-    if (r.ok) Sound.divineToggle(powerDef(p, idx).behavior, r.active); else { toast(tr(r.why)); Sound.error(); }
+    if (r.ok) Sound.divineToggle(powerDef(p, idx).behavior, r.active); else refuse(tr(r.why));
     return;
   }
-  if (!powerUnlocked(p, idx)) { toast(tr('Pouvoir verrouillé')); Sound.error(); return; }
-  if (p.powerCd[idx] > 0) { toast(tr('Pouvoir en recharge')); Sound.error(); return; }
-  if (p.faveur < divineCost(p, idx)) { toast(tr('Pas assez de Faveur')); Sound.error(); return; }
+  if (!powerUnlocked(p, idx)) { refuse(tr('Pouvoir verrouillé')); return; }
+  if (secondStep(world, p, idx)) {   // running already: the same button plays its second step
+    MFUI.divineMode = null;
+    if (idx === danceIdx()) { if (!secondStep(world, p, idx).busy) strikeDrum(idx); return; }
+    const r = castDivine(world, p, idx, 0, 0); if (r.ok) Sound.cast(powerDef(p, idx).behavior); else refuse(tr(r.why));
+    return;
+  }
+  if (p.powerCd[idx] > 0) { refuse(tr('Pouvoir en recharge')); return; }
+  if (p.faveur < Math.max(divineCost(p, idx), powerDef(p, idx).mode === 'toggle' ? powerDef(p, idx).drain : 0) && !spellsDebug(p)) { refuse(tr('Pas assez de Faveur')); return; }
   cancelPlacing(); MFUI.abilityMode = null;
   if (powerDef(p, idx).targeted === false) {   // sort non ciblé (ex. tsunami) : lancement immédiat, sans viser
     const r = castDivine(world, p, idx, 0, 0);
-    if (r.ok) Sound.divine(); else { toast(r.why); Sound.error(); }
+    if (r.ok) Sound.cast(powerDef(p, idx).behavior); else refuse(tr(r.why));
     MFUI.divineMode = null; return;
   }
   MFUI.divineMode = (MFUI.divineMode === idx) ? null : idx;
@@ -755,7 +808,7 @@ function drawEntityBars(g, rdt) {
   rdt = rdt || 0;   // dt de RENDU : alimente le lissage de la barre (hpShownRatio), voir docs/07
   // jauges de ressource (Mana/Faveur) sous l'unité — indépendantes de la vie (visibles à PV pleins)
   for (const u of world.units) {
-    const gs = creatureGauges(u); if (!gs.length) continue;
+    const gs = creatureGauges(u); if (!gs.length || Fog3D.hides(u)) continue;
     const v = unitVis(u); const p = project(v.x, v.y, 2.6); if (!p.vis) continue;   // unitVis : suit le corps pendant une capacité anim-driven
     let gy = p.y + 6;   // sous l'emplacement de la barre de vie
     for (const ga of gs) { gaugeBar(g, p.x, gy, ga.max > 0 ? ga.cur / ga.max : 0, ga.color); gy += 5; }
@@ -763,6 +816,7 @@ function drawEntityBars(g, rdt) {
   // 1) collecte des barres projetées à l'écran
   const bars = [];
   for (const u of world.units) {
+    if (Fog3D.hides(u)) continue;
     // DÉFENSE ULTIME (docs/14 §9.1) : le peloton FORMÉ = UNE créature à UN pool → barre UNIQUE au-dessus du carré,
     //   barres individuelles MASQUÉES (leurs hp sont gelés : les afficher mentirait). platoonPool(u) non-null = membre
     //   d'un peloton formé ; seul le CHEF (u.squad && u.squareOn) porte la barre commune, plus haut (au-dessus du carré).
@@ -779,12 +833,12 @@ function drawEntityBars(g, rdt) {
     bars.push({ x: p.x, y: p.y, ratio: hpShownRatio(u, rdt), side: u.side });
   }
   for (const b of world.buildings) {
-    if (b.hp >= b.maxHp) continue;
+    if (b.hp >= b.maxHp || Fog3D.hides(b)) continue;
     const p = project(b.x, b.y, b.type === 'tower' ? 4.0 * towerScale(b.rankNum) : 3.0); if (!p.vis) continue;
     bars.push({ x: p.x, y: p.y, ratio: hpShownRatio(b, rdt), side: b.side });
   }
   for (const w of world.walls) {   // murs cyclopéens (docs/14 §9.5)
-    if (w.hp >= w.maxHp) continue;
+    if (w.hp >= w.maxHp || Fog3D.hides(w)) continue;
     const p = project(w.x, w.y, 2.9); if (!p.vis) continue;
     bars.push({ x: p.x, y: p.y, ratio: hpShownRatio(w, rdt), side: w.side });
   }
@@ -808,7 +862,7 @@ function drawEntityBars(g, rdt) {
 /* Barre de progression de recrutement : remplissage = avancement vers le prochain spawn d'une demeure. */
 function drawRecruitProgress(g) {
   for (const b of world.buildings) {
-    if (b.dead || b.type !== 'recruit' || !(b.interval > 0)) continue;
+    if (b.dead || b.type !== 'recruit' || !(b.interval > 0) || Fog3D.hides(b)) continue;
     const p = project(b.x, b.y, 3.0); if (!p.vis) continue;
     const prog = Math.max(0, Math.min(1, 1 - b.spawnTimer / b.interval));
     const w = 22, h = 3, x = p.x - w / 2, y = p.y + 8;   // juste sous la barre de vie
@@ -821,7 +875,7 @@ function drawRecruitProgress(g) {
 /* Badge « pause » au-dessus des bâtiments de recrutement dont la production est interrompue. */
 function drawPausedBadges(g) {
   for (const b of world.buildings) {
-    if (!b.paused || b.type !== 'recruit') continue;
+    if (!b.paused || b.type !== 'recruit' || Fog3D.hides(b)) continue;
     const p = project(b.x, b.y, 3.6); if (!p.vis) continue;
     g.fillStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.arc(p.x, p.y, 11, 0, 6.2832); g.fill();
     g.fillStyle = '#ffd24a'; g.fillRect(p.x - 4, p.y - 5, 3, 10); g.fillRect(p.x + 1, p.y - 5, 3, 10);
@@ -831,7 +885,7 @@ function drawPausedBadges(g) {
  * demeures dont la sortie groupée est active (musterSize>0). Discret ; coût nul si aucune demeure en muster. */
 function drawMusterMarkers(g) {
   for (const b of world.buildings) {
-    if (b.dead || b.type !== 'recruit' || !(b.musterSize > 0)) continue;
+    if (b.dead || b.type !== 'recruit' || !(b.musterSize > 0) || Fog3D.hides(b)) continue;
     const n = b.musterSize | 0, k = Math.max(0, Math.min(n, b.reserve | 0)), full = k >= n;
     const p = project(b.x, b.y, 4.2); if (!p.vis) continue;
     const label = k + '/' + n;
@@ -850,12 +904,20 @@ function drawMusterMarkers(g) {
  * Lit le descripteur partagé statusFX(u) (LECTURE SEULE, sim). Déterminisme visuel non requis : la pulsation
  * suit l'horloge de RENDU (gt), jamais world.rng. Chemin rapide : statusFX renvoie null pour la quasi-totalité
  * des unités → la boucle les saute aussitôt (perf préservée avec beaucoup d'unités à l'écran). */
+/* Stunned: a pale spiral turning above the head, outlined in dark so it reads on any ground. */
+let _spiral = null;
+function drawStunSpiral(g, x, y, r, angle) {
+  if (!_spiral) { _spiral = new Path2D(); for (let i = 0; i <= 48; i++) { const k = i / 48, a = k * Math.PI * 4, d = 0.06 + 0.94 * k; _spiral.lineTo(Math.cos(a) * d, Math.sin(a) * d); } }
+  g.save(); g.translate(x, y); g.rotate(angle); g.scale(r, r); g.lineCap = g.lineJoin = 'round';
+  g.strokeStyle = 'rgba(30,22,40,0.75)'; g.lineWidth = 0.36; g.stroke(_spiral);
+  g.strokeStyle = '#fff0b8'; g.lineWidth = 0.19; g.stroke(_spiral); g.restore();
+}
 const _statusMem = new Map();   // u.id → { heads, headFlash, venAcc } (flash de repousse + détection du tick de venin)
 function drawStatusMarkers(g) {
   const showExtras = MFSettings.get('showHealthBars');
   const now = gt;
   for (const u of world.units) {
-    const fx = statusFX(u); if (!fx) continue;
+    const fx = statusFX(u); if (!fx || Fog3D.hides(u)) continue;
     const v = unitVis(u); const p = project(v.x, v.y, 2.9); if (!p.vis) continue;
     let mem = _statusMem.get(u.id); if (!mem) { mem = { heads: fx.heads, headFlash: 0, venAcc: 0 }; _statusMem.set(u.id, mem); }
     const pulse = 0.6 + 0.4 * Math.sin(now * 4 + u.id);
@@ -863,10 +925,12 @@ function drawStatusMarkers(g) {
     let icon = null, icol = null;
     if (fx.statue) { icon = 'stone'; icol = '#b8b8c0'; }
     else if (fx.choke) { icon = 'choke'; icol = '#d0b6e4'; }
+    else if (fx.stun) icon = 'stun';
     else if (fx.immob) { icon = 'chains'; icol = '#d6dae4'; }
     else if (fx.root) { icon = 'roots'; icol = '#c2a678'; }
     else if (fx.constricting) { icon = 'constrict'; icol = '#a9c4a0'; }   // constricteur en plein canal (placeholder — anim d'enlacement = combat-sync)
-    if (icon) {
+    if (icon === 'stun') drawStunSpiral(g, p.x, p.y - 18, 8, now * 7 + u.id);
+    else if (icon) {
       const my = p.y - 22;
       g.fillStyle = 'rgba(10,12,22,0.72)'; g.beginPath(); g.arc(p.x, my, 13, 0, 6.2832); g.fill();   // pastille sombre = lisibilité sur fond clair
       g.globalAlpha = 0.9 + 0.1 * pulse; drawIcon3D(g, icon, p.x - 10, my - 10, 20, icol); g.globalAlpha = 1;
@@ -951,7 +1015,7 @@ function drawStatusMarkers(g) {
  * des unités ont u.squad === null). */
 function drawSquareBadges3D(g) {
   for (const u of world.units) {
-    if (!u.squad || !u.squareOn) continue;   // seul le chef, carré ACTIF
+    if (!u.squad || !u.squareOn || Fog3D.hides(u)) continue;   // seul le chef, carré ACTIF
     const puls = 0.5 + 0.5 * Math.sin(gt * 3 + u.id);
     drawGuardRing3D(g, u, puls);
     for (const m of u.squad) if (m && !m.dead) drawGuardRing3D(g, m, puls);
@@ -981,12 +1045,12 @@ function buildIcon(id) {
 
 /* --- Modes de visée des CAPACITÉS ACTIVABLES (docs/14 §7/§9) : cône (Regard), couloir (Charge),
  * pleine carte + dézoom (Trait). Les réticules sont dessinés en coords SIM puis projetés au sol
- * (project), pour matcher exactement la région touchée par la sim (inCone / applyChargeAres / applyTraitShot). --- */
-/* Créature ennemie vivante la plus proche d'un point (mirroir de applyTraitShot — surlignage UNIQUEMENT). */
+ * (project), pour matcher exactement la région touchée par la sim (inCone / applyChargeAres / fireTraitShot). --- */
+/* Créature ennemie vivante la plus proche d'un point (miroir de fireTraitShot — surlignage UNIQUEMENT). */
 function nearestEnemyCreatureToPoint(u, x, y) {
   let best = null, bd = Infinity;
   for (const e of world.units) {
-    if (e.dead || e.hp <= 0 || !e.creatureId || e.side === u.side) continue;
+    if (e.dead || e.hp <= 0 || !e.creatureId || e.side === u.side || Fog3D.hides(e)) continue;
     const dx = e.x - x, dy = e.y - y, d = dx * dx + dy * dy;
     if (d < bd || (d === bd && best && e.id < best.id)) { bd = d; best = e; }
   }
@@ -1013,7 +1077,9 @@ function drawLineReticle3D(g, P, ax, ay, ux, uy, dist, width) {
 let _abilitySavedZoom = null;   // zoom où revenir (non-null tant que le zoom-capacité est engagé OU en cours de restauration)
 let _abilityZoomOn = false;     // vrai tant qu'on est en mode visée pleine carte
 const ABILITY_ZOOM_K = 9;       // raideur du tween (plus grand = plus rapide) — ~0,3 s pour l'essentiel du trajet
-function abilityIsFullMap() { if (MFUI.abilityMode === null) return false; const a = activeAbility(); return !!(a && a.cap && a.cap.behavior === 'trait'); }
+/* Thor's hammer: whole road while aiming, and until the hammer lands. */
+function hammerInFlight() { const h = MFUI.mode === 'play' && activePower(world, player().side, 'mjolnir'); return !!h && h.phase === 'out'; }
+function abilityIsFullMap() { if (pullMode() || hammerInFlight()) return true; if (MFUI.abilityMode === null) return false; const a = activeAbility(); return !!(a && a.cap && a.cap.behavior === 'trait'); }
 function syncAbilityZoom(dt) {
   const full = abilityIsFullMap();
   if (full && !_abilityZoomOn) { if (_abilitySavedZoom === null) _abilitySavedZoom = zoom; _abilityZoomOn = true; }   // entrée : mémorise le zoom de retour
@@ -1043,15 +1109,19 @@ function drawHUD(g, W, H) {
   if (p.cards) Cards3D.draw(g, W, H); else Cards3D.drawFan(g);   // docs/18 : la main remplace le menu de construction
 
   // ciblage du sort
-  if (MFUI.divineMode !== null && !MFUI.overHud) {
+  if (pullMode()) drawPull3D(g);
+  else if (MFUI.divineMode !== null && !MFUI.overHud) {
     const gd = pickGround(MFUI.nx, MFUI.ny);
     if (gd) {
       // réticule = VRAIE projection du cercle de rayon R au sol (polygone projeté) — épouse exactement
       // la zone où tombent les éclairs (l'ancienne ellipse rad×0,5 sous-estimait l'étendue en profondeur).
-      const R = powerDef(p, MFUI.divineMode).radius, us = hudScale();   // project() rend des px ; ce bloc est dessiné dans l'espace HUD scalé → diviser par us
-      g.strokeStyle = 'rgba(255,210,74,0.9)'; g.lineWidth = 2; g.beginPath();
-      for (let i = 0; i <= 40; i++) { const a = i / 40 * Math.PI * 2, q = project(gd.x + Math.cos(a) * R, gd.y + Math.sin(a) * R * AOE_YSCALE, 0); if (i === 0) g.moveTo(q.x / us, q.y / us); else g.lineTo(q.x / us, q.y / us); }
-      g.closePath(); g.stroke();
+      const spot = powerSpot(world, p, MFUI.divineMode, gd.x, gd.y), us = hudScale();   // project() rend des px ; ce bloc est dessiné dans l'espace HUD scalé → diviser par us
+      g.strokeStyle = 'rgba(255,210,74,0.9)'; g.lineWidth = 2;
+      for (const R of [spot.r, spot.r0]) {   // r0: first circle of a power that grows
+        if (!R) continue; g.beginPath();
+        for (let i = 0; i <= 40; i++) { const a = i / 40 * Math.PI * 2, q = project(spot.x + Math.cos(a) * R, spot.y + Math.sin(a) * R * AOE_YSCALE, 0); if (i === 0) g.moveTo(q.x / us, q.y / us); else g.lineTo(q.x / us, q.y / us); }
+        g.closePath(); g.stroke();
+      }
     }
     g.strokeStyle = 'rgba(255,210,74,0.95)'; g.lineWidth = 2;
     g.beginPath(); g.moveTo(MFUI.mx - 9, MFUI.my); g.lineTo(MFUI.mx + 9, MFUI.my); g.moveTo(MFUI.mx, MFUI.my - 9); g.lineTo(MFUI.mx, MFUI.my + 9); g.stroke();
@@ -1072,7 +1142,7 @@ function drawHUD(g, W, H) {
 
       if (beh === 'trait') {
         // TRAIT D'ATALANTE (docs/14 §9.2) — visée PLEINE CARTE (dézoom géré par syncAbilityZoom) : surligne la
-        //   créature ennemie la plus proche du curseur (celle que la sim ciblera : applyTraitShot).
+        //   créature ennemie la plus proche du curseur (celle que la sim ciblera : fireTraitShot).
         const tgt = gd ? nearestEnemyCreatureToPoint(u, gd.x, gd.y) : null;
         if (tgt) {
           const tp = P(tgt.x, tgt.y), rr = Math.max(9 / us, Math.abs(P(tgt.x + 12, tgt.y).x - tp.x));
@@ -1125,6 +1195,15 @@ function drawHUD(g, W, H) {
     g.strokeStyle = '#9fc4ff'; g.lineWidth = 1.5; g.strokeRect(rx, ry, rw, rh); // bordure nette bleu doux
   }
 }
+/* The stretch itself: an elastic line under the pointer, and the price of the throw. The rest is in the scene (docs/19). */
+function drawPull3D(g) {
+  if (!MFUI.pull) { if (!MFUI.overHud) T(g, MFUI.touch ? tr('Glissez à l’opposé de la cible') : tr('Étirez la souris à l’opposé de la cible, puis relâchez'), MFUI.mx, MFUI.my - 18, '#ffe9b8', 'center', 14); return; }
+  const s = MFUI.pull, aim = pullAim(), col = !aim ? 'rgba(255,255,255,0.6)' : aim.short || !aim.ok ? '#ff9d6e' : '#bfeaff';
+  g.save(); g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 3; g.setLineDash([3, 6]); g.lineCap = 'round';
+  g.beginPath(); g.moveTo(s.mx, s.my); g.lineTo(MFUI.mx, MFUI.my); g.stroke(); g.setLineDash([]);
+  g.beginPath(); g.arc(s.mx, s.my, 5, 0, 7); g.fill(); g.beginPath(); g.arc(MFUI.mx, MFUI.my, 12, 0, 7); g.stroke(); g.restore();
+  if (aim) T(g, aim.cost + ' ' + tr('Faveur') + (aim.short ? '  ·  ' + tr('pas plus loin') : ''), MFUI.mx, MFUI.my - 22, col, 'center', 16);
+}
 function drawSelMarker(g, e) {
   const v = unitVis(e); const base = project(v.x, v.y, 0); if (!base.vis) return;   // unitVis : suit le corps pendant une capacité anim-driven
   const e2 = project(v.x + 14, v.y, 0), r = Math.max(8, Math.abs(e2.x - base.x)), us = hudScale();   // marqueur ancré au monde (px) ; compensé par us car drawHUD est dans l'espace scalé
@@ -1153,21 +1232,32 @@ function placementCursor() {
   else hud.style.cursor = 'crosshair';
 }
 
-/* --- Déplacement de la caméra : la souris bute contre un bord de l'écran (façon RTS) --- */
-/* Bords gauche/droit → pan HORIZONTAL (le long du couloir) ; bords haut/bas → pan VERTICAL (profondeur, vers
+/* --- Déplacement de la caméra : la souris bute contre un bord de l'écran (façon RTS), ou flèches du clavier --- */
+/* Bords (ou flèches) gauche/droit → pan HORIZONTAL (le long du couloir) ; haut/bas → pan VERTICAL (profondeur, vers
  * les zones de construction qui flanquent le couloir). Chaque axe est indépendant : il ne défile que si son
  * étendue n'est pas déjà entièrement visible (canPan / canPanV) — typiquement le vertical n'agit que zoomé. */
 const EDGE_SCROLL_PX = 46;     // largeur de la bande de bord déclenchant le défilement
-let panDir = 0;                // défilement horizontal en cours : -1 gauche, 0 aucun, 1 droite
-let panDirV = 0;               // défilement vertical en cours : -1 haut (vers le fond), 0 aucun, 1 bas
-function edgeScroll(dt) {
+let panDir = 0;                // défilement horizontal par la SOURIS (pilote aussi le curseur) : -1 gauche, 0 aucun, 1 droite
+let panDirV = 0;               // défilement vertical par la SOURIS : -1 haut (vers le fond), 0 aucun, 1 bas
+const PAN_KEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+const panKeys = new Set();     // flèches du clavier actuellement enfoncées (e.code)
+function cameraScroll(dt) {
   panDir = 0; panDirV = 0;
-  if (orbiting || MFUI.overHud) return;   // ni pendant l'orbite (ALT + glisser), ni sur un panneau du HUD
-  const W = window.innerWidth, H = window.innerHeight;
-  if (canPan()) { if (MFUI.mx <= EDGE_SCROLL_PX) panDir = -1; else if (MFUI.mx >= W - EDGE_SCROLL_PX) panDir = 1; }
-  if (canPanV()) { if (MFUI.my <= EDGE_SCROLL_PX) panDirV = -1; else if (MFUI.my >= H - EDGE_SCROLL_PX) panDirV = 1; }
+  if (orbiting) return;        // pas pendant l'orbite (ALT + glisser)
+  const panH = canPan(), panV = canPanV();
+  let kx = 0, ky = 0;
+  for (const code of panKeys) { kx += PAN_KEYS[code][0]; ky += PAN_KEYS[code][1]; }   // deux flèches opposées s'annulent
+  if (!panH) kx = 0;
+  if (!panV) ky = 0;
+  if (!MFUI.overHud) {         // la souris posée sur un panneau du HUD ne défile pas ; le clavier, si
+    const W = window.innerWidth, H = window.innerHeight;
+    // sur un même axe, le clavier l'emporte sur la souris : les vitesses ne s'additionnent pas
+    if (panH && !kx) { if (MFUI.mx <= EDGE_SCROLL_PX) panDir = -1; else if (MFUI.mx >= W - EDGE_SCROLL_PX) panDir = 1; }
+    if (panV && !ky) { if (MFUI.my <= EDGE_SCROLL_PX) panDirV = -1; else if (MFUI.my >= H - EDGE_SCROLL_PX) panDirV = 1; }
+  }
+  const dx = kx || panDir, dz = ky || panDirV;
   // vitesses ∝ étendue visible de chaque axe → ressenti cohérent quel que soit le zoom
-  if (panDir || panDirV) panCamera(panDir * zoom * 0.9 * dt, panDirV * visibleWorldD() * 0.9 * dt);
+  if (dx || dz) panCamera(dx * zoom * 0.9 * dt, dz * visibleWorldD() * 0.9 * dt);
 }
 /* Curseurs « flèche directionnelle » (SVG inline) affichés pendant le défilement par les bords. */
 function arrowCursor(dir, vertical) {
@@ -1183,144 +1273,8 @@ function arrowCursor(dir, vertical) {
 const CURSOR_PAN = { '-1': arrowCursor(-1, false), '1': arrowCursor(1, false) };
 const CURSOR_PAN_V = { '-1': arrowCursor(-1, true), '1': arrowCursor(1, true) };
 
-/* Tsunami (Colère de Poséidon) : empreinte d'eau au sol, projetée sur l'overlay HUD */
-function drawWaves3D(g) {
-  if (!world.waves) return;
-  const T = CFG.tsunami, y0 = 96, y1 = 264;
-  for (const wv of world.waves) {
-    const thick = T.thickness;
-    const a = project(wv.x - thick, y0, 0), b = project(wv.x + thick, y0, 0), c = project(wv.x + thick, y1, 0), d = project(wv.x - thick, y1, 0);
-    if (!(a.vis || b.vis || c.vis || d.vis)) continue;
-    g.fillStyle = 'rgba(58,140,225,0.42)';
-    g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.lineTo(c.x, c.y); g.lineTo(d.x, d.y); g.closePath(); g.fill();
-    const f0 = project(wv.x + wv.dir * thick, y0, 0), f1 = project(wv.x + wv.dir * thick, y1, 0);   // crête d'écume (bord avant)
-    g.strokeStyle = 'rgba(225,242,255,0.9)'; g.lineWidth = 3;
-    g.beginPath(); g.moveTo(f0.x, f0.y); g.lineTo(f1.x, f1.y); g.stroke();
-  }
-}
-
-/* --- Pouvoirs à bascule de Khemet (FX overlay client : lit p.toggles + raCenter/raRange/osirisActive de sim.js) --- */
-function raBurnActive3D(side) {
-  const p = world.players && world.players[side]; if (!p || !p.toggles) return false;
-  const powers = FACTIONS[p.faction].powers;
-  for (let i = 0; i < powers.length; i++) if (powers[i].behavior === 'ra_burn' && p.toggles[i]) return true;
-  return false;
-}
-// Cercle de portée projeté au sol (polygone), opacité selon manuel/auto.
-function strokeRaRange(g, c, rng, alpha, fill) {
-  g.lineWidth = 2; g.strokeStyle = 'rgba(255,210,74,0.95)'; g.globalAlpha = alpha; g.beginPath();
-  for (let i = 0; i <= 48; i++) { const a = i / 48 * Math.PI * 2, q = project(c.x + Math.cos(a) * rng, c.y + Math.sin(a) * rng * AOE_YSCALE, 0); if (i === 0) g.moveTo(q.x, q.y); else g.lineTo(q.x, q.y); }
-  g.closePath(); if (fill) { g.fillStyle = '#ffd24a'; g.globalAlpha = alpha * 0.18; g.fill(); g.globalAlpha = alpha; } g.stroke(); g.globalAlpha = 1;
-}
-// Soleil de Rê au pyramidion (3D) : cœur doré-blanc chaud + couronne de rayons en rotation lente,
-// PRÉSENT tant que le pouvoir est actif. `boost` (0→1, la charge) l'intensifie. Dessiné au point apex
-// projeté (sx, sy) — identique à l'origine du faisceau pour suivre toute correction de calibrage.
-function drawRaSun3D(g, sx, sy, boost) {
-  const b = boost || 0;
-  const breathe = 0.5 + 0.5 * Math.sin(gt * 1.7);                         // pulsation douce (non clignotante)
-  const rot = gt * 0.5;                                                   // rotation lente de la couronne
-  const core = 7 + 3 * breathe + 9 * b;                                   // rayon du cœur (échelle écran 3D)
-  g.save();
-  g.translate(sx, sy);
-  const prevOp = g.globalCompositeOperation; g.globalCompositeOperation = 'lighter';  // additif → lumière chaude
-  // halo diffus
-  const hr = core * 3.2;
-  let grd = g.createRadialGradient(0, 0, 0, 0, 0, hr);
-  grd.addColorStop(0, 'rgba(255,248,210,0.5)');
-  grd.addColorStop(0.4, 'rgba(255,210,90,0.26)');
-  grd.addColorStop(1, 'rgba(255,180,60,0)');
-  g.globalAlpha = 0.55 + 0.25 * breathe + 0.2 * b; g.fillStyle = grd;
-  g.beginPath(); g.arc(0, 0, hr, 0, 6.2832); g.fill();
-  // couronne de rayons en rotation lente (deux jeux contra-rotatifs)
-  g.strokeStyle = 'rgba(255,224,130,0.9)'; g.lineCap = 'round';
-  const nRays = 9, rOut = core * (2.1 + 0.4 * breathe + 0.6 * b);
-  for (let pass = 0; pass < 2; pass++) {
-    g.lineWidth = pass === 0 ? 2.5 : 1.5;
-    g.globalAlpha = (pass === 0 ? 0.6 : 0.3) * (0.7 + 0.3 * breathe) * (0.8 + 0.4 * b);
-    for (let i = 0; i < nRays; i++) {
-      const a = rot * (pass === 0 ? 1 : -0.6) + (i + pass * 0.5) * (6.2832 / nRays);
-      const ca = Math.cos(a), sa = Math.sin(a), rin = core * 1.25, ro = rOut + (pass ? core * 0.9 : 0);
-      g.beginPath(); g.moveTo(ca * rin, sa * rin); g.lineTo(ca * ro, sa * ro); g.stroke();
-    }
-  }
-  g.lineCap = 'butt';
-  // cœur lumineux doré-blanc
-  grd = g.createRadialGradient(0, 0, 0, 0, 0, core);
-  grd.addColorStop(0, 'rgba(255,255,250,1)');
-  grd.addColorStop(0.55, 'rgba(255,240,170,0.95)');
-  grd.addColorStop(1, 'rgba(255,200,80,0.2)');
-  g.globalAlpha = 0.85 + 0.15 * breathe; g.fillStyle = grd;
-  g.beginPath(); g.arc(0, 0, core, 0, 6.2832); g.fill();
-  g.globalCompositeOperation = prevOp; g.globalAlpha = 1;
-  g.restore();
-}
-function drawKhemetToggles3D(g) {
-  if (!world.players) return;
-  const y0 = 96, y1 = 264;
-  for (const side of ['left', 'right']) {
-    // Rayon solaire de Rê : cycle CHARGE (montée d'énergie à l'apex) → FLUX (faisceau soutenu + impact AoE),
-    // piloté par l'état de la sim (raPhase) via raCharging/raFiring/raChargeFrac/raTargetPoint. Cercle de portée toujours visible.
-    if (raBurnActive3D(side)) {
-      const p = world.players[side], c = raCenter(side), rng = raRange(p), pulse = 0.5 + 0.5 * Math.sin(gt * 2.6);
-      const manual = p.raManual && raManualUnlocked(p);
-      // cercle de portée : discret en auto, bien visible en manuel (limite de visée). TOUJOURS dessiné (pouvoir armé).
-      strokeRaRange(g, c, rng, manual ? 0.5 + 0.25 * pulse : 0.16 + 0.08 * pulse, manual);
-      // origine du faisceau = pyramidion (capstone) mesuré sur le GLB ; cf. SANCTUARY_MODELS.khemet.apex.
-      // sommet centré (dx=dy=0) → identique gauche/droite ; h=5.4 = hauteur rendue de la pointe (bbox).
-      const ax = (SANCTUARY_MODELS.khemet && SANCTUARY_MODELS.khemet.apex) || { dx: 0, dy: 0, h: 5.4 };
-      const apex = project(c.x + ax.dx, c.y + ax.dy, ax.h);              // sommet mesuré du pyramidion
-      // Soleil permanent au pyramidion (toggle actif) : la charge le fait gonfler ; même apex que le faisceau.
-      if (apex.vis) drawRaSun3D(g, apex.x, apex.y, raCharging(p) ? raChargeFrac(p) : 0);
-      const tgt = raTargetPoint(world, p);
-      if (tgt) {
-        if (raCharging(p)) {
-          // PHASE CHARGE : télégraphe (le soleil à l'apex, déjà dessiné, gonfle via le boost de charge).
-          const f = raChargeFrac(p), imp = project(tgt.x, tgt.y, 0);
-          if (apex.vis) {
-            // anneau convergent (rayon décroissant avec la charge)
-            g.strokeStyle = 'rgba(255,210,74,0.9)'; g.lineWidth = 2; g.globalAlpha = 0.5 * f;
-            const ring = 36 * (1 - f) + 6; g.beginPath(); g.arc(apex.x, apex.y, ring, 0, 6.2832); g.stroke();
-            // pré-lueur pointillée vers la cible (intensité croissante)
-            g.globalAlpha = 0.1 + 0.35 * f; g.strokeStyle = 'rgba(255,200,80,0.8)'; g.lineWidth = 2;
-            g.setLineDash([4, 8]); g.beginPath(); g.moveTo(apex.x, apex.y); g.lineTo(imp.x, imp.y); g.stroke(); g.setLineDash([]);
-            g.globalAlpha = 1;
-          }
-        } else if (raFiring(p)) {
-          // PHASE FLUX : faisceau soutenu + halo d'impact AoE continu (léger scintillement).
-          const R = CFG.raProtection.aoeRadius, flick = 0.9 + 0.1 * pulse;
-          // halo AoE au sol au point d'impact (polygone projeté, aplati par AOE_YSCALE)
-          g.beginPath();
-          for (let i = 0; i <= 32; i++) { const a = i / 32 * Math.PI * 2, q = project(tgt.x + Math.cos(a) * R, tgt.y + Math.sin(a) * R * AOE_YSCALE, 0); if (i === 0) g.moveTo(q.x, q.y); else g.lineTo(q.x, q.y); }
-          g.closePath();
-          g.fillStyle = '#ffd24a'; g.globalAlpha = 0.18 + 0.1 * pulse; g.fill();
-          g.strokeStyle = 'rgba(255,236,150,0.95)'; g.lineWidth = 2; g.globalAlpha = 0.7; g.stroke(); g.globalAlpha = 1;
-          const imp = project(tgt.x, tgt.y, 0);
-          if (apex.vis || imp.vis) {
-            g.lineCap = 'round';
-            g.globalAlpha = 0.42 * flick; g.strokeStyle = 'rgba(255,200,80,0.9)'; g.lineWidth = 9;
-            g.beginPath(); g.moveTo(apex.x, apex.y); g.lineTo(imp.x, imp.y); g.stroke();
-            g.globalAlpha = 0.95 * flick; g.strokeStyle = 'rgba(255,248,210,0.95)'; g.lineWidth = 3;
-            g.beginPath(); g.moveTo(apex.x, apex.y); g.lineTo(imp.x, imp.y); g.stroke();
-            g.lineCap = 'butt'; g.globalAlpha = 1;
-          }
-        }
-      }
-    }
-    // Aura d'Osiris : halo doré pulsé sur chaque bâtiment ami + le Sanctuaire.
-    if (typeof osirisActive === 'function' && osirisActive(world, side)) {
-      const pulse = 0.5 + 0.5 * Math.sin(gt * 3);
-      const drawWard = function (ex, ey, hh, rad) {
-        const base = project(ex, ey, hh); if (!base.vis) return;
-        const e2 = project(ex + rad, ey, hh), r = Math.max(10, Math.abs(e2.x - base.x));
-        g.globalAlpha = 0.18 + 0.12 * pulse; g.fillStyle = '#ffd24a';
-        g.beginPath(); g.ellipse(base.x, base.y, r, r * 0.5, 0, 0, 6.2832); g.fill();
-        g.globalAlpha = 0.5 + 0.2 * pulse; g.strokeStyle = 'rgba(255,236,150,0.9)'; g.lineWidth = 2;
-        g.beginPath(); g.ellipse(base.x, base.y, r, r * 0.5, 0, 0, 6.2832); g.stroke(); g.globalAlpha = 1;
-      };
-      const s = world.players[side].sanctuaire; drawWard(s.x, s.y, 5, 22);
-      for (const b of world.buildings) if (!b.dead && b.side === side && (b.type === 'recruit' || b.type === 'tower')) drawWard(b.x, b.y, b.type === 'tower' ? 4 * towerScale(b.rankNum) : 3, 14);
-    }
-  }
+/* --- Pouvoirs à bascule de Khemet (soleil, rayon et protection dessinés dans la scène : js3d/powers3d.js ; ici, seul le réticule) --- */
+function drawRaReticle(g) {
   // Réticule de visée manuelle de Rê (côté joueur ; borné au cercle de portée, suit p.raAim déjà clampé).
   const me = player();
   if (raManualActive(me) && me.raAim) {
@@ -1337,9 +1291,11 @@ function drawKhemetToggles3D(g) {
 
 /* --- Boucle --- */
 // Tous les écrans de menu sont en HTML au-dessus du canvas (js/menu-ui.js, docs/07).
-MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, sandbox: startSandbox } });
+MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, sandbox: startSandbox,
+  preload: (faction) => requestModels([faction], 1), loading: () => (modelsReady() ? null : modelsProgress()) } });
 HUD3D.init();
-MFIntro.launch();   // opening film, over the menu
+const TRY = (/[?&]essai=(\w+)/.exec(location.search) || [])[1];   // ?essai=asgard : straight into a duel with a pantheon still locked in the menu (docs/06)
+if (FACTIONS[TRY]) startGame(TRY, 'debutant', TRY === 'olympe' ? 'khemet' : 'olympe'); else MFIntro.launch();   // opening film, over the menu
 function frame(now) {
   let dt = (now - last) / 1000; last = now; if (dt > 0.05) dt = 0.05; gt += dt;
   const film = MFIntro.sync(MFUI.mode);
@@ -1351,21 +1307,25 @@ function frame(now) {
   if (window.MFDebugStats) MFDebugStats.setEnabled(MFSettings.get('debugMode') && world.sandbox && (MFUI.mode === 'play' || MFUI.mode === 'pause'));
   const sp = (MFUI.mode === 'play') ? (MFSettings.get('gameSpeed') || 1) : 1;
   const sdt = dt * sp;   // tempo de la simulation (et des animations) à la vitesse choisie
-  if (MFUI.mode === 'play') {
+  if (MFUI.mode === 'play' && modelsReady()) {   // the game waits for its first models, behind the loading screen (js/menu-ui.js)
     updateWorld(world, sdt);
     for (const s of ['left', 'right']) { const ap = world.players[s]; if (ap.isAI) updateAI(ap, world, sdt); }
-    edgeScroll(dt);
+    cameraScroll(dt);
     updateRaAim(sdt);   // mode manuel de Rê : la cible rattrape le curseur avec inertie (raAimRate)
     if (world.state === 'over') { MFUI.mode = 'over'; (world.winner === player().side ? Sound.win : Sound.lose)(); }
   }
   // Boucle SOUTENUE du rayon de Rê pilotée par l'état (joueur humain) : suit raFiring tant qu'on est en jeu,
   // coupée (fondu) hors 'play' (pause/menu/fin) — l'API est idempotente.
   Sound.raBeam(MFUI.mode === 'play' && raFiring(player()), MFUI.mode !== 'play');   // 2e arg : hors jeu (pause/menu/fin) → coupe sans le son d'extinction
+  Sound.powers(world, MFUI.mode === 'play');   // divine powers under way: each step has its sound (POWER_SFX), loops follow their power
   if (MFUI.mode !== 'pause') updateFX(dt);
   if (MFUI.toastT > 0) MFUI.toastT -= dt;
   pruneSelection(MFUI);
   syncAbilityZoom(dt);   // Trait d'Atalante : dézoom pleine carte (transition douce) pendant sa visée, restauré à la sortie (docs/14 §9.2)
+  syncPull();
   syncAbilityAim();      // Trait d'Atalante : arc BANDÉ figé sur le tireur source pendant la visée (flag client, purement visuel)
+
+  if (MFUI.mode !== 'play' && MFUI.mode !== 'pause' && MFUI.mode !== 'over') { HUD3D.sync(); MFMenu.sync(); requestAnimationFrame(frame); return; }   // these menus are opaque: no scene to draw behind them
 
   syncScene(world, gt, sdt);
   Cards3D.sync(MFUI.mode === 'pause' ? 0 : sdt);
@@ -1375,7 +1335,7 @@ function frame(now) {
   const Wpx = window.innerWidth, Hpx = window.innerHeight;
   hctx.clearRect(0, 0, Wpx, Hpx);
   // Les FX/overlays « monde » utilisent project() (px plein écran) → JAMAIS scalés.
-  if (MFUI.mode === 'play' || MFUI.mode === 'over') { drawKhemetToggles3D(hctx); drawWaves3D(hctx); drawFXOverlay(hctx); drawEntityBars(hctx, dt); drawStatusMarkers(hctx); drawSquareBadges3D(hctx); drawRecruitProgress(hctx); drawPausedBadges(hctx); drawMusterMarkers(hctx); }
+  if (MFUI.mode === 'play' || MFUI.mode === 'over') { drawRaReticle(hctx); drawFXOverlay(hctx); drawEntityBars(hctx, dt); drawStatusMarkers(hctx); drawSquareBadges3D(hctx); drawRecruitProgress(hctx); drawPausedBadges(hctx); drawMusterMarkers(hctx); }
   // HUD/menus agrandis sur petit écran tactile : dessinés dans un espace logique réduit, mis à l'échelle.
   const us = hudScale();
   hctx.save(); if (us !== 1) hctx.scale(us, us);
