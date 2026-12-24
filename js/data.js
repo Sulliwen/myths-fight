@@ -539,6 +539,7 @@ const AI_LEVELS = {
     deck: { lines: [[4, 3, 3, 2, 2, 1, 1], [3, 2, 2, 2, 1], [3, 1, 2, 1], [2, 1, 1]], tower: [1], powers: 2 },
   },
 };
+const AI_TOWERS_PRESSED = 2;   // tours qu'une IA débordée pose avant toute autre carte. « à équilibrer »
 const AI_CARD_RESERVE = 100;   // or qu'une IA avec cartes garde après une carte payée. « à équilibrer »
 const AI_LEVEL_IDS = Object.keys(AI_LEVELS);
 function aiLevelDef(id) { return AI_LEVELS[id] || AI_LEVELS.mythique; }
@@ -1110,7 +1111,7 @@ const FACTIONS = {
         lore: "Le colosse des hauts, un bûcheron que la neige fait prendre pour un glacier ; le Jötunn, du peuple du givre, dont la barbe est de vraie glace ; Hymir, le vieux géant de la mer gelée, son chaudron sur le dos ; enfin Ymir, le premier corps, dans lequel fut taillé le monde. Lents comme la glace ; comme elle, ils broient." },
       // Valkyries : à pied au javelot aux rangs 1-2, en vol dès le rang 3 (docs/05). L'altitude est dans js3d/models.js (yOffset) ; aucune règle de sim.
       //   recruitRole = étiquette de la demeure, qui recrute au rang 1. projColor = pointe qui étincelle, absente au rang Mortel.
-      { id: 'valkyrie', role: 'flyer', base: { hp: 46, dmg: 9 }, recruitRole: 'ranged', b: 'Bosquet des corbeaux', lignee: "Aile d'Odin", projReleaseFrac: 0.476, projKind: 'javelin',
+      { id: 'valkyrie', role: 'flyer', base: { hp: 40, dmg: 8 }, recruitRole: 'ranged', b: 'Bosquet des corbeaux', lignee: "Aile d'Odin", projReleaseFrac: 0.476, projKind: 'javelin',
         rankBase: { mythique: { projColor: '#a9dcff' }, mythologique: { projColor: '#ff8a3c' }, legendaire: { projColor: '#e4ecff' } },
         noms: { mortel: "Vierge au bouclier", mythique: "Valkyrie", mythologique: "Brynhild", legendaire: "Skuld" },
         rankLore: {
@@ -1120,7 +1121,7 @@ const FACTIONS = {
           legendaire: "La plus jeune des nornes, qui va au combat avec les Valkyries. Son nom dit la dette, et ce qui doit venir. Elle grave dans le bois le jour de chacun, puis passe le réclamer elle-même.",
         },
         lore: "La vierge au bouclier, qui se bat à pied, le javelot au poing, sous une cape en plumes de corbeau ; la Valkyrie, à qui les ailes sont venues et qui choisit les morts ; Brynhild, qu'Odin endormit derrière un mur de flammes ; enfin Skuld, valkyrie et norne, qui connaît le jour de chacun." },
-      { id: 'draugr', role: 'tank', base: { hp: 92 }, b: 'Tertre funéraire', lignee: "Morts-vivants", meleeImpactFrac: 0.556,
+      { id: 'draugr', role: 'tank', base: { hp: 76 }, b: 'Tertre funéraire', lignee: "Morts-vivants", meleeImpactFrac: 0.556,
         noms: { mortel: "L'enterré vif", mythique: "Draugr", 4: "Haugbúi", mythologique: "Glámr", legendaire: "Champion de Hel" },
         rankLore: {
           mortel: "On l'a mis en terre trop tôt. Il a creusé seul, dans le sol gelé, et il est rentré au village, la peau bleue de froid, une pelle à la main. Personne ne lui a ouvert. Il s'en souvient.",

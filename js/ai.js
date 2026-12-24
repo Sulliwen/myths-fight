@@ -68,6 +68,11 @@ function aiCardGap(world, p, lvl, card, mine) {
   const below = mine.filter(b => b.defId === card.ref && b.rankNum < card.rank).map(b => b.rankNum);
   return card.rank - 1 - (below.length ? Math.max(...below) : 0);
 }
+/* Overrun: more enemies in her half of the road than she has creatures there. */
+function aiPressed(world, p) {
+  const near = u => Math.abs(u.x - p.sanctuaire.x) < MAP_W / 2, foes = visibleFoes(world, p).filter(near).length;
+  return foes > 1 && foes > alliesOf(world, p).filter(near).length;
+}
 /* One decision with cards: raise the most advanced building, install a power, build, or else pay for one more card. Cards that serve no purpose are burnt. */
 function aiPlayCards(world, p, lvl) {
   const c = p.cards, mine = world.buildings.filter(b => !b.dead && b.side === p.side), homes = mine.filter(b => b.type === 'recruit');
@@ -77,15 +82,18 @@ function aiPlayCards(world, p, lvl) {
   const high = homes.filter(b => b.rankNum >= 2 && lacks(b)).length, low = homes.filter(b => b.rankNum === 1 && lacks(b)).length;
   chooseCardPile(p, lvl.evolve > 2 && high > low + (c.hand.some(k => k.kind === 'lignee') ? 0 : 1) ? 'ciel' : 'terre');
   const onlyGold = (card) => [null, "Pas assez d'or"].includes(cardBlocked(world, p, card));   // neither the quota nor the ground stops it
-  // Same order as without cards: ranks first, towers one rank behind the army, one tower for each round of dwellings.
+  // Same order as without cards: ranks first, towers one rank behind the army, one tower for each round of dwellings. Overrun, a tower comes before anything else.
+  const pressed = aiPressed(world, p), towers = mine.length - homes.length;
   const towerMax = Math.max(1, Math.floor(homes.length / aiLevelDef(p.aiLevel).deck.lines.length)), wanted = (card) => {   // 0: not now, whatever the gold
     if (gap.get(card) > 0 || !onlyGold(card)) return 0;
     if (card.kind === 'rang') return isTowerCard(card) && card.rank >= top ? 0 : 10 + card.rank;
     if (card.kind === 'pouvoir') return top >= AI_POWER_FROM ? 12 : 0;
-    return isTowerCard(card) ? (homes.length > 2 && mine.length - homes.length < towerMax ? 1 : 0) : 2;
+    if (isTowerCard(card) && pressed && towers < AI_TOWERS_PRESSED) return 20;
+    return isTowerCard(card) ? (homes.length > 2 && towers < towerMax ? 1 : 0) : 2;
   };
   const same = (card) => mine.filter(b => b.defId === card.ref).length;   // a new lineage first, then the cheapest: an army of one kind does not hold
   const spare = c.hand.some(k => k.kind === 'lignee' && wanted(k)) ? 120 : 0;   // a rank never takes the gold of the next dwelling
+  if (pressed && towers < AI_TOWERS_PRESSED && c.hand.some(k => wanted(k) === 20 && p.gold < cardCost(p, k))) return false;   // a tower costs more than a dwelling: she saves for it
   for (const card of c.hand.filter(k => wanted(k)).sort((a, b) => wanted(b) - wanted(a) || same(a) - same(b) || cardCost(p, a) - cardCost(p, b) || a.uid - b.uid)) {
     if (cardBlocked(world, p, card) || (card.kind === 'rang' && p.gold < cardCost(p, card) + spare)) continue;
     const K = CARD_KINDS[card.kind].target, at = K === 'sol' ? findFreeSpot(world, p, card.ref) : K === 'batiment' ? { b: cardTargets(world, p, card)[0] } : {};

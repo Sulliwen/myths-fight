@@ -68,7 +68,8 @@ const Cards3D = (function () {
   function measure(W, H) {
     const n = cards().hand.length, narrow = W < 700, side = narrow ? 104 : 176;
     const cw = narrow ? 62 : Math.max(82, Math.min(112, W * 0.075)), ch = cw * RATIO;
-    const room = W - side - (narrow ? 14 : side), step = n > 1 ? Math.min(cw * 0.9, (room - cw) / (n - 1)) : 0;
+    const lying = window.innerHeight <= 540 && window.innerWidth >= window.innerHeight * 0.8;   // phone on its side: the powers sit right of the hand (hud.css, same test)
+    const right = Math.max(narrow ? 14 : side, lying ? 178 / hudScale() : 0), room = W - side - right, step = n > 1 ? Math.min(cw * 0.9, (room - cw) / (n - 1)) : 0;
     const tucked = !!MFUI.selected || (grab && grab.mode !== 'press') || MFUI.divineMode !== null || MFUI.abilityMode !== null;
     const cx = side + room / 2, top = H - (tucked ? 46 : ch * 0.99);
     layout = { W: W, H: H, cw: cw, ch: ch, top: top, tucked: tucked, narrow: narrow, pw: narrow ? 40 : 66, slots: [] };
