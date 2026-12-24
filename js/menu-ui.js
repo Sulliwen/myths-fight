@@ -94,7 +94,7 @@ const MFMenu = (function () {
   const rivals = () => `<span class="mfm-pic mfm-fan is-rivals">${['olympe', 'asgard'].map((id) => `<i>${img(GOD_ART[id])}</i>`).join('')}</span>`;   // the card of the online duel
 
   // Pantheons to come, face down: nothing to choose yet.
-  const soon = () => `<ul class="mfm-soon" aria-label="${esc(tr('À venir'))}">${UPCOMING_SKIES.map((u) => `<li>${img('card-dos.jpg')}<span><b>${esc(u.nom)}</b><small>${esc(tr('À venir'))}</small></span></li>`).join('')}</ul>`;
+  const soon = () => `<ul class="mfm-soon" aria-label="${esc(tr('À venir'))}">${UPCOMING_SKIES.map((u) => `<li>${img('card-dos.jpg')}<span><b>${esc(u.nom)}</b><small>${esc(u.lieu)}</small><small>${esc(tr('À venir'))}</small></span></li>`).join('')}</ul>`;
 
   /* --- Cards --- */
   function cardsHome() {
@@ -128,7 +128,7 @@ const MFMenu = (function () {
       const F = FACTIONS[b.id], locked = factionLocked(b.id);
       return `<div class="mfm-sky${locked || shut(b.id) ? ' is-locked' : ''}" data-band="${b.id}"><img src="assets/ui/menu-bg.png" alt="" draggable="false"><i></i>`
         + `<button type="button" data-act="god" data-id="${b.id}"><b>${esc(F.nom)}</b><small>${esc(locked ? tr('En développement') : shut(b.id) ? tr('Chez la Cartomancienne') : tr('Jouable'))}</small></button></div>`;
-    }).join('') + UPCOMING_SKIES.map((u, i) => `<div class="mfm-sky is-soon" data-band="${u.id}"><img src="${ART}card-dos.jpg" alt="" draggable="false" style="object-position:${VEILS[i].x}% ${VEILS[i].x}%"><i></i><p><b>${esc(u.nom)}</b><small>${esc(tr('À venir'))}</small></p></div>`).join('');
+    }).join('') + UPCOMING_SKIES.map((u, i) => `<div class="mfm-sky is-soon" data-band="${u.id}"><img src="${ART}card-dos.jpg" alt="" draggable="false" style="object-position:${VEILS[i].x}% ${VEILS[i].x}%"><i></i><p><b>${esc(u.nom)}</b><small><span>${esc(u.lieu)} · </span>${esc(tr('À venir'))}</small></p></div>`).join('');
     const duel = MFProgress.unlocked('ia'), here = duel ? 'ia' : 'intro';
     const nav = modes().map((m) => `<button type="button"${m.id === 'decks' && MFProgress.lessonDue() ? ` class="has-dot" aria-label="${esc(tr('Decks, à découvrir'))}"` : ''} data-act="mode" data-id="${m.id}"${canPlay(m) ? '' : ` disabled title="${esc(lockNote(m))}"`}${m.id === here ? ' aria-pressed="true"' : ''}>${esc(m.nom)}${canPlay(m) ? '' : ' · ' + esc(m.available ? tr('verrouillé') : tr('à venir'))}</button>`).join('');
     const arena = duel ? `${levels()}<p class="mfm-note"></p>${fog()}${deckChip()}<button type="button" class="mfm-play" data-act="play">${esc(tr("Entrer dans l'Arène"))}</button>`

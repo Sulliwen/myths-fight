@@ -162,7 +162,7 @@ const MFDeckUI = (function () {
     };
     return `<section class="mfd-spread${dealt(ids.length)}${going ? ' is-leaving' : ''}"><h2>${esc(tr('Choisissez un ciel'))}</h2><div class="mfd-skycards">${ids.map(card).join('')}</div>`
       + `<div class="mfd-open">${ask ? `<p><b>${esc(FACTIONS[ask].nom)}</b> ${esc(tr('Un panthéon, avec son deck de départ.'))}</p>` + pay('faction', LOTS.faction, '', tr('Ouvrir : {0} Braises')) : ''}</div>`
-      + `<ul class="mfd-later" aria-label="${esc(tr('À venir'))}">${UPCOMING_SKIES.map((u) => `<li>${img(ART + 'card-dos.jpg')}<span><b>${esc(u.nom)}</b><small>${esc(tr('À venir'))}</small></span></li>`).join('')}</ul></section>`;
+      + `<ul class="mfd-later" aria-label="${esc(tr('À venir'))}">${UPCOMING_SKIES.map((u) => `<li>${img(ART + 'card-dos.jpg')}<span><b>${esc(u.nom)}</b><small>${esc(u.lieu)}</small><small>${esc(tr('À venir'))}</small></span></li>`).join('')}</ul></section>`;
   }
   function stands() {
     const refs = MFCollection.lineages(), found = MFCollection.named(), lots = MFCollection.lots().filter((l) => l.id !== held); if (refs.indexOf(want) < 0) want = '';

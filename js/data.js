@@ -1378,7 +1378,12 @@ const FACTION_IDS = Object.keys(FACTIONS);
 // FACTION_IDS reste l'ordre canonique pour le reste de la logique). Ordre voulu : Olympe, Khemet, Asgard, Svarga.
 const FACTION_MENU_IDS = ['olympe', 'khemet', 'asgard', 'svarga'];
 // Pantheons still being made (docs/05): the choice screens show them face down. A name only, no rules: they are not in FACTIONS.
-const UPCOMING_SKIES = [{ id: 'japon', nom: 'Ciel japonais' }, { id: 'chine', nom: 'Ciel chinois' }, { id: 'afrique', nom: 'Ciel africain' }, { id: 'polynesie', nom: 'Ciel polynésien' }];
+const UPCOMING_SKIES = [
+  { id: 'chine', nom: 'Kunlun', lieu: 'Montagne des immortels' },
+  { id: 'afrique', nom: 'Orun', lieu: 'Monde des orishas' },
+  { id: 'japon', nom: 'Takamagahara', lieu: 'Haute Plaine du ciel' },
+  { id: 'polynesie', nom: 'Hawaiki', lieu: 'Terre des ancêtres' },
+];
 // Factions jouables : seule l'Olympe l'est au proto ; les autres sont « en développement » et seront
 // débloquées une à une dans le jeu final (cf. docs/06). Source de vérité = flag `locked` ci-dessus.
 function factionLocked(fid) { return !!(FACTIONS[fid] && FACTIONS[fid].locked); }
@@ -2431,7 +2436,7 @@ const I18N_SRC = (function captureFrenchSource() {
     roleComp: (function () { const r = {}; for (const k in ROLE_COMP) r[k] = ROLE_COMP[k].slice(); return r; })(),
     aiLevels: (function () { const r = {}; for (const id in AI_LEVELS) r[id] = { nom: AI_LEVELS[id].nom, desc: AI_LEVELS[id].desc }; return r; })(),
     gameModes: GAME_MODES.map(function (m) { return m.nom; }),
-    upcomingSkies: UPCOMING_SKIES.map(function (u) { return u.nom; }),
+    upcomingSkies: UPCOMING_SKIES.map(function (u) { return { nom: u.nom, lieu: u.lieu }; }),
     keybinds: KEYBIND_DEFS.map(function (k) { return k.label; }),
     atk: copyVals(ATK_LABELS), arm: copyVals(ARM_LABELS),
     statIcons: copyLabels(STAT_ICONS), powerIcons: copyLabels(POWER_ICONS),
@@ -2484,7 +2489,7 @@ function localizeData() {
   // 3) Données d'UI.
   for (const id in AI_LEVELS) { AI_LEVELS[id].nom = tr(S.aiLevels[id].nom); AI_LEVELS[id].desc = tr(S.aiLevels[id].desc); }
   for (let i = 0; i < GAME_MODES.length; i++) GAME_MODES[i].nom = tr(S.gameModes[i]);
-  for (let i = 0; i < UPCOMING_SKIES.length; i++) UPCOMING_SKIES[i].nom = tr(S.upcomingSkies[i]);
+  for (let i = 0; i < UPCOMING_SKIES.length; i++) { UPCOMING_SKIES[i].nom = tr(S.upcomingSkies[i].nom); UPCOMING_SKIES[i].lieu = tr(S.upcomingSkies[i].lieu); }
   for (let i = 0; i < KEYBIND_DEFS.length; i++) KEYBIND_DEFS[i].label = tr(S.keybinds[i]);
   for (const k in ATK_LABELS) ATK_LABELS[k] = tr(S.atk[k]);
   for (const k in ARM_LABELS) ARM_LABELS[k] = tr(S.arm[k]);
