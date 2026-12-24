@@ -189,7 +189,7 @@ function requestModels(factions, upTo) {
   pumpModels();
 }
 /* A new game: its two pantheons go to the head of the queue. */
-function loadGameModels(factions) { modelFactions = factions; requestModels(factions); }
+function loadGameModels(factions, upTo) { modelFactions = factions; requestModels(factions, upTo); }
 const gameModelsNeeded = () => [...modelFiles.values()].filter((f) => f.need <= 1 && modelFactions.includes(f.fac));
 function modelsReady() { return gameModelsNeeded().every((f) => f.done); }
 function modelsProgress() { const l = gameModelsNeeded(); return l.length ? l.filter((f) => f.done).length / l.length : 1; }

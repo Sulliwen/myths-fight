@@ -221,6 +221,39 @@ const Powers3D = (() => {
   const FX3 = {};
 
   /* ---- Asgard */
+  /* Discharges of the planted hammer, for Thor's three spells: it opens to the edge of its zone, one bolt per enemy struck, then from one to the next. */
+  function discharges(v, X, Z) {
+    for (const e of evs(v, 'spark')) {
+      if (e.t > 0.4) continue; const k = 1 - e.t / 0.4, R = CFG.mjolnir.sparkR * MAP.sx;
+      ring(X, Z, R * out(e.t / 0.22), 0.16, '#d9f4ff', 0.9 * k); disc(X, Z, R, '#58c0ff', 0.14 * k, 'add');
+      const struck = (b, i) => { tint(b.o, '#4fb8f0', 0.5 * k); sparks(b.x, b.mid, b.z, 5, e.t, 0.4, 4, '#bff0ff', e.n + i, 10, 0.1); };
+      e.b.forEach((b, i) => { bolt(X, 2.4, Z, b.x, b.mid, b.z, e.n * 5 + i, 0.09 * k + 0.02, '#6fcff5', 0.5, 6); struck(b, i); });
+      (e.links || []).forEach(([a, b], i) => { if (e.t < 0.035 * i) return; bolt(a ? a.x : X, a ? a.mid : 2.4, a ? a.z : Z, b.x, b.mid, b.z, e.n * 7 + i, 0.12 * k + 0.02, '#8fe0ff', 0.6, 6); ring(b.x, b.z, b.r + 0.3, 0.1, '#d9f4ff', k); struck(b, i + 40); });
+    }
+  }
+  FX3.thorfall = FX3.thorchain = { fade: 1.2,   // falls from the sky, stays planted, goes back up
+    phase(v) { if (v.phase === 'stuck') v.land = 0; if (v.phase === 'rise') { addShake(3); v.left = 0; } },
+    event(v, e) { e.b = (e.to || []).map(where).filter(Boolean); e.links = (e.chain || []).map(([a, b]) => [a == null ? null : where(a), where(b)]).filter(l => l[1]); },
+    draw(v, p, dt) {
+      const X = wx(p.x), Z = wz(p.y), R = p.r * MAP.sx, g = v.gone, F = CFG.thorfall, sky = 24;
+      if (v.land != null) v.land += dt; if (v.left != null) v.left += dt;
+      if (g == null) {
+        const st = p.phase === 'stuck', k = p.phase === 'fall' ? 1 - cl(p.t / F.fall) : 1 - cl(p.t / F.rise), y = st ? 1.5 : p.phase === 'fall' ? mix(sky, 1.5, k * k) : mix(1.5, sky, inn(k)), warn = st ? 1 - f(p.left, 0, 0.6) : 0;
+        enter(X, y + 0.25 * warn, Z, 0, 0.25, Math.PI + Math.sin(T * 60) * 0.06 * warn, 1.15); hammer(); leave(); lamp(X, Math.min(y, 6) + 2, Z + 2.2, '#7fd8ff', st ? 1.3 + 0.4 * Math.sin(T * 40) : 2.4, 13);
+        if (st) for (let i = 0; i < 4; i++) { const q = i * 1.6 + Math.floor(T * 5) * 0.9; bolt(X, 1.9, Z, X + Math.cos(q) * 3, 0.15, Z + Math.sin(q) * 2.7, i + 9, 0.055, '#6fcff5', 0.4, 4); }
+        else {
+          for (let i = 0; i < 3; i++) bolt(X + (i - 1) * 0.5, y + 1, Z, X + (i - 1) * 0.9, y + 6 + i, Z, i + 1 + Math.floor(T * 20), 0.08, '#6fcff5', 0.5, 5);
+          if (p.phase === 'fall') { ring(X, Z, R, 0.16, '#d9f4ff', 0.9); ring(X, Z, R * (1 - k), 0.12, '#9fe4ff', 0.8); disc(X, Z, R, '#58c0ff', 0.1 + 0.18 * k, 'add'); }
+          else bolt(X, 0.2, Z, X, y, Z, 4 + Math.floor(T * 20), 0.12 * (1 - k) + 0.03, '#6fcff5', 0.6, 9);
+        }
+      }
+      if (v.land != null) {
+        crater(X, Z, 2.5, back(v.land / 0.2) * (1 - (g == null ? 0 : f(g, 0.2, 1.1)))); ring(X, Z, R * out(v.land / 0.3), 0.45, '#d9f4ff', 0.9 * (1 - f(v.land, 0.1, 0.55)));
+        dust(X, Z, 4, v.land, 1, '#d8cdb4', 12, 3); sparks(X, 0.5, Z, 16, v.land, 0.9, 7, '#8b7f6d', 4, 14, 0.2, 'lit'); if (v.left != null) dust(X, Z, 2.6, v.left, 0.7, '#d8cdb4', 9, 8);
+      }
+      for (const e of evs(v, 'hit')) if (e.t < 0.5) for (const b of e.b) tint(b.o, '#d9f4ff', 0.6 * (1 - e.t / 0.5));
+      discharges(v, X, Z);
+    } };
   FX3.mjolnir = { fade: 1.4,
     phase(v) { if (v.phase === 'stuck') v.land = 0; if (v.phase === 'back') { addShake(3); v.left = 0; } },
     event(v, e) { e.a = where(e.id); e.b = (e.to || []).map(where).filter(Boolean); },
@@ -242,11 +275,7 @@ const Powers3D = (() => {
         crater(TX, Z, 2.5, back(v.land / 0.2) * (1 - (g == null ? 0 : f(g, 0.3, 1.3)))); ring(TX, Z, 1 + 6 * out(v.land / 0.55), 0.45, '#d9f4ff', 0.8 * (1 - f(v.land, 0, 0.55)));
         dust(TX, Z, 4, v.land, 1, '#d8cdb4', 12, 3); sparks(TX, 0.5, Z, 16, v.land, 0.9, 7, '#8b7f6d', 4, 14, 0.2, 'lit'); if (v.left != null) dust(TX, Z, 2.6, v.left, 0.7, '#d8cdb4', 9, 8);
       }
-      for (const e of evs(v, 'spark')) {   // planted: a discharge opens to the edge of its zone, one bolt per enemy struck
-        if (e.t > 0.4) continue; const k = 1 - e.t / 0.4, R = CFG.mjolnir.sparkR * MAP.sx;
-        ring(TX, Z, R * out(e.t / 0.22), 0.16, '#d9f4ff', 0.9 * k); disc(TX, Z, R, '#58c0ff', 0.14 * k, 'add');
-        e.b.forEach((b, i) => { tint(b.o, '#4fb8f0', 0.5 * k); bolt(TX, 2.4, Z, b.x, b.mid, b.z, e.n * 5 + i, 0.09 * k + 0.02, '#6fcff5', 0.5, 6); sparks(b.x, b.mid, b.z, 5, e.t, 0.4, 4, '#bff0ff', e.n + i, 10, 0.1); });
-      }
+      discharges(v, TX, Z);
       for (const e of evs(v, 'hit')) {
         if (!e.a || e.t > 0.55) continue; const k = 1 - e.t / 0.55, a = e.a;
         tint(a.o, '#4fb8f0', 0.5 * k); sparks(a.x, 1.2, a.z, 9, e.t, 0.5, 5, '#bff0ff', e.n + 20, 10, 0.12); disc(a.x, a.z, 2.1, '#58c0ff', 0.16 * k, 'add'); ring(a.x, a.z, 2.1, 0.12, '#d9f4ff', k);

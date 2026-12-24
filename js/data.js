@@ -190,6 +190,7 @@ const KEYBIND_DEFS = [
   { id: 'power2',      label: 'Pouvoir divin 2',          def: 'KeyW' },
   { id: 'power3',      label: 'Pouvoir divin 3',          def: 'KeyE' },
   { id: 'power4',      label: 'Pouvoir divin 4',          def: 'KeyR' },
+  { id: 'power5',      label: 'Pouvoir divin 5',          def: 'KeyT' },
   { id: 'evolve',      label: 'Évoluer la demeure',       def: 'KeyU' },
   { id: 'sacrifice',   label: 'Sacrifier la sélection',   def: 'Delete' },
   { id: 'pauseProd',   label: 'Pause de production',      def: 'Space' },
@@ -269,12 +270,18 @@ const CFG = {
   },
   sanctuaire: { hp: 1000, armor: 'batiment' },
   buildingArmor: 'batiment',
+  // Twilight of the gods (docs/01), so that every game ends. From `start` seconds on, for each minute: the powers and the towers hurt creatures less
+  // (fade, never under floor), and the creatures hurt buildings and Sanctuaries more (crack). « à équilibrer »
+  twilight: { start: 720, fade: 0.08, floor: 0.2, crack: 0.15 },
   // Tsunami (Colère de Poséidon) — vague balayant le couloir. « à équilibrer »
   // px/s · demi-épaisseur · dégâts magiques du choc · part de la vie maximale perdue à l'arrivée · étourdissement à l'arrivée (s) · distance d'arrêt devant le Sanctuaire ennemi · écart entre deux rangs emportés · dégâts au Sanctuaire
   tsunami: { speed: 280, thickness: 16, hit: 20, hurt: 0.1, stun: 1, gate: 30, row: 7, sancDmg: 40 },
   // Thor's hammer (docs/05, Asgard): power cost = price of the shortest throw, + farCost at the longest. `radius` of the power = electric arc.
   // Planted: a discharge every sparkMin to sparkMax seconds (random), sparkFrac of its damage as magic, within sparkR.
-  mjolnir: { farCost: 60, minDist: 120, maxDist: 840, halfW: 10, laneReach: 26, arcFrac: 0.5, flyMin: 0.6, flyMax: 1.2, stay: 8, sparkMin: 0.2, sparkMax: 1, sparkFrac: 0.15, sparkR: 45 },
+  mjolnir: { farCost: 80, minDist: 120, maxDist: 840, halfW: 10, laneReach: 26, arcFrac: 0.5, flyMin: 0.6, flyMax: 1.2, stay: 8, sparkMin: 0.2, sparkMax: 1, sparkFrac: 0.15, sparkR: 45 },
+  // Thor's hammer falling from the sky: seconds of fall, of stun, planted, to rise. thorchain: share of the damage per discharge, jumps, reach of a jump.
+  thorfall: { fall: 0.5, stun: 1, stay: 3, rise: 0.6 },
+  thorchain: { sparkFrac: 0.25, jumps: 5, reach: 90 },
   // Odin's chosen: seconds the Valhalla stays open, places, first rank refused, seconds of fight (from the first enemy met) and at most, speed until then.
   elus: { open: 12, cap: 8, rankOut: 7, fight: 10, life: 25, dash: 2.2, gate: 18 },
   // Indra's vajra: seconds coiled, seconds of fall, share of the wounds given back, health given to allies, push, reach of the click, wounds that half fill the waters.
@@ -314,7 +321,7 @@ const CFG = {
   // Visée manuelle (niv ≥ manualReqLvl) : le point visé RATTRAPE le curseur avec de la « lourdeur » — on
   // simule l'inertie d'orientation du pyramidion. Taux de rattrapage (1/s) interpolé du déblocage (aimRateBase,
   // lourd) au niveau juste avant l'ultime (aimRateTop, quasi instantané), puis INSTANTANÉ au niveau ultime (maxLvl).
-  raProtection: { drainBase: 14, drainPerLvl: 2, chargeDur: 0.5, dmgTick: 0.1, aoeRadius: 34, baseRange: 210, rangePerLvl: 14, manualReqLvl: 6, aimRateBase: 3.5, aimRateTop: 18 },
+  raProtection: { drainBase: 20, drainPerLvl: 2, chargeDur: 0.5, dmgTick: 0.1, aoeRadius: 34, baseRange: 210, rangePerLvl: 14, manualReqLvl: 6, aimRateBase: 3.5, aimRateTop: 18 },
   // Bouclier d'Osiris : résistance globale des bâtiments + Sanctuaire (tous types d'attaque). drain 12/s → ~40 s d'autonomie.
   // resist : part retirée aux dégâts des bâtiments et du Sanctuaire au niveau 1, + resistStep par niveau. allies : part retirée aux créatures alliées, par niveau.
   // fire : feu de Rê autour des alliés à partir du niveau `lvl` ; un ennemi au contact de plusieurs alliés ne brûle qu'une fois.
@@ -364,8 +371,8 @@ const CFG = {
     cri: {
       coneAngle: 55,     // demi-angle du cône (deg) devant Euryale
       portee: 130,       // portée de l'onde (u-sim)
-      slowStep: 0.22,    // ralenti ajouté par stack : facteur = max(slowFloor, 1 − stacks×step) sur slowMove ET slowAttack
-      slowFloor: 0.20,   // plancher du facteur de ralenti (avant la racine)
+      slowStep: 0.05,    // ralenti ajouté par stack : facteur = max(slowFloor, 1 − stacks×step) sur slowMove ET slowAttack
+      slowFloor: 0.75,   // plancher du facteur de ralenti (avant la racine)
       stackDecay: 5.0,   // s avant de perdre 1 stack sans nouvelle onde (doit > cadence de tir du cri, sinon jamais de cumul)
       hardCap: 6,        // plafond dur de stacks (sécurité — ex. légendaire qui empile sans jamais s'enraciner)
       // Par RANG DE LA CIBLE : maxStacks (ondes nécessaires pour enraciner) + canRoot. Rang supérieur = plafond atteint
@@ -388,7 +395,7 @@ const CFG = {
       slowLegendaire: 0.35, // facteur de ralenti (slowMove/slowAttack) d'un légendaire touché (pas de statue, pas de bris)
     },
     // ÉGIDE (Méduse de l'Égide, auto) — bouclier divin sur les alliés proches ; qui les frappe AU CONTACT est pétrifié un instant.
-    aegis: { trigger: 60, radius: 60, dur: 4, dr: 0.4,             // ennemi à moins de trigger ; alliés couverts dans radius ; part de dégât retirée
+    aegis: { trigger: 60, radius: 60, dur: 3, dr: 0.25,            // ennemi à moins de trigger ; alliés couverts dans radius ; part de dégât retirée
       durMortel: 2.5, durMythique: 1.5, durLegendaire: 2.0, slowLegendaire: 0.5 },   // pétrification courte (mêmes champs que petrify)
   },
   // CYCLOPE (docs/14 §9.5) — Mur cyclopéen (auto, dès le rang 3) : un mur de blocs barre le couloir aux seuls ENNEMIS. « à équilibrer »
@@ -448,7 +455,7 @@ const CFG = {
     //       couvre 135°–225° et ne voit donc JAMAIS l'avant (idem pour les flancs). Les postes d'angle couvrent leur
     //       face ET leur flanc, ce qui est le rôle d'un coin. Baisser à 22.5° = pavage strict (un seul poste par
     //       direction, dégâts très dilués) ; monter au-delà = les côtés commencent à se chevaucher. « à équilibrer ».
-    defenseUltime: { squadCount: 8, blockMortal: 0.40, blockMythic: 0.10, slowMul: 0.5, rowGap: 16, colGap: 12, leadGap: 34, tightMul: 0.75, sectorHalfAngle: 45, escortRank: 5 },   // « à équilibrer »
+    defenseUltime: { squadCount: 8, blockMortal: 0.40, blockMythic: 0.10, slowMul: 0.5, rowGap: 16, colGap: 12, leadGap: 34, tightMul: 0.75, sectorHalfAngle: 45, escortRank: 3 },   // « à équilibrer »
     // RÉALIGNEMENT (sim.js alignFormations) — modèle À CRÉNEAUX déterministe & doux qui compacte les blocs de Phalange. « à équilibrer »
     //   frontMax = nb de CRÉNEAUX de la 1re ligne (largeur du mur). Les frontMax porteurs les plus AVANCÉS vers l'ennemi
     //              tiennent la ligne ; ils sont répartis en Y sur ±laneHalf (espacement DYNAMIQUE 2·laneHalf/(frontMax−1)
@@ -691,12 +698,12 @@ function attackIcon(v) { return ATTACK_ICONS[v] || 'atktype'; }
 
 /* --- Archétypes de rôle (stats de base partagées ; cf. docs/05 « factions symétriques ») --- */
 const ARCH = {
-  tank:   { kind: 'soldat', attack: 'contondant', armor: 'maille',    base: { hp: 58, dmg: 8, range: 12, speed: 16, atkSpeed: 0.95, vision: 78 }, build: { cost: 100, income: 3, interval: 20.0 } },
+  tank:   { kind: 'soldat', attack: 'contondant', armor: 'maille',    base: { hp: 74, dmg: 8, range: 12, speed: 16, atkSpeed: 0.95, vision: 78 }, build: { cost: 100, income: 3, interval: 20.0 } },
   melee:  { kind: 'soldat', attack: 'tranchant',  armor: 'rembourre', base: { hp: 46, dmg: 9, range: 12, speed: 20, atkSpeed: 1.05, vision: 82 }, build: { cost: 90, income: 3, interval: 19.0 } },
   ranged: { kind: 'archer', attack: 'perce',      armor: 'sansArmure', base: { hp: 30, dmg: 9, range: 58, speed: 15, atkSpeed: 1.05, vision: 105, projectile: true }, build: { cost: 120, income: 3, interval: 23.0 } },
   fast:   { kind: 'bete',   attack: 'tranchant',  armor: 'rembourre', base: { hp: 42, dmg: 7, range: 12, speed: 30, atkSpeed: 1.25, vision: 90 }, build: { cost: 90, income: 2, interval: 17.5 } },
-  aoe:    { kind: 'soldat', attack: 'magie',      armor: 'ecaille',   base: { hp: 52, dmg: 12, range: 16, speed: 15, atkSpeed: 0.8, vision: 85 }, build: { cost: 130, income: 3, interval: 25.0 } },
-  flyer:  { kind: 'archer', attack: 'perce',      armor: 'sansArmure', base: { hp: 34, dmg: 8, range: 42, speed: 26, atkSpeed: 1.1, vision: 100, projectile: true }, build: { cost: 125, income: 3, interval: 24.0 } },
+  aoe:    { kind: 'soldat', attack: 'magie',      armor: 'ecaille',   base: { hp: 64, dmg: 14, range: 16, speed: 15, atkSpeed: 0.8, vision: 85 }, build: { cost: 130, income: 3, interval: 25.0 } },
+  flyer:  { kind: 'archer', attack: 'perce',      armor: 'sansArmure', base: { hp: 42, dmg: 8, range: 42, speed: 26, atkSpeed: 1.1, vision: 100, projectile: true }, build: { cost: 125, income: 3, interval: 24.0 } },
   heavy:  { kind: 'soldat', attack: 'contondant', armor: 'ecaille',   base: { hp: 92, dmg: 14, range: 14, speed: 12, atkSpeed: 0.7, vision: 74 }, build: { cost: 150, income: 4, interval: 27.5 } },
 };
 const ROLE_COMP = {
@@ -720,11 +727,12 @@ const FACTIONS = {
   olympe: {
     nom: 'Olympe', accent: '#88d6ff', banner: '#ffd54a', sanctuaire: 'Parthénon',
     powers: [
-      { id: 'foudre', nom: 'Foudre de Zeus', cost: 110, cooldown: 30, radius: 34, dmg: 60, unlock: 0, leveled: true, maxLvl: 13, behavior: 'foudre', up: { baseCost: 130, growth: 1.28, faveurStep: 8, dmgStep: 0.35 } },
+      { id: 'foudre', nom: 'Foudre de Zeus', cost: 110, cooldown: 30, radius: 34, dmg: 54, unlock: 0, leveled: true, maxLvl: 13, behavior: 'foudre', baseCap: { sanctuary: 0.06, building: 0.25 }, up: { baseCost: 130, growth: 1.28, faveurStep: 8, dmgStep: 0.35 } },
+      // baseCap = most one cast may take from the Sanctuary and from each building, as a share of their maximum health (docs/04). « à équilibrer »
       // Orage/Tempête : débloqués par le NIVEAU de la Foudre (reqLvl), non-nivelables ; leurs dégâts PAR ÉCLAIR
       // dérivent de la Foudre au niveau courant (voir divineDmgVal). Cooldowns proportionnellement plus longs.
-      { id: 'orage', nom: 'Orage de Zeus', cost: 150, cooldown: 52, radius: 30, unlock: 0, leveled: false, behavior: 'orage', reqLvl: 6 },
-      { id: 'tempete', nom: 'Tempête de Zeus', cost: 240, cooldown: 90, radius: 150, unlock: 0, leveled: false, behavior: 'tempete', reqLvl: 13, critChance: 0.2 },   // radius = zone de dispersion (= réticule) ; 5× l'Orage (30)
+      { id: 'orage', nom: 'Orage de Zeus', cost: 150, cooldown: 52, radius: 30, unlock: 0, leveled: false, behavior: 'orage', reqLvl: 6, baseCap: { sanctuary: 0.12, building: 0.35 } },
+      { id: 'tempete', nom: 'Tempête de Zeus', cost: 240, cooldown: 90, radius: 150, unlock: 0, leveled: false, behavior: 'tempete', reqLvl: 13, critChance: 0.2, baseCap: { sanctuary: 0.2, building: 0.5 } },   // radius = zone de dispersion (= réticule) ; 5× l'Orage (30)
       // Colère de Poséidon : tsunami NON ciblé (part du sanctuaire allié vers l'ennemi) → lancé immédiatement (targeted:false).
       { id: 'poseidon', nom: 'Colère de Poséidon', cost: 120, cooldown: 35, radius: 0, unlock: 700, leveled: false, behavior: 'tsunami', targeted: false, desc: "Une vague part de votre Sanctuaire et emporte les ennemis jusqu'à leur base. Le choc inflige 20 dégâts magiques. À l'arrivée, chacun perd 10 % de sa vie maximale et reste étourdi 1 s." },
     ],
@@ -751,13 +759,13 @@ const FACTIONS = {
       //     FONCE en ligne vers un point visé, PIÉTINE (Percée) + REPOUSSE + ÉTOURDIT les ennemis traversés, puis engage.
       //     behavior 'charge' (id 'charge-ares') dispatché par fireZoneAbility → applyChargeAres (sim.js). CC via le
       //     socle de statuts (§9.7). Tunables dans CFG.phalange.charge. API testable : castAbility(world,u,'charge-ares',x,y).
-      { id: 'hoplite', role: 'tank', attack: 'perce', armor: 'maille', rankBase: { legendaire: { armor: 'plaque' } },
+      { id: 'hoplite', role: 'tank', attack: 'perce', armor: 'maille', base: { hp: 66 }, rankBase: { legendaire: { armor: 'plaque' } },
         rankFormation: { mythique: true, legendaire: false },   // rangs 3 à 6 (Myrmidon puis Sparte)
         //   // Synaspismos : formation au seul Mythique (Myrmidon). Le Champion (légendaire) N'agglutine PAS — Synaspismos évolue en Défense ultime (activable) ; il commande le bloc en tête. PAS au Mortel
         rankCapacites: { mythologique: [
           // SPARTE (rangs 5-6) : même Appel, mais une petite escorte de Myrmidons (squadCount/escortRank priment sur CFG.phalange.defenseUltime).
           { id: 'appel', nom: 'Appel aux armes', type: 'auto', gauge: 'charisme', cost: 100, behavior: 'rally', cible: 'self', duration: 1.167, releaseFrac: 0.479,
-            squadCount: 3, escortRank: 3 },
+            squadCount: 2, escortRank: 3 },
         ], legendaire: [
           {
             // L'APPEL AUX ARMES (docs/14 §9.1) — capacité AUTO one-shot, jauge CHARISME (régén passive PURE, se remplit
@@ -906,7 +914,7 @@ const FACTIONS = {
         //   lente, hp de tank. PAS de projectile. « à équilibrer ».
         // meleeImpactFrac : frame d'ÉCRASEMENT (main RightHand à l'extension max avant, apex du geste à ~50 % du clip
         //   Attack). Le dégât tombe au contact, pas au tick. S'applique aux 3 rangs (même clip/rig Mixamo, cf. models.js).
-        base: { range: 14, atkSpeed: 0.62, dmg: 20, hp: 100, vision: 76, meleeImpactFrac: 0.50 },
+        base: { range: 14, atkSpeed: 0.62, dmg: 16, hp: 100, vision: 76, meleeImpactFrac: 0.50 },
         build: { cost: 170, income: 3, interval: 29.0 },
         // CAPACITÉ DE CRÉATURE — Catapulter (docs/14 §5) : portée par Cyclope Artisan (mythique) + Cyclope Ouranien (légendaire).
         // Activable, alimentée par la FAVEUR DE CRÉATURE (jauge locale par unité, ≠ Faveur joueur — docs/14 §2) :
@@ -967,7 +975,7 @@ const FACTIONS = {
             id: 'oeil-fulgurant', nom: "Rayon de l'œil", type: 'auto', gauge: 'mana', cost: 100,   // cost = manaMax → tire jauge PLEINE
             // beamWidth = demi-largeur du couloir touché. ≈ laneHalf (16, CFG.separation) + marge corps → le rayon balaie
             //   TOUTE la largeur du couloir devant l'œil (les unités sont confinées à LANE_Y ± laneHalf). « à équilibrer ».
-            behavior: 'beam', cible: 'ligne', attack: 'magie', portee: 250, beamWidth: 20, dmgMult: 1.5,   // dégâts = u.dmg × dmgMult (magie) — « à équilibrer »
+            behavior: 'beam', cible: 'ligne', attack: 'magie', portee: 250, beamWidth: 20, dmgMult: 1.1,   // dégâts = u.dmg × dmgMult (magie) — « à équilibrer »
             duration: 1.3, releaseFrac: 0.5, headPitchDeg: 60, color: '#b388ff',   // headPitchDeg/color = contrat VISUEL (renderer) ; duration/releaseFrac = foi SIM
           };
           // MUR CYCLOPÉEN (auto, dès le rang 3, docs/14 §9.5) : temps mort seul, sans jauge. Chiffres : CFG.cyclope.wall.
@@ -1022,7 +1030,7 @@ const FACTIONS = {
           return { mythique: [cri], mythologique: [cri, petrify], legendaire: [cri, petrify, egide] };
         })(),
         rankGauges: (function () {
-          const mana = { max: 100, regen: 24, start: 0.3 };   // régén passive (Mana) : 1er cri ~2,9 s puis ~4,2 s ; petrify dispo dès ~0,8 s — « à équilibrer »
+          const mana = { max: 100, regen: 16, start: 0.3 };   // régén passive (Mana) : 1er cri ~4,4 s puis ~6,3 s ; petrify dispo dès ~1,3 s — « à équilibrer »
           return { mythique: { mana: mana }, legendaire: { mana: mana } };
         })(),
         rankLore: {
@@ -1037,7 +1045,10 @@ const FACTIONS = {
   },
   asgard: {
     nom: 'Asgard', accent: '#9fe0ff', banner: '#cfe8ff', sanctuaire: 'Valhalla', locked: false,
-    powers: [{ id: 'thor', nom: 'Marteau de Thor', cost: 40, cooldown: 20, radius: 34, dmg: 24, unlock: 0, leveled: true, maxLvl: 6, behavior: 'mjolnir', up: { baseCost: 130, growth: 1.5, faveurStep: 6, dmgStep: 0.35 } },
+    powers: [{ id: 'thorfall', nom: 'Marteau de Thor', cost: 60, cooldown: 12, radius: 34, dmg: 36, unlock: 0, leveled: true, maxLvl: 6, behavior: 'thorfall', up: { baseCost: 130, growth: 1.5, faveurStep: 6, dmgStep: 0.35 }, desc: "Le marteau tombe du ciel : il blesse et étourdit 1 s les ennemis touchés, reste planté 3 s en foudroyant autour de lui, puis remonte." },
+      // Opened by the levels of the first one, and struck with its power (docs/05), like Zeus' Storm and Tempest.
+      { id: 'thorchain', nom: 'Foudre de Mjöllnir', cost: 110, cooldown: 35, radius: 34, unlock: 0, leveled: false, behavior: 'thorchain', reqLvl: 3, desc: "Le marteau tombe du ciel et étourdit. Planté 3 s, il lance une foudre plus forte, qui saute d'ennemi en ennemi, jusqu'à cinq fois." },
+      { id: 'thor', nom: 'Lancer de Mjöllnir', cost: 120, cooldown: 60, radius: 34, unlock: 0, leveled: false, behavior: 'mjolnir', reqLvl: 6 },
       { id: 'elus', nom: "Élus d'Odin", cost: 90, cooldown: 45, radius: 0, unlock: 700, leveled: false, behavior: 'elus', targeted: false, desc: "Pendant 12 s, le Valhalla recueille vos morts, huit au plus. Un second clic les renvoie se battre, à pleine vie, pour 10 s." },
       { id: 'gleipnir', nom: 'Gleipnir', cost: 80, cooldown: 30, radius: 60, unlock: 900, leveled: false, behavior: 'gleipnir', desc: "Lie jusqu'à six ennemis pendant 6 s : quand l'un est blessé, les autres le sont aussi, pour un tiers. Un second clic les traîne ensemble et les immobilise." }],
     tower: { nom: 'Veille de Heimdall', lore: "Tour de guet du gardien du Bifröst, qui voit et entend tout.", shot: { kind: 'wave', c: '#ffd24a' } },   // onde du Gjallarhorn
@@ -1046,7 +1057,7 @@ const FACTIONS = {
     //   frac × cycle via pendingHits) ; projReleaseFrac = frame où le javelot quitte la main (Valkyries).
     //   Un corps par palier, mais même durée et même image de contact. Timing seulement ; stats « à équilibrer ».
     lineages: [
-      { id: 'berserker', role: 'melee', b: "Hall d'hydromel", lignee: "Guerriers-ours", meleeImpactFrac: 0.489,
+      { id: 'berserker', role: 'melee', base: { hp: 54 }, b: "Hall d'hydromel", lignee: "Guerriers-ours", meleeImpactFrac: 0.489,
         noms: { mortel: "Raider", mythique: "Berserker", mythologique: "Böðvarr Bjarki", legendaire: "Einheri" },
         rankLore: {
           mortel: "Dans la brume, le veilleur a crié à l'ours. C'était un homme sous une peau d'ours, la tête de la bête sur le crâne, la hache au poing. Le veilleur n'a pas eu le temps de rire de son erreur.",
@@ -1055,7 +1066,7 @@ const FACTIONS = {
           legendaire: "Il est mort debout, et une Valkyrie l'a vu. Au Valhalla, il tombe chaque jour sous les coups de ses frères, et chaque soir ils boivent ensemble. Il s'exerce pour la bataille qu'ils perdront.",
         },
         lore: "Le raider, que sa peau d'ours fait prendre pour la bête ; le Berserker, dont la peau ne s'enlève plus ; Böðvarr Bjarki, assis dans la salle pendant que son ours combat pour le roi ; enfin l'Einheri, élu du Valhalla, qui tombe le jour et festoie le soir en attendant le Ragnarök." },
-      { id: 'loup', role: 'fast', b: 'Tanière des Úlfheðnar', lignee: "Loups du Ragnarök", meleeImpactFrac: 0.4375,
+      { id: 'loup', role: 'fast', base: { hp: 46 }, b: 'Tanière des Úlfheðnar', lignee: "Loups du Ragnarök", meleeImpactFrac: 0.4375,
         noms: { mortel: "Loup", mythique: "Vargr", mythologique: "Sköll", 6: "Hati", legendaire: "Fenrir" },
         rankLore: {
           mortel: "Gris, maigre, le museau rouge du dernier repas. Un lien rompu lui pend au cou : quelqu'un a cru pouvoir l'attacher. On n'a retrouvé ni l'autre bout, ni la main qui le tenait.",
@@ -1065,7 +1076,7 @@ const FACTIONS = {
           legendaire: "Deux chaînes de fer ont cédé. Le troisième lien était doux comme la soie ; il a coûté sa main à Týr, et il a cédé aussi. Une épée est restée plantée dans sa gueule. Odin sait qui vient.",
         },
         lore: "Le loup au museau rouge, qu'aucun lien n'a retenu ; le Vargr de la forêt de Fer, de la race de Fenrir ; Sköll, qui chasse le soleil, et Hati, qui chasse la lune ; enfin Fenrir, fils de Loki, qui rompt son lien pour dévorer Odin au Ragnarök." },
-      { id: 'geant', role: 'heavy', b: 'Glacier de Niflheim', lignee: "Géant de givre", meleeImpactFrac: 0.667,
+      { id: 'geant', role: 'heavy', base: { hp: 105 }, b: 'Glacier de Niflheim', lignee: "Géant de givre", meleeImpactFrac: 0.667,
         noms: { mortel: "Colosse des hauts", mythique: "Jötunn", mythologique: "Hymir", legendaire: "Ymir" },
         rankLore: {
           mortel: "Un bûcheron des hauts, large comme deux hommes sous ses peaux de renne, la barbe prise dans la glace. Quand il neige, on le confond avec le glacier. Au dégel, on voit bien que c'est un homme. Le dégel est loin.",
@@ -1076,7 +1087,7 @@ const FACTIONS = {
         lore: "Le colosse des hauts, un bûcheron que la neige fait prendre pour un glacier ; le Jötunn, du peuple du givre, dont la barbe est de vraie glace ; Hymir, le vieux géant de la mer gelée, son chaudron sur le dos ; enfin Ymir, le premier corps, dans lequel fut taillé le monde. Lents comme la glace ; comme elle, ils broient." },
       // Valkyries : à pied au javelot aux rangs 1-2, en vol dès le rang 3 (docs/05). L'altitude est dans js3d/models.js (yOffset) ; aucune règle de sim.
       //   recruitRole = étiquette de la demeure, qui recrute au rang 1. projColor = pointe qui étincelle, absente au rang Mortel.
-      { id: 'valkyrie', role: 'flyer', recruitRole: 'ranged', b: 'Bosquet des corbeaux', lignee: "Aile d'Odin", projReleaseFrac: 0.476, projKind: 'javelin',
+      { id: 'valkyrie', role: 'flyer', base: { hp: 46, dmg: 9 }, recruitRole: 'ranged', b: 'Bosquet des corbeaux', lignee: "Aile d'Odin", projReleaseFrac: 0.476, projKind: 'javelin',
         rankBase: { mythique: { projColor: '#a9dcff' }, mythologique: { projColor: '#ff8a3c' }, legendaire: { projColor: '#e4ecff' } },
         noms: { mortel: "Vierge au bouclier", mythique: "Valkyrie", mythologique: "Brynhild", legendaire: "Skuld" },
         rankLore: {
@@ -1086,7 +1097,7 @@ const FACTIONS = {
           legendaire: "La plus jeune des nornes, qui va au combat avec les Valkyries. Son nom dit la dette, et ce qui doit venir. Elle grave dans le bois le jour de chacun, puis passe le réclamer elle-même.",
         },
         lore: "La vierge au bouclier, qui se bat à pied, le javelot au poing, sous une cape en plumes de corbeau ; la Valkyrie, à qui les ailes sont venues et qui choisit les morts ; Brynhild, qu'Odin endormit derrière un mur de flammes ; enfin Skuld, valkyrie et norne, qui connaît le jour de chacun." },
-      { id: 'draugr', role: 'tank', b: 'Tertre funéraire', lignee: "Morts-vivants", meleeImpactFrac: 0.556,
+      { id: 'draugr', role: 'tank', base: { hp: 92 }, b: 'Tertre funéraire', lignee: "Morts-vivants", meleeImpactFrac: 0.556,
         noms: { mortel: "L'enterré vif", mythique: "Draugr", 4: "Haugbúi", mythologique: "Glámr", legendaire: "Champion de Hel" },
         rankLore: {
           mortel: "On l'a mis en terre trop tôt. Il a creusé seul, dans le sol gelé, et il est rentré au village, la peau bleue de froid, une pelle à la main. Personne ne lui a ouvert. Il s'en souvient.",
@@ -1096,7 +1107,7 @@ const FACTIONS = {
           legendaire: "Une moitié couleur de chair, l'autre bleu-noir, comme sa maîtresse. Hel ne choisit pas ses morts, elle les reçoit. À celui-ci, elle a tendu une épée. Les poèmes ne disent pas son nom.",
         },
         lore: "L'enterré vif, qu'on prend pour un revenant et qui n'a que froid ; le Draugr, bleu-noir et lourd comme un bœuf ; le Haugbúi, qui veille sur l'or de son tertre ; Glámr, le berger mort dont les yeux firent peur à Grettir ; enfin le Champion de Hel, le bras de celle qui reçoit les morts. Ils sont déjà tombés une fois : ils savent se relever." },
-      { id: 'serpent', role: 'aoe', b: 'Fjord de Midgard', lignee: "Engeance de Midgard", meleeImpactFrac: 0.528,
+      { id: 'serpent', role: 'aoe', base: { hp: 82 }, b: 'Fjord de Midgard', lignee: "Engeance de Midgard", meleeImpactFrac: 0.528,
         noms: { mortel: "Vipère des tertres", mythique: "Lindorm", mythologique: "Fáfnir", legendaire: "Jörmungandr" },
         rankLore: {
           mortel: "Une vipère grise, un zigzag noir sur le dos. Elle s'est glissée dans un collier d'or, au fond d'un tertre, et n'en est plus sortie. Quand le métal brille, elle paraît deux fois plus grosse. On raconte déjà qu'elle grandit.",
@@ -1117,7 +1128,7 @@ const FACTIONS = {
       //   qui monte sur les 13 niveaux via up.dmgStep (niv 1 = 18/s ; niv 13 = round(18×5.2) = 94/s). divineDmgVal(p,0) = dps du flux continu ;
       //   le DoT applique dps par petits pas de raProtection.dmgTick via accumulateur (cf. raProtection). « à équilibrer »
       // `drain` statique = seuil d'allumage (garde de toggleDivine) ; aligné sur raProtection.drainBase. La source de vérité du drain réel reste raDrain() (drainBase + drainPerLvl×niveau).
-      { id: 're', nom: 'Protection de Rê', cost: 0, cooldown: 0, radius: 0, dmg: 18, unlock: 0, leveled: true, maxLvl: 13, mode: 'toggle', behavior: 'ra_burn', drain: CFG.raProtection.drainBase, up: { baseCost: 130, growth: 1.28, faveurStep: 0, dmgStep: 0.35 } },
+      { id: 're', nom: 'Protection de Rê', cost: 0, cooldown: 0, radius: 0, dmg: 12, unlock: 0, leveled: true, maxLvl: 13, mode: 'toggle', behavior: 'ra_burn', drain: CFG.raProtection.drainBase, up: { baseCost: 130, growth: 1.28, faveurStep: 0, dmgStep: 0.35 } },
       // Bouclier d'Osiris : réduit tous les dégâts subis par les bâtiments + Sanctuaire du joueur (tous types).
       // resist : la valeur qui fait foi vit dans CFG.osiris.resist (lue par damage()).
       { id: 'osiris', nom: "Bouclier d'Osiris", cost: 0, cooldown: 0, radius: 0, unlock: 700, leveled: true, maxLvl: 5, mode: 'toggle', behavior: 'osiris_ward', drain: CFG.osiris.drain, up: { baseCost: 300, growth: 1.4, drainStep: 1 } },
@@ -1226,12 +1237,12 @@ const FACTIONS = {
   },
   svarga: {
     nom: 'Svarga', accent: '#ffb066', banner: '#7f9bff', sanctuaire: 'Mont Meru', locked: false,
-    powers: [{ id: 'vajra', nom: "Vajra d'Indra", cost: 90, cooldown: 25, radius: 50, dmg: 25, unlock: 0, leveled: true, maxLvl: 6, behavior: 'vajra', up: { baseCost: 130, growth: 1.5, faveurStep: 6, dmgStep: 0.4 }, desc: "Désignez un ennemi. Pendant 5 s, chaque coup qu'il reçoit gonfle les eaux. Puis le vajra tombe : les ennemis proches subissent la moitié de ces dégâts et sont repoussés, vos créatures sont soignées." },
+    powers: [{ id: 'vajra', nom: "Vajra d'Indra", cost: 80, cooldown: 20, radius: 50, dmg: 33, unlock: 0, leveled: true, maxLvl: 6, behavior: 'vajra', up: { baseCost: 130, growth: 1.5, faveurStep: 6, dmgStep: 0.4 }, desc: "Désignez un ennemi. Pendant 5 s, chaque coup qu'il reçoit gonfle les eaux. Puis le vajra tombe : les ennemis proches subissent la moitié de ces dégâts et sont repoussés, vos créatures sont soignées." },
       { id: 'agni', nom: "Brasier d'Agni", cost: 90, cooldown: 35, radius: 22, dmg: 12, unlock: 700, leveled: false, behavior: 'agni', desc: "Un autel brûle les ennemis sur la route. Chaque créature qui y meurt, des deux camps, l'élargit et le ranime. Après 6 s sans offrande, il s'éteint." },
       { id: 'tandava', nom: 'Tāndava de Shiva', cost: 110, cooldown: 45, radius: 80, dmg: 15, unlock: 900, leveled: false, behavior: 'tandava', desc: "Un cercle de flammes s'ouvre au son du tambour. Cliquez quand le cercle clair touche les flammes : à chaque battement réussi, quatre au plus, le feu s'élargit et frappe. Une erreur arrête la danse." }],
     tower: { nom: 'Vajra-stupa', lore: "Stûpa surmonté du vajra (foudre) d'Indra, qui frappe les intrus.", shot: { kind: 'bolt', c: '#35c8ff' } },
     lineages: [
-      { id: 'naga', role: 'ranged', b: 'Patala', lignee: "Nagas", rankBase: { mortel: { projReleaseFrac: 0.619 }, mythique: { projReleaseFrac: 0.472, projKind: 'venom', projColor: '#a6e04a' }, mythologique: { projReleaseFrac: 0.5, projKind: 'venom', projColor: '#6fbf3a' }, legendaire: { projReleaseFrac: 0.5, projKind: 'breath', projColor: '#3a3440' } },
+      { id: 'naga', role: 'ranged', base: { hp: 32 }, b: 'Patala', lignee: "Nagas", rankBase: { mortel: { projReleaseFrac: 0.619 }, mythique: { projReleaseFrac: 0.472, projKind: 'venom', projColor: '#a6e04a' }, mythologique: { projReleaseFrac: 0.5, projKind: 'venom', projColor: '#6fbf3a' }, legendaire: { projReleaseFrac: 0.5, projKind: 'breath', projColor: '#3a3440' } },
         noms: { mortel: "Dévot du cobra", mythique: "Naga", mythologique: "Takshaka", legendaire: "Vasuki" },
         rankLore: {
           mortel: "À contre-jour, un cobra se dresse, plus haut qu'un homme, le capuchon ouvert. Approche : ce sont des feuilles de palmier tressées, et dessous, un archer. Sa flèche est partie pendant que tu regardais la coiffe.",
@@ -1240,7 +1251,7 @@ const FACTIONS = {
           legendaire: "Pour tirer l'ambroisie de l'océan, il fallait une corde. Ce fut Vasuki, enroulé autour d'une montagne, les dieux d'un côté, les Asuras de l'autre. Il souffla une fumée noire mêlée de flammes ; elle devint nuage, et sa pluie rafraîchit ceux qui tiraient. Sept têtes te font face. Qui tient la corde, à présent ?",
         },
         lore: "Le dévot du cobra, un archer que sa coiffe de palmes fait prendre pour un serpent ; le Naga, dont le capuchon est devenu chair ; Takshaka, qui se cacha dans un fruit pour mordre un roi ; enfin Vasuki, la corde vivante avec laquelle on baratta l'océan, et dont le souffle mêle la fumée et la flamme." },
-      { id: 'garuda', role: 'flyer', b: 'Aire de Garuda', lignee: "Oiseaux de Garuda", projReleaseFrac: 0.476, projKind: 'plume', projColor: '#8a3f20',
+      { id: 'garuda', role: 'flyer', base: { dmg: 9 }, b: 'Aire de Garuda', lignee: "Oiseaux de Garuda", projReleaseFrac: 0.476, projKind: 'plume', projColor: '#8a3f20',
         rankBase: { mythique: { projColor: '#c06a1c' }, mythologique: { projColor: '#5a5f68' }, legendaire: { projColor: '#d8901c' } },
         noms: { mortel: "Milan brahmane", mythique: "Suparna", mythologique: "Jatayu", legendaire: "Garuda" },
         rankLore: {
@@ -1250,7 +1261,7 @@ const FACTIONS = {
           legendaire: "Pour libérer sa mère, esclave des serpents, il traversa l'armée des dieux et un mur de feu. Il prit l'ambroisie et n'en but pas une goutte. Vishnu lui offrit un vœu : il voulut être placé plus haut que lui. Il en offrit un à son tour : Vishnu lui demanda de le porter. Tous deux ont dit oui. Lequel est au-dessus de l'autre ?",
         },
         lore: "Le milan brahmane, que le soleil du soir fait prendre pour Garuda ; le Suparna, du peuple d'oiseaux qui se nourrit de serpents ; Jatayu, le vieux vautour qui brisa le char de Ravana et y laissa ses ailes ; enfin Garuda, l'oiseau d'or qui vola l'ambroisie aux dieux et devint la monture de Vishnu." },
-      { id: 'rakshasa', role: 'melee', b: 'Lanka', lignee: "Démons de Lanka", meleeImpactFrac: 0.5,
+      { id: 'rakshasa', role: 'melee', base: { hp: 48 }, b: 'Lanka', lignee: "Démons de Lanka", meleeImpactFrac: 0.5,
         noms: { mortel: "Guerrier masqué de Lanka", mythique: "Rakshasa", mythologique: "Kumbhakarna", legendaire: "Ravana" },
         rankLore: {
           mortel: "De longs crocs, des yeux exorbités, une crinière couleur de nuit. Tout cela est en bois peint, et derrière respire un soldat de l'île, trapu, le sabre à la main. Il ne retire plus son masque, même pour dormir. Ses compagnons n'osent plus lui demander pourquoi.",
@@ -1268,7 +1279,7 @@ const FACTIONS = {
           legendaire: "Devant l'océan, chaque Vanara comptait jusqu'où il saurait bondir, et Hanuman se taisait. Il fallut lui rappeler qui il était : le fils du vent. Alors il grandit, et d'un seul bond il fut à Lanka, l'anneau de Rama dans la main, pour rendre l'espoir à Sita. Il demeure tant que l'on conte cette histoire. S'il quitte le combat, c'est qu'on la conte ailleurs.",
         },
         lore: "Le guerrier au singe, un éclaireur dont la queue n'est qu'une étoffe ; le Vanara de Kishkindha, qui arrache les arbres pour se battre ; Vali, le roi que protège la guirlande d'or d'Indra ; enfin Hanuman, le fils du vent, qui franchit l'océan d'un bond pour retrouver Sita. Entre les voir et les avoir sur soi, il n'y a qu'un bond." },
-      { id: 'elephant', role: 'heavy', b: "Étable d'Airavata", lignee: "Éléphants d'Indra", meleeImpactFrac: 0.5,
+      { id: 'elephant', role: 'heavy', base: { hp: 96 }, b: "Étable d'Airavata", lignee: "Éléphants d'Indra", meleeImpactFrac: 0.5,
         noms: { mortel: "Éléphant de guerre", mythique: "Gaja", mythologique: "Saumanasa", legendaire: "Airavata" },
         rankLore: {
           mortel: "Un éléphant blanc, à quatre défenses : l'ennemi recule, et c'est tout ce qu'on voulait. Deux défenses sont en bois doré, attachées au harnais. La blancheur est de la craie. Quand il pleut, il redevient gris. Il ne devient pas plus léger.",
@@ -1277,7 +1288,7 @@ const FACTIONS = {
           legendaire: "On barattait l'océan, et l'océan rendait ses merveilles : la lune, une déesse, un cheval blanc. Puis parut Airavata, immense, avec ses quatre défenses blanches, et Indra le prit pour monture. Un voile de nuages s'accroche à ses pattes. Suit-il l'orage, ou l'orage le suit-il ?",
         },
         lore: "L'éléphant de guerre, blanchi à la craie et paré de deux fausses défenses ; le Gaja, qui en a quatre vraies et la couleur des nuages ; Saumanasa, qui soutient l'ouest du monde ; enfin Airavata, l'éléphant blanc sorti de l'océan baratté, monture d'Indra. Rien ne les presse : ce qu'ils poussent finit par céder." },
-      { id: 'gandharva', role: 'ranged', b: 'Cour des Gandharvas', lignee: "Gandharvas", projReleaseFrac: 0.625, rankBase: { legendaire: { projReleaseFrac: 0.5, projKind: 'note', projColor: '#ffd873' } },
+      { id: 'gandharva', role: 'ranged', base: { hp: 32 }, b: 'Cour des Gandharvas', lignee: "Gandharvas", projReleaseFrac: 0.625, rankBase: { legendaire: { projReleaseFrac: 0.5, projKind: 'note', projColor: '#ffd873' } },
         noms: { mortel: "Joueur de vina", mythique: "Gandharva", mythologique: "Chitraratha", legendaire: "Vishvavasu" },
         rankLore: {
           mortel: "De loin, il marche sans toucher terre. C'est l'écharpe : le vent la gonfle, et l'œil fait le reste. Il joue de la vina à la cour, et porte à la main un petit arc que personne ne remarque. On écoute la dernière note ; on n'entend pas la flèche.",
@@ -1776,7 +1787,9 @@ const POWER_ICONS = {
   orage:   { icon: 'storm',   label: 'Orage' },
   tempete: { icon: 'tempest', label: 'Tempête' },
   tsunami: { icon: 'wave',    label: 'Vague' },
-  mjolnir: { icon: 'hammer',  label: 'Marteau de Thor' },
+  thorfall:  { icon: 'hammer', label: 'Marteau de Thor' },
+  thorchain: { icon: 'bolt',   label: 'Foudre de Mjöllnir' },
+  mjolnir: { icon: 'hammer',  label: 'Lancer de Mjöllnir' },
   elus:     { icon: 'shield', label: "Élus d'Odin" },
   gleipnir: { icon: 'bolt',   label: 'Gleipnir' },
   vajra:    { icon: 'bolt',   label: "Vajra d'Indra" },
@@ -2567,6 +2580,8 @@ const TOGGLE_SFX = {
  * this phase ; log = for each event: once = only the first one of the power, last = the bank of the final beat.
  * A bank missing from SFX_BANKS stays silent: `mj_coup` and `el_ame` are wired but wait for the designer's ear (docs/07 §Audio). */
 const POWER_SFX = {
+  thorfall:  { start: 'mj_vol', phase: { stuck: 'thor', rise: 'mj_retour' }, loop: { stuck: 'mj_plante' } },
+  thorchain: { start: 'mj_vol', phase: { stuck: 'thor', rise: 'mj_retour' }, loop: { stuck: 'mj_plante' } },
   mjolnir:  { start: 'mj_vol', phase: { stuck: 'thor', back: 'mj_retour' }, loop: { stuck: 'mj_plante' }, log: { hit: { bank: 'mj_coup' } } },
   elus:     { start: 'el_portes', phase: { charge: 'el_charge' }, log: { soul: { bank: 'el_ame', once: true } } },
   gleipnir: { start: 'gl_lien', phase: { pulled: 'gl_serre' }, log: { echo: { bank: 'gl_echo' } } },

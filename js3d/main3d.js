@@ -38,7 +38,7 @@ function newGame(faction, level, opts) {
   else { ai = FACTION_IDS[(Math.random() * FACTION_IDS.length) | 0]; if (ai === faction) ai = FACTION_IDS[(FACTION_IDS.indexOf(faction) + 1) % FACTION_IDS.length]; }
   const cardMode = !opts.sandbox && MFSettings.get('cardMode');   // prototype des cartes en partie (docs/18)
   world = makeWorld((Math.random() * 1e9) | 0, faction, ai, level, { sandbox: !!opts.sandbox, cards: cardMode, fog: MFSettings.get('fogOfWar') });
-  loadGameModels([faction, ai]);
+  loadGameModels([faction, ai], opts.upTo);
   MFUI.selected = null; MFUI.divineMode = null; MFUI.abilityMode = null; MFUI.placing = null; MFUI.buildMenu = false; MFUI.toastT = 0;
   if (cardMode && !player().cards) toast(tr('Les cartes ne sont prêtes que pour Olympe.'));
   resetCamera(player().side);   // cadre la vue sur le camp du joueur au début de chaque partie
@@ -1295,22 +1295,24 @@ MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: pl
   preload: (faction) => requestModels([faction], 1), loading: () => (modelsReady() ? null : modelsProgress()) } });
 HUD3D.init();
 const TRY = (/[?&]essai=(\w+)/.exec(location.search) || [])[1];   // ?essai=asgard : straight into a duel with a pantheon still locked in the menu (docs/06)
-if (FACTIONS[TRY]) startGame(TRY, 'debutant', TRY === 'olympe' ? 'khemet' : 'olympe'); else MFIntro.launch();   // opening film, over the menu
+const DEMO = window.PowerDemo;   // ?pouvoir=asgard.thorfall : one divine power, over and over, for the 3D gallery
+if (DEMO) DEMO.launch(); else if (FACTIONS[TRY]) startGame(TRY, 'debutant', TRY === 'olympe' ? 'khemet' : 'olympe'); else MFIntro.launch();   // opening film, over the menu
 function frame(now) {
   let dt = (now - last) / 1000; last = now; if (dt > 0.05) dt = 0.05; gt += dt;
   const film = MFIntro.sync(MFUI.mode);
-  Sound.musicFor(film ? 'film' : MFUI.mode, player().faction);   // musique pilotée par l'état du jeu (le film a la sienne)
+  if (!DEMO) Sound.musicFor(film ? 'film' : MFUI.mode, player().faction);   // musique pilotée par l'état du jeu (le film a la sienne)
   if (film) { MFMenu.sync(); requestAnimationFrame(frame); return; }   // rien à dessiner derrière le film, sauf le menu qui l'attend
   // Bruits de combat : panoramique/atténuation selon le centre de la vue (x sim) et la demi-largeur visible.
   if (Sound.listen && typeof MAP !== 'undefined' && typeof panX !== 'undefined' && typeof _visW !== 'undefined') Sound.listen(MAP.cx + panX / MAP.sx, _visW / MAP.sx / 2);
   // Éditeur d'équilibrage (Tweakpane) : visible UNIQUEMENT en partie de Bac à sable (idempotent).
-  if (window.MFDebugStats) MFDebugStats.setEnabled(MFSettings.get('debugMode') && world.sandbox && (MFUI.mode === 'play' || MFUI.mode === 'pause'));
-  const sp = (MFUI.mode === 'play') ? (MFSettings.get('gameSpeed') || 1) : 1;
+  if (window.MFDebugStats && !DEMO) MFDebugStats.setEnabled(MFSettings.get('debugMode') && world.sandbox && (MFUI.mode === 'play' || MFUI.mode === 'pause'));
+  const sp = (MFUI.mode === 'play' && !DEMO) ? (MFSettings.get('gameSpeed') || 1) : 1;
   const sdt = dt * sp;   // tempo de la simulation (et des animations) à la vitesse choisie
   if (MFUI.mode === 'play' && modelsReady()) {   // the game waits for its first models, behind the loading screen (js/menu-ui.js)
     updateWorld(world, sdt);
+    if (MFUI.duskIn !== world && twilight(world) > 0) { MFUI.duskIn = world; toast(tr('Crépuscule des dieux : pouvoirs et tours faiblissent, les Sanctuaires se fissurent.')); MFUI.toastT = 6; }   // told once per game
     for (const s of ['left', 'right']) { const ap = world.players[s]; if (ap.isAI) updateAI(ap, world, sdt); }
-    cameraScroll(dt);
+    if (DEMO) DEMO.tick(sdt); else cameraScroll(dt);
     updateRaAim(sdt);   // mode manuel de Rê : la cible rattrape le curseur avec inertie (raAimRate)
     if (world.state === 'over') { MFUI.mode = 'over'; (world.winner === player().side ? Sound.win : Sound.lose)(); }
   }
@@ -1350,7 +1352,7 @@ function frame(now) {
   }
   hctx.restore();
 
-  HUD3D.sync();
+  if (!DEMO) HUD3D.sync();
   MFMenu.sync();
   requestAnimationFrame(frame);
 }

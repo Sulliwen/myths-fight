@@ -383,7 +383,7 @@ function divineCost(p, idx) { if (spellsDebug(p)) return 0; const d = powerDef(p
 function divineDmgVal(p, idx) {
   const d = powerDef(p, idx);
   // Orage/Tempête : dégâts PAR ÉCLAIR (non-crit) = ceux de la Foudre (idx 0) au niveau courant.
-  if (d.behavior === 'orage' || d.behavior === 'tempete') return divineDmgVal(p, 0);
+  if (['orage', 'tempete', 'thorchain', 'mjolnir'].includes(d.behavior)) return divineDmgVal(p, 0);   // same for the two spells opened by Thor's hammer
   return Math.round(d.dmg * (1 + ((d.up && d.up.dmgStep) || 0) * (divinePowerLvl(p, idx) - 1)));
 }
 function divineCooldownVal(p, idx) { const d = powerDef(p, idx); return Math.max(CFG.divineUp.minCd, d.cooldown * (1 - (idx === 0 ? CFG.divineUp.cdStep * p.divineCdLvl : 0))); }
@@ -421,19 +421,29 @@ function groundDist(u, x, y) { return Math.hypot(u.x - x, (u.y - y) / AOE_YSCALE
 function foesOf(world, side) { return world.units.filter(u => !u.dead && u.side !== side); }
 
 /* File de frappes : permet d'enchaîner des éclairs séquentiels (Foudre, Orage, Tempête de Zeus). */
-function queueStrike(world, side, x, y, dmg, radius, crit, delay) {
-  world.pendingStrikes.push({ side: side, x: x, y: y, dmg: dmg, radius: radius, crit: !!crit, t: delay || 0 });
+function queueStrike(world, side, x, y, dmg, radius, crit, delay, cast) {
+  world.pendingStrikes.push({ side: side, x: x, y: y, dmg: dmg, radius: radius, crit: !!crit, t: delay || 0, cast: cast || null });
 }
-function applyStrike(world, side, x, y, dmg, radius, crit) {
+/* Lightning on a building or a Sanctuary: all the bolts of one cast share the cap `baseCap` of the spell (docs/04). cast = { cap, taken }. */
+function strikeStone(world, target, dmg, cast) {
+  if (cast && cast.cap) {
+    const sanc = target.kind === 'sanctuaire', key = sanc ? 'sanctuary' : target.id, taken = cast.taken[key] || 0;
+    dmg = Math.min(dmg, Math.round(target.maxHp * (sanc ? cast.cap.sanctuary : cast.cap.building)) - taken);
+    if (dmg <= 0) return;
+    cast.taken[key] = taken + dmg;
+  }
+  damage(world, target, dmg, 'magie');
+}
+function applyStrike(world, side, x, y, dmg, radius, crit, cast) {
   fxBolt(x, y, crit); addShake(crit ? 7 : 5);
   sfxCombat('thunder', { crit: crit });   // vrai tonnerre, calé sur le flash
   for (const u of world.units) {
     if (u.side !== side && !u.dead && Math.hypot(u.x - x, u.y - y) <= radius) damage(world, u, dmg, 'magie');
   }
-  for (const b of world.buildings) { if (b.side !== side && !b.dead && Math.hypot(b.x - x, (b.y - 8) - y) <= radius) damage(world, b, dmg, 'magie'); }
+  for (const b of world.buildings) { if (b.side !== side && !b.dead && Math.hypot(b.x - x, (b.y - 8) - y) <= radius) strikeStone(world, b, dmg, cast); }
   for (const w of world.walls) if (w.side !== side && !w.dead && Math.abs(w.x - x) <= radius) damage(world, w, dmg, 'magie');
   const sanc = world.players[opposite(side)].sanctuaire;
-  if (Math.hypot(sanc.x - x, (sanc.y - 10) - y) <= radius) damage(world, sanc, dmg, 'magie');
+  if (Math.hypot(sanc.x - x, (sanc.y - 10) - y) <= radius) strikeStone(world, sanc, dmg, cast);
 }
 
 /* =====================================================================
@@ -1151,16 +1161,47 @@ function addPower(world, p, idx, x, y, phase, own) {
   return { ok: true, behavior: kind };
 }
 
-/* THOR'S HAMMER (docs/05, Asgard). Where a throw towards `x` really lands: never further than the map, nor than
+/* THOR'S THREE SPELLS (docs/05, Asgard): thorfall and thorchain fall from the sky, mjolnir is thrown. There is only one hammer. */
+const HAMMERS = ['thorfall', 'thorchain', 'mjolnir'], HAMMER_AWAY = { ok: false, why: "Thor n'a qu'un marteau : attendez son retour" };
+function hammerOut(world, side) { return world.powers.find(o => o.side === side && HAMMERS.includes(o.kind)) || null; }
+function dropHammer(world, p, idx, x, y) {
+  if (hammerOut(world, p.side)) return HAMMER_AWAY;
+  if (!payPower(p, idx)) return { ok: false, why: 'Pas assez de Faveur' };
+  const F = CFG.thorfall;
+  return addPower(world, p, idx, x, y, 'fall', { t: F.fall, left: F.stay, dmg: divineDmgVal(p, idx), r: powerDef(p, idx).radius });
+}
+/* The blow on the ground: blunt damage and a stun for every enemy creature under it. */
+function hammerImpact(world, h) {
+  const hit = foesOf(world, h.side).filter(u => groundDist(u, h.x, h.y) <= h.r);
+  for (const u of hit) {
+    damage(world, u, h.dmg, 'contondant');
+    if (!u.dead && !hasStatus(u, 'immuneRanged')) applyStatus(u, { tag: 'thorfall', kind: 'etourdi', rooted: true, disarmed: true, dur: CFG.thorfall.stun });
+  }
+  h.log.push({ k: 'hit', to: hit.map(u => u.id) });
+}
+function updateDrop(world, h, dt) {
+  if (h.phase === 'stuck') {
+    h.left -= dt;
+    if (h.left > 0) { hammerCrackle(world, h, dt); return false; }
+    h.phase = 'rise'; h.t = CFG.thorfall.rise; return false;
+  }
+  h.t -= dt;
+  if (h.t > 0) return false;
+  if (h.phase === 'rise') return true;
+  hammerImpact(world, h); plantHammer(world, h); return false;
+}
+
+/* THE THROW. Where a throw towards `x` really lands: never further than the map, nor than
  * the player can pay. Shared with the UI (reticle, price). ok = false: not even the shortest throw is affordable. */
 function hammerAim(p, x) {
-  const M = CFG.mjolnir, home = p.sanctuaire.x, dir = p.side === 'left' ? 1 : -1, base = divineCost(p, 0), free = spellsDebug(p);
+  const M = CFG.mjolnir, home = p.sanctuaire.x, dir = p.side === 'left' ? 1 : -1, base = divineCost(p, powerIdx(p, 'mjolnir')), free = spellsDebug(p);
   const payable = free ? 1 : clamp((p.faveur - base) / M.farCost, 0, 1);
   const wanted = clamp(((x - home) * dir - M.minDist) / (M.maxDist - M.minDist), 0, 1), k = Math.min(wanted, payable);
   return { x: home + dir * (M.minDist + k * (M.maxDist - M.minDist)), far: k, cost: free ? 0 : Math.floor(base + k * M.farCost), short: wanted > payable, ok: free || p.faveur >= base };
 }
 function throwHammer(world, p, idx, x) {
   const M = CFG.mjolnir, aim = hammerAim(p, x), home = p.sanctuaire.x;
+  if (hammerOut(world, p.side)) return HAMMER_AWAY;
   if (!aim.ok) return { ok: false, why: 'Pas assez de Faveur' };
   p.faveur -= aim.cost;
   const dmg = divineDmgVal(p, idx);
@@ -1189,20 +1230,35 @@ function hammerSweep(world, h, from, to) {
     h.log.push({ k: 'hit', id: u.id, to: near.filter(o => o !== u).map(o => o.id) });
   }
 }
-/* Planted: lightning on every enemy creature around, at random intervals. */
+/* Planted, for the three spells: lightning on every enemy creature around, at random intervals. */
+function plantHammer(world, h) { h.phase = 'stuck'; h.sparkT = rr(world.rng, CFG.mjolnir.sparkMin, CFG.mjolnir.sparkMax); addShake(6); }
+function hammerCrackle(world, h, dt) {
+  h.sparkT -= dt;
+  if (h.sparkT <= 0) { hammerSpark(world, h); h.sparkT += rr(world.rng, CFG.mjolnir.sparkMin, CFG.mjolnir.sparkMax); }
+}
 function hammerSpark(world, h) {
-  const near = foesOf(world, h.side).filter(u => groundDist(u, h.x, h.y) <= CFG.mjolnir.sparkR);
-  for (const u of near) damage(world, u, h.dmg * CFG.mjolnir.sparkFrac, 'magie');
-  h.log.push({ k: 'spark', to: near.map(u => u.id) });
+  const foes = foesOf(world, h.side), near = foes.filter(u => groundDist(u, h.x, h.y) <= CFG.mjolnir.sparkR), e = { k: 'spark', to: near.map(u => u.id) };
+  const links = h.kind === 'thorchain' ? chainFrom(h, near, foes) : [], frac = h.kind === 'thorchain' ? CFG.thorchain.sparkFrac : CFG.mjolnir.sparkFrac;
+  if (h.kind === 'thorchain') e.chain = links.map(l => [l.from && l.from.id, l.to.id]);
+  for (const u of near.concat(links.map(l => l.to))) damage(world, u, h.dmg * frac, 'magie');
+  h.log.push(e);
+}
+/* The discharge goes on out of its zone: each jump links the two closest creatures, one struck already and one not. from = null: the hammer. */
+function chainFrom(h, near, foes) {
+  const C = CFG.thorchain, struck = [null].concat(near), rest = foes.filter(u => !near.includes(u)), links = [];
+  while (links.length < C.jumps) {
+    let best = null, d = C.reach;
+    for (const a of struck) for (const b of rest) { const q = groundDist(b, a ? a.x : h.x, a ? a.y : h.y); if (q < d || (q === d && !best)) { d = q; best = { from: a, to: b }; } }
+    if (!best) break;
+    links.push(best); struck.push(best.to); rest.splice(rest.indexOf(best.to), 1);
+  }
+  return links;
 }
 function updateHammer(world, h, dt) {
-  const M = CFG.mjolnir;
   if (h.phase === 'stuck') {
     h.left -= dt;
     if (h.left > 0 && !h.recall) {
-      h.sparkT -= dt;
-      if (h.sparkT <= 0) { hammerSpark(world, h); h.sparkT += rr(world.rng, M.sparkMin, M.sparkMax); }
-      return false;
+      hammerCrackle(world, h, dt); return false;
     }
     h.phase = 'back'; h.struck = {}; h.shocked = {};
   }
@@ -1210,7 +1266,7 @@ function updateHammer(world, h, dt) {
   h.x = Math.abs(goal - from) <= step ? goal : from + Math.sign(goal - from) * step;
   hammerSweep(world, h, from, h.x);
   if (h.x !== goal) return false;
-  if (h.phase === 'out') { h.phase = 'stuck'; h.sparkT = rr(world.rng, M.sparkMin, M.sparkMax); addShake(6); return false; }
+  if (h.phase === 'out') { plantHammer(world, h); return false; }
   return true;
 }
 
@@ -1481,6 +1537,8 @@ function powerSpot(world, p, idx, x, y) {
 /* Table of the powers that live in world.powers, by behavior. cast = first step (pays, may refuse) ; next = second step, free, if any ;
  * light = for a toggle, called by toggleDivine ; step(world, power, dt) returns true when the power is over ; busy = the second step is not available now. */
 const TWO_STEP = {
+  thorfall:  { cast: dropHammer, step: updateDrop, busy: () => true, note: o => o.phase === 'stuck' ? Math.ceil(o.left) + ' s' : '' },
+  thorchain: { cast: dropHammer, step: updateDrop, busy: () => true, note: o => o.phase === 'stuck' ? Math.ceil(o.left) + ' s' : '' },
   mjolnir:  { cast: throwHammer,  next: recallHammer,  step: updateHammer, label: 'Rappel',   busy: o => o.recall || o.phase === 'back' },
   elus:     { cast: openValhalla, next: sendChosen,    step: updateChosen, label: 'Renvoyer', busy: o => o.phase !== 'open' || !o.souls, note: o => o.souls + ' / ' + o.cap },
   vajra:    { cast: castVajra,    step: updateVajra, busy: () => true, note: o => o.phase === 'coil' ? Math.ceil(o.left) + ' s' : '' },
@@ -1498,6 +1556,7 @@ function payPower(p, idx) {
 /* For the UI: { label, busy, note } while the power is running, else null. No label = no second step, only the note. */
 function secondStep(world, p, idx) {
   const S = TWO_STEP[powerDef(p, idx).behavior], o = S && !S.light && activePower(world, p.side, powerDef(p, idx).behavior);
+  if (!o && HAMMERS.includes(powerDef(p, idx).behavior) && powerUnlocked(p, idx) && p.powerCd[idx] <= 0 && hammerOut(world, p.side)) return { busy: true, note: '' };   // Thor has only one hammer
   return o ? { label: S.label, busy: S.busy(o), note: S.note ? S.note(o) : '' } : null;
 }
 function updatePowers(world, dt) {
@@ -1521,10 +1580,10 @@ function castDivine(world, p, idx, x, y) {
   if (two) return two.cast(world, p, idx, x, y);   // pays by itself ; the recharge comes at the end
   if (!payPower(p, idx)) return { ok: false, why: 'Pas assez de Faveur' };
   if (!dbg) p.powerCd[idx] = divineCooldownVal(p, idx);
-  const dmg = divineDmgVal(p, idx), R = d.radius, side = p.side;
+  const dmg = divineDmgVal(p, idx), R = d.radius, side = p.side, cast = { cap: d.baseCap, taken: {} };
   if (d.behavior === 'foudre') {                      // Foudre de Zeus : éclair unique, critique (rouge) dès le niv 3
     const crit = divinePowerLvl(p, 0) >= 3;
-    queueStrike(world, side, x, y, crit ? dmg * 2 : dmg, crit ? R * 1.5 : R, crit, 0);
+    queueStrike(world, side, x, y, crit ? dmg * 2 : dmg, crit ? R * 1.5 : R, crit, 0, cast);
   } else if (d.behavior === 'orage') {                // Orage de Zeus : 3 éclairs sur le pourtour, puis le dernier critique pile au centre
     let t = 0;                                        // délai cumulé : intervalle aléatoire 0,3–0,7 s entre éclairs successifs
     for (let i = 0; i < 4; i++) {
@@ -1535,7 +1594,7 @@ function castDivine(world, p, idx, x, y) {
         const a = world.rng() * Math.PI * 2, rad = R * (0.85 + world.rng() * 0.15);
         bx = x + Math.cos(a) * rad; by = y + Math.sin(a) * rad * AOE_YSCALE;   // Y aplati → zone en disque au sol
       }
-      queueStrike(world, side, bx, by, last ? dmg * 2 : dmg, last ? R * 1.5 : R, last, t);
+      queueStrike(world, side, bx, by, last ? dmg * 2 : dmg, last ? R * 1.5 : R, last, t, cast);
     }
   } else if (d.behavior === 'tempete') {              // Tempête de Zeus : 12 éclairs étalés sur le quadrillage, puis 13e COUP = salve finale de 13 éclairs critiques sur tout le quadrillage
     const boltR = powerDef(p, 0).radius, pc = d.critChance || 0.2, G = TEMPEST_GRID;   // chaque éclair = une mini-Foudre ; dmg = Foudre niveau max (Tempête débloquée à niv 13)
@@ -1544,12 +1603,12 @@ function castDivine(world, p, idx, x, y) {
       if (i > 0) t += rr(world.rng, 0.12, 0.32);
       const gp = G[i], bx = x + gp.x * R, by = y + gp.y * R * AOE_YSCALE;   // Y aplati → quadrillage en disque au sol
       const crit = world.rng() < pc;
-      queueStrike(world, side, bx, by, crit ? dmg * 2 : dmg, crit ? boltR * 1.5 : boltR, crit, t);
+      queueStrike(world, side, bx, by, crit ? dmg * 2 : dmg, crit ? boltR * 1.5 : boltR, crit, t, cast);
     }
     t += rr(world.rng, 0.4, 0.55);                    // 13e COUP (finale) : tout le quadrillage frappé quasi d'un coup, TOUS critiques
     for (let i = 0; i < G.length; i++) {
       const gp = G[i], bx = x + gp.x * R, by = y + gp.y * R * AOE_YSCALE;   // Y aplati → quadrillage en disque au sol
-      queueStrike(world, side, bx, by, dmg * 2, boltR * 1.5, true, t + i * 0.02);
+      queueStrike(world, side, bx, by, dmg * 2, boltR * 1.5, true, t + i * 0.02, cast);
     }
   } else if (d.behavior === 'tsunami') {              // Colère de Poséidon : vague qui balaie le couloir, du sanctuaire allié vers l'ennemi (cible ignorée)
     const sanc = p.sanctuaire;
@@ -1961,6 +2020,8 @@ function isRangedHit(attack, attacker) {
   return !attacker || !attacker.creatureId;                             // tour/pouvoir divin/sort non sourcé → à distance
 }
 
+/* Twilight of the gods (docs/01): minutes gone since it began, 0 before. Never in the sandbox. */
+function twilight(world) { return world.sandbox ? 0 : Math.max(0, (world.t - CFG.twilight.start) / 60); }
 function damage(world, target, amount, attack, attacker) {
   if (target.dead || target.hp <= 0) return;
   // PÉTRIFICATION (docs/14 §9.6) : une STATUE (immuneRanged + vulnMelee, posés par le Regard de Méduse) est BRISÉE
@@ -2001,6 +2062,9 @@ function damage(world, target, amount, attack, attacker) {
   // Dès le niveau 3, les créatures alliées aussi, d'une part plus faible.
   const ward = isBuilding || isSancT ? osirisStoneAt(osirisLevel(world, target.side)) : target.creatureId ? osirisAllies(world, target.side) : 0;
   if (ward > 0) dealt = Math.max(1, Math.round(dealt * (1 - ward)));
+  const dusk = twilight(world), byCreature = !!(attacker && attacker.creatureId);
+  if (dusk > 0 && byCreature && (isBuilding || isSancT)) dealt = Math.round(dealt * (1 + CFG.twilight.crack * dusk));
+  else if (dusk > 0 && !byCreature && target.creatureId) dealt = Math.max(1, Math.round(dealt * Math.max(CFG.twilight.floor, 1 - CFG.twilight.fade * dusk)));
   // SYNASPISMOS (Phalange, docs/14 §9.1) : mur de boucliers — RÉDUCTION DE DÉGÂT (multiplicative, plafonnée) ∝ nb
   // d'alliés Phalange en formation (u.formCount, maintenu par updateFormations). DÉTERMINISTE (aucun world.rng). Reste
   // un % (jamais une annulation → l'AoE/venin punit encore le regroupement). N'affecte que les porteurs (u.formation).
@@ -2570,10 +2634,9 @@ function reachableFromRoad(u, e) {
 function nearestTarget(u, list, roadOnly) {
   let best = null, bd = 1e9;
   for (const e of list) {
-    if (e.dead || e.hp <= 0 || (roadOnly && !reachableFromRoad(u, e))) continue;
-    const dx = e.x - u.x, dy = e.type === 'wall' ? 0 : (e.y - u.y) * 0.7;   // un mur occupe toute la largeur du couloir
-    const d = Math.hypot(dx, dy);
-    if (d < bd) { bd = d; best = e; }
+    const dx = e.x - u.x; if (dx >= bd || -dx >= bd || e.dead || e.hp <= 0) continue;   // cheapest test first: half the cost of a long game was here
+    const d = Math.hypot(dx, e.type === 'wall' ? 0 : (e.y - u.y) * 0.7);   // un mur occupe toute la largeur du couloir
+    if (d < bd && !(roadOnly && !reachableFromRoad(u, e))) { bd = d; best = e; }
   }
   return { t: best, d: bd };
 }
@@ -2868,7 +2931,7 @@ function updateWorld(world, dt) {
   // 1b) frappes en attente (éclairs séquentiels)
   for (let i = world.pendingStrikes.length - 1; i >= 0; i--) {
     const s = world.pendingStrikes[i]; s.t -= dt;
-    if (s.t <= 0) { applyStrike(world, s.side, s.x, s.y, s.dmg, s.radius, s.crit); world.pendingStrikes.splice(i, 1); }
+    if (s.t <= 0) { applyStrike(world, s.side, s.x, s.y, s.dmg, s.radius, s.crit, s.cast); world.pendingStrikes.splice(i, 1); }
   }
   // 1c) tsunamis (Colère de Poséidon) : la vague heurte chaque ennemi une fois, l'emporte jusqu'à sa base, puis le blesse et l'étourdit à l'arrivée
   if (world.waves) for (let i = world.waves.length - 1; i >= 0; i--) {

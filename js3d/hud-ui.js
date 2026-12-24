@@ -26,6 +26,8 @@ const HUD3D = (function () {
     tempete: 'M4 8H16A2.500 2.500 0 1 0 13.500 5.500M4 12H19A2.500 2.500 0 1 1 16.500 14.500M4 16H12A2.500 2.500 0 1 1 9.500 18.500',
     tsunami: 'M12 3V21M5 4V9A7 5 0 0 0 19 9V4M9 21H15',
     thor: 'M5 4H19V11H5ZM12 11V21M10 21H14',
+    thorfall: 'M6 11H18V18H6ZM12 3V11M10 3H14M3 22H21',
+    thorchain: 'M3 3H15V9H3ZM9 9V15M16 10L12 16H17L13 22',
     elus: 'M4 21V9L12 3L20 9V21M8 21V12H16V21M12 6V9M12 14V19',
     agni: 'M12 2C13 7 18 9 18 15A6 6 0 0 1 6 15C6 12 8 11 8 8C10 9 11 6 12 2ZM4 21H20',
     pesee: 'M12 3V21M8 21H16M4 6H20M4 6L1.500 13H6.500ZM20 6L17.500 13H22.500Z',
@@ -59,7 +61,7 @@ const HUD3D = (function () {
   const free = (p) => world.sandbox || spellsDebug(p);          // unlimited gold
   const powerSvg = (pw) => svg(POWER[pw.behavior] || POWER[pw.id] || POWER.foudre, pw.behavior === 'foudre' ? 'is-full' : '');
   const keyboard = matchMedia('(hover: hover)');   // a mouse, so a keyboard: shortcuts are worth showing
-  const powerKey = (i) => (i < 4 && keyboard.matches ? keyLabel(Keybinds.get('power' + (i + 1))) : '');
+  const powerKey = (i) => (i < 5 && keyboard.matches ? keyLabel(Keybinds.get('power' + (i + 1))) : '');
   const cost = (v) => `<span class="mfh-cost">${COIN}<span>${v}</span></span>`;
   // Creature abilities already have a glyph on the canvas: the same drawing, as a picture.
   const glyphs = {};
@@ -178,7 +180,7 @@ const HUD3D = (function () {
   const powersOf = (p) => FACTIONS[p.faction].powers;
   function powerNeed(p, i) {
     const pw = powersOf(p)[i];
-    return pw.reqLvl ? fill(tr('Foudre {0}'), pw.reqLvl) : p.cards ? tr('par carte') : fill(tr('{0} or'), pw.unlock);
+    return pw.reqLvl ? fill((powersOf(p)[0].behavior === 'thorfall' ? tr('niv') + ' {0}' : tr('Foudre {0}')), pw.reqLvl) : p.cards ? tr('par carte') : fill(tr('{0} or'), pw.unlock);
   }
   function powerDrain(p, i) { return Math.round(toggleDrain(p, i)); }
   function osirisText(lvl) {   // what the shield does at a given level
@@ -187,10 +189,10 @@ const HUD3D = (function () {
     if (lvl >= CFG.osiris.fire.lvl) out.push(fill(tr('Feu de Rê : {0} dégâts par seconde aux ennemis au contact de vos créatures'), CFG.osiris.fire.dps));
     return out;
   }
-  function powerTip(p, i) {
+  function powerTip(p, i, plain) {   // plain: without how to use it, for the 3D gallery
     const pw = powersOf(p)[i], key = powerKey(i), out = [divineName(p, i) + (pw.leveled ? ' (' + tr('niv') + ' ' + divinePowerLvl(p, i) + '/' + pw.maxLvl + ')' : '')];
     const dmg = divineDmgVal(p, i), favour = divineCost(p, i), wait = ' ' + divineCooldownVal(p, i).toFixed(0) + ' s', toggle = pw.mode === 'toggle';
-    const hit = pw.dmg ? dmg + ' ' + (pw.behavior === 'agni' ? tr('dég. par s') : tr('dég.')) + '  ·  ' : '';
+    const hit = pw.dmg || pw.behavior === 'thorchain' ? dmg + ' ' + (pw.behavior === 'agni' ? tr('dég. par s') : tr('dég.')) + '  ·  ' : '';
     const drain = toggle && tr('Drain') + ' : ' + powerDrain(p, i) + ' ' + tr('Faveur') + '/s', price = tr('Coût') + ' : ' + favour + ' ' + tr('Faveur');
     if (pw.desc) out.push(pw.desc, hit + (toggle ? drain : tr('Recharge') + wait + '  ·  ' + price));
     else if (pw.behavior === 'osiris_ward') out.push(...osirisText(divinePowerLvl(p, i)), drain);
@@ -202,7 +204,8 @@ const HUD3D = (function () {
         tr('Étirez la souris à l’opposé de la cible, puis relâchez'), tr('Un second clic le rappelle. Il frappe à l’aller et au retour.'),
         tr('Planté, il foudroie autour de lui') + ' : ' + Math.max(1, Math.round(dmg * M.sparkFrac)) + ' ' + tr('magique') + ' ' + tr('toutes les 0,2 à 1 s'));
     } else out.push(dmg + ' ' + tr('dég.') + '  ·  ' + tr('recharge') + wait, price);
-    if (!powerUnlocked(p, i)) out.push(tr('Verrouillé') + ' : ' + powerNeed(p, i));
+    if (plain) return out.join('\n');
+    if (!powerUnlocked(p, i)) out.push(tr('Verrouillé') + ' : ' + (pw.reqLvl ? divineName(p, 0) + ', ' + tr('niv') + ' ' + pw.reqLvl : powerNeed(p, i)));
     else {
       if (pw.behavior === 'ra_burn') out.push(tr('Draine la Faveur seulement en tirant'));
       if (pw.mode === 'toggle') out.push(p.toggles[i] ? tr('Actif — cliquer pour éteindre') : tr('Cliquer pour activer'));
@@ -535,6 +538,7 @@ const HUD3D = (function () {
   }
   return {
     init, sync, style,
+    powerText: (i) => powerTip(player(), i, true),
     cardSize: () => { const c = root && root.querySelector('.mfh-slot'); return { w: c ? c.offsetWidth : 158, h: c ? c.offsetHeight : 236 }; },
     // A HUD button has the keyboard focus (reached with Tab): Enter and Space belong to it.
     focused: () => !!root && !root.hidden && root.contains(document.activeElement),

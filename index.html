@@ -31,7 +31,10 @@
   function getPref() { try { return localStorage.getItem('mythfight_render'); } catch (e) { return null; } }
   function setPref(v) { try { localStorage.setItem('mythfight_render', v); } catch (e) {} }
 
-  var cur = getPref(); if (!SETS[cur]) cur = '3d';   // défaut : 3D (bascule possible vers 2D via le menu)
+  var demo = /[?&]pouvoir=/.test(location.search);   // a divine power played for the gallery (js3d/power-demo.js), 3D only
+  if (demo) SETS['3d'].scripts.splice(SETS['3d'].scripts.indexOf('js3d/main3d.js'), 0, 'js3d/power-demo.js');
+
+  var cur = demo ? '3d' : getPref(); if (!SETS[cur]) cur = '3d';   // défaut : 3D (bascule possible vers 2D via le menu)
   window.MF_RENDER = cur;
   window.MF_toggleRenderer = function () { setPref(cur === '3d' ? '2d' : '3d'); location.reload(); };
 
