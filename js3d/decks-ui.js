@@ -227,12 +227,19 @@ const MFDeckUI = (function () {
   }
   function loot() {
     const l = MFCollection.loot(), N = l.keys.length, left = l.n - l.got.length, F = FACTIONS[l.sky].nom, open = MFCollection.open(l.sky);
-    const say = left > 1 ? fill(tr('Encore {0} cartes à piocher.'), left) : left ? tr('Encore une carte à piocher.') : open ? tr('Ces cartes ont rejoint votre collection.') : fill(tr("Ces cartes sont à vous. Elles serviront quand {0} vous ouvrira son ciel."), F);
+    const say = left > 1 ? fill(tr('Encore {0} cartes de Terre à piocher.'), left) : left ? tr('Encore une carte de Terre à piocher.') : open ? tr('Ces cartes ont rejoint votre collection.') : fill(tr("Ces cartes sont à vous. Elles serviront quand {0} vous ouvrira son ciel."), F);
     return `<div class="mfm-bg">${img(ART + 'bg-' + l.sky + '.jpg')}</div><i class="mfd-dim"></i><div class="mfm-page mfd-loot"><header><h1>${esc(fill(tr('Deck adverse : {0}'), F))}</h1><p role="status">${esc(say)}</p></header>`
-      + `<main><section class="mfd-loot-spread${left ? '' : ' is-over'}" style="--cols:${Math.ceil(N / 2)};--cols-tall:${Math.ceil(N / 5)}">`
+      + `<main><section class="mfd-loot-spread${left ? '' : ' is-over'}" style="--cols:${N};--cols-tall:${Math.ceil(N / 3)}">`
       + l.keys.map((k, i) => { const got = l.got.indexOf(i) >= 0; return `<button type="button" data-act="loot-draw" data-id="${i}"${got ? ' class="is-drawn"' : ''}${got || !left ? ' aria-disabled="true"' : ''} aria-label="${esc(fill(tr('Carte {0} sur {1}, face cachée'), i + 1, N))}">${img(ART + 'card-dos.jpg')}</button>`; }).join('')
       + `</section><section class="mfd-loot-won">${Array.from({ length: l.n }, (_, k) => (k < l.got.length ? wonCard(l.keys[l.got[k]], l.sky, l.got[k] === turned) : '<div class="mfd-loot-slot"></div>')).join('')}</section>`
       + `<footer${left ? ' class="is-waiting"' : ''}><button type="button" class="mfm-play" data-act="loot-done" data-id=""${left ? ' disabled' : ''}>${esc(tr('Continuer'))}</button>${open ? `<button type="button" class="mfm-second" data-act="loot-done" data-id="collection"${left ? ' disabled' : ''}>${esc(tr('Voir la collection'))}</button>` : ''}</footer></main></div>`;
+  }
+
+  /* --- Lesson on decks: the three ways to get cards (docs/17) --- */
+  function ways() {
+    const way = (id, art, name, note) => `<article class="mfm-big" data-way="${id}"><span class="mfm-card"><span class="mfm-pic">${img(ART + art)}</span><b>${esc(name)}</b><small>${esc(note)}</small></span></article>`;
+    return `<div class="mfm-bg">${img(ART + 'bg-codex.jpg')}</div><i class="mfd-dim"></i><div class="mfm-page mfd-ways"><main>`
+      + way('ia', 'card-duel.jpg', tr("Battre l'IA"), tr('Rangs I et II')) + way('joueur', 'card-dos.jpg', tr('Battre un joueur'), tr('À venir')) + way('lots', 'sortelle.jpg', tr('Cartomancienne'), tr('Contre des Braises')) + '</main></div>';
   }
 
   // Cards that have just joined the collection: shown at the fortune teller's and marked in the collection.
@@ -293,5 +300,5 @@ const MFDeckUI = (function () {
   function show(id, key) { atTable = true; deal = false; held = 0; pack = -1; going = ''; tab = id; picked = key || ''; fresh = []; lotId = 0; said = 0; }
   /* From the end of a match: straight to the table, where the lots have just opened. */
   function spoils(keys) { enter(); toTable(); unveiled(keys); if (keys[0]) MFDecks.sky(BUILDING_DEFS[RANK_KEY.exec(keys[0])[1]].faction); }
-  return { won: unveiled, spoils: spoils, decks: decks, collection: collection, sortelle: sortelle, loot: loot, act: act, input: input, show: show, tab: () => tab };
+  return { won: unveiled, spoils: spoils, decks: decks, collection: collection, sortelle: sortelle, loot: loot, ways: ways, act: act, input: input, show: show, tab: () => tab };
 })();

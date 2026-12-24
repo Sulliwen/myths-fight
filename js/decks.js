@@ -63,6 +63,8 @@ const MFCollection = (function () {
     if (Array.isArray(raw.lots)) s.lots = raw.lots.filter((l) => l && Array.isArray(l.keys)).map((l) => ({ id: l.id | 0, keys: l.keys.filter((k) => known.indexOf(k) >= 0) }));
     if (Array.isArray(raw.loots)) s.loots = raw.loots.filter((l) => l && Array.isArray(l.keys) && Array.isArray(l.got) && SKIES.indexOf(l.sky) >= 0 && l.keys.every((k) => known.indexOf(k) >= 0))
       .map((l) => ({ id: l.id | 0, sky: l.sky, keys: l.keys, n: Math.min(l.n | 0, l.keys.length), got: l.got.filter((i) => l.keys[i]) }));
+    for (const l of s.loots) if (!l.got.length) { l.keys = l.keys.filter((k) => /\.[12]$/.test(k)); l.n = Math.min(l.n, l.keys.length); }   // laid out when the AI still gave every rank
+    s.loots = s.loots.filter((l) => l.n > 0);
     // A collection from before the tower ranks gets those of the starter deck, once.
     if (old) { for (const line of CARD_DECKS[FIRST]) if (line.kind === 'rang' && BUILDING_DEFS[line.ref].type === 'tower') s.own[cardKey(line)] = own0[cardKey(line)]; save(); }
   }
@@ -127,10 +129,10 @@ const MFCollection = (function () {
       const omen = won && ++s.wins % L.omenEvery === 0; if (omen) s.omens++;
       s.embers += gain; save(); return { embers: gain, omen: omen, keys: keys };
     },
-    /* A victory: the deck the opponent played (`lines`, as in CARD_DECKS) is laid out face down, and `n` of its cards can be drawn. Left out: powers, already owned, and rank 7, which takes a trial.
+    /* A victory: the deck the opponent played (`lines`, as in CARD_DECKS) is laid out face down, and `n` of its cards can be drawn. Only its Earth: the AI gives ranks 1 and 2, towers included.
      * It waits, even from one visit to the next, until the player has drawn. */
     addLoot: function (sky, lines, n, rnd) {
-      const keys = []; for (const l of lines) if (l.kind !== 'pouvoir' && l.rank !== 7) for (let i = 0; i < l.n; i++) keys.push(cardKey(l));
+      const keys = []; for (const l of lines) if (cardPile(l) === 'terre') for (let i = 0; i < l.n; i++) keys.push(cardKey(l));
       if (keys.length) { s.loots.push({ id: ++s.seq, sky: sky, keys: shuffleCards(keys, rnd || Math.random), n: Math.min(n, keys.length), got: [] }); save(); }
     },
     loot: () => s.loots[0] || null,

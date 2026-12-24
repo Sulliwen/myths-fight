@@ -322,8 +322,9 @@ const MFMenu = (function () {
 
   /* --- State → page --- */
   const INNER = { sandbox: ['sable', sandbox], multi: ['multi', multi], options: ['options', options], codex: ['codex', codex], pause: ['pause', pause], over: ['fin', over],
-    decks: ['decks', () => MFDeckUI.decks()], collection: ['collection', () => MFDeckUI.collection()], lots: ['sortelle', () => MFDeckUI.sortelle()] };   // js3d/decks-ui.js
-  const VIEW_OF = { accueil: cardsHome, choix: cardsChoice, fresque: fresco, histoire: story, guide: guide, attente: loading, epilogue: epilogue, recompense: reward, butin: () => MFDeckUI.loot() };
+    decks: ['decks', () => MFDeckUI.decks()], collection: ['collection', () => MFDeckUI.collection()], lots: ['sortelle', () => MFDeckUI.sortelle()],   // js3d/decks-ui.js
+    ways: ['facons', () => MFDeckUI.ways()], loot: ['butin', () => MFDeckUI.loot()] };   // only shown by the lesson on decks ; after a victory, see screen()
+  const VIEW_OF = { accueil: cardsHome, choix: cardsChoice, fresque: fresco, histoire: story, guide: guide, attente: loading, epilogue: epilogue, recompense: reward };
   let looting = false;   // the end screen gives way to the opponent's deck
   Object.values(INNER).forEach((v) => { VIEW_OF[v[0]] = v[1]; });
   function screen() {   // '' = nothing to show, the game (or the 2D canvas menus) has the screen

@@ -12,7 +12,7 @@
  * Look: assets/ui/menus/tutorial.css.
  * ===================================================================== */
 const DeckLesson = (function () {
-  const LINE = 'oly_hoplite', OTHER = 'oly_chasseur', GAP = LINE + '.5', SPARE = LINE + '.4';   // practice deck: rank 5 is missing, and its places went to rank 4
+  const LINE = 'oly_hoplite', OTHER = 'oly_chasseur', GAP = LINE + '.5', SPARE = LINE + '.4', FOE = 'khemet';   // practice deck: rank 5 is missing, and its places went to rank 4
   const CHECK_T = 0.9, LEAVE_MS = 500;   // LEAVE_MS: real time, a click meant for the step before must not leave the lesson
   const fill = (s, ...v) => MFMenu.fill(s, ...v), card = (key) => MFDecks.copies(MFDecks.cur(), key);
   let on = false, at = -1, S = null;
@@ -39,8 +39,13 @@ const DeckLesson = (function () {
       text: () => [tr('Vingt cartes de Terre, vingt de Ciel, aucun trou : la Phalange peut monter jusqu\'au rang VI.'), fill(tr('Vous pouvez garder {0} decks et choisir celui que vous jouez.'), DECK_RULES.maxDecks)] },
     { title: () => tr('Votre collection'), mode: 'collection', show: [LINE, LINE + '.1'], spot: () => '.mfd-detail',
       text: () => [tr("Chaque carte obtenue est un exemplaire. Un deck n'utilise que ceux que vous possédez."), fill(tr('{0} cartes identiques, hors de vos decks, se réunissent en une carte du rang suivant.'), LOTS.fuse)] },
-    { title: () => tr('Obtenir des cartes'), mode: 'lots', spot: () => '.mfd-lots',
-      text: () => [fill(tr("Battez l'IA, et piochez à l'aveugle dans son deck : jusqu'à {0} cartes si la victoire est large."), LOTS.loot[2]), fill(tr("Vos parties contre l'IA rapportent aussi des Braises. La Cartomancienne les échange contre des lots de {0} cartes."), LOTS.cards), tr("Un lot arrive voilé. Il s'ouvre après votre prochaine partie, ou tout de suite contre un Présage.")] },
+    { title: () => tr('Trois façons d\'obtenir des cartes'), mode: 'ways', spot: () => '.mfd-ways main',
+      text: () => [tr("Battre l'IA, battre un joueur, ou aller chez la Cartomancienne."), tr('Les cartes à gagner contre un autre joueur arriveront plus tard.')] },
+    { title: () => tr("Battre l'IA"), mode: 'loot', spot: () => '.mfd-loot-spread',
+      enter: () => { if (!MFCollection.loot()) { MFCollection.addLoot(FOE, CARD_DECKS[FOE], LOTS.loot[2]); MFCollection.lootDraw(4); } },   // the real screen, with one card already turned over
+      text: () => [tr("Une victoire étale devant vous la pioche de Terre de l'adversaire, face cachée."), fill(tr("Vous y prenez des cartes de rang I ou II : une seule, ou jusqu'à {0} si la victoire est large."), LOTS.loot[2]), tr('Vos parties rapportent aussi des Braises.')] },
+    { title: () => tr('Chez la Cartomancienne'), mode: 'lots', spot: () => (window.innerWidth / window.innerHeight < 0.8 ? '.mfd-lots > :first-child' : '.mfd-lots'),   // upright, both lots leave no room for the sheet
+      text: () => [fill(tr("Elle échange vos Braises contre des lots de {0} cartes, du rang I au rang VI."), LOTS.cards), tr("Un lot arrive voilé. Il s'ouvre après votre prochaine partie, ou tout de suite contre un Présage.")] },
     { wide: true, title: () => tr('À vous de composer'), next: () => tr('Voir mes decks'), show: [LINE],
       text: () => [tr("Ce deck servait d'exercice. Les vôtres vous attendent, et celui de départ est prêt à jouer."), tr('Pour revoir cette leçon, choisissez « Leçon », en haut de cet écran.')] },
   ];
@@ -98,7 +103,7 @@ const DeckLesson = (function () {
     root.classList.toggle('is-wide', !!s.wide); root.classList.toggle('is-veiled', !s.goals);
     els.say.style.animation = 'none'; void els.say.offsetWidth; els.say.style.animation = '';
   }
-  /* Brings the target into view (the screens scroll on a phone), then changes the side of the sheet if it hides less of it there. */
+  /* Brings the target into view (the screens scroll on a phone), then puts the sheet on the side where it hides less of it. */
   function place(sel) {
     const e = document.querySelector('.mfm ' + sel); if (e) (e.closest('.mfd-card') || e).scrollIntoView({ block: window.innerWidth / window.innerHeight < 0.8 ? 'start' : 'center', inline: 'nearest' });
     const r = Tutorial.box(sel, '.mfm '); if (!r) return;
@@ -106,7 +111,7 @@ const DeckLesson = (function () {
       root.classList.toggle('is-flip', flip); const b = els.say.getBoundingClientRect();
       return Math.max(0, Math.min(b.right, r.l + r.w) - Math.max(b.left, r.l)) * Math.max(0, Math.min(b.bottom, r.t + r.h) - Math.max(b.top, r.t));
     };
-    const was = root.classList.contains('is-flip'), now = hidden(was); root.classList.toggle('is-flip', hidden(!was) < now ? !was : was);
+    root.classList.toggle('is-flip', hidden(true) < hidden(false));   // its usual side when both hide as much
   }
   function sync(dt) {   // after the menu, every frame
     if (!on && MFUI.mode === 'decks' && MFProgress.lessonDue() && !MFCollection.reward()) start();   // first visit

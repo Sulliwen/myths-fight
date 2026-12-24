@@ -1809,7 +1809,7 @@ function cardPortraits(ref) { return CARD_PORTRAITS[ref] || (BUILDING_DEFS[ref].
 /* Collection et lots de la Cartomancienne (docs/17 « Contre l'IA », js/decks.js). « à équilibrer »
  * faction : prix d'un nouveau panthéon, avec tout son deck de départ ; introGift : celui qu'offre la fin de l'introduction ; cards : cartes par lot ; odds : chances (%) des rangs 1 à 6 ; discover : poids d'une lignée pas encore découverte ; burn : Braises
  * rendues par carte brûlée, rang 1 à 6 (toujours moins que son prix, sinon l'autel fabriquerait des Braises) ; towers : Tours de rang 1 au départ ; fuse : cartes identiques à réunir pour une
- * carte du rang suivant, jusqu'au rang 6 ; loot : cartes piochées dans le deck du vaincu, pour toute victoire, Sanctuaire intact, ou terres jamais atteintes. */
+ * carte du rang suivant, jusqu'au rang 6 ; loot : cartes piochées dans la Terre du vaincu (rangs 1 et 2), pour toute victoire, Sanctuaire intact, ou terres jamais atteintes. */
 const LOTS = { embers: 200, omens: 2, towers: 5, cards: 5, any: 100, chosen: 250, faction: 1100, introGift: 'khemet', odds: [45, 30, 14, 7, 3, 1], discover: 2, burn: [5, 5, 10, 10, 20, 30], fuse: 3,
   win: 60, loss: 25, lossAfter: 360, ai: { debutant: 0.5, mortelle: 0.75, mythique: 1 }, omenEvery: 10, loot: [1, 2, 3] };
 /* Espacement minimal entre centres de bâtiments, PAR AXE (rectangle d'emprise, pas un cercle) : deux bâtiments
@@ -3154,7 +3154,7 @@ const Sound = (function () {
     if (!ensure() || ac.state !== 'running') return;    // attend le 1er geste utilisateur (resume)
     let want = null;
     if (mode === 'menu' || mode === 'faction' || mode === 'multi' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext') want = 'menu';
-    else if (mode === 'decks' || mode === 'collection' || mode === 'lots') want = 'decks';
+    else if (mode === 'decks' || mode === 'collection' || mode === 'lots' || mode === 'ways' || mode === 'loot') want = 'decks';
     else if (mode === 'play' || mode === 'pause') want = TRACKS[faction] ? faction : 'olympe';
     // 'over' → want = null : on coupe la musique pour laisser sonner le sting de fin.
     ducked = (mode === 'pause');
