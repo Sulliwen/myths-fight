@@ -59,7 +59,7 @@ conservée (44,1 / 48 / 96 kHz). En jeu : variation aléatoire de hauteur (±7 %
 | `hit_blade_3`, `hit_pierce_1..3` | `sword-clash-03`, `apple-cut-01..03` — *Fantasy Sound Effects (Tinysized SFX)* | Vehicle | <https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx> |
 | `hit_blade_4`, `hit_pierce_4`, `hit_bite_4`, `imp_arrow_4`, `imp_rock_1` | `qubodupImpactMetal`, `…Meat02`, `…Meat01`, `…Wood`, `…Stone` — *Impact* | Iwan « qubodup » Gabovitch | <https://opengameart.org/content/impact> |
 | `hit_blunt_1..4` | `hit34`, `hit02`, `hit26`, `hit33` — *37 hits/punches* | Independent.nu (déposé par qubodup) | <https://opengameart.org/content/37-hitspunches> |
-| `hit_bite_1..3`, `shot_rock_1..2`, `death_beast_1..4`, `death_monster_1..3`, `ui_select`, `ui_error`, `ui_build_1`, `ui_upgrade`, `ui_evolve`, `spawn_1..2` | `NPC/beetle/bite-small{,2,3}`, `battle/swing{,2}`, `NPC/misc/wolfman`, `NPC/gutteral beast/mnstr{1,12,15}`, `NPC/giant/giant{1,4}`, `NPC/ogre/ogre3`, `interface/interface{1,6}`, `inventory/wood-small`, `inventory/coin`, `battle/magic1`, `inventory/armor-light`, `inventory/chainmail1` — *RPG Sound Pack* | artisticdude | <https://opengameart.org/content/rpg-sound-pack> |
+| `hit_bite_1..3`, `shot_rock_1..2`, `death_beast_1..4`, `death_monster_1..3`, `ui_select`, `ui_error`, `ui_build_1`, `ui_upgrade`, `spawn_1..2` | `NPC/beetle/bite-small{,2,3}`, `battle/swing{,2}`, `NPC/misc/wolfman`, `NPC/gutteral beast/mnstr{1,12,15}`, `NPC/giant/giant{1,4}`, `NPC/ogre/ogre3`, `interface/interface{1,6}`, `inventory/wood-small`, `inventory/coin`, `inventory/armor-light`, `inventory/chainmail1` — *RPG Sound Pack* | artisticdude | <https://opengameart.org/content/rpg-sound-pack> |
 | `shot_bow_1..3` | `swish-3`, `swish-7`, `swish-1` — *Swishes Sound Pack* | artisticdude | <https://opengameart.org/content/swishes-sound-pack> |
 | `shot_spit_1..3`, `death_monster_4`, `death_flyer_2` | `spit_01..03`, `troll_02`, `scream_01` — *80 CC0 creature SFX* | rubberduck | <https://opengameart.org/content/80-cc0-creature-sfx> |
 | `imp_spit_1..2`, `death_human_2..3` | `slime_07`, `slime_02`, `human_06`, `human_08` — *80 CC0 creature SFX #2* | rubberduck | <https://opengameart.org/content/80-cc0-creture-sfx-2> |
@@ -132,16 +132,19 @@ Sons **générés**, sans source tierce : **ElevenLabs Sound Effects v3** via **
 prises par son, choix fait à l'écoute. Même traitement maison (mono, découpe, RMS ≈ -17 dBFS, crête ≤ -1,5 dBFS, OGG).
 **Conditions d'usage commercial des sorties à vérifier** (fal.ai et ElevenLabs) avant toute diffusion commerciale.
 
-- Pouvoirs et capacités, une prise chacun : `mj_vol`, `thor`, `mj_plante`, `mj_retour`, `el_portes`, `el_charge`, `gl_lien`,
+- Pouvoirs et capacités, une prise chacun : `mj_vol`, `mj_coup`, `thor`, `mj_plante`, `mj_retour`, `el_portes`, `el_ame`, `el_charge`, `gl_lien`,
   `gl_echo`, `gl_serre`, `vj_vritra`, `vj_coup`, `vajra`, `vj_eaux`, `ta_feu`, `ta_tambour`, `ta_final`, `ag_allume`, `ag_feu`,
   `ag_offrande`, `pe_balance`, `pe_coeur`, `pe_ammit`, `pe_machoire`, `cr_monte`, `cr_retrait`, `tsunami`, `cri_gorgones`,
   `petrify`, `egide`, `mur`, `win`, `lose`.
 - Trois prises en alternance (`_1..3`) : `hit_pierce`, `hit_bite`, `imp_arrow`, `shot_rock`, `imp_rock`, `shot_magic`,
   `death_human`, `death_beast`, `death_monster`, `death_flyer`, `shot_horn`, `shot_bolt`, `bld_destroy`, `sanct_destroy`, `spawn`.
+- Évolution de rang, un chœur par palier : `evolve_mortel` (prise 1), `evolve_surnaturel` (prise 3), `evolve_divin` (prise 2). Remplacent
+  `ui_evolve` (CC0), retiré du dépôt.
 - Boucles : `mj_plante` (0,3–2,5 s), `ag_feu` (0,4–5,9 s), `cr_monte` (0,4–4,5 s). La fin du corps est fondue avec ce qui
   précède le point de départ (`POWER_LOOPS` dans `js/data.js`).
 - **Remplacent les fichiers CC0 de même nom** du tableau plus haut ; `sanct_destroy`, `sanct_rubble` et les variantes `_4` de
   `hit_pierce`, `hit_bite`, `imp_arrow`, `death_human`, `death_beast`, `death_monster` sont retirés du dépôt.
+- `mj_coup` est un montage maison de quatre prises générées (un choc sourd, trois craquements).
 - Prompts, prises brutes et outils (hors dépôt) : `~/MythFight/sfx-test/comparatif/` (`set.js`, `pouvoirs-set.js`, `raw/`, `boucles.js`).
 
 ## Musique

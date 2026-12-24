@@ -203,7 +203,7 @@ const Cards3D = (function () {
     if (g.over) { burnCard(p, card.uid); Sound.upgrade(); toast(tr('Carte brûlée') + '  +' + CFG.cards.burnGold + '◆'); pos.delete(card.uid); return; }
     if (g.spot || g.target) {
       const r = card.fan ? buyBuilding(world, p, card.ref, g.spot.x, g.spot.y, g.facing) : playCard(world, p, card.uid, g.spot ? { x: g.spot.x, y: g.spot.y, facing: g.facing } : { b: g.target });
-      if (r.ok) { pos.delete(card.uid); (g.spot ? Sound.build : Sound.evolve)(); return; }
+      if (r.ok) { pos.delete(card.uid); if (g.spot) Sound.build(); else Sound.evolve(r.b && r.b.rankNum); return; }
       refuse(tr(r.why));
     } else if (MFUI.my < layout.H - layout.ch) { const why = cardBlocked(world, p, card); refuse(why ? tr(why) : kindOf(card).target === 'sol' ? tr('Emplacement invalide') : tr('Choisissez une cible')); }
     if (q) { q.x = MFUI.mx; q.y = MFUI.my; }   // the card flies back to the hand from where it was released

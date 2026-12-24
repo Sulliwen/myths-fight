@@ -106,7 +106,7 @@ function enterAbilityMode(unit, abilityId) {
 /* Fait monter d'un rang les bâtiments sélectionnés (un ou plusieurs), dans la limite des quotas et de l'or. */
 function evolveSelection() {
   const r = evolveBuildings(world, player(), selectedBuildings(MFUI));
-  if (r.ok) Sound.evolve(); else refuse(tr(r.why));
+  if (r.ok) Sound.evolve(r.rankNum); else refuse(tr(r.why));
 }
 
 function resize() {

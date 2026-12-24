@@ -2578,7 +2578,7 @@ const TOGGLE_SFX = {
 /* Divine powers that live in world.powers (docs/19): what is heard at each step. Read each frame by Sound.powers, for both sides ;
  * the simulation never calls it. start = the power appears ; phase = it enters this phase (a list = together) ; loop = held during
  * this phase ; log = for each event: once = only the first one of the power, last = the bank of the final beat.
- * A bank missing from SFX_BANKS stays silent: `mj_coup` and `el_ame` are wired but wait for the designer's ear (docs/07 §Audio). */
+ * A bank missing from SFX_BANKS stays silent. */
 const POWER_SFX = {
   thorfall:  { start: 'mj_vol', phase: { stuck: 'thor', rise: 'mj_retour' }, loop: { stuck: 'mj_plante' } },
   thorchain: { start: 'mj_vol', phase: { stuck: 'thor', rise: 'mj_retour' }, loop: { stuck: 'mj_plante' } },
@@ -2593,6 +2593,9 @@ const POWER_SFX = {
 };
 /* Other powers and creature abilities with their own bank, played by the simulation when the effect lands (Sound.power). */
 const ABILITY_SFX = { tsunami: 'tsunami', cri: 'cri_gorgones', petrify: 'petrify', aegis: 'egide', wall: 'mur' };
+
+/* Rank evolution (docs/07 §Audio): the bank follows the tier of the rank just reached (docs/03: 1-2, 3-4, 5-6, 7). */
+function evolveBank(rank) { const n = rankNum(rank || 1); return n >= 7 ? 'evolve_divin' : n >= 3 ? 'evolve_surnaturel' : 'evolve_mortel'; }
 
 const Sound = (function () {
   const SEMI = i => Math.pow(2, i / 12);          // ratio de fréquence pour i demi-tons
@@ -2614,10 +2617,11 @@ const Sound = (function () {
     shot_horn: 3, shot_bolt: 3,                                         // tours : Gjallarhorn, éclair du Vajra
     imp_arrow: 3, imp_rock: 3, imp_spit: 2,                             // impacts de projectile
     death_human: 3, death_beast: 3, death_monster: 3, death_flyer: 3,   // morts d'unité
-    ui_select: 1, ui_error: 1, ui_build: 2, ui_upgrade: 1, ui_evolve: 1, spawn: 3,
+    ui_select: 1, ui_error: 1, ui_build: 2, ui_upgrade: 1, spawn: 3,
+    evolve_mortel: 1, evolve_surnaturel: 1, evolve_divin: 1,            // évolution de rang, par palier atteint : cf. evolveBank
     bld_destroy: 3, sanct_destroy: 3, win: 1, lose: 1,
     // Pouvoirs divins et capacités (2026-12-24, prises choisies par le concepteur) : cf. POWER_SFX et ABILITY_SFX
-    mj_vol: 1, thor: 1, mj_plante: 1, mj_retour: 1, el_portes: 1, el_charge: 1, gl_lien: 1, gl_echo: 1, gl_serre: 1,
+    mj_vol: 1, mj_coup: 1, thor: 1, mj_plante: 1, mj_retour: 1, el_portes: 1, el_ame: 1, el_charge: 1, gl_lien: 1, gl_echo: 1, gl_serre: 1,
     vj_vritra: 1, vj_coup: 1, vajra: 1, vj_eaux: 1, ta_feu: 1, ta_tambour: 1, ta_final: 1, ag_allume: 1, ag_feu: 1, ag_offrande: 1,
     pe_balance: 1, pe_coeur: 1, pe_ammit: 1, pe_machoire: 1, cr_monte: 1, cr_retrait: 1,
     tsunami: 1, cri_gorgones: 1, petrify: 1, egide: 1, mur: 1,
@@ -3094,14 +3098,14 @@ const Sound = (function () {
       tone(t + 0.02, { f: 360, type: 'triangle', vol: 0.10, dur: 0.14 });
       tone(t + 0.08, { f: 540, type: 'square',   vol: 0.05, dur: 0.12 });
     },
-    evolve: function () { if (!ensure()) return; const t = now(), seq = [0, 4, 7, 12];   // arpège majeur ascendant + brillance
-      const rec = playBank('ui_evolve', { vol: 0.6 });   // scintillement magique enregistré ; l'arpège reste (musical, épique)
-      const k = rec ? 0.6 : 1;
+    // Évolution de rang : chœur de prêtres du palier atteint (`rank` = rang d'arrivée) ; repli synthé (arpège) si pas encore décodé.
+    evolve: function (rank) { if (!ensure()) return; const t = now(), seq = [0, 4, 7, 12];
+      if (playBank(evolveBank(rank), { vol: 0.6 })) return;
       for (let i = 0; i < seq.length; i++) { const f = 392 * SEMI(seq[i]);
-        tone(t + i * 0.085, { f: f,     type: 'triangle', vol: 0.12 * k, dur: 0.5 });
-        tone(t + i * 0.085, { f: f * 2, type: 'sine',     vol: 0.04 * k, dur: 0.4 });
+        tone(t + i * 0.085, { f: f,     type: 'triangle', vol: 0.12, dur: 0.5 });
+        tone(t + i * 0.085, { f: f * 2, type: 'sine',     vol: 0.04, dur: 0.4 });
       }
-      if (!rec) hit(t, { f: 3000, f2: 1200, q: 0.7, vol: 0.05, dur: 0.5, ftype: 'bandpass' });
+      hit(t, { f: 3000, f2: 1200, q: 0.7, vol: 0.05, dur: 0.5, ftype: 'bandpass' });
     },
     // Amélioration (stat, pouvoir, déblocage) : pièces d'or dépensées — distinct de l'évolution de rang.
     upgrade: function () { if (!ensure()) return;

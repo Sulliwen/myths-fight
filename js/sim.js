@@ -266,12 +266,12 @@ function evolvePlan(world, p, list, gold) {
   return plan;
 }
 
-/* Fait monter d'un rang tous les bâtiments de `list` que les quotas et le trésor permettent. */
+/* Fait monter d'un rang tous les bâtiments de `list` que les quotas et le trésor permettent. `rankNum` = le plus haut rang atteint. */
 function evolveBuildings(world, p, list) {
   const plan = evolvePlan(world, p, list, p.gold);
   if (!plan.list.length) return { ok: false, why: plan.why || 'Déjà au rang max' };
   for (const b of plan.list) evolveBuilding(world, p, b);
-  return { ok: true, count: plan.list.length, why: plan.why };
+  return { ok: true, count: plan.list.length, why: plan.why, rankNum: Math.max(...plan.list.map(b => b.rankNum)) };
 }
 
 /* --- Améliorations de caractéristiques par bâtiment (or, infinies, par stat) (docs/04) ---
