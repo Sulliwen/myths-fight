@@ -252,7 +252,7 @@ const HUD3D = (function () {
     return 'unit';
   }
   const hpText = (e) => { const pool = e.creatureId && !e.type && typeof platoonPool === 'function' ? platoonPool(e) : null; return pool ? num(pool.hp) + ' / ' + num(pool.maxHp) + tr(' (peloton)') : num(Math.max(0, Math.round(e.hp))) + ' / ' + num(e.maxHp); };
-  const statsOf = (e) => (e.type === 'recruit' ? recruitStats(e) : { hp: e.maxHp, dmg: e.dmg, atkSpeed: e.atkSpeed, range: e.range, speed: e.speed, vision: e.vision });
+  const statsOf = (e) => (e.type === 'recruit' ? recruitStats(world, e) : { hp: e.maxHp, dmg: e.dmg, atkSpeed: e.atkSpeed, range: e.range, speed: e.speed, vision: e.vision });
   const statKeys = (e) => (e.type === 'tower' ? CFG.tower.stats : CFG.statUpgrade.stats);
   const statValue = (k, v) => (k === 'hp' ? num(Math.round(v)) : num(v, k === 'atkSpeed' ? 2 : v < 10 ? 1 : 0));
   const statName = (k) => STAT_UP_LIST.find((s) => s.key === k).label;
@@ -268,13 +268,16 @@ const HUD3D = (function () {
     : `<span tabindex="-1" data-b="s${k}">${svg(STAT[k])}<b data-b="v${k}"></b></span>`)).join('')}</div>`;
   // With cards, a building is raised by the card laid on it (docs/18): the sheet only tells which one.
   const evolveBtn = () => (player().cards ? '<p class="mfh-need" data-b="need"><b data-b="needTitle"></b><small data-b="needCard"></small></p>' : `<button type="button" class="mfh-evolve" data-act="evolve" data-b="evolve"><b data-b="evTitle"></b><small data-b="evCost"></small></button>`);
+  // Artefacts of a lineage, on its dwellings and on the creatures that got them (docs/18). What they do is in the tip.
+  const relicsOf = (e) => (e.type === 'recruit' ? artefactsOf(world, e.side, e.creatureId) : e.artefacts || []);
+  const relicNote = (ids) => `<p class="mfh-note mfh-relic" tabindex="-1" data-tip="${esc(ids.map((id) => ARTEFACTS[id].nom + '\n' + artefactText(id).slice(1).join('\n')).join('\n\n'))}">${esc(ids.map((id) => ARTEFACTS[id].nom).join(', '))}</p>`;
   const pauseBtn = () => '<button type="button" data-act="prod" data-b="prod"></button>';
   const muster = () => `<div class="mfh-step" role="group" aria-label="${esc(tr('Sortie groupée'))}" data-tip="${esc(tr('Sortie groupée') + '\n' + tr('retient les unités produites puis libère le bloc'))}"><button type="button" data-act="muster" data-id="-1" data-b="less" aria-label="${esc(tr('Réduire la taille du bloc'))}">${svg(GLYPH.minus)}</button><span data-b="muster" aria-live="polite"></span><button type="button" data-act="muster" data-id="1" data-b="more" aria-label="${esc(tr('Agrandir le bloc'))}">${svg(GLYPH.plus)}</button></div>`;
   const TRACKS = [['power', 'foudre'], ['cooldown', ''], ['faveur', '']];
 
   const VIEW = {
     home: (e) => heading(BUILDING_DEFS[e.defId].nom, [`<span data-b="makes"></span>`, `<span data-b="life"></span>`], picture(e)) + rankPips(e.rankNum)
-      + statCells(e, true) + `<p class="mfh-note">${esc(tr('Toucher une valeur l’améliore'))}</p>` + evolveBtn()
+      + statCells(e, true) + (relicsOf(e).length ? relicNote(relicsOf(e)) : `<p class="mfh-note">${esc(tr('Toucher une valeur l’améliore'))}</p>`) + evolveBtn()
       + `<div class="mfh-row">${pauseBtn()}${muster()}${MFSettings.get('debugMode') && !world.duel ? `<button type="button" data-act="release" data-tip="${esc(tr('Sortir maintenant') + ' (debug)')}" aria-label="${esc(tr('Sortir maintenant'))}">⏩</button>` : ''}</div>`,
     tower: (e) => heading(towerIdentity(e.defId, e.rankNum).nom, [esc(tr('Tour de défense')), `<span data-b="life"></span>`], picture(e)) + rankPips(e.rankNum)
       + statCells(e, true) + `<p class="mfh-note">${esc(tr('Toucher une valeur l’améliore'))}</p>` + evolveBtn(),
@@ -285,7 +288,7 @@ const HUD3D = (function () {
       return heading(info.titre, [esc(rankLabel(e.rankNum || e.rank) + ' · ' + facNom(CREATURES[e.creatureId].faction)) + ' <em data-b="wall"></em>', esc((ARM_LABELS[e.armor] ? tr('Armure') + ' : ' + ARM_LABELS[e.armor] : '') + '  ·  ' + (ATK_LABELS[e.attack] ? tr('Attaque') + ' : ' + ATK_LABELS[e.attack] : ''))])
         + statCells(e, false)
         + (caps.length ? `<div class="mfh-caps">${caps.map((c, i) => `<button type="button" data-act="cap" data-id="${i}" data-b="cap${i}"${c.type === 'activable' && e.side === player().side ? '' : ' class="is-info"'}><img src="${glyph(c.icon)}" alt="" draggable="false"></button>`).join('')}</div>` : '')
-        + `<p class="mfh-text">${esc(info.lore)}</p>`;
+        + `<p class="mfh-text">${esc((relicsOf(e).length ? tr('Artefact') + ' : ' + relicsOf(e).map((id) => ARTEFACTS[id].nom).join(', ') + '\n' : '') + info.lore)}</p>`;
     },
     temple: (e) => {
       const p = player(), list = powersOf(p), locked = list.map((pw, i) => i).filter((i) => !p.unlocked[i]), grown = list.map((pw, i) => i).filter((i) => i > 0 && list[i].leveled && p.unlocked[i]);
@@ -325,7 +328,7 @@ const HUD3D = (function () {
     key: () => {
       const k = kindOf(); if (!k) return '';
       const e = MFUI.selected, p = player();
-      return [k, k === 'group' ? shown().map(uid).join('.') : uid(e), e.rankNum, k === 'temple' ? p.unlocked.join() : '', k === 'unit' ? creatureCaps(e).map((c) => c.def.id).join() : '', MFSettings.get('debugMode')].join('|');
+      return [k, k === 'group' ? shown().map(uid).join('.') : uid(e), e.rankNum, k === 'temple' ? p.unlocked.join() : '', k === 'home' ? relicsOf(e).join() : '', k === 'unit' ? creatureCaps(e).map((c) => c.def.id).join() : '', MFSettings.get('debugMode')].join('|');
     },
     html: () => { const k = kindOf(), e = MFUI.selected; return (k !== 'group' && e.type ? '<div class="mfh-card" data-b="card" aria-hidden="true"></div>' : '') + `<div class="mfh-in is-${k}">` + VIEW[k](e) + '</div>' + corner(['home', 'tower', 'temple'].indexOf(k) >= 0); },
     live: (b) => {

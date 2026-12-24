@@ -288,6 +288,7 @@ const CFG = {
     buy: { baseCost: 50, growth: 1.35 },          // pioche payante : prix × growth à chaque achat, sans plafond
     burnGold: 10,                                 // or rendu par une carte brûlée
     powerCost: 200,                               // or pour installer un pouvoir divin
+    artefactCost: 200,                            // or pour poser un artefact sur une demeure
   },
   demolishRefund: 0.5,                                          // part de l'or investi rendue au sacrifice d'un bâtiment « à équilibrer »
   bounty: { mortel: 2, mythique: 6, legendaire: 14 },   // or gagné en tuant une créature ennemie (par rang)
@@ -547,7 +548,7 @@ const CFG = {
  *   castWait   : délai de réessai quand aucune cible (s)
  *   castPad    : délai imposé après un lancer de pouvoir (s)
  *   deck       : son deck, dans une partie avec cartes (docs/18) : copies des cartes de rang 1 à 7 pour chacune de ses lignées,
- *                tirées au sort à chaque partie, puis pour sa tour, et nombre de pouvoirs. Mêmes règles que le joueur (DECK_RULES).
+ *                tirées au sort à chaque partie, puis pour sa tour, et nombre de pouvoirs et d'artefacts. Mêmes règles que le joueur (DECK_RULES).
  * ===================================================================== */
 const AI_BUILD_BASE = [2.4, 4.2];   // cadence de construction à 100 % (Mythique) — ai.js la divise par difficulty
 const AI_POWER_FROM = 3, AI_KHEMET_POWER_FROM = 2, AI_POWER_SHARE = 0.4, AI_POWER_MAX = 2;   // rang de demeure à partir duquel l'IA met de côté pour un pouvoir divin ou en pose la carte (dès le rang 2 pour la carte de Khemet), part de son revenu, achats au plus par partie. « à équilibrer »
@@ -567,7 +568,7 @@ const AI_LEVELS = {
     nom: 'Mythique', desc: 'Difficulté maximale (100 %) : build soutenu, 1 Légendaire, sorts agressifs.',
     difficulty: 1.0, evolve: 7, sanctuary: true,
     cast: true, castMin: 4, castWait: 1.5, castPad: 4.0, rhythm: 0.85,
-    deck: { lines: [[4, 3, 3, 2, 2, 1, 1], [3, 2, 2, 2, 1], [2, 1, 2, 1], [1, 1, 1]], tower: [3], powers: 2 },
+    deck: { lines: [[4, 3, 3, 2, 2, 1, 1], [3, 2, 2, 2, 1], [2, 1, 2, 1], [1, 1]], tower: [3], powers: 2, artefacts: 1 },
   },
 };
 const AI_TOWERS_PRESSED = 2;   // tours qu'une IA débordée pose avant toute autre carte. « à équilibrer »
@@ -1776,7 +1777,7 @@ const BUILD_ZONE = {
   right: [ { x0: MAP_W - 252, x1: MAP_W - 34, y0: 92, y1: 144 }, { x0: MAP_W - 252, x1: MAP_W - 34, y0: 216, y1: 268 } ],
 };
 /* Decks de départ (docs/18) : 20 cartes de Terre et 20 de Ciel, toutes données à un nouveau joueur (docs/17). `ref` = id de bâtiment, ou rang du pouvoir dans
- * FACTIONS[f].powers. Une faction absente ici n'a pas encore de cartes. Artefacts à venir. « à équilibrer » */
+ * FACTIONS[f].powers. Une faction absente ici n'a pas encore de cartes. Aucun artefact au départ : le joueur les ajoute. « à équilibrer » */
 function rankCards(ref, copies, first) { return copies.map((n, i) => (i ? { kind: 'rang', ref: ref, rank: i + 1, n: n } : { kind: first || 'lignee', ref: ref, n: n })).filter(l => l.n); }
 const CARD_DECKS = {
   olympe: [
@@ -1809,8 +1810,36 @@ const CARD_DECKS = {
     { kind: 'pouvoir', ref: 1, n: 1 },   // Brasier d'Agni
   ],
 };
-/* Règles d'un deck composé par le joueur (docs/18, js/decks.js) : cartes par pioche, copies par carte, cartes de rang 7, copies d'un pouvoir, et decks par panthéon. « à équilibrer » */
-const DECK_RULES = { pile: 20, copies: 5, divine: 1, power: 1, maxDecks: 4, nameMax: 18, starterName: { olympe: 'Première phalange', khemet: 'Première crue', asgard: 'Premier hiver', svarga: 'Première aube' } };
+/* Artefacts (docs/18 « Les artefacts ») : une carte posée sur une demeure, qui profite à toute sa lignée. « à équilibrer »
+ * from : panthéon d'où vient l'objet ; type : créatures qui le portent (ARTEFACT_TYPES) ; stat, gain : caractéristique augmentée, et part.
+ * Sa règle : shotGuard = part des dégâts de tir retirée ; venom = poison des tirs, part de leurs dégâts étalée sur dur (s) ;
+ * dodge = part des tirs esquivée ; splash = part des dégâts d'un coup portée aux ennemis à moins de radius de la cible. */
+const ARTEFACTS = {
+  lion:   { nom: 'Peau du lion de Némée', from: 'olympe', type: 'melee',      stat: 'hp',       gain: 0.2,  shotGuard: 0.4 },
+  hydre:  { nom: "Flèches d'Héraclès",    from: 'olympe', type: 'projectile', stat: 'dmg',      gain: 0.1,  venom: { share: 0.3, dur: 4 } },
+  freyja: { nom: 'Manteau de Freyja',     from: 'asgard', type: 'flyer',      stat: 'speed',    gain: 0.25, dodge: 0.25 },
+  thot:   { nom: 'Papyrus de Thot',       from: 'khemet', type: 'magie',      stat: 'atkSpeed', gain: 0.2,  splash: { share: 0.4, radius: 18 } },
+};
+const ARTEFACT_TYPES = { melee: (c) => !c.base.projectile, projectile: (c) => !!c.base.projectile, magie: (c) => c.attack === 'magie', flyer: (c) => c.role === 'flyer' };
+/* Can this creature carry this artefact? Its type is the same at every rank. */
+function canCarry(id, creatureId) { return ARTEFACT_TYPES[ARTEFACTS[id].type](CREATURES[creatureId]); }
+/* Artefacts that at least one lineage of this pantheon can carry. */
+function artefactsFor(faction) { return Object.keys(ARTEFACTS).filter((id) => FACTIONS[faction].lineages.some((L) => canCarry(id, L.creatureId))); }
+function artefactArt(id) { return 'assets/ui/cards/artefact-' + id + '.jpg'; }
+/* What an artefact does, in the player's language: who carries it, the raised stat, the rule. The numbers come from ARTEFACTS. */
+function artefactText(id) {
+  const A = ARTEFACTS[id], pct = (v) => Math.round(v * 100), put = (s, a, b) => s.replace('{0}', a).replace('{1}', b).replace(/ (?=[%s]( |\.|$))/g, '\u00a0');   // a number stays with its unit
+  return [
+    { melee: tr('Pour une lignée au corps à corps'), projectile: tr('Pour une lignée à projectiles'), magie: tr('Pour une lignée à attaque magique'), flyer: tr('Pour une lignée volante') }[A.type],
+    put({ hp: tr('+{0} % de PV'), dmg: tr('+{0} % de dégâts'), speed: tr('+{0} % de vitesse'), atkSpeed: tr('+{0} % de cadence') }[A.stat], pct(A.gain)),
+    A.shotGuard ? put(tr('Les tirs des créatures et des tours font {0} % de dégâts en moins.'), pct(A.shotGuard))
+      : A.venom ? put(tr('Chaque tir empoisonne : {0} % de ses dégâts en plus, en {1} s.'), pct(A.venom.share), A.venom.dur)
+      : A.dodge ? put(tr('{0} % des tirs sont esquivés.'), pct(A.dodge))
+      : put(tr('Chaque coup touche aussi les ennemis autour de la cible, pour {0} % de ses dégâts.'), pct(A.splash.share)),
+  ];
+}
+/* Règles d'un deck composé par le joueur (docs/18, js/decks.js) : cartes par pioche, copies par carte, cartes de rang 7, copies d'un pouvoir ou d'un artefact, et decks par panthéon. « à équilibrer » */
+const DECK_RULES = { pile: 20, copies: 5, divine: 1, power: 1, artefact: 1, maxDecks: 4, nameMax: 18, starterName: { olympe: 'Première phalange', khemet: 'Première crue', asgard: 'Premier hiver', svarga: 'Première aube' } };
 /* Portrait d'une carte de rang (assets/ui/cards/<lignée ou tour>-<n>.webp) : rang → n. Une lignée absente suit son panthéon, sinon `base` ; une tour a un modèle par palier. */
 const CARD_PORTRAITS = { base: [1, 1, 3, 3, 5, 5, 7], tower: [1, 1, 3, 3, 3, 3, 7], asgard: [1, 2, 3, 3, 5, 5, 7], svarga: [1, 2, 3, 3, 5, 5, 7],
   oly_gorgone: [1, 1, 3, 4, 5, 5, 7], khe_bia: [1, 2, 3, 4, 5, 6, 7], asg_loup: [1, 2, 3, 3, 5, 6, 7], asg_draugr: [1, 2, 3, 4, 5, 5, 7] };
@@ -2437,6 +2466,7 @@ const I18N_SRC = (function captureFrenchSource() {
     aiLevels: (function () { const r = {}; for (const id in AI_LEVELS) r[id] = { nom: AI_LEVELS[id].nom, desc: AI_LEVELS[id].desc }; return r; })(),
     gameModes: GAME_MODES.map(function (m) { return m.nom; }),
     upcomingSkies: UPCOMING_SKIES.map(function (u) { return { nom: u.nom, lieu: u.lieu }; }),
+    artefacts: (function () { const r = {}; for (const id in ARTEFACTS) r[id] = ARTEFACTS[id].nom; return r; })(),
     keybinds: KEYBIND_DEFS.map(function (k) { return k.label; }),
     atk: copyVals(ATK_LABELS), arm: copyVals(ARM_LABELS),
     statIcons: copyLabels(STAT_ICONS), powerIcons: copyLabels(POWER_ICONS),
@@ -2490,6 +2520,7 @@ function localizeData() {
   for (const id in AI_LEVELS) { AI_LEVELS[id].nom = tr(S.aiLevels[id].nom); AI_LEVELS[id].desc = tr(S.aiLevels[id].desc); }
   for (let i = 0; i < GAME_MODES.length; i++) GAME_MODES[i].nom = tr(S.gameModes[i]);
   for (let i = 0; i < UPCOMING_SKIES.length; i++) { UPCOMING_SKIES[i].nom = tr(S.upcomingSkies[i].nom); UPCOMING_SKIES[i].lieu = tr(S.upcomingSkies[i].lieu); }
+  for (const id in ARTEFACTS) ARTEFACTS[id].nom = tr(S.artefacts[id]);
   for (let i = 0; i < KEYBIND_DEFS.length; i++) KEYBIND_DEFS[i].label = tr(S.keybinds[i]);
   for (const k in ATK_LABELS) ATK_LABELS[k] = tr(S.atk[k]);
   for (const k in ARM_LABELS) ARM_LABELS[k] = tr(S.arm[k]);

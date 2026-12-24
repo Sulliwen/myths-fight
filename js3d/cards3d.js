@@ -16,6 +16,7 @@ const Cards3D = (function () {
   const FACE_K = 1.5;                       // pixels per unit of a card face (256 × 384 units, js3d/card-face.js)
   const PLATE_W = 3.3, PLATE_D = PLATE_W * RATIO;   // card lying on the ground, in world units (footprint: 4.4 × 4.3)
   const BASE_SCALE = 0.84;                   // buildings shrink a little so that their card shows around them
+  const RELIC = { x: 0.95, z: 0.5, turn: -0.14 };   // artefact under the card of its dwelling: what shows of it
   const MAGNET_REACH = 3.2, SNAP_PX = 95;    // magnet: ground (world units), dwelling or Sanctuary (px)
   const BORN_T = 1.15, RANK_T = 0.7, BURN_T = 1.3;
 
@@ -31,30 +32,32 @@ const Cards3D = (function () {
   const active = () => MFUI.mode === 'play' && !!cards();
   const busy = () => !!grab;
   const kindOf = (card) => CARD_KINDS[card.kind];
-  const rankOf = (card) => (card.kind === 'pouvoir' ? 0 : card.rank || 1);
+  const rankOf = (card) => (hasRank(card) ? card.rank || 1 : 0);
   const ease = (k, dt) => 1 - Math.exp(-k * dt);
 
   /* --- Card faces (canvas, js3d/card-face.js): the same picture serves the HUD and the ground --- */
   function cardName(card) {
     if (card.kind === 'pouvoir') return FACTIONS[player().faction].powers[card.ref].nom;
+    if (card.kind === 'artefact') return ARTEFACTS[card.ref].nom;
     const def = BUILDING_DEFS[card.ref];
     if (isTowerCard(card)) return towerIdentity(card.ref, rankOf(card)).nom;
     return card.kind === 'lignee' ? def.nom : creatureName(def.creatureId, card.rank);
   }
   const images = {};
   const image = (src) => { if (!images[src]) (images[src] = new Image()).src = src; return images[src]; };
-  /* The creature given by the card, the tower, or the painting of a power. */
+  /* The creature given by the card, the tower, or the painting of a power or of an artefact. */
   function picture(card) {
     if (card.kind === 'pouvoir') { const pw = FACTIONS[player().faction].powers[card.ref]; return image(powerArt(pw)); }
+    if (card.kind === 'artefact') return image(artefactArt(card.ref));
     return image(CardFace.portrait(card.ref, rankOf(card)));
   }
-  const label = (card) => (card.kind === 'pouvoir' ? tr('Pouvoir divin') : isTowerCard(card) ? tr('Tour') : rankLabel(card.rank || 1));
+  const label = (card) => (card.kind === 'pouvoir' ? tr('Pouvoir divin') : card.kind === 'artefact' ? tr('Artefact') : isTowerCard(card) ? tr('Tour') : rankLabel(card.rank || 1));
   function face(card, off) {
     const im = picture(card), ready = im.complete && im.naturalWidth > 0, cost = cardCost(player(), card), rank = rankOf(card);
     const key = [MFI18N.getLang(), card.kind === 'pouvoir' ? player().faction : '', card.kind, card.ref, rank, cost, !!off, ready, art].join('|');
     let c = faces.get(key);
     if (c) return c;
-    c = CardFace.draw({ kind: CardFace.kindOf(card), image: ready ? im : null, cover: card.kind === 'pouvoir', rank: rank, cost: cost, name: cardName(card), label: label(card), off: off }, FACE_K);
+    c = CardFace.draw({ kind: CardFace.kindOf(card), image: ready ? im : null, cover: !hasRank(card), rank: rank, cost: cost, name: cardName(card), label: label(card), off: off }, FACE_K);
     c.mfKey = key; faces.set(key, c);
     return c;
   }
@@ -262,10 +265,11 @@ const Cards3D = (function () {
   function hideRings(from) { for (let i = from; i < rings.length; i++) rings[i].visible = false; }
 
   function newBed(b) {
-    const group = new THREE.Group(), mesh = flat(PLATE_W, PLATE_D, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }), 0.07, 1);
+    const group = new THREE.Group(), plain = () => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }), mesh = flat(PLATE_W, PLATE_D, plain(), 0.07, 1);
+    const relic = flat(PLATE_W, PLATE_D, plain(), 0.05, 0); relic.position.x = RELIC.x; relic.position.z = RELIC.z; relic.rotation.z = RELIC.turn; relic.visible = false; group.add(relic);   // the artefact, slid under the card
     const glow = flat(PLATE_W * 1.12, PLATE_D * 1.08, light('#ffd98a', 0), 0.09, 2), col = beam();
     group.add(mesh); group.add(glow); group.add(col); group.position.set(wx(b.x), 0, wz(b.y)); scene.add(group);
-    const bed = { b: b, group: group, mesh: mesh, glow: glow, col: col, count: 0, t: 0, dur: BORN_T, born: true, burn: 0 };
+    const bed = { b: b, group: group, mesh: mesh, relic: relic, glow: glow, col: col, count: 0, t: 0, dur: BORN_T, born: true, burn: 0 };
     beds.set(b.id, bed); return bed;
   }
   const easeOutBack = (t) => { const c = 1.4, u = t - 1; return 1 + (c + 1) * u * u * u + c * u * u; };
@@ -278,10 +282,12 @@ const Cards3D = (function () {
     for (const b of foe.cards ? c.placed.concat(foe.cards.placed) : c.placed) {
       const bed = beds.get(b.id) || newBed(b), o = B3.get(b.id);
       bed.group.visible = !Fog3D.hides(b);
-      if (bed.count !== b.cards.length) {   // new card on this building: born, or raised in rank
-        bed.born = bed.count === 0; bed.t = 0; bed.dur = bed.born ? BORN_T : RANK_T; bed.count = b.cards.length;
-        fxBurst(b.x, b.y, bed.born ? '#ffd98a' : RANK_AURA[b.rank], 16, 60);
+      const count = b.cards.length + (b.artefact ? 1 : 0), gift = !!b.artefact && !bed.relic.visible;
+      if (bed.count !== count) {   // new card on this building: born, raised in rank, or given an artefact
+        bed.born = bed.count === 0; bed.t = 0; bed.dur = bed.born ? BORN_T : RANK_T; bed.count = count;
+        fxBurst(b.x, b.y, bed.born ? '#ffd98a' : gift ? CardFace.KINDS.artefact.hi : RANK_AURA[b.rank], 16, 60);
       }
+      if (gift) { bed.relic.material.map = texture(b.artefact); bed.relic.material.needsUpdate = true; bed.relic.visible = true; }
       const top = texture(b.cards[b.cards.length - 1]); if (bed.mesh.material.map !== top) { bed.mesh.material.map = top; bed.mesh.material.needsUpdate = true; }
       bed.t = Math.min(bed.dur, bed.t + dt);
       const k = bed.t / bed.dur, fade = 1 - k;
@@ -296,6 +302,7 @@ const Cards3D = (function () {
       if (!bed.b.dead) continue;
       bed.burn += dt / BURN_T; const k = Math.min(1, bed.burn), m = bed.mesh.material;
       m.color.setRGB(1 - k * 0.75, 1 - Math.min(1, k * 1.5) * 0.9, 1 - Math.min(1, k * 2)); m.opacity = 1 - k * k; bed.mesh.scale.setScalar(1 - k * 0.25);
+      bed.relic.material.color.copy(m.color); bed.relic.material.opacity = m.opacity;
       bed.glow.material.color.set('#ff6a1a'); bed.glow.material.opacity = 0.7 * Math.sin(Math.PI * k); bed.col.visible = false;
       if (k >= 1) { dispose(bed); beds.delete(id); }
     }
@@ -355,11 +362,19 @@ const Cards3D = (function () {
     T(g, name, x + w / 2, y + 15, on ? '#ffd24a' : '#E9DEC8', 'center', L.narrow ? 10 : 13);
     if (!L.tucked) T(g, on ? (full ? tr('pleine') : Math.ceil(c.drawT) + ' s') : '×' + left, x + w / 2, y + h - 9, '#FFF3DC', 'center', on && full ? 12 : 15);
     registerButton({ x: x, y: y, w: w, h: L.tucked ? 40 : h, action: () => choosePile(pile),
-      tooltip: tr('Pioche') + ' ' + name + '  ·  ' + left + ' ' + tr('cartes') + '\n' + (pile === 'terre' ? tr('Lignées et tours') : tr('Rangs et pouvoirs')) + '\n' + (on ? tr('La prochaine carte gratuite vient d’ici') : tr('Cliquer pour y prendre la prochaine carte')) + '  ·  [' + keyLabel(Keybinds.get('build')) + ']' });
+      tooltip: tr('Pioche') + ' ' + name + '  ·  ' + left + ' ' + tr('cartes') + '\n' + (pile === 'terre' ? tr('Lignées et tours') : tr('Rangs, pouvoirs et artefacts')) + '\n' + (on ? tr('La prochaine carte gratuite vient d’ici') : tr('Cliquer pour y prendre la prochaine carte')) + '  ·  [' + keyLabel(Keybinds.get('build')) + ']' });
     if (L.tucked) return;
     const cost = cardBuyCost(p), dis = full || !left || p.gold < cost;
     winBtn(g, x - 3, L.H - 34, w + 6, 26, '+1 ◆' + cost, { center: true, size: L.narrow ? 9 : 12, disabled: dis, color: dis ? '#cc9' : '#ffd54a', border: '#7a5cff',
       tooltip: tr('Acheter une carte') + ' (' + name + ')\n' + tr('Le prix monte à chaque achat'), action: () => { if (Tutorial.refuses('draw', pile)) return; order({ k: 'draw', pile: pile }, (r) => { if (r.ok) Sound.select(); else refuse(tr(r.why)); }); } });
+  }
+  /* What an artefact does, above its card: its painting does not say it. */
+  function drawRule(g, lines, x, bottom, L) {
+    const size = 14, step = 20; g.font = '600 ' + size + 'px ' + HUD_FONT;
+    const max = Math.min(340, L.W - 40), rows = []; for (const line of lines) { let row = ''; for (const word of line.split(/(?<=[ ，。：])/)) { if (row && g.measureText(row + word).width > max) { rows.push(row); row = ''; } row += word; } rows.push(row); }
+    const w = Math.max(...rows.map((r) => g.measureText(r).width)) + 24, h = rows.length * step + 14, left = Math.max(8, Math.min(L.W - w - 8, x - w / 2));
+    g.fillStyle = 'rgba(12,47,42,0.94)'; g.fillRect(left, bottom - h, w, h); g.strokeStyle = CardFace.KINDS.artefact.mid; g.lineWidth = 1.5; g.strokeRect(left + 0.5, bottom - h + 0.5, w - 1, h - 1);
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic'; rows.forEach((r, i) => { g.fillStyle = i ? '#FFF3DC' : CardFace.KINDS.artefact.hi; g.fillText(r, left + 12, bottom - h + 21 + i * step); });
   }
   let lastDraw = 0;
   function draw(g, W, H) {
@@ -381,7 +396,8 @@ const Cards3D = (function () {
     });
     if (hovered) {
       const why = cardBlocked(world, p, hovered), q = pos.get(hovered.uid); paint(g, hovered, q, false);
-      T(g, why ? tr(why) : tr('Glisser pour jouer'), q.x, q.y - L.ch * q.s / 2 - 10, why ? '#ffb0a0' : '#ffe39a', 'center', 13);
+      const y = q.y - L.ch * q.s / 2 - 10; T(g, why ? tr(why) : tr('Glisser pour jouer'), q.x, y, why ? '#ffb0a0' : '#ffe39a', 'center', 13);
+      if (hovered.kind === 'artefact') drawRule(g, artefactText(hovered.ref), q.x, y - 22, L);
     }
     if (dragged) drawDragged(g, dragged, dt, L); else if (grab) grab.stick = 0;
     if (grab && grab.mode === 'held' && !MFUI.placing && !grab.target && dragged) { const q = pos.get(dragged.uid); T(g, tr('Choisissez une cible'), q.x, q.y - L.ch * q.s / 2 - 10, '#ffd24a', 'center', 13); }

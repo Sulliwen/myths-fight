@@ -1977,18 +1977,44 @@ function raTick(world, p, i, dt, dbg) {
   // FX du flux (faisceau soutenu) = ressort de l'UI : elle lit raFiring(p)/raTargetPoint(world,p) — pas de FX ici.
 }
 
-/* Stats of the creature a dwelling sends out: its rank, then the upgrades bought (multiplied, BEFORE hp/maxHp are fixed). Also read by the HUD. */
-function recruitStats(b) {
-  const st = computeStats(b.creatureId, rankNum(b.rankNum || b.rank));
-  if (b.statUp) {
-    const step = CFG.statUpgrade.step;
-    for (const k of CFG.statUpgrade.stats) {
-      const lvl = b.statUp[k] || 0;
-      if (lvl > 0 && typeof st[k] === 'number') st[k] = st[k] * (1 + step * lvl);
-    }
-    if (b.statUp.hp) st.hp = Math.round(st.hp);   // whole number for hp/maxHp
+/* --- Artefacts (docs/18, ARTEFACTS in js/data.js) ---
+ * A dwelling carries one (b.artefact, a card of js/cards.js) ; every creature of its lineage born while it stands gets it (u.artefacts, ids). */
+function artefactsOf(world, side, creatureId) {
+  const out = [];   // the same one twice counts once
+  for (const b of world.buildings) if (b.artefact && !b.dead && b.side === side && b.creatureId === creatureId && out.indexOf(b.artefact.ref) < 0) out.push(b.artefact.ref);
+  return out;
+}
+/* The rule `key` of the artefacts of a creature (shotGuard, venom, splash), or undefined. */
+function artefactRule(u, key) { const id = u && u.artefacts && u.artefacts.find(k => ARTEFACTS[k][key]); return id && ARTEFACTS[id][key]; }
+/* A hit has landed (`shot`: a projectile): the poison of the arrows, the hit spread around the target. */
+function artefactHit(world, src, tgt, dmg, attack, shot) {
+  const venom = shot && artefactRule(src, 'venom'), splash = artefactRule(src, 'splash');
+  if (venom && tgt.creatureId && !tgt.dead) {   // does not add up: the strongest arrow counts
+    const tag = 'fleches', old = tgt.statuses && tgt.statuses.find(s => s.tag === tag);
+    applyStatus(tgt, { tag: tag, kind: 'venin', dot: Math.max(dmg * venom.share / venom.dur, old ? old.dot : 0), mode: 'fixed', dur: venom.dur, source: src });
   }
+  if (splash) {
+    fxRing(tgt.x, tgt.y - 6, '#cfeade', splash.radius);
+    for (const u of foesOf(world, src.side)) if (u !== tgt && groundDist(u, tgt.x, tgt.y) <= splash.radius) damage(world, u, dmg * splash.share, attack, src);
+  }
+}
+/* Upgrades bought, then artefacts: both multiply the stats of the rank. Changes `st`. */
+function boostStats(st, statUp, artefacts) {
+  const step = CFG.statUpgrade.step;
+  if (statUp) for (const k of CFG.statUpgrade.stats) {
+    const lvl = statUp[k] || 0;
+    if (lvl > 0 && typeof st[k] === 'number') st[k] = st[k] * (1 + step * lvl);
+  }
+  if (artefacts) for (const id of artefacts) {
+    const A = ARTEFACTS[id]; st[A.stat] *= 1 + A.gain;
+    if (A.dodge) st.dodge = 1 - (1 - (st.dodge || 0)) * (1 - A.dodge);   // on top of the creature's own
+  }
+  st.hp = Math.round(st.hp);   // whole number for hp/maxHp
   return st;
+}
+/* Stats of the creature a dwelling sends out: its rank, the upgrades bought, the artefacts of its lineage (BEFORE hp/maxHp are fixed). Also read by the HUD. */
+function recruitStats(world, b, artefacts) {
+  return boostStats(computeStats(b.creatureId, rankNum(b.rankNum || b.rank)), b.statUp, artefacts || artefactsOf(world, b.side, b.creatureId));
 }
 /* --- Vagues --- */
 // offset (optionnel) : { dx, dy } déplacement DÉTERMINISTE depuis (b.x, LANE_Y) pour une libération en lot
@@ -1997,7 +2023,7 @@ function recruitStats(b) {
 function spawnUnit(world, b, offset) {
   if (world.units.length >= CFG.unitCap) return false;
   const rn = rankNum(b.rankNum || b.rank);
-  const st = recruitStats(b);
+  const relics = artefactsOf(world, b.side, b.creatureId), st = recruitStats(world, b, relics);
   // Placement : lot muster → offset déterministe (aucun world.rng) ; sinon décalage fixe + gigue Y seedée.
   const gate = gateOf(world, b), x0 = gate ? gate.x : b.x;   // Vishnu's strides
   if (gate) activePower(world, b.side, 'vishnou').log.push({ k: 'arrive', x: gate.x });
@@ -2052,6 +2078,7 @@ function spawnUnit(world, b, offset) {
     abilityCds: null,           // cooldowns de capacité par id (paresseux, null = aucun) — armés par consumeGauge pour les caps à cap.cooldown (générique ; aucune capacité livrée n'en porte actuellement)
 
     statUp: b.statUp || null,    // réf vers les niveaux d'amélioration de la demeure → permet de re-dériver les stats (panneau debug)
+    artefacts: relics.length ? relics : null,   // artefacts de sa lignée à sa naissance (docs/18) : elle les garde
   });
   // CAPACITÉS DE CRÉATURE (docs/14 §3.3) : pose le tableau résolu + l'état de JAUGE runtime sur l'unité, mais
   // SEULEMENT les jauges réellement utilisées par ses capacités (pas de pollution sur les unités sans capacité).
@@ -2129,13 +2156,7 @@ function recomputeLiveUnits(world) {
     if (u.dead || u.hp <= 0 || !u.creatureId) continue;
     if (u.furyBase) endFury(u);   // le profil normal d'abord, sinon la fin de la fureur rendrait les anciens chiffres
     const st = computeStats(u.creatureId, u.rankNum || u.rank);
-    if (u.statUp) {   // re-applique les améliorations de demeure à l'identique du spawn
-      const step = CFG.statUpgrade.step;
-      for (const k of CFG.statUpgrade.stats) {
-        const lvl = u.statUp[k] || 0;
-        if (lvl > 0 && typeof st[k] === 'number') st[k] = st[k] * (1 + step * lvl);
-      }
-    }
+    boostStats(st, u.statUp, u.artefacts);   // améliorations de demeure et artefacts, à l'identique du spawn
     const frac = u.maxHp > 0 ? u.hp / u.maxHp : 1;   // conserve le pourcentage de vie courant
     u.maxHp = Math.round(st.hp);
     u.hp = Math.max(1, Math.round(u.maxHp * frac));
@@ -2251,7 +2272,7 @@ function damage(world, target, amount, attack, attacker) {
   if (target.dodge > 0 && attacker && isRangedHit(attack, attacker) && world.rng() < target.dodge) {
     fxFloat(target.x, target.y - 16, tr('Esquive'), '#c9ffd6');   // i18n : à wrapper/traduire (agent i18n) ; tr() ne consomme jamais world.rng
     fxHit(target.x, target.y - 6, '#c9ffd6');
-    return;
+    return true;   // comme une parade : le coup n'a pas porté, donc ni poison ni éclaboussure
   }
   let dealt = Math.max(1, Math.round(amount * typeMult(attack, target.armor)));
   // ÉGIDE (docs/14 §9.6) : part de dégât retirée ; la créature qui frappe AU CONTACT est pétrifiée un instant.
@@ -3401,12 +3422,12 @@ function updateWorld(world, dt) {
           } else {
             sfxCombat('unitHit', u, tgt);                             // son d'impact = instant du dégât
             const parried = damage(world, tgt, u.dmg, u.attack, u);   // `u` = source → crédit Faveur de créature
-            if (!parried) biteVenom(world, u, tgt);                   // VENIN (§9.4) seulement si le coup a PORTÉ (pas paré)
+            if (!parried) { biteVenom(world, u, tgt); artefactHit(world, u, tgt, u.dmg, u.attack); }   // VENIN (§9.4) seulement si le coup a PORTÉ (pas paré)
           }
         } else {
           sfxCombat('unitHit', u, tgt);                               // son d'impact = instant du dégât
           const parried = damage(world, tgt, u.dmg, u.attack, u);     // mêlée immédiate : `u` = source → crédit Faveur de créature
-          if (!parried) biteVenom(world, u, tgt);                     // VENIN (§9.4) seulement si le coup a PORTÉ (pas paré)
+          if (!parried) { biteVenom(world, u, tgt); artefactHit(world, u, tgt, u.dmg, u.attack); }   // VENIN (§9.4) seulement si le coup a PORTÉ (pas paré)
         }
       }
     } else if (canMove(u)) {   // SOCLE DE STATUTS (docs/14 §9.7) : une unité IMMOBILISÉE (rooted : tétanie…) ne se déplace plus
@@ -3512,6 +3533,7 @@ function updateWorld(world, dt) {
     if (!tgt || tgt.dead || SimMath.hypot(tgt.x - h.src.x, tgt.y - h.src.y) > h.range + 8) return;
     sfxCombat('unitHit', h.src, tgt);                             // son d'impact À LA FRAME DE CONTACT (pas au windup)
     const parried = damage(world, tgt, h.dmg, h.attack, h.src);   // contact : le dégât (et le FX/flinch) tombe ICI ; `h.src` = source → crédit Faveur
+    if (!parried) artefactHit(world, h.src, tgt, h.dmg, h.attack);
     if (h.venom && !parried) biteVenom(world, h.src, tgt);        // VENIN (§9.4) au CONTACT, seulement si le coup a PORTÉ (une morsure PARÉE n'empoisonne pas, docs/14 §9.1)
   });
 
@@ -3573,7 +3595,10 @@ function updateWorld(world, dt) {
       if (pr.trait || pr.aoe || (pr.target && !pr.target.dead)) sfxCombat('unitImpact', pr);   // son d'impact à l'arrivée
       if (pr.trait) applyTraitHit(world, pr.src, pr.target, pr.trait);
       else if (pr.aoe) applyAbilityStrike(world, pr.src, pr.side, pr.tx, pr.ty, pr.dmg, pr.attack, pr.aoeRadius);
-      else if (pr.target && !pr.target.dead) damage(world, pr.target, pr.dmg, pr.attack, pr.src);
+      else if (pr.target && !pr.target.dead) {
+        const hit = pr.dmg * (1 - (pr.attack !== 'magie' && artefactRule(pr.target, 'shotGuard') || 0));   // Peau du lion de Némée : tirs des créatures et des tours, ni magie ni capacités
+        if (!damage(world, pr.target, hit, pr.attack, pr.src)) artefactHit(world, pr.src, pr.target, hit, pr.attack, true);
+      }
       else fxHit(pr.x, pr.y, pr.c);
     } else {
       pr.x += (dx / d) * pr.speed * dt; pr.y += (dy / d) * pr.speed * dt; pr.life -= dt;

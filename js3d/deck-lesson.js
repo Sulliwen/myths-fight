@@ -25,7 +25,7 @@ const DeckLesson = (function () {
     { wide: true, title: () => tr('Bienvenue parmi vos cartes'), next: () => tr('Commencer'),
       text: () => [tr("Pendant l'introduction, j'avais choisi vos cartes. Les prochaines viendront de votre deck, et c'est vous qui le composez."), tr('Voyons ensemble comment faire.')] },
     { title: () => tr('Quarante cartes'), spot: () => '.mfd-piles',
-      text: () => [fill(tr('Un deck compte 40 cartes, en deux pioches de {0}.'), DECK_RULES.pile), tr("La Terre bâtit votre camp : ce sont les rangs I et II. Le Ciel l'élève : ce sont les rangs III à VII et les pouvoirs divins."), fill(tr('En partie, une carte gratuite arrive toutes les {0} secondes. Vous choisissez dans quelle pioche la tirer.'), CFG.cards.drawEvery)] },
+      text: () => [fill(tr('Un deck compte 40 cartes, en deux pioches de {0}.'), DECK_RULES.pile), tr("La Terre bâtit votre camp : ce sont les rangs I et II. Le Ciel l'élève : ce sont les rangs III à VII, les pouvoirs divins et les artefacts."), fill(tr('En partie, une carte gratuite arrive toutes les {0} secondes. Vous choisissez dans quelle pioche la tirer.'), CFG.cards.drawEvery)] },
     { title: () => tr('Une carte par rang'), show: [OTHER], spot: () => '.mfd-board .mfd-card:nth-of-type(-n+2)',
       text: () => [tr("La carte de rang I construit un bâtiment. Ici, le Bois sacré, d'où sortent les Chasseresses."), tr("La carte de rang II se pose dessus et l'élève au rang II, et ainsi de suite jusqu'au rang VII."), tr("Il faut toujours la carte exacte. Et la jouer coûte de l'or.")] },
     { title: () => tr('Un rang manque'), spot: () => `.mfd-table [data-id="${LINE}"]`, allow: (name, id) => name === 'deck-tab' && id === LINE,

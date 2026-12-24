@@ -5,9 +5,9 @@
  *
  * A player only has cards when `p.cards` exists (makeWorld with opts.cards). Without it, every rule of
  * sim.js is unchanged. Every card of the deck is always in exactly one place: a pile, a discard, the
- * hand, under a building (`b.cards`) or at the Sanctuary (`p.cards.installed`).
+ * hand, under a building (`b.cards`, or `b.artefact`) or at the Sanctuary (`p.cards.installed`).
  *
- * card = { uid, kind, ref, rank } ; ref = building id (js/data.js BUILDING_DEFS), a dwelling or a tower, or power index for a 'pouvoir' ; rank for a 'rang'.
+ * card = { uid, kind, ref, rank } ; ref = building id (js/data.js BUILDING_DEFS), a dwelling or a tower, power index for a 'pouvoir', or key of ARTEFACTS ; rank for a 'rang'.
  * ===================================================================== */
 
 /* pile: where the card is drawn from; target: what it is played on. One card per lineage AND per rank (docs/18), towers included:
@@ -17,9 +17,10 @@ const CARD_KINDS = {
   tour:     { pile: 'terre', target: 'sol' },
   rang:     { pile: 'ciel',  target: 'batiment' },
   pouvoir:  { pile: 'ciel',  target: 'sanctuaire' },
+  artefact: { pile: 'ciel',  target: 'batiment' },
 };
 const CARD_PILES = ['terre', 'ciel'];
-/* The Earth holds the Mortal ranks (1 and 2), the Sky everything above and the powers. */
+/* The Earth holds the Mortal ranks (1 and 2), the Sky everything above, the powers and the artefacts. */
 function cardPile(card) { return card.rank === 2 ? 'terre' : CARD_KINDS[card.kind].pile; }
 
 function shuffleCards(list, rng) {
@@ -62,7 +63,7 @@ function updateCards(p, dt) {
   for (let i = c.placed.length - 1; i >= 0; i--) {
     const b = c.placed[i];
     if (!b.dead) continue;
-    for (const card of b.cards) discardCard(p, card);
+    for (const card of b.cards.concat(b.artefact || [])) discardCard(p, card);
     c.placed.splice(i, 1);
   }
   c.drawT = Math.max(0, c.drawT - dt);
@@ -97,20 +98,23 @@ function burnCard(p, uid) {
 
 function cardCost(p, card) {
   const K = CARD_KINDS[card.kind];
+  if (card.kind === 'artefact') return CFG.cards.artefactCost;
   if (K.target === 'sol') return BUILDING_DEFS[card.ref].cost;
   return K.target === 'batiment' ? demeureParams(card.ref, card.rank).cost : CFG.cards.powerCost;
 }
 
-/* Buildings that can receive a rank card: same lineage, or same tower, exactly one rank below. */
+/* Buildings that can receive this card. A rank: same lineage, or same tower, exactly one rank below. An artefact: a dwelling whose creature can carry it, without one yet, and whose lineage does not have this one. */
 function cardTargets(world, p, card) {
   const K = CARD_KINDS[card.kind];
   if (K.target !== 'batiment') return [];
+  if (card.kind === 'artefact') return world.buildings.filter(b => !b.dead && b.side === p.side && b.type === 'recruit' && !b.artefact && canCarry(card.ref, b.creatureId) && artefactsOf(world, p.side, b.creatureId).indexOf(card.ref) < 0);
   return world.buildings.filter(b => !b.dead && b.side === p.side && b.defId === card.ref && b.rankNum === card.rank - 1);
 }
 
-const isTowerCard = (card) => card.kind !== 'pouvoir' && BUILDING_DEFS[card.ref].type === 'tower';
-const NO_TOWER = { why: 'Aucune tour au bon rang' }, NO_DWELLING = { why: 'Aucune demeure de cette lignée au bon rang' };
-const noTarget = (card) => (isTowerCard(card) ? NO_TOWER : NO_DWELLING).why;
+const hasRank = (card) => card.kind !== 'pouvoir' && card.kind !== 'artefact';
+const isTowerCard = (card) => hasRank(card) && BUILDING_DEFS[card.ref].type === 'tower';
+const NO_TOWER = { why: 'Aucune tour au bon rang' }, NO_DWELLING = { why: 'Aucune demeure de cette lignée au bon rang' }, NO_CARRIER = { why: 'Aucune demeure ne peut le porter' };
+const noTarget = (card) => (card.kind === 'artefact' ? NO_CARRIER : isTowerCard(card) ? NO_TOWER : NO_DWELLING).why;
 
 /* Why this card cannot be played anywhere right now, or null. */
 function cardBlocked(world, p, card) {
@@ -118,7 +122,7 @@ function cardBlocked(world, p, card) {
   if (K.target === 'sol') { const r = buildBlocked(world, p, card.ref); return r && r.why; }
   if (K.target === 'batiment') {
     if (!cardTargets(world, p, card).length) return noTarget(card);
-    if (!isTowerCard(card) && demeuresAtRank(world, p, card.rank) >= rankQuota(card.rank)) return 'Quota du rang visé atteint';
+    if (card.kind === 'rang' && !isTowerCard(card) && demeuresAtRank(world, p, card.rank) >= rankQuota(card.rank)) return 'Quota du rang visé atteint';
   } else if (p.unlocked[card.ref]) return 'Déjà débloqué';
   return p.gold < cardCost(p, card) ? "Pas assez d'or" : null;
 }
@@ -139,6 +143,7 @@ function playCard(world, p, uid, target) {
   }
   if (K.target === 'batiment') {
     if (cardTargets(world, p, card).indexOf(target.b) < 0) return { ok: false, why: noTarget(card) };
+    if (card.kind === 'artefact') { p.gold -= cardCost(p, card); target.b.artefact = card; takeFromHand(p, card); return { ok: true, b: target.b }; }
     const r = evolveBuilding(world, p, target.b, true);
     if (!r.ok) return r;
     target.b.cards.push(card); takeFromHand(p, card);

@@ -3,12 +3,12 @@
  * What the player prepares before a match: the cards they own (docs/17 « Contre l'IA »), and their decks (docs/18 « L'éditeur de
  * deck »). Rules and storage only, no drawing: the screens live in js3d/decks-ui.js.
  * There is no account yet: both are kept in the browser (localStorage), as js/progress.js does.
- * A card is known everywhere by its key: 'oly_hoplite.3' (lineage or tower, and rank), 'pouvoir.3'.
+ * A card is known everywhere by its key: 'oly_hoplite.3' (lineage or tower, and rank), 'pouvoir.3', 'artefact.lion'.
  * ===================================================================== */
-const cardKey = (c) => (c.kind === 'pouvoir' ? 'pouvoir.' + c.ref : c.ref + '.' + (c.rank || 1));
+const cardKey = (c) => (hasRank(c) ? c.ref + '.' + (c.rank || 1) : c.kind + '.' + c.ref);
 /* Until 2026-12-24 towers had no rank and their key ended in .0: what the browser kept is read as rank 1. */
 const OLD_TOWER = /_tour\.0$/;
-const RANK_KEY = /^(\w+_\w+)\.([1-7])$/;   // card of a lineage or of a tower: everything but the powers
+const RANK_KEY = /^(\w+_\w+)\.([1-7])$/;   // card of a lineage or of a tower: everything but the powers and the artefacts
 function currentKeys(n) { const out = {}; for (const k in n) out[k.replace(OLD_TOWER, '_tour.1')] = n[k]; return out; }
 const towersOf = (faction) => Object.keys(BUILDING_DEFS).filter((id) => BUILDING_DEFS[id].faction === faction && BUILDING_DEFS[id].type === 'tower');
 /* Every card a deck of this pantheon may hold: { key, kind, ref, rank, pile, max }. */
@@ -22,6 +22,7 @@ const cardsOf = (function () {
     for (const L of F.lineages) ranks('lignee', L.creatureId);
     for (const id of towersOf(faction)) ranks('tour', id);
     F.powers.forEach((pw, i) => { if (pw.unlock > 0) add('pouvoir', i, undefined, R.power); });   // the others are open from the start, or come with a level
+    for (const id of artefactsFor(faction)) add('artefact', id, undefined, R.artefact);   // the same card in every pantheon that can carry it
     return (known[faction] = out);
   };
 })();
@@ -33,7 +34,7 @@ function lootTier(world, side) {
 }
 
 /* The cards of a deck that can change hands (docs/17 « Butin »), copy by copy: not the powers, which everyone has, nor rank 7, which takes a trial. */
-function lootKeys(lines) { const keys = []; for (const l of lines) if (l.kind !== 'pouvoir' && l.rank !== 7) for (let i = 0; i < l.n; i++) keys.push(cardKey(l)); return keys; }
+function lootKeys(lines) { const keys = []; for (const l of lines) if (hasRank(l) && l.rank !== 7) for (let i = 0; i < l.n; i++) keys.push(cardKey(l)); return keys; }
 /* Online stake (docs/17 « Mise »): the cards the loser gives up. Drawn from the seed of the match, so that both computers name the same ones without a word ; the winner still turns over places of their choice. */
 const stakeDraw = (lines, n, seed) => shuffleCards(lootKeys(lines), makeRNG(seed)).slice(0, n);
 
@@ -46,10 +47,10 @@ const MFCollection = (function () {
   const isOpen = (sky) => s.skies.indexOf(sky) >= 0 || (MFSettings.get('allCards') && !!CARD_DECKS[sky]);
   const here = () => MFDecks.cur().faction;
   const lineages = (sky) => FACTIONS[sky || here()].lineages.map((l) => l.creatureId).concat(towersOf(sky || here()));   // the tower is collected as a lineage is
-  /* Powers are not won yet (docs/17): every player owns each of them, those added since the last visit included. */
-  function addPowers(own) { for (const sky of SKIES) for (const c of cardsOf(sky)) if (c.kind === 'pouvoir') own[c.key] = Math.max(own[c.key] || 0, c.max); }
+  /* Powers and artefacts are not won yet (docs/17): every player owns each of them, those added since the last visit included. */
+  function addPowers(own) { for (const sky of SKIES) for (const c of cardsOf(sky)) if (!hasRank(c)) own[c.key] = Math.max(own[c.key] || 0, c.max); }
   // The cards of a starter deck, and spare towers.
-  function giveStarter(own, sky) { for (const line of CARD_DECKS[sky]) if (line.kind !== 'pouvoir') { const k = cardKey(line); own[k] = (own[k] || 0) + (line.kind === 'tour' ? L.towers : line.n); } }
+  function giveStarter(own, sky) { for (const line of CARD_DECKS[sky]) if (hasRank(line)) { const k = cardKey(line); own[k] = (own[k] || 0) + (line.kind === 'tour' ? L.towers : line.n); } }
   function fresh() {
     const own = {}; giveStarter(own, FIRST);
     addPowers(own); return { own: own, skies: [FIRST], rewards: [], lots: [], loots: [], embers: L.embers, omens: L.omens, wins: 0, seq: 0 };
@@ -115,11 +116,11 @@ const MFCollection = (function () {
     },
     /* Lifts the veil of a lot for one omen. Returns its cards, or null. */
     reveal: function (id) { const lot = s.lots.find((l) => l.id === +id); if (!lot || s.omens < 1) return null; s.omens--; const keys = unveil(lot); save(); return keys; },
-    /* Embers for one copy, 0 when this card cannot be burnt (powers and rank 7 cannot be won back). */
+    /* Embers for one copy, 0 when this card cannot be burnt (powers, artefacts and rank 7 cannot be won back). */
     burnValue: function (key) { const m = RANK_KEY.exec(key); return m ? L.burn[m[2] - 1] || 0 : 0; },
     /* Copies that no deck needs: the only ones that can be burnt or united. */
     spare: (key) => Math.max(0, real(key) - MFDecks.needed(key)),
-    /* The card obtained by uniting copies of this one, or '' (powers, and rank 7, which takes a trial). */
+    /* The card obtained by uniting copies of this one, or '' (powers, artefacts, and rank 7, which takes a trial). */
     fusion: (key) => { const m = RANK_KEY.exec(key); return m && m[2] < 6 ? m[1] + '.' + (+m[2] + 1) : ''; },
     fuse: function (key) {
       const to = this.fusion(key); if (!to || this.spare(key) < L.fuse) return '';
@@ -153,7 +154,7 @@ const MFCollection = (function () {
     /* Everything is drawn: puts the deck away. Returns the cards won, or null. */
     lootDone: function () { const l = s.loots[0]; if (!l || l.got.length < l.n) return null; s.loots.shift(); save(); return l.got.map((i) => l.keys[i]); },
     /* Online stake: does the player really own every card of this deck? And the cards a lost duel takes away. */
-    holds: (lines) => lines.every((l) => l.kind === 'pouvoir' || real(cardKey(l)) >= l.n),
+    holds: (lines) => lines.every((l) => !hasRank(l) || real(cardKey(l)) >= l.n),
     lose: function (keys) { reread(); const gone = keys.filter((k) => { if (!real(k)) return false; if (!--s.own[k]) delete s.own[k]; return true; }); save(); return gone; },
     reset: function () { s = fresh(); save(); },
     /* Lesson on decks (js3d/deck-lesson.js): the cards of a new player, and those of this deck. Nothing is saved until practice(null), which gives the player's own back. */
@@ -234,7 +235,7 @@ const MFDecks = (function () {
     sky: function (sky) { if (!CARD_DECKS[sky] || !MFCollection.open(sky)) return false; s.cur = sky; chosen(sky); save(); return true; },
     /* A pantheon has just opened: it needs a deck that can be played. `show`: the screens move to it. */
     welcome: function (sky, show) { if (show) s.cur = sky; if (!of(sky).some(ready)) { const d = starter(sky); s.decks.push(d); s.at[sky] = d; } save(); },
-    needed: (key) => Math.max(0, ...(RANK_KEY.test(key) ? s.decks : list()).map((d) => copies(d, key))),   // the same copies serve in every deck ; a power key only means something within a pantheon
+    needed: (key) => Math.max(0, ...(/^pouvoir/.test(key) ? list() : s.decks).map((d) => copies(d, key))),   // the same copies serve in every deck ; a power key only means something within a pantheon
     pick: function (i) { const d = list()[i]; if (d) { s.at[d.faction] = d; save(); } },
     add: (base) => push({ name: freshName(base), faction: cur().faction, n: {} }),
     copy: (base) => push({ name: freshName(base), faction: cur().faction, n: Object.assign({}, cur().n) }),

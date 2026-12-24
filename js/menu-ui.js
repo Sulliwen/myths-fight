@@ -309,7 +309,6 @@ const MFMenu = (function () {
     const g = game.world().progress, missing = [
       [tr('Arbre de compétences'), tr("Chaque lignée de créatures aura le sien, avec de vrais choix à faire.")],
       [tr('Attaques et pouvoirs des créatures'), tr("Beaucoup de créatures n'ont pas encore leur façon de combattre ni leurs pouvoirs.")],
-      [tr('Decks'), tr("Vous défiez l'IA avec un deck : chaque bâtiment se construit et monte de rang en posant sa carte. Les artefacts manquent encore.")],
       [tr('Éditeur de cartes'), tr('Sa carte reste face cachée dans le menu.')]];
     return `<div class="mfm-bg">${img(SKY_ART.olympe)}</div><div class="mfm-fade"></div><i class="mfm-shade"></i><div class="mfm-page"><main class="mfm-epilogue"><section>`
       + `<h1>${esc(tr('Victoire !'))}</h1><p>${esc(tr("La Grande Pyramide est tombée. Vous connaissez maintenant l'essentiel : bâtir, évoluer, foudroyer, et percer jusqu'au Sanctuaire."))}</p>`

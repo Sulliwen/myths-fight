@@ -52,7 +52,7 @@ function worldSum(world) {
   const f = new Float64Array(1), bits = new Uint32Array(f.buffer); let h = 2166136261;
   const add = (v) => { f[0] = +v || 0; for (let i = 0; i < 2; i++) h = Math.imul(h ^ bits[i], 16777619); h ^= h >>> 15; };
   for (const u of world.units) { add(u.id); add(u.x); add(u.y); add(u.hp); add(u.atkTimer); }
-  for (const b of world.buildings) { add(b.id); add(b.x); add(b.y); add(b.hp); add(b.rankNum); add(b.spawnTimer); }
+  for (const b of world.buildings) { add(b.id); add(b.x); add(b.y); add(b.hp); add(b.rankNum); add(b.spawnTimer); add(b.artefact ? b.artefact.uid : 0); }
   for (const s of ['left', 'right']) { const p = world.players[s]; add(p.gold); add(p.faveur); add(p.sanctuaire.hp); if (p.cards) { add(p.cards.drawT); for (const c of p.cards.hand) add(c.uid); } }
   add(world.t); return h >>> 0;
 }

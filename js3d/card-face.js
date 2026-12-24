@@ -19,12 +19,13 @@ const CardFace = (function () {
     legendaire:   { css: 'is-t4', lo: '#8A5208', mid: '#F2C14E', hi: '#FFF6C8', enamel: '#4D1230', sky: ['#7A3D10', '#FFE08A'], deco: 4 },
     tour:         { css: 'is-tour', lo: '#5D5B66', mid: '#B9B7BE', hi: '#F6F5F9', enamel: '#33323D', sky: ['#6D7F99', '#C3BFAE'], deco: 1 },
     pouvoir:      { css: 'is-pouvoir', lo: '#36217A', mid: '#8A6AD6', hi: '#DCCFFF', enamel: '#1F1244', sky: ['#1C1240', '#6A4BB8'], deco: 3 },
+    artefact:     { css: 'is-artefact', lo: '#1D5548', mid: '#5FA892', hi: '#D6FFF0', enamel: '#0C2F2A', sky: ['#0C2F2A', '#5FA892'], deco: 3 },   // green patina of old bronze
   };
   const METAL = (M) => [[0, M.hi], [0.16, M.mid], [0.34, M.lo], [0.5, M.mid], [0.6, M.hi], [0.74, M.mid], [1, M.lo]];
-  /* Frame of a card: its tier (ranks 5 and 6 have their own). A tower is of stone at its first tier ; a power has no rank. */
+  /* Frame of a card: its tier (ranks 5 and 6 have their own). A tower is of stone at its first tier ; a power and an artefact have no rank. */
   function kindOf(card) {
     const r = card.rank || 1;
-    if (card.kind === 'pouvoir') return 'pouvoir';
+    if (!hasRank(card)) return card.kind;
     return r < 3 && isTowerCard(card) ? 'tour' : r === 5 || r === 6 ? 'mythologique' : tierOfRank(r);
   }
   const portrait = (ref, rank) => `assets/ui/cards/${ref}-${cardPortraits(ref)[rank - 1]}.webp`;

@@ -49,13 +49,14 @@ function aiTryEvolve(world, p, lvl) {
 }
 
 /* --- With cards (docs/18) --- */
-/* The deck of an AI: lineages drawn at random for each game, copies set by her level (AI_LEVELS), powers she knows how to use. */
+/* The deck of an AI: lineages drawn at random for each game, copies set by her level (AI_LEVELS), powers she knows how to use, artefacts her first lineage can carry. */
 function aiDeck(faction, level, rng) {
   const D = aiLevelDef(level).deck, homes = [], order = FACTIONS[faction].buildOrder, pool = order.filter(id => BUILDING_DEFS[id].type === 'recruit');
   const pick = (list) => list.splice(Math.floor(rng() * list.length), 1)[0];
   for (const copies of D.lines) homes.push(...rankCards(pick(pool), copies));
   const powers = FACTIONS[faction].powers.map((d, i) => i).filter(i => AI_BUYS.includes(FACTIONS[faction].powers[i].behavior));
   const gods = []; for (let i = 0; i < D.powers && powers.length; i++) gods.push({ kind: 'pouvoir', ref: pick(powers), n: 1 });
+  const relics = Object.keys(ARTEFACTS).filter(id => canCarry(id, homes[0].ref)); for (let i = 0; i < (D.artefacts || 0) && relics.length; i++) gods.push({ kind: 'artefact', ref: pick(relics), n: 1 });
   return homes.concat(rankCards(order.find(id => BUILDING_DEFS[id].type === 'tower'), D.tower, 'tour'), gods);
 }
 function aiCards(p, seed) { return initCards(p, seed, aiDeck(p.faction, p.aiLevel, makeRNG(seed >>> 0))); }
@@ -63,6 +64,7 @@ function aiCards(p, seed) { return initCards(p, seed, aiDeck(p.faction, p.aiLeve
 /* How far a card is from being playable: 0 now (gold aside), 1 or more = ranks still missing below it, Infinity = never. */
 function aiCardGap(world, p, lvl, card, mine) {
   if (card.kind === 'pouvoir') return lvl.cast && !p.unlocked[card.ref] ? 0 : Infinity;
+  if (card.kind === 'artefact') return cardTargets(world, p, card).length ? 0 : 1;
   if (card.kind !== 'rang') return 0;
   if (card.rank > lvl.evolve) return Infinity;
   const below = mine.filter(b => b.defId === card.ref && b.rankNum < card.rank).map(b => b.rankNum);
@@ -72,6 +74,11 @@ function aiCardGap(world, p, lvl, card, mine) {
 function aiPressed(world, p) {
   const near = u => Math.abs(u.x - p.sanctuaire.x) < MAP_W / 2, foes = visibleFoes(world, p).filter(near).length;
   return foes > 1 && foes > alliesOf(world, p).filter(near).length;
+}
+/* Where to lay a card: an artefact goes to the strongest lineage, the sum of the ranks of its dwellings. */
+function aiCardTarget(world, p, card, homes) {
+  const strength = (b) => homes.reduce((n, h) => n + (h.defId === b.defId ? h.rankNum : 0), 0), list = cardTargets(world, p, card);
+  return card.kind === 'artefact' ? list.reduce((best, b) => (strength(b) > strength(best) ? b : best)) : list[0];
 }
 /* One decision with cards: raise the most advanced building, install a power, build, or else pay for one more card. Cards that serve no purpose are burnt. */
 function aiPlayCards(world, p, lvl) {
@@ -88,6 +95,7 @@ function aiPlayCards(world, p, lvl) {
     if (gap.get(card) > 0 || !onlyGold(card)) return 0;
     if (card.kind === 'rang') return isTowerCard(card) && card.rank >= top ? 0 : 10 + card.rank;
     if (card.kind === 'pouvoir') return top >= (p.faction === 'khemet' ? AI_KHEMET_POWER_FROM : AI_POWER_FROM) ? 12 : 0;   // the first power of Khemet only serves near the Pyramid: the second one comes sooner
+    if (card.kind === 'artefact') return homes.length > 2 ? 11 : 0;   // after the ranks
     if (isTowerCard(card) && pressed && towers < AI_TOWERS_PRESSED) return 20;
     return isTowerCard(card) ? (homes.length > 2 && towers < towerMax ? 1 : 0) : 2;
   };
@@ -95,8 +103,9 @@ function aiPlayCards(world, p, lvl) {
   const spare = c.hand.some(k => k.kind === 'lignee' && wanted(k)) ? 120 : 0;   // a rank never takes the gold of the next dwelling
   if (pressed && towers < AI_TOWERS_PRESSED && c.hand.some(k => wanted(k) === 20 && p.gold < cardCost(p, k))) return false;   // a tower costs more than a dwelling: she saves for it
   for (const card of c.hand.filter(k => wanted(k)).sort((a, b) => wanted(b) - wanted(a) || same(a) - same(b) || cardCost(p, a) - cardCost(p, b) || a.uid - b.uid)) {
+    if (card.kind === 'artefact' && p.gold < cardCost(p, card)) return false;   // she saves for it, otherwise a cheaper card always comes first
     if (cardBlocked(world, p, card) || (card.kind === 'rang' && p.gold < cardCost(p, card) + spare)) continue;
-    const K = CARD_KINDS[card.kind].target, at = K === 'sol' ? findFreeSpot(world, p, card.ref) : K === 'batiment' ? { b: cardTargets(world, p, card)[0] } : {};
+    const K = CARD_KINDS[card.kind].target, at = K === 'sol' ? findFreeSpot(world, p, card.ref) : K === 'batiment' ? { b: aiCardTarget(world, p, card, homes) } : {};
     if (at && playCard(world, p, card.uid, at).ok) return true;
   }
   const saving = c.hand.some(k => wanted(k));   // a card only waits for its gold
