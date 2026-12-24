@@ -87,7 +87,7 @@ function aiPlayCards(world, p, lvl) {
   const towerMax = Math.max(1, Math.floor(homes.length / aiLevelDef(p.aiLevel).deck.lines.length)), wanted = (card) => {   // 0: not now, whatever the gold
     if (gap.get(card) > 0 || !onlyGold(card)) return 0;
     if (card.kind === 'rang') return isTowerCard(card) && card.rank >= top ? 0 : 10 + card.rank;
-    if (card.kind === 'pouvoir') return top >= AI_POWER_FROM ? 12 : 0;
+    if (card.kind === 'pouvoir') return top >= (p.faction === 'khemet' ? AI_KHEMET_POWER_FROM : AI_POWER_FROM) ? 12 : 0;   // the first power of Khemet only serves near the Pyramid: the second one comes sooner
     if (isTowerCard(card) && pressed && towers < AI_TOWERS_PRESSED) return 20;
     return isTowerCard(card) ? (homes.length > 2 && towers < towerMax ? 1 : 0) : 2;
   };
@@ -261,7 +261,7 @@ function aiKhemet(world, p, lvl) {
   if (p.toggles[crue] && (near || !hurt)) toggleDivine(world, p, crue);
   const fighting = world.units.filter(u => !u.dead && u.side === p.side && u.faceTgt).length;
   if (p.toggles[sek] && (near || !fighting || p.faveur < max * 0.25)) toggleDivine(world, p, sek);   // put out in time
-  if (near || p.toggles[pes] || p.toggles[crue] || p.toggles[sek] || p.ai.castT > 0 || p.faveur < max * 0.9) return;
+  if (near || p.toggles[pes] || p.toggles[crue] || p.toggles[sek] || p.ai.castT > 0 || p.faveur < max * 0.6) return;
   p.ai.castT = lvl.castWait;
   if (powerUnlocked(p, pes)) {
     const R = powerDef(p, pes).radius, crowd = u => foes.filter(o => groundDist(o, u.x, LANE_Y) <= R).length;
@@ -269,7 +269,8 @@ function aiKhemet(world, p, lvl) {
     if (n >= lvl.castMin) { toggleDivine(world, p, pes, best.x, LANE_Y); return; }
   }
   if (powerUnlocked(p, crue) && hurt >= lvl.castMin) { toggleDivine(world, p, crue); return; }
-  if (powerUnlocked(p, sek) && !p.fury && fighting >= lvl.castMin) toggleDivine(world, p, sek);
+  if (powerUnlocked(p, sek) && !p.fury && fighting >= lvl.castMin) { toggleDivine(world, p, sek); return; }
+  if (powerUnlocked(p, crue) && hurt >= 2) toggleDivine(world, p, crue);   // nothing better to do with this Favour
 }
 
 /* What the AI does with the first powers of each faction, by behavior of the very first one. */
