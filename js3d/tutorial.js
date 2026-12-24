@@ -157,6 +157,8 @@ const Tutorial = (function () {
     { part: 4, title: () => tr('Choisir une demeure'), allow: {}, cam: (w) => ({ x: mine(w, HOME).x + 30, y: mine(w, HOME).y, zoom: 0.7 }), pin: (w) => above(mine(w, HOME), 4),
       enter: () => { MFUI.selected = null; },
       text: () => [touch() ? tr("Touchez votre Gymnase pour ouvrir sa fiche.") : tr("Cliquez sur votre Gymnase pour ouvrir sa fiche.")], goals: () => [[tr('Ouvrir la fiche du Gymnase'), (w) => MFUI.selected === mine(w, HOME)]] },
+    { part: 4, title: () => tr('La fiche du Gymnase'), spot: () => '.mfh-sheet', tick: (w) => { MFUI.selected = mine(w, HOME); },   // the sheet the player just opened stays: Athena explains it, and « Continuer » closes it
+      text: () => [tr("Elle dit quelle créature naît ici, et à quel rythme. Ses valeurs s'améliorent une à une, contre de l'or."), tr("Les cases 1 à 7 sont les rangs du Gymnase. Dessous, la fiche annonce la carte et l'or qu'il faut pour le suivant.")] },
     evolveStep(2, { title: () => tr('Évoluer'), enter: () => { MFUI.selected = null; }, text: () => [fill(tr("Le rang II demande sa carte, et {0} or."), rankCost(2)), tr('Glissez la carte de rang II sur le Gymnase.'), tr("Seule cette demeure change : ses prochaines créatures naîtront plus fortes. Celles qui marchent déjà restent comme elles sont.")] }),
     { part: 4, wide: true, title: () => tr('Sept rangs, quatre paliers'), board: ranksBoard,
       text: () => [tr("Changer de palier change la créature et peut lui donner un pouvoir. Les places sont comptées, toutes lignées confondues : une seule demeure peut atteindre le rang 7.")] },
