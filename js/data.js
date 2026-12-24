@@ -1219,7 +1219,7 @@ const FACTIONS = {
       // 2. Serpopard — mêlée/contrôle ; signature Enlacement mortel (immobilise + dégâts).
       // Contrat de mêlée, identique aux quatre paliers (même moteur félin) : la gueule claque à l'image 16/32 du clip Attack → 0,5. Au rang 7, la tête à couronne
       //   blanche mord. Queue de serpent dès le rang 3 : licence demandée par le concepteur (docs/05). Miroir du contrat khe_serpopard (js3d/models.js).
-      { id: 'serpopard', role: 'melee', b: 'Antre du Serpopard', lignee: "Félin prédynastique", meleeImpactFrac: 0.5,
+      { id: 'serpopard', role: 'melee', base: { hp: 58 }, b: 'Antre du Serpopard', lignee: "Félin prédynastique", meleeImpactFrac: 0.5,
         noms: { mortel: "Léopard du Nil", mythique: "Serpopard", mythologique: "Serpopard de Narmer", legendaire: "Serpopard des Deux Terres" },
         rankLore: {
           mortel: "Le léopard des rives du Nil. Dans les hautes herbes, on ne voit que sa tête et son dos : le guetteur jure que son cou n'a pas de fin. Le guetteur se trompe. Pour l'instant.",
@@ -1246,7 +1246,7 @@ const FACTIONS = {
       //   de la lignée : son lien avec les Sept n'est pas dans la stèle (interprétation moderne). Cf. docs/05 et docs/15 §4.
       // Contrat de mêlée, identique aux quatre paliers : le dard est planté à l'image 18/36 du clip Attack (extension max de l'os Stinger) → 0,5.
       //   Miroir du contrat khe_scorpion (js3d/models.js).
-      { id: 'scorpion', role: 'aoe', b: 'Nid des Sept', lignee: "Scorpions d'Isis", meleeImpactFrac: 0.5,
+      { id: 'scorpion', role: 'aoe', base: { hp: 84 }, b: 'Nid des Sept', lignee: "Scorpions d'Isis", meleeImpactFrac: 0.5,
         noms: { mortel: "Scorpion noir", mythique: "Befen", mythologique: "Tefen, dard des Sept", legendaire: "Isis-Hededyt" },
         rankLore: {
           mortel: "Il dort sous la pierre plate, et la pierre est chaude. Celui qui la soulève n'a qu'une chose à apprendre, et il l'apprend une fois.",
@@ -1270,7 +1270,7 @@ const FACTIONS = {
       // 6. Sobek — lourd/siège ; signature Terreur (repousse à l'engagement).
       // Contrat de mêlée, identique aux quatre paliers (même armature reptile) : la gueule claque à l'image 18/36 du clip Attack → 0,5.
       //   Miroir du contrat khe_sobek (js3d/models.js).
-      { id: 'sobek', role: 'heavy', b: 'Bassin de Sobek', lignee: "Crocodile de Sobek", meleeImpactFrac: 0.5,
+      { id: 'sobek', role: 'heavy', base: { hp: 112 }, b: 'Bassin de Sobek', lignee: "Crocodile de Sobek", meleeImpactFrac: 0.5,
         noms: { mortel: "Crocodile du Nil", mythique: "Crocodile de cire", mythologique: "Crocodile de Ménès", legendaire: "Sobek, fils de Neith" },
         rankLore: {
           mortel: "Un tronc qui dérive, et qui remonte le courant. Le Nil nourrit tout le monde, lui compris.",
@@ -1280,7 +1280,7 @@ const FACTIONS = {
         },
         lore: "Le crocodile du Nil ; le crocodile de cire, qu'un prêtre jeta dans l'eau et qui devint vrai ; le crocodile de Ménès, qui porta le premier roi sur son dos à travers le lac ; puis Sobek, fils de Neith, seigneur de Shedet, au visage vigilant. Terreur : effraie et repousse brièvement les mêlées légères à l'engagement." },
       // 7. Faucon de Rê — volant ; signature Éclair solaire (tir perçant, anti-aérien).
-      { id: 'aigle', role: 'flyer', b: 'Pic de Rê', lignee: "Faucon de Rê", projReleaseFrac: 0.476,
+      { id: 'aigle', role: 'flyer', base: { hp: 52, dmg: 9 }, b: 'Pic de Rê', lignee: "Faucon de Rê", projReleaseFrac: 0.476,
         noms: { mortel: "Faucon du désert", mythique: "Faucon solaire de Rê", mythologique: "Faucon d'or", legendaire: "Rê-Horakhty" },
         rankLore: {
           mortel: "Il tourne si haut que la chaleur le porte. À midi, on ne peut pas le regarder : il s'est mis devant le soleil.",
