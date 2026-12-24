@@ -219,6 +219,7 @@
 .mfm-panels > section .mfm-row { min-height: max(38px, calc(var(--u) * 50)); } .mfm-panels > section .is-note { font-size: max(12px, calc(var(--u) * 18)); }
 .mfm-seg { display: flex; padding: 3px; border-radius: 9px; background: #D6C7A8; }
 .mfm-seg button { min-width: calc(var(--u) * 62); min-height: max(38px, calc(var(--u) * 44)); padding: 0 calc(var(--u) * 14); border-radius: 7px; font-size: max(13px, calc(var(--u) * 19)); font-weight: 700; white-space: nowrap; }
+.mfm-row .mfm-seg:has(> :nth-child(5)) { flex: 0 1 max(276px, calc(var(--u) * 372)); min-width: 0; } .mfm-row .mfm-seg:has(> :nth-child(5)) button { flex: 1 1 0; min-width: 0; padding: 0; }   /* many choices (game speed): they share the row */
 .mfm-seg button[aria-pressed="true"] { background: var(--ink); color: #FFE9C8; }
 .mfm-toggle { position: relative; width: 76px; height: 40px; border-radius: 20px; background: #9A8772 !important; }
 .mfm-toggle::after { content: ''; position: absolute; top: 5px; left: 5px; width: 30px; height: 30px; border-radius: 50%; background: #FFF9EC; transition: left .15s; }

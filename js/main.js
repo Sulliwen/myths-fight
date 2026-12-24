@@ -1548,8 +1548,11 @@ function frame(now) {
 
   if (MFUI.mode === 'play') {
     const sdt = dt * (MFSettings.get('gameSpeed') || 1);
-    updateWorld(world, sdt);
-    for (const s of ['left', 'right']) { const ap = world.players[s]; if (ap.isAI) updateAI(ap, world, sdt); }
+    const step = simSteps(sdt);
+    for (let i = 0; i < step.n && world.state !== 'over'; i++) {
+      updateWorld(world, step.dt);
+      for (const s of ['left', 'right']) { const ap = world.players[s]; if (ap.isAI) updateAI(ap, world, step.dt); }
+    }
     updateRaAim(sdt);   // mode manuel de Rê : la cible rattrape le curseur avec inertie (raAimRate)
     if (world.state === 'over') { MFUI.mode = 'over'; (world.winner === player().side ? Sound.win : Sound.lose)(); }
   }

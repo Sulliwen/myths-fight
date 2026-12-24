@@ -170,7 +170,11 @@ const MFEnv = (function () {
 })();
 
 /* --- Réglages joueur (persistés, partagés par les rendus 2D et 3D) — voir docs/07 --- */
-const SPEED_STEPS = [1, 1.5, 2];   // vitesse de jeu sélectionnable
+const SPEED_STEPS = [1, 1.5, 2, 3, 4, 6];   // vitesse de jeu sélectionnable
+/* Game time of one frame, cut into equal steps the simulation can take: at ×6 a single step would cover up to 0.3 s and
+ * jump over blows and moves. 1/30 s is the step the balance is measured with (tools/equilibre.js). */
+const SIM_STEP = 1 / 30;
+function simSteps(sdt) { const n = Math.max(1, Math.ceil(sdt / SIM_STEP - 0.05)); return { n: n, dt: sdt / n }; }   // 0.05: a hair over one step stays one step
 // Environnement local de dev (localhost/127.0.0.1, hôtes *.local, ou ouverture en file://) vs
 // version déployée (Render, domaine public). Sert à choisir des défauts différents (ex. debug).
 function isLocalEnv() {
@@ -2538,7 +2542,7 @@ function codexGuide() {
     "",
     { h: tr('Contrôles') },
     tr("Clic gauche : poser, sélectionner, cibler. Clic droit ou Échap : annuler."),
-    tr("Molette : zoom. Souris au bord ou flèches du clavier : défilement. Alt et clic glissé : angle de vue."),
+    tr("Molette : zoom. Souris au bord ou flèches du clavier : défilement. Molette enfoncée et glissée : angle de vue."),
     tpl("Touche « {0} » : couper le son. Échap : pause.", kl((typeof Keybinds !== 'undefined') ? Keybinds.get('mute') : 'KeyM')),
   ];
 }

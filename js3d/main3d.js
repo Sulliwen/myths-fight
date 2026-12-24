@@ -255,9 +255,9 @@ function drumTap() {
   return true;
 }
 function strikeDrum(i) { order({ k: 'cast', i: i }, (r) => { if (r.missed) Sound.error(); }); }   // a good beat is heard through Sound.powers
-let orbiting = false, orbLastX = 0, orbLastY = 0;   // ALT + clic gauche glissé = changer l'angle caméra
+let orbiting = false, orbLastX = 0, orbLastY = 0;   // clic molette glissé = changer l'angle caméra
 /* --- Sélection RTS au cliqué-glissé (marquee), souris/desktop seulement (docs/01) ---
- * Le glissé gauche SANS Alt (l'orbite caméra reste sur ALT+glisser, le pan sur les bords) arme un
+ * Le glissé gauche (l'orbite caméra est sur le clic molette, le pan sur les bords) arme un
  * marquee : pending au mousedown, glissé au-delà du seuil, résolution au mouseup (pickInMarquee :
  * demeures alliées, sinon une seule créature). Coords en PIXELS PLEIN ÉCRAN (comme project()/e.clientX). */
 const MARQUEE_DRAG_3D = 6;   // px écran au-delà desquels un clic devient un glissé (marquee)
@@ -273,6 +273,7 @@ function resolveMarquee3D() {
   if (MFUI.selected) Sound.select();
 }
 hud.addEventListener('mousemove', e => {
+  if (orbiting && !(e.buttons & 4)) orbiting = false;   // molette relâchée hors de la fenêtre : le mouseup n'est jamais arrivé
   if (orbiting) {
     orbitCamera((e.clientX - orbLastX) * 0.005, -(e.clientY - orbLastY) * 0.005);   // droite → pivote à droite ; haut → plus en plongée
     orbLastX = e.clientX; orbLastY = e.clientY; return;
@@ -284,7 +285,7 @@ hud.addEventListener('mousemove', e => {
   }
 });
 window.addEventListener('mouseup', e => {
-  orbiting = false;
+  if (e.button === 1) { if (orbiting) { orbiting = false; setMouse(e); } return; }
   if (e.button === 0 && Cards3D.busy() && !MFUI.aim) { setMouse(e); if (Cards3D.up()) return; }
   if (e.button === 0 && MFUI.pull) { setMouse(e); endPull(); return; }
   if (e.button === 0 && MFUI.aim) { setMouse(e); trackAim(); commitPlacement(); return; }
@@ -295,9 +296,13 @@ window.addEventListener('mouseup', e => {
   }
 });
 hud.addEventListener('mousedown', e => {
+  if (e.button === 1) {   // orbite caméra ; preventDefault : sinon le navigateur lance son défilement automatique
+    e.preventDefault(); Sound.resume();
+    if (MFUI.mode === 'play') { orbiting = true; orbLastX = e.clientX; orbLastY = e.clientY; }
+    return;
+  }
   if (e.button !== 0) return;
   Sound.resume(); setMouse(e);
-  if (e.altKey && MFUI.mode === 'play') { orbiting = true; orbLastX = e.clientX; orbLastY = e.clientY; e.preventDefault(); return; }   // orbite caméra
   if (Cards3D.down()) return;   // saisie d'une carte de la main
   if (startPull() || drumTap()) return;
   // Marquee : armé seulement hors bouton HUD et hors visée/placement. Les chemins HUD/visée/placement
@@ -378,7 +383,7 @@ hud.addEventListener('touchmove', e => {
   if (bestiaireOpen()) return;
   if (e.touches.length === 2) {
     cancelTouchHold();   // 2 doigts = geste caméra → jamais un appui maintenu
-    // pinch = zoom (3D) ; centre des 2 doigts glissé = orbite (équivaut ALT+glisser)
+    // pinch = zoom (3D) ; centre des 2 doigts glissé = orbite (équivaut au clic molette glissé)
     const d = dist2(e.touches[0], e.touches[1]);
     if (tPinchDist > 0) setZoom(tPinchZoom * (tPinchDist / Math.max(1, d)));   // écarter = zoomer (zoom = largeur visible → ratio inversé)
     const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2, cy = (e.touches[0].clientY + e.touches[1].clientY) / 2;
@@ -502,7 +507,7 @@ window.addEventListener('keydown', e => {
   if (act && act.indexOf('power') === 0) { if (e.repeat) return; const i = +act.slice(5) - 1; if (FACTIONS[player().faction].powers[i]) tryDivineMode(i); return; }
 });
 window.addEventListener('keyup', e => { panKeys.delete(e.code); });
-window.addEventListener('blur', () => { panKeys.clear(); });   // fenêtre quittée touche enfoncée : le keyup n'arrive jamais
+window.addEventListener('blur', () => { panKeys.clear(); orbiting = false; });   // fenêtre quittée touche enfoncée : le keyup n'arrive jamais
 // Le joueur a-t-il la Protection de Rê active en mode manuel (visée libre) ?
 function raManualActive(p) { return p.raManual && raManualUnlocked(p) && litPower(p, 'ra_burn') >= 0; }
 // Mode manuel de Rê : projette le curseur au sol ; la cible RATTRAPE ce point avec de la « lourdeur »
@@ -1270,7 +1275,7 @@ const PAN_KEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], Arr
 const panKeys = new Set();     // flèches du clavier actuellement enfoncées (e.code)
 function cameraScroll(dt) {
   panDir = 0; panDirV = 0;
-  if (orbiting) return;        // pas pendant l'orbite (ALT + glisser)
+  if (orbiting) return;        // pas pendant l'orbite (clic molette glissé)
   const panH = canPan(), panV = canPanV();
   let kx = 0, ky = 0;
   for (const code of panKeys) { kx += PAN_KEYS[code][0]; ky += PAN_KEYS[code][1]; }   // deux flèches opposées s'annulent
@@ -1353,10 +1358,13 @@ function frame(now) {
   Duel.sync();
   if (net && world.state === 'over' && (MFUI.mode === 'pause' || MFUI.mode === 'options')) MFUI.mode = 'play';
   if (MFUI.mode === 'play' && modelsReady()) {   // the game waits for its first models, behind the loading screen (js/menu-ui.js)
-    if (!still && !net) updateWorld(world, sdt);
+    const step = simSteps(sdt);   // online, Duel.advance has already played the turns of the server
+    for (let i = 0; i < step.n && !still && !net && world.state !== 'over'; i++) {
+      updateWorld(world, step.dt);
+      for (const s of ['left', 'right']) { const ap = world.players[s]; if (ap.isAI && !Tutorial.aiSleeps()) updateAI(ap, world, step.dt); }
+    }
     if (spellsDebug(player())) world.debugged = true;   // partie aidée (bouton MAX) : elle ne compte pas pour ouvrir le Bac à sable
     if (MFUI.duskIn !== world && twilight(world) > 0) { MFUI.duskIn = world; toast(tr('Crépuscule des dieux : pouvoirs et tours faiblissent, les Sanctuaires se fissurent.')); MFUI.toastT = 6; }   // told once per game
-    for (const s of ['left', 'right']) { const ap = world.players[s]; if (ap.isAI && !Tutorial.aiSleeps()) updateAI(ap, world, sdt); }
     if (DEMO) DEMO.tick(sdt); else if (!Tutorial.holdsCamera()) cameraScroll(dt);
     updateRaAim(sdt);   // mode manuel de Rê : la cible rattrape le curseur avec inertie (raAimRate)
     if (world.state === 'over') { MFUI.mode = 'over'; recordWin(); (world.winner === player().side ? Sound.win : Sound.lose)(); }

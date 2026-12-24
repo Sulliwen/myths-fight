@@ -244,7 +244,7 @@ const Tutorial = (function () {
     const s = STEPS[at = i]; S = { t: 0, check: 0, done: [], flip: !!s.right && !tall(), folded: false };   // folded: her sheet is a small bar, until the next step
     cancelPlacing(); if (Cards3D.busy()) Cards3D.cancel(); MFUI.divineMode = null; MFUI.buildMenu = false; MFUI.toastT = 0;
     if (s.enter) s.enter(w, S);
-    if (s.cam) { const c = s.cam(w); const low = window.innerHeight < 540; fly = { x: wx(c.x), z: low && c.y !== undefined ? wz(c.y) : 0, zoom: defaultZoom(window.innerWidth) * Math.max(c.zoom || 1, low ? LOW_SCREEN : 0), t: 0 }; }   // y: depth to look at on a low screen, where the dwellings slide under the top bar
+    if (s.cam) { const c = s.cam(w); const low = window.innerHeight < 540, z = defaultZoom(window.innerWidth) * Math.max(c.zoom || 1, low ? LOW_SCREEN : 0); fly = { x: framedPanX(wx(c.x), z), z: low && c.y !== undefined ? wz(c.y) : 0, zoom: z, t: 0 }; }   // y: depth to look at on a low screen, where the dwellings slide under the top bar
   }
   function next() { if (on && at < STEPS.length - 1) { Sound.select(); go(at + 1, world); } }
   /* The player has seen enough: same reward as the end of the last lesson, then the main menu. */

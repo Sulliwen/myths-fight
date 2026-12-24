@@ -88,7 +88,7 @@ window.PowerDemo = (() => {
     S = stage(D, world, level); MFUI.mode = 'play'; look(D.scene.view[0]);
     parent.postMessage({ mfPowerText: HUD3D.powerText(D.idx) }, location.origin);
   }
-  function look(x) { setZoom(D.scene.view[1]); panX = wx(x); clampPan(); fitCamera(); }
+  function look(x) { setZoom(D.scene.view[1]); panX = framedPanX(wx(x), zoom); clampPan(); fitCamera(); }
   function play(id, lvl) { const next = open(id); if (!next) return; D = next; level = +lvl || 0; restart(); }
   function tick(dt) {
     if (step(D, world, S, dt)) { restart(); return; }

@@ -55,7 +55,7 @@ function defaultZoom(w) {
   if (!touch) return CAM_DEFAULT_ZOOM;                          // desktop souris : strictement inchangé
   return clamp(Math.min(CAM_DEFAULT_ZOOM, w / CAM_TARGET_PXU), ZOOM_MIN, ZOOM_MAX);
 }
-// Orbite (ALT + clic gauche glissé). Lacet (yaw) LIBRE 360° (l'anneau d'horizon masque le tour) ;
+// Orbite (clic molette glissé). Lacet (yaw) LIBRE 360° (l'anneau d'horizon masque le tour) ;
 // tangage (pitch) borné (jamais à plat ni à la verticale). Défaut = vue RTS d'origine.
 const CAM_PITCH_DEF = 51 * Math.PI / 180, CAM_PITCH_MIN = 30 * Math.PI / 180, CAM_PITCH_MAX = 72 * Math.PI / 180;
 let camYaw = 0, camPitch = CAM_PITCH_DEF;
@@ -316,25 +316,34 @@ function orbitCamera(dYaw, dPitch) {
   camPitch = clamp(camPitch + dPitch, CAM_PITCH_MIN, CAM_PITCH_MAX);
   fitCamera();
 }
-// borne le pan pour ne jamais sortir de la carte (X) ni des zones de construction (Z) ; recentre quand tout
-// est visible (maxPan = 0 → l'axe ne bouge plus). Le pan vertical n'a d'effet que zoomé (profondeur visible
-// < contenu) ; dézoomé, tout le couloir tient à l'écran → panZ revient à 0.
+// How far the view may slide along the road: up to a Sanctuary in the middle of the screen. Near the widest zoom, where
+// both bases already fit, the reach shrinks steadily to 0 so that zooming out brings the whole map back without a jump.
+const SANCTUARY_PAN = wx(MAP_W - 20);
+function maxPanX() { return clamp((ZOOM_MAX - _visW) * 2, 0, SANCTUARY_PAN); }
+// Where a view of width `z` stops when it is framed FOR the player (start of a match, lessons): it looks at `x` but shows
+// no more than 5 units past the end of the map. The player may then scroll further, up to maxPanX().
+function framedPanX(x, z) {
+  const visW = camera.aspect < 1 ? Math.min(z, CAM_LANE_VIEW_H * camera.aspect) : z;   // same height cap as fitCamera
+  const max = Math.max(0, MAP_WORLD_W / 2 - visW / 2 + 5);
+  return clamp(x, -max, max);
+}
+// borne le pan : au Sanctuaire centré (X, maxPanX) et aux zones de construction (Z). Le pan vertical n'a d'effet que
+// zoomé (profondeur visible < contenu) ; dézoomé, tout le couloir tient à l'écran → panZ revient à 0.
 function clampPan() {
-  const visHalf = _visW / 2, mapHalf = MAP_WORLD_W / 2, margin = 5;   // _visW = largeur RÉELLE (plafond hauteur en portrait)
-  const maxPan = Math.max(0, mapHalf - visHalf + margin);
+  const maxPan = maxPanX();
   panX = clamp(panX, -maxPan, maxPan);
   const visDHalf = freeDepth() / 2, marginZ = 3;
   const maxPanZ = Math.max(0, MAP_WORLD_D_HALF - visDHalf + marginZ);
   panZ = clamp(panZ, -maxPanZ, maxPanZ);
 }
-function setZoom(z) { zoom = clamp(z, ZOOM_MIN, ZOOM_MAX); _zoomAuto = false; fitCamera(); clampPan(); }
+function setZoom(z) { zoom = clamp(z, ZOOM_MIN, ZOOM_MAX); _zoomAuto = false; fitCamera(); clampPan(); fitCamera(); }   // refit: the clamp may have moved the view
 // pan caméra : dxWorld le long du couloir (X), dzWorld en profondeur (Z, +Z = vers la caméra / bas d'écran)
 function panCamera(dxWorld, dzWorld) { panX += dxWorld; if (dzWorld) panZ += dzWorld; clampPan(); fitCamera(); }
 // Cadre sur le camp du joueur au démarrage (gauche pour J1, droite pour J2) ; le zoom par défaut est
 // (re)calé sur le ratio courant pour une ouverture bien cadrée en portrait comme en paysage.
-function resetCamera(side) { zoom = defaultZoom(VW); _zoomAuto = true; camYaw = 0; camPitch = CAM_PITCH_DEF; panZ = 0; fitCamera(); panX = (side === 'right') ? wx(MAP_W - 20) : wx(20); clampPan(); fitCamera(); }
-// vrai quand la largeur visible ne montre pas toute la carte (→ le pan horizontal a un effet)
-function canPan() { return _visW / 2 < MAP_WORLD_W / 2 - 5; }
+function resetCamera(side) { zoom = defaultZoom(VW); _zoomAuto = true; camYaw = 0; camPitch = CAM_PITCH_DEF; panZ = 0; fitCamera(); panX = framedPanX((side === 'right') ? wx(MAP_W - 20) : wx(20), zoom); clampPan(); fitCamera(); }
+// vrai quand la vue peut glisser le long du couloir (faux au dézoom maximum : les deux bases sont déjà cadrées)
+function canPan() { return maxPanX() > 1; }
 // vrai quand la profondeur visible ne montre pas tout le contenu (→ le pan vertical a un effet, surtout zoomé)
 function canPanV() { return freeDepth() / 2 < MAP_WORLD_D_HALF - 1; }
 // largeur monde réellement visible (≤ zoom à cause du plafond de hauteur en portrait) — pour le pan tactile
