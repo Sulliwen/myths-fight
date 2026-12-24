@@ -295,7 +295,7 @@ const CFG = {
   // améliorations du Sanctuaire (payées en or) :
   divineUp: { baseCost: 130, growth: 1.5, cdStep: 0.1, minCd: 8, maxCdLvl: 6 },   // puissance/cooldown
   faveurUp: { baseCost: 150, growth: 1.6, step: 40, maxLvl: 6 },                   // +capacité de Faveur
-  // Améliorations de caractéristiques par demeure (bâtiment recrutement) — payées en or, infinies, par stat.
+  // Améliorations de caractéristiques par bâtiment — payées en or, par stat. Avec des cartes, elles ne s'achètent pas : ce sont les points de la lignée (STAT_POINTS).
   // Coût du prochain achat = baseCost × growth^(niveau actuel) ; chaque niveau ajoute step×100 % à la stat. « à équilibrer »
   statUpgrade: {
     baseCost: 60,   // or pour le 1er niveau (0→1)
@@ -547,6 +547,7 @@ const CFG = {
  *   castMin    : amas minimal d'unités ennemies pour déclencher le pouvoir divin
  *   castWait   : délai de réessai quand aucune cible (s)
  *   castPad    : délai imposé après un lancer de pouvoir (s)
+ *   points     : points de caractéristique de ses lignées, en part de ceux du joueur (docs/17)
  *   deck       : son deck, dans une partie avec cartes (docs/18) : copies des cartes de rang 1 à 7 pour chacune de ses lignées,
  *                tirées au sort à chaque partie, puis pour sa tour, et nombre de pouvoirs et d'artefacts. Mêmes règles que le joueur (DECK_RULES).
  * ===================================================================== */
@@ -555,18 +556,18 @@ const AI_POWER_FROM = 3, AI_KHEMET_POWER_FROM = 2, AI_POWER_SHARE = 0.4, AI_POWE
 const AI_LEVELS = {
   debutant: {
     nom: 'Débutant', desc: 'Apprentissage (25 %) : très lent, reste au rang Mortel, pas de pouvoir divin.',
-    difficulty: 0.25, evolve: 2, sanctuary: false, cast: false,
+    difficulty: 0.25, evolve: 2, sanctuary: false, cast: false, points: 0.5,
     deck: { lines: [[5, 2, 4, 3], [4, 2, 3, 3], [3, 1, 3, 2]], tower: [2, 1, 1], powers: 1 },   // she stays at ranks 1 and 2: more dwellings
   },
   mortelle: {
     nom: 'Mortelle', desc: 'Difficulté moyenne (50 %) : évolue en Mythique (pas de Légendaire).',
-    difficulty: 0.5, evolve: 4, sanctuary: true,
+    difficulty: 0.5, evolve: 4, sanctuary: true, points: 0.75,
     cast: true, castMin: 5, castWait: 2.0, castPad: 4.0, rhythm: 0.6,
     deck: { lines: [[4, 3, 4, 3], [3, 2, 3, 3], [3, 1, 2, 2], [2, 1, 2]], tower: [1], powers: 1 },   // four lineages: more dwellings, hence more income
   },
   mythique: {
     nom: 'Mythique', desc: 'Difficulté maximale (100 %) : build soutenu, 1 Légendaire, sorts agressifs.',
-    difficulty: 1.0, evolve: 7, sanctuary: true,
+    difficulty: 1.0, evolve: 7, sanctuary: true, points: 1,
     cast: true, castMin: 4, castWait: 1.5, castPad: 4.0, rhythm: 0.85,
     deck: { lines: [[4, 3, 3, 2, 2, 1, 1], [3, 2, 2, 2, 1], [2, 1, 2, 1], [1, 1]], tower: [3], powers: 2, artefacts: 1 },
   },
@@ -1783,11 +1784,11 @@ const CARD_DECKS = {
   olympe: [
     ...rankCards('oly_hoplite',  [4, 3, 3, 3, 2, 1, 0]),   // copies of the rank 1 to 7 cards
     ...rankCards('oly_chasseur', [3, 2, 3, 2, 0, 0, 0]),
-    ...rankCards('oly_limier',   [2, 2, 2, 2, 0, 0, 0]),
+    ...rankCards('oly_limier',   [2, 2, 3, 2, 0, 0, 0]),
     ...rankCards('oly_tour',     [3, 1, 1, 0, 0, 0, 0], 'tour'),
-    { kind: 'pouvoir', ref: 3, n: 1 },   // Colère de Poséidon ; la Foudre est le pouvoir d'ouverture
+    // Aucun pouvoir : l'Olympe a ses épreuves (TRIALS), ses pouvoirs se gagnent.
   ],
-  // Même structure pour les quatre : 3 lignées (aux rangs 6, 4 et 4), 5 cartes de tour, 1 pouvoir.
+  // Même structure pour les quatre : 3 lignées (aux rangs 6, 4 et 4), 5 cartes de tour, et 1 pouvoir tant que le panthéon n'a pas d'épreuves.
   khemet: [
     ...rankCards('khe_bia',     [4, 3, 3, 3, 2, 1, 0]),
     ...rankCards('khe_serpent', [3, 2, 3, 2, 0, 0, 0]),
@@ -1840,6 +1841,29 @@ function artefactText(id) {
 }
 /* Règles d'un deck composé par le joueur (docs/18, js/decks.js) : cartes par pioche, copies par carte, cartes de rang 7, copies d'un pouvoir ou d'un artefact, et decks par panthéon. « à équilibrer » */
 const DECK_RULES = { pile: 20, copies: 5, divine: 1, power: 1, artefact: 1, maxDecks: 4, nameMax: 18, starterName: { olympe: 'Première phalange', khemet: 'Première crue', asgard: 'Premier hiver', svarga: 'Première aube' } };
+/* Characteristic points (docs/17 « Les points de caractéristique »), per lineage, the tower included: a point is one level (CFG.statUpgrade.step) of a characteristic, for free, on every building of the lineage.
+ * max: points of a lineage, those of the start included ; each: points in one characteristic ; start: given, and where they are until the player moves them ;
+ * step: points paid with cards of the same rank: the first ones with rank 1, the next with rank 2… The AI gets a share of the player's (AI_LEVELS[].points), so that the gap stays small, placed in the order `ai`. « à équilibrer » */
+const STAT_POINTS = { max: 12, each: 5, start: { hp: 1, dmg: 1 }, step: 3, ai: ['hp', 'dmg', 'atkSpeed'] };
+/* « Défi des dieux » (docs/20, js/trials.js): each god is an opponent, who plays the pantheon the trial belongs to. « à équilibrer »
+ * power: the one he strikes with, and the one to win ; hold: seconds to last ; ai: how he plays his cards (AI_LEVELS) ; gold: what he gets on top of his income, per second ;
+ * first, every: seconds before his first strike, then between two ; min: creatures it takes to be worth one ; level: of his power at the start, one more every `grow` seconds. */
+const TRIALS = {
+  olympe: [
+    { id: 'zeus', power: 0, hold: 300, ai: 'mortelle', gold: 3, first: 30, every: 15, min: 2, level: 3, grow: 45 },
+    { id: 'poseidon', power: 3, hold: 300, ai: 'mortelle', gold: 8, first: 25, every: 18, min: 2, level: 5 },
+    { id: 'eris', power: 4, hold: 300, ai: 'mortelle', gold: 8, first: 20, every: 12, min: 2, level: 1 },
+  ],
+};
+/* « L'Égide d'Athéna » (docs/20, js/quests.js): the quest that lets a beginner beat Zeus. pieces: what each one asks, `n` in all, or in a single game (`best`) ; what every
+ * piece brings against him: `strikes` turned back on his own army, and `gold` at the start. « à équilibrer » */
+const QUESTS = {
+  egide: { trial: 'zeus', strikes: 7, gold: 50, pieces: [{ id: 'peau', stat: 'kills', n: 100 }, { id: 'serpents', stat: 'towers', n: 3 }, { id: 'meduse', stat: 'rank', n: 3, best: true }] },
+};
+/* Players from before the trials lose the power of their starter deck ; this Sky card takes its place (js/decks.js). */
+const TRIAL_GIFT = { olympe: 'oly_limier.3' };
+function trialsOf(sky) { return TRIALS[sky] || []; }
+function trialOf(sky, power) { return trialsOf(sky).find((t) => t.power === power) || null; }
 /* Portrait d'une carte de rang (assets/ui/cards/<lignée ou tour>-<n>.webp) : rang → n. Une lignée absente suit son panthéon, sinon `base` ; une tour a un modèle par palier. */
 const CARD_PORTRAITS = { base: [1, 1, 3, 3, 5, 5, 7], tower: [1, 1, 3, 3, 3, 3, 7], asgard: [1, 2, 3, 3, 5, 5, 7], svarga: [1, 2, 3, 3, 5, 5, 7],
   oly_gorgone: [1, 1, 3, 4, 5, 5, 7], khe_bia: [1, 2, 3, 4, 5, 6, 7], asg_loup: [1, 2, 3, 3, 5, 6, 7], asg_draugr: [1, 2, 3, 4, 5, 5, 7] };
@@ -1879,7 +1903,8 @@ function buildZonesFor(side, defId) { return BUILDING_DEFS[defId] && BUILDING_DE
 /* --- Modes de jeu (docs/06). `available: false` = à venir. --- */
 const GAME_MODES = [
   { id: 'intro',   nom: 'Introduction',      available: true },   // didacticiel (js3d/tutorial.js) ; il ouvre les autres (js/progress.js)
-  { id: 'ia',      nom: "Défier l'IA",       available: true },
+  { id: 'ia',      nom: "L'Arène",           available: true },
+  { id: 'defi',    nom: 'Défi des dieux',    available: true },   // épreuves où se gagnent les pouvoirs divins (docs/20)
   { id: 'decks',   nom: 'Decks',             available: true },   // 3D seulement
   { id: 'multi',   nom: 'Multijoueur',       available: false },   // en ligne ; ouvert par js3d/duel.js quand il y a un serveur
   { id: 'sandbox', nom: 'Bac à sable',       available: true },
@@ -3193,7 +3218,7 @@ const Sound = (function () {
     curFaction = faction || curFaction;
     if (!ensure() || ac.state !== 'running') return;    // attend le 1er geste utilisateur (resume)
     let want = null;
-    if (mode === 'menu' || mode === 'faction' || mode === 'multi' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext') want = 'menu';
+    if (mode === 'menu' || mode === 'faction' || mode === 'multi' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext' || mode === 'defis') want = 'menu';
     else if (mode === 'decks' || mode === 'collection' || mode === 'lots' || mode === 'ways' || mode === 'loot') want = 'decks';
     else if (mode === 'play' || mode === 'pause') want = TRACKS[faction] ? faction : 'olympe';
     // 'over' → want = null : on coupe la musique pour laisser sonner le sting de fin.

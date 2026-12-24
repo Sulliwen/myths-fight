@@ -159,7 +159,7 @@ const Tutorial = (function () {
       enter: () => { MFUI.selected = null; },
       text: () => [touch() ? tr("Touchez votre Gymnase pour ouvrir sa fiche.") : tr("Cliquez sur votre Gymnase pour ouvrir sa fiche.")], goals: () => [[tr('Ouvrir la fiche du Gymnase'), (w) => MFUI.selected === mine(w, HOME)]] },
     { part: 4, title: () => tr('La fiche du Gymnase'), spot: () => '.mfh-sheet', tick: (w) => { MFUI.selected = mine(w, HOME); },   // the sheet the player just opened stays: Athena explains it, and « Continuer » closes it
-      text: () => [tr("Elle dit quelle créature naît ici, et à quel rythme. Ses valeurs s'améliorent une à une, contre de l'or."), tr("Les cases 1 à 7 sont les rangs du Gymnase. Dessous, la fiche annonce la carte et l'or qu'il faut pour le suivant.")] },
+      text: () => [tr("Elle dit quelle créature naît ici, et à quel rythme. Les points placés dans votre deck augmentent ses valeurs."), tr("Les cases 1 à 7 sont les rangs du Gymnase. Dessous, la fiche annonce la carte et l'or qu'il faut pour le suivant.")] },
     evolveStep(2, { title: () => tr('Évoluer'), enter: () => { MFUI.selected = null; }, text: () => [fill(tr("Le rang II demande sa carte, et {0} or."), rankCost(2)), tr('Glissez la carte de rang II sur le Gymnase.'), tr("Seule cette demeure change : ses prochaines créatures naîtront plus fortes. Celles qui marchent déjà restent comme elles sont.")] }),
     { part: 4, wide: true, title: () => tr('Sept rangs, quatre paliers'), board: ranksBoard,
       text: () => [tr("Changer de palier change la créature et peut lui donner un pouvoir. Les places sont comptées, toutes lignées confondues : une seule demeure peut atteindre le rang 7.")] },
@@ -197,6 +197,8 @@ const Tutorial = (function () {
       goals: () => [[tr('Ouvrir la fiche du Sanctuaire'), (w) => MFUI.selected === w.players.left.sanctuaire]] },
     { part: 6, title: () => tr('Renforcer vos pouvoirs'), spot: () => '.mfh-sheet',
       text: () => { const P = FACTIONS.olympe.powers; return [tr("Ici, l'or rend la Foudre plus forte et plus fréquente, et agrandit votre réserve de Faveur."), fill(tr("Au niveau {0}, la Foudre ouvre l'Orage ; au niveau {1}, la Tempête. Un autre pouvoir s'installe en posant sa carte ici."), P[1].reqLvl, P[2].reqLvl)]; } },
+    { part: 6, title: () => tr('Un pouvoir se mérite'), right: true, cam: () => ({ x: 60, zoom: 0.8 }), pin: (w) => above(w.players.left.sanctuaire, 6), enter: () => { MFUI.selected = null; },   // the Lightning is only lent here (docs/20)
+      text: () => [tr("Zeus vous prête sa Foudre pour cette bataille. Ensuite, il faudra la gagner."), tr("Les pouvoirs divins sont les cartes les plus puissantes. Un seul moyen de les obtenir : remporter l'épreuve de leur dieu, dans le Défi des dieux.")] },
 
     /* 7. The battle */
     { part: 7, title: () => tr('À vous de jouer'), next: () => tr("À l'assaut"), cam: () => ({ x: MAP_W - 60, zoom: 0.8 }), pin: (w) => above(w.players.right.sanctuaire, 6),
@@ -326,7 +328,7 @@ const Tutorial = (function () {
   /* Athena's sheet, also that of the lesson on decks. o: { sub, title, text, goals, next, links: [[action, label]], fold, close, board } */
   const CROSS = 'M6 6L18 18M18 6L6 18', BARS = 'M8 5V19M16 5V19';
   function sheet(o) {
-    return `<header><img src="assets/ui/menus/athena.jpg" alt=""><div><small>${esc(tr('Athéna'))} · ${esc(o.sub)}</small><h2>${esc(o.title)}</h2></div>`
+    return `<header><img src="${o.face || 'assets/ui/menus/athena.jpg'}" alt=""><div><small>${esc(o.who || tr('Athéna'))} · ${esc(o.sub)}</small><h2>${esc(o.title)}</h2></div>`
       + (!o.fold ? '' : '<button type="button" class="mft-fold" data-do="fold"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15L12 8L19 15"/></svg></button>')
       + `<button type="button" class="mft-pause" data-do="${o.close ? 'quit' : 'pause'}" aria-label="${esc(o.close ? tr('Quitter la leçon') : tr('Pause'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${o.close ? CROSS : BARS}"/></svg></button></header>`
       + (o.board || '') + `<div class="mft-text">${o.text.map(paragraph).join('')}</div>`

@@ -13,7 +13,7 @@ let world = makeWorld(1);
 // (js/debug-stats.js) pour ré-appliquer les stats éditées aux unités vivantes.
 window.MF_getWorld = function () { return world; };
 let last = performance.now(), gt = 0;
-/* mode : 'menu' | 'faction' | 'sandbox' | 'multi' | 'options' | 'codex' | 'codextext' | 'decks' | 'collection' | 'lots' | 'ways' | 'loot' | 'play' | 'pause' | 'over' */
+/* mode : 'menu' | 'faction' | 'sandbox' | 'multi' | 'options' | 'codex' | 'codextext' | 'decks' | 'collection' | 'lots' | 'ways' | 'loot' | 'defis' | 'play' | 'pause' | 'over' */
 const MFUI = { mode: 'menu', optionsFrom: 'menu', codexFrom: 'menu', codexPage: 'histoire', difficulty: 'debutant', rebinding: null, buttons: [], selected: null, group: null, lastTap: null, divineMode: null, abilityMode: null, placing: null, aim: null, facing: null, buildMenu: false, toastMsg: '', toastT: 0, hover: null, hoverPrev: null, hoverT: 0, touchHold: false, overHud: false, mx: -9999, my: -9999, nx: 0, ny: 0, touch: (typeof MFEnv !== 'undefined' && MFEnv.touch), controlledSide: 'left', sandboxLeft: 'olympe', sandboxRight: 'khemet' };
 // Camp contrôlé par le joueur humain. Toujours 'left' hors Bac à sable ; en sandbox, bascule J1/J2 (Tab).
 const player = () => world.players[MFUI.controlledSide];
@@ -44,8 +44,11 @@ function newGame(faction, level, opts) {
   const cards = !opts.sandbox && !!CARD_DECKS[faction] && ((!opts.tutorial && MFDecks.lines(faction)) || true);   // docs/18 : le deck choisi, sinon celui de départ (toujours lui dans l'Introduction) ; une faction sans deck joue sans cartes
   const D = opts.duel;   // online: everything comes from the server, the same for both
   if (D) { world = makeWorld(D.seed, D.left, D.right, level, { duel: true, cards: D.cards, rightCards: D.rightCards, fog: D.fog }); world.tick = 0; }
-  else world = makeWorld((Math.random() * 1e9) | 0, faction, ai, level, { sandbox: !!opts.sandbox, cards: cards, fog: !opts.tutorial && MFSettings.get('fogOfWar') });
+  else world = makeWorld((Math.random() * 1e9) | 0, faction, ai, level, { sandbox: !!opts.sandbox, cards: cards, points: Array.isArray(cards) ? MFDecks.limits(faction) : null, fog: !opts.tutorial && !opts.trial && MFSettings.get('fogOfWar') });
   world.tutorial = !!opts.tutorial; Tutorial.reset(world.tutorial);
+  if (opts.trial) { const def = trialsOf(ai)[opts.trial.index], quest = Object.keys(QUESTS).find((id) => QUESTS[id].trial === def.id); startTrial(world, def, quest ? MFQuests.count(quest) : 0, (i) => MFCollection.wonPower(faction, i)); world.trial.sky = ai; world.trial.index = opts.trial.index; }   // docs/20
+  if (!opts.sandbox && !opts.tutorial && !opts.trial && !D) barPowers(world.players.left, (i) => MFCollection.hasPower(faction, i));   // powers not won yet ; the introduction lends the Lightning ; online, both computers must play the same match
+  Trials3D.reset(!!opts.trial);
   loadGameModels([faction, ai], opts.upTo);
   MFUI.selected = null; MFUI.divineMode = null; MFUI.abilityMode = null; MFUI.placing = null; MFUI.buildMenu = false; MFUI.toastT = 0;
   resetCamera(player().side);   // cadre la vue sur le camp du joueur au début de chaque partie
@@ -57,10 +60,12 @@ function startDuel(D) { MFUI.controlledSide = D.side; newGame(D.left, 'debutant'
 // Relance la partie en cours avec les mêmes panthéons (et le même niveau d'IA).
 function restartGame() {
   const l = world.players.left, r = world.players.right;
-  if (world.tutorial) startTutorial(); else if (world.sandbox) startSandbox(l.faction, r.faction); else startGame(l.faction, r.aiLevel, r.faction);
+  if (world.trial) startTrialGame(world.trial.sky, world.trial.index, l.faction); else if (world.tutorial) startTutorial(); else if (world.sandbox) startSandbox(l.faction, r.faction); else startGame(l.faction, r.aiLevel, r.faction);
 }
 // L'introduction : une vraie partie, expliquée pas à pas (js3d/tutorial.js, docs/06).
 function startTutorial() { MFUI.controlledSide = 'left'; newGame('olympe', 'debutant', { rightFaction: 'khemet', tutorial: true }); MFUI.mode = 'play'; }
+// Une épreuve du Défi des dieux (js/trials.js, docs/20).
+function startTrialGame(sky, index, faction) { MFUI.controlledSide = 'left'; newGame(faction || MFDecks.cur().faction, trialsOf(sky)[index].ai, { rightFaction: sky, trial: { index: index } }); MFUI.mode = 'play'; }
 // Bac à sable : deux factions choisies, or illimité, aucune IA. Le joueur contrôle J1 (gauche) au départ.
 function startSandbox(leftFaction, rightFaction) {
   MFUI.controlledSide = 'left';
@@ -148,12 +153,12 @@ function backOrCancel() {
   if (MFUI.mode === 'pause') { MFUI.mode = 'play'; return true; }
   if (MFUI.mode === 'faction') { MFUI.mode = 'menu'; return true; }
   if (MFUI.mode === 'multi') { Duel.leave(); MFUI.mode = 'menu'; return true; }
-  if (MFUI.mode === 'sandbox' || MFUI.mode === 'decks') { MFUI.mode = 'menu'; return true; }
+  if (MFUI.mode === 'sandbox' || MFUI.mode === 'decks' || MFUI.mode === 'defis') { MFUI.mode = 'menu'; return true; }
   if (MFUI.mode === 'lots' || MFUI.mode === 'collection') { MFUI.mode = 'decks'; return true; }
   if (MFUI.mode === 'options') { MFUI.mode = MFUI.optionsFrom || 'menu'; return true; }
   if (MFUI.mode === 'codextext') { MFUI.mode = 'codex'; return true; }
   if (MFUI.mode === 'codex') { MFUI.mode = 'menu'; return true; }
-  if (MFUI.mode === 'over') { if (Duel.on()) Duel.leave(); MFUI.mode = 'menu'; return true; }
+  if (MFUI.mode === 'over') { if (Duel.on()) Duel.leave(); MFUI.mode = world.trial ? 'defis' : 'menu'; return true; }
   return false;
 }
 window.addEventListener('resize', resize); resize();
@@ -450,6 +455,7 @@ window.addEventListener('keydown', e => {
   // Bac à sable : [Tab] bascule le camp contrôlé (J1 ↔ J2) et recadre la caméra.
   if (MFUI.mode === 'play' && world.sandbox && e.code === Keybinds.get('sandboxSide')) { e.preventDefault(); toggleControlledSide(); return; }
   if (MFUI.mode !== 'play') { if ((e.key === 'Enter' || e.key === ' ') && MFUI.mode === 'menu' && !MFMenu.focused()) { if (MFProgress.unlocked('ia')) MFUI.mode = 'faction'; else startTutorial(); } return; }
+  if (Trials3D.key(e)) { e.preventDefault(); return; }   // épreuve : Entrée ou Espace commence
   if (Tutorial.key(e)) { e.preventDefault(); return; }   // introduction : Entrée ou Espace continue
   // Flèches : défilement de la caméra tant que la touche est tenue (cameraScroll), sauf si le joueur a donné cette touche à une action.
   if (PAN_KEYS[e.code] && !Keybinds.actionForCode(e.code)) { panKeys.add(e.code); e.preventDefault(); return; }
@@ -1324,16 +1330,21 @@ function drawRaReticle(g) {
 
 /* --- Boucle --- */
 // Tous les écrans de menu sont en HTML au-dessus du canvas (js/menu-ui.js, docs/07).
-MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, sandbox: startSandbox, tutorial: startTutorial, refuses: DeckLesson.refuses, deckLesson: DeckLesson.start,
+MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, sandbox: startSandbox, tutorial: startTutorial, trial: startTrialGame, refuses: DeckLesson.refuses, deckLesson: DeckLesson.start,
   playDeck: () => startGame(MFDecks.cur().faction, MFUI.difficulty),
   preload: (faction) => requestModels([faction], 1), loading: () => (modelsReady() ? (Duel.waiting() ? 1 : null) : modelsProgress()) } });
-HUD3D.init(); Tutorial.init(); DeckLesson.init();
+HUD3D.init(); Tutorial.init(); Trials3D.init(); DeckLesson.init();
 const TRY = (/[?&]essai=(\w+)/.exec(location.search) || [])[1];   // ?essai=asgard : straight into a duel with a pantheon still locked in the menu (docs/06)
 const DEMO = window.PowerDemo;   // ?pouvoir=asgard.thorfall : one divine power, over and over, for the 3D gallery
 if (DEMO) DEMO.launch(); else if (Duel.resume() || Duel.invited()) {} else if (FACTIONS[TRY]) startGame(TRY, 'debutant', TRY === 'olympe' ? 'khemet' : 'olympe'); else MFIntro.launch();   // opening film, over the menu
 // Une victoire peut ouvrir un mode de jeu (js/progress.js) ; l'écran de fin lit world.progress.
 function recordWin() {
   if (world.duel) return;   // online: only the stake, settled by js3d/duel.js. No embers, or two friends could make them at will (docs/06 §2)
+  if (!world.sandbox && !world.tutorial && !world.debugged && !MFCollection.hasPower('olympe', 0)) {   // the quest against Zeus (docs/20): opened by the first defeat, then every game counts, won or lost
+    if (world.trial && world.trial.def.id === QUESTS.egide.trial && world.winner !== player().side) world.watched = MFQuests.open('egide', world.trial.t);
+    const got = MFQuests.record('egide', player().tally); if (MFQuests.isOpen('egide')) world.quest = got;
+  }
+  if (world.trial) { if (world.winner === player().side) world.trial.first = MFCollection.winPower(world.trial.sky, world.trial.def.power); return; }   // docs/20
   const foe = world.players[opposite(player().side)], won = world.winner === player().side;
   if (!world.sandbox && !world.tutorial && !world.debugged) {   // docs/17 « Contre l'IA »
     world.spoils = MFCollection.duelOver(won, foe.aiLevel, world.t);
@@ -1353,18 +1364,19 @@ function frame(now) {
   // Éditeur d'équilibrage (Tweakpane) : visible UNIQUEMENT en partie de Bac à sable (idempotent).
   if (window.MFDebugStats && !DEMO) MFDebugStats.setEnabled(MFSettings.get('debugMode') && world.sandbox && (MFUI.mode === 'play' || MFUI.mode === 'pause'));
   const sp = (MFUI.mode === 'play' && !DEMO) ? (MFSettings.get('gameSpeed') || 1) : 1;
-  const still = MFUI.mode === 'play' && modelsReady() && !Tutorial.tick(world, dt);   // introduction : le temps s'arrête quand Athéna parle
+  const still = MFUI.mode === 'play' && modelsReady() && (Trials3D.waits() || !Tutorial.tick(world, dt));   // introduction : le temps s'arrête quand Athéna parle
   const net = Duel.on(), sdt = net ? Duel.advance(dt) : still ? 0 : dt * sp;   // tempo de la simulation (et des animations) à la vitesse choisie ; en ligne, celui du serveur, même derrière le menu Pause
   Duel.sync();
   if (net && world.state === 'over' && (MFUI.mode === 'pause' || MFUI.mode === 'options')) MFUI.mode = 'play';
   if (MFUI.mode === 'play' && modelsReady()) {   // the game waits for its first models, behind the loading screen (js/menu-ui.js)
     const step = simSteps(sdt);   // online, Duel.advance has already played the turns of the server
     for (let i = 0; i < step.n && !still && !net && world.state !== 'over'; i++) {
+      if (world.trial) updateTrial(world, step.dt);
       updateWorld(world, step.dt);
       for (const s of ['left', 'right']) { const ap = world.players[s]; if (ap.isAI && !Tutorial.aiSleeps()) updateAI(ap, world, step.dt); }
     }
     if (spellsDebug(player())) world.debugged = true;   // partie aidée (bouton MAX) : elle ne compte pas pour ouvrir le Bac à sable
-    if (MFUI.duskIn !== world && twilight(world) > 0) { MFUI.duskIn = world; toast(tr('Crépuscule des dieux : pouvoirs et tours faiblissent, les Sanctuaires se fissurent.')); MFUI.toastT = 6; }   // told once per game
+    if (MFUI.duskIn !== world && !world.trial && twilight(world) > 0) { MFUI.duskIn = world; toast(tr('Crépuscule des dieux : pouvoirs et tours faiblissent, les Sanctuaires se fissurent.')); MFUI.toastT = 6; }   // told once per game
     if (DEMO) DEMO.tick(sdt); else if (!Tutorial.holdsCamera()) cameraScroll(dt);
     updateRaAim(sdt);   // mode manuel de Rê : la cible rattrape le curseur avec inertie (raAimRate)
     if (world.state === 'over') { MFUI.mode = 'over'; recordWin(); (world.winner === player().side ? Sound.win : Sound.lose)(); }
@@ -1380,7 +1392,7 @@ function frame(now) {
   syncPull();
   syncAbilityAim();      // Trait d'Atalante : arc BANDÉ figé sur le tireur source pendant la visée (flag client, purement visuel)
 
-  if (MFUI.mode !== 'play' && MFUI.mode !== 'pause' && MFUI.mode !== 'over') { HUD3D.sync(); Tutorial.sync(); MFMenu.sync(); DeckLesson.sync(dt); requestAnimationFrame(frame); return; }   // these menus are opaque: no scene to draw behind them
+  if (MFUI.mode !== 'play' && MFUI.mode !== 'pause' && MFUI.mode !== 'over') { HUD3D.sync(); Tutorial.sync(); Trials3D.sync(); MFMenu.sync(); DeckLesson.sync(dt); requestAnimationFrame(frame); return; }   // these menus are opaque: no scene to draw behind them
 
   syncScene(world, gt, sdt);
   Cards3D.sync(MFUI.mode === 'pause' && !net ? 0 : sdt);
@@ -1406,7 +1418,7 @@ function frame(now) {
   hctx.restore();
 
   if (!DEMO) HUD3D.sync();
-  Tutorial.sync(); MFMenu.sync(); DeckLesson.sync(dt);
+  Tutorial.sync(); Trials3D.sync(); MFMenu.sync(); DeckLesson.sync(dt);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

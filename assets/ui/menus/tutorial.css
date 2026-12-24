@@ -53,6 +53,14 @@
 
 .is-lesson .mfh-aside { display: none; } /* MAX button of the debug mode */
 
+/* Trials of the gods (js3d/trials-ui.js): what is left to do, under the duel bar */
+.is-trial .mfh-aside { display: none; } .mft.is-trial.is-wide .mft-say { width: min(calc(var(--u) * 760), 94vw); }
+.mft-goal { position: absolute; left: 50%; top: calc(var(--u) * 122); transform: translateX(-50%); min-width: calc(var(--u) * 300); max-width: 92vw; padding: calc(var(--u) * 9) calc(var(--u) * 22) calc(var(--u) * 12) !important; border-radius: calc(var(--u) * 12); background: var(--paper); box-shadow: 0 8px 20px rgba(20, 10, 14, .4); text-align: center; }
+.mft-goal p { font: 400 max(17px, calc(var(--u) * 28))/1.2 var(--title); font-variant-numeric: tabular-nums; } .mft-goal i { display: block; height: 6px; margin-top: 5px !important; border-radius: 3px; background: #C6B596; overflow: hidden; } .mft-goal b { display: block; height: 100%; background: var(--fire); transform-origin: 0 50%; transform: scaleX(0); }
+.mft-goal small { display: block; margin-top: calc(var(--u) * 7) !important; font-size: max(14px, calc(var(--u) * 19)); font-variant-numeric: tabular-nums; } .mft-goal .is-soon { color: #A3271B; font-weight: 700; }
+@media (max-aspect-ratio: 4/5) { .mft-goal { top: 122px; } }
+@media (max-height: 540px) and (min-aspect-ratio: 4/5) { .mft-goal { top: 58px; left: 8px; transform: none; min-width: 0; padding: 4px 12px 6px !important; } .mft-goal p { font-size: 16px; } .mft-goal i { height: 3px; margin-top: 2px !important; } .mft-goal small { margin-top: 3px !important; font-size: 13px; } }
+
 /* Folded: a small bar with the title of the step */
 .mft-fold svg { stroke-linejoin: round; } .is-folded .mft-fold svg { transform: rotate(180deg); }
 .is-folded .mft-text, .is-folded .mft-goals, .is-folded .mft-leave, .is-folded .mft-say small, .is-folded footer:not(:has(.mft-next)) { display: none; }

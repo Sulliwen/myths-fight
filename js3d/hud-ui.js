@@ -83,12 +83,12 @@ const HUD3D = (function () {
     },
     live: (b) => {
       for (const s of ['left', 'right']) {
-        const p = world.players[s], hp = p.sanctuaire, lvl = p.isAI && AI_LEVELS[p.aiLevel] ? AI_LEVELS[p.aiLevel].nom : '';
+        const p = world.players[s], hp = p.sanctuaire, lvl = !p.isAI ? '' : world.trial ? Trials3D.godOf(world.trial.def.id) : AI_LEVELS[p.aiLevel] ? AI_LEVELS[p.aiLevel].nom : '';
         put(b[s], '--k', Math.max(0, hp.hp / hp.maxHp).toFixed(3));
         put(b[s + 'Hp'], 'text', pct(hp.hp / hp.maxHp));
         put(b[s + 'Inc'], 'text', world.sandbox ? '' : fill(tr('+{0} or / {1} s'), num(p.income), CFG.incomeTick));
         put(b[s + 'Who'], 'text', world.sandbox ? (s === 'left' ? tr('Joueur 1') : tr('Joueur 2')) : world.duel ? (s === MFUI.controlledSide ? tr('Vous') : tr('Adversaire')) : lvl);
-        put(b[s], 'data-tip', FACTIONS[p.faction].sanctuaire + '\n' + tr('PV') + ' ' + Math.max(0, Math.round(hp.hp)) + ' / ' + hp.maxHp + (lvl ? '\n' + tr('Niveau de l’IA') + ' : ' + lvl : ''));
+        put(b[s], 'data-tip', FACTIONS[p.faction].sanctuaire + '\n' + tr('PV') + ' ' + Math.max(0, Math.round(hp.hp)) + ' / ' + hp.maxHp + (lvl && !world.trial ? '\n' + tr('Niveau de l’IA') + ' : ' + lvl : ''));
       }
       put(b.front, '--k', front().toFixed(3));
     },
@@ -204,11 +204,12 @@ const HUD3D = (function () {
   }
   const hasManualRa = (p) => powerIdx(p, 'ra_burn') >= 0 && raManualUnlocked(p);
   const faith = {
-    key: () => { const p = player(); return p.faction + powersOf(p).map((_, i) => +powerUnlocked(p, i)).join('') + hasManualRa(p) + !!p.cards; },
+    key: () => { const p = player(); const l = powersOf(p).map((_, i) => (powerBarred(p, i) ? '-' : +powerUnlocked(p, i))).join(''); return /\d/.test(l) ? p.faction + l + hasManualRa(p) + !!p.cards : ''; },   // a power not won yet is not shown ; without any, no Favour either
     html: () => {
       const p = player(), list = powersOf(p);
-      const cells = list.length + hasManualRa(p);
-      return `<div class="mfh-powers" style="--cols:${cells === 4 ? 2 : 3}">` + list.map((pw, i) => {
+      const cells = list.filter((_, i) => !powerBarred(p, i)).length + hasManualRa(p);
+      return `<div class="mfh-powers" style="--cols:${cells === 4 ? 2 : Math.min(3, cells)}">` + list.map((pw, i) => {
+        if (powerBarred(p, i)) return '';
         const open = powerUnlocked(p, i);
         return `<button type="button" class="mfh-power${open ? '' : ' is-locked'}" data-act="power" data-id="${i}" data-b="p${i}" data-art="${powerArt(pw)}" style="--at:${POWER_AT[pw.id] || 50}%">${powerImg(pw)}<i class="mfh-wait"></i><b data-b="n${i}"></b><kbd data-b="k${i}"></kbd>${open && pw.leveled ? `<small data-b="l${i}"></small>` : ''}<em data-b="w${i}"></em><span class="mfh-name" data-b="m${i}">${esc(divineName(p, i))}</span></button>`;
       }).join('') + (hasManualRa(p) ? `<button type="button" class="mfh-power is-aim" data-act="raaim" data-b="aim">${svg(GLYPH.aim)}<kbd>${esc(keyLabel(Keybinds.get('raAim')))}</kbd></button>` : '')
@@ -221,7 +222,8 @@ const HUD3D = (function () {
       put(b.bar, '--k', Math.min(1, p.faveur / max).toFixed(3));
       put(b.bar, '--tick', first > 0 && first < max ? (first / max).toFixed(3) : '-1');
       list.forEach((pw, i) => {
-        const el = b['p' + i], open = powerUnlocked(p, i), toggle = pw.mode === 'toggle', on = toggle && !!p.toggles[i], armed = MFUI.divineMode === i, cd = toggle ? 0 : p.powerCd[i], key = powerKey(i);
+        const el = b['p' + i]; if (!el) return;
+        const open = powerUnlocked(p, i), toggle = pw.mode === 'toggle', on = toggle && !!p.toggles[i], armed = MFUI.divineMode === i, cd = toggle ? 0 : p.powerCd[i], key = powerKey(i);
         const next = secondStep(world, p, i);   // running: the button plays its second step
         const ready = next ? !next.busy : open && (on || (p.faveur >= divineCost(p, i) && cd <= 0));
         put(el, '.is-ready', ready && !toggle); put(el, '.is-poor', open && !toggle && !next && cd <= 0 && !ready); put(el, '.is-wait', open && cd > 0 && !next && !armed); put(el, '.is-on', on || armed); put(el, 'aria-disabled', open && !ready && !armed ? 'true' : null);
@@ -264,8 +266,10 @@ const HUD3D = (function () {
   const loreText = (e) => { const i = getInfo(e); return (i.competences && i.competences.length && e.kind !== 'sanctuaire' ? i.competences.map((c) => tr(c)).join('  ·  ') + '\n' : '') + (i.lore || ''); };
   const loreBtn = () => `<button type="button" class="mfh-icon" data-act="lore" data-b="book" aria-expanded="${loreOpen}" data-tip="${esc(tr('Son histoire'))}" aria-label="${esc(tr('Son histoire'))}">${svg(GLYPH.book)}</button>`;
   const corner = (book) => `<div class="mfh-corner">${book ? loreBtn() : ''}<button type="button" class="mfh-icon" data-act="close" aria-label="${esc(tr('Fermer'))}" data-tip="${esc(tr('Fermer') + '  ·  ' + tr('Échap'))}">${svg(GLYPH.close)}</button></div>`;
+  const buys = (k) => (k === 'home' || k === 'tower') && !player().statMax;   // with cards, the levels come from the points of the deck (docs/17)
+  const plus = (e, k) => Math.round(CFG.statUpgrade.step * 100 * e.statUp[k]);
   const statCells = (e, buy) => `<div class="mfh-stats">${statKeys(e).map((k) => (buy ? `<button type="button" data-act="stat" data-id="${k}" data-b="s${k}">${svg(STAT[k])}<b data-b="v${k}"></b>${cost(`<span data-b="c${k}"></span>`)}</button>`
-    : `<span tabindex="-1" data-b="s${k}">${svg(STAT[k])}<b data-b="v${k}"></b></span>`)).join('')}</div>`;
+    : `<span tabindex="-1" data-b="s${k}">${svg(STAT[k])}<b data-b="v${k}"></b>${e.type && e.statUp && e.statUp[k] ? `<small class="mfh-plus">+${plus(e, k)}\u00a0%</small>` : ''}</span>`)).join('')}</div>`;
   // With cards, a building is raised by the card laid on it (docs/18): the sheet only tells which one.
   const evolveBtn = () => (player().cards ? '<p class="mfh-need" data-b="need"><b data-b="needTitle"></b><small data-b="needCard"></small></p>' : `<button type="button" class="mfh-evolve" data-act="evolve" data-b="evolve"><b data-b="evTitle"></b><small data-b="evCost"></small></button>`);
   // Artefacts of a lineage, on its dwellings and on the creatures that got them (docs/18). What they do is in the tip.
@@ -277,10 +281,10 @@ const HUD3D = (function () {
 
   const VIEW = {
     home: (e) => heading(BUILDING_DEFS[e.defId].nom, [`<span data-b="makes"></span>`, `<span data-b="life"></span>`], picture(e)) + rankPips(e.rankNum)
-      + statCells(e, true) + (relicsOf(e).length ? relicNote(relicsOf(e)) : `<p class="mfh-note">${esc(tr('Toucher une valeur l’améliore'))}</p>`) + evolveBtn()
+      + statCells(e, buys('home')) + (relicsOf(e).length ? relicNote(relicsOf(e)) : buys('home') ? `<p class="mfh-note">${esc(tr('Toucher une valeur l’améliore'))}</p>` : '') + evolveBtn()
       + `<div class="mfh-row">${pauseBtn()}${muster()}${MFSettings.get('debugMode') && !world.duel ? `<button type="button" data-act="release" data-tip="${esc(tr('Sortir maintenant') + ' (debug)')}" aria-label="${esc(tr('Sortir maintenant'))}">⏩</button>` : ''}</div>`,
     tower: (e) => heading(towerIdentity(e.defId, e.rankNum).nom, [esc(tr('Tour de défense')), `<span data-b="life"></span>`], picture(e)) + rankPips(e.rankNum)
-      + statCells(e, true) + `<p class="mfh-note">${esc(tr('Toucher une valeur l’améliore'))}</p>` + evolveBtn(),
+      + statCells(e, buys('home')) + (buys('home') ? `<p class="mfh-note">${esc(tr('Toucher une valeur l’améliore'))}</p>` : '') + evolveBtn(),
     towerlook: (e) => heading(towerIdentity(e.defId, e.rankNum).nom, [esc(tr('Tour de défense')), `<span data-b="life"></span>`], picture(e)) + rankPips(e.rankNum) + statCells(e, false) + `<p class="mfh-text">${esc(loreText(e))}</p>`,
     look: (e) => heading(getInfo(e).titre, [e.type ? `<span data-b="makes"></span>` : esc(getInfo(e).sousTitre), `<span data-b="life"></span>`], picture(e)) + (e.type ? rankPips(e.rankNum) : '') + `<p class="mfh-text">${esc(loreText(e))}</p>`,
     unit: (e) => {
@@ -291,10 +295,10 @@ const HUD3D = (function () {
         + `<p class="mfh-text">${esc((relicsOf(e).length ? tr('Artefact') + ' : ' + relicsOf(e).map((id) => ARTEFACTS[id].nom).join(', ') + '\n' : '') + info.lore)}</p>`;
     },
     temple: (e) => {
-      const p = player(), list = powersOf(p), locked = list.map((pw, i) => i).filter((i) => !p.unlocked[i]), grown = list.map((pw, i) => i).filter((i) => i > 0 && list[i].leveled && p.unlocked[i]);
+      const p = player(), list = powersOf(p), locked = list.map((pw, i) => i).filter((i) => !p.unlocked[i] && !powerBarred(p, i)), grown = list.map((pw, i) => i).filter((i) => i > 0 && list[i].leveled && p.unlocked[i]);
       return heading(FACTIONS[p.faction].sanctuaire, [esc(FACTIONS[p.faction].nom), `<span data-b="life"></span>`], picture(e))
-        + `<div class="mfh-ups">${TRACKS.map((t) => `<button type="button" data-act="divup" data-id="${t[0]}" data-b="up${t[0]}"><b data-b="ut${t[0]}"></b><span data-b="uc${t[0]}"></span></button>`).join('')}</div>`
-        + `<div class="mfh-unlocks">${grown.map((i) => `<button type="button" data-act="powup" data-id="${i}" data-b="gr${i}">${powerImg(list[i])}<b data-b="gt${i}"></b><span data-b="gc${i}"></span></button>`).join('')}${locked.length ? locked.map((i) => `<button type="button" data-act="unlock" data-id="${i}" data-b="un${i}">${powerImg(list[i])}<b>${esc(list[i].nom)}</b><span>${p.cards || list[i].reqLvl ? esc(powerNeed(p, i)) : cost(num(list[i].unlock))}</span></button>`).join('') : grown.length ? '' : `<p class="mfh-note">${esc(tr('Tous les pouvoirs sont débloqués.'))}</p>`}</div>`;
+        + `<div class="mfh-ups">${TRACKS.filter((t) => (powerBarred(p, 0) ? t[0] === 'faveur' && list.some((_, i) => !powerBarred(p, i)) : true)).map((t) => `<button type="button" data-act="divup" data-id="${t[0]}" data-b="up${t[0]}"><b data-b="ut${t[0]}"></b><span data-b="uc${t[0]}"></span></button>`).join('')}</div>`
+        + `<div class="mfh-unlocks">${grown.map((i) => `<button type="button" data-act="powup" data-id="${i}" data-b="gr${i}">${powerImg(list[i])}<b data-b="gt${i}"></b><span data-b="gc${i}"></span></button>`).join('')}${locked.length ? locked.map((i) => `<button type="button" data-act="unlock" data-id="${i}" data-b="un${i}">${powerImg(list[i])}<b>${esc(list[i].nom)}</b><span>${p.cards || list[i].reqLvl ? esc(powerNeed(p, i)) : cost(num(list[i].unlock))}</span></button>`).join('') : grown.length ? '' : `<p class="mfh-note">${esc(list.every((_, i) => powerBarred(p, i)) ? tr('Aucun dieu ne vous a encore donné son pouvoir. Ils se gagnent dans le Défi des dieux.') : tr('Tous les pouvoirs sont débloqués.'))}</p>`}</div>`;
     },
     group: () => {
       const rows = groupInfo(shown()), max = 6, more = rows.length - max;
@@ -337,16 +341,17 @@ const HUD3D = (function () {
       if (b.makes) put(b.makes, 'text', fill(tr('{0}, toutes les {1} s'), creatureName(e.creatureId, e.rankNum || e.rank), num(e.interval, 1)));
       if (b.life) put(b.life, 'text', tr('PV') + ' ' + hpText(e) + (k === 'temple' ? '' : e.type === 'recruit' ? '  ·  ' + fill(tr('+{0} or / {1} s'), num(e.income), CFG.incomeTick) : ''));
       if (b.shp || b.sdmg) {
-        const st = statsOf(e), buy = k === 'home' || k === 'tower';
+        const st = statsOf(e), buy = buys(k), own = k === 'home' || k === 'tower';
         for (const key of statKeys(e)) {
           const u = buy ? canUpgradeStat(world, p, e, key) : null;
-          put(b['v' + key], 'text', key === 'hp' && !buy ? hpText(e) : statValue(key, st[key]));
+          put(b['v' + key], 'text', key === 'hp' && !own ? hpText(e) : statValue(key, st[key]));
           const name = statName(key);
-          if (u && u.ok) {
+          if (u) {
             put(b['c' + key], 'text', num(u.cost)); put(b['s' + key], 'aria-disabled', p.gold < u.cost ? 'true' : null);
             put(b['s' + key], 'data-tip', name + '\n' + tr('niv') + ' ' + u.level + ' → ' + (u.level + 1) + '  ·  ' + fill(tr('{0} or'), num(u.cost)) + statHotkeyHint(key));
             put(b['s' + key], 'aria-label', name + ' ' + statValue(key, st[key]) + ', ' + fill(tr('{0} or'), num(u.cost)));
-          } else put(b['s' + key], 'data-tip', name + (key === 'range' && k === 'unit' ? (e.projectile ? tr(' (dist.)') : tr(' (mêlée)')) : ''));
+          } else if (own) put(b['s' + key], 'data-tip', name + (e.statUp[key] ? '\n' + fill(tr('Points de votre deck : {0}, soit +{1} %'), e.statUp[key], plus(e, key)) : ''));
+          else put(b['s' + key], 'data-tip', name + (key === 'range' && k === 'unit' ? (e.projectile ? tr(' (dist.)') : tr(' (mêlée)')) : ''));
         }
       }
       liveEvolve(b);
@@ -358,6 +363,7 @@ const HUD3D = (function () {
         const regen = CFG.faveurRegenPct * (faveurMax(p) + CFG.faveurUp.step);
         const tip = { power: divineName(p, 0) + '\n' + divineDmgVal(p, 0) + ' ' + tr('dég.'), cooldown: divineName(p, 0) + '\n' + tr('recharge') + ' ' + num(divineCooldownVal(p, 0), 1) + ' s', faveur: tr('Faveur max') + ' ' + faveurMax(p) + ' → ' + (faveurMax(p) + CFG.faveurUp.step) + '\n' + tr('régén') + ' ' + num(faveurRegenVal(p), 1) + '/s → ' + num(regen, 1) + '/s' };
         for (const t of ['power', 'cooldown', 'faveur']) {
+          if (!b['up' + t]) continue;
           const max = divineUpMaxed(p, t), c = divineUpCost(p, t);
           put(b['ut' + t], 'text', max && t === 'power' ? tr('Puissance') : label[t]); put(b['uc' + t], 'text', max ? tr('MAX') : fill(tr('{0} or'), num(c)));
           put(b['up' + t], 'aria-disabled', max || p.gold < c ? 'true' : null); put(b['up' + t], 'data-tip', tip[t]);
@@ -549,7 +555,7 @@ const HUD3D = (function () {
     document.body.appendChild(root);
   }
   return {
-    init, sync, style,
+    init, sync, style, STAT,
     powerText: (i) => powerTip(player(), i, true),
     cardSize: () => { const c = root && root.querySelector('.mfh-slot'); return { w: c ? c.offsetWidth : 158, h: c ? c.offsetHeight : 236 }; },
     // A HUD button has the keyboard focus (reached with Tab): Enter and Space belong to it.

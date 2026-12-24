@@ -46,6 +46,9 @@ const DeckLesson = (function () {
       text: () => [tr("Une victoire étale devant vous la pioche de Terre de l'adversaire, face cachée."), fill(tr("Vous y prenez des cartes de rang I ou II : une seule, ou jusqu'à {0} si la victoire est large."), LOTS.loot[2]), tr('Vos parties rapportent aussi des Braises.')] },
     { title: () => tr('Chez la Cartomancienne'), mode: 'lots', spot: () => (window.innerWidth / window.innerHeight < 0.8 ? '.mfd-lots > :first-child' : '.mfd-lots'),   // upright, both lots leave no room for the sheet
       text: () => [fill(tr("Elle échange vos Braises contre des lots de {0} cartes, du rang I au rang VI."), LOTS.cards), tr("Un lot arrive voilé. Il s'ouvre après votre prochaine partie, ou tout de suite contre un Présage.")] },
+    { title: () => tr('Les pouvoirs divins'), show: ['autres'], spot: () => '.mfd-board .mfd-card:nth-of-type(-n+3)',
+      text: () => [tr("Ce sont les cartes les plus puissantes. La Cartomancienne n'en vend pas, et l'IA vaincue n'en laisse aucune."), tr("Un pouvoir ne se gagne qu'en remportant l'épreuve de son dieu, dans le Défi des dieux.")]
+        .concat(Object.keys(CARD_DECKS).some((sky) => !trialsOf(sky).length) ? [tr('Certains panthéons n\'ont pas encore d\'épreuve : en attendant, leurs pouvoirs sont offerts.')] : []) },
     { wide: true, title: () => tr('À vous de composer'), next: () => tr('Voir mes decks'), show: [LINE],
       text: () => [tr("Ce deck servait d'exercice. Les vôtres vous attendent, et celui de départ est prêt à jouer."), tr('Pour revoir cette leçon, choisissez « Leçon », en haut de cet écran.')] },
   ];

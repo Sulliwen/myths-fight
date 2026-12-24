@@ -105,7 +105,7 @@
 .mfh .mfh-power.is-ready { border-color: #A993FF; box-shadow: 0 0 0 calc(var(--u) * 2) #A993FF, 0 0 calc(var(--u) * 16) rgba(169, 147, 255, .7); } .mfh .mfh-power.is-on { border-color: #FFD98A; box-shadow: 0 0 0 calc(var(--u) * 3) #E0A526, 0 0 calc(var(--u) * 16) rgba(255, 200, 90, .8); }
 .mfh-power.is-poor img { filter: saturate(.35) brightness(.6); } .mfh-power.is-poor b { background: #7A3B2A; } .mfh .mfh-power.is-locked { border-color: #8D7F75; } .mfh-power.is-locked img { filter: grayscale(1) brightness(.42); }
 .mfh-power.is-aim svg { position: absolute; inset: 0; margin: auto; width: calc(var(--u) * 40); height: calc(var(--u) * 40); color: #CFC2FF; }
-.is-bandeau .mfh-power { flex: 1 1 0; border-width: calc(var(--u) * 2); border-radius: var(--r); box-shadow: none; } .is-bandeau .mfh-power .mfh-name { display: none; } .is-bandeau .mfh-power b { top: auto; bottom: calc(var(--u) * 3); font-size: max(11px, calc(var(--u) * 15)); } .is-bandeau .mfh-power small { right: auto; left: calc(var(--u) * 5); top: calc(var(--u) * 5); } .is-bandeau .mfh-power em { font-size: max(11px, calc(var(--u) * 16)); }
+.is-bandeau .mfh-powers { justify-content: center; } .is-bandeau .mfh-power { flex: 1 1 0; max-width: calc(var(--u) * 260); border-width: calc(var(--u) * 2); border-radius: var(--r); box-shadow: none; } .is-bandeau .mfh-power .mfh-name { display: none; } .is-bandeau .mfh-power b { top: auto; bottom: calc(var(--u) * 3); font-size: max(11px, calc(var(--u) * 15)); } .is-bandeau .mfh-power small { right: auto; left: calc(var(--u) * 5); top: calc(var(--u) * 5); } .is-bandeau .mfh-power em { font-size: max(11px, calc(var(--u) * 16)); }
 @media (hover: hover) { .mfh .mfh-power:hover { transform: translateY(calc(var(--u) * -4)); } }
 
 /* Sheet: common */
@@ -256,3 +256,4 @@
   .is-docked .mfh-lore, .is-float .mfh-lore { left: 12px; right: 12px; width: auto; transform: none; top: 26vh; bottom: auto; z-index: 3; }
 }
 @media (prefers-reduced-motion: reduce) { .mfh * { transition: none !important; } .mfh-card { animation: none; } }
+.mfh-plus { font-size: .8em; font-weight: 700; color: inherit; opacity: .78; }

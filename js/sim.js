@@ -115,6 +115,7 @@ function makePlayer(side, isAI, faction, aiLevel) {
     raAim: null,       // {x,y} point visé par le joueur en mode manuel (fourni par l'UI, clampé à la portée au tir)
     sanctuaire: { kind: 'sanctuaire', side: side, faction: faction, x: sx, y: LANE_Y, hp: CFG.sanctuaire.hp, maxHp: CFG.sanctuaire.hp, armor: CFG.sanctuaire.armor, flash: 0 },
     ai: { buildT: 2.5, castT: 6, idx: 0 },
+    tally: { kills: 0, towers: 0, rank: 0 },   // enemy creatures brought down, towers built, best rank of a dwelling (js/quests.js)
   };
   return p;
 }
@@ -136,8 +137,12 @@ function makeWorld(seed, leftFaction, rightFaction, aiLevel, opts) {
     state: 'playing', winner: null,
   };
   // Cartes en partie (docs/18, js/cards.js) : les deux camps, ou aucun. Chacun a son propre flux de tirage.
-  if (duel) { world.duel = world.players.left.duel = world.players.right.duel = true; initCards(world.players.left, seed, opts.cards); initCards(world.players.right, (seed || 1) ^ 0x3E91B, opts.rightCards); }
-  else if (opts && opts.cards && initCards(world.players.left, seed, Array.isArray(opts.cards) ? opts.cards : null)) aiCards(world.players.right, (seed || 1) ^ 0x3E91B);
+  if (duel) { world.duel = world.players.left.duel = world.players.right.duel = true; world.players.left.statMax = {}; world.players.right.statMax = {};   // the points of the start for both: a duel is played on equal terms
+    initCards(world.players.left, seed, opts.cards); initCards(world.players.right, (seed || 1) ^ 0x3E91B, opts.rightCards); }
+  else if (opts && opts.cards && initCards(world.players.left, seed, Array.isArray(opts.cards) ? opts.cards : null)) {
+    world.players.left.statMax = opts.points || {};
+    aiCards(world.players.right, (seed || 1) ^ 0x3E91B); aiPoints(world.players.right, world.players.left, aiLevelDef(world.players.right.aiLevel).points);
+  }
   return world;
 }
 
@@ -198,15 +203,17 @@ function buyBuilding(world, p, type, x, y, facing, byCard) {
     // Recrutement groupé (« muster », docs/04) : 0 = off (une unité par cycle) ; 1..CFG.muster.maxSize
     // = retient la production dans b.reserve puis libère le lot d'un coup. Réglé par l'UI (ui-ux).
     b.musterSize = 0; b.reserve = 0;
-    // Améliorations de caractéristiques (or, infinies, par stat) — persistent à l'évolution (docs/04).
+    // Améliorations de caractéristiques (or, par stat) — persistent à l'évolution (docs/04).
     b.statUp = {}; for (const s of CFG.statUpgrade.stats) b.statUp[s] = 0;
   } else {
     b.atkTimer = 0; b.attack = def.attack;
     b.statUp = {}; for (const s of CFG.tower.stats) b.statUp[s] = 0;
     applyTowerStats(b); b.hp = b.maxHp;
   }
+  if (p.statMax) { for (const s in b.statUp) b.statUp[s] = statLimit(p, b.defId, s); if (b.type === 'tower') applyTowerStats(b); }   // with cards: the points of the lineage
   if (facing != null) b.facing = facing;   // orientation choisie par le joueur (sinon celle du camp, au rendu)
   world.buildings.push(b);
+  if (b.type === 'tower') p.tally.towers++; else p.tally.rank = Math.max(p.tally.rank, 1);
   recomputeIncome(world, p);
   return { ok: true, b: b };
 }
@@ -237,6 +244,7 @@ function evolveBuilding(world, p, b, byCard) {
   b.rankNum = c.rankNum; b.rank = c.rank; b.invested += c.cost;
   if (b.type === 'tower') applyTowerStats(b);
   else {
+    p.tally.rank = Math.max(p.tally.rank, c.rankNum);
     // Économie de demeure PAR RANG : la production et le revenu suivent le nouveau rang (rétro-compatible si défauts).
     const ep = demeureParams(b.defId, c.rankNum);
     b.interval = ep.interval; if (b.spawnTimer > b.interval) b.spawnTimer = b.interval; b.income = ep.income;
@@ -278,14 +286,17 @@ function evolveBuildings(world, p, list) {
   return { ok: true, count: plan.list.length, why: plan.why, rankNum: Math.max(...plan.list.map(b => b.rankNum)) };
 }
 
-/* --- Améliorations de caractéristiques par bâtiment (or, infinies, par stat) (docs/04) ---
+/* --- Améliorations de caractéristiques par bâtiment (or, par stat) (docs/04) ---
  * Chaque stat a son propre compteur b.statUp[stat] ; coût escaladant : baseCost × growth^(niveau).
  * Demeure : multiplicatif et appliqué au spawn (après computeStats) ; futures vagues seulement.
  * Tour : effet IMMÉDIAT sur la tour (applyTowerStats), sans vitesse ni vision. Persiste à l'évolution. */
 function statUpgradeCost(level) { return Math.round(CFG.statUpgrade.baseCost * SimMath.pow(CFG.statUpgrade.growth, level)); }
 
-function canUpgradeStat(world, p, b, stat) {
-  if (!b || (b.type !== 'recruit' && b.type !== 'tower') || b.side !== p.side) return null;
+/* Levels every building of a lineage has with cards: its points (docs/17), those of the start when the player has not moved them. */
+function statLimit(p, defId, stat) { return (p.statMax[defId] || STAT_POINTS.start)[stat] || 0; }
+
+function canUpgradeStat(world, p, b, stat) {   // null with cards: the levels come from the points
+  if (p.statMax || !b || (b.type !== 'recruit' && b.type !== 'tower') || b.side !== p.side) return null;
   if ((b.type === 'tower' ? CFG.tower.stats : CFG.statUpgrade.stats).indexOf(stat) < 0) return null;
   const level = (b.statUp && b.statUp[stat]) || 0;
   return { ok: true, stat: stat, cost: statUpgradeCost(level), level: level };
@@ -293,6 +304,7 @@ function canUpgradeStat(world, p, b, stat) {
 
 function upgradeStat(world, p, b, stat) {
   const c = canUpgradeStat(world, p, b, stat);
+  if (!c && p.statMax) return { ok: false, why: 'Les points se placent dans le deck, avant la partie' };
   if (!c) return { ok: false, why: 'Amélioration impossible' };
   if (!b.statUp) { b.statUp = {}; for (const s of CFG.statUpgrade.stats) b.statUp[s] = 0; }
   if (p.gold < c.cost) return { ok: false, why: "Pas assez d'or" };
@@ -370,8 +382,15 @@ function upgradePower(world, p, idx) {
 /* Favour per second of a toggle, at its current level. */
 function toggleDrain(p, idx) { const d = powerDef(p, idx); return d.behavior === 'ra_burn' ? raDrain(p) : d.behavior === 'sekhmet' ? d.drain + (p.fury || 0) * CFG.sekhmet.rise : d.drain + (divinePowerLvl(p, idx) - 1) * ((d.up && d.up.drainStep) || 0); }
 /* Pouvoir castable ? `reqLvl` → débloqué par le NIVEAU de la Foudre (idx 0) ; sinon état statique (d'emblée / acheté à l'or). */
+/* Powers this player cannot have in this game: not won yet (docs/20). `has(i)`: may they have the power i? One that comes with a level follows the first. */
+function barPowers(p, has) {
+  p.barred = FACTIONS[p.faction].powers.map((pw, i) => !has(pw.reqLvl ? 0 : i));
+  p.unlocked = p.unlocked.map((u, i) => u && !p.barred[i]);
+}
+function powerBarred(p, idx) { return !!p.barred && p.barred[idx] && !spellsDebug(p); }
 function powerUnlocked(p, idx) {
   if (spellsDebug(p)) return true;                           // debug : tout débloqué
+  if (powerBarred(p, idx)) return false;
   const d = powerDef(p, idx);
   if (d.reqLvl) return divinePowerLvl(p, 0) >= d.reqLvl;
   return !!p.unlocked[idx];
@@ -406,6 +425,7 @@ function divineUpCost(p, track) {
   return Math.round(CFG.faveurUp.baseCost * SimMath.pow(CFG.faveurUp.growth, p.faveurLvl));
 }
 function upgradeDivine(world, p, track) {
+  if (track !== 'faveur' && powerBarred(p, 0)) return { ok: false, why: 'Pouvoir verrouillé' };
   if (divineUpMaxed(p, track)) return { ok: false, why: 'Niveau maximal' };
   const cost = divineUpCost(p, track);
   if (p.gold < cost) return { ok: false, why: "Pas assez d'or" };
@@ -2398,6 +2418,7 @@ function handleDeath(world, target) {
   }
   fxBurst(target.x, target.y - 6, SIDE_COL[target.side].cloak, 9, 45);
   // prime de mise à mort : la créature rapporte de l'or au camp adverse (celui qui l'a tuée)
+  if (!target.spectral && target.creatureId && !target.type) world.players[opposite(target.side)].tally.kills++;
   const bounty = target.spectral ? 0 : (CFG.bounty && CFG.bounty[target.rank]) || 0;
   if (bounty > 0) {
     world.players[opposite(target.side)].gold += bounty;

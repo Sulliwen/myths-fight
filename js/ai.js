@@ -62,14 +62,24 @@ function aiDeck(faction, level, rng) {
   const relics = Object.keys(ARTEFACTS).filter(id => canCarry(id, homes[0].ref)); for (let i = 0; i < (D.artefacts || 0) && relics.length; i++) gods.push({ kind: 'artefact', ref: pick(relics), n: 1 });
   return homes.concat(rankCards(order.find(id => BUILDING_DEFS[id].type === 'tower'), D.tower, 'tour'), gods);
 }
+/* Points of an opponent (docs/17): a share of what the player has on average, each lineage counting for its cards in the deck, and never less than at the start. Placed one by one, the same for all lineages. */
+function aiPoints(p, foe, share) {
+  const total = (o) => Object.values(o).reduce((a, b) => a + b, 0), given = total(STAT_POINTS.start), lines = foe.cards.deck.filter(hasRank), cards = lines.reduce((t, l) => t + l.n, 0);
+  const mean = cards ? lines.reduce((t, l) => t + l.n * total(foe.statMax[l.ref] || STAT_POINTS.start), 0) / cards : given, pts = {};
+  for (let i = 0; i < Math.max(given, Math.round(mean * share)); i++) { const k = STAT_POINTS.ai[i % STAT_POINTS.ai.length]; pts[k] = (pts[k] || 0) + 1; }
+  p.statMax = {}; for (const id in BUILDING_DEFS) if (BUILDING_DEFS[id].faction === p.faction) p.statMax[id] = pts;
+}
 function aiCards(p, seed) {
   if (!initCards(p, seed, aiDeck(p.faction, p.aiLevel, makeRNG(seed >>> 0)))) return false;
+  aiFirstHand(p); return true;
+}
+/* Her opening hand holds at least one fighter, as long as her deck has one. */
+function aiFirstHand(p) {
   const c = p.cards, front = (k) => k.kind === 'lignee' && aiFrontline(k.ref);
   if (!c.hand.some(front)) {   // opening hand of shooters only: one of them goes back for a fighter
     const i = c.hand.findIndex(k => k.kind === 'lignee'), j = c.piles.terre.findIndex(front);
     if (i >= 0 && j >= 0) [c.hand[i], c.piles.terre[j]] = [c.piles.terre[j], c.hand[i]];
   }
-  return true;
 }
 
 /* How far a card is from being playable: 0 now (gold aside), 1 or more = ranks still missing below it, Infinity = never. */

@@ -1,0 +1,115 @@
+/* =====================================================================
+ * Myths Fight 3D — trials-ui.js
+ * « Défi des dieux » (docs/20): what the player sees. The menu page with the trials of a pantheon, the sheet where the god speaks before the
+ * fight, and the line that counts the time left and announces the next strike. Rules: js/trials.js ; numbers: TRIALS (js/data.js) ; powers won: js/decks.js.
+ * ===================================================================== */
+const Trials3D = (function () {
+  const esc = (s) => MFMenu.esc(s), fill = (s, ...v) => MFMenu.fill(s, ...v), touch = () => Tutorial.touch();
+  /* id of the trial → its god, what the card says of the power, and what the god says before the fight. */
+  const SAY = {
+    zeus: { god: () => 'Zeus', short: () => tr('Sa Foudre frappe les groupes'),
+      text: () => [tr("Vous voulez ma Foudre ? Montrez d'abord que vous savez lui résister."), tr("Elle tombe là où vos troupes se serrent, et grandit avec le temps. L'Orage viendra ensuite.")] },
+    poseidon: { god: () => tr('Poséidon'), short: () => tr('Sa vague ramène vos troupes chez vous'),
+      text: () => [tr("La mer ne se donne pas, elle s'affronte."), tr("Ma vague part de mon Sanctuaire et emporte tout ce qu'elle atteint. Avec le temps, elle ira jusqu'à vos portes.")] },
+    eris: { god: () => tr('Éris'), short: () => tr('Sa pomme fait se battre vos troupes entre elles'),
+      text: () => [tr("Vous avez une belle armée. Voyons combien de temps elle reste unie."), tr("Je lance ma pomme au plus fort d'un groupe, et tous les autres la veulent.")] },
+  };
+  /* The quest that helps against Zeus: name of each piece, and what it asks. */
+  const PIECE = {
+    peau: [() => tr('La peau de la chèvre Amalthée'), (n) => fill(tr('Abattre {0} créatures'), n)],
+    serpents: [() => tr('La frange de serpents'), (n) => fill(tr('Construire {0} tours'), n)],
+    meduse: [() => tr('La tête de Méduse'), (n) => fill(tr('Monter une demeure au rang {0}'), ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][n])],
+  };
+  const helps = () => !MFCollection.hasPower('olympe', 0) && MFQuests.isOpen('egide');
+  /* Athena, who watched the first defeat against Zeus: one line at a time, then the quest. `held`: how long the player lasted. */
+  const SPEECH = [
+    (held) => fill(tr("J'ai tout vu depuis les nuées. {0} sous la foudre de mon père : peu de mortels peuvent en dire autant."), held),
+    () => tr("Votre Sanctuaire est tombé. Votre courage, non. C'est pour cela que je suis descendue."),
+    () => tr("On ne gagne pas contre la foudre de Zeus : on la lui renvoie. Un seul bouclier le peut, l'Égide, le mien."),
+    () => tr("Mon père ne me pardonnerait pas de vous la donner. Je l'ai donc cachée sur vos champs de bataille, en trois morceaux."),
+    () => tr("Battez-vous, même si vous perdez : chaque bataille vous en rapproche. Puis retournez le voir, et rendez-lui sa foudre."),
+  ];
+  let spoken = 0, unveiled = false;
+  const dots = () => SPEECH.map((_, i) => `<i${i <= spoken ? ' class="is-on"' : ''}></i>`).join(''), label = () => (spoken < SPEECH.length - 1 ? tr('Continuer') : tr("Chercher l'Égide"));
+  function scene(held) {
+    spoken = 0;
+    return `<div class="mfm-bg"><img src="assets/ui/menus/bg-olympe.jpg" alt="" draggable="false"></div><div class="mfm-fade"></div><i class="mfm-shade"></i><div class="mfm-page"><main class="mfm-scene"><img src="assets/ui/menus/athena.jpg" alt="" draggable="false">`
+      + `<section><h1>${esc(tr('Athéna'))}</h1><p aria-live="polite">${esc(SPEECH[0](held))}</p><footer><span aria-hidden="true">${dots()}</span><button type="button" class="mfm-play" data-act="athena">${esc(label())}</button></footer></section></main></div>`;
+  }
+  /* Her next line, in place. False once she has said everything. */
+  function say(stage) {
+    if (spoken >= SPEECH.length - 1) return false;
+    spoken++; const p = stage.querySelector('.mfm-scene p'); p.textContent = SPEECH[spoken](); p.classList.remove('is-next'); void p.offsetWidth; p.classList.add('is-next');
+    stage.querySelector('.mfm-scene footer span').innerHTML = dots(); stage.querySelector('.mfm-scene button').textContent = label(); return true;
+  }
+  /* What the pieces already found bring against Zeus. */
+  const gift = (n) => fill(tr("Votre Égide renvoie ses {0} premières frappes sur son armée, et vous donne {1} or de plus au départ."), n * QUESTS.egide.strikes, n * QUESTS.egide.gold);
+  function quest() {
+    const Q = QUESTS.egide, n = MFQuests.count('egide'), first = unveiled; unveiled = false;
+    return `<section class="mfm-quest${first ? ' is-new' : ''}"><img src="assets/ui/menus/athena.jpg" alt="" draggable="false"><div><h2>${esc(tr("L'Égide d'Athéna"))}</h2><p>${esc(n ? gift(n) : tr("Même la foudre de Zeus ne perce pas mon bouclier. Rassemblez ses morceaux, il vous aidera contre lui."))}</p></div>`
+      + `<ul>${Q.pieces.map((g) => { const at = MFQuests.at('egide', g), ok = MFQuests.got('egide', g); return `<li${ok ? ' class="is-done"' : ''}><b>${esc(PIECE[g.id][0]())}</b><span>${esc(ok ? tr('Trouvée') : g.best ? PIECE[g.id][1](g.n) : fill(tr('{0} : {1} sur {2}'), PIECE[g.id][1](g.n), at, g.n))}</span><i aria-hidden="true"><b style="transform:scaleX(${(at / g.n).toFixed(3)})"></b></i></li>`; }).join('')}</ul></section>`;
+  }
+  /* One line for the end screens: a piece just found, or how far the quest is. */
+  function questLine(w) {
+    if (!w.quest || !helps()) return '';
+    return w.quest.length ? w.quest.map((g) => fill(tr("Égide d'Athéna, morceau trouvé : {0}"), PIECE[g.id][0]())).join(' · ') : MFQuests.count('egide') < QUESTS.egide.pieces.length ? fill(tr("Égide d'Athéna, morceaux trouvés : {0} sur {1}"), MFQuests.count('egide'), QUESTS.egide.pieces.length) : '';
+  }
+  let root = null, els = {}, waiting = false, shown = '', line = '', seen = 0;
+
+  const T = () => (MFUI.mode === 'play' && world.trial && modelsReady() ? world.trial : null);
+  function begin() { if (!waiting) return; waiting = false; Sound.select(); }
+  function init() {
+    root = document.createElement('div'); root.className = 'mft is-trial'; root.hidden = true;
+    root.innerHTML = '<div class="mft-veil"></div><section class="mft-say" role="dialog"></section><div class="mft-goal"><p></p><i aria-hidden="true"><b></b></i><small></small></div>';
+    els = { say: root.querySelector('.mft-say'), goal: root.querySelector('.mft-goal'), text: root.querySelector('.mft-goal p'), bar: root.querySelector('.mft-goal b'), next: root.querySelector('.mft-goal small') };
+    root.addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (!b) return; if (b.dataset.do === 'next') begin(); else if (b.dataset.do === 'pause') MFUI.mode = 'pause'; else if (b.dataset.do === 'leave') { Sound.select(); MFUI.mode = 'defis'; } });
+    document.body.appendChild(root);
+  }
+  const clock = (s) => { const n = Math.max(0, Math.ceil(s)); return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'); };
+  const SOON = 5;   // s: the line of the next strike lights up
+  /* When the god strikes next, and with what. */
+  function threat(t) {
+    const name = FACTIONS[t.sky].powers[godPower(world)].nom, n = Math.ceil(t.strike);
+    return t.strike > 0 && !t.seeks ? fill(tr('{0} dans {1} s'), tr(name), n) : fill(tr("{0} : en attente d'une cible"), tr(name));
+  }
+  function sync() {   // after the HUD, every frame
+    const t = T(); if (root.hidden === !!t) root.hidden = !t;
+    document.body.classList.toggle('is-trial', !!t);
+    if (!t) { shown = ''; return; }
+    const D = t.def, W = SAY[D.id], sig = D.id + waiting + MFI18N.getLang() + touch();
+    if (sig !== shown) {
+      shown = sig; line = '';
+      els.say.hidden = !waiting; els.goal.hidden = waiting; root.classList.toggle('is-veiled', waiting); root.classList.toggle('is-wide', waiting);
+      if (waiting) {
+        const pw = FACTIONS[t.sky].powers[D.power];
+        els.say.innerHTML = Tutorial.sheet({ who: W.god(), face: powerArt(pw), sub: tr('Défi des dieux'), title: pw.nom, next: tr('Commencer'), links: [['leave', tr('Revenir plus tard')]], text: W.text().concat(D.id !== QUESTS.egide.trial || !helps() ? [] : t.aegis ? [gift(t.aegis / QUESTS.egide.strikes)] : [tr("Athéna peut vous aider : chaque partie, même perdue, rapproche de son Égide.")]),
+          goals: [[fill(tr('Tenez {0} minutes sans perdre votre Sanctuaire.'), D.hold / 60)]] });
+      }
+    }
+    if (waiting) return;
+    const left = fill(tr('Tenez encore {0}'), clock(D.hold - t.t)), next = threat(t) + (t.aegis ? ' · ' + fill(tr('Égide : {0}'), t.aegis) : ''), sig2 = left + next;
+    if (t.aegis < seen) toast(tr("L'Égide renvoie la foudre !")); seen = t.aegis;
+    if (sig2 !== line) { line = sig2; els.text.textContent = left; els.next.textContent = next; els.next.classList.toggle('is-soon', !t.seeks && t.strike <= SOON); }
+    els.bar.style.transform = `scaleX(${Math.min(1, t.t / D.hold).toFixed(3)})`;
+  }
+
+  /* --- Menu page: one card per trial --- */
+  function page() {
+    const img = (src) => `<img src="${src}" alt="" draggable="false">`, back = 'assets/ui/menus/card-dos.jpg';
+    const d = MFDecks.cur(), skies = Object.keys(TRIALS), free = Object.keys(CARD_DECKS).filter((sky) => !trialsOf(sky).length).map((sky) => FACTIONS[sky].nom);
+    const cards = skies.map((sky) => trialsOf(sky).map((D, i) => {
+      const W = SAY[D.id], pw = FACTIONS[sky].powers[D.power], won = MFCollection.hasPower(sky, D.power);
+      if (!won && !MFCollection.trialOpen(sky, i)) return `<button type="button" class="mfm-big" disabled><span class="mfm-card is-back">${img(back)}<span class="mfm-label"><b>${esc(W.god())}</b><small>${esc(fill(tr("Gagnez d'abord l'épreuve de {0}"), SAY[trialsOf(sky)[i - 1].id].god()))}</small></span></span></button>`;
+      return `<button type="button" class="mfm-big${won ? ' is-won' : ''}" data-act="trial" data-id="${sky}.${i}"><span class="mfm-card"><span class="mfm-pic">${img(powerArt(pw))}</span><b>${esc(W.god())}</b><small>${esc(won ? fill(tr('{0} : gagné'), pw.nom) : W.short())}</small></span></button>`;
+    }).join('')).join('');
+    const left = skies.reduce((n, sky) => n + trialsOf(sky).filter((D) => !MFCollection.hasPower(sky, D.power)).length, 0);
+    return `<div class="mfm-bg"><img src="assets/ui/menus/bg-olympe.jpg" alt="" draggable="false"></div><div class="mfm-fade"></div><div class="mfm-page"><header class="mfm-head"><h1>${esc(tr('Défi des dieux'))}</h1>${MFProgress.decksHidden() ? '' : `<div class="mfm-with">${MFDeckUI.skies()}<button type="button" data-act="decks">${esc(fill(tr('Deck : {0}'), MFDecks.lines(d.faction) ? MFDecks.title(d) : tr('deck de départ')))}</button></div>`}<button type="button" data-act="back">${esc(tr('Retour'))}</button></header>`
+      + `<main class="mfm-trio">${cards}</main><footer class="mfm-trials">${helps() ? quest() : ''}<p>${esc(left ? tr("Affrontez un dieu avec votre deck. Tenez jusqu'au bout, et son pouvoir est à vous.") : tr("Tous les pouvoirs de l'Olympe sont à vous."))}</p>${free.length ? `<small>${esc(fill(tr('Épreuves à venir : {0}. En attendant, leurs pouvoirs sont offerts, mais ils ne servent pas face à un dieu.'), free.join(', ')))}</small>` : ''}</footer></div>`;
+  }
+  return {
+    init: init, sync: sync, page: page, questLine: questLine, scene: scene, say: say, unveil: () => { unveiled = true; }, godOf: (id) => SAY[id].god(),
+    reset: (on) => { waiting = on; shown = ''; seen = 0; },
+    waits: () => waiting && !!world.trial,
+    key: function (e) { if (!waiting || !T() || (e.key !== 'Enter' && e.key !== ' ')) return false; begin(); return true; },
+  };
+})();

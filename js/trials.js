@@ -1,0 +1,69 @@
+/* =====================================================================
+ * Myths Fight — trials.js
+ * « Défi des dieux » (docs/20): to win a divine power, one faces the god who holds it. A real game with the player's own deck, against a god
+ * who plays his pantheon and strikes with his power, for free and at his own rhythm. Lasting until the end of the count wins the power.
+ * Deterministic simulation only: no drawing, no input. Screens and texts: js3d/trials-ui.js. Powers won: js/decks.js (MFCollection).
+ *
+ * The trials themselves are numbers: TRIALS, in js/data.js.
+ * ===================================================================== */
+const TRIAL_RETRY = 1;   // s: a god who finds nobody worth his power looks again
+
+/* Turns a new world (makeWorld, with cards) into a trial: the god is the right side. `pieces`: of the quest that helps against him (QUESTS), if there is one.
+ * won(i): powers the player won; the others stay out, and so do their cards, even those lent to everyone until their pantheon has trials. */
+function startTrial(world, def, pieces, won) {
+  const me = world.players.left, god = world.players.right;
+  world.trial = { def: def, t: 0, strike: def.first, casts: 0, aegis: 0 };
+  me.lesson = true;   // the MAX button of the debug mode has no effect here (spellsDebug, sim.js)
+  if (god.cards) { initCards(god, 1 + Math.floor(world.rng() * 1e9), god.cards.deck.filter((l) => l.kind !== 'pouvoir')); aiFirstHand(god); }   // no other power in his deck
+  barPowers(god, (i) => i === def.power); god.unlocked[def.power] = true;
+  if (me.statMax) aiPoints(god, me, 1);   // a god has as many points as his challenger
+  const help = Object.values(QUESTS).find((q) => q.trial === def.id);
+  if (help && pieces) { world.trial.aegis = help.strikes * pieces; me.gold += help.gold * pieces; }
+  if (won) {
+    barPowers(me, won);
+    const lines = me.cards ? me.cards.deck.filter((l) => l.kind !== 'pouvoir' || !me.barred[l.ref]) : [];
+    if (me.cards && lines.length < me.cards.deck.length) initCards(me, 1 + Math.floor(world.rng() * 1e9), lines);
+  }
+  godLevel(world);
+}
+/* His power grows with time. */
+function godLevel(world) {
+  const T = world.trial, D = T.def, god = world.players.right, lvl = D.level + (D.grow ? Math.floor(T.t / D.grow) : 0);
+  if (D.power === 0) god.divineDmgLvl = lvl - 1; else god.powerLvls[D.power] = Math.min(powerDef(god, D.power).maxLvl || 1, lvl) - 1;
+}
+/* The power he strikes with next: the Storm replaces the Lightning as soon as his level opens it. */
+function godPower(world) {
+  const D = world.trial.def, god = world.players.right, list = FACTIONS[god.faction].powers;
+  let best = D.power; list.forEach((pw, i) => { if (D.power === 0 && pw.reqLvl && powerUnlocked(god, i)) best = i; });
+  return best;
+}
+/* Where he strikes: the thickest crowd, the strongest creature with neighbours for the apple, anywhere for the wave if it reaches enough of them. Null: nobody worth it. */
+function godAim(world, idx) {
+  const god = world.players.right, foes = foesOf(world, 'right'), d = powerDef(god, idx), R = d.radius, min = world.trial.def.min;
+  if (d.behavior === 'tsunami') {
+    const far = waveReach(divinePowerLvl(god, idx)) * Math.abs(world.players.left.sanctuaire.x - god.sanctuaire.x), hit = foes.filter((u) => Math.abs(u.x - god.sanctuaire.x) <= far);
+    return hit.length >= min ? hit[0] : null;
+  }
+  const crowd = new Map(foes.map((u) => [u, foes.filter((o) => groundDist(o, u.x, u.y) <= R).length])), ok = foes.filter((u) => crowd.get(u) >= min);
+  return ok.sort((a, b) => (d.behavior === 'discorde' ? (b.rankNum || 1) - (a.rankNum || 1) : 0) || crowd.get(b) - crowd.get(a) || a.id - b.id)[0] || null;
+}
+/* The Aegis of Athena (docs/20): a strike she turns back falls on the thickest crowd of the god's own army, as one bolt of the same strength. */
+function mirrorStrike(world, idx, from) {
+  const god = world.players.right, d = powerDef(god, 0), crit = divinePowerLvl(god, 0) >= 3, dmg = divineDmgVal(god, idx) * (crit ? 2 : 1), R = d.radius * (crit ? 1.5 : 1), foes = foesOf(world, 'left');
+  const crowd = (u) => foes.filter((o) => groundDist(o, u.x, u.y) <= R).length, at = foes.map((u) => [crowd(u), u]).sort((a, b) => b[0] - a[0] || a[1].id - b[1].id)[0];
+  fxRing(from.x, from.y - 6, '#FFD97A', 34);
+  if (at) queueStrike(world, 'left', at[1].x, at[1].y, dmg, R, crit, 0, null);
+}
+/* Before updateWorld, at every step: the god's strikes, then the count. His Sanctuary can fall like any other: that wins too. */
+function updateTrial(world, dt) {
+  const T = world.trial, D = T.def, god = world.players.right;
+  if (world.state !== 'playing') return;
+  T.t += dt; T.strike -= dt; god.gold += (D.gold || 0) * dt; godLevel(world);
+  if (T.strike <= 0) {
+    const idx = godPower(world), at = godAim(world, idx); T.strike = TRIAL_RETRY; T.seeks = true;
+    if (at && T.aegis > 0) { mirrorStrike(world, idx, at); T.aegis--; T.strike = D.every; T.casts++; T.seeks = false; }
+    else if (at) { god.powerCd[idx] = 0; god.faveur = divineCost(god, idx); if (castDivine(world, god, idx, at.x, at.y).ok) { T.strike = D.every; T.casts++; T.seeks = false; } }
+  }
+  god.faveur = 0;   // the AI never casts by itself
+  if (T.t >= D.hold) { world.state = 'over'; world.winner = 'left'; }
+}

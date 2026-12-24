@@ -3,15 +3,15 @@
  * What the player has opened in the main menu (docs/06 « Déblocage des modes »). There is no account yet: it is kept in the
  * browser (localStorage), so another browser, another device or cleared site data starts from scratch.
  *
- * New player: only the introduction is open. Finishing it opens the duel against the AI ; HARD_WINS wins against
+ * New player: only the introduction is open. Finishing it opens the duel against the AI and the trials of the gods ; HARD_WINS wins against
  * the hardest AI open the sandbox, EDITOR_WINS win the map editor (still to come: the wins already count). Someone who already played before this file existed keeps everything open.
  * The card of the decks comes with the duel ; the first visit starts their lesson (js3d/deck-lesson.js), and the end of the lesson opens the Codex.
  * `?joueur=nouveau` and `?joueur=ancien` in the address set either state, to test the menu.
  * ===================================================================== */
 const MFProgress = (function () {
   const KEY = 'mythfight_progress', HARD_LEVEL = 'mythique', HARD_WINS = 3, EDITOR_WINS = 6;
-  const fresh = () => ({ intro: false, wins: 0, opened: [], decks: 0, codex: 0 });   // opened: modes just unlocked, whose card has not turned over yet ; decks: 0 not in the menu yet, 1 card turned over, 2 lesson seen ; codex: 0 closed, 1 earned, 2 appeared in the menu, 3 visited
-  const veteran = () => ({ intro: true, wins: HARD_WINS, opened: [], decks: 0, codex: 3 });
+  const fresh = () => ({ intro: false, wins: 0, opened: [], decks: 0, codex: 0, trials: 0 });   // trials: 1 once their card has been put in the menu ; opened: modes just unlocked, whose card has not turned over yet ; decks: 0 not in the menu yet, 1 card turned over, 2 lesson seen ; codex: 0 closed, 1 earned, 2 appeared in the menu, 3 visited
+  const veteran = () => ({ intro: true, wins: HARD_WINS, opened: [], decks: 0, codex: 3, trials: 0 });
   let s = null;
 
   function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
@@ -20,22 +20,24 @@ const MFProgress = (function () {
     for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k !== KEY && k.indexOf('mythfight_') === 0) return true; }
     return false;
   }
+  // The trials of the gods open with the introduction ; whoever finished it before they existed sees their card turn over too.
+  function announce() { if (s.intro && !s.trials) { s.trials = 1; s.opened.push('defi'); save(); } }
   function load() {
     const asked = typeof location !== 'undefined' && (/[?&]joueur=(nouveau|ancien)\b/.exec(location.search) || [])[1];
-    if (asked) { s = asked === 'nouveau' ? fresh() : veteran(); save(); return; }
+    if (asked) { s = asked === 'nouveau' ? fresh() : veteran(); announce(); save(); return; }
     try {
       const raw = JSON.parse(localStorage.getItem(KEY));
-      if (raw) { s = { intro: !!raw.intro, wins: Math.max(0, raw.wins | 0), opened: Array.isArray(raw.opened) ? raw.opened : [], decks: raw.decks | 0, codex: raw.codex | 0 };
+      if (raw) { s = { intro: !!raw.intro, wins: Math.max(0, raw.wins | 0), opened: Array.isArray(raw.opened) ? raw.opened : [], decks: raw.decks | 0, codex: raw.codex | 0, trials: raw.trials | 0 };
         if (s.decks > 1) s.codex = Math.max(1, s.codex);   // lesson seen before the Codex had to be earned, or cut short by closing the page
-        return;
+        announce(); return;
       }
     } catch (e) {}
     let old = false; try { old = playedBefore(); } catch (e) {}
-    s = old ? veteran() : fresh(); save();
+    s = old ? veteran() : fresh(); announce(); save();
   }
   load();
 
-  function unlocked(mode) { return mode === 'ia' || mode === 'decks' || mode === 'multi' ? s.intro : s.wins >= goal(mode); }
+  function unlocked(mode) { return mode === 'ia' || mode === 'defi' || mode === 'decks' || mode === 'multi' ? s.intro : s.wins >= goal(mode); }
   function goal(mode) { return mode === 'sandbox' ? HARD_WINS : mode === 'editeur' ? EDITOR_WINS : 0; }   // wins against the hardest AI
   function open(mode, change) {   // applies a change ; true when it unlocked this mode
     const was = unlocked(mode); change();
@@ -50,7 +52,7 @@ const MFProgress = (function () {
     inMenu: function (mode) { return mode === 'intro' ? !s.intro : mode !== 'decks' || s.intro; },
     goal: goal,
     wins: function (mode) { return Math.min(goal(mode || 'sandbox'), s.wins); },
-    finishIntro: function () { return open('ia', function () { s.intro = true; }); },
+    finishIntro: function () { const first = open('ia', function () { s.intro = true; }); announce(); return first; },
     /* A duel won against the AI. Returns null when it does not count, else { mode, wins, goal, opened }: `mode` is what the win brings closer. */
     winDuel: function (level) {
       const mode = unlocked('sandbox') ? 'editeur' : 'sandbox';
