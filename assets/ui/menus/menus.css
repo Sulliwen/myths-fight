@@ -81,11 +81,17 @@
 .mfm-choice h1 { font: 400 calc(var(--u) * 56)/1.1 var(--title); }
 .mfm-choice header button { min-height: 44px; min-width: 44px; font-size: max(16px, calc(var(--u) * 23)); font-weight: 700; }
 .mfm-gods { display: flex; gap: calc(var(--u) * 32); }
-.mfm-god { width: calc(var(--u) * 340); height: calc(var(--u) * 500); }
+.mfm-god { width: calc(var(--u) * 340); height: calc(var(--u) * 474); }
 .mfm-god b { font-size: calc(var(--u) * 44); } .mfm-god small { font-size: max(12px, calc(var(--u) * 20)); }
 .mfm-god .mfm-label b { font-size: calc(var(--u) * 36); }
 .mfm-god[aria-pressed="true"] .mfm-card { transform: translateY(calc(var(--u) * -18)) rotate(-1.5deg); box-shadow: 0 0 0 calc(var(--u) * 5) var(--fire), 0 calc(var(--u) * 30) calc(var(--u) * 50) rgba(10, 4, 8, .6); }
 @media (hover: hover) { .mfm-god:not(:disabled):not([aria-pressed="true"]):hover .mfm-card { transform: translateY(calc(var(--u) * -10)); } }
+/* Pantheons to come: small cards, face down */
+.mfm-soon { display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(var(--u) * 12) calc(var(--u) * 32); list-style: none; margin: 0; padding: 0; }
+.mfm-soon li { display: flex; align-items: center; gap: calc(var(--u) * 16); min-width: 0; text-shadow: 0 0 3px var(--night), 0 2px 10px var(--night); }
+.mfm-soon img { flex: none; width: calc(var(--u) * 60); height: calc(var(--u) * 90); border-radius: calc(var(--u) * 6); box-shadow: 0 calc(var(--u) * 6) calc(var(--u) * 14) rgba(10, 4, 8, .6); transform: rotate(-4deg); } .mfm-soon li:nth-child(even) img { transform: rotate(3deg); }
+.mfm-soon b { font: 400 max(13px, calc(var(--u) * 28))/1.1 var(--title); color: #FFF3DC; } .mfm-soon small { margin-top: calc(var(--u) * 4); font-size: max(12px, calc(var(--u) * 19)); }
+.is-sable .mfm-soon img { width: calc(var(--u) * 50); height: calc(var(--u) * 75); } .is-sable .mfm-soon { margin-bottom: calc(var(--u) * 14); }
 .is-choix .mfm-levels { display: flex; gap: calc(var(--u) * 14); }
 .is-choix .mfm-levels button { width: calc(var(--u) * 240); height: calc(var(--u) * 116); min-height: 44px; padding: 0 calc(var(--u) * 18); border: 2px solid #8C6A66; border-radius: calc(var(--u) * 10); background: #3A2230; text-align: left; }
 .is-choix .mfm-levels b { font: 400 max(15px, calc(var(--u) * 30))/1.1 var(--title); } .is-choix .mfm-levels small { margin-top: calc(var(--u) * 4); font-size: max(12px, calc(var(--u) * 18)); }
@@ -104,6 +110,10 @@
 .mfm-sky button b { font: 400 max(20px, calc(var(--u) * 46))/1 var(--title); } .mfm-sky button small { font-size: max(13px, calc(var(--u) * 17)); color: #E3DCEB; }
 .mfm-sky button:focus-visible { outline-offset: -12px; }
 .mfm-sky.is-open button { visibility: hidden; }
+.mfm-sky.is-soon img { width: 100%; height: 100%; object-fit: cover; } .mfm-sky.is-soon i { background: linear-gradient(rgba(14, 16, 40, .62) 0, rgba(14, 16, 40, .15) 21%, rgba(14, 16, 40, .15) 46%, rgba(14, 16, 40, .8) 84%); }
+/* The names lean as the bands do: 70 px over 900 (layoutFresco). */
+.mfm-sky p { position: absolute; left: calc(50% - var(--u) * 14); bottom: calc(var(--u) * 150); transform: translateX(-50%) rotate(4.45deg); display: flex; align-items: center; gap: calc(var(--u) * 14); writing-mode: vertical-rl; white-space: nowrap; text-shadow: 0 0 4px #0E1028, 0 0 12px #0E1028; }
+.mfm-sky p b { font: 400 max(16px, calc(var(--u) * 28))/1 var(--title); } .mfm-sky p small { font-size: max(12px, calc(var(--u) * 17)); color: #E3DCEB; } .mfm-sky:last-of-type p { left: calc(50% + var(--u) * 6); }
 .mfm-top { position: absolute; left: calc(var(--u) * 48); right: calc(var(--u) * 48); top: calc(var(--u) * 30); display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .mfm-top h1 { font: 400 max(20px, calc(var(--u) * 40))/1 var(--title); white-space: nowrap; text-shadow: 0 2px 12px rgba(14, 16, 40, .7); }
 .mfm-tabs { display: flex; gap: 4px; padding: 6px; border-radius: 4px; background: rgba(14, 16, 40, .78); }
@@ -255,6 +265,7 @@
   .is-choix .mfm-play { flex: none; width: auto; min-width: 124px; padding: 0 14px; } .is-choix .mfm-levels { flex: 0 1 auto; min-width: 0; } .is-choix .mfm-levels button { flex: 0 1 auto; padding: 0 10px; }
   .mfm-mode small, .mfm-god small, .mfm-note, .is-choix .mfm-levels small { display: none; }
   .mfm-mode .mfm-label small { display: block; font-size: 11px; }
+  .mfm-soon small { display: none; } .mfm .mfm-soon { margin-bottom: 0; } .mfm .mfm-soon img { width: calc(var(--u) * 42); height: calc(var(--u) * 63); } .mfm-god { height: calc(var(--u) * 430); } .is-choix .mfm-choice { padding-bottom: 8px; }
   .mfm-tabs button:disabled { display: none; }
   .mfm-arena { width: 270px; gap: 6px; } .mfm-open { gap: 6px; }
   .mfm-big small { display: none; } .is-pause .mfm-page, .is-codex .mfm-page { padding-top: 8px; padding-bottom: 10px; }
@@ -266,7 +277,7 @@
 }
 /* Phone upright, tall windows */
 @media (max-aspect-ratio: 4/5) {
-  .mfm { --u: min(calc(100vw / 600), calc(100vh / 1180)); } .mfm.is-sable { --u: min(calc(100vw / 600), calc(100vh / 1430)); }
+  .mfm { --u: min(calc(100vw / 600), calc(100vh / 1180)); } .mfm.is-sable { --u: min(calc(100vw / 600), calc(100vh / 1450)); }
   .mfm-fog { gap: 10px; } .mfm-fog .mfm-toggle { width: 52px; height: 28px; } .mfm-fog .mfm-toggle::after { top: 4px; left: 4px; width: 20px; height: 20px; } .mfm-fog[aria-checked="true"] .mfm-toggle::after { left: 28px; }
   .mfm-bg img { height: 62vh; } .is-codex .mfm-bg img, .is-histoire .mfm-bg img, .is-guide .mfm-bg img { -webkit-mask-image: linear-gradient(#000 45%, transparent); mask-image: linear-gradient(#000 45%, transparent); } .is-choix .mfm-bg img { height: 74vh; }
   .mfm-fade { height: 66%; } .is-accueil .mfm-fade { background: linear-gradient(to top, var(--night) 60%, rgba(24, 18, 28, 0) 100%); }
@@ -275,12 +286,13 @@
   .mfm .mfm-mode:nth-child(n) { transform: rotate(-1.5deg); } .mfm .mfm-mode:nth-child(even) { transform: rotate(1.5deg); }
   .is-accueil .mfm-links { flex-direction: row; gap: 14px; left: calc(var(--u) * 36); } .is-accueil .mfm-switch { right: calc(var(--u) * 30); bottom: calc(var(--u) * 36); }
   .mfm-choice { width: calc(var(--u) * 550); padding: calc(var(--u) * 24) 0 calc(var(--u) * 30); }
-  .mfm-gods { flex-wrap: wrap; gap: calc(var(--u) * 20); } .mfm-god { width: calc(var(--u) * 265); height: calc(var(--u) * 390); }
+  .mfm-gods { flex-wrap: wrap; gap: calc(var(--u) * 20); } .mfm-god { width: calc(var(--u) * 265); height: calc(var(--u) * 316); }
   .mfm-god .mfm-label b { font-size: calc(var(--u) * 32); }
   .mfm-choice footer { flex-direction: column; } .is-choix .mfm-levels, .is-choix .mfm-play { width: 100%; }
   .is-choix .mfm-levels button { flex: 1; width: auto; height: calc(var(--u) * 100); padding: 0 calc(var(--u) * 12); } .is-choix .mfm-levels small { font-size: max(11px, calc(var(--u) * 17)); }
   .mfm-top { flex-wrap: wrap; } .mfm-tabs { order: 3; width: 100%; } .mfm-tabs button { flex: 1; } .mfm-tabs button:disabled { display: none; }
-  .mfm-sky button { padding: 0 0 calc(var(--u) * 50) calc(var(--u) * 36); } .mfm-sky:last-of-type button { padding-bottom: calc(var(--u) * 40); }
+  .mfm-sky button b { font-size: max(18px, calc(var(--u) * 36)); } .mfm-sky button { gap: 2px; padding: 0 0 calc(var(--u) * 30) calc(var(--u) * 36); } .mfm-sky p, .mfm-sky:last-of-type p { left: calc(var(--u) * 36); bottom: auto; top: calc(50% + var(--u) * 15); transform: translateY(-50%) rotate(-5.1deg); writing-mode: horizontal-tb; } .mfm-sky:last-of-type p { top: calc(50% + var(--u) * 22); }
+  .mfm-soon { grid-template-columns: 1fr 1fr; } .mfm-soon b { font-size: max(13px, calc(var(--u) * 22)); } .mfm .mfm-soon img { width: calc(var(--u) * 40); height: calc(var(--u) * 60); } .mfm-soon li { gap: calc(var(--u) * 12); }
   .mfm-arena { left: calc(var(--u) * 36); width: calc(100% - var(--u) * 72); gap: calc(var(--u) * 12); } .mfm-arena h2 { font-size: calc(var(--u) * 84); }
   .is-fresque .mfm-switch { right: calc(var(--u) * 30); bottom: calc(var(--u) * 30); }
   .mfm-page { width: calc(100% - var(--u) * 50); padding: calc(var(--u) * 24) 0 calc(var(--u) * 30); }
@@ -291,7 +303,7 @@
   .mfm-page > .mfm-panels { width: 100%; display: block; overflow-y: auto; border-radius: calc(var(--u) * 16); } .mfm-panels > * { display: block; overflow: visible; padding: 16px 18px; border-radius: 12px; box-shadow: none; } .mfm-panels > * + * { margin-top: 12px; } .mfm-panels section + section { margin-top: 14px; }
   .mfm-panels > section .mfm-row { min-height: 46px; } .mfm-panels > section .mfm-row { min-height: 50px; } .mfm-seg button, .mfm-key { min-width: 48px; min-height: 44px; }
   .mfm-duel { flex-direction: column; justify-content: center; gap: calc(var(--u) * 18); } .mfm-side { width: calc(var(--u) * 550); } .mfm-side.is-right h2 { text-align: left; } .mfm-side.is-right > div { flex-direction: row; } .mfm-side h2 { margin-bottom: calc(var(--u) * 12); }
-  .mfm-chosen { width: calc(var(--u) * 240); height: calc(var(--u) * 386); } .mfm-hand button { height: calc(var(--u) * 186); } .mfm-bg.is-right { inset: 0; -webkit-mask-image: linear-gradient(transparent 30%, #000 50%); mask-image: linear-gradient(transparent 30%, #000 50%); } .is-sable .mfm-bg img { height: 74vh; }
+  .mfm-chosen { width: calc(var(--u) * 240); height: calc(var(--u) * 326); } .mfm-hand button { height: calc(var(--u) * 156); } .mfm-bg.is-right { inset: 0; -webkit-mask-image: linear-gradient(transparent 30%, #000 50%); mask-image: linear-gradient(transparent 30%, #000 50%); } .is-sable .mfm-bg img { height: 74vh; }
   .is-sable footer { flex-direction: column; align-items: stretch; } .is-sable footer .mfm-play { width: 100%; }
   .mfm-story > .mfm-card { display: none; } .mfm-story > div:last-child { width: 100%; } .mfm-sheet { padding: 22px 20px; } .mfm-story { padding-top: 12px; } .mfm-sheet p { font-size: 17px; } .mfm-story nav .mfm-play, .mfm-story nav .mfm-second { min-width: 0; width: auto; padding: 0 14px; } .mfm-dots button { width: calc(var(--u) * 13); } .mfm-dots button::after { width: 4px; } .mfm-dots [aria-current]::after { width: 7px; }
   .mfm-guide { display: block; overflow-y: auto; } .mfm-guide section { padding: 16px 18px; gap: 8px; border-radius: 12px; } .mfm-guide section + section { margin-top: 12px; } .mfm-guide p { font-size: 16px; } .mfm-icons { display: none; }

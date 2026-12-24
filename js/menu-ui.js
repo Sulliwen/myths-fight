@@ -22,6 +22,9 @@ const MFMenu = (function () {
     { id: 'svarga', fx: 1095, zoom: 1.25 }, { id: 'asgard', fx: 1445, zoom: 1.25, openZoom: 1.8 },
   ] };
 
+  // Pantheons to come: narrow veiled skies after the painted ones. x: part of the card back shown, in %, so that no two look alike.
+  const VEIL_X = [14, 80, 36, 64], VEILS = UPCOMING_SKIES.map((u, i) => ({ id: u.id, x: VEIL_X[i % VEIL_X.length], soon: true }));
+
   const PORTRAIT = GOD_ART;   // end screen
   const OTHER_ART = ['bg-options.jpg', 'bg-codex.jpg', 'card-reprendre.jpg', 'card-refaire.jpg', 'card-menu.jpg', 'card-film.jpg', 'card-histoire.jpg', 'card-galerie.jpg', 'card-guide.jpg'];
 
@@ -73,6 +76,9 @@ const MFMenu = (function () {
   const burst = () => '<i class="mfm-rays" aria-hidden="true"></i>' + Array.from({ length: SPARKS }, (_, i) => `<i class="mfm-spark" aria-hidden="true" style="--a:${Math.round(i * 360 / SPARKS + (i % 3) * 7)}deg;--far:${1 + (i * 7 % 5) / 8}"></i>`).join('');
   function chime(on) { setTimeout(() => { if (screen() === on) Sound.reveal(TURN_HALF); }, TURN_AT * 1000); }
 
+  // Pantheons to come, face down: nothing to choose yet.
+  const soon = () => `<ul class="mfm-soon" aria-label="${esc(tr('À venir'))}">${UPCOMING_SKIES.map((u) => `<li>${img('card-dos.jpg')}<span><b>${esc(u.nom)}</b><small>${esc(tr('À venir'))}</small></span></li>`).join('')}</ul>`;
+
   /* --- Cards --- */
   function cardsHome() {
     const cards = modes().map((m) => {
@@ -95,7 +101,7 @@ const MFMenu = (function () {
     }).join('');
     return `<div class="mfm-bg">${Object.keys(SKY_ART).map((id) => `<img data-sky="${id}" src="${ART + SKY_ART[id]}" alt="" draggable="false">`).join('')}</div><div class="mfm-fade"></div>`
       + `<div class="mfm-choice"><header><h1>${esc(tr('Sous quel ciel ?'))}</h1><button type="button" data-act="back">${esc(tr('Retour'))}</button></header>`
-      + `<div class="mfm-gods" role="group" aria-label="${esc(tr('Panthéon'))}">${gods}</div>`
+      + `<div class="mfm-gods" role="group" aria-label="${esc(tr('Panthéon'))}">${gods}</div>${soon()}`
       + `<footer>${levels()}<div class="mfm-set">${fog()}${deckChip()}</div><button type="button" class="mfm-play" data-act="play">${esc(tr('Jouer ce lot'))}</button></footer></div>`;
   }
 
@@ -105,7 +111,7 @@ const MFMenu = (function () {
       const F = FACTIONS[b.id], locked = factionLocked(b.id);
       return `<div class="mfm-sky${locked || shut(b.id) ? ' is-locked' : ''}" data-band="${b.id}"><img src="assets/ui/menu-bg.png" alt="" draggable="false"><i></i>`
         + `<button type="button" data-act="god" data-id="${b.id}"><b>${esc(F.nom)}</b><small>${esc(locked ? tr('En développement') : shut(b.id) ? tr('Chez la Cartomancienne') : tr('Jouable'))}</small></button></div>`;
-    }).join('');
+    }).join('') + UPCOMING_SKIES.map((u, i) => `<div class="mfm-sky is-soon" data-band="${u.id}"><img src="${ART}card-dos.jpg" alt="" draggable="false" style="object-position:${VEILS[i].x}% ${VEILS[i].x}%"><i></i><p><b>${esc(u.nom)}</b><small>${esc(tr('À venir'))}</small></p></div>`).join('');
     const duel = MFProgress.unlocked('ia'), here = duel ? 'ia' : 'intro';
     const nav = modes().map((m) => `<button type="button" data-act="mode" data-id="${m.id}"${canPlay(m) ? '' : ` disabled title="${esc(lockNote(m))}"`}${m.id === here ? ' aria-pressed="true"' : ''}>${esc(m.nom)}${canPlay(m) ? '' : ' · ' + esc(m.available ? tr('verrouillé') : tr('à venir'))}</button>`).join('');
     const arena = duel ? `${levels()}<p class="mfm-note"></p>${fog()}${deckChip()}<button type="button" class="mfm-play" data-act="play">${esc(tr("Entrer dans l'Arène"))}</button>`
@@ -115,26 +121,27 @@ const MFMenu = (function () {
       + `<section class="mfm-arena"><h2></h2><p class="mfm-line"></p><div class="mfm-open">${arena}</div><p class="mfm-closed">${esc(tr('En développement'))}</p><button type="button" class="mfm-play mfm-shop" data-act="lot-sky">${esc(tr('Chez la Cartomancienne') + ' : ' + price())}</button></section>`
       + `<button type="button" class="mfm-switch" data-act="style" data-id="cartes"><svg aria-hidden="true" viewBox="0 0 44 40"><g stroke="#12142B" stroke-width="1.5"><rect x="5" y="8" width="17" height="26" rx="2.5" fill="#B4AECB" transform="rotate(-14 13 21)"/><rect x="22" y="8" width="17" height="26" rx="2.5" fill="#F6C453" transform="rotate(14 31 21)"/><rect x="13.5" y="4" width="17" height="27" rx="2.5" fill="#FFF6E3"/></g><path d="M22 11L26 17.5L22 24L18 17.5Z" fill="#12142B"/></svg>${esc(tr('Menu cartes'))}</button>`;
   }
-  // Places the four bands: slanted columns on a wide screen, slanted rows on a tall one. The chosen band is wider.
+  // Places the bands: slanted columns on a wide screen, slanted rows on a tall one. The chosen one is wider, those to come are slivers.
   function layoutFresco() {
-    const W = root.clientWidth, H = root.clientHeight, tall = W / H < 0.8, n = FRESCO.bands.length;
-    const len = tall ? H : W, open = len * (tall ? 0.52 : 700 / 1600), shut = (len - open) / (n - 1);
-    const slant = tall ? W * 0.09 : H * 70 / 900, gap = Math.max(2, len * 3 / 1600);
+    const W = root.clientWidth, H = root.clientHeight, tall = W / H < 0.8, bands = FRESCO.bands.concat(VEILS), n = bands.length;
+    const len = tall ? H : W, open = len * (tall ? 0.58 : 660 / 1600), veil = len * (tall ? 0.034 : 56 / 1600), slant = tall ? W * 0.09 : H * 70 / 900;
+    const foot = tall ? slant / 2 : 0, shut = (len - open - veil * VEILS.length - foot) / (FRESCO.bands.length - 1);   // foot: the last row does not slant at the bottom, its name needs the room
+    const gap = Math.max(2, len * 3 / 1600);
     const s = Math.max(W / 1600, H / 900);
     let at = 0;
-    FRESCO.bands.forEach((b, i) => {
-      const on = b.id === god, size = on ? open : shut, first = i === 0, last = i === n - 1;
+    bands.forEach((b, i) => {
+      const on = b.id === god, size = on ? open : b.soon ? veil + (i === n - 1 ? foot : 0) : shut, first = i === 0, last = i === n - 1;
       const a = first ? 0 : at - slant / 2 + gap, z = last ? len : at + size + slant / 2, d = z - a;
       const el = stage.querySelector(`[data-band="${b.id}"]`), pic = el.firstChild, px = (v) => v.toFixed(1) + 'px';
       const l0 = first ? 0 : slant, r0 = last ? 0 : slant;
       if (tall) {
         const iw = Math.max(W * (on ? 3.3 : 2.4), (open + slant) * 1.15 * FRESCO.w / FRESCO.h), ih = iw * FRESCO.h / FRESCO.w;
         el.style.cssText = `left:0;width:100%;top:${px(a)};height:${px(d)};clip-path:polygon(0 ${px(l0)},100% 0,100% calc(100% - ${px(r0)}),0 100%)`;
-        pic.style.cssText = `width:${px(iw)};left:${px(Math.min(0, Math.max(W - iw, W / 2 - b.fx / FRESCO.w * iw)))};top:${px(Math.max(d - ih, on ? 0 : -ih * 0.12))}`;
+        if (!b.soon) pic.style.cssText = `width:${px(iw)};left:${px(Math.min(0, Math.max(W - iw, W / 2 - b.fx / FRESCO.w * iw)))};top:${px(Math.max(d - ih, on ? 0 : -ih * 0.12))}`;
       } else {
         const zoom = (on && b.openZoom || b.zoom) * s, iw = FRESCO.w * zoom;
         el.style.cssText = `top:0;height:100%;left:${px(a)};width:${px(d)};clip-path:polygon(${px(l0)} 0,100% 0,calc(100% - ${px(r0)}) 100%,0 100%)`;
-        pic.style.cssText = `width:${px(iw)};left:${px(Math.min(0, Math.max(d - iw, d / 2 - b.fx * zoom)))};top:${px(-35 * s)}`;
+        if (!b.soon) pic.style.cssText = `width:${px(iw)};left:${px(Math.min(0, Math.max(d - iw, d / 2 - b.fx * zoom)))};top:${px(-35 * s)}`;
       }
       el.classList.toggle('is-open', on);
       if (on) {
@@ -166,7 +173,7 @@ const MFMenu = (function () {
         + FACTION_MENU_IDS.map((id) => (factionLocked(id) || !GOD_ART[id]
           ? `<button type="button" disabled>${img('card-dos.jpg')}<b>${esc(FACTIONS[id].nom)}</b><small>${esc(tr('À venir'))}</small></button>`
           : `<button type="button" data-act="side" data-side="${side}" data-id="${id}">${img(GOD_ART[id])}<b>${esc(FACTIONS[id].nom)}</b></button>`)).join('') + '</div></div></section>').join(`<i class="mfm-versus" aria-hidden="true">${esc(tr('contre'))}</i>`)
-      + `</main><footer><p>${fill(esc(tr("Or illimité, aucune IA. Vous jouez les deux camps : {0} passe de l'un à l'autre.")), `<kbd>${esc(keyLabel(Keybinds.get('sandboxSide')))}</kbd>`)}</p>${fog()}<button type="button" class="mfm-play" data-act="sandbox">${esc(tr('Lancer la partie'))}</button></footer></div>`;
+      + `</main>${soon()}<footer><p>${fill(esc(tr("Or illimité, aucune IA. Vous jouez les deux camps : {0} passe de l'un à l'autre.")), `<kbd>${esc(keyLabel(Keybinds.get('sandboxSide')))}</kbd>`)}</p>${fog()}<button type="button" class="mfm-play" data-act="sandbox">${esc(tr('Lancer la partie'))}</button></footer></div>`;
   }
 
   /* --- Options, key bindings included --- */
