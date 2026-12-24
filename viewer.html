@@ -46,6 +46,9 @@
   #stats .row .v { color:#e6edff; font-weight:600; text-align:right; }
   #stats ul { margin:3px 0 0; padding-left:16px; }
   #stats li { color:#cdd6ee; margin:1px 0; }
+  #stats p { margin:6px 0 0; }
+  /* Le jeu, sans interface, qui joue un pouvoir divin. Il ne reçoit ni souris ni clavier. */
+  #power { position:fixed; top:0; left:240px; width:calc(100% - 240px); height:100%; border:0; z-index:5; pointer-events:none; }
 </style>
 </head>
 <body>
@@ -57,8 +60,6 @@
 <div id="info">Sélectionnez un modèle à gauche.</div>
 <div id="stats" style="display:none"></div>
 <canvas id="c"></canvas>
-<!-- overlay 2D plein viewport pour l'aperçu des Faveurs divines (FX écran) -->
-<canvas id="fx" style="position:fixed; inset:0; z-index:5; pointer-events:none;"></canvas>
 
 <!-- models.js expose UNIT_MODELS (const global, visible des scripts classiques suivants) -->
 <script src="js3d/vendor/three.min.js"></script>
@@ -73,6 +74,8 @@
 // NB : data.js fournit les VRAIES données FACTIONS/RANK_ORDER (utilisées pour les Faveurs divines).
 // Les libellés courts du viewer sont donc renommés FAC_NAMES / RANK_SEQ pour ne pas les masquer.
 const FAC_NAMES = { oly: tr('Olympe'), asg: tr('Asgard'), khe: tr('Khemet'), sva: tr('Svarga'), neu: tr('Neutre') };
+const POWER_LEVELS = { foudre: [1, 3], osiris_ward: [1, 3, 5] };   // niveaux où le pouvoir change d'aspect
+let powerFrame = null;           // cadre du jeu qui joue un pouvoir divin, ou null
 const RANK_SEQ = ['mortel', 'mythique', 'mythologique', 'legendaire'];   // 'mythologique' = rangs 5-6 des lignées à quatre paliers
 // fac3 (oly…) -> id complet de faction dans data.js (olympe…), comme pour les sanctuaires (key.slice(0,3)).
 const FAC3_TO_FID = { oly: 'olympe', asg: 'asgard', khe: 'khemet', sva: 'svarga' };
@@ -161,12 +164,12 @@ function buildCatalogue() {
     const snom = (typeof FACTIONS !== 'undefined' && FACTIONS[key] && FACTIONS[key].sanctuaire) || pretty(stem(def.url));
     fac(key.slice(0, 3)).sanctuary = { key, label: snom, url: def.url, clips: def.clips, rank: 'sanctuaire' };
   }
-  // Faveurs divines (data.js : FACTIONS[fid].powers). Ce ne sont PAS des modèles 3D mais des FX écran (aperçu 2D).
+  // Faveurs divines (data.js : FACTIONS[fid].powers). Jouées par le jeu lui-même (js3d/power-demo.js).
   if (typeof FACTIONS !== 'undefined') for (const f3 of Object.keys(FAC3_TO_FID)) {
     const F = FACTIONS[FAC3_TO_FID[f3]];
     if (!F || !F.powers) continue;
     for (const p of F.powers) {
-      fac(f3).powers.push({ key: `${f3}_${p.id}`, label: p.nom, rank: 'faveur', power: true, behavior: p.behavior, radius: p.radius });
+      fac(f3).powers.push({ key: `${f3}_${p.id}`, label: p.nom, rank: 'faveur', power: true, demo: FAC3_TO_FID[f3] + '.' + p.id, levels: POWER_LEVELS[p.behavior] || [] });
     }
   }
   return facs;
@@ -285,17 +288,19 @@ function renderPanel() {
       }
       if (F.sanctuary) unitBtn(F.sanctuary, category(tr('Sanctuaire'), bbody, 'ranks', true));
     }
-    // Faveurs divines (aperçu FX écran, pas de modèle 3D)
     if (F.powers && F.powers.length) {
       const wrap = category(tr('Faveurs divines'), fbody, 'ranks');
-      for (const e of F.powers) unitBtn(e, wrap);
+      for (const e of F.powers) {
+        const b = unitBtn(e, wrap);
+        if (location.hash === '#' + e.key) defaultSel = { e, b, folds: [fbody, wrap] };   // viewer.html#asg_thorfall
+      }
     }
     listEl.appendChild(sec);
   }
   // Expand the path to the selected model.
   if (defaultSel) {
     defaultSel.folds.forEach(f => f.__open && f.__open(true));
-    loadEntry(defaultSel.e, defaultSel.b);
+    defaultSel.b.click();
     defaultSel.b.scrollIntoView({ block: 'center' });
   }
 }
@@ -326,6 +331,13 @@ function skinnedBox(root) {
     if (o.isSkinnedMesh && o.geometry && o.geometry.attributes.position) {
       skinned = true;
       const pos = o.geometry.attributes.position;
+      // r128 boneTransform reads byte weights as 0-255 instead of 0-1: the model would measure 255 times its size.
+      const w = o.geometry.attributes.skinWeight;
+      if (w.normalized) {
+        const max = w.array instanceof Uint8Array ? 255 : 65535;
+        o.geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(Float32Array.from({ length: w.count * 4 }, (_, k) =>
+          [w.getX, w.getY, w.getZ, w.getW][k % 4].call(w, k >> 2) / max), 4));
+      }
       const step = Math.max(1, Math.floor(pos.count / 4000));   // échantillonne si très dense (perf)
       for (let i = 0; i < pos.count; i += step) {
         v.fromBufferAttribute(pos, i);
@@ -340,7 +352,7 @@ function skinnedBox(root) {
 }
 
 function loadEntry(entry, btn) {
-  stopFavor();                                   // coupe l'aperçu FX si on revient à un modèle 3D
+  stopFavor();                                   // ferme le pouvoir divin en cours si on revient à un modèle 3D
   unitButtons.forEach(b => b.classList.toggle('on', b === btn));
   renderStats(entry);                            // fiche stats+compétences (créatures uniquement, sinon masquée)
   clipsEl.innerHTML = '';
@@ -392,7 +404,7 @@ function loadEntry(entry, btn) {
     updateCamera();
 
     const unmapped = Object.entries(mapped).filter(([, v]) => !names.includes(v));
-    info.innerHTML = `<b>${entry.label}</b> · ${stem(entry.url)}.glb · ${entry.key} (${entry.rank}) — `
+    info.innerHTML = `<b>${entry.label}</b> · ${stem(entry.url)}.glb · ${entry.key || entry.cid} (${entry.rank}) — `
       + `bbox ${size.x.toFixed(2)} × ${size.y.toFixed(2)} × ${size.z.toFixed(2)} u<br>`
       + `${tr('clips :')} ${names.join(', ') || '<span class="err">' + tr('aucun') + '</span>'}`
       + (unmapped.length ? `<br><span class="err">${tr('clips mappés absents du glb :')} ${unmapped.map(([k, v]) => `${k}→${v}`).join(', ')}</span>` : '')
@@ -452,201 +464,40 @@ addEventListener('resize', resize); resize();
   const dt = clock.getDelta();
   if (mixer) mixer.update(dt);
   if (autorot && !drag) { orbit.az += dt * 0.4; updateCamera(); }
-  renderer.render(scene, camera);
+  if (!powerFrame) renderer.render(scene, camera);
 })();
 
-/* =====================================================================
- * Aperçu des Faveurs divines — moteur FX écran (porté de js3d/render3d.js)
- * en coordonnées CANVAS locales (project() supprimé : on pousse bolts /
- * rings / parts directement aux coords reçues). rng -> Math.random.
- * ===================================================================== */
-const fxCanvas = document.getElementById('fx');
-const fxCtx = fxCanvas.getContext('2d');
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const rrr = (a, b) => a + (b - a) * Math.random();     // réel aléatoire dans [a,b)
-const rii = (a, b) => Math.floor(rrr(a, b + 1));        // entier aléatoire dans [a,b]
-// aplatissement vertical du disque au sol pour orage/tempête (cf. AOE_YSCALE jeu ~0,58)
-const FX_YSCALE = 0.55;
-
-const FX = { parts: [], bolts: [], rings: [], waves: [], auras: [] };
-function fxBurst(x, y, color, n, spread) {
-  n = n || 8; spread = (spread || 40) * 0.9;
-  for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, s = rrr(spread * 0.2, spread); FX.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 14, life: rrr(0.3, 0.7), max: 0.7, c: color, s: rii(2, 4) }); }
-}
-function fxRing(x, y, color, r) { FX.rings.push({ x, y, c: color, r: 4, max: r || 26, life: 0.45 }); }
-function fxBolt(x, y, crit) {
-  const s = crit ? 1.7 : 1;
-  FX.bolts.push({ x, y, life: crit ? 0.5 : 0.38, crit: !!crit });
-  fxRing(x, y, '#ffffff', 60 * s); fxRing(x, y, crit ? '#ff8a6a' : '#fff6c0', 44 * s);
-  if (crit) fxRing(x, y, '#ff2a18', 80);
-  fxBurst(x, y, crit ? '#ff6a4a' : '#fff2b0', crit ? 36 : 20, crit ? 120 : 80);
-}
-function updateFX(dt) {
-  for (let i = FX.parts.length - 1; i >= 0; i--) { const p = FX.parts[i]; p.life -= dt; if (p.life <= 0) { FX.parts.splice(i, 1); continue; } p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 90 * dt; }
-  for (let i = FX.bolts.length - 1; i >= 0; i--) { FX.bolts[i].life -= dt; if (FX.bolts[i].life <= 0) FX.bolts.splice(i, 1); }
-  for (let i = FX.rings.length - 1; i >= 0; i--) { const r = FX.rings[i]; r.life -= dt; r.r += (r.max - r.r) * Math.min(1, dt * 9); if (r.life <= 0) FX.rings.splice(i, 1); }
-  for (let i = FX.waves.length - 1; i >= 0; i--) { const w = FX.waves[i]; w.x += w.dir * w.speed * dt; if ((w.dir > 0 && w.x > w.x1) || (w.dir < 0 && w.x < w.x1)) FX.waves.splice(i, 1); }
-  for (const a of FX.auras) a.t += dt;   // auras des pouvoirs à bascule (Khemet) : persistantes tant que la faveur est active
-}
-// éclair tracé du HAUT (y=0) jusqu'à b.y avec jitter (cf. drawFXOverlay du jeu)
-function drawFXOverlay(g) {
-  for (const a of FX.auras) drawAura(g, a);
-  for (const w of FX.waves) drawWave(g, w);
-  for (const r of FX.rings) { g.globalAlpha = clamp(r.life / 0.45, 0, 1); g.strokeStyle = r.c; g.lineWidth = 2; g.beginPath(); g.arc(r.x, r.y, r.r, 0, 7); g.stroke(); }
-  g.globalAlpha = 1;
-  for (const b of FX.bolts) { const w = b.crit ? 5 : 3, jit = b.crit ? 30 : 18; if (b.crit) { g.shadowColor = '#ff5a3a'; g.shadowBlur = 16; } g.strokeStyle = b.crit ? (b.life > 0.2 ? '#ff6a4a' : '#d01404') : (b.life > 0.2 ? '#ffffff' : '#ffd24a'); g.lineWidth = b.life > 0.2 ? w : w - 1; g.beginPath(); let yy = 0, xx = b.x; g.moveTo(xx, 0); while (yy < b.y) { yy += 22; xx = b.x + (Math.random() - 0.5) * jit; g.lineTo(xx, Math.min(yy, b.y)); } g.stroke(); g.shadowBlur = 0; }
-  for (const p of FX.parts) { g.globalAlpha = clamp(p.life / p.max, 0, 1); g.fillStyle = p.c; g.fillRect(p.x, p.y, p.s, p.s); }
-  g.globalAlpha = 1;
-}
-// aura des pouvoirs à bascule de Khemet (aperçu : voile solaire de Rê / égide d'Osiris, pulsée)
-function drawAura(g, a) {
-  const w = innerWidth, h = innerHeight, cx = w / 2, cy = h / 2, pulse = 0.5 + 0.5 * Math.sin(a.t * 2.4);
-  if (a.kind === 'ra_burn') {
-    // Aperçu du cycle de Rê : CHARGE (montée d'énergie à l'apex) → FLUX (faisceau soutenu + halo AoE), en boucle.
-    const rng = Math.min(w, h) * 0.32;                                    // portée
-    const ix = cx + rng * 0.55, iy = cy + rng * 0.2 * 0.6;                // point d'impact fixe (aperçu)
-    const apexY = cy - rng * 0.5;                                         // sommet du sanctuaire (point haut)
-    const CHARGE = 0.7, FLUX = 1.3, period = CHARGE + FLUX, ph = a.t % period;   // cycle charge → flux
-    const charging = ph < CHARGE, f = charging ? ph / CHARGE : 1;         // raChargeFrac mimé
-    g.globalAlpha = 0.22 + 0.1 * pulse; g.strokeStyle = 'rgba(255,210,74,0.95)'; g.lineWidth = 2;
-    g.beginPath(); g.ellipse(cx, cy, rng, rng * 0.6, 0, 0, 7); g.stroke();   // cercle de portée (aplati), toujours visible
-    if (charging) {
-      // halo solaire qui enfle + anneau convergent + pré-lueur pointillée vers la cible
-      g.globalAlpha = (0.12 + 0.4 * f) * (0.7 + 0.3 * pulse); g.fillStyle = '#ffe08a';
-      const hr = 6 + rng * 0.22 * f; g.beginPath(); g.arc(cx, apexY, hr, 0, 7); g.fill();
-      g.strokeStyle = 'rgba(255,210,74,0.9)'; g.lineWidth = 2; g.globalAlpha = 0.5 * f;
-      const ring = rng * 0.4 * (1 - f) + 8; g.beginPath(); g.arc(cx, apexY, ring, 0, 7); g.stroke();
-      g.globalAlpha = 0.1 + 0.35 * f; g.strokeStyle = 'rgba(255,200,80,0.8)'; g.lineWidth = 2;
-      g.setLineDash([4, 8]); g.beginPath(); g.moveTo(cx, apexY); g.lineTo(ix, iy); g.stroke(); g.setLineDash([]);
-    } else {
-      // FLUX : faisceau soutenu + halo d'impact AoE continu
-      const R = rng * 0.18, flick = 0.9 + 0.1 * pulse;
-      g.globalAlpha = 0.18 + 0.1 * pulse; g.fillStyle = '#ffd24a'; g.beginPath(); g.ellipse(ix, iy, R, R * 0.6, 0, 0, 7); g.fill();
-      g.globalAlpha = 0.65; g.strokeStyle = 'rgba(255,236,150,0.95)'; g.lineWidth = 2; g.beginPath(); g.ellipse(ix, iy, R, R * 0.6, 0, 0, 7); g.stroke();
-      g.lineCap = 'round';
-      g.globalAlpha = 0.42 * flick; g.strokeStyle = 'rgba(255,200,80,0.9)'; g.lineWidth = 9;
-      g.beginPath(); g.moveTo(cx, apexY); g.lineTo(ix, iy); g.stroke();
-      g.globalAlpha = 0.95 * flick; g.strokeStyle = 'rgba(255,248,210,0.95)'; g.lineWidth = 3;
-      g.beginPath(); g.moveTo(cx, apexY); g.lineTo(ix, iy); g.stroke();
-      g.lineCap = 'butt';
-    }
-  } else if (a.kind === 'osiris_ward') {
-    const r = Math.min(w, h) / 4;
-    g.globalAlpha = 0.18 + 0.12 * pulse; g.fillStyle = '#ffd24a'; g.beginPath(); g.ellipse(cx, cy, r, r * 0.55, 0, 0, 7); g.fill();
-    g.globalAlpha = 0.5 + 0.2 * pulse; g.strokeStyle = 'rgba(255,236,150,0.9)'; g.lineWidth = 3; g.beginPath(); g.ellipse(cx, cy, r, r * 0.55, 0, 0, 7); g.stroke();
-    g.globalAlpha = 0.4 + 0.2 * pulse; g.lineWidth = 2; g.beginPath(); g.ellipse(cx, cy, r * 0.6, r * 0.33, 0, 0, 7); g.stroke();
+/* Faveurs divines : le jeu tourne dans un cadre, sans interface, et rejoue le pouvoir en boucle (js3d/power-demo.js). Le cadre
+ * reste ouvert d'un pouvoir à l'autre, et se ferme quand on revient à un modèle. */
+function askPower(entry, level) {
+  if (powerFrame) powerFrame.contentWindow.postMessage({ mfPowerPlay: entry.demo, level }, location.origin);
+  else {
+    powerFrame = document.createElement('iframe'); powerFrame.id = 'power'; powerFrame.title = entry.label; powerFrame.tabIndex = -1;
+    powerFrame.src = 'index.html?pouvoir=' + entry.demo + (level ? '&niveau=' + level : '');
+    document.body.appendChild(powerFrame);
   }
-  g.globalAlpha = 1;
+  [...clipsEl.children].forEach(b => b.classList.toggle('on', +b.dataset.level === level));
 }
-// mur d'eau vertical balayant le canvas (porté de drawWave de js/render.js)
-function drawWave(g, w) {
-  const thick = w.thick, x = w.x, y0 = w.y0, y1 = w.y1;
-  g.fillStyle = 'rgba(58,140,225,0.34)'; g.fillRect(x - thick, y0, thick * 2, y1 - y0);          // corps d'eau translucide
-  g.fillStyle = 'rgba(26,86,165,0.34)'; g.fillRect(x - w.dir * thick, y0, thick, y1 - y0);       // creux arrière
-  const fx = x + w.dir * thick;                                                                  // crête d'écume (bord avant)
-  g.fillStyle = 'rgba(225,242,255,0.8)'; g.fillRect(fx - 1, y0, 2, y1 - y0);
-  const t = performance.now() / 1000;
-  g.fillStyle = 'rgba(255,255,255,0.7)';
-  for (let yy = y0 + 6; yy < y1; yy += 16) g.fillRect(fx - 2, yy + Math.sin(t * 8 + yy) * 2, 4, 3);   // mousse animée
-}
-
-// --- Séquenceur de chorégraphie (calqué sur sim.js castDivine), en boucle ---
-const TEMPEST_GRID = (function () {
-  const p = [{ x: 0, y: 0 }];
-  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; p.push({ x: Math.cos(a) * 0.5, y: Math.sin(a) * 0.5 }); }
-  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + Math.PI / 8; p.push({ x: Math.cos(a) * 0.9, y: Math.sin(a) * 0.9 }); }
-  return [0, 5, 9, 1, 3, 12, 8, 11, 7, 10, 6, 4, 2].map(i => p[i]);
-})();
-
-let favorActive = null;          // behavior de la faveur en cours d'aperçu (null = aucune)
-let favorTimers = [];            // timeouts de la chorégraphie courante
-let favorLoop = null;            // timeout de relance (~2,5 s)
-
-function clearFavorTimers() { favorTimers.forEach(clearTimeout); favorTimers = []; if (favorLoop) { clearTimeout(favorLoop); favorLoop = null; } }
-function at(sec, fn) { favorTimers.push(setTimeout(fn, sec * 1000)); }
-
-function playFavor(behavior) {
-  clearFavorTimers();
-  const w = innerWidth, h = innerHeight;          // coords CSS (l'overlay applique setTransform(dpr))
-  const cx = w / 2, cy = h / 2, R = Math.min(w, h) / 4;
-  if (behavior === 'foudre') {
-    fxBolt(cx, cy, false);
-  } else if (behavior === 'orage') {
-    let t = 0;
-    for (let i = 0; i < 4; i++) {
-      if (i > 0) t += rrr(0.3, 0.7);
-      const last = (i === 3);
-      let bx = cx, by = cy;
-      if (!last) { const a = Math.random() * Math.PI * 2, rad = R * (0.85 + Math.random() * 0.15); bx = cx + Math.cos(a) * rad; by = cy + Math.sin(a) * rad * FX_YSCALE; }
-      at(t, () => fxBolt(bx, by, last));
-    }
-  } else if (behavior === 'tempete') {
-    const G = TEMPEST_GRID, pc = 0.2; let t = 0;
-    for (let i = 0; i < G.length - 1; i++) {       // 12 éclairs étalés, jamais voisins, crit ~20 %
-      if (i > 0) t += rrr(0.12, 0.32);
-      const gp = G[i], bx = cx + gp.x * R, by = cy + gp.y * R * FX_YSCALE, crit = Math.random() < pc;
-      at(t, () => fxBolt(bx, by, crit));
-    }
-    t += rrr(0.4, 0.55);
-    for (let i = 0; i < G.length; i++) {           // salve finale : 13 éclairs TOUS critiques
-      const gp = G[i], bx = cx + gp.x * R, by = cy + gp.y * R * FX_YSCALE;
-      at(t + i * 0.02, () => fxBolt(bx, by, true));
-    }
-  } else if (behavior === 'tsunami') {
-    const thick = 16, margin = thick + 8;
-    FX.waves.push({ x: margin, x1: w - margin, dir: 1, speed: Math.max(220, w * 0.35), thick, y0: h * 0.18, y1: h * 0.92 });
-  } else if (behavior === 'ra_burn' || behavior === 'osiris_ward') {
-    FX.auras.length = 0; FX.auras.push({ kind: behavior, t: 0 });   // aura persistante (pouvoir à bascule) : pas de relance, pas de boucle
-    return;
-  } else {                                          // 'strike' : éclair unique au centre
-    fxBolt(cx, cy, false);
-  }
-  // boucle ~ toutes les 2,5 s
-  favorLoop = setTimeout(() => { if (favorActive === behavior) playFavor(behavior); }, 2500);
-}
-
-function stopFavor() {
-  if (!favorActive) return;
-  favorActive = null;
-  clearFavorTimers();
-  FX.parts.length = 0; FX.bolts.length = 0; FX.rings.length = 0; FX.waves.length = 0; FX.auras.length = 0;
-  fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
-}
-
-const FAVOR_DESC = { foudre: tr('éclair unique'), orage: tr('4 éclairs'), tempete: tr('quadrillage de 13 éclairs'), tsunami: tr("mur d'eau"), strike: tr('éclair unique'), ra_burn: tr('voile solaire (bascule)'), osiris_ward: tr('égide protectrice (bascule)') };
+function stopFavor() { if (powerFrame) { powerFrame.remove(); powerFrame = null; } }
 function loadFavor(entry, btn) {
   unitButtons.forEach(b => b.classList.toggle('on', b === btn));
-  renderStats(null);                             // pas de fiche stats pour une faveur divine
-  clipsEl.innerHTML = '';
-  if (model) { scene.remove(model); model = null; }       // retire le modèle 3D courant
+  renderStats(null);
+  if (model) { scene.remove(model); model = null; }
   if (mixer) { mixer.stopAllAction(); mixer = null; }
   actions = {}; current = null;
-  clearFavorTimers();
-  FX.parts.length = 0; FX.bolts.length = 0; FX.rings.length = 0; FX.waves.length = 0; FX.auras.length = 0;
-  favorActive = entry.behavior;
-  info.innerHTML = `<b>${entry.label}</b> · ${entry.key} (${tr('faveur')}) — ${FAVOR_DESC[entry.behavior] || 'FX'}<br>`
-    + `<span style="opacity:.7">${tr('aperçu FX en boucle')}</span>`;
-  playFavor(entry.behavior);
-}
-
-// --- Boucle d'animation de l'overlay FX (indépendante de la boucle Three.js) ---
-function fxResize() {
-  const dpr = Math.min(devicePixelRatio || 1, 2);
-  fxCanvas.width = innerWidth * dpr; fxCanvas.height = innerHeight * dpr;
-  fxCanvas.style.width = innerWidth + 'px'; fxCanvas.style.height = innerHeight + 'px';
-  fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-}
-addEventListener('resize', fxResize); fxResize();
-let fxLast = performance.now();
-(function fxAnim() {
-  requestAnimationFrame(fxAnim);
-  const now = performance.now(), dt = Math.min(0.05, (now - fxLast) / 1000); fxLast = now;
-  if (favorActive) {
-    updateFX(dt);
-    fxCtx.clearRect(0, 0, innerWidth, innerHeight);
-    drawFXOverlay(fxCtx);
+  clipsEl.innerHTML = ''; info.textContent = '';
+  for (const n of entry.levels) {
+    const b = document.createElement('button'); b.textContent = tr('Niveau') + ' ' + n; b.dataset.level = n; b.onclick = () => askPower(entry, n); clipsEl.appendChild(b);
   }
-})();
+  askPower(entry, entry.levels[entry.levels.length - 1] || 0);
+}
+// Le jeu renvoie le texte de sa propre infobulle : la fiche suit donc les règles du jeu.
+addEventListener('message', (e) => {
+  if (!powerFrame || e.source !== powerFrame.contentWindow || !e.data || !e.data.mfPowerText) return;
+  const [title, ...lines] = e.data.mfPowerText.split('\n'); statsEl.innerHTML = '';
+  const add = (tag, text) => { const n = document.createElement(tag); n.textContent = text; statsEl.appendChild(n); };
+  add('h2', title); lines.forEach(l => add('p', l)); statsEl.style.display = '';
+});
 
 renderPanel();
 </script>
