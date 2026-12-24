@@ -130,6 +130,7 @@ function makeWorld(seed, leftFaction, rightFaction, aiLevel, opts) {
       right: makePlayer('right', !sandbox, rightFaction || 'asgard', aiLevel),
     },
     units: [], buildings: [], projectiles: [], pendingProjectiles: [], pendingStrikes: [], pendingHits: [], pendingCatapults: [], pendingBeams: [], pendingTraits: [], pendingGazes: [], pendingRallies: [], beams: [], cries: [], gazes: [], walls: [], waves: [], powers: [], regrows: [],
+    push: { left: 0, right: 0 },   // how far each side ever got from its own Sanctuary (docs/17 « Butin »)
     state: 'playing', winner: null,
   };
   // Cartes en partie (docs/18, js/cards.js) : les deux camps, ou aucun. Chacun a son propre flux de tirage.
@@ -3557,6 +3558,7 @@ function updateWorld(world, dt) {
   world.units = world.units.filter(u => !u.dead);
   world.buildings = world.buildings.filter(b => !b.dead);
   world.projectiles = world.projectiles.filter(p => !p.done);
+  for (const u of world.units) world.push[u.side] = Math.max(world.push[u.side], Math.abs(u.x - world.players[u.side].sanctuaire.x));
 
   // 7) condition de victoire (docs/01)
   if (world.players.left.sanctuaire.hp <= 0) { world.state = 'over'; world.winner = 'right'; }

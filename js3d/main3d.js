@@ -1313,7 +1313,11 @@ const DEMO = window.PowerDemo;   // ?pouvoir=asgard.thorfall : one divine power,
 if (DEMO) DEMO.launch(); else if (FACTIONS[TRY]) startGame(TRY, 'debutant', TRY === 'olympe' ? 'khemet' : 'olympe'); else MFIntro.launch();   // opening film, over the menu
 // Une victoire peut ouvrir un mode de jeu (js/progress.js) ; l'écran de fin lit world.progress.
 function recordWin() {
-  if (!world.sandbox && !world.tutorial && !world.debugged) world.spoils = MFCollection.duelOver(world.winner === player().side, world.players.right.aiLevel, world.t);   // docs/17 « Contre l'IA »
+  const foe = world.players[opposite(player().side)], won = world.winner === player().side;
+  if (!world.sandbox && !world.tutorial && !world.debugged) {   // docs/17 « Contre l'IA »
+    world.spoils = MFCollection.duelOver(won, foe.aiLevel, world.t);
+    if (won && foe.cards) { world.spoils.tier = lootTier(world, player().side); MFCollection.addLoot(foe.faction, foe.cards.deck, LOTS.loot[world.spoils.tier]); }
+  }
   if (world.sandbox || world.winner !== player().side) return;
   if (world.tutorial) world.progress = { opened: MFProgress.finishIntro() };
   else if (!world.debugged) world.progress = MFProgress.winDuel(world.players.right.aiLevel);

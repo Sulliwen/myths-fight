@@ -217,6 +217,24 @@ const MFDeckUI = (function () {
       + `<aside class="mfm-panel mfd-detail" aria-label="${esc(tr('Carte choisie'))}">${detail(all.find((c) => c.key === picked && MFCollection.copies(c.key)))}</aside></main></div>`;
   }
 
+  /* --- After a victory: the opponent's deck, face down (docs/17 « Butin ») --- */
+  const LOOT_HALF = 0.4;   // s: its face appears (mfd-loot in decks.css)
+  let turned = -1;   // place of the card just drawn: the only one that turns over
+  function wonCard(key, sky, turns) {
+    const c = cardsOf(sky).find((k) => k.key === key), name = nameOf(c, sky), n = MFCollection.copies(key);
+    return `<article class="mfd-card ${kindOf(c)}${turns ? ' is-turning' : ''}" aria-label="${esc(fullName(c, sky))}"><div class="mfd-pic">${img(artOf(c, sky))}<i>${NUMERALS[rankOf(c)]}</i></div><b${name.length > 15 ? ' class="is-long"' : ''}>${esc(name)}</b>`
+      + `<div class="mfd-step is-fixed">${esc(n > 1 ? fill(tr('{0} possédées'), n) : tr('Nouvelle carte'))}</div>${turns ? img(ART + 'card-dos.jpg', 'mfd-loot-veil') : ''}</article>`;
+  }
+  function loot() {
+    const l = MFCollection.loot(), N = l.keys.length, left = l.n - l.got.length, F = FACTIONS[l.sky].nom, open = MFCollection.open(l.sky);
+    const say = left > 1 ? fill(tr('Encore {0} cartes à piocher.'), left) : left ? tr('Encore une carte à piocher.') : open ? tr('Ces cartes ont rejoint votre collection.') : fill(tr("Ces cartes sont à vous. Elles serviront quand {0} vous ouvrira son ciel."), F);
+    return `<div class="mfm-bg">${img(ART + 'bg-' + l.sky + '.jpg')}</div><i class="mfd-dim"></i><div class="mfm-page mfd-loot"><header><h1>${esc(fill(tr('Deck adverse : {0}'), F))}</h1><p role="status">${esc(say)}</p></header>`
+      + `<main><section class="mfd-loot-spread${left ? '' : ' is-over'}" style="--cols:${Math.ceil(N / 2)};--cols-tall:${Math.ceil(N / 5)}">`
+      + l.keys.map((k, i) => { const got = l.got.indexOf(i) >= 0; return `<button type="button" data-act="loot-draw" data-id="${i}"${got ? ' class="is-drawn"' : ''}${got || !left ? ' aria-disabled="true"' : ''} aria-label="${esc(fill(tr('Carte {0} sur {1}, face cachée'), i + 1, N))}">${img(ART + 'card-dos.jpg')}</button>`; }).join('')
+      + `</section><section class="mfd-loot-won">${Array.from({ length: l.n }, (_, k) => (k < l.got.length ? wonCard(l.keys[l.got[k]], l.sky, l.got[k] === turned) : '<div class="mfd-loot-slot"></div>')).join('')}</section>`
+      + `<footer${left ? ' class="is-waiting"' : ''}><button type="button" class="mfm-play" data-act="loot-done" data-id=""${left ? ' disabled' : ''}>${esc(tr('Continuer'))}</button>${open ? `<button type="button" class="mfm-second" data-act="loot-done" data-id="collection"${left ? ' disabled' : ''}>${esc(tr('Voir la collection'))}</button>` : ''}</footer></main></div>`;
+  }
+
   // Cards that have just joined the collection: shown at the fortune teller's and marked in the collection.
   function unveiled(keys) { fresh = keys; picked = keys[0] || ''; lotId = 0; }
 
@@ -253,6 +271,7 @@ const MFDeckUI = (function () {
     else if (name === 'col-fuse') { const to = MFCollection.fuse(id); if (!to) return false; unveiled([to]); Sound.reveal(0); }
     else if (name === 'col-burn') { if (!MFCollection.burn(id)) return false; fresh = []; Sound.upgrade(); }
     else if (name === 'col-reset') { if (!confirm(tr('Remettre la collection à zéro ? Vos cartes et vos Braises seront perdues.'))) return false; MFCollection.reset(); unveiled([]); }
+    else if (name === 'loot-draw') { if (!MFCollection.lootDraw(+id)) return false; turned = +id; Sound.reveal(LOOT_HALF); }
     else if (name === 'lot-draw' && id === 'faction') { if (ask && MFCollection.openSky(ask)) toTable(); return false; }   // the reward screen comes first (js/menu-ui.js), then its cards
     else if (name === 'lot-draw') {
       if (id === 'chosen' ? !want : held) return false;
@@ -274,5 +293,5 @@ const MFDeckUI = (function () {
   function show(id, key) { atTable = true; deal = false; held = 0; pack = -1; going = ''; tab = id; picked = key || ''; fresh = []; lotId = 0; said = 0; }
   /* From the end of a match: straight to the table, where the lots have just opened. */
   function spoils(keys) { enter(); toTable(); unveiled(keys); if (keys[0]) MFDecks.sky(BUILDING_DEFS[RANK_KEY.exec(keys[0])[1]].faction); }
-  return { spoils: spoils, decks: decks, collection: collection, sortelle: sortelle, act: act, input: input, show: show, tab: () => tab };
+  return { won: unveiled, spoils: spoils, decks: decks, collection: collection, sortelle: sortelle, loot: loot, act: act, input: input, show: show, tab: () => tab };
 })();

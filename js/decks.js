@@ -26,12 +26,18 @@ const cardsOf = (function () {
   };
 })();
 
+/* How large a victory is (docs/17 « Butin »), as an index of LOTS.loot: 0 any victory ; 1 Sanctuary untouched ; 2 the enemy never even reached the land where `side` builds. */
+function lootTier(world, side) {
+  const foe = opposite(side), home = world.players[side].sanctuaire, zone = BUILD_ZONE[side][0], border = side === 'left' ? zone.x1 : zone.x0;
+  return world.push[foe] < Math.abs(world.players[foe].sanctuaire.x - border) ? 2 : home.hp >= home.maxHp ? 1 : 0;
+}
+
 /* The cards the player owns, copy by copy, and what buys more of them. Olympe is open from the start, the other pantheons are bought (docs/17).
  * `sky`, wherever it may be left out, is the pantheon of the current deck.
  * Real accounts will draw on the server (docs/17), so plain chance is enough here ; `rnd` is only for the tests. */
 const MFCollection = (function () {
   const KEY = 'mythfight_collection', L = LOTS, FIRST = 'olympe', SKIES = Object.keys(CARD_DECKS);
-  let s = null, isNew = false, kept = null;   // kept: the player's cards, put aside during a lesson ; own: { key → copies } ; skies: open pantheons ; rewards: [{ sky, why }], opened but not shown yet ; lots: [{ id, keys }], still veiled ; wins: duels won
+  let s = null, isNew = false, kept = null;   // kept: the player's cards, put aside during a lesson ; own: { key → copies } ; skies: open pantheons ; rewards: [{ sky, why }], opened but not shown yet ; lots: [{ id, keys }], still veiled ; loots: [{ id, sky, keys, n, got }], decks of beaten opponents, face down: n cards to draw, got = places already drawn ; wins: duels won
   const isOpen = (sky) => s.skies.indexOf(sky) >= 0 || (MFSettings.get('allCards') && !!CARD_DECKS[sky]);
   const here = () => MFDecks.cur().faction;
   const lineages = (sky) => FACTIONS[sky || here()].lineages.map((l) => l.creatureId).concat(towersOf(sky || here()));   // the tower is collected as a lineage is
@@ -41,7 +47,7 @@ const MFCollection = (function () {
   function giveStarter(own, sky) { for (const line of CARD_DECKS[sky]) if (line.kind !== 'pouvoir') { const k = cardKey(line); own[k] = (own[k] || 0) + (line.kind === 'tour' ? L.towers : line.n); } }
   function fresh() {
     const own = {}; giveStarter(own, FIRST);
-    addPowers(own); return { own: own, skies: [FIRST], rewards: [], lots: [], embers: L.embers, omens: L.omens, wins: 0, seq: 0 };
+    addPowers(own); return { own: own, skies: [FIRST], rewards: [], lots: [], loots: [], embers: L.embers, omens: L.omens, wins: 0, seq: 0 };
   }
   function save() { if (kept) return; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
   function load() {
@@ -55,6 +61,8 @@ const MFCollection = (function () {
     if (Array.isArray(raw.rewards)) s.rewards = raw.rewards.filter((r) => r && s.skies.indexOf(r.sky) >= 0).map((r) => ({ sky: r.sky, why: String(r.why) }));
     for (const k of ['embers', 'omens', 'wins', 'seq']) s[k] = Math.max(0, raw[k] | 0);
     if (Array.isArray(raw.lots)) s.lots = raw.lots.filter((l) => l && Array.isArray(l.keys)).map((l) => ({ id: l.id | 0, keys: l.keys.filter((k) => known.indexOf(k) >= 0) }));
+    if (Array.isArray(raw.loots)) s.loots = raw.loots.filter((l) => l && Array.isArray(l.keys) && Array.isArray(l.got) && SKIES.indexOf(l.sky) >= 0 && l.keys.every((k) => known.indexOf(k) >= 0))
+      .map((l) => ({ id: l.id | 0, sky: l.sky, keys: l.keys, n: Math.min(l.n | 0, l.keys.length), got: l.got.filter((i) => l.keys[i]) }));
     // A collection from before the tower ranks gets those of the starter deck, once.
     if (old) { for (const line of CARD_DECKS[FIRST]) if (line.kind === 'rang' && BUILDING_DEFS[line.ref].type === 'tower') s.own[cardKey(line)] = own0[cardKey(line)]; save(); }
   }
@@ -119,6 +127,20 @@ const MFCollection = (function () {
       const omen = won && ++s.wins % L.omenEvery === 0; if (omen) s.omens++;
       s.embers += gain; save(); return { embers: gain, omen: omen, keys: keys };
     },
+    /* A victory: the deck the opponent played (`lines`, as in CARD_DECKS) is laid out face down, and `n` of its cards can be drawn. Left out: powers, already owned, and rank 7, which takes a trial.
+     * It waits, even from one visit to the next, until the player has drawn. */
+    addLoot: function (sky, lines, n, rnd) {
+      const keys = []; for (const l of lines) if (l.kind !== 'pouvoir' && l.rank !== 7) for (let i = 0; i < l.n; i++) keys.push(cardKey(l));
+      if (keys.length) { s.loots.push({ id: ++s.seq, sky: sky, keys: shuffleCards(keys, rnd || Math.random), n: Math.min(n, keys.length), got: [] }); save(); }
+    },
+    loot: () => s.loots[0] || null,
+    /* Turns over the card at place `i`: it joins the collection. Returns its key, or ''. */
+    lootDraw: function (i) {
+      const l = s.loots[0]; if (!l || !l.keys[i] || l.got.length >= l.n || l.got.indexOf(i) >= 0) return '';
+      l.got.push(i); s.own[l.keys[i]] = real(l.keys[i]) + 1; save(); return l.keys[i];
+    },
+    /* Everything is drawn: puts the deck away. Returns the cards won, or null. */
+    lootDone: function () { const l = s.loots[0]; if (!l || l.got.length < l.n) return null; s.loots.shift(); save(); return l.got.map((i) => l.keys[i]); },
     reset: function () { s = fresh(); save(); },
     /* Lesson on decks (js3d/deck-lesson.js): the cards of a new player, and those of this deck. Nothing is saved until practice(null), which gives the player's own back. */
     practice: function (n) {

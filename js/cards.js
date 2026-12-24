@@ -31,7 +31,7 @@ function shuffleCards(list, rng) {
 function initCards(p, seed, lines) {
   const deck = lines || CARD_DECKS[p.faction];
   if (!deck) return false;
-  const c = { rng: makeRNG(((seed || 1) ^ 0x5CA7D) >>> 0), piles: { terre: [], ciel: [] }, discard: { terre: [], ciel: [] }, hand: [], installed: [], placed: [], next: 'terre', drawT: CFG.cards.drawEvery, bought: 0 };
+  const c = { deck: deck, rng: makeRNG(((seed || 1) ^ 0x5CA7D) >>> 0), piles: { terre: [], ciel: [] }, discard: { terre: [], ciel: [] }, hand: [], installed: [], placed: [], next: 'terre', drawT: CFG.cards.drawEvery, bought: 0 };
   let uid = 0;
   for (const line of deck) for (let i = 0; i < line.n; i++) c.piles[cardPile(line)].push({ uid: ++uid, kind: line.kind, ref: line.ref, rank: line.rank });
   for (const pile of CARD_PILES) shuffleCards(c.piles[pile], c.rng);
