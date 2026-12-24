@@ -193,7 +193,7 @@ function handlePrimaryTap(dbl) {
   if (MFUI.divineMode !== null) {
     if (hitButtons(MFUI.mx, MFUI.my) || pullMode()) return;
     const g = pickGround(MFUI.nx, MFUI.ny);
-    if (g && !Tutorial.refuses('cast', g)) { const r = castDivine(world, player(), MFUI.divineMode, g.x, g.y); if (r.ok) { if (r.behavior !== 'foudre' && r.behavior !== 'orage') Sound.cast(powerDef(player(), MFUI.divineMode).behavior); MFUI.divineMode = null; if (r.behavior === 'tandava') toast(tr('Cliquez quand le cercle clair touche les flammes')); } else refuse(tr(r.why)); }
+    if (g && !Tutorial.refuses('cast', g)) { const r = castDivine(world, player(), MFUI.divineMode, g.x, g.y); if (r.ok) { if (r.behavior !== 'foudre' && r.behavior !== 'orage') Sound.cast(powerDef(player(), MFUI.divineMode).behavior); const more = secondStep(world, player(), MFUI.divineMode); if (!(more && more.aim && !more.busy)) MFUI.divineMode = null; if (r.behavior === 'tandava') toast(tr('Cliquez quand le cercle clair touche les flammes')); } else refuse(tr(r.why)); }
     return;
   }
   if (dbl) { doubleTapSelect(MFUI, world); Sound.select(); return; }
@@ -233,6 +233,7 @@ function endPull() {
 /* Handed to the effects (docs/19): the stretched hammer, the trail on the ground and the landing circle. */
 function syncPull() {
   if (MFUI.pull && !pullMode()) MFUI.pull = null;
+  if (MFUI.divineMode !== null) { const run = secondStep(world, player(), MFUI.divineMode); if (player().powerCd[MFUI.divineMode] > 0 || (run && run.aim && run.busy)) MFUI.divineMode = null; }   // too late for Vishnu's next step
   const aim = pullAim(); Powers3D.aim = aim ? { kind: 'mjolnir', side: player().side, x: aim.x, pull: aim.far } : null;
 }
 /* Shiva's tandava: while the player dances, a press anywhere on the field strikes the drum, at once (not on release). */
@@ -517,7 +518,9 @@ function tryDivineMode(idx) {
     return;
   }
   if (!powerUnlocked(p, idx)) { refuse(tr('Pouvoir verrouillé')); return; }
-  if (secondStep(world, p, idx)) {   // running already: the same button plays its second step
+  const run = secondStep(world, p, idx);
+  if (run && run.aim && !run.busy) { const on = MFUI.divineMode === idx; cancelPlacing(); MFUI.abilityMode = null; MFUI.divineMode = on ? null : idx; return; }   // Vishnu: the next step is aimed too
+  if (run) {   // running already: the same button plays its second step
     MFUI.divineMode = null;
     if (idx === danceIdx()) { if (!secondStep(world, p, idx).busy) strikeDrum(idx); return; }
     const r = castDivine(world, p, idx, 0, 0); if (r.ok) Sound.cast(powerDef(p, idx).behavior); else refuse(tr(r.why));
@@ -1133,7 +1136,8 @@ function drawHUD(g, W, H) {
     }
     g.strokeStyle = 'rgba(255,210,74,0.95)'; g.lineWidth = 2;
     g.beginPath(); g.moveTo(MFUI.mx - 9, MFUI.my); g.lineTo(MFUI.mx + 9, MFUI.my); g.moveTo(MFUI.mx, MFUI.my - 9); g.lineTo(MFUI.mx, MFUI.my + 9); g.stroke();
-    T(g, tr('Choisissez une cible'), MFUI.mx, MFUI.my - 16, '#ffd24a', 'center', 13);
+    const run = secondStep(world, p, MFUI.divineMode);
+    T(g, run && run.aim ? tr(run.label) + '  ' + run.note : tr('Choisissez une cible'), MFUI.mx, MFUI.my - 16, '#ffd24a', 'center', 13);
   }
 
   // ciblage d'une capacité de créature (docs/14 §7/§9) — réticule selon la forme de visée (behavior)

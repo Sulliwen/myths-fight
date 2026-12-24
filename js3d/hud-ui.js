@@ -20,7 +20,7 @@ const HUD3D = (function () {
     speed: 'M5 6L11 12L5 18M12 6L18 12L12 18',
     vision: 'M2.500 12C6 6 18 6 21.500 12C18 18 6 18 2.500 12ZM12 9.500A2.500 2.500 0 1 0 12.010 9.500',
   };
-  const POWER_AT = { thorfall: 62, thorchain: 78, thor: 58, elus: 38, gleipnir: 38, foudre: 45, orage: 24, tempete: 22, poseidon: 30, re: 45, osiris: 26, crue: 24, vajra: 40, agni: 34, tandava: 26 };   // height (%) of the subject in its painting, when the card shows only a part of it
+  const POWER_AT = { thorfall: 62, thorchain: 78, thor: 58, elus: 38, gleipnir: 38, foudre: 45, orage: 24, tempete: 22, poseidon: 30, re: 45, osiris: 26, crue: 24, vajra: 40, agni: 34, tandava: 26, discorde: 46, sekhmet: 34, vishnou: 22, durga: 36, brahma: 26 };   // height (%) of the subject in its painting, when the card shows only a part of it
   const GLYPH = {
     pause: 'M8 5V19M16 5V19', close: 'M6 6L18 18M18 6L6 18', back: 'M10 5L4 11L10 17M4 11H15A5 5 0 0 1 15 21H12',
     aim: 'M12 4A8 8 0 1 0 12.010 4M12 1V7M12 17V23M1 12H7M17 12H23', book: 'M12 6C9 4 5 4 3 5V19C5 18 9 18 12 20C15 18 19 18 21 19V5C19 4 15 4 12 6ZM12 6V20',
@@ -44,7 +44,7 @@ const HUD3D = (function () {
   const free = (p) => world.sandbox || spellsDebug(p);          // unlimited gold
   const powerImg = (pw) => `<img src="${powerArt(pw)}" alt="" draggable="false" style="--at:${POWER_AT[pw.id] || 50}%">`;
   const keyboard = matchMedia('(hover: hover)');   // a mouse, so a keyboard: shortcuts are worth showing
-  const powerKey = (i) => (i < 5 && keyboard.matches ? keyLabel(Keybinds.get('power' + (i + 1))) : '');
+  const powerKey = (i) => (i < 6 && keyboard.matches ? keyLabel(Keybinds.get('power' + (i + 1))) : '');
   const cost = (v) => `<span class="mfh-cost">${COIN}<span>${v}</span></span>`;
   // Creature abilities already have a glyph on the canvas: the same drawing, as a picture.
   const glyphs = {};

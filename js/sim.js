@@ -102,7 +102,7 @@ function makePlayer(side, isAI, faction, aiLevel) {
     aiLevel: AI_LEVELS[aiLevel] ? aiLevel : 'mythique',   // niveau d'IA (docs/06) — ignoré si humain
     gold: CFG.startGold, income: CFG.incomeBase, faveur: 20,
     incomeTimer: CFG.incomeTick,
-    powerLvls: [], osirisT: 0,   // levels bought for the powers other than the first, by index ; clock of the fire of Ra (Osiris)
+    powerLvls: [], fury: 0, osirisT: 0,   // levels bought for the powers other than the first, by index ; clock of the fire of Ra (Osiris)
     divineDmgLvl: 0, divineCdLvl: 0, faveurLvl: 0,   // améliorations du Sanctuaire (puissance / cooldown / faveur)
     unlocked: FACTIONS[faction].powers.map(function (pw) { return pw.unlock === 0; }),
     powerCd: FACTIONS[faction].powers.map(function () { return 0; }),
@@ -361,7 +361,7 @@ function upgradePower(world, p, idx) {
   return { ok: true };
 }
 /* Favour per second of a toggle, at its current level. */
-function toggleDrain(p, idx) { const d = powerDef(p, idx); return d.behavior === 'ra_burn' ? raDrain(p) : d.drain + (divinePowerLvl(p, idx) - 1) * ((d.up && d.up.drainStep) || 0); }
+function toggleDrain(p, idx) { const d = powerDef(p, idx); return d.behavior === 'ra_burn' ? raDrain(p) : d.behavior === 'sekhmet' ? d.drain + (p.fury || 0) * CFG.sekhmet.rise : d.drain + (divinePowerLvl(p, idx) - 1) * ((d.up && d.up.drainStep) || 0); }
 /* Pouvoir castable ? `reqLvl` → débloqué par le NIVEAU de la Foudre (idx 0) ; sinon état statique (d'emblée / acheté à l'or). */
 function powerUnlocked(p, idx) {
   if (spellsDebug(p)) return true;                           // debug : tout débloqué
@@ -418,6 +418,12 @@ function unlockPower(world, p, idx) {
 function groundDist(u, x, y) { return Math.hypot(u.x - x, (u.y - y) / AOE_YSCALE); }
 /* Living creatures fighting against `side`, in the order of world.units. */
 function foesOf(world, side) { return world.units.filter(u => !u.dead && u.side !== side); }
+/* The creature of `list` nearest to a point of the ground, within `reach`, or null. */
+function nearestTo(list, x, y, reach) {
+  let best = null, bd = reach;
+  for (const u of list) { const d = groundDist(u, x, y); if (d < bd || (d === bd && (!best || u.id < best.id))) { best = u; bd = d; } }
+  return best;
+}
 
 /* File de frappes : permet d'enchaîner des éclairs séquentiels (Foudre, Orage, Tempête de Zeus). */
 function queueStrike(world, side, x, y, dmg, radius, crit, delay, cast) {
@@ -590,6 +596,7 @@ function spawnTraitArrow(world, t) {
  * AUCUN world.rng (comme avant) : le différé ne change que l'INSTANT, pas le flux d'aléa. `u` = source (crédit de kill). */
 function applyTraitHit(world, u, best, info) {
   if (!best || best.dead || best.hp <= 0) return;   // cible morte avant l'arrivée → fizzle propre
+  if (boonHolds(world, best, (info && info.attack) || 'perce')) return;   // Brahma's boon
   fxRing(best.x, best.y - 6, '#fff6d8', 22);
   if (best.rank === 'legendaire') {
     const mult = (info && info.mult != null) ? info.mult : 1;
@@ -1330,7 +1337,7 @@ function shareWound(world, target, lost) {
     if (felt < 1) continue;
     o.log.push({ k: 'echo', id: target.id });
     for (const u of boundFoes(world, o)) {
-      if (u === target || hasStatus(u, 'immuneRanged')) continue;   // a statue feels nothing
+      if (u === target || hasStatus(u, 'immuneRanged') || boonOf(world, u)) continue;   // a statue feels nothing
       applyHpLoss(world, u, felt); u.flash = 0.12; fxFloat(u.x, u.y - 16, '-' + felt, '#ff9a7a');
     }
   }
@@ -1361,11 +1368,7 @@ function updateRibbon(world, o, dt) {
 
 /* INDRA'S VAJRA (docs/05, Svarga). Vritra coils around one enemy: every wound he takes swells the waters (swellWaters).
  * After a while, or as soon as he dies, the vajra falls: the waters hurt and push the enemies around, and heal the allies. */
-function vajraTarget(world, p, x, y) {
-  const far = u => groundDist(u, x, y); let best = null;
-  for (const u of world.units) if (!u.dead && u.side !== p.side && far(u) <= CFG.vajra.pick && (!best || far(u) < far(best) || (far(u) === far(best) && u.id < best.id))) best = u;
-  return best;
-}
+function vajraTarget(world, p, x, y) { return nearestTo(foesOf(world, p.side), x, y, CFG.vajra.pick); }
 function castVajra(world, p, idx, x, y) {
   const u = vajraTarget(world, p, x, y);
   if (!u) return { ok: false, why: 'Aucun ennemi à cet endroit' };
@@ -1450,7 +1453,7 @@ function updateScales(world, o, dt) {
   if (o.left > 0) return false;
   const u = o.prey;   // already dead of something else: she eats the body
   o.log.push({ k: 'devour', id: u.id, x: u.x, y: u.y });
-  if (!u.dead) {
+  if (!u.dead && !boonOf(world, u)) {
     const L = platoonLeader(u);
     if (L || (u.rankNum || 1) >= K.rankBite) { const part = Math.round((L && L.pool != null ? L.poolMax : u.maxHp) * K.bite); fxFloat(u.x, u.y - 16, '-' + part, '#ff9a7a'); applyHpLoss(world, u, part); }
     else { u.hp = 0; handleDeath(world, u); }
@@ -1520,6 +1523,160 @@ function updateDance(world, o, dt) {
   return true;
 }
 
+/* APPLE OF DISCORD (docs/05, Olympe). One enemy holds it: those around turn on him, and he fights back (u.grudge, read by acquireTarget).
+ * When he falls, the nearest one picks it up. Set again at every step, so nothing outlives the power. */
+function rivalsOf(world, side, u, r) { return foesOf(world, side).filter(o => o !== u && !hasStatus(o, 'immuneRanged') && groundDist(o, u.x, u.y) <= r); }
+function throwApple(world, p, idx, x, y) {
+  const R = powerDef(p, idx).radius, u = nearestTo(foesOf(world, p.side), x, y, CFG.discorde.pick);
+  if (!u) return { ok: false, why: 'Aucun ennemi à cet endroit' };
+  if (!rivalsOf(world, p.side, u, R).length) return { ok: false, why: 'Cet ennemi est seul' };
+  if (!payPower(p, idx)) return { ok: false, why: 'Pas assez de Faveur' };
+  return addPower(world, p, idx, u.x, u.y, 'fly', { holder: u.id, prey: u, r: R, left: CFG.discorde.fly });
+}
+function updateQuarrel(world, o, dt) {
+  for (const u of world.units) if (u.side !== o.side) u.grudge = null;
+  o.left -= dt;
+  if (!o.prey.dead) { o.x = o.prey.x; o.y = o.prey.y; }
+  let taken = false;
+  if (o.phase === 'fly') { if (o.left > 0) return false; o.phase = 'quarrel'; o.left = CFG.discorde.last; taken = true; }
+  if (o.left <= 0) return true;
+  if (o.prey.dead) {
+    const next = nearestTo(foesOf(world, o.side), o.x, o.y, o.r); if (!next) return true;
+    o.prey = next; o.holder = next.id; o.x = next.x; o.y = next.y; taken = true;
+  }
+  if (taken) o.log.push({ k: 'grab', id: o.holder });
+  const rivals = rivalsOf(world, o.side, o.prey, o.r); if (!rivals.length) return true;   // nobody left to fight for it
+  for (const u of rivals) u.grudge = o.prey;
+  o.prey.grudge = nearestTo(rivals, o.x, o.y, Infinity);
+  return false;
+}
+
+/* FURY OF SEKHMET (docs/05, Khemet), a toggle. p.fury = seconds of anger, up while it is lit and down at the same pace afterwards: it sets the
+ * damage added (furyMight) and the drain (toggleDrain). Cut for lack of Favour (o.starved, set by updateToggles), she bites the caster's own creatures. */
+function lightFury(world, p, idx) { addPower(world, p, idx, p.sanctuaire.x, LANE_Y, 'rage', { fury: p.fury, left: 0, bites: 0, starved: false }); }
+function furyMight(world, side) {
+  const p = world.players && world.players[side], K = CFG.sekhmet;
+  return p && p.toggles && litPower(p, 'sekhmet') >= 0 ? 1 + Math.min(K.mightMax, K.might + K.mightStep * p.fury) : 1;
+}
+function drinkBlood(world, u, prey) {   // u has just killed prey
+  if (u.dead || u.side === prey.side || furyMight(world, u.side) === 1) return;
+  if (platoonLeader(u) == null) u.hp = Math.min(u.maxHp, u.hp + Math.round(u.maxHp * CFG.sekhmet.drink));
+  const o = world.powers.find(q => q.kind === 'sekhmet' && q.side === u.side && q.phase === 'rage' && !q.closed);
+  if (o) o.log.push({ k: 'drink', id: u.id, x: prey.x, y: prey.y });
+}
+function updateFury(world, o, dt) {
+  const K = CFG.sekhmet, p = world.players[o.side];
+  if (o.phase === 'rage') {
+    if (o.starved) { o.phase = 'wrath'; o.left = K.wrath; return false; }
+    if (powerOff(world, o)) return true;
+    p.fury += dt; o.fury = p.fury; return false;
+  }
+  o.left -= dt;
+  while (o.left <= K.wrath - K.tick * (o.bites + 1) + 1e-6 && o.bites < Math.round(K.wrath / K.tick)) {
+    o.bites++; o.log.push({ k: 'bite' });
+    for (const u of world.units.slice()) if (!u.dead && u.side === o.side) { const part = Math.max(1, Math.round(u.maxHp * K.bite)); fxFloat(u.x, u.y - 16, '-' + part, '#ff5a4a'); applyHpLoss(world, u, part); }
+  }
+  return o.left <= 1e-6;
+}
+
+/* VISHNU'S THREE STRIDES (docs/05, Svarga). One click per step, further and wider each time. The ground of a step is holy for a while: enemies
+ * inside are carried towards their own side, then nobody enters. steps: { x, r, fall, left, carried, t }. */
+function strideSpot(p, o, x) {   // where the next step falls, for a click at x ; null when there is no room left
+  const V = CFG.vishnou, dir = p.side === 'left' ? 1 : -1, n = o ? o.steps.length : 0, r = V.radii[n], last = n && o.steps[n - 1];
+  const end = (p.side === 'left' ? MAP_W - 20 : 20) - dir * (V.gate + r), from = last ? last.x + dir * last.r : p.sanctuaire.x + dir * r;
+  if (n >= V.radii.length || (end - from) * dir < 0) return null;
+  const far = last && (end - last.x) * dir > V.stride ? last.x + dir * V.stride : end;
+  return { x: clamp(x, Math.min(from, far), Math.max(from, far)), y: LANE_Y, r: r };
+}
+function firstStride(world, p, idx, x) {
+  if (!payPower(p, idx)) return { ok: false, why: 'Pas assez de Faveur' };
+  const s = strideSpot(p, null, x);
+  return addPower(world, p, idx, s.x, LANE_Y, 'stride', { steps: [newStep(s)], wait: CFG.vishnou.wait });
+}
+function newStep(s) { return { x: s.x, r: s.r, fall: CFG.vishnou.fall, left: CFG.vishnou.last, carried: [], t: 0 }; }
+function nextStride(world, p, x) {
+  const o = activePower(world, p.side, 'vishnou'), s = o.phase === 'stride' && strideSpot(p, o, x);
+  if (!s) return { ok: false, why: 'Les trois pas sont faits' };
+  o.steps.push(newStep(s)); o.x = s.x; o.wait = CFG.vishnou.wait;
+  return { ok: true, behavior: 'vishnou', next: true };
+}
+function holyEdge(steps, u) {   // [a, b] = holy ground around u at its height on the road, overlapping steps joined ; null outside
+  let a = u.x, b = u.x, grown = true, on = false; const dy = (u.y - LANE_Y) / AOE_YSCALE;
+  while (grown) {
+    grown = false;
+    for (const s of steps) { const w = Math.sqrt(Math.max(0, s.r * s.r - dy * dy)), lo = s.x - w, hi = s.x + w; if (w && lo < b + 1e-6 && hi > a - 1e-6 && (lo < a || hi > b)) { a = Math.min(a, lo); b = Math.max(b, hi); grown = on = true; } }
+  }
+  return on && u.x > a && u.x < b ? [a, b] : null;
+}
+function updateStrides(world, o, dt) {
+  const V = CFG.vishnou, dir = o.side === 'left' ? 1 : -1, foes = foesOf(world, o.side).filter(u => !hasStatus(u, 'immuneRanged')), moving = new Set();
+  o.wait -= dt;
+  for (const s of o.steps) {
+    if (s.fall > 0) {
+      s.fall -= dt; if (s.fall > 0) continue;
+      const inside = foes.map(u => [u, holyEdge([s], u)]).filter(q => q[1]);
+      s.carried = inside.map(([u, e]) => ({ u: u, x: u.x, y: u.y, dx: clamp(dir > 0 ? e[1] : e[0], CATAPULT_X_MIN, CATAPULT_X_MAX) - u.x, dy: 0 }));
+      for (const m of s.carried) applyStatus(m.u, { tag: 'vishnou', kind: 'emporte', rooted: true, disarmed: true, dur: V.slide });
+      o.log.push({ k: 'step', n: o.steps.indexOf(s), ids: s.carried.map(m => m.u.id) });
+    } else s.left -= dt;
+    if (s.t < V.slide) { s.t += dt; slideUnits(s.carried, s.t, V.slide); for (const m of s.carried) moving.add(m.u); }
+  }
+  const holy = o.steps.filter(s => s.fall <= 0 && s.left > 0);
+  for (const u of foes) {
+    const e = !moving.has(u) && holyEdge(holy, u); if (!e) continue;
+    const out = u.x - e[0] < e[1] - u.x ? e[0] : e[1]; u.x += clamp(out - u.x, -V.push * dt, V.push * dt);
+  }
+  if (o.phase === 'stride' && (o.wait <= 0 || !strideSpot(world.players[o.side], o, o.x))) o.phase = 'hold';
+  return o.phase === 'hold' && o.steps.every(s => s.left <= 0);
+}
+
+/* WEAPONS OF DURGA (docs/05, Svarga). Allies stop to pray and give their strength to one champion: might multiplies its blows, guard is the share
+ * of damage it refuses. Both are counted again at every step from the givers still alive. */
+function alliesOf(world, p) { return world.units.filter(u => !u.dead && u.side === p.side); }
+function giversFor(world, p, u, reach) {
+  const far = o => groundDist(o, u.x, u.y);
+  return alliesOf(world, p).filter(o => o !== u && o.squadLeader == null && !o.squareOn && far(o) <= reach).sort((a, b) => far(a) - far(b) || a.id - b.id).slice(0, CFG.durga.givers);
+}
+function armChampion(world, p, idx, x, y) {
+  const u = nearestTo(alliesOf(world, p), x, y, CFG.durga.pick);
+  if (!u) return { ok: false, why: 'Aucune de vos créatures à cet endroit' };
+  const list = giversFor(world, p, u, powerDef(p, idx).radius);
+  if (!list.length) return { ok: false, why: 'Aucun allié proche pour prier' };
+  if (!payPower(p, idx)) return { ok: false, why: 'Pas assez de Faveur' };
+  return addPower(world, p, idx, u.x, u.y, 'pray', { champion: u.id, body: u, givers: list, ids: list.map(o => o.id), left: CFG.durga.last, might: 1, guard: 0 });
+}
+function updateArms(world, o, dt) {
+  const D = CFG.durga, u = o.body;
+  o.left -= dt; o.givers = o.givers.filter(g => !g.dead); o.ids = o.givers.map(g => g.id);
+  if (u.dead || o.left <= 0 || !o.givers.length) return true;
+  o.x = u.x; o.y = u.y; o.guard = o.givers.length * D.guard;
+  const force = g => g.dmg * g.atkSpeed; o.might = 1 + D.gift * o.givers.reduce((s, g) => s + force(g), 0) / Math.max(1e-6, force(u));
+  for (const g of o.givers) applyStatus(g, { tag: 'durga', kind: 'priere', rooted: true, disarmed: true, dur: 0.2 });
+  return false;
+}
+function armedBy(world, u) { return world.powers && u.creatureId ? world.powers.find(o => o.kind === 'durga' && o.champion === u.id) || null : null; }
+
+/* BOON OF BRAHMA (docs/05, Svarga). One creature nothing can hurt, except one type of attack: its flaw. */
+function grantBoon(world, p, idx, x, y) {
+  const B = CFG.brahma, u = nearestTo(alliesOf(world, p), x, y, B.pick);
+  if (!u) return { ok: false, why: 'Aucune de vos créatures à cet endroit' };
+  if (!payPower(p, idx)) return { ok: false, why: 'Pas assez de Faveur' };
+  const flaw = B.flaws[Math.floor(world.rng() * B.flaws.length)];
+  fxFloat(u.x, u.y - 30, tr('Faille') + ' : ' + ATK_LABELS[flaw], '#ff9a7a');
+  return addPower(world, p, idx, u.x, u.y, 'boon', { ward: u.id, body: u, flaw: flaw, left: B.last, beat: 0 });
+}
+function updateBoon(world, o, dt) { o.left -= dt; o.beat -= dt; o.x = o.body.x; o.y = o.body.y; return o.left <= 0 || o.body.dead; }
+function boonOf(world, u) {
+  if (!world.powers || !u.creatureId) return null;
+  for (const o of world.powers) if (o.kind === 'brahma' && o.side === u.side && (o.ward === u.id || platoonLeader(u) === o.body)) return o;   // a formed platoon is one creature
+  return null;
+}
+function boonHolds(world, u, attack) {   // true: this blow does nothing
+  const o = boonOf(world, u); if (!o || o.flaw === attack) return false;
+  if (o.beat <= 0) { o.beat = CFG.brahma.beat; o.log.push({ k: 'refuse', x: u.x, y: u.y }); }
+  return true;
+}
+
 /* Moves a list of { u, x, y, dx, dy } along its way, eased, t seconds after the start. */
 function slideUnits(list, t, dur) {
   const k = clamp(t / dur, 0, 1), e = k * k * (3 - 2 * k);
@@ -1531,12 +1688,17 @@ function onWound(world, target, lost, attacker) { shareWound(world, target, lost
 function powerSpot(world, p, idx, x, y) {
   const d = powerDef(p, idx), u = d.behavior === 'vajra' ? vajraTarget(world, p, x, y) : null;
   if (d.behavior === 'tandava') return { x: clamp(x, CATAPULT_X_MIN, CATAPULT_X_MAX), y: LANE_Y, r: d.radius, r0: CFG.tandava.radii[0] };   // widest and first fire
+  if (d.behavior === 'vishnou') return strideSpot(p, activePower(world, p.side, 'vishnou'), x) || { x: x, y: y, r: 8 };
+  if (['discorde', 'durga', 'brahma'].includes(d.behavior)) {   // laid on one creature: an enemy for the apple, else an ally
+    const one = nearestTo(d.behavior === 'discorde' ? foesOf(world, p.side) : alliesOf(world, p), x, y, CFG[d.behavior].pick);
+    return one ? { x: one.x, y: one.y, r: d.radius } : { x: x, y: y, r: 8 };
+  }
   if (d.behavior === 'agni' || d.behavior === 'pesee') return { x: clamp(x, CATAPULT_X_MIN, CATAPULT_X_MAX), y: LANE_Y, r: d.radius };
   return u ? { x: u.x, y: u.y, r: d.radius } : { x: x, y: y, r: d.behavior === 'vajra' ? 8 : d.radius };
 }
 
 /* Table of the powers that live in world.powers, by behavior. cast = first step (pays, may refuse) ; next = second step, free, if any ;
- * light = for a toggle, called by toggleDivine ; step(world, power, dt) returns true when the power is over ; busy = the second step is not available now. */
+ * aim = the second step is a click on the ground too ; light = for a toggle, called by toggleDivine ; step(world, power, dt) returns true when the power is over ; busy = the second step is not available now. */
 const TWO_STEP = {
   thorfall:  { cast: dropHammer, step: updateDrop, busy: () => true, note: o => o.phase === 'stuck' ? Math.ceil(o.left) + ' s' : '' },
   thorchain: { cast: dropHammer, step: updateDrop, busy: () => true, note: o => o.phase === 'stuck' ? Math.ceil(o.left) + ' s' : '' },
@@ -1548,17 +1710,22 @@ const TWO_STEP = {
   crue:     { light: openFlood,   step: updateFlood },
   tandava:  { cast: startDance,   next: beatDrum,    step: updateDance,  label: 'Frapper',  busy: o => !dancing(o), note: o => o.beat + ' / ' + (CFG.tandava.radii.length - 1) },
   gleipnir: { cast: bindFoes,     next: tightenRibbon, step: updateRibbon, label: 'Serrer',   busy: o => o.phase !== 'bound' },
+  discorde: { cast: throwApple,   step: updateQuarrel, busy: () => true, note: o => o.phase === 'quarrel' ? Math.ceil(o.left) + ' s' : '' },
+  sekhmet:  { light: lightFury,   step: updateFury },
+  vishnou:  { cast: firstStride,  next: nextStride,  step: updateStrides, label: 'Pas suivant', aim: true, busy: o => o.phase !== 'stride', note: o => o.phase === 'stride' ? o.steps.length + ' / ' + CFG.vishnou.radii.length : Math.ceil(Math.max(0, ...o.steps.map(s => s.left))) + ' s' },
+  durga:    { cast: armChampion,  step: updateArms,  busy: () => true, note: o => Math.ceil(o.left) + ' s' },
+  brahma:   { cast: grantBoon,    step: updateBoon,  busy: () => true, note: o => Math.ceil(o.left) + ' s' },
 };
 function payPower(p, idx) {
   if (spellsDebug(p)) return true;
   const cost = divineCost(p, idx); if (p.faveur < cost) return false;
   p.faveur -= cost; return true;
 }
-/* For the UI: { label, busy, note } while the power is running, else null. No label = no second step, only the note. */
+/* For the UI: { label, busy, note, aim } while the power is running, else null. No label = no second step, only the note. */
 function secondStep(world, p, idx) {
   const S = TWO_STEP[powerDef(p, idx).behavior], o = S && !S.light && activePower(world, p.side, powerDef(p, idx).behavior);
   if (!o && HAMMERS.includes(powerDef(p, idx).behavior) && powerUnlocked(p, idx) && p.powerCd[idx] <= 0 && hammerOut(world, p.side)) return { busy: true, note: '' };   // Thor has only one hammer
-  return o ? { label: S.label, busy: S.busy(o), note: S.note ? S.note(o) : '' } : null;
+  return o ? { label: S.aim && S.busy(o) ? undefined : S.label, busy: S.busy(o), note: S.note ? S.note(o) : '', aim: !!S.aim } : null;
 }
 function updatePowers(world, dt) {
   for (const o of world.powers.slice()) {
@@ -1573,7 +1740,7 @@ function castDivine(world, p, idx, x, y) {
   const d = powerDef(p, idx);
   if (d && d.mode === 'toggle' && d.targeted) return toggleDivine(world, p, idx, x, y);   // lit where the player points
   const two = d && TWO_STEP[d.behavior];
-  if (two && activePower(world, p.side, d.behavior)) return two.next ? two.next(world, p) : { ok: false, why: 'Pouvoir déjà en cours' };
+  if (two && activePower(world, p.side, d.behavior)) return two.next ? two.next(world, p, x) : { ok: false, why: 'Pouvoir déjà en cours' };
   if (!d || !powerUnlocked(p, idx)) return { ok: false, why: 'Pouvoir verrouillé' };
   if (d.mode === 'toggle') return { ok: false, why: 'Pouvoir à bascule (utiliser toggleDivine)' };   // non ciblé, géré par toggleDivine/updateToggles
   const dbg = spellsDebug(p);                          // debug : ni cooldown ni coût en Faveur
@@ -1709,6 +1876,7 @@ function toggleDivine(world, p, idx, x, y) {
  * (géré dans raTick), donc il est exclu du drain générique en tête de boucle. */
 function updateToggles(world, p, dt) {
   const powers = FACTIONS[p.faction].powers, dbg = spellsDebug(p);
+  if (p.fury > 0 && litPower(p, 'sekhmet') < 0) p.fury = Math.max(0, p.fury - dt);
   for (let i = 0; i < powers.length; i++) {
     const d = powers[i];
     if (d.mode !== 'toggle' || !p.toggles[i]) continue;
@@ -1717,7 +1885,11 @@ function updateToggles(world, p, dt) {
     // Autres bascules (ex. Osiris) : drain de Faveur continu tant qu'actif, auto-coupure à 0.
     if (!dbg) {
       p.faveur -= toggleDrain(p, i) * dt;
-      if (p.faveur <= 0) { p.faveur = 0; p.toggles[i] = false; continue; }   // auto-désactivation
+      if (p.faveur <= 0) {   // auto-désactivation
+        p.faveur = 0; p.toggles[i] = false;
+        for (const o of world.powers) if (o.side === p.side && o.kind === d.behavior && !o.closed) o.starved = true;
+        continue;
+      }
     }
     if (d.behavior === 'osiris_ward') burnAround(world, p, dt);
   }
@@ -2025,6 +2197,8 @@ function isRangedHit(attack, attacker) {
 function twilight(world) { return world.sandbox ? 0 : Math.max(0, (world.t - CFG.twilight.start) / 60); }
 function damage(world, target, amount, attack, attacker) {
   if (target.dead || target.hp <= 0) return;
+  if (boonHolds(world, target, attack)) return true;   // Brahma: as if parried
+  if (attacker && attacker.creatureId) { const arms = armedBy(world, attacker); amount *= furyMight(world, attacker.side) * (arms ? arms.might : 1); }   // Sekhmet, Durga
   // PÉTRIFICATION (docs/14 §9.6) : une STATUE (immuneRanged + vulnMelee, posés par le Regard de Méduse) est BRISÉE
   // par la mêlée/siège/tranchant (= MORT instantanée, AU LIEU des dégâts) et INERTE au reste (tir/magie → 0 dégât).
   // Testé AVANT l'esquive et le calcul de dégât → aucun world.rng parasite (unités non pétrifiées : statuses null → skip).
@@ -2063,6 +2237,7 @@ function damage(world, target, amount, attack, attacker) {
   // Dès le niveau 3, les créatures alliées aussi, d'une part plus faible.
   const ward = isBuilding || isSancT ? osirisStoneAt(osirisLevel(world, target.side)) : target.creatureId ? osirisAllies(world, target.side) : 0;
   if (ward > 0) dealt = Math.max(1, Math.round(dealt * (1 - ward)));
+  const praised = armedBy(world, target); if (praised) dealt = Math.max(1, Math.round(dealt * (1 - praised.guard)));
   const dusk = twilight(world), byCreature = !!(attacker && attacker.creatureId);
   if (dusk > 0 && byCreature && (isBuilding || isSancT)) dealt = Math.round(dealt * (1 + CFG.twilight.crack * dusk));
   else if (dusk > 0 && !byCreature && target.creatureId) dealt = Math.max(1, Math.round(dealt * Math.max(CFG.twilight.floor, 1 - CFG.twilight.fade * dusk)));
@@ -2109,6 +2284,7 @@ function damage(world, target, amount, attack, attacker) {
   applyHpLoss(world, target, dealt);
   weighHeart(world, attacker, target, lost);   // Khemet's scales
   if (target.creatureId) onWound(world, target, lost, attacker);   // Gleipnir, vajra
+  if (target.dead && target.creatureId && attacker && attacker.creatureId) drinkBlood(world, attacker, target);
   target.flash = 0.12;
   const isUnit = !!target.creatureId, isSanc = target.kind === 'sanctuaire';
   const fy = isSanc ? target.y - 30 : (isUnit ? target.y - 16 : target.y - 28);
@@ -2286,6 +2462,7 @@ function tickStatuses(u, dt, world) {
     }
     if (s.mode === 'lethal') {
       s.t += dt;
+      if (s.t >= s.dur && world && boonOf(world, u)) continue;   // Brahma's boon: death waits
       if (s.t >= s.dur) {                            // TIMER → MORT (étouffement Python, vague 2)
         u.statuses.splice(i, 1);
         // PV MIS EN COMMUN (docs/14 §9.1) : un membre de peloton FORMÉ ne meurt pas seul → mort nette convertie en
@@ -2306,6 +2483,7 @@ function tickStatuses(u, dt, world) {
  * Type 'magie' vs armure de la cible. Tue via handleDeath (prime de kill normale au camp du venin). */
 function applyDotDamage(world, u, amount) {
   if (!u || u.dead || u.hp <= 0) return;
+  if (boonHolds(world, u, 'magie')) return;   // Brahma's boon
   if (hasStatus(u, 'immuneRanged')) return;   // STATUE pétrifiée (docs/14 §9.6) : inerte à tout dégât à distance/magie, y c. le DoT (venin) — « ne meurt que brisée »
   const dealt = Math.max(1, Math.round(amount * typeMult('magie', u.armor)));
   // PV MIS EN COMMUN (docs/14 §9.1) : un membre de peloton FORMÉ ne meurt PAS seul d'un venin → le DoT draine le POOL
@@ -2674,6 +2852,7 @@ function acquireInSector(u, chief, list) {
  * VIVANT a le carré FORMÉ (chief.squareOn) → ciblage restreint à SON SECTEUR (acquireInSector). Hors ce cas (chef lui-même,
  * carré défait, escorte libérée à la mort du chef) → ciblage normal INCHANGÉ (aucune branche parasite). */
 function acquireTarget(u, list) {
+  if (u.grudge && !u.grudge.dead && u.grudge.hp > 0) return { t: u.grudge, d: Math.hypot(u.grudge.x - u.x, (u.grudge.y - u.y) * 0.7) };   // apple of discord
   if (u.squadLeader != null && u.squadSlot) {
     const chief = u.squadLeaderRef;
     if (chief && !chief.dead && chief.squareOn) return acquireInSector(u, chief, list);

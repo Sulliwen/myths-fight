@@ -193,6 +193,7 @@ const KEYBIND_DEFS = [
   { id: 'power3',      label: 'Pouvoir divin 3',          def: 'KeyE' },
   { id: 'power4',      label: 'Pouvoir divin 4',          def: 'KeyR' },
   { id: 'power5',      label: 'Pouvoir divin 5',          def: 'KeyT' },
+  { id: 'power6',      label: 'Pouvoir divin 6',          def: 'KeyY' },
   { id: 'evolve',      label: 'Évoluer la demeure',       def: 'KeyU' },
   { id: 'sacrifice',   label: 'Sacrifier la sélection',   def: 'Delete' },
   { id: 'pauseProd',   label: 'Pause de production',      def: 'Space' },
@@ -297,6 +298,17 @@ const CFG = {
   pesee: { every: 8, rise: 0.58, rankBite: 7, bite: 0.5, beat: 0.15 },
   // Flood of the Nile: speed forward and back, furthest reach, distance of the source, health per second (water, black earth), seconds of black earth, seconds between two heals, speed kept by enemies.
   crue: { speed: 16, back: 200, reach: 700, gate: 18, heal: 0.03, siltHeal: 0.01, silt: 15, tick: 0.5, slow: 0.65 },
+  // Apple of discord: seconds of flight, of quarrel, reach of the click. The radius of the power = who fights for it.
+  discorde: { fly: 0.5, last: 6, pick: 45 },
+  // Fury of Sekhmet: Favour per second added each second, damage added at first, per second of fury and at most, life given back per kill,
+  // then her anger when the Favour is gone: seconds, seconds between two bites, share of the life per bite.
+  sekhmet: { rise: 1.5, might: 0.2, mightStep: 0.02, mightMax: 0.5, drink: 0.15, wrath: 1.5, tick: 0.5, bite: 0.08 },
+  // Vishnu's three strides: radius of each step, seconds of fall, to place the next one, of holy ground, longest stride, distance kept from the enemy Sanctuary, seconds to push out, speed of the push at the edge.
+  vishnou: { radii: [40, 55, 70], fall: 0.35, wait: 6, last: 10, stride: 230, gate: 70, slide: 0.4, push: 200 },
+  // Weapons of Durga: seconds, givers, reach of the click, strength passed on, damage refused per giver.
+  durga: { last: 10, givers: 8, pick: 45, gift: 1.25, guard: 0.07 },
+  // Boon of Brahma: seconds, reach of the click, possible flaws (attack types), least time between two blows shown as refused.
+  brahma: { last: 10, pick: 45, flaws: ['tranchant', 'perce', 'contondant', 'magie', 'siege'], beat: 0.15 },
   // Gleipnir: seconds bound, creatures bound, share of a wound passed on, pull and hold in seconds, spread once pulled, share of the way for giants.
   gleipnir: { bound: 6, max: 6, share: 1 / 3, pull: 0.5, hold: 2, spread: 7, giant: 0.5 },
   // --- Pouvoirs à BASCULE de Khemet (auras à drain de Faveur continu, voir docs/04). « à équilibrer » ---
@@ -504,6 +516,7 @@ const CFG = {
  *   castPad    : délai imposé après un lancer de pouvoir (s)
  * ===================================================================== */
 const AI_BUILD_BASE = [2.4, 4.2];   // cadence de construction à 100 % (Mythique) — ai.js la divise par difficulty
+const AI_POWER_FROM = 3, AI_POWER_SHARE = 0.4, AI_POWER_MAX = 2;   // rang de demeure à partir duquel l'IA met de côté pour un pouvoir divin, part de son revenu, achats au plus par partie. « à équilibrer »
 const AI_LEVELS = {
   debutant: {
     nom: 'Débutant', desc: 'Apprentissage (25 %) : très lent, reste au rang Mortel, pas de pouvoir divin.',
@@ -737,6 +750,7 @@ const FACTIONS = {
       { id: 'tempete', nom: 'Tempête de Zeus', cost: 240, cooldown: 90, radius: 150, unlock: 0, leveled: false, behavior: 'tempete', reqLvl: 13, critChance: 0.2, baseCap: { sanctuary: 0.2, building: 0.5 } },   // radius = zone de dispersion (= réticule) ; 5× l'Orage (30)
       // Colère de Poséidon : tsunami NON ciblé (part du sanctuaire allié vers l'ennemi) → lancé immédiatement (targeted:false).
       { id: 'poseidon', nom: 'Colère de Poséidon', cost: 120, cooldown: 35, radius: 0, unlock: 700, leveled: false, behavior: 'tsunami', targeted: false, desc: "Une vague part de votre Sanctuaire et emporte les ennemis jusqu'à leur base. Le choc inflige 20 dégâts magiques. À l'arrivée, chacun perd 10 % de sa vie maximale et reste étourdi 1 s." },
+      { id: 'discorde', nom: 'Pomme de discorde', cost: 100, cooldown: 40, radius: 45, unlock: 900, leveled: false, behavior: 'discorde', desc: "Un ennemi ramasse la pomme d'or. Pendant 6 s, ses voisins l'attaquent pour la lui prendre, et il se défend. S'il tombe, le plus proche s'en empare." },
     ],
     tower: { nom: 'Colonne de bronze', lore: "Gardien automate de bronze, façon Talos, qui veille sur le sanctuaire.",
       shot: { kind: 'rock', c: '#8f8a80' } },   // `shot` = apparence du tir (docs/04 « Tir des tours ») : aucun effet sur les dégâts ni leur délai
@@ -1136,6 +1150,7 @@ const FACTIONS = {
       { id: 'osiris', nom: "Bouclier d'Osiris", cost: 0, cooldown: 0, radius: 0, unlock: 700, leveled: true, maxLvl: 5, mode: 'toggle', behavior: 'osiris_ward', drain: CFG.osiris.drain, up: { baseCost: 300, growth: 1.4, drainStep: 1 } },
       { id: 'pesee', nom: 'Pesée du cœur', cost: 0, cooldown: 0, radius: 70, unlock: 900, leveled: false, mode: 'toggle', targeted: true, behavior: 'pesee', drain: 14, desc: "Dans la zone choisie, la balance pèse les dégâts de chaque ennemi. Au bout de 8 s, Ammit dévore le plus meurtrier, puis la pesée recommence. Un rang 7 perd seulement la moitié de sa vie." },
       { id: 'crue', nom: 'Crue du Nil', cost: 0, cooldown: 0, radius: 0, unlock: 900, leveled: false, mode: 'toggle', behavior: 'crue', drain: 12, desc: "L'eau sort de la Pyramide et avance tant que la Faveur est payée. Elle soigne vos créatures et ralentit les ennemis. Éteinte, elle laisse une terre noire qui soigne encore un peu pendant 15 s." },
+      { id: 'sekhmet', nom: 'Fureur de Sekhmet', cost: 0, cooldown: 0, radius: 0, unlock: 900, leveled: false, mode: 'toggle', behavior: 'sekhmet', drain: 8, desc: "Vos créatures frappent plus fort et se soignent en tuant. Mais la fureur monte, et son coût avec elle. Éteignez-la à temps : si votre Faveur tombe à zéro, Sekhmet se retourne contre les vôtres." },
     ],
     // Tour : le SPHINX (remplace l'Obélisque). 3 stades à corps de lion, fidèles à Karnak.
     // `stages` = nom et fiche par PALIER de rang (1-2, 3-6, 7), cf. towerIdentity ; les stats suivent CFG.tower comme toute tour.
@@ -1241,7 +1256,10 @@ const FACTIONS = {
     nom: 'Svarga', accent: '#ffb066', banner: '#7f9bff', sanctuaire: 'Mont Meru', locked: false,
     powers: [{ id: 'vajra', nom: "Vajra d'Indra", cost: 80, cooldown: 20, radius: 50, dmg: 33, unlock: 0, leveled: true, maxLvl: 6, behavior: 'vajra', up: { baseCost: 130, growth: 1.5, faveurStep: 6, dmgStep: 0.4 }, desc: "Désignez un ennemi. Pendant 5 s, chaque coup qu'il reçoit gonfle les eaux. Puis le vajra tombe : les ennemis proches subissent la moitié de ces dégâts et sont repoussés, vos créatures sont soignées." },
       { id: 'agni', nom: "Brasier d'Agni", cost: 90, cooldown: 35, radius: 22, dmg: 12, unlock: 700, leveled: false, behavior: 'agni', desc: "Un autel brûle les ennemis sur la route. Chaque créature qui y meurt, des deux camps, l'élargit et le ranime. Après 6 s sans offrande, il s'éteint." },
-      { id: 'tandava', nom: 'Tāndava de Shiva', cost: 110, cooldown: 45, radius: 80, dmg: 15, unlock: 900, leveled: false, behavior: 'tandava', desc: "Un cercle de flammes s'ouvre au son du tambour. Cliquez quand le cercle clair touche les flammes : à chaque battement réussi, quatre au plus, le feu s'élargit et frappe. Une erreur arrête la danse." }],
+      { id: 'tandava', nom: 'Tāndava de Shiva', cost: 110, cooldown: 45, radius: 80, dmg: 15, unlock: 900, leveled: false, behavior: 'tandava', desc: "Un cercle de flammes s'ouvre au son du tambour. Cliquez quand le cercle clair touche les flammes : à chaque battement réussi, quatre au plus, le feu s'élargit et frappe. Une erreur arrête la danse." },
+      { id: 'vishnou', nom: 'Trois Pas de Vishnou', cost: 120, cooldown: 50, radius: 40, unlock: 900, leveled: false, behavior: 'vishnou', desc: "Placez trois pas, chacun plus grand et plus loin vers l'ennemi. Le sol couvert devient sacré pendant 10 s : les ennemis en sont repoussés et ne peuvent plus y entrer." },
+      { id: 'durga', nom: 'Armes de Durga', cost: 90, cooldown: 40, radius: 60, unlock: 900, leveled: false, behavior: 'durga', desc: "Désignez une de vos créatures. Jusqu'à huit alliées proches s'arrêtent pour prier et lui donnent leur force pendant 10 s. Si l'une d'elles meurt, son don est perdu." },
+      { id: 'brahma', nom: 'Vœu de Brahma', cost: 100, cooldown: 45, radius: 12, unlock: 1100, leveled: false, behavior: 'brahma', desc: "Une de vos créatures devient invulnérable pendant 10 s, sauf à un seul type d'attaque, tiré au hasard et affiché au-dessus d'elle. L'adversaire le voit aussi." }],
     tower: { nom: 'Vajra-stupa', lore: "Stûpa surmonté du vajra (foudre) d'Indra, qui frappe les intrus.", shot: { kind: 'bolt', c: '#35c8ff' } },
     lineages: [
       { id: 'naga', role: 'ranged', base: { hp: 32 }, b: 'Patala', lignee: "Nagas", rankBase: { mortel: { projReleaseFrac: 0.619 }, mythique: { projReleaseFrac: 0.472, projKind: 'venom', projColor: '#a6e04a' }, mythologique: { projReleaseFrac: 0.5, projKind: 'venom', projColor: '#6fbf3a' }, legendaire: { projReleaseFrac: 0.5, projKind: 'breath', projColor: '#3a3440' } },
@@ -1814,6 +1832,11 @@ const POWER_ICONS = {
   osiris_ward: { icon: 'shield', label: "Bouclier d'Osiris" },
   pesee:       { icon: 'shield', label: 'Pesée du cœur' },
   crue:        { icon: 'sun',    label: 'Crue du Nil' },
+  discorde:    { icon: 'sun',    label: 'Pomme de discorde' },
+  sekhmet:     { icon: 'sun',    label: 'Fureur de Sekhmet' },
+  vishnou:     { icon: 'sun',    label: 'Trois Pas de Vishnou' },
+  durga:       { icon: 'shield', label: 'Armes de Durga' },
+  brahma:      { icon: 'shield', label: 'Vœu de Brahma' },
 };
 /* Identifiant d'icône d'un pouvoir (data-driven, jamais en dur dans le rendu). */
 function powerIcon(power) {
@@ -1898,7 +1921,7 @@ function statusFX(u) {
   if (!hasSt && !constricting && heads == null && form <= 0 && !fury) return null;
   let aegis = false, statue = false, poison = false, choke = false, immob = false, stun = false, root = false, slowed = false, slowStacks = 0;
   if (hasSt) for (const s of st) {
-    if (s.kind === 'emporte') continue;                          // porté par la vague de Poséidon : la vague se voit, pas d'icône
+    if (s.kind === 'emporte' || s.kind === 'priere') continue;                          // porté par la vague de Poséidon : la vague se voit, pas d'icône
     if (s.kind === 'egide') { aegis = true; continue; }          // sous l'Égide (docs/14 §9.6)
     if (s.dot > 0) poison = true;                                // venin (DoT) — orthogonal au reste
     if (s.kind === 'petrifie' && s.immuneRanged) { statue = true; continue; }   // STATUE (mortel/mythique) ≠ pétrif. partielle légendaire
@@ -2605,6 +2628,12 @@ const POWER_SFX = {
   agni:     { start: 'ag_allume', loop: { burn: 'ag_feu' }, log: { feed: { bank: 'ag_offrande' } } },
   pesee:    { start: 'pe_balance', phase: { rise: 'pe_ammit' }, log: { hit: { bank: 'pe_coeur' }, devour: { bank: 'pe_machoire' } } },
   crue:     { loop: { rise: 'cr_monte' }, phase: { ebb: 'cr_retrait' } },
+  // The five powers of 2026-12-24: borrowed banks, until they get sounds of their own (docs/07).
+  discorde: { start: 'mj_vol', log: { grab: { bank: 'gl_echo' } } },
+  sekhmet:  { start: 'ag_allume', phase: { wrath: 'pe_ammit' }, log: { drink: { bank: 'ag_offrande' }, bite: { bank: 'pe_machoire' } } },
+  vishnou:  { log: { step: { bank: 'mur' } } },
+  durga:    { start: 'egide' },
+  brahma:   { start: 'el_ame', log: { refuse: { bank: 'gl_echo' } } },
 };
 /* Other powers and creature abilities with their own bank, played by the simulation when the effect lands (Sound.power). */
 const ABILITY_SFX = { tsunami: 'tsunami', shore: 'ts_arrivee', cri: 'cri_gorgones', petrify: 'petrify', aegis: 'egide', wall: 'mur' };

@@ -31,10 +31,12 @@ const MFCollection = (function () {
   const KEY = 'mythfight_collection', L = LOTS, FACTION = 'olympe';
   let s = null, isNew = false;   // own: { key → copies } ; lots: [{ id, keys }], still veiled ; wins: duels won
   const lineages = () => FACTIONS[FACTION].lineages.map((l) => l.creatureId).concat(towersOf(FACTION));   // the tower is collected as a lineage is
+  /* Powers are not won yet (docs/17): every player owns each of them, those added since the last visit included. */
+  function addPowers(own) { for (const c of cardsOf(FACTION)) if (c.kind === 'pouvoir') own[c.key] = Math.max(own[c.key] || 0, c.max); }
   function fresh() {
     const own = {};
     for (const line of CARD_DECKS[FACTION]) own[cardKey(line)] = line.kind === 'tour' ? L.towers : line.n;
-    return { own: own, lots: [], embers: L.embers, omens: L.omens, wins: 0, seq: 0 };
+    addPowers(own); return { own: own, lots: [], embers: L.embers, omens: L.omens, wins: 0, seq: 0 };
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
   function load() {
@@ -43,6 +45,7 @@ const MFCollection = (function () {
     if (isNew) { save(); return; }
     const known = cardsOf(FACTION).map((c) => c.key), old = Object.keys(raw.own).some((k) => OLD_TOWER.test(k)), own0 = s.own;
     raw.own = currentKeys(raw.own); s.own = {}; for (const k of known) if (raw.own[k] > 0) s.own[k] = raw.own[k] | 0;
+    addPowers(s.own);
     for (const k of ['embers', 'omens', 'wins', 'seq']) s[k] = Math.max(0, raw[k] | 0);
     if (Array.isArray(raw.lots)) s.lots = raw.lots.filter((l) => l && Array.isArray(l.keys)).map((l) => ({ id: l.id | 0, keys: l.keys.filter((k) => known.indexOf(k) >= 0) }));
     // A collection from before the tower ranks gets those of the starter deck, once.

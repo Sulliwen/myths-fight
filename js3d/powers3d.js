@@ -589,6 +589,120 @@ const Powers3D = (() => {
   }
   let waveN = 0;
 
+  /* ---- Apple of discord (Eris): a golden apple over the one who holds it, and red anger on those who want it */
+  function apple(s) { enter(0, 0, 0, 0, T * 1.6, 0.18, s); L('ball', '#d98a14', 0, 0, 0, 0.5, 0.46, 0.5); L('ball', '#eba526', 0, 0.12, 0, 0.42, 0.36, 0.42); L('rod', '#6b4a2a', 0.03, 0.5, 0, 0.05, 0.32, 0.05, 0, 0, -0.25); L('leaf', '#6fae4a', 0.2, 0.56, 0, 0.1, 0.36, 0.05, 0, 0, -1.2); leave(); }
+  FX3.discorde = { fade: 0.9,
+    event(v, e) { if (e.k === 'grab') { v.from = v.at; v.hop = 0; } },
+    draw(v, p, dt) {
+      const g = v.gone, R = p.r * MAP.sx, b = p.prey && !p.prey.dead ? where(p.holder) : null; if (v.hop != null) v.hop += dt;
+      if (b) v.on = { x: b.x, y: b.mid + b.h * 0.5 + 1.1, z: b.z }; if (!v.on) return;
+      const fly = p.phase === 'fly' ? 1 - cl(p.left / CFG.discorde.fly) : 1, H = v.hop == null || !v.from ? 1 : f(v.hop, 0, 0.35), a = H < 1 ? v.from : v.on, k = g == null ? 1 : 1 - f(g, 0.35, 0.9);
+      const X = mix(a.x, v.on.x, H), Z = mix(a.z, v.on.z, H), y = mix(a.y, v.on.y, H) + 1.6 * Math.sin(H * Math.PI), Y = g == null ? y + (1 - fly) * 13 + 0.12 * Math.sin(T * 3) : Math.max(0.45, y - 9 * g * g * 3), x = X - v.d * (1 - fly) * 9;
+      v.at = { x: X, y: y, z: Z };
+      enter(x, Y, Z); apple(1.15 * k); leave(); for (let i = 0; i < 3; i++) facing('disc', x, Y, Z - 0.5, 0.75 + i * 0.22, '#ffb52e', 0.1 * k, 'add'); lamp(x, Y - 1.2, Z + 2, '#ffc95a', 0.6 * k, 8);
+      if (fly < 1) { for (let i = 1; i < 6; i++) disc(x - v.d * i * 0.35, Z, 0.2, '#ffd86a', 0.3 * (1 - i / 6), 'add', Y + i * 0.5); ring(v.on.x, v.on.z, R * (1.4 - 0.4 * fly), 0.12, '#ffd86a', 0.7 * fly); return; }
+      const w = g == null ? 1 - 0.6 * (1 - f(p.left, 0, 1)) : 0; ring(X, Z, R, 0.13, '#ffc23a', 0.75 * w); disc(X, Z, R, '#c8322a', 0.1 * w);
+      if (g == null) for (const u of W.units) if (u.grudge && !u.dead && u.side !== p.side) { const q = where(u.id); if (!q) continue; tint(q.o, u.id === p.holder ? '#c98a1c' : '#c8281c', 0.4 + 0.12 * Math.sin(T * 9 + u.id)); ring(q.x, q.z, q.r * 0.9, 0.08, '#e8502c', 0.7 * w); }
+      for (const e of v.ev) sparks(X, Y, Z, 12, e.t, 0.6, 4, '#ffe08a', e.n + 3, 9, 0.13);
+      if (g != null) sparks(X, 0.5, Z, 14, g - 0.3, 0.6, 5, '#ffd86a', 5, 10, 0.15);
+    } };
+
+  /* ---- Fury of Sekhmet: her creatures redden as the anger rises ; a kill sends blood back to the killer ; claws when she turns on them */
+  const claws = (b, t, seed) => {   // three slashes across a body
+    if (t > 0.5) return; const k = f(t, 0, 0.12), o = 1 - f(t, 0.22, 0.5), s = b.r * 0.95, m = seed % 2 ? 1 : -1;
+    for (let i = -1; i < 2; i++) { const x = b.x + i * s * 0.48, y = b.mid + s * 0.9, z = b.z + b.r * 0.9; seg(x + m * s * 0.4, y, z, x + m * s * (0.4 - 0.8 * k), y - s * 1.8 * k, z, 0.1, '#ff3a2a', o, 'add'); seg(x + m * s * 0.4, y, z, x + m * s * (0.4 - 0.8 * k), y - s * 1.8 * k, z, 0.045, '#ffe0c8', o); }
+  };
+  FX3.sekhmet = { fade: 0.6,
+    phase(v) { if (v.phase === 'wrath') addShake(4); },
+    event(v, e) { if (e.k === 'drink') { e.a = where(e.id); if (e.a) { e.x = wx(e.x); e.z = wz(e.y); } } },
+    draw(v, p) {
+      const k = v.gone == null ? out(v.age / 0.5) : 1 - f(v.gone, 0, 0.6), K = CFG.sekhmet, mad = p.phase === 'wrath', a = mad ? 1 : cl((p.fury || 0) * K.mightStep / (K.mightMax - K.might)), beat = Math.pow(Math.abs(Math.sin(T * (2 + 2.5 * a))), 6);
+      const last = v.ev.filter(e => e.k === 'bite').pop();
+      for (const u of W.units) {
+        if (u.dead || u.side !== p.side) continue; const b = where(u.id); if (!b) continue;
+        tint(b.o, mad ? '#ff2a14' : '#d8301c', (0.22 + 0.34 * a + 0.16 * beat * (0.4 + a)) * k); ring(b.x, b.z, b.r * (0.95 + 0.1 * beat), 0.07 + 0.09 * a, '#e23a24', (0.45 + 0.4 * a) * k);
+        for (let i = 0; i < 1 + Math.round(a * 2); i++) { const q = (T * (0.8 + a * 0.6) + rnd(u.id + i * 7)) % 1, s = 0.1 * (1 - q) * k; put('oct', i ? '#ff8a3a' : '#ff4a2a', 1, 'glow', b.x + (rnd(u.id * 3 + i) - 0.5) * b.r * 1.5, 0.2 + q * b.h, b.z + 0.35, s, s * 1.9, s); }
+        if (last) claws(b, last.t, u.id);
+      }
+      for (const e of v.ev) if (e.k === 'drink' && e.a) {
+        const t = e.t; for (let i = 0; i < 7; i++) { const q = io(f(t, i * 0.035, 0.38 + i * 0.035)); if (q <= 0 || q >= 1) continue; const s = 0.17 * (1 - 0.4 * q); put('ico', '#e0281c', 1, 'glow', mix(e.x, e.a.x, q) + (rnd(i) - 0.5) * 0.5, mix(0.8, e.a.mid, q) + Math.sin(q * Math.PI) * 1.2, mix(e.z, e.a.z, q), s, s, s, t * 6, i, 0); }
+        if (t > 0.4) ring(e.a.x, e.a.z, e.a.r * (0.9 + 0.9 * out(f(t, 0.4, 0.8))), 0.1, '#ff6a4a', 1 - f(t, 0.45, 0.85));
+      }
+    } };
+
+  /* ---- Strides of Vishnu (Trivikrama): three golden footprints, each larger ; the holy ground is closed by a low blue veil */
+  function footprint(x, z, r, d, left, k, o) {   // toes towards the enemy
+    const m = (left ? 1 : -1) * d, spot = (a, b, sa, sb, c, y, q) => put('disc', c, q * o, 'fade', x + d * a * r * k, y, z + m * b * r * k, sa * r * k, 1, sb * r * k);
+    for (const [c, e, y, q] of [['#a8701c', 0.035, 0.1, 0.9], ['#ffcf4a', 0, 0.12, 0.92]]) {
+      spot(-0.46, 0, 0.21 + e, 0.17 + e, c, y, q); spot(-0.14, 0.05, 0.36 + e, 0.145 + e, c, y + 0.004, q); spot(0.2, 0, 0.23 + e, 0.25 + e, c, y + 0.008, q);
+      for (let i = 0; i < 5; i++) spot(0.56 - i * i * 0.013 - i * 0.012, -0.2 + i * 0.105, 0.095 - i * 0.011 + e, 0.062 - i * 0.005 + e * 0.7, c, y + 0.012, q);
+    }
+    ring(x - d * 0.12 * r * k, z, 0.1 * r * k, 0.05, '#a8701c', 0.9 * o, 'fade', 0.16); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 4; seg(x - d * 0.12 * r * k - Math.cos(a) * 0.1 * r * k, 0.17, z - Math.sin(a) * 0.1 * r * k, x - d * 0.12 * r * k + Math.cos(a) * 0.1 * r * k, 0.17, z + Math.sin(a) * 0.1 * r * k, 0.025, '#a8701c', 0.9 * o, 'fade'); }   // the wheel of the sole
+  }
+  FX3.vishnou = { fade: 0.3,
+    event(v, e) { if (e.k === 'step') { addShake(3 + e.n * 2); const s = v.p.steps[e.n]; e.x = wx(s.x); e.r = s.r * MAP.sx; e.b = e.ids.map(where).filter(Boolean); } },
+    draw(v, p) {
+      const V = CFG.vishnou, Z = wz(LANE_Y);
+      p.steps.forEach((s, n) => {
+        const X = wx(s.x), R = s.r * MAP.sx;
+        if (s.fall > 0) { const k = 1 - s.fall / V.fall; ring(X, Z, R, 0.14, '#8fc4ff', 0.8); disc(X, Z, R * (0.5 + 0.5 * k), '#1b3f78', 0.3 * k); footprint(X, Z, R, v.d, n % 2, 1.35 - 0.35 * k, 0.35 * k); return; }
+        const t = V.last - s.left, o = f(s.left, 0, 1.2), h = out(t / 0.4) * (1 - 0.4 * (1 - o)), glow = 1 - f(t, 0, 0.8); if (o <= 0) return;
+        disc(X, Z, R, '#ffcf6a', 0.13 * o + 0.3 * glow, 'add'); footprint(X, Z, R * 0.92, v.d, n % 2, 1, o); ring(X, Z, R, 0.16, '#ffe08a', 0.95 * o);
+        for (let i = 1; i < 6; i++) ring(X, Z, R, 0.1, '#5aa0ff', (0.42 - i * 0.065) * o, 'add', i * 0.34 * h);
+        for (let i = 0; i < 10 + n * 4; i++) { const q = (T * 0.35 + rnd(i + n * 20)) % 1, a = rnd(i * 3 + n) * PI2, S = 0.11 * (1 - q) * o; put('oct', i % 3 ? '#ffe08a' : '#8fc4ff', 1, 'glow', X + Math.cos(a) * R, 0.1 + q * 1.9 * h, Z + Math.sin(a) * R, S, S * 1.8, S); }
+        if (n === p.steps.length - 1) lamp(X, 3, Z + 1.5, '#ffd97a', (0.6 + 1.8 * glow) * o, R * 2.4);
+      });
+      for (const e of v.ev) { dust(e.x, Z, e.r, e.t, 0.8, '#d9c9a0', 16, e.n * 9); ring(e.x, Z, e.r * (0.3 + 0.95 * out(e.t / 0.45)), 0.35, '#fff0c0', 1 - f(e.t, 0.1, 0.55)); for (const b of e.b) sparks(b.x, 0.4, b.z, 5, e.t, 0.5, 4, '#ffe08a', b.x, 10, 0.12); }
+    } };
+
+  /* ---- Weapons of Durga: one weapon of the gods behind the champion for each creature that prays */
+  const ARMS = [
+    () => { L('rod', '#8a5a2c', 0, 0, 0, 0.06, 1.7, 0.06); L('box', '#ffd25a', 0, 0.8, 0, 0.6, 0.09, 0.09); for (const s of [-1, 0, 1]) L('cone', '#ffe9a0', s * 0.27, 1.05 + (s ? 0 : 0.1), 0, 0.08, 0.5, 0.08); },   // trident of Shiva
+    () => { for (let i = 0; i < 8; i++) { const a = i / 8 * PI2 + T * 3; L('box', '#ffd25a', Math.cos(a) * 0.5, 0.3 + Math.sin(a) * 0.5, 0, 0.42, 0.13, 0.1, 0, 0, a + Math.PI / 2); L('cone', '#ffe9a0', Math.cos(a) * 0.68, 0.3 + Math.sin(a) * 0.68, 0, 0.1, 0.24, 0.05, 0, 0, a - Math.PI / 2); } },   // discus of Vishnu
+    () => { L('box', '#e8edf2', 0, 0.45, 0, 0.17, 1.4, 0.06); L('cone', '#e8edf2', 0, 1.27, 0, 0.085, 0.24, 0.04); L('box', '#ffd25a', 0, -0.28, 0, 0.55, 0.1, 0.12); L('rod', '#8c3b2a', 0, -0.52, 0, 0.06, 0.4, 0.06); },   // sword of Kala
+    () => { L('rod', '#8a5a2c', 0, 0, 0, 0.055, 1.8, 0.055); L('oct', '#ff8a3a', 0, 1.15, 0, 0.17, 0.45, 0.06); },   // spear of Agni
+    () => { for (let i = 0; i < 6; i++) { const a = -1.25 + i * 0.417, b = a + 0.417; seg(Math.cos(a) * 0.75 - 0.4, 0.3 + Math.sin(a), 0, Math.cos(b) * 0.75 - 0.4, 0.3 + Math.sin(b), 0, 0.06, '#b5702c', 1, 'lit'); } seg(-0.16, -0.65, 0, -0.16, 1.25, 0, 0.022, '#fff0c0', 1); },   // bow of Vayu
+    () => { enter(0, 0.35, 0, 0, T, 0, 0.42); vajra(); leave(); },   // thunderbolt of Indra
+    () => { L('rod', '#8a5a2c', 0, 0, 0, 0.06, 1.7, 0.06); L('ball', '#d9a22f', 0, 0.95, 0, 0.33, 0.33, 0.33); L('cone', '#ffe9a0', 0, 1.35, 0, 0.12, 0.25, 0.12); },   // mace of Kubera
+    () => { L('rod', '#8a5a2c', 0, 0, 0, 0.06, 1.7, 0.06); L('box', '#e8edf2', 0.24, 0.72, 0, 0.42, 0.5, 0.07, 0, 0, 0.12); L('box', '#ffd25a', 0, 0.72, 0, 0.18, 0.3, 0.14); },   // axe of Vishvakarman
+  ];
+  FX3.durga = { fade: 0.7,
+    draw(v, p, dt) {
+      const g = v.gone, b = g == null || !v.c ? where(p.champion) : v.c; if (b) v.c = b; if (!v.slots) v.slots = p.ids.map(id => ({ id: id, on: 0 })); const c = v.c; if (!c) return;
+      const k = g == null ? out(v.age / 0.4) : 1 - f(g, 0, 0.6), n = v.slots.length, R = c.r + 1.6, y = c.mid + 1.1;
+      if (g == null) tint(c.o, '#e0701c', 0.22 + 0.06 * Math.sin(T * 5)); ring(c.x, c.z, c.r * 1.25, 0.12, '#ff9a3a', 0.9 * k); ring(c.x, c.z, c.r * 1.45, 0.05, '#ffe08a', 0.8 * k); facing('disc', c.x, y + 0.5, c.z - 0.9, R * 1.05, '#ff8a2e', 0.13 * k, 'add'); lamp(c.x, y + 2, c.z + 2, '#ffb25a', 0.9 * k, 9);
+      v.slots.forEach((s, i) => {
+        const alive = g == null && p.ids.includes(s.id), q = where(s.id); s.on = cl(s.on + (alive ? dt / 0.35 : -dt / 0.3)); if (s.on <= 0) return;
+        const a = (n > 1 ? mix(-1.35, 1.35, i / (n - 1)) : 0), e = back(s.on), r = R * (0.5 + 0.5 * e) + (g || 0) * 3, X = c.x + Math.sin(a) * r, Y = y + Math.cos(a) * r * 0.95;
+        enter(X, Y, c.z - 0.3, 0, 0, -a, 1.2 * e); ARMS[i % ARMS.length](); leave();
+        if (!alive || !q) return;
+        ring(q.x, q.z, q.r * 0.8, 0.07, '#ffb25a', 0.75); put('cone', '#fff0c0', 1, 'glow', q.x, q.mid + q.h * 0.5 + 0.35 + 0.08 * Math.sin(T * 4 + i), q.z, 0.1, 0.3, 0.1);   // a small flame of prayer
+        for (let j = 0; j < 4; j++) { const w = (T * 0.9 + j / 4 + rnd(i)) % 1, S = 0.11 * Math.sin(w * Math.PI); put('oct', '#ffc95a', 1, 'glow', mix(q.x, c.x, w), mix(q.mid, y, w) + Math.sin(w * Math.PI) * 0.9, mix(q.z, c.z, w), S, S, S); }
+      });
+      if (g != null) sparks(c.x, y + 0.5, c.z, 16, g, 0.7, 5, '#ffd86a', 7, 8, 0.14);
+    } };
+
+  /* ---- Boon of Brahma: a lotus under the creature, a clear veil around it, and its flaw in red above, for both players */
+  const M = (g, c, x, y, z, sx, sy, sz, rx, ry, rz) => put(g, c, 1, 'glow', x, y, z, sx, sy, sz, rx, ry, rz);
+  const FLAW = {
+    tranchant: () => { M('box', '#ff5a44', 0, 0.2, 0, 0.24, 1.15, 0.08); M('cone', '#ff5a44', 0, 0.9, 0, 0.12, 0.28, 0.05); M('box', '#ffd0b8', 0, -0.36, 0, 0.8, 0.15, 0.14); M('box', '#d9563c', 0, -0.64, 0, 0.15, 0.42, 0.12); },
+    perce: () => { M('rod', '#a8281c', 0, -0.2, 0, 0.065, 1.3, 0.065); M('oct', '#ff5a44', 0, 0.68, 0, 0.27, 0.5, 0.07); for (const s of [-1, 1]) M('box', '#ffd0b8', s * 0.14, -0.72, 0, 0.09, 0.36, 0.05, 0, 0, s * 0.6); },
+    contondant: () => { M('rod', '#a8281c', 0, -0.3, 0, 0.08, 1.1, 0.08); M('box', '#ff5a44', 0, 0.42, 0, 1, 0.54, 0.45); for (const s of [-1, 1]) M('box', '#ffd0b8', s * 0.47, 0.42, 0, 0.13, 0.62, 0.52); },
+    magie: () => { for (let i = 0; i < 4; i++) M('oct', i % 2 ? '#ff5a44' : '#ffd0b8', 0, 0, 0, i % 2 ? 0.15 : 0.19, i % 2 ? 0.55 : 0.85, 0.1, 0, 0, i * Math.PI / 4); },
+    siege: () => { M('ico', '#ff5a44', 0.12, 0.28, 0, 0.46, 0.46, 0.46, T, 0, 0); for (let i = 0; i < 3; i++) M('box', '#ffd0b8', -0.55 + i * 0.12, -0.18 - i * 0.24, 0, 0.42, 0.09, 0.09, 0, 0, 0.7); },
+  };
+  FX3.brahma = { fade: 0.8,
+    event(v, e) { if (e.k === 'refuse') { e.X = wx(e.x); e.Z = wz(e.y); } },
+    draw(v, p) {
+      const g = v.gone, b = g == null || !v.c ? where(p.ward) : v.c; if (b) v.c = b; const c = v.c; if (!c) return;
+      const k = g == null ? back(v.age / 0.45) : 1 - f(g, 0, 0.5), last = v.ev[v.ev.length - 1], hit = last ? 1 - f(last.t, 0, 0.3) : 0, blink = g == null && p.left < 2 ? 0.65 + 0.35 * Math.sin(T * 14) : 1, r = c.r * 1.3; if (k <= 0) return;
+      for (const [m, R, w, col, lift] of [[10, r * 1.2, 0.4, '#c9507f', 0.3], [8, r * 0.85, 0.34, '#e08aac', 0.55]]) for (let i = 0; i < m; i++) { const a = i / m * PI2 + m; enter(c.x + Math.cos(a) * R * 0.72 * k, 0.12, c.z + Math.sin(a) * R * 0.72 * k, 0, -a, 0); put('ball', col, 1, 'soft', R * 0.2 + (g || 0) * 2, 0.14 + (g || 0) * 0.5, 0, R * 0.42 * k, 0.08, w * k, 0, 0, lift * k); leave(); }
+      put('dome', hit > 0.05 ? '#ffffff' : '#ffe6a8', Math.min(0.97, (0.5 + 0.45 * hit) * k * blink), 'fade', c.x, 0.1, c.z, r, c.h * 1.2, r); ring(c.x, c.z, r, 0.09, '#fff0c0', 0.9 * k);
+      if (g == null) tint(c.o, '#d9a84a', 0.2 + 0.4 * hit); lamp(c.x, c.mid, c.z + 2.4, '#ffe6a8', (0.3 + 0.8 * hit) * k, 7);
+      const Y = c.mid + c.h * 0.5 + 1.9 + 0.08 * Math.sin(T * 2.5); facing('disc', c.x, Y, c.z - 0.15, 0.95 * k, '#2a1210', 0.7 * k); facing('ring', c.x, Y, c.z - 0.1, 1.02 * k, '#ffd86a', 0.95 * k, 'fade', 0.92); enter(c.x, Y, c.z + 0.25, 0, 0.25 * Math.sin(T * 1.5), 0, 0.85 * k); FLAW[p.flaw](); leave();
+      for (const e of v.ev) if (e.X != null && e.t < 0.5) { ring(c.x, c.z, r * (1 + 0.6 * out(e.t / 0.4)), 0.1, '#ffffff', 0.9 * (1 - e.t / 0.5)); sparks(c.x, c.mid, c.z + c.r * 0.7, 5, e.t, 0.4, 5, '#fff0c0', e.n + 1, 9, 0.11); }
+    } };
+
   /* ---- Khemet: the two powers that stay on. Read from the player: toggles, raPhase (raCharging / raFiring / raTargetPoint) and osirisActive. */
   const suns = {}, wards = new Map(), veils = {};
   function drawSun(side, dt) {   // Ra: a sun over the pyramid, one shaft of sunlight, a pool of light on the road. Nothing else.

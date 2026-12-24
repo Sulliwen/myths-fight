@@ -50,6 +50,12 @@ window.PowerDemo = (() => {
       then: (w, p, i, S) => { const o = running(w, 'agni'); if (!o || S.t < 1 || S.t > 5 || !every(S, 0.5)) return; const u = foesOf(w, 'left').find(v => groundDist(v, o.x, o.y) < o.r); if (u) damage(w, u, u.hp * 2, 'magie'); } },
     tandava:  { set: foes(12, 430, { gap: 8, hp: 1500, speed: 1 }), at: 475, view: [472, 44],
       then: (w, p, i) => { const o = running(w, 'tandava'); if (o && o.next != null && o.next <= 0.04) castDivine(w, p, i, 0, 0); } },
+    discorde: { set: foes(9, 445, { gap: 8, hp: 420, speed: 2 }), at: 475, view: [472, 42] },
+    sekhmet:  { set: (w) => { own(w, 7, 450, { hp: 2500, wound: 0.6 }); foes(9, 465, { hp: 260 })(w); }, view: [458, 44], off: 9 },
+    vishnou:  { set: (w) => { foes(6, 230, { hp: 1500, speed: 14 })(w); foes(8, 360, { gap: 18, hp: 1500, speed: 14 })(w); }, at: 210, view: [360, 78],
+      then: (w, p, i, S) => { const o = running(w, 'vishnou'); if (o && o.phase === 'stride' && every(S, 1.1) && S.t > 0.8) castDivine(w, p, i, o.x + 125, LANE_Y); } },
+    durga:    { set: (w) => { own(w, 1, 462, { hp: 4000 }); own(w, 8, 440, { gap: 5, hp: 1500 }); foes(9, 476, { hp: 1100 })(w); }, at: 462, view: [462, 42] },
+    brahma:   { set: (w) => { own(w, 1, 462, { hp: 3000, wound: 0.5 }); foes(8, 474, { gap: 6, hp: 2500 })(w); }, at: 462, view: [466, 38] },
   };
 
   /* --- staging: pure simulation, shared with the test --- */
