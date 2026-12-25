@@ -44,13 +44,63 @@ const Powers3D = (() => {
     m.customProgramCacheKey = () => 'mfpower' + (ring ? 'ring' : dome ? 'dome' : '');
     return m;
   }
+  /* --- modelled props (assets/models/<pantheon>/powers, sources/pouvoirs): vertex colours, one pass per kind of matter ---
+   * matte (lit), metal (reflections of a painted studio: gold and steel shine under any light), glow (own light), flame, water */
+  const PROPS = {}, uT = { value: 0 };
+  function studio() {   // what metal reflects, seen from the camera: bright sky, dark horizon, warm ground
+    const n = 64, a = new Uint8Array(n * n * 4), st = (e0, e1, x) => { x = cl((x - e0) / (e1 - e0)); return x * x * (3 - 2 * x); };
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = (i + 0.5) / n * 2 - 1, y = (j + 0.5) / n * 2 - 1, k = Math.hypot(x + 0.38, y - 0.52);
+      const v = 0.42 + 0.3 * st(-0.15, 0.75, y) - 0.12 * st(0.1, -0.12, y) * st(-0.5, -0.2, y) + 0.2 * st(-0.45, -0.95, y) + 0.5 * st(0.42, 0.05, k) + 0.16 * st(0.55, 0.95, x);
+      a.fill(Math.round(255 * cl(v)), (j * n + i) * 4, (j * n + i) * 4 + 3); a[(j * n + i) * 4 + 3] = 255;
+    }
+    const t = new THREE.DataTexture(a, n, n, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+  }
+  let reflections = null;
+  const FACING = '#include <begin_vertex>\nvec3 pS = vec3(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz));\nvN = mat3(modelViewMatrix) * mat3(instanceMatrix) * (normal / pS); vV = -(modelViewMatrix * instanceMatrix * vec4(position, 1.0)).xyz;';
+  function propMaterial(pass) {
+    const clear = pass.endsWith('~'), kind = clear ? pass.slice(0, -1) : pass, o = { side: THREE.DoubleSide, vertexColors: true, transparent: clear };
+    const m = kind === 'metal' ? new THREE.MeshMatcapMaterial(Object.assign(o, { matcap: reflections || (reflections = studio()) }))
+      : kind === 'matte' ? new THREE.MeshPhongMaterial(Object.assign(o, { shininess: 14, specular: 0x1c1c1c }))
+      : kind === 'water' ? new THREE.MeshPhongMaterial(Object.assign(o, { shininess: 70, specular: 0x4f7f90 })) : new THREE.MeshBasicMaterial(o);
+    m.onBeforeCompile = s => {
+      const add = (k, a, b) => { s[k] = s[k].replace(a, b); };
+      if (clear) { add('vertexShader', '#include <begin_vertex>', '#include <begin_vertex>\nvOp = aFx.x;'); add('fragmentShader', '#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vOp;'); s.vertexShader = 'attribute vec2 aFx;\nvarying float vOp;\n' + s.vertexShader; s.fragmentShader = 'varying float vOp;\n' + s.fragmentShader; }
+      if (kind === 'metal') {   // closed shapes: the normal of the file is right even in a mirrored prop (left foot of Vishnu)
+        add('fragmentShader', '#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 geometryNormal = normal;');
+        add('fragmentShader', 'vec3 outgoingLight = diffuseColor.rgb * matcapColor.rgb;', 'float shine = matcapColor.r; vec3 outgoingLight = diffuseColor.rgb * (0.3 + 1.25 * shine) + vec3(1.0, 0.95, 0.84) * 0.42 * pow(shine, 5.0);');
+      }
+      if (kind === 'flame') {   // red channel = height. The tongues lean and lick, each at its own time ; pale heart, red edge
+        s.uniforms.uT = uT;
+        s.vertexShader = 'uniform float uT;\nvarying vec3 vN, vV;\nvarying float vH;\n' + s.vertexShader.replace('#include <begin_vertex>', FACING + '\nfloat fp = instanceMatrix[3].x * 2.3 + instanceMatrix[3].z * 3.1 + color.g * 4.0, fh = color.r;\nvH = fh; transformed.x += (sin(uT * 7.0 + fp - fh * 4.0) * 0.13 + sin(uT * 12.7 + fp * 1.7 - fh * 7.0) * 0.05) * fh; transformed.z += cos(uT * 6.1 + fp - fh * 4.5) * 0.1 * fh; transformed.y *= 0.9 + 0.13 * sin(uT * 9.3 + fp * 1.3);');
+        s.fragmentShader = 'varying vec3 vN, vV;\nvarying float vH;\n' + s.fragmentShader.replace('#include <color_fragment>', 'float ff = abs(dot(normalize(vN), normalize(vV)));\nvec3 heart = mix(vec3(1.0, 0.95, 0.68), vec3(1.0, 0.68, 0.2), smoothstep(0.1, 0.75, vH)), rim = mix(vec3(1.0, 0.52, 0.12), vec3(0.86, 0.17, 0.06), smoothstep(0.05, 0.8, vH));\ndiffuseColor.rgb = mix(rim, heart, smoothstep(0.3, 0.88, ff - vH * 0.16));' + (clear ? 'diffuseColor.a *= vOp;' : ''));
+      }
+    };
+    m.customProgramCacheKey = () => 'mfprop' + pass; return m;
+  }
+  function props(scene3) {   // called once per file, when it has arrived
+    for (const node of scene3.children) { const list = PROPS[node.name] = []; node.traverse(m => { if (!m.isMesh) return; const k = node.name + '/' + m.material.name; GEO[k] = () => m.geometry; list.push([k, m.material.name]); }); }
+  }
+  const _g = new THREE.Matrix4();
+  function emitProp(name, c, o) {   // at the matrix _g ; c = tint, multiplied with the colours of the model
+    const list = PROPS[name]; if (!list || !(o > 0.012)) return;
+    for (const [k, pass] of list) { _m.copy(_g); emit(k, c, o, o < 0.99 ? pass + '~' : pass, 0); }
+  }
+  function prop(name, x, y, z, sx, sy, sz, rx, ry, rz, c, o) {
+    if (sx == null) sx = 1; if (sy == null) sy = sz = sx;
+    _q.setFromEuler(_e.set(rx || 0, ry || 0, rz || 0)); _g.compose(_p.set(x, y, z), _q, _s.set(sx, sy, sz)); emitProp(name, c || '#ffffff', o == null ? 1 : o);
+  }
+  function limb(name, a, b, ux, uy, uz, w, len) {   // prop laid from a to b along its z axis, its back (y) towards (ux, uy, uz)
+    _a.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const L = _a.length(); if (L < 1e-4) return; _a.multiplyScalar(1 / L); _c.set(ux, uy, uz).cross(_a).normalize(); _b.crossVectors(_a, _c);
+    _g.makeBasis(_c.multiplyScalar(w), _b.multiplyScalar(w), _a.multiplyScalar(L * (len || 1))).setPosition((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); emitProp(name, '#ffffff', 1);
+  }
   function grow(b, cap) {
     const old = b.mesh, g = b.geometry, m = new THREE.InstancedMesh(g, b.material, cap);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage);
     if (b.fx) { const fx = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2); fx.setUsage(THREE.DynamicDrawUsage); if (old) fx.array.set(b.fx.array); b.fx = fx; g.setAttribute('aFx', fx); }
     if (old) { m.instanceMatrix.array.set(old.instanceMatrix.array); m.instanceColor.array.set(old.instanceColor.array); root.remove(old); old.dispose(); }
-    m.frustumCulled = false; m.castShadow = b.pass === 'lit'; m.renderOrder = b.pass === 'add' ? 4 : b.pass === 'fade' ? (LAYER[b.geo] || 3) : 0;
+    m.frustumCulled = false; m.castShadow = b.pass === 'lit' || b.pass === 'matte' || b.pass === 'metal'; m.renderOrder = b.pass === 'add' ? 4 : b.pass === 'fade' ? (LAYER[b.geo] || 3) : b.pass.endsWith('~') ? 3 : 0;
     b.mesh = m; b.cap = cap; root.add(m);
   }
   function put(geo, c, o, pass, x, y, z, sx, sy, sz, rx, ry, rz) {
@@ -58,9 +108,9 @@ const Powers3D = (() => {
   }
   function emit(geo, c, o, pass, inner) {
     if (!(o > 0.012)) return;
-    if (o < 0.99 && pass !== 'add') pass = 'fade';
+    const own = geo.includes('/'), clear = own && pass.endsWith('~'); if (o < 0.99 && pass !== 'add' && !own) pass = 'fade';
     const k = geo + pass; let b = batches[k];
-    if (!b) { b = batches[k] = { geo: geo, pass: pass, geometry: GEO[geo](), material: passMaterial(geo, pass), fx: pass === 'fade' || pass === 'add', n: 0, cap: 0, mesh: null }; grow(b, 64); }
+    if (!b) { b = batches[k] = { geo: geo, pass: pass, geometry: clear ? GEO[geo]().clone() : GEO[geo](), material: own ? propMaterial(pass) : passMaterial(geo, pass), fx: pass === 'fade' || pass === 'add' || clear, n: 0, cap: 0, mesh: null }; grow(b, 64); }
     if (b.n === b.cap) grow(b, b.cap * 2);
     if (depth) _m.premultiply(stack[depth]);
     const i = b.n++, q = color(c); _m.toArray(b.mesh.instanceMatrix.array, i * 16);
@@ -93,11 +143,6 @@ const Powers3D = (() => {
   const facing = (geo, x, y, z, r, c, o, pass, inner) => {   // disc or ring turned towards the camera
     _q.setFromUnitVectors(UP, _b.set(camera.position.x - x, camera.position.y - y, camera.position.z - z).normalize()); _m.compose(_p.set(x, y, z), _q, _s.set(r, r, r)); emit(geo, c, Math.min(o, 0.98), pass, inner || 0);
   };
-  const tape = (p, q, w, dy, c) => {   // upright piece of cloth between two points
-    _a.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]); const L = _a.length(); if (L < 1e-4) return; _a.multiplyScalar(1 / L);
-    _c.crossVectors(_a, UP).normalize(); _b.crossVectors(_c, _a);
-    _m.makeBasis(_a.multiplyScalar(L * 1.06), _b.multiplyScalar(w), _c.multiplyScalar(0.03)).setPosition((p[0] + q[0]) / 2, (p[1] + q[1]) / 2 + dy, (p[2] + q[2]) / 2); emit('box', c, 1, 'glow', 0);
-  };
   /* jagged bolt: coloured halo and white core, new shape 15 times a second */
   const bolt = (ax, ay, az, bx, by, bz, seed, w, c, amp, n) => {
     const k = Math.floor(T * 15) * 13 + seed * 57; let x = ax, y = ay, z = az; n = n || 6;
@@ -117,14 +162,11 @@ const Powers3D = (() => {
     if (age < 0 || age > life) return; const k = age / life;
     for (let i = 0; i < n; i++) { const a = i / n * PI2 + rnd(seed + i) * 0.4, R = r * (0.45 + 0.75 * out(k)), S = (0.35 + 0.5 * rnd(i + seed + 20)) * (1 - k * 0.5) * Math.min(1, r / 2.4); put('ball', c, 0.75 * (1 - k), 'fade', x + Math.cos(a) * R, 0.25 + k * 0.9 * rnd(seed + i + 9), z + Math.sin(a) * R, S, S, S, i, i, 0); }
   };
-  const crater = (x, z, r, k) => {   // raised road slabs
-    if (k <= 0) return; disc(x, z, r * 1.15, '#2b2622', 0.75 * k);
-    for (let i = 0; i < 11; i++) { const a = i / 11 * PI2 + rnd(i) * 0.3, R = r * (0.86 + 0.25 * rnd(i + 5)); enter(x + Math.cos(a) * R, 0.05, z + Math.sin(a) * R, 0, -a, 0); put('box', '#8b7f6d', 1, 'lit', 0, 0.22 * k, 0, 0.75 + rnd(i) * 0.4, 0.28 * k, 0.8 + rnd(i + 3) * 0.5, 0, 0, (0.55 + rnd(i + 7) * 0.35) * k); leave(); }
+  const crater = (x, z, r, k, light) => {   // road broken by the hammer ; light = glow left in its cracks
+    if (k <= 0) return; disc(x, z, r * 1.25, '#1d1712', 0.6 * Math.min(1, k)); prop('crater', x, 0.02 - 0.3 * (1 - Math.min(1, k)), z, r * (0.75 + 0.25 * k), r * 0.95 * k, r * (0.75 + 0.25 * k)); if (light > 0) prop('crater_glow', x, 0.03, z, r * 1.12, 1, r * 1.12, 0, 0, 0, '#ffffff', Math.min(1, light));
   };
-  const FIRE = [['#e8471c', 1, 1], ['#ff9a2e', 0.68, 0.74], ['#ffe58a', 0.38, 0.46]];
-  const flame = (x, z, h, w, i, y) => {
-    if (h < 0.06) return; const q = 0.72 + 0.28 * Math.sin(T * 11 + i * 2.3) + 0.12 * Math.sin(T * 17 + i), l = Math.sin(T * 6 + i * 1.3) * 0.16;
-    for (let j = 0; j < 3; j++) { const F = FIRE[j], H = h * q * F[2]; put('cone', F[0], j ? 1 : 0.92, 'glow', x + l * H * 0.3, (y || 0) + H / 2 + j * 0.02, z + w * (1 - F[1]) * 1.25 + j * 0.06, w * F[1], H, w * F[1], 0, i, -l); }
+  const flame = (x, z, h, w, i, y, lean, dir) => {   // lean: how far it bends towards the angle `dir`
+    if (h < 0.06) return; const l = lean || 0, a = dir || 0; enter(x, y || 0, z, -0.42 + l * Math.sin(a) * 0.6, 0, -l * Math.cos(a)); prop('flame' + (1 + i % 3), 0, 0, 0, w * 2.5, h, w * 2.5, 0, (i % 5) * 0.5 - 1 + (i % 2) * Math.PI, 0); leave();   // tilted back a little: seen from above, a flame must still stand up
   };
   const plus = (x, y, z, s, c, o) => { put('box', c, o, 'glow', x, y, z, s, s * 0.28, s * 0.28); put('box', c, o, 'glow', x, y, z, s * 0.28, s, s * 0.28); };
 
@@ -181,25 +223,8 @@ const Powers3D = (() => {
 
   /* --- props --- */
   const L = (g, c, x, y, z, sx, sy, sz, rx, ry, rz) => put(g, c, 1, 'lit', x, y, z, sx, sy, sz, rx, ry, rz);
-  function hammer() {
-    const s = '#8e9aa8', k = '#5d6874'; L('box', s, 0, 0, 0, 2.3, 1.15, 1.15);
-    for (const e of [-1, 1]) { L('box', k, e * 0.82, 0, 0, 0.22, 1.27, 1.27); L('box', s, e * 1.25, 0, 0, 0.3, 0.86, 0.86); }
-    L('box', k, 0, 0.62, 0, 0.95, 0.16, 0.8); L('box', '#5a4334', 0, -1.15, 0, 0.26, 1.4, 0.26); L('box', k, 0, -1.92, 0, 0.42, 0.24, 0.42);
-    for (const e of [-1, 0, 1]) put('oct', '#bff0ff', 1, 'glow', e * 0.42, 0, 0.6, 0.16, 0.3, 0.05);
-  }
-  const PRONG = [[0.12, 0.55], [0.62, 0.95], [0.72, 1.5], [0.42, 2.15], [0.03, 2.6]];
-  function vajra() {
-    const c = '#f0b83c'; L('ball', c, 0, 0, 0, 0.42, 0.42, 0.42);
-    for (const k of [-1, 1]) {
-      L('cone', '#d88f28', 0, k * 0.5, 0, 0.5, 0.4, 0.5, k > 0 ? Math.PI : 0); L('oct', '#ffe9a0', 0, k * 1.75, 0, 0.13, 1.1, 0.13);
-      for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4, X = Math.cos(a), Z = Math.sin(a); for (let j = 1; j < PRONG.length; j++) { const p = PRONG[j - 1], q = PRONG[j]; seg(X * p[0], p[1] * k, Z * p[0], X * q[0], q[1] * k, Z * q[0], 0.13, c, 1, 'lit'); if (j < 4) L('ico', c, X * q[0], q[1] * k, Z * q[0], 0.14, 0.14, 0.14); } }
-    }
-  }
-  function damaru() {
-    L('cone', '#8c3b2a', 0, 0.42, 0, 0.72, 0.95, 0.72, Math.PI); L('cone', '#8c3b2a', 0, -0.42, 0, 0.72, 0.95, 0.72);
-    for (const k of [-1, 1]) { L('cyl', '#f3e2bd', 0, k * 0.9, 0, 0.76, 0.1, 0.76); L('cyl', '#d99b34', 0, k * 0.82, 0, 0.79, 0.1, 0.79); }
-    L('cyl', '#d99b34', 0, 0, 0, 0.2, 0.2, 0.2);
-  }
+  const hammer = () => prop('mjolnir', 0, 0, 0, 1.12);
+  const REST = 0.95, LEAN = 0.2, TIP = -0.5;   // the planted hammer: height of its head, sunk in the road, and its slant: the carved side looks up at the player
   /* Ammit's head and neck, jaws towards -x ; open = 0 (shut) .. 0.62 */
   function ammit(open) {
     const G = '#4f7d43', H = '#6a9a55'; L('cyl', '#c98a35', 0.75, -1.5, 0, 0.8, 3.2, 0.8, 0, 0, 0.28);
@@ -222,6 +247,7 @@ const Powers3D = (() => {
 
   /* ---- Asgard */
   /* Discharges of the planted hammer, for Thor's three spells: it opens to the edge of its zone, one bolt per enemy struck, then from one to the next. */
+  const glare = v => { let k = 1 - f(v.land, 0.2, 1.1); for (const e of evs(v, 'spark')) k = Math.max(k, 1 - e.t / 0.45); return k * (v.gone == null ? 1 : 0); };   // light in the cracks: at the blow, then at each discharge
   function discharges(v, X, Z) {
     for (const e of evs(v, 'spark')) {
       if (e.t > 0.4) continue; const k = 1 - e.t / 0.4, R = CFG.mjolnir.sparkR * MAP.sx;
@@ -238,8 +264,8 @@ const Powers3D = (() => {
       const X = wx(p.x), Z = wz(p.y), R = p.r * MAP.sx, g = v.gone, F = CFG.thorfall, sky = 24;
       if (v.land != null) v.land += dt; if (v.left != null) v.left += dt;
       if (g == null) {
-        const st = p.phase === 'stuck', k = p.phase === 'fall' ? 1 - cl(p.t / F.fall) : 1 - cl(p.t / F.rise), y = st ? 1.5 : p.phase === 'fall' ? mix(sky, 1.5, k * k) : mix(1.5, sky, inn(k)), warn = st ? 1 - f(p.left, 0, 0.6) : 0;
-        enter(X, y + 0.25 * warn, Z, 0, 0.25, Math.PI + Math.sin(T * 60) * 0.06 * warn, 1.15); hammer(); leave(); lamp(X, Math.min(y, 6) + 2, Z + 2.2, '#7fd8ff', st ? 1.3 + 0.4 * Math.sin(T * 40) : 2.4, 13);
+        const st = p.phase === 'stuck', k = p.phase === 'fall' ? 1 - cl(p.t / F.fall) : 1 - cl(p.t / F.rise), y = st ? REST : p.phase === 'fall' ? mix(sky, REST, k * k) : mix(REST, sky, inn(k)), warn = st ? 1 - f(p.left, 0, 0.6) : 0;
+        enter(X, y + 0.25 * warn, Z, TIP, 0.3, Math.PI + LEAN + Math.sin(T * 60) * 0.06 * warn, 1.3); hammer(); leave(); lamp(X, Math.min(y, 6) + 2, Z + 2.2, '#7fd8ff', st ? 1.3 + 0.4 * Math.sin(T * 40) : 2.4, 13);
         if (st) for (let i = 0; i < 4; i++) { const q = i * 1.6 + Math.floor(T * 5) * 0.9; bolt(X, 1.9, Z, X + Math.cos(q) * 3, 0.15, Z + Math.sin(q) * 2.7, i + 9, 0.055, '#6fcff5', 0.4, 4); }
         else {
           for (let i = 0; i < 3; i++) bolt(X + (i - 1) * 0.5, y + 1, Z, X + (i - 1) * 0.9, y + 6 + i, Z, i + 1 + Math.floor(T * 20), 0.08, '#6fcff5', 0.5, 5);
@@ -248,7 +274,7 @@ const Powers3D = (() => {
         }
       }
       if (v.land != null) {
-        crater(X, Z, 2.5, back(v.land / 0.2) * (1 - (g == null ? 0 : f(g, 0.2, 1.1)))); ring(X, Z, R * out(v.land / 0.3), 0.45, '#d9f4ff', 0.9 * (1 - f(v.land, 0.1, 0.55)));
+        crater(X, Z, 2.4, back(v.land / 0.2) * (1 - (g == null ? 0 : f(g, 0.2, 1.1))), glare(v)); ring(X, Z, R * out(v.land / 0.3), 0.45, '#d9f4ff', 0.9 * (1 - f(v.land, 0.1, 0.55)));
         dust(X, Z, 4, v.land, 1, '#d8cdb4', 12, 3); sparks(X, 0.5, Z, 16, v.land, 0.9, 7, '#8b7f6d', 4, 14, 0.2, 'lit'); if (v.left != null) dust(X, Z, 2.6, v.left, 0.7, '#d8cdb4', 9, 8);
       }
       for (const e of evs(v, 'hit')) if (e.t < 0.5) for (const b of e.b) tint(b.o, '#d9f4ff', 0.6 * (1 - e.t / 0.5));
@@ -262,8 +288,8 @@ const Powers3D = (() => {
       if (v.land != null) v.land += dt; if (v.left != null) v.left += dt;
       if (g == null) {
         const st = p.phase === 'stuck', x = st ? TX : wx(p.x), k = cl(Math.abs(x - X0) / span), s = p.phase === 'out' ? -d : d;
-        const y = st ? 1.5 : p.phase === 'out' ? mix(4.2, 1.5, out(k * 1.6)) : 1.5 + 2.8 * inn(1 - k), warn = st ? 1 - f(p.left, 0, 0.8) : 0;
-        if (st) enter(x, y + 0.25 * warn, Z, 0, 0.25, Math.PI + Math.sin(T * 60) * 0.06 * warn, 1.15); else enter(x, y, Z, 0, 0, s * T * 26, 1.15); hammer(); leave();
+        const y = st ? REST : p.phase === 'out' ? mix(4.2, 1.5, out(k * 1.6)) : 1.5 + 2.8 * inn(1 - k), warn = st ? 1 - f(p.left, 0, 0.8) : 0;
+        if (st) enter(x, y + 0.25 * warn, Z, TIP, 0.3, Math.PI + LEAN + Math.sin(T * 60) * 0.06 * warn, 1.3); else enter(x, y, Z, 0, 0, s * T * 26, 1.15); hammer(); leave();
         lamp(x, y + 2, Z + 2.2, '#7fd8ff', st ? 1.3 + 0.4 * Math.sin(T * 40) : 2.4, 13);
         if (st) for (let i = 0; i < 4; i++) { const q = i * 1.6 + Math.floor(T * 5) * 0.9; bolt(TX, 1.9, Z, TX + Math.cos(q) * 3, 0.15, Z + Math.sin(q) * 2.7, i + 9, 0.055, '#6fcff5', 0.4, 4); }
         else {
@@ -272,7 +298,7 @@ const Powers3D = (() => {
         }
       } else ring(X0, Z, 3.4 * out(g / 0.5), 0.3, '#d9f4ff', 1 - g / 0.5);
       if (v.land != null) {
-        crater(TX, Z, 2.5, back(v.land / 0.2) * (1 - (g == null ? 0 : f(g, 0.3, 1.3)))); ring(TX, Z, 1 + 6 * out(v.land / 0.55), 0.45, '#d9f4ff', 0.8 * (1 - f(v.land, 0, 0.55)));
+        crater(TX, Z, 2.4, back(v.land / 0.2) * (1 - (g == null ? 0 : f(g, 0.3, 1.3))), glare(v)); ring(TX, Z, 1 + 6 * out(v.land / 0.55), 0.45, '#d9f4ff', 0.8 * (1 - f(v.land, 0, 0.55)));
         dust(TX, Z, 4, v.land, 1, '#d8cdb4', 12, 3); sparks(TX, 0.5, Z, 16, v.land, 0.9, 7, '#8b7f6d', 4, 14, 0.2, 'lit'); if (v.left != null) dust(TX, Z, 2.6, v.left, 0.7, '#d8cdb4', 9, 8);
       }
       discharges(v, TX, Z);
@@ -301,7 +327,9 @@ const Powers3D = (() => {
     draw(v, p) {
       const d = v.d, gx = wx(p.x), Z = wz(p.y), op = out(v.age / 0.6) * (v.gone == null ? 1 : 1 - f(v.gone, 0.6, 1.3)), charge = v.phase === 'charge', bl = charge ? 1 - f(v.pt, 0.3, 1.1) : 0;
       lamp(gx + d * 2, 2.5, Z + 1.5, '#ffcf5a', 1.6 * op + 3 * bl, 20);
-      for (let i = 0; i < 5; i++) put('box', '#ffcf5a', 0.16 + 0.1 * bl, 'add', gx + d * (0.35 + i * 0.12), 1.35 * op, Z, 0.1, 2.7 * op, (1.5 - i * 0.25) * 1.7);
+      const wide = out(f(v.age, 0.15, 0.9)) * (v.gone == null ? 1 : 1 - io(f(v.gone, 0.1, 0.7))) * 1.95, rise = back(v.age / 0.35) * (v.gone == null ? 1 : 1 - inn(f(v.gone, 0.8, 1.3)));   // the doors of the hall swing open on its light
+      if (rise > 0.01) { enter(gx + d * 0.5, 0, Z, 0, d > 0 ? 0 : Math.PI, 0, 1, rise, 1); prop('valhalla_frame', 0, 0, 0); prop('valhalla_leaf', 0, 0, 1.5, 1, 1, 1, 0, -wide, 0); prop('valhalla_leaf', 0, 0, -1.5, 1, 1, 1, 0, Math.PI + wide, 0); leave(); }
+      for (let i = 0; i < 4; i++) put('box', i ? '#ffc04a' : '#fff0c0', (0.2 + 0.12 * bl) * op, 'add', gx + d * (0.45 + i * 0.2), 1.55, Z, 0.06, 3.1 - i * 0.1, 2.9 - i * 0.2);
       disc(gx + d * 2.4, Z, 3.4 * op, '#ffcf5a', (0.3 + 0.35 * bl) * op, 'add'); ring(gx + d * 2.4, Z, 3.4 * op, 0.16, '#fff0b8', 0.8 * op);
       if (charge) ring(gx + d * 2, Z, 14 * out(v.pt / 0.9), 0.7, '#ffe9a0', 0.7 * (1 - f(v.pt, 0, 0.9)));
       let flying = 0;
@@ -311,29 +339,59 @@ const Powers3D = (() => {
         if (e.body) { e.body.visible = t < SOUL; e.body.position.set(x, y, z); e.body.scale.setScalar(1 - 0.8 * f(t, SOUL - 0.2, SOUL)); if (t >= SOUL) this.drop(v, e); }
         if (t < SOUL && t > 0.3) for (let j = e.body ? 1 : 0; j < 5; j++) { const q = io(cl(k - j * 0.05)); put('oct', '#ffe9a0', 0.8 - j * 0.15, 'glow', mix(e.X, gx, q), y + 0.9, mix(e.Z, Z, q), 0.2 - j * 0.03, 0.2 - j * 0.03, 0.2 - j * 0.03); }
       }
-      const n = p.cap, on = p.souls - flying, sx = wx(W.players[p.side].sanctuaire.x), fade = charge ? 1 - f(v.pt, 0, 0.35) : op;   // one lozenge per place, above the roof
-      for (let i = 0; i < n; i++) put('oct', i < on ? '#ffd158' : '#6d5a3a', (i < on ? 1 : 0.55) * fade, 'glow', sx + d * (i - (n - 1) / 2) * 0.8, 6.5 + Math.sin(T * 3 + i) * 0.08, Z, 0.27, 0.5, 0.27);
+      const n = p.cap, on = p.souls - flying, sx = wx(W.players[p.side].sanctuaire.x), fade = charge ? 1 - f(v.pt, 0, 0.35) : op;   // one golden shield of the roof of Valhalla per place
+      for (let i = 0; i < n; i++) { const w = v.lit || (v.lit = []), lit = i < on; w[i] = lit ? (w[i] || 0) + 1 / 60 : 0; const pop = lit ? 1 + 0.5 * (1 - f(w[i], 0, 0.35)) : 1; prop('valhalla_shield', sx + d * (i - (n - 1) / 2) * 1.02, 6.6 + (lit ? Math.sin(T * 3 + i) * 0.06 : 0), Z, 0.44 * pop, 0.44 * pop, 0.44 * pop, -0.72, 0, lit ? 0 : 0.4, lit ? '#ffffff' : '#a39a90', fade * (lit ? 1 : 0.8)); if (lit) facing('disc', sx + d * (i - (n - 1) / 2) * 1.02, 6.6, Z - 0.2, 0.75 * pop, '#ffcf5a', 0.22 * fade, 'add'); }
     } };
 
+  /* Ribbon of silk: one soft band along the points P (x, y, z, twist), pale in the middle, lilac on its hems */
+  const SILK = 900; let silkMat = null;
+  function buildSilk() {
+    const g = new THREE.BufferGeometry(), I = [], C = new Float32Array(SILK * 12), tone = ['#9a78dc', '#f3eaff', '#ffffff', '#a98be6'];
+    for (let i = 0; i < SILK; i++) for (let k = 0; k < 4; k++) { color(tone[k]).toArray(C, (i * 4 + k) * 3); if (k < 3 && i < SILK - 1) { const a = i * 4 + k; I.push(a, a + 1, a + 5, a, a + 5, a + 4); } }
+    for (const n of ['position', 'normal']) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(SILK * 12), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setIndex(I);
+    if (!silkMat) silkMat = new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide, shininess: 40, specular: 0x8f7fc0, emissive: 0x5a4a86 });
+    const m = new THREE.Mesh(g, silkMat); m.frustumCulled = false; m.castShadow = true; return m;
+  }
+  function drawSilk(v, P, from, to, w) {   // from..to = points shown
+    if (!v.silk) { v.silk = buildSilk(); scene.add(v.silk); } const g = v.silk.geometry, A = g.attributes.position.array, N = g.attributes.normal.array, n = Math.min(P.length, SILK); to = Math.min(to, n - 1);
+    v.silk.visible = to > from; if (to <= from) return;
+    for (let i = from; i <= to; i++) {
+      const p = P[i], a = P[Math.max(from, i - 1)], b = P[Math.min(to, i + 1)]; _a.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(); _c.crossVectors(_a, UP); if (_c.lengthSq() < 1e-4) _c.set(0, 0, 1); _c.normalize(); _b.crossVectors(_c, _a);
+      const t = p[3] || 0, co = Math.cos(t), si = Math.sin(t), end = i - from < 3 ? (i - from + 0.3) / 3.3 : 1;
+      for (let k = 0; k < 4; k++) { const e = [-1, -0.62, 0.62, 1][k] * w * end, q = (i * 4 + k) * 3; A[q] = p[0] + (_b.x * co + _c.x * si) * e; A[q + 1] = p[1] + (_b.y * co + _c.y * si) * e; A[q + 2] = p[2] + (_b.z * co + _c.z * si) * e; N[q] = _c.x * co - _b.x * si; N[q + 1] = _c.y * co - _b.y * si; N[q + 2] = _c.z * co - _b.z * si; }
+    }
+    g.setDrawRange(from * 18, (to - from) * 18); g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true;
+  }
+  /* The ribbon around a captive, q = 0..1. Drawn by hand from his id: one or two turns and a half, up or down, slanted loops that cross, uneven steps */
+  function tied(u, i, d, pull) {
+    const R = k => rnd((u.id || i) * 13 + k), st = R(1) < 0.5 ? 1 : -1, turns = (R(2) < 0.45 ? 1.5 : 2.5) + (R(3) - 0.5) * 0.3, dir = R(4) < 0.5 ? 1 : -1, slant = 0.22 + 0.4 * R(5), lean = R(6) * PI2, span = u.h * (0.3 + 0.24 * R(7)), mid = u.mid + (0.1 + (R(8) - 0.5) * 0.14) * u.h, r = u.r * (0.68 - 0.1 * pull), a0 = (d > 0 ? Math.PI : 0) + (R(9) - 0.5) * 0.9;
+    return q => {
+      const w = q + 0.09 * Math.sin(q * PI2 + R(10) * PI2) - 0.09 * Math.sin(R(10) * PI2), a = a0 + st * w * PI2 * turns, k = r * (1 + 0.13 * Math.sin(a * 1.4 + R(11) * PI2));
+      return [u.x + Math.cos(a) * k, Math.max(0.15, mid + dir * (w - 0.5 + 0.12 * Math.sin(q * 9 + R(12) * PI2)) * span + k * slant * Math.cos(a - lean - q * 2.6) + 0.03 * Math.sin(T * 3 + i)), u.z + Math.sin(a) * k, 0.2 * Math.sin(a * 2) + 0.45 * Math.sin(q * 5 + R(13) * PI2)];
+    };
+  }
   FX3.gleipnir = { fade: 0.35,
+    close(v) { if (v.silk) { scene.remove(v.silk); v.silk.geometry.dispose(); v.silk = null; } },
     event(v, e) { e.at = v.live ? Math.max(0, v.live.findIndex(q => q.id === e.id)) : 0; },
     phase(v) { v.pulse = null; },
     draw(v, p) {
       const S = v.live = p.ids.map(id => { const q = byId.has(id) && where(id); if (q) q.id = id; return q; }).filter(Boolean); if (!S.length) return;
-      const d = v.d, pull = v.phase === 'pulled' ? io(v.pt / 0.5) : 0, PX = wx(p.x), PZ = wz(p.y), P = [[S[0].x - d * 9, 2.2, S[0].z - 0.5]], stop = [], thin = v.gone == null ? 1 : 1 - v.gone / 0.35;
-      S.forEach((u, i) => {
-        const r = u.r * (1 - 0.3 * pull), h = u.mid + 0.12 * Math.sin(T * 3 + i), st = i % 2 ? 1 : -1, n = S[i + 1];
-        for (let j = 0; j <= 20; j++) { const a = Math.PI * (d > 0 ? 1 : 0) + st * j / 20 * PI2 * 1.5; P.push([u.x + Math.cos(a) * r, h + (j / 20 - 0.5) * 0.55, u.z + Math.sin(a) * r]); } stop.push(P.length - 1);
-        if (n) { const e = P[P.length - 1]; for (let j = 1; j < 6; j++) { const q = j / 6; P.push([mix(e[0], n.x - d * n.r, q), mix(h, n.mid, q) + Math.sin(q * Math.PI) * 0.5 * (1 - pull), mix(e[2], n.z, q) + Math.sin(q * PI2 + T * 2) * 0.22 * (1 - pull)]); } }
+      const d = v.d, pull = v.phase === 'pulled' ? io(v.pt / 0.5) : 0, PX = wx(p.x), PZ = wz(p.y), P = [], stop = [], thin = v.gone == null ? 1 : 1 - v.gone / 0.35;
+      const wrap = S.map((u, i) => tied(u, i, d, pull)), g0 = wrap[0](0);
+      for (let j = 0; j < 14; j++) { const q = j / 14; P.push([mix(g0[0] - d * 8, g0[0], q), mix(3.4, g0[1], q) + Math.sin(q * 7 - T * 5) * 0.3 * (1 - q), g0[2] - 0.6 * (1 - q), Math.sin(q * 6 + T * 3) * 0.9 * (1 - q)]); }   // the free end, floating behind
+      S.forEach((u, i) => {   // around each body, then on to the next one
+        for (let j = 0; j <= 44; j++) P.push(wrap[i](j / 44)); stop.push(P.length - 23);
+        if (S[i + 1]) { const e = P[P.length - 1], g = wrap[i + 1](0), sag = 0.15 + 0.55 * rnd(i * 5 + 2); for (let j = 1; j < 10; j++) { const q = j / 10; P.push([mix(e[0], g[0], q), mix(e[1], g[1], q) + Math.sin(q * Math.PI) * sag * (1 - pull), mix(e[2], g[2], q) + Math.sin(q * PI2 + T * 2 + i) * 0.2 * (1 - pull), Math.sin(q * Math.PI) * 1.3 * (i % 2 ? 1 : -1)]); } }
       });
       const end = P.length - 1;
-      if (pull > 0) for (let j = 0; j <= 60; j++) { const a = j / 60 * PI2 * 2.5, r = mix(5.5, 2.05, pull); P.push([PX + Math.cos(a) * r, 0.8 + j / 60 * 1.1, PZ + Math.sin(a) * r]); }
+      if (pull > 0) for (let j = 0; j <= 60; j++) { const a = j / 60 * PI2 * 2.5, r = mix(5.5, 2.05, pull) * (1 + 0.07 * Math.sin(a * 1.7 + 1)); P.push([PX + Math.cos(a) * r, 1.35 + (j / 60 - 0.5) * 0.7 + 0.42 * Math.cos(a - 0.8 - j * 0.045), PZ + Math.sin(a) * r, 0.15 * Math.sin(a * 2) + 0.4 * Math.sin(j * 0.11)]); }
       const tie = f(v.age, 0, 0.35 + 0.16 * S.length), head = pull > 0 ? end + Math.floor(60 * f(v.pt, 0, 0.45)) : Math.max(1, Math.floor(tie * end));
-      for (let i = tie < 1 ? 1 : 2; i <= head; i++) { if (pull > 0 && i === end + 1) continue; tape(P[i - 1], P[i], 0.3 * thin, 0, '#f4ecff'); tape(P[i - 1], P[i], 0.1 * thin, -0.19, '#a98be0'); }
+      drawSilk(v, P, tie < 1 ? 0 : Math.min(13, Math.floor(14 * f(v.age, 0.35 + 0.16 * S.length, 0.9 + 0.16 * S.length))), head, 0.17 * thin);   // once tied, the free end follows
+      S.forEach((u, i) => { const k = back(f(head, stop[i] + 8, stop[i] + 22)) * thin; if (k > 0.02) { const R = n => rnd((u.id || i) * 13 + n) - 0.5, a = Math.PI / 2 + 1.7 * R(20), z = (0.72 + 0.24 * R(21)) * k; prop('gleipnir_knot', u.x + Math.cos(a) * u.r * 0.74, u.mid + 0.3 + 0.5 * u.h * 0.6 * R(22), u.z + Math.sin(a) * u.r * 0.74, z, z, z, -0.6, Math.PI / 2 - a, 1.1 * R(23) + 0.06 * Math.sin(T * 4 + i)); } });
       if (tie < 1) { const e = P[head]; put('oct', '#ffffff', 1, 'glow', e[0], e[1], e[2], 0.28, 0.28, 0.28); lamp(e[0], e[1] + 0.6, e[2], '#cdb4ff', 1.8, 9); }
       for (const e of evs(v, 'echo')) {   // the blow runs along the ribbon, both ways from the one who was hit
         const q = e.t / 0.55, o = stop[Math.min(e.at, stop.length - 1)]; if (q >= 1.4) continue;
-        for (const w of [-1, 1]) for (let j = 0; j < 7; j++) { const i = Math.round(o + w * (q * end - j * 2)); if (i < 1 || i > end || (i - o) * w < 0) continue; const s = 0.26 - j * 0.025; put('ico', j ? '#ff7a5c' : '#fff0d0', 1 - j / 8, 'glow', P[i][0], P[i][1], P[i][2], s, s, s); }
+        for (const w of [-1, 1]) for (let j = 0; j < 7; j++) { const i = Math.round(o + w * (q * end - j * 2)); if (i < 1 || i > end || (i - o) * w < 0) continue; const s = 0.26 - j * 0.025; put('ico', j ? '#ff7a5c' : '#fff0d0', 1 - j / 8, 'glow', P[i][0], P[i][1], P[i][2], s * 0.8, s * 0.8, s * 0.8); }
         S.forEach((u, i) => { const a = e.t - 0.55 * Math.abs(stop[i] - o) / end; if (a < 0) return; tint(u.o, '#ff5a3a', 1 - a / 0.35); sparks(u.x, u.mid, u.z, 7, a, 0.4, 4, '#ff9a6a', i + e.n * 9, 9, 0.12); });
       }
       if (pull > 0) { const t = v.pt - 0.45; if (t > 0) { ring(PX, PZ, 5 * out(t / 0.55), 0.35, '#d9c8ff', 0.9 * (1 - t / 0.55)); dust(PX, PZ, 3, t, 0.8, '#d8cdb4', 12, 3); if (t < 0.35) S.forEach(u => tint(u.o, '#cdb4ff', 0.6 * (1 - t / 0.35))); } }
@@ -348,12 +406,10 @@ const Powers3D = (() => {
       const q = where(p.target); if (q) v.q = q; const u = v.q || { x: wx(p.x), z: wz(p.y), h: 2.2, mid: 1.1, r: 0.9 }, cx = u.x, cz = u.z, burst = v.phase === 'burst';
       v.fill = v.fill == null ? 0 : v.fill + (p.fill - v.fill) * Math.min(1, dt * 9); const S = v.fill;
       if (!burst) {
-        const on = out(v.age / 0.8), N = 46, R = u.r * 1.1 + 0.25 + S * 0.75, H = Math.max(2.4, u.h * 1.1), w = 0.2 + 0.2 * S; let a0 = null;
-        const at = i => { const k = i / N * on, a = k * 2.6 * PI2 + T * 0.7, r = R * (1 - k * 0.22); return [cx + Math.cos(a) * r, 0.3 + k * H, cz + Math.sin(a) * r]; };
-        for (let i = 0; i <= N; i++) { const e = at(i), t = w * (i < 14 ? 0.35 + 0.65 * i / 14 : 1); if (a0) { const X = (e[0] - a0[0]) * 0.22, Y = (e[1] - a0[1]) * 0.22, Z = (e[2] - a0[2]) * 0.22; seg(a0[0] - X, a0[1] - Y, a0[2] - Z, e[0] + X, e[1] + Y, e[2] + Z, t, i % 4 < 2 ? '#173a70' : '#1d4a8c', 1, 'lit'); if (i % 2 && i > 6) L('oct', '#58b6ea', e[0], e[1] + t * 0.95, e[2], t * 0.32, t * 0.5, t * 0.32); } a0 = e; }
-        const e = at(N), b = at(N - 3); enter(e[0], e[1], e[2], 0.25, Math.atan2(e[0] - b[0], e[2] - b[2]), 0, 1.1 + S * 0.5);
-        L('box', '#1d4a8c', 0, 0.12, 0.15, 0.78, 0.46, 0.7); L('box', '#235aa6', 0, 0.06, 0.75, 0.54, 0.3, 0.75, 0.12); L('box', '#58b6ea', 0, -0.24, 0.55, 0.46, 0.14, 1, 0.3);
-        for (const s of [-1, 1]) { put('oct', '#eaffff', 1, 'glow', s * 0.33, 0.3, 0.42, 0.13, 0.11, 0.16); L('cone', '#58b6ea', s * 0.3, 0.42, -0.35, 0.13, 0.75, 0.13, -1.1); L('cone', '#f4fbff', s * 0.17, -0.12, 1.02, 0.05, 0.24, 0.05, Math.PI); } leave();
+        const on = out(v.age / 0.8), N = 54, R = u.r * 1.1 + 0.3 + S * 0.7, H = Math.max(2.4, u.h * 1.1), w = 0.27 + 0.2 * S; let a0 = null;
+        const at = i => { const k = i / N * on, a = k * 2.5 * PI2 + T * 0.7, r = R * (1 - k * 0.16) + 0.75 * inn(f(i, N - 9, N)), y = 0.25 + w * 0.6 + k * H + 0.55 * io(f(i, N - 9, N)) + 0.05 * Math.sin(i * 0.5 - T * 4); return [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r]; };   // the neck leaves the coil and rises
+        for (let i = 0; i <= N; i++) { const e = at(i); if (a0) limb('vritra_body', a0, e, e[0] - cx, 0.35 * Math.hypot(e[0] - cx, e[2] - cz), e[2] - cz, w * (i < 16 ? 0.12 + 0.88 * Math.sqrt(i / 16) : i > N - 8 ? 1 - 0.16 * f(i, N - 8, N) : 1), 1.25); a0 = e; }
+        const e = at(N), b = at(N - 2), gape = 0.06 * Math.sin(T * 5); prop('vritra_head', e[0], e[1] + 0.02, e[2], 0.98 + S * 0.42, null, null, 0.3 + gape, Math.atan2(e[0] - b[0], e[2] - b[2]), 0.05 * Math.sin(T * 3));
         put('ball', '#4fb4ea', 0.16 + 0.3 * S, 'fade', cx, H * 0.46, cz, R * 0.93 * on, H * 0.52 * on, R * 0.93 * on, 0, T * 0.5); disc(cx, cz, (R + 0.8) * on, '#174a80', 0.45);
         const n = Math.min(12, v.beads || 0); for (let i = 0; i < n; i++) { const a = i * 0.9 + T; put('oct', '#dff8ff', 1, 'glow', cx + Math.cos(a) * (R + 0.7), 1.2 + (i % 3) * 0.8, cz + Math.sin(a) * (R + 0.7), 0.17, 0.17, 0.17); }
         lamp(cx, H * 0.7, cz + 2.6, '#58c0ff', 0.6 + 1.5 * S, 11);
@@ -361,13 +417,14 @@ const Powers3D = (() => {
       }
       if (burst || v.phase === 'fall') {
         const t = burst ? v.pt : v.pt - FALL, s = 1.35 * (1 - f(t, 1.2, 1.6));
-        if (s > 0.01) { enter(cx, t < 0 ? mix(17, 3.9, inn(1 + t / FALL)) : 3.9 + 0.2 * Math.sin(T * 5), cz, 0, T * 7, 0, s); vajra(); leave(); }
-        if (t < 0.35) for (let i = 0; i < 3; i++) bolt(cx + (i - 1) * 0.7, 19, cz - 1, cx, 2.7, cz, i + 3, 0.09, '#ffc23a', 0.9, 7); lamp(cx, 4, cz + 2.5, '#ffd58a', 3 * (1 - f(t, 0, 0.95)), 20);
+        if (s > 0.01) { enter(cx, t < 0 ? mix(17, 3.9, inn(1 + t / FALL)) : 3.9 + 0.2 * Math.sin(T * 5), cz, 0, T * 5, 0, s); prop('vajra', 0, 0, 0); leave(); }
+        if (t < 0.35) for (let i = 0; i < 3; i++) bolt(cx + (i - 1) * 0.7, 19, cz - 1, cx, 2.7, cz, i + 3, 0.09, '#ffc23a', 0.9, 7); lamp(cx, 4, cz + 2.5, '#ffd58a', 1.5 * (1 - f(t, 0, 0.95)), 20);
       }
       if (!burst) return;
       const t = v.pt, k = f(t, 0, 1), RR = Math.max(3, p.r * MAP.sx), R = 1 + (RR - 1) * out(k), h = 2.5 * Math.pow(1 - k, 0.8), m = Math.round(12 + RR * 2.6);
       disc(cx, cz, R, '#2f8fd0', 0.55 * (1 - f(t, 0.95, 1.95)));
-      if (h > 0.05) for (let i = 0; i < m; i++) { const a = i / m * PI2, H = h * (0.75 + 0.4 * rnd(i)), x = cx + Math.cos(a) * R, z = cz + Math.sin(a) * R, s = 0.42 * (0.6 + 0.5 * rnd(i + 9)) * (1 - k * 0.6); put('box', i % 2 ? '#2f8fd6' : '#49b0ee', 1, 'lit', x, H / 2, z, 0.9, H, PI2 * R / m * 1.15, 0, -a, -0.35); put('ico', '#effcff', 1, 'glow', x + Math.cos(a) * 0.3, H, z + Math.sin(a) * 0.3, s, s, s, i, i, 0); }
+      if (h > 0.05) for (let i = 0; i < m; i++) { const a = i / m * PI2, H = h * (0.75 + 0.4 * rnd(i)), x = cx + Math.cos(a) * R, z = cz + Math.sin(a) * R, s = 0.42 * (0.6 + 0.5 * rnd(i + 9)) * (1 - k * 0.6); if (i % 2) put('ball', '#f4ffff', 1, 'soft', x + Math.cos(a) * 0.7, H * 1.15 + 0.3 * rnd(i + 3), z + Math.sin(a) * 0.7, s * 0.3, s * 0.3, s * 0.3); }
+      if (h > 0.05) { const n = Math.max(8, Math.round(PI2 * R / 2.1)), w = PI2 * R / n * 1.03; for (const [q, y, o2, l] of [[1, 1, 1, 0], [0.86, 0.62, 1, 0.5]]) for (let i = 0; i < n; i++) { const a = (i + l) / n * PI2, tw = i % 2 ? 1 : 0.86; prop('splash', cx + Math.cos(a) * R * q, 0, cz + Math.sin(a) * R * q, (1.1 + 0.5 * h) * q, h * y * 1.25, w * q, 0, -a, 0); } }
       sparks(cx, 2, cz, 34, t, 1.3, 9, '#8fdcff', 5, 11, 0.2);
       if (t > 0.35) for (let i = 0; i < 46; i++) { const q2 = (T * 1.6 + rnd(i)) % 1, a = rnd(i + 60) * PI2, r = Math.sqrt(rnd(i + 90)) * RR; put('box', '#bfeaff', 0.8 * (1 - f(t, 1.4, 2.1)), 'glow', cx + Math.cos(a) * r, 7 * (1 - q2), cz + Math.sin(a) * r, 0.045, 0.6, 0.045); }
       for (const e of evs(v, 'heal')) e.b.forEach((u, i) => { const q3 = f(e.t, i * 0.06, 1.2 + i * 0.06); if (q3 <= 0 || q3 >= 1) return; tint(u.o, '#3fe0b0', 0.55 * Math.sin(q3 * Math.PI)); ring(u.x, u.z, 0.7 + 0.5 * q3, 0.12, '#8dffd8', 1 - q3); for (let j = 0; j < 4; j++) { const r = (q3 * 1.6 + j * 0.25) % 1; plus(u.x + (j - 1.5) * 0.35, 0.6 + r * 2, u.z + 0.5, 0.32, '#8dffd8', (1 - r) * (1 - q3)); } });
@@ -379,10 +436,11 @@ const Powers3D = (() => {
       const x = wx(p.x), z = wz(p.y), goal = p.r * MAP.sx, fade = v.gone == null ? 1 : 1 - v.gone / 0.8; if (v.bt != null) v.bt += dt; const bt = v.bt == null ? 9 : v.bt;
       const R = v.cur = v.bt == null ? goal * out(v.age / 0.55) : mix(v.from, goal, back(bt / 0.3)), pul = 1 + 0.7 * (1 - f(bt, 0, 0.5)), m = Math.round(8 + R * 4.6);
       if (v.gone == null && !p.veiled && p.next != null && p.period) { const k = 1 - cl(p.next / p.period), near = p.next < 0.12; ring(x, z, mix(R + 3.4, R, k), near ? 0.24 : 0.13, '#fff7d8', 0.95, null, 0.3); }
-      for (let i = 0; i < m; i++) { const a = i / m * PI2 + T * 0.55; flame(x + Math.cos(a) * R, z + Math.sin(a) * R, (1.55 + 0.16 * R) * pul * fade, 0.42 + R * 0.02, i); }
+      for (let i = 0; i < m; i++) { const a = i / m * PI2 + T * 0.55; flame(x + Math.cos(a) * (R + 0.15), z + Math.sin(a) * (R + 0.15), (1.55 + 0.16 * R) * pul * fade * (0.72 + 0.45 * rnd(i)), 0.42 + R * 0.02, i, 0.1, 0.42, a); }
+      { const n = Math.max(10, Math.round(PI2 * R / 1.05)), l = PI2 * R / n; for (let i = 0; i < n; i++) { const a = (i + 0.5) / n * PI2 + T * 0.55; prop('prabha', x + Math.cos(a) * (R - 0.15), 0, z + Math.sin(a) * (R - 0.15), 1.15, 1.15 * fade + 0.01, l, 0, -a, 0); } }   // the golden hoop of the dancing Shiva, flames outside
       ring(x, z, R + 0.25, 0.5, '#ff7a2a', 0.5 * fade, 'add'); disc(x, z, R, '#5a1c12', 0.32 * fade); if (bt < 0.45) { const k = bt / 0.45; disc(x, z, goal, '#ff9a3a', 0.6 * (1 - k), 'add'); ring(x, z, goal * (0.2 + 0.95 * out(k)), 0.7, '#ffe3a0', 1 - k); sparks(x, 1, z, 14, bt, 0.45, 8, '#ffcf6a', 77 + (v.n || 0), 6, 0.17); }
       lamp(x, 2.5, z + 2.5, '#ff8a3a', (1.4 + 2.2 * (1 - f(bt, 0, 0.5))) * fade, 18);
-      const sw = Math.sin(T * 5.7) * 0.5; enter(x, 5.4 + 0.15 * Math.sin(T * 3), z - 2.2, 0, 0, 1.2 + sw * 0.35, (1.25 + 0.45 * (1 - f(bt, 0, 0.22))) * fade + 0.001); damaru();
+      const sw = Math.sin(T * 5.7) * 0.5; enter(x, 5.4 + 0.15 * Math.sin(T * 3), z - 2.2, 0, 0, 1.2 + sw * 0.35, (1.25 + 0.45 * (1 - f(bt, 0, 0.22))) * fade + 0.001); prop('damaru', 0, 0, 0);
       for (const s of [-1, 1]) { const a = sw * 2.2 + (s > 0 ? 0 : Math.PI), X = Math.cos(a) * 1.05, Z = Math.sin(a) * 1.05; seg(0, 0, 0, X, s * 0.75, Z, 0.035, '#e9d7ae', 1, 'lit'); L('ball', '#f3e2bd', X, s * 0.75, Z, 0.16, 0.16, 0.16); } leave();
     } };
 
@@ -391,9 +449,9 @@ const Powers3D = (() => {
     draw(v, p, dt) {
       const x = wx(p.x), z = wz(p.y), goal = p.r * MAP.sx, on = out(v.age / 0.45), life = (v.gone == null ? 1 : 1 - v.gone / 0.9) * mix(0.45, 1, f(p.left, 0, 2));
       v.cur = v.cur == null ? goal : v.cur + (goal - v.cur) * Math.min(1, dt * 7); const R = v.cur * on, gust = Math.max(0, ...evs(v, 'feed').map(e => e.t > 0.5 ? 1 - f(e.t, 0.5, 0.95) : 0));
-      const alt = on * (v.gone == null ? 1 : 1 - f(v.gone, 0.3, 0.9)); if (alt > 0.02) { L('box', '#a4553b', x, 0.15 * alt, z, 2.5, 0.3 * alt, 2.5); L('box', '#8c4430', x, 0.31 * alt, z, 2, 0.62 * alt, 2); L('box', '#a4553b', x, 0.46 * alt, z, 1.5, 0.92 * alt, 1.5); }
-      disc(x, z, R + 0.5, '#2a1512', 0.55 * life); disc(x, z, R, '#d9481c', 0.4 * life); ring(x, z, R + 0.1, 0.16, '#ffd27a', 0.9 * life); flame(x, z, (2.4 + R * 0.6) * on * life, 0.75 + R * 0.08, 0, 0.85);
-      const m = Math.min(150, Math.round(R * R * 2.6)); for (let i = 0; i < m; i++) { const a = i * 2.39996, r = Math.sqrt((i + 3) / (m + 3)) * R, X = Math.cos(a) * r, Z = Math.sin(a) * r; if (Math.abs(X) < 1.35 && Math.abs(Z) < 1.35) continue; flame(x + X, z + Z, (1.6 + 0.9 * rnd(i)) * (1 - 0.35 * r / (R || 1)) * life * (1 + 0.35 * gust), 0.46, i + 1); }
+      const alt = on * (v.gone == null ? 1 : 1 - f(v.gone, 0.3, 0.9)); if (alt > 0.02) { prop('agni_altar', x, 0, z, 1, alt, 1, 0, 0.12, 0); }
+      disc(x, z, R + 0.5, '#2a1512', 0.55 * life); disc(x, z, R, '#d9481c', 0.4 * life); ring(x, z, R + 0.1, 0.16, '#ffd27a', 0.9 * life); for (let i = 0; i < 5; i++) { const a = i * 1.257 + 0.4; flame(x + (i ? Math.cos(a) * 0.36 : 0), z + (i ? Math.sin(a) * 0.36 : 0), (2.5 + R * 0.6) * on * life * (i ? 0.62 : 1), (0.62 + R * 0.06) * (i ? 0.7 : 1), i, 0.85, i ? 0.16 : 0, a); }
+      const m = Math.min(120, Math.round(R * R * 2.6)); for (let i = 0; i < m; i++) { const a = i * 2.39996, r = Math.sqrt((i + 3) / (m + 3)) * R, X = Math.cos(a) * r, Z = Math.sin(a) * r; if (Math.abs(X) < 1.6 && Math.abs(Z) < 1.6) continue; flame(x + X, z + Z, (1.35 + 1.5 * rnd(i) * rnd(i + 70)) * (1 - 0.25 * r / (R || 1)) * life * (1 + 0.35 * gust), 0.42 + 0.16 * rnd(i + 40), i + 1, 0, 0.1, a); }
       lamp(x, 2.8, z + 2.4, '#ff8a3a', (1.6 + 0.3 * R + 0.25 * Math.sin(T * 13)) * life, 14 + R); for (let i = 0; i < 28; i++) { const q = (T * 0.55 + rnd(i)) % 1, a = i * 2.4, r = R * 0.7 * rnd(i + 5), s = 0.08 * (1 - q); put('ico', '#ffc46a', life, 'glow', x + Math.cos(a) * r + Math.sin(T * 2 + i) * 0.2, 1 + q * 5.5, z + Math.sin(a) * r, s, s, s); }
       for (const e of evs(v, 'feed')) { const q = e.t / 0.55; sparks(e.X, 1, e.Z, 8, e.t, 0.6, 4, '#ffb24a', e.n + 5, 6, 0.13); if (q < 1) for (let j = 0; j < 7; j++) { const w = cl(q * 1.25 - j * 0.04), s = 0.28 - j * 0.03; put('oct', j ? '#ffcf6a' : '#fff6d0', 1, 'glow', mix(e.X, x, io(w)), 1 + Math.sin(w * Math.PI) * 2.2 + w * 0.8, mix(e.Z, z, io(w)), s, s, s); } }
     } };
@@ -632,15 +690,12 @@ const Powers3D = (() => {
 
   /* ---- Strides of Vishnu (Trivikrama): three golden footprints, each larger ; the holy ground is closed by a low blue veil */
   function footprint(x, z, r, d, left, k, o) {   // toes towards the enemy
-    const m = (left ? 1 : -1) * d, spot = (a, b, sa, sb, c, y, q) => put('disc', c, q * o, 'fade', x + d * a * r * k, y, z + m * b * r * k, sa * r * k, 1, sb * r * k);
-    for (const [c, e, y, q] of [['#a8701c', 0.035, 0.1, 0.9], ['#ffcf4a', 0, 0.12, 0.92]]) {
-      spot(-0.46, 0, 0.21 + e, 0.17 + e, c, y, q); spot(-0.14, 0.05, 0.36 + e, 0.145 + e, c, y + 0.004, q); spot(0.2, 0, 0.23 + e, 0.25 + e, c, y + 0.008, q);
-      for (let i = 0; i < 5; i++) spot(0.56 - i * i * 0.013 - i * 0.012, -0.2 + i * 0.105, 0.095 - i * 0.011 + e, 0.062 - i * 0.005 + e * 0.7, c, y + 0.012, q);
-    }
-    ring(x - d * 0.12 * r * k, z, 0.1 * r * k, 0.05, '#a8701c', 0.9 * o, 'fade', 0.16); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 4; seg(x - d * 0.12 * r * k - Math.cos(a) * 0.1 * r * k, 0.17, z - Math.sin(a) * 0.1 * r * k, x - d * 0.12 * r * k + Math.cos(a) * 0.1 * r * k, 0.17, z + Math.sin(a) * 0.1 * r * k, 0.025, '#a8701c', 0.9 * o, 'fade'); }   // the wheel of the sole
+    prop('vishnu_foot', x, 0.04 + 3.5 * Math.pow(Math.max(0, k - 1) / 0.35, 2), z, r * k, r * k * 1.5, r * k * (left ? -1 : 1), 0, d > 0 ? 0 : Math.PI, 0, '#ffffff', o);
   }
-  function gateLotus(x, z, r, k, d) {   // the step where new creatures arrive: a lotus of light around the heel, and a column rising from it
-    for (let i = 0; i < 12; i++) { const a = i / 12 * PI2 + T * 0.25; enter(x, 0.2, z, 0, -a, 0); put('ball', i % 2 ? '#ffe7a0' : '#e88aa8', 1, 'soft', r * 0.5 * k, 0.14, 0, r * 0.2 * k, 0.08, r * 0.085 * k, 0, 0, 0.45); leave(); }
+  /* n petals around a point: at the distance r, `len` long, raised by `lift` (0 = flat on the ground) */
+  const lotusRow = (name, x, z, n, r, len, lift, turn, y, c) => { for (let i = 0; i < n; i++) { const a = i / n * PI2 + turn; enter(x, y == null ? 0.1 : y, z, 0, -a, 0); prop(name, r, 0, 0, len, len, len * Math.min(1.3, 14 * (r + len * 0.5) / (n * len)), 0, 0, lift, c); leave(); } };
+  function gateLotus(x, z, r, k, d) {   // the step where new creatures arrive: a low lotus around the golden sole, and a column of light
+    lotusRow('petal', x, z, 14, r * 0.6 * k, r * 0.4 * k, 0.1, T * 0.1, 0.08, '#c08f9d'); lotusRow('petal', x, z, 14, r * 0.55 * k, r * 0.27 * k, 0.3, T * 0.1 + PI2 / 28, 0.1, '#d9aeb8');
     shaft(x, 5.5, z, x, 0.15, z, r * 0.42 * k, '#ffe08a', 0.3 * k, 'add'); ring(x, z, r * 0.72 * k, 0.16, '#ffffff', 0.85 * k, 'fade', 0.2);
     for (let i = 0; i < 3; i++) { const q = (T * 0.9 + i / 3) % 1; put('leaf', '#fff0c0', 1, 'glow', x + d * (q - 0.5) * r * 0.9, 0.35, z, 0.22 * Math.sin(q * Math.PI) * k, 0.55 * k, 0.08, 0, 0, -d * Math.PI / 2); }   // the way they go
   }
@@ -664,14 +719,14 @@ const Powers3D = (() => {
 
   /* ---- Weapons of Durga: one weapon of the gods behind the champion for each creature that prays */
   const ARMS = [
-    () => { L('rod', '#8a5a2c', 0, 0, 0, 0.06, 1.7, 0.06); L('box', '#ffd25a', 0, 0.8, 0, 0.6, 0.09, 0.09); for (const s of [-1, 0, 1]) L('cone', '#ffe9a0', s * 0.27, 1.05 + (s ? 0 : 0.1), 0, 0.08, 0.5, 0.08); },   // trident of Shiva
-    () => { for (let i = 0; i < 8; i++) { const a = i / 8 * PI2 + T * 3; L('box', '#ffd25a', Math.cos(a) * 0.5, 0.3 + Math.sin(a) * 0.5, 0, 0.42, 0.13, 0.1, 0, 0, a + Math.PI / 2); L('cone', '#ffe9a0', Math.cos(a) * 0.68, 0.3 + Math.sin(a) * 0.68, 0, 0.1, 0.24, 0.05, 0, 0, a - Math.PI / 2); } },   // discus of Vishnu
-    () => { L('box', '#e8edf2', 0, 0.45, 0, 0.17, 1.4, 0.06); L('cone', '#e8edf2', 0, 1.27, 0, 0.085, 0.24, 0.04); L('box', '#ffd25a', 0, -0.28, 0, 0.55, 0.1, 0.12); L('rod', '#8c3b2a', 0, -0.52, 0, 0.06, 0.4, 0.06); },   // sword of Kala
-    () => { L('rod', '#8a5a2c', 0, 0, 0, 0.055, 1.8, 0.055); L('oct', '#ff8a3a', 0, 1.15, 0, 0.17, 0.45, 0.06); },   // spear of Agni
-    () => { for (let i = 0; i < 6; i++) { const a = -1.25 + i * 0.417, b = a + 0.417; seg(Math.cos(a) * 0.75 - 0.4, 0.3 + Math.sin(a), 0, Math.cos(b) * 0.75 - 0.4, 0.3 + Math.sin(b), 0, 0.06, '#b5702c', 1, 'lit'); } seg(-0.16, -0.65, 0, -0.16, 1.25, 0, 0.022, '#fff0c0', 1); },   // bow of Vayu
-    () => { enter(0, 0.35, 0, 0, T, 0, 0.42); vajra(); leave(); },   // thunderbolt of Indra
-    () => { L('rod', '#8a5a2c', 0, 0, 0, 0.06, 1.7, 0.06); for (const y of [-0.85, 0.85]) L('cyl', '#d9a22f', 0, y, 0, 0.13, 0.3, 0.13); L('ball', '#d9a22f', 0, 1.1, 0, 0.17, 0.17, 0.17); },   // rod of Yama (Devi Mahatmya, 2 ; Kubera gives a cup, not a weapon)
-    () => { L('rod', '#8a5a2c', 0, 0, 0, 0.06, 1.7, 0.06); L('box', '#e8edf2', 0.24, 0.72, 0, 0.42, 0.5, 0.07, 0, 0, 0.12); L('box', '#ffd25a', 0, 0.72, 0, 0.18, 0.3, 0.14); },   // axe of Vishvakarman
+    () => prop('arm_trident', 0, 0, 0),                                 // trident of Shiva
+    () => prop('arm_disc', 0, 0.3, 0, 1, 1, 1, 0, 0, T * 2.4),         // discus of Vishnu
+    () => prop('arm_sword', 0, 0, 0),                                   // sword of Kala
+    () => prop('arm_spear', 0, 0, 0),                                   // spear of Agni
+    () => prop('arm_bow', 0, 0, 0),                                     // bow of Vayu
+    () => prop('vajra', 0, 0.35, 0, 0.44, 0.44, 0.44, 0, T, 0),        // thunderbolt of Indra
+    () => prop('arm_staff', 0, 0, 0),                                   // staff of Yama (Devi Mahatmya, 2 ; Kubera gives a cup, not a weapon)
+    () => prop('arm_axe', 0, 0, 0),                                     // axe of Vishvakarman
   ];
   FX3.durga = { fade: 0.7,
     draw(v, p, dt) {
@@ -680,8 +735,8 @@ const Powers3D = (() => {
       if (g == null) tint(c.o, '#e0701c', 0.22 + 0.06 * Math.sin(T * 5)); ring(c.x, c.z, c.r * 1.25, 0.12, '#ff9a3a', 0.9 * k); ring(c.x, c.z, c.r * 1.45, 0.05, '#ffe08a', 0.8 * k); facing('disc', c.x, y + 0.5, c.z - 0.9, R * 1.05, '#ff8a2e', 0.13 * k, 'add'); lamp(c.x, y + 2, c.z + 2, '#ffb25a', 0.9 * k, 9);
       v.slots.forEach((s, i) => {
         const alive = g == null && p.ids.includes(s.id), q = where(s.id); s.on = cl(s.on + (alive ? dt / 0.35 : -dt / 0.3)); if (s.on <= 0) return;
-        const a = (n > 1 ? mix(-1.35, 1.35, i / (n - 1)) : 0), e = back(s.on), r = R * (0.5 + 0.5 * e) + (g || 0) * 3, X = c.x + Math.sin(a) * r, Y = y + Math.cos(a) * r * 0.95;
-        enter(X, Y, c.z - 0.3, 0, 0, -a, 1.2 * e); ARMS[i % ARMS.length](); leave();
+        const a = (n > 1 ? mix(-1.2, 1.2, i / (n - 1)) : 0), e = back(s.on), r = R * (0.5 + 0.5 * e) + (g || 0) * 3, X = c.x + Math.sin(a) * r, Y = y + Math.cos(a) * r * 0.95;
+        enter(X, Y + 0.06 * Math.sin(T * 2.2 + i), c.z - 0.3, -0.35, 0, -a, 1.3 * e); ARMS[i % ARMS.length](); leave();
         if (!alive || !q) return;
         ring(q.x, q.z, q.r * 0.8, 0.07, '#ffb25a', 0.75); put('cone', '#fff0c0', 1, 'glow', q.x, q.mid + q.h * 0.5 + 0.35 + 0.08 * Math.sin(T * 4 + i), q.z, 0.1, 0.3, 0.1);   // a small flame of prayer
         for (let j = 0; j < 4; j++) { const w = (T * 0.9 + j / 4 + rnd(i)) % 1, S = 0.11 * Math.sin(w * Math.PI); put('oct', '#ffc95a', 1, 'glow', mix(q.x, c.x, w), mix(q.mid, y, w) + Math.sin(w * Math.PI) * 0.9, mix(q.z, c.z, w), S, S, S); }
@@ -690,23 +745,15 @@ const Powers3D = (() => {
     } };
 
   /* ---- Boon of Brahma: a lotus under the creature, a clear veil around it, and its flaw in red above, for both players */
-  const M = (g, c, x, y, z, sx, sy, sz, rx, ry, rz) => put(g, c, 1, 'glow', x, y, z, sx, sy, sz, rx, ry, rz);
-  const FLAW = {
-    tranchant: () => { M('box', '#ff5a44', 0, 0.2, 0, 0.24, 1.15, 0.08); M('cone', '#ff5a44', 0, 0.9, 0, 0.12, 0.28, 0.05); M('box', '#ffd0b8', 0, -0.36, 0, 0.8, 0.15, 0.14); M('box', '#d9563c', 0, -0.64, 0, 0.15, 0.42, 0.12); },
-    perce: () => { M('rod', '#a8281c', 0, -0.2, 0, 0.065, 1.3, 0.065); M('oct', '#ff5a44', 0, 0.68, 0, 0.27, 0.5, 0.07); for (const s of [-1, 1]) M('box', '#ffd0b8', s * 0.14, -0.72, 0, 0.09, 0.36, 0.05, 0, 0, s * 0.6); },
-    contondant: () => { M('rod', '#a8281c', 0, -0.3, 0, 0.08, 1.1, 0.08); M('box', '#ff5a44', 0, 0.42, 0, 1, 0.54, 0.45); for (const s of [-1, 1]) M('box', '#ffd0b8', s * 0.47, 0.42, 0, 0.13, 0.62, 0.52); },
-    magie: () => { for (let i = 0; i < 4; i++) M('oct', i % 2 ? '#ff5a44' : '#ffd0b8', 0, 0, 0, i % 2 ? 0.15 : 0.19, i % 2 ? 0.55 : 0.85, 0.1, 0, 0, i * Math.PI / 4); },
-    siege: () => { M('ico', '#ff5a44', 0.12, 0.28, 0, 0.46, 0.46, 0.46, T, 0, 0); for (let i = 0; i < 3; i++) M('box', '#ffd0b8', -0.55 + i * 0.12, -0.18 - i * 0.24, 0, 0.42, 0.09, 0.09, 0, 0, 0.7); },
-  };
   FX3.brahma = { fade: 0.8,
     event(v, e) { if (e.k === 'refuse') { e.X = wx(e.x); e.Z = wz(e.y); } },
     draw(v, p) {
       const g = v.gone, b = g == null || !v.c ? where(p.ward) : v.c; if (b) v.c = b; const c = v.c; if (!c) return;
       const k = g == null ? back(v.age / 0.45) : 1 - f(g, 0, 0.5), last = v.ev[v.ev.length - 1], hit = last ? 1 - f(last.t, 0, 0.3) : 0, blink = g == null && p.left < 2 ? 0.65 + 0.35 * Math.sin(T * 14) : 1, r = c.r * 1.3; if (k <= 0) return;
-      for (const [m, R, w, col, lift] of [[10, r * 1.2, 0.4, '#c9507f', 0.3], [8, r * 0.85, 0.34, '#e08aac', 0.55]]) for (let i = 0; i < m; i++) { const a = i / m * PI2 + m; enter(c.x + Math.cos(a) * R * 0.72 * k, 0.12, c.z + Math.sin(a) * R * 0.72 * k, 0, -a, 0); put('ball', col, 1, 'soft', R * 0.2 + (g || 0) * 2, 0.14 + (g || 0) * 0.5, 0, R * 0.42 * k, 0.08, w * k, 0, 0, lift * k); leave(); }
+      { const g2 = g || 0, open = 0.5 + 0.5 * k; lotusRow('petal', c.x, c.z, 11, r * 0.55 * k + g2 * 2, r * 1.35 * k, 0.12 + g2, 0.1, 0.08 + g2 * 0.5); lotusRow('petal', c.x, c.z, 9, r * 0.52 * k + g2 * 1.6, r * 1.15 * k, 0.55 * open + g2, 0.35, 0.1 + g2 * 0.7); lotusRow('petal_light', c.x, c.z, 8, r * 0.5 * k + g2 * 1.2, r * 0.85 * k, 0.95 * open + g2, 0, 0.12 + g2); }
       put('dome', hit > 0.05 ? '#ffffff' : '#ffe6a8', Math.min(0.97, (0.5 + 0.45 * hit) * k * blink), 'fade', c.x, 0.1, c.z, r, c.h * 1.2, r); ring(c.x, c.z, r, 0.09, '#fff0c0', 0.9 * k);
       if (g == null) tint(c.o, '#d9a84a', 0.2 + 0.4 * hit); lamp(c.x, c.mid, c.z + 2.4, '#ffe6a8', (0.3 + 0.8 * hit) * k, 7);
-      const Y = c.mid + c.h * 0.5 + 1.9 + 0.08 * Math.sin(T * 2.5); facing('disc', c.x, Y, c.z - 0.15, 0.95 * k, '#2a1210', 0.7 * k); facing('ring', c.x, Y, c.z - 0.1, 1.02 * k, '#ffd86a', 0.95 * k, 'fade', 0.92); enter(c.x, Y, c.z + 0.25, 0, 0.25 * Math.sin(T * 1.5), 0, 0.85 * k); if (!p.sealed) FLAW[p.flaw](); leave();
+      const Y = c.mid + c.h * 0.5 + 1.9 + 0.08 * Math.sin(T * 2.5); facing('disc', c.x, Y, c.z - 0.15, 0.95 * k, '#2a1210', 0.7 * k); facing('ring', c.x, Y, c.z - 0.1, 1.02 * k, '#ffd86a', 0.95 * k, 'fade', 0.92); enter(c.x, Y, c.z + 0.25, 0, 0.25 * Math.sin(T * 1.5), 0, 0.85 * k); if (!p.sealed) prop('flaw_' + p.flaw, 0, 0, 0, 0.78, 0.78, 0.78, -0.55); leave();
       for (const e of v.ev) if (e.X != null && e.t < 0.5) { ring(c.x, c.z, r * (1 + 0.6 * out(e.t / 0.4)), 0.1, '#ffffff', 0.9 * (1 - e.t / 0.5)); sparks(c.x, c.mid, c.z + c.r * 0.7, 5, e.t, 0.4, 5, '#fff0c0', e.n + 1, 9, 0.11); }
     } };
 
@@ -783,7 +830,7 @@ const Powers3D = (() => {
     if (root.parent !== scene) { scene.add(root); for (const l of lamps) scene.add(l); }
     if (world !== W) { reset(); W = world; }
     if (MFUI.mode === 'pause') dt = 0;   // the game loop keeps handing time to the scene during the pause
-    T += dt; lit = 0; depth = 0; for (const l of lamps) l.intensity = 0;
+    T += dt; uT.value = T; lit = 0; depth = 0; for (const l of lamps) l.intensity = 0;
     byId.clear(); for (const u of world.units) byId.set(u.id, u);
     const list = world.powers.concat(wavesAsPowers(world)); for (const v of views.values()) v.here = false;
     for (const p of list) {
@@ -803,7 +850,7 @@ const Powers3D = (() => {
     flushTints(dt); flush();
   }
   /* The same shapes for the challenges of the gods (js3d/feats3d.js), which draw their own things every frame through `scenery`. */
-  const shapes = { T: 0, put, disc, ring, seg, facing, sparks, lamp, shaft, enter, leave, where, tint, cl, out, rnd, arms: ARMS };
-  const api = { scenery: null, aim: null, sync: sync, strike: strike, stats: () => { let n = 0, calls = 0; for (const k in batches) { const c = batches[k].mesh.count; n += c; if (c) calls++; } return { shapes: n, calls: calls, views: views.size }; } };
+  const shapes = { T: 0, put, prop, disc, ring, seg, facing, sparks, lamp, shaft, enter, leave, where, tint, cl, out, rnd, arms: ARMS };
+  const api = { scenery: null, aim: null, props: props, sync: sync, strike: strike, stats: () => { let n = 0, calls = 0; for (const k in batches) { const c = batches[k].mesh.count; n += c; if (c) calls++; } return { shapes: n, calls: calls, views: views.size }; } };
   return api;
 })();

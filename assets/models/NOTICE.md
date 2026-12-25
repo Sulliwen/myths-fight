@@ -7,12 +7,13 @@ assets/models/
   <faction>/                 # olympe, asgard, khemet, svarga (au fil des modélisations)
     creatures/   *.glb        # modèles d'unités finaux (riggés/animés) chargés par le jeu
     buildings/   *.glb        # modèles de bâtiments finaux chargés par le jeu
+    powers/      *.glb        # objets des pouvoirs divins (Asgard, Svarga), un fichier par panthéon
   placeholders/  *.glb        # modèles tiers temporaires pour les unités pas encore modélisées
   sources/<faction>/<id>/     # fichiers de travail (mesh T-pose, FBX, clips Mixamo) — NON chargés
   NOTICE.md
 ```
 
-Le jeu (`js3d/render3d.js`) ne charge que `*/creatures/*.glb`, `*/buildings/*.glb` et
+Le jeu (`js3d/render3d.js`) ne charge que `*/creatures/*.glb`, `*/buildings/*.glb`, `*/powers/*.glb` et
 `placeholders/*.glb`. Le dossier `sources/` est de la traçabilité (re-rig, ré-export), pas un asset.
 
 ---
@@ -22,6 +23,10 @@ Le jeu (`js3d/render3d.js`) ne charge que `*/creatures/*.glb`, `*/buildings/*.gl
 ### Terrain du rendu 3D (2026-12-16)
 
 - Aucun fichier d’asset : le sol, la route, le dallage, la rivière, le pont, le décor (arbres, rochers, ruines…), les montagnes et les nuages sont **générés par code** à chaque partie (`js3d/terrain3d.js`, création originale Myths Fight, libre). Aucune texture ni modèle tiers.
+
+### Objets des pouvoirs divins d’Asgard et de Svarga (2026-12-25)
+
+- Création originale Myths Fight, sculptée par script dans Blender 4.5 (`sources/pouvoirs/`). Couleurs portées par le maillage, aucune texture, aucun modèle tiers ni généré.
 
 ### Minotaure d’Olympe (prototype de la galerie)
 

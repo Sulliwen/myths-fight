@@ -567,6 +567,11 @@ const BUILDING_MODELS = {
     } },
 };
 // yaw π/2 : la porte est modélisée sur l'axe Z ; on la tourne vers l'axe de la route (X), face à l'ennemi (le camp droit est retourné de π).
+/* Props of the divine powers (docs/19): one file per pantheon, one node per prop ; drawn by js3d/powers3d.js. */
+const POWER_MODELS = {
+  asgard: { url: 'assets/models/asgard/powers/asgard.glb' },
+  svarga: { url: 'assets/models/svarga/powers/svarga.glb' },
+};
 const SANCTUARY_MODELS = {
   olympe: { url: 'assets/models/olympe/buildings/parthenon.glb', height: 5.58, yaw: Math.PI / 2 },   // Parthénon
   asgard: { url: 'assets/models/asgard/buildings/valhalla.glb',  height: 5.0, yaw: Math.PI / 2 },   // Valhalla

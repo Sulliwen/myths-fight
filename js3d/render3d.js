@@ -184,6 +184,7 @@ function requestModels(factions, upTo) {
     for (const tier in d.tiers) building(factions[i], TIER_NEED[tier] || 1, id + '@' + tier, d.tiers[tier], invalidateBuildings);   // variantes par palier (Sphinx)
   }
   for (const fac of factions) if (SANCTUARY_MODELS[fac]) building(fac, 1, 'sanc_' + fac, SANCTUARY_MODELS[fac], invalidateSanctuaires);
+  for (const fac of factions) if (POWER_MODELS[fac]) wantModel(fac, 1, 'powers_' + fac, POWER_MODELS[fac], (gltf) => Powers3D.props(gltf.scene));
   pumpModels();
 }
 /* A new game: its two pantheons go to the head of the queue. */
