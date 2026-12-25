@@ -57,12 +57,42 @@
   }
   const specs = () => (kind === 'batiments' ? [placeSpec(ref, rank)] : line ? ranksOf(ref).map((r) => unitSpec(ref, r)) : [unitSpec(ref, rank)]);
 
+  /* --- What a creature beats and fears, and what it can do --- */
+  // What an attack does to each armour, and the other way round. The divine type is left out: no creature has it.
+  const against = (atk, good) => Object.keys(ARM_LABELS).filter((a) => a !== 'divine' && (good ? typeMult(atk, a) > 1 : typeMult(atk, a) < 1)).map((a) => ARM_LABELS[a]);
+  const facing = (arm, bad) => Object.keys(ATK_LABELS).filter((a) => a !== 'divine' && (bad ? typeMult(a, arm) > 1 : typeMult(a, arm) < 1)).map((a) => ATK_LABELS[a]);
+  // What each ability does, for those whose data has no text of its own.
+  const ABILITY = {
+    appel: (c) => fill(tr('Sa jauge pleine, il lève sa lance : {0} Myrmidons apparaissent derrière lui. Une seule fois.'), c.squadCount || CFG.phalange.defenseUltime.squadCount),
+    'charge-ares': () => tr('Vous visez un point : il fonce tout droit, piétine et étourdit les ennemis sur son chemin.'),
+    'defense-ultime': () => tr('Avec son escouade, il forme un carré de boucliers : plus lent, mais bien mieux protégé.'),
+    trait: () => tr("Vous désignez un ennemi visible, même très loin : la flèche le tue. Une créature Divine y survit, gravement blessée."),
+    constriction: () => tr("Il s'enroule autour de sa proie, l'étouffe et finit par la tuer."),
+    catapulter: () => tr('Vous visez un endroit, même lointain : il y lance un rocher qui écrase tout autour.'),
+    'oeil-fulgurant': () => tr('Un rayon jaillit de son œil et traverse tous les ennemis alignés.'),
+    'cri-euryale': () => tr('Un cri qui ralentit les ennemis, puis les cloue sur place.'),
+    'regard-petrifiant': () => tr("Vous visez une direction : les ennemis devant elle deviennent pierre. Un coup au corps à corps brise la statue."),
+  };
+  function abilities(st) {
+    const own = st.capacites.map((c) => ({ nom: tr(c.nom), desc: ABILITY[c.id] ? ABILITY[c.id](c) : tr(c.desc || ''), how: c.type === 'activable' ? tr('Vous la lancez') : tr('Se lance seule') }));
+    return own.concat(creaturePassives(st).map((p) => ({ nom: p.nom, desc: p.desc, how: tr('Permanente') })));
+  }
+  const duel = (title, type, rows) => `<div><h3>${esc(title)} <b>${esc(type)}</b></h3>${rows.filter((r) => r[1].length).map(([label, list]) => `<p><span>${esc(label)}</span> ${esc(list.join(', '))}</p>`).join('')}</div>`;
+  // For the powers whose data has no text of its own.
+  const POWER = {
+    foudre: () => tr("Un éclair frappe l'endroit visé et blesse les ennemis autour."),
+    orage: () => tr("Trois éclairs tombent autour de l'endroit visé, puis un dernier, critique, en plein centre."),
+    tempete: () => tr('Douze éclairs balaient une zone immense, puis treize autres, tous critiques, tombent ensemble.'),
+    mjolnir: () => tr("Vous lancez le marteau au loin : il frappe à l'aller, reste planté en foudroyant autour de lui, puis frappe encore en revenant."),
+    ra_burn: () => tr("Un rayon de soleil part du Sanctuaire et brûle l'ennemi qui s'approche. Il ne coûte de la Faveur que lorsqu'il tire."),
+  };
+
   /* --- The sheet, on the right --- */
   const stat = (rows) => `<dl class="mfx-stats is-plain">${rows.map(([t, v]) => `<div><dt>${esc(t)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`, title = (name, sub) => `<header><h2>${esc(name)}</h2><p>${esc(sub.filter(Boolean).join(' · '))}</p></header>`;
   const tierName = (r) => (r === 7 ? tr('Divin') : r > 4 ? tr('Mythologique') : r > 2 ? tr('Surnaturel') : tr('Mortel'));
   function sheet() {
     if (!ref) return title(tr('Cartes à découvrir'), [FACTIONS[sky].nom]) + `<p class="mfx-lore">${esc(MFCollection.open(sky) ? tr('Un modèle se dévoile quand sa carte rejoint votre collection.') : tr('Ce ciel s\'ouvre chez la Cartomancienne. Ses cartes se dévoileront une à une.'))}</p>`;
-    if (kind === 'pouvoirs') { const [name, ...lines] = note ? note.split('\n') : [powerNow().nom]; return title(name, [tr('Pouvoir divin'), FACTIONS[sky].nom]) + lines.map((l) => `<p>${esc(l)}</p>`).join(''); }
+    if (kind === 'pouvoirs') { const [name, ...lines] = note ? note.split('\n') : [powerNow().nom]; return title(name, [tr('Pouvoir divin'), FACTIONS[sky].nom]) + (POWER[powerNow().behavior] ? `<p class="mfx-lore">${esc(POWER[powerNow().behavior]())}</p>` : '') + lines.map((l) => `<p>${esc(l)}</p>`).join(''); }
     if (EXTRAS[ref]) return title(EXTRAS[ref].name, [tr('Atelier')]);
     if (kind === 'batiments' && !isTower(ref)) {
       if (ref.startsWith('sanc_')) return title(FACTIONS[sky].sanctuaire, [tr('Sanctuaire'), FACTIONS[sky].nom]) + `<p class="mfx-lore">${esc(getInfo({ kind: 'sanctuaire', faction: sky, hp: 1, maxHp: 1, armor: 'batiment' }).lore)}</p>`;
@@ -71,7 +101,10 @@
     const tower = isTower(ref), st = tower ? towerStats(ref, rank) : computeStats(ref, rank), who = tower ? towerIdentity(ref, rank) : null, L = tower ? null : lineOf(ref);
     if (line) return title(L.lignee, [tr('Toute la lignée'), FACTIONS[sky].nom]) + `<p class="mfx-lore">${esc(tale(L))}</p><p class="is-hint">${esc(tr('Chaque rang garde ici sa taille de la partie. Touchez un chiffre pour le voir seul.'))}</p>`;
     const rows = [[tr('PV'), st.hp], [tr('Dégâts'), st.dmg], [tr('Cadence'), st.atkSpeed.toLocaleString(MFI18N.getLang(), { maximumFractionDigits: 2 }) + ' /s'], [tr('Portée'), st.range]].concat(tower ? [] : [[tr('Vitesse'), st.speed], [tr('Vision'), st.vision]]);
-    return title(tower ? who.nom : creatureName(ref, rank), [tower ? tr('Tour') : L.lignee, fill(tr('Rang {0}'), CardFace.NUMERALS[rank]), tierName(rank)]) + `<p class="mfx-lore">${esc(tower ? who.lore : rankContent(L.rankLore, rank) || L.lore)}</p>` + stat(rows);
+    const atk = tower ? BUILDING_DEFS[ref].attack : st.attack, arm = tower ? 'batiment' : st.armor, skills = tower ? [] : abilities(st);
+    return title(tower ? who.nom : creatureName(ref, rank), [tower ? tr('Tour') : L.lignee, fill(tr('Rang {0}'), CardFace.NUMERALS[rank]), tierName(rank)]) + `<p class="mfx-lore">${esc(tower ? who.lore : rankContent(L.rankLore, rank) || L.lore)}</p>` + stat(rows)
+      + `<div class="mfx-duel">${duel(tr('Attaque'), ATK_LABELS[atk], [[tr('Forte contre'), against(atk, true)], [tr('Faible contre'), against(atk, false)]])}${duel(tr('Armure'), ARM_LABELS[arm], [[tr('Craint'), facing(arm, true)], [tr('Résiste à'), facing(arm, false)]])}</div>`
+      + (skills.length ? `<h3>${esc(tr('Capacités'))}</h3><dl class="mfx-abilities">${skills.map((p) => `<div><dt>${esc(p.nom)} <small>${esc(p.how)}</small></dt><dd>${esc(p.desc)}</dd></div>`).join('')}</dl>` : '');
   }
   function facts() {   // workshop only
     const f = workshop && kind !== 'pouvoirs' && GalleryStage.facts(); if (!f) return '';
@@ -177,7 +210,7 @@
     const m = /^(\w+?)(?:@(\w+))?$/.exec(hash()) || [], id = m[1] || '', s = FACTION_MENU_IDS.find((f) => f.slice(0, 3) === id.slice(0, 3) || id === 'sanc_' + f);
     if (EXTRAS[id]) { sky = EXTRAS[id].sky; ref = id; return; } if (!s) { sky = FACTION_MENU_IDS.find((f) => f === MFDecks.cur().faction) || 'olympe'; return; } sky = s;
     const pw = FACTIONS[s].powers.find((p) => id === s.slice(0, 3) + '_' + p.id); if (pw) { kind = 'pouvoirs'; ref = pw.id; return; }
-    ref = id; rank = Math.min(7, Math.max(1, +m[2] || 1)); if (isTower(id)) rank = towerRanks(id).filter((r) => r <= rank).pop(); if (isTower(id) || id.startsWith('sanc_') || m[2] === 'demeure') kind = 'batiments';
+    ref = id; rank = Math.min(7, Math.max(1, +m[2] || 1)); if (isTower(id)) rank = towerRanks(id).filter((r) => r <= rank).pop(); kind = isTower(id) || id.startsWith('sanc_') || m[2] === 'demeure' ? 'batiments' : 'creatures';
   }
   build(); touch(); read(); show(); addEventListener('resize', fit); addEventListener('hashchange', () => { read(); line = false; show(); });
   let last = 0; requestAnimationFrame(function loop(t) {

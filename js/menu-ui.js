@@ -267,7 +267,7 @@ const MFMenu = (function () {
     const duel = game.world().duel, fac = game.player().faction, many = Sound.factionThemeCount(fac) > 1;
     const arrow = (step, label, d) => (many ? `<button type="button" data-act="song" data-id="${step}" aria-label="${esc(label)}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg></button>` : '');
     return `<div class="mfm-page" role="dialog" aria-label="${esc(tr('Pause'))}"><h1>${esc(tr('Pause'))}</h1><main class="mfm-trio">`
-      + (duel ? '' : bigCard('restart', '', 'card-refaire.jpg', tr('Recommencer'), tr('Mêmes panthéons'))) + bigCard('resume', '', 'card-reprendre.jpg', tr('Reprendre'), duel ? tr('Le duel continue') : tr('Échap'), 'is-main') + bigCard('quit', '', 'card-menu.jpg', duel ? tr('Abandonner') : tr('Menu principal'), duel ? (Duel.staked() ? tr('Votre adversaire pioche dans votre deck') : tr('Votre adversaire gagne')) : tr('Quitter la partie'))
+      + (duel ? '' : bigCard('restart', '', 'card-refaire.jpg', tr('Recommencer'), tr('Mêmes panthéons'))) + bigCard('resume', '', 'card-reprendre.jpg', tr('Reprendre'), duel ? tr('Le duel continue') : tr('Échap'), 'is-main') + bigCard('quit', '', 'card-menu.jpg', duel ? tr('Abandonner') : afterGame() === 'codex' ? tr('Retour au Codex') : tr('Menu principal'), duel ? (Duel.staked() ? tr('Votre adversaire pioche dans votre deck') : tr('Votre adversaire gagne')) : tr('Quitter la partie'))
       + `</main><div class="mfm-bar">${slider()}<div class="mfm-song" role="group" aria-label="${esc(tr('Thème musical'))}">${arrow(-1, tr('Thème précédent'), 'M15 5L8 12L15 19')}<span aria-live="polite"></span>${arrow(1, tr('Thème suivant'), 'M9 5L16 12L9 19')}</div><button type="button" class="mfm-second" data-act="options">${esc(tr('Options'))}</button></div></div>`;
   }
   /* The game a crash or a closed tab has cut short (js/resume.js, docs/06). Same look as the pause. */
@@ -326,6 +326,7 @@ const MFMenu = (function () {
 
   /* End of the introduction (js3d/tutorial.js): what it opened, and what the game still lacks. One way out, the menu, where the new mode and the
    * decks appear: the player sees where they are before the first duel. */
+  const afterGame = () => (game && game.world().fromCodex ? 'codex' : 'menu');   // the introduction played again from the Codex goes back there
   function epilogue() {
     const g = game.world().progress, missing = [
       [tr('Arbres de compétences'), tr("Les Molosses ont le leur. Les autres lignées auront aussi le leur, avec de vrais choix à faire.")],
@@ -334,7 +335,7 @@ const MFMenu = (function () {
     return `<div class="mfm-bg">${img(SKY_ART.olympe)}</div><div class="mfm-fade"></div><i class="mfm-shade"></i><div class="mfm-page"><main class="mfm-epilogue"><section>`
       + `<h1>${esc(tr('Victoire !'))}</h1><p>${esc(tr("La Grande Pyramide est tombée. Vous connaissez maintenant l'essentiel : bâtir, évoluer, foudroyer, et percer jusqu'au Sanctuaire."))}</p>`
       + (g && g.opened ? `<p class="mfm-gain">${esc(tr('« Decks » vous attend au menu.'))}</p>` : '') + ProfileUI.gain(game.world().xp) + `<p class="mfm-recap">${esc(fill(tr("Gagnez {0} parties contre l'IA {1} pour ouvrir le Bac à sable. Votre progression est gardée dans ce navigateur."), MFProgress.HARD_WINS, AI_LEVELS[MFProgress.HARD_LEVEL].nom))}</p>`
-      + `<div><button type="button" class="mfm-play" data-act="quit">${esc(tr('Retour au menu'))}</button></div></section>`
+      + `<div><button type="button" class="mfm-play" data-act="quit">${esc(afterGame() === 'codex' ? tr('Retour au Codex') : tr('Retour au menu'))}</button></div></section>`
       + `<section class="mfm-panel"><h2>${esc(tr('Un jeu en cours de développement'))}</h2><p>${esc(tr("Vous venez de jouer une version de travail. Il lui manque encore des parties importantes :"))}</p><dl>${missing.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl></section></main></div>`;
   }
 
@@ -362,7 +363,7 @@ const MFMenu = (function () {
     compte: ['compte', () => AccountUI.page()],   // js3d/accounts-ui.js
     decks: ['decks', () => MFDeckUI.decks()], collection: ['collection', () => MFDeckUI.collection()], lignee: ['lignee', () => LineageUI.page()], lots: ['sortelle', () => MFDeckUI.sortelle()],   // js3d/decks-ui.js
     ways: ['facons', () => MFDeckUI.ways()], loot: ['butin', () => MFDeckUI.loot()] };   // only shown by the lesson on decks ; after a victory, see screen()
-  const VIEW_OF = { vol: robbed, guet: () => MFDeckUI.watch(), accueil: cardsHome, choix: cardsChoice, fresque: fresco, histoire: story, guide: () => CodexUI.guide(), creatures: () => CodexUI.creatures(), pouvoirs: () => CodexUI.gifts(),   // js3d/codex-ui.js
+  const VIEW_OF = { vol: robbed, guet: () => MFDeckUI.watch(), accueil: cardsHome, choix: cardsChoice, fresque: fresco, histoire: story, guide: () => CodexUI.guide(),   // js3d/codex-ui.js
      jugement: () => Judgement3D.page(),   // js3d/judgement3d.js
      attente: loading, epilogue: epilogue, recompense: reward, arrivee: () => LineageUI.arrival(), reprise: comeback, athena: () => Trials3D.scene(duration(MFQuests.held(MFQuests.waiting()))) };   // js3d/trials-ui.js
   let looting = false;   // the end screen gives way to the opponent's deck
@@ -380,7 +381,7 @@ const MFMenu = (function () {
     if (ui.mode === 'menu' || ui.mode === 'faction') return style() === 'fresque' ? 'fresque' : ui.mode === 'faction' ? 'choix' : 'accueil';
     if (!game) return '';
     if (ui.mode === 'admin' && !MFAccount.admin()) { ui.mode = 'menu'; return screen(); }
-    if (ui.mode === 'codextext') return ['guide', 'creatures', 'pouvoirs'].indexOf(ui.codexPage) >= 0 ? ui.codexPage : 'histoire';
+    if (ui.mode === 'codextext') return ui.codexPage === 'guide' ? 'guide' : 'histoire';
     if (ui.mode === 'play') return game.loading() == null ? '' : 'attente';
     if (ui.mode === 'over' && game.world().tutorial) return 'epilogue';   // the introduction cannot be lost
     return INNER[ui.mode] ? INNER[ui.mode][0] : '';
@@ -475,7 +476,7 @@ const MFMenu = (function () {
     const R = rail.getBoundingClientRect(), B = b.getBoundingClientRect(), by = (lo, hi, from, to) => (lo < from ? lo - from : hi > to ? hi - to : 0);
     rail.scrollLeft += by(B.left, B.right, R.left, R.right); rail.scrollTop += by(B.top, B.bottom, R.top, R.bottom);
   }
-  const SCROLLS = 'main, .mfd-list, .mfd-row, .mfx-rail, .mfx-shelves';
+  const SCROLLS = 'main, .mfd-list, .mfd-row, .mfx-rail';
   function redraw() {
     const a = document.activeElement, d = a && root.contains(a) && a.dataset.act ? a.dataset : null, tops = [...stage.querySelectorAll(SCROLLS)].map((e) => [e.scrollTop, e.scrollLeft]);
     stage.innerHTML = VIEW_OF[screen()](); paint(); if (screen() === 'lignee') LineageUI.painted(stage);
@@ -485,7 +486,7 @@ const MFMenu = (function () {
     const f = stage.querySelector('.mfd-naming input'); if (f && f !== document.activeElement) { f.focus(); f.select(); }   // within the click, or a phone would not open its keyboard
   }
   function goBack() {
-    if (game && ui.mode === 'codextext' && CodexUI.back(ui.codexPage)) { redraw(); return; }   // from a lineage to the cards of its sky
+    if (game && ui.mode === 'codextext' && ui.codexPage === 'guide' && CodexUI.back()) { redraw(); return; }   // from a chapter to the cards of all of them
     ui.rebinding = null; if (ui.mode === 'multi') Duel.leave(); if (screen() === 'compte' && AccountUI.back()) return;
     ui.mode = ui.mode === 'lots' || ui.mode === 'collection' ? 'decks' : ui.mode === 'lignee' ? 'collection' : ui.mode === 'options' ? ui.optionsFrom || 'menu' : ui.mode === 'codextext' ? 'codex' : ui.mode === 'compte' ? ui.accountFrom || 'menu' : 'menu';
   }
@@ -546,7 +547,7 @@ const MFMenu = (function () {
     else if (name === 'restart') game.restart();
     else if (name === 'comeback') { held = null; if (!game.resume()) { ui.toastMsg = tr('Cette partie ne peut plus être reprise.'); ui.toastT = 4; } }
     else if (name === 'forsake') { held = null; game.leave(); }
-    else if (name === 'quit') { if (game && game.world().duel && Duel.on()) Duel.leave(); if (game && game.leave) game.leave(); ui.mode = 'menu'; }
+    else if (name === 'quit') { if (game && game.world().duel && Duel.on()) Duel.leave(); if (game && game.leave) game.leave(); ui.mode = afterGame(); }
     else if (name === 'duel-host') Duel.host();
     else if (name === 'duel-join') Duel.join(Duel.view().typed);
     else if (name === 'duel-sky') Duel.choose(id);
@@ -634,7 +635,7 @@ const MFMenu = (function () {
     turnPage: function (key) {
       const d = key === 'ArrowRight' ? 1 : key === 'ArrowLeft' ? -1 : 0;
       if (!d || !game || ui.mode !== 'codextext') return false;
-      if (screen() !== 'histoire') { if (CodexUI.step(ui.codexPage, d)) redraw(); return true; }
+      if (screen() !== 'histoire') { if (CodexUI.step(d)) redraw(); return true; }
       page += d; paint(); return true;
     },
     // A menu button has the keyboard focus: Enter and Space belong to it, not to the game shortcuts.

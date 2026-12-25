@@ -332,7 +332,7 @@
 @media (max-aspect-ratio: 4/5) {
   .mfm { --u: min(calc(100vw / 600), calc(100vh / 1180)); } .mfm.is-sable { --u: min(calc(100vw / 600), calc(100vh / 1450)); }
   .mfm-fog { gap: 10px; } .mfm-fog .mfm-toggle { width: 52px; height: 28px; } .mfm-fog .mfm-toggle::after { top: 4px; left: 4px; width: 20px; height: 20px; } .mfm-fog[aria-checked="true"] .mfm-toggle::after { left: 28px; }
-  .mfm-bg img { height: 62vh; } .is-codex .mfm-bg img, .is-histoire .mfm-bg img, .is-guide .mfm-bg img, .is-creatures .mfm-bg img, .is-pouvoirs .mfm-bg img { -webkit-mask-image: linear-gradient(#000 45%, transparent); mask-image: linear-gradient(#000 45%, transparent); } .is-choix .mfm-bg img { height: 74vh; }
+  .mfm-bg img { height: 62vh; } .is-codex .mfm-bg img, .is-histoire .mfm-bg img, .is-guide .mfm-bg img { -webkit-mask-image: linear-gradient(#000 45%, transparent); mask-image: linear-gradient(#000 45%, transparent); } .is-choix .mfm-bg img { height: 74vh; }
   .mfm-fade { height: 66%; } .is-accueil .mfm-fade { background: linear-gradient(to top, var(--night) 60%, rgba(24, 18, 28, 0) 100%); }
   .is-accueil .mfm-title { left: 0; top: calc(var(--u) * 40); }
   .mfm-modes { right: 0; width: calc(var(--u) * 540); margin: auto; bottom: calc(var(--u) * 130); flex-wrap: wrap; gap: calc(var(--u) * 20) calc(var(--u) * 26); } .mfm .mfm-mode { width: calc(var(--u) * 250); height: calc(var(--u) * 262); }

@@ -73,7 +73,10 @@ function restartGame() {
   if (world.trial) startTrialGame(world.trial.sky, world.trial.index); else if (world.tutorial) startTutorial(); else if (world.sandbox) startSandbox(l.faction, r.faction); else startGame(l.faction, r.aiLevel, r.faction);
 }
 // L'introduction : une vraie partie, expliquée pas à pas (js3d/tutorial.js, docs/06).
-function startTutorial() { MFUI.controlledSide = 'left'; newGame('olympe', 'debutant', { rightFaction: 'khemet', tutorial: true }); MFUI.mode = 'play'; }
+function startTutorial() {
+  const fromCodex = MFUI.mode === 'codex' || (MFUI.mode === 'pause' && !!world.fromCodex);   // played again from the Codex, or started over from there
+  MFUI.controlledSide = 'left'; newGame('olympe', 'debutant', { rightFaction: 'khemet', tutorial: true }); world.fromCodex = fromCodex; MFUI.mode = 'play';
+}
 // Une épreuve du Défi des dieux (js/trials.js, docs/20) : toujours avec un deck du même ciel que le dieu.
 function startTrialGame(sky, index) { MFUI.controlledSide = 'left'; newGame(sky, trialsOf(sky)[index].ai, { rightFaction: sky, trial: { index: index } }); MFUI.mode = 'play'; }
 // Bac à sable : deux factions choisies, or illimité, aucune IA. Le joueur contrôle J1 (gauche) au départ.
@@ -170,9 +173,9 @@ function backOrCancel() {
   if (MFUI.mode === 'lots' || MFUI.mode === 'collection') { MFUI.mode = 'decks'; return true; }
   if (MFUI.mode === 'lignee') { MFUI.mode = 'collection'; return true; }
   if (MFUI.mode === 'options') { MFUI.mode = MFUI.optionsFrom || 'menu'; return true; }
-  if (MFUI.mode === 'codextext') { MFMenu.back(); return true; }   // from a lineage or a chapter, to its table first
+  if (MFUI.mode === 'codextext') { MFMenu.back(); return true; }   // from a chapter, to its table first
   if (MFUI.mode === 'codex') { MFUI.mode = 'menu'; return true; }
-  if (MFUI.mode === 'over') { if (Duel.on()) Duel.leave(); MFUI.mode = world.trial ? 'defis' : 'menu'; return true; }
+  if (MFUI.mode === 'over') { if (Duel.on()) Duel.leave(); MFUI.mode = world.trial ? 'defis' : world.fromCodex ? 'codex' : 'menu'; return true; }
   return false;
 }
 window.addEventListener('resize', resize); resize();

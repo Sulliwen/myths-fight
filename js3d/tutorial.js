@@ -250,7 +250,7 @@ const Tutorial = (function () {
   }
   function next() { if (on && at < STEPS.length - 1) { Sound.select(); go(at + 1, world); } }
   /* The player has seen enough: same reward as the end of the last lesson, then the main menu. */
-  function leave() { if (!on) return; Sound.select(); MFProgress.finishIntro(); reset(false); MFUI.overHud = false; MFUI.mode = 'menu'; }
+  function leave() { if (!on) return; Sound.select(); MFProgress.finishIntro(); reset(false); MFUI.overHud = false; MFUI.mode = world.fromCodex ? 'codex' : 'menu'; }
   function reset(start) { on = !!start; at = -1; S = null; fly = null; }
   function flyOn(dt) {
     if (!fly) return;
