@@ -3312,13 +3312,6 @@ const Sound = (function () {
         hit(at + 0.06, { f: 420, f2: 160, q: 1.2, vol: 0.09, dur: 0.05, ftype: 'lowpass' });
       }
     },
-    /* A sky is chosen at the fortune teller's: the card rises, then a chord of bells, one key per sky, over the choir. */
-    sky: function (i) { if (!ensure()) return; const t = now(), root = 392 * SEMI([0, -4, 3, -2][i & 3]), D = 0.32;
-      hit(t, { f: 600, f2: 4200, q: 1, vol: 0.11, dur: D, ftype: 'bandpass' });
-      tone(t + D, { f: 98, f2: 62, type: 'sine', vol: 0.2, dur: 0.5 });
-      [0, 7, 12, 16, 19, 24].forEach((n, k) => { const at = t + D + k * 0.05; tone(at, { f: root * SEMI(n), type: 'sine', vol: 0.1 - k * 0.011, dur: 1.9 - k * 0.15 }); tone(at, { f: root * SEMI(n) * 2.76, type: 'sine', vol: 0.014, dur: 0.6 }); });
-      playBank('evolve_surnaturel', { vol: 0.28, delay: D });
-    },
     /* A closed sky: the veil stirs and does not lift. */
     veil: function () { if (!ensure()) return; const t = now();
       hit(t, { f: 500, f2: 1300, q: 0.7, vol: 0.08, dur: 0.22, ftype: 'bandpass' });

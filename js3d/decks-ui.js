@@ -304,7 +304,7 @@ const MFDeckUI = (function () {
     else if (name === 'lot-table') {
       if (going) return false;
       if (!MFCollection.open(id)) { if (ask === id) return false; ask = id; Sound.veil(); return true; }
-      ask = ''; going = id; Sound.sky(MFCollection.skies().indexOf(id));
+      ask = ''; going = id;
       setTimeout(() => { if (going !== id || ui.mode !== 'lots' || !MFDecks.sky(id)) return; toTable(); MFMenu.refresh(); }, calm() ? 300 : GO_MS);
     }
     else if (name === 'lot-pack') {
