@@ -1839,6 +1839,8 @@
     "Double-cliquez sur le nom pour le changer": "Double-click the name to change it",
     "Double-cliquez sur le nom d'un deck pour le changer.": "Double-click the name of a deck to change it.",
     "Touchez deux fois le nom d'un deck pour le changer.": "Tap the name of a deck twice to change it.",
+    "L'adversaire termine le combat sur son écran. Vos cartes à piocher arrivent dans quelques secondes.": "Your opponent is finishing the match on their screen. Your cards to draw will be here in a few seconds.",
+    "L'adversaire termine le combat sur son écran. Le sort de votre mise arrive dans quelques secondes.": "Your opponent is finishing the match on their screen. What becomes of your stake will be known in a few seconds.",
     /* DICT_EN_END */
   });
 
@@ -3588,6 +3590,8 @@
     "Double-cliquez sur le nom pour le changer": "双击名称即可更改",
     "Double-cliquez sur le nom d'un deck pour le changer.": "双击卡组名称即可更改。",
     "Touchez deux fois le nom d'un deck pour le changer.": "连点两次卡组名称即可更改。",
+    "L'adversaire termine le combat sur son écran. Vos cartes à piocher arrivent dans quelques secondes.": "对手的画面还在播放战斗结尾。你可抽取的牌几秒后就到。",
+    "L'adversaire termine le combat sur son écran. Le sort de votre mise arrive dans quelques secondes.": "对手的画面还在播放战斗结尾。几秒后即可知道你的赌注结果。",
     /* DICT_ZH_END */
   });
 

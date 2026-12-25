@@ -45,12 +45,12 @@ const Duel = (function () {
   function lost() {
     if (!room) return;
     if (!room.token) { leave('line'); return; }
-    if (match) { match.down = true; settle(); }
+    if (match) { match.down = true; refuseWaits(); }
     if (++tries > 20) { leave('line'); return; }
     retryAt = performance.now() + Math.min(4000, 400 * tries);   // sync() tries again
   }
   /* Orders on their way when the line was cut: whoever waits for the answer is told no. If one did arrive, it comes back in the log and is carried out all the same. */
-  function settle() { const l = [...match.waits.values()]; match.waits.clear(); for (const done of l) done({ ok: false, why: 'Connexion perdue' }); }
+  function refuseWaits() { const l = [...match.waits.values()]; match.waits.clear(); for (const done of l) done({ ok: false, why: 'Connexion perdue' }); }
 
   function receive(m) {
     if (m.t === 'room') { tries = 0; room.side = m.side; room.token = m.token; room.busy = false; if (match) match.down = false; else if (m.pick) { room.faction = m.pick.faction; room.stake = !!m.pick.stake; } keep(); if (!match) pick(room.ok); changed(); }
@@ -181,8 +181,8 @@ const Duel = (function () {
     }
     simQuiet = false;
     if (!match) return 0;
-    if (world.state === 'over' && !match.told) { match.told = true; tell({ t: 'over', w: world.winner, k: tiers() }); }
-    else if (match.verdict && !match.turns.length && world.state === 'playing') close(match.verdict);
+    if (match.verdict && (world.state === 'over' || !match.turns.length)) close(match.verdict);   // the server had already spoken: this computer was behind
+    else if (world.state === 'over' && !match.told) { match.told = true; tell({ t: 'over', w: world.winner, k: tiers() }); }
     return Math.min(n * STEP, 0.05);
   }
   function finish(m) {
@@ -220,6 +220,8 @@ const Duel = (function () {
     choose: (faction) => { if (room && !room.ok && MFCollection.open(faction)) { room.faction = faction; pick(false); } },
     toggleFog: () => { if (room && room.side === 'left' && !room.ok) { room.fog = !room.fog; pick(false); } },
     toggleStake: () => { if (room && !room.ok && canStake(room.faction)) { room.stake = !room.stake; pick(false); } }, canStake: canStake, staked: () => !!match && match.stake,
+    /* The match is over here, but the server has not yet said so: the other computer still has its last seconds to play. The cards at stake wait for it. */
+    settling: () => !!match && match.stake && !match.ended && !!room,
     typed: (v) => { typed = v; },
     link: () => location.origin + location.pathname + '?duel=' + room.code,
     view: () => ({ room: room, error: error, typed: typed, ended: match && match.ended }),
