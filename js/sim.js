@@ -1667,7 +1667,7 @@ function updateStrides(world, o, dt) {
       const inside = foes.map(u => [u, holyEdge([s], u)]).filter(q => q[1]);
       s.carried = inside.map(([u, e]) => ({ u: u, x: u.x, y: u.y, dx: clamp(dir > 0 ? e[1] : e[0], CATAPULT_X_MIN, CATAPULT_X_MAX) - u.x, dy: 0 }));
       for (const m of s.carried) applyStatus(m.u, { tag: 'vishnou', kind: 'emporte', rooted: true, disarmed: true, dur: V.slide });
-      o.log.push({ k: 'step', n: o.steps.indexOf(s), ids: s.carried.map(m => m.u.id) });
+      o.log.push({ k: 'step', i: o.steps.indexOf(s), ids: s.carried.map(m => m.u.id) });
     } else s.left -= dt;
     if (s.t < V.slide) { s.t += dt; slideUnits(s.carried, s.t, V.slide); for (const m of s.carried) moving.add(m.u); }
   }

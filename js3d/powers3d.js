@@ -645,7 +645,7 @@ const Powers3D = (() => {
     for (let i = 0; i < 3; i++) { const q = (T * 0.9 + i / 3) % 1; put('leaf', '#fff0c0', 1, 'glow', x + d * (q - 0.5) * r * 0.9, 0.35, z, 0.22 * Math.sin(q * Math.PI) * k, 0.55 * k, 0.08, 0, 0, -d * Math.PI / 2); }   // the way they go
   }
   FX3.vishnou = { fade: 0.3,
-    event(v, e) { if (e.k === 'arrive') { e.x = wx(e.x); return; } if (e.k === 'step') { addShake(3 + e.n * 2); const s = v.p.steps[e.n]; e.x = wx(s.x); e.r = s.r * MAP.sx; e.b = e.ids.map(where).filter(Boolean); } },
+    event(v, e) { if (e.k === 'arrive') { e.x = wx(e.x); return; } if (e.k === 'step') { addShake(3 + e.i * 2); const s = v.p.steps[e.i]; e.x = wx(s.x); e.r = s.r * MAP.sx; e.b = e.ids.map(where).filter(Boolean); } },
     draw(v, p, dt) {
       const V = CFG.vishnou, Z = wz(LANE_Y), gate = v.gone == null ? gateStep(p) : null; v.gk = gate === v.gate ? Math.min(1, (v.gk || 0) + dt / 0.3) : 0; v.gate = gate;
       if (gate) gateLotus(wx(gate.x), Z, gate.r * MAP.sx, back(v.gk) * f(gate.left, 0, 0.6), v.d);
