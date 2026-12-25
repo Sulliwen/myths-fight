@@ -6,6 +6,7 @@
  * Two ways to play a card: drag it (press, move, release), or click it, then click the target. A ground
  * card taken with a click uses the usual placement (press to fix, drag to orient, release to build), with
  * the magnet. Either way the card floats beside a red ghost, or lies on the ground under a valid one.
+ * « Rendre au destin » (to the discard, « burn » in the code) takes a card both ways too, even one that cannot be played: a click takes it only to burn it.
  *
  * The building cards of the "cartes" HUD (js3d/hud-ui.js, any match without a deck) follow the same gesture: the
  * "fan" grab. They are not in a hand: they cost gold only, and stay available once built.
@@ -18,14 +19,16 @@ const Cards3D = (function () {
   const BASE_SCALE = 0.84;                   // buildings shrink a little so that their card shows around them
   const RELIC = { x: 0.95, z: 0.5, turn: -0.14 };   // artefact under the card of its dwelling: what shows of it
   const MAGNET_REACH = 3.2, SNAP_PX = 95;    // magnet: ground (world units), dwelling or Sanctuary (px)
-  const BORN_T = 1.15, RANK_T = 0.7, BURN_T = 1.3;
+  const BORN_T = 1.15, RANK_T = 0.7, BURN_T = 1.3, GONE_T = 0.7;
 
-  let grab = null;        // { uid, fan (building card of the HUD, or null), mode: 'press'|'drag'|'held', x, y, t0, far, facing, ground, spot, target, stick, over }
+  let grab = null;        // { uid, fan (building card of the HUD, or null), mode: 'press'|'drag'|'held', x, y, t0, far, facing, ground, spot, target, stick, over, placed (held, through the usual placement) }
   let hoverUid = 0, lastSnap = '', deckOf = null;
   const pos = new Map();  // uid → displayed { x, y, s, a } of a hand card (eased towards its slot)
   const faces = new Map(), textures = new Map();
   const beds = new Map(); // building id → { b, mesh, glow, count, t, kind, burn }
   const sent = new Set();   // online: cards played or burnt, whose order has not come back yet. Out of the hand meanwhile
+  let gone = null;          // { card, q, t }: the card falling into the wheel of the stars, once returned to fate
+  let heat = 0, shown = 0;  // the wheel: a card is over it ; its opacity
   let plate = null, rings = [], back = null, layout = null, art = 0;
 
   const cards = () => { const p = player(); return p && p.cards || null; };
@@ -86,8 +89,8 @@ const Cards3D = (function () {
     const cx = side + room / 2, top = H - (tucked ? 46 : ch * 0.99);
     layout = { W: W, H: H, cw: cw, ch: ch, top: top, tucked: tucked, narrow: narrow, pw: narrow ? 40 : 66, slots: [] };
     for (let i = 0; i < n; i++) { const k = i - (n - 1) / 2; layout.slots.push({ x: cx + k * step, y: top + ch / 2 + k * k * 1.2, r: k * 0.028 }); }
-    layout.burn = { x: W - (narrow ? 92 : 168) - (MFUI.touch ? 62 : 0), y: H - (MFEnv.compact ? 148 : 96),   // left of the touch back button
-      w: narrow ? 84 : 154, h: 84 };
+    const w = narrow ? 100 : 148, h = w * FateWheel.ratio;
+    layout.burn = { x: W - w - (narrow ? 8 : 14) - (MFUI.touch ? 62 : 0), y: H - h - (MFEnv.compact ? 60 : 12), w: w, h: h };   // left of the touch back button
     return layout;
   }
   function cardAt(mx, my) {
@@ -133,9 +136,10 @@ const Cards3D = (function () {
   }
   /* The card is out of the hand, under the pointer (not when the pointer is over the hand or a panel). */
   const HAND_PX = 50;
-  const floats = () => !!grab && (grab.mode === 'drag' || (grab.mode === 'held' && !!layout && (!!MFUI.aim || (MFUI.mx >= 0 && MFUI.my <= layout.H - HAND_PX))));
+  const floats = () => !!grab && (grab.mode === 'drag' || (grab.mode === 'held' && !!layout && (!!MFUI.aim || inBurn(MFUI.mx, MFUI.my) || (MFUI.mx >= 0 && MFUI.my <= layout.H - HAND_PX))));
   const refused = (card) => Tutorial.refuses('card', cardKey(card));   // introduction: only the card of the lesson
   function down() {
+    if (active() && !MFUI.aim && grab && grab.mode === 'held' && inBurn(MFUI.mx, MFUI.my)) { const card = grabbed(); cancel(); if (card) burn(card); return true; }
     if (!active() || MFUI.aim || (grab && grab.mode === 'held' && floats())) return false;
     const card = cardAt(MFUI.mx, MFUI.my);
     if (!card) return false;
@@ -163,17 +167,17 @@ const Cards3D = (function () {
   /* Takes a card with a click or a key [1-7]: the next click plays it. */
   function hold(card) {
     const why = cardBlocked(world, player(), card);
-    if (why) { grab = null; refuse(tr(why)); return; }
     start(card, 'held');
-    if (kindOf(card).target === 'sol') { MFUI.placing = card.ref; MFUI.facing = null; }
-    Sound.select();
+    if (why) refuse(tr(why)); else { toPlace(card); Sound.select(); }   // cannot be played now: it can still be burnt
   }
+  function toPlace(card) { if (kindOf(card).target === 'sol') { MFUI.placing = card.ref; MFUI.facing = null; grab.placed = true; } }
   function holdIndex(i) { const card = active() && cards().hand[i]; if (card && !sent.has(card.uid) && !refused(card)) { if (grab && grab.uid === card.uid) cancel(); else hold(card); } }
   /* Click while a rank or power card is held. Ground cards go through the usual placement instead (see place). */
   function tap() {
     if (!grab || grab.mode !== 'held' || MFUI.placing) return false;
     if (hitButtons(MFUI.mx, MFUI.my)) return true;
-    aim();
+    aim(); if (!grab) return true;
+    const why = cardBlocked(world, player(), grabbed()); if (why) { cancel(); refuse(tr(why)); return true; }   // back to the hand
     if (grab.target) drop(); else refuse(tr('Choisissez une cible'));
     return true;
   }
@@ -187,12 +191,16 @@ const Cards3D = (function () {
   }
   /* Where a click would put the held ground card, or null. */
   function spot() { if (!grab || grab.mode !== 'held') return null; aim(); return grab && grab.spot; }
+  function burn(card) {
+    if (Tutorial.refuses('burn')) return;
+    const q = pos.get(card.uid); if (q) gone = { card: card, q: Object.assign({}, q), t: 0 };
+    sendCard({ k: 'burn', uid: card.uid }, (r) => { if (!r.ok) { gone = null; return; } Sound.upgrade(); toast(tr('Carte rendue au destin') + '  +' + CFG.cards.burnGold + '◆'); pos.delete(card.uid); });
+  }
   function drop() {
     const card = grabbed(), g = grab; grab = null; hideGhost();
     if (!card) return;
     const p = player(), q = pos.get(card.uid);
-    if (g.over && Tutorial.refuses('burn')) return;
-    if (g.over) { sendCard({ k: 'burn', uid: card.uid }, (r) => { if (!r.ok) return; Sound.upgrade(); toast(tr('Carte brûlée') + '  +' + CFG.cards.burnGold + '◆'); pos.delete(card.uid); }); return; }
+    if (g.over) { burn(card); return; }
     if (g.spot || g.target) {
       const done = (r) => { if (r.ok) { pos.delete(card.uid); if (g.spot) Sound.build(); else Sound.evolve(r.b && r.b.rankNum); } else refuse(tr(r.why)); };
       if (card.fan) order({ k: 'build', ref: card.ref, x: g.spot.x, y: g.spot.y, facing: g.facing }, done);
@@ -212,7 +220,7 @@ const Cards3D = (function () {
   /* --- Aim: what the grabbed card would be played on --- */
   function aim() {
     const card = grabbed(); if (!card) { grab = null; return; }
-    grab.ground = null; grab.spot = null; grab.target = null; grab.over = grab.mode === 'drag' && inBurn(MFUI.mx, MFUI.my);
+    grab.ground = null; grab.spot = null; grab.target = null; grab.over = grab.mode !== 'press' && !MFUI.aim && inBurn(MFUI.mx, MFUI.my);
     if (grab.over || cardBlocked(world, player(), card)) return;
     if (!floats() || (layout && MFUI.my > layout.H - HAND_PX && !MFUI.aim)) return;   // back over the hand, or over a panel
     const p = player(), us = hudScale(), K = kindOf(card);
@@ -237,8 +245,9 @@ const Cards3D = (function () {
     if (!active() && !(grab && grab.fan && MFUI.mode === 'play')) { if (grab) cancel(); return false; }
     const card = grabbed();
     if (!card) { if (grab) cancel(); return false; }
-    if (MFUI.divineMode !== null || MFUI.abilityMode !== null || (grab.mode === 'held' && kindOf(card).target === 'sol' && !MFUI.placing)) { grab = null; return false; }   // another command took over
+    if (MFUI.divineMode !== null || MFUI.abilityMode !== null || (grab.placed && !MFUI.placing)) { grab = null; return false; }   // another command took over
     if (grab.mode === 'press') return false;
+    if (grab.mode === 'held' && !card.fan && !MFUI.placing && !cardBlocked(world, player(), card)) toPlace(card);   // the gold has come in the meantime
     if (MFUI.aim) trackAim();   // the camera may scroll while the building is being turned
     aim(); if (!grab) return false;
     const side = player().side;
@@ -248,7 +257,7 @@ const Cards3D = (function () {
       else if (grab.ground) showGhost(grab.ground.x, grab.ground.y, false, side, grab.facing);
       else { hideGhost(); if (!cardBlocked(world, player(), card)) { ensureZonePlanes(side, card.ref); for (const m of zonePlanes) m.visible = true; } }
     } else hideGhost();
-    if (grab.mode === 'held') placementCursor(); else hud.style.cursor = 'grabbing';   // never hidden, see placementCursor (main3d.js)
+    if (grab.mode === 'held' && grab.over) hud.style.cursor = 'pointer'; else if (grab.mode === 'held') placementCursor(); else hud.style.cursor = 'grabbing';   // never hidden, see placementCursor (main3d.js)
     return true;
   }
 
@@ -262,7 +271,7 @@ const Cards3D = (function () {
     const mesh = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.75, 6, 24, 1, true), m); mesh.position.y = 3; mesh.renderOrder = 6; return mesh;
   }
   function dispose(bed) { scene.remove(bed.group); bed.group.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); }
-  function reset() { for (const bed of beds.values()) dispose(bed); beds.clear(); pos.clear(); sent.clear(); grab = null; hoverUid = 0; hideRings(0); if (plate) plate.visible = false; }
+  function reset() { for (const bed of beds.values()) dispose(bed); beds.clear(); pos.clear(); sent.clear(); grab = null; gone = null; shown = 0; hoverUid = 0; hideRings(0); if (plate) plate.visible = false; }
   function hideRings(from) { for (let i = from; i < rings.length; i++) rings[i].visible = false; }
 
   function newBed(b) {
@@ -337,6 +346,7 @@ const Cards3D = (function () {
     if (!active() || !layout) return null;
     const L = layout, us = hudScale(), px = (l, t, r, b) => ({ l: l * us, t: t * us, r: r * us, b: b * us }), i = CARD_PILES.indexOf(what);
     if (what === 'piles' || i >= 0) { const next = L.pw + (L.narrow ? 8 : 14); return px(14 + Math.max(0, i) * next, L.tucked ? L.H - 46 : L.H - L.pw * RATIO - 44, 14 + (i < 0 ? 1 : i) * next + L.pw, L.H - 8); }
+    if (what === 'burn') return L.burn && px(L.burn.x, L.burn.y, L.burn.x + L.burn.w, L.burn.y + L.burn.h);
     const list = cards().hand.filter((card) => what === 'hand' || cardKey(card) === what).slice(0, what === 'hand' ? 99 : 1).map((card) => pos.get(card.uid)).filter(Boolean);
     if (!list.length) return null;
     const w = (q) => L.cw * q.s / 2, h = (q) => L.ch * q.s / 2;
@@ -400,8 +410,9 @@ const Cards3D = (function () {
       const y = q.y - L.ch * q.s / 2 - 10; T(g, why ? tr(why) : tr('Glisser pour jouer'), q.x, y, why ? '#ffb0a0' : '#ffe39a', 'center', 13);
       if (hovered.kind === 'artefact') drawRule(g, artefactText(hovered.ref), q.x, y - 22, L);
     }
+    drawBurn(g, L, dt);
     if (dragged) drawDragged(g, dragged, dt, L); else if (grab) grab.stick = 0;
-    if (grab && grab.mode === 'held' && !MFUI.placing && !grab.target && dragged) { const q = pos.get(dragged.uid); T(g, tr('Choisissez une cible'), q.x, q.y - L.ch * q.s / 2 - 10, '#ffd24a', 'center', 13); }
+    if (grab && grab.mode === 'held' && !MFUI.placing && !grab.target && !grab.over && dragged && !cardBlocked(world, p, dragged)) { const q = pos.get(dragged.uid); T(g, tr('Choisissez une cible'), q.x, q.y - L.ch * q.s / 2 - 10, '#ffd24a', 'center', 13); }
   }
   /* The card taken from the HUD: only what follows the pointer, the others are HTML. */
   function drawFan(g) {
@@ -410,14 +421,22 @@ const Cards3D = (function () {
     if (!pos.has('fan')) pos.set('fan', { x: MFUI.mx, y: MFUI.my, s: 1, a: 1, r: 0 });
     drawDragged(g, grab.fan, dt, layout);
   }
+  /* The wheel of the stars, as soon as a card is taken, by a click or a drag, and until the card given has fallen in. */
+  function drawBurn(g, L, dt) {
+    const on = !!grab && grab.mode !== 'press', at = FateWheel.middle(L.burn);
+    shown += ((on || gone ? 1 : 0) - shown) * ease(16, dt); heat += (((on && grab.over) || gone ? 1 : 0) - heat) * ease(9, dt);
+    if (shown < 0.02) { shown = 0; if (!gone) return; }
+    if (gone && (gone.t += dt / GONE_T) >= 1) gone = null;
+    const k = gone ? gone.t : 0;
+    FateWheel.draw(g, L.burn, dt, heat, Math.sin(Math.PI * k), shown, tr('Rendre au destin'), '+' + CFG.cards.burnGold + ' ◆');
+    if (!gone) return;
+    const q = gone.q; q.x += (at.x - q.x) * ease(14, dt); q.y += (at.y - q.y) * ease(14, dt); q.s += (0.02 - q.s) * ease(5, dt); q.a = 1 - Math.pow(k, 4);
+    q.r = FateWheel.calm() ? 0 : k * k * 7;   // turns as it falls
+    g.save(); g.globalAlpha = q.a; paint(g, gone.card, q, ''); g.restore();
+  }
   function drawDragged(g, card, dt, L) {
-    const b = L.burn, q = pos.get(card.uid), us = hudScale(), at = grab.spot || grab.target;
+    const q = pos.get(card.uid), us = hudScale(), at = grab.spot || grab.target;
     const held = grab.mode === 'held';
-    if (b && !held) {
-    g.fillStyle = grab.over ? 'rgba(150,52,14,0.95)' : 'rgba(58,24,20,0.85)'; g.fillRect(b.x, b.y, b.w, b.h);
-    g.strokeStyle = grab.over ? '#ffd24a' : '#FF8A45'; g.lineWidth = grab.over ? 3 : 1.5; g.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
-    T(g, tr('Brûler'), b.x + b.w / 2, b.y + 38, '#FFF3DC', 'center', L.narrow ? 13 : 17); T(g, '+' + CFG.cards.burnGold + ' ◆', b.x + b.w / 2, b.y + 62, '#ffd54a', 'center', 14);
-    }
     grab.stick += ((at ? 1 : 0) - grab.stick) * ease(at ? 16 : 22, dt); if (grab.stick < 0.01) grab.stick = 0;
     const s = grab.stick; let tx = MFUI.mx, ty = MFUI.my;
     if (at) { const e = project(at.x, at.y, 0.2); tx += (e.x / us - tx) * s; ty += (e.y / us - ty) * s; }
@@ -425,7 +444,8 @@ const Cards3D = (function () {
       const c = project(grab.ground.x, grab.ground.y, 0), half = Math.abs(project(grab.ground.x + BUILD_MIN_DX / 2, grab.ground.y, 0).x - c.x) / us + L.cw * 0.56 + 12;
       tx += (tx + half + L.cw * 0.6 > L.W ? -half : half) * (1 - s); ty -= L.ch * 0.2 * (1 - s);
     }
-    const px = q.x; q.x += (tx - q.x) * ease(30, dt); q.y += (ty - q.y) * ease(30, dt); q.s += ((grab.over ? 0.8 : 1.12 - 0.5 * s) - q.s) * ease(16, dt); q.a = Math.max(0, 1 - s * 1.35);
+    if (grab.over) { const m = FateWheel.middle(L.burn); tx += (m.x - tx) * 0.65; ty += (m.y - ty) * 0.65; }   // drawn in, and small: the ribbon stays readable
+    const px = q.x; q.x += (tx - q.x) * ease(30, dt); q.y += (ty - q.y) * ease(30, dt); q.s += ((grab.over ? (L.narrow ? 0.62 : 0.46) : 1.12 - 0.5 * s) - q.s) * ease(16, dt); q.a = Math.max(0, 1 - s * 1.35);
     q.r = Math.max(-0.35, Math.min(0.35, (q.x - px) * 0.02));   // leans with the movement
     const why = cardBlocked(world, player(), card);
     if (q.a > 0.02) paint(g, card, q, grab.over ? '' : offOf(why));
@@ -434,5 +454,5 @@ const Cards3D = (function () {
     else if (!held && kindOf(card).target === 'sol' && !grab.over && !MFEnv.compact) T(g, tr('molette = orienter'), MFUI.mx, L.H - (card.fan ? 96 : 58), '#9fe0ff', 'center', 13, 'normal');
   }
 
-  return { active, busy, rect, faceOf, preload, choosePile, otherPile, take, down, move, up, tap, hold, holdIndex, place, spot, cancel, wheel, updateAim, sync, draw, drawFan, reset, state: () => grab };
+  return { active, busy, rect, faceOf, preload, choosePile, otherPile, take, down, move, up, tap, hold, holdIndex, place, spot, cancel, wheel, updateAim, sync, draw, drawFan, reset, state: () => grab, holds: () => !!gone || (!!grab && !grab.fan && grab.mode !== 'press') };
 })();

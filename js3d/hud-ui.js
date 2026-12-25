@@ -422,11 +422,11 @@ const HUD3D = (function () {
     // While something is dragged (building being turned, selection box, card, camera), the panels let the pointer through.
     const g = Cards3D.state(), card = !!g && (g.mode === 'drag' || g.mode === 'press');
     put(root, '.is-through', !!(MFUI.aim || MFUI.pull || Marquee3D.pending || orbiting || card));
-    put(root, '.is-carrying', card && g.mode === 'drag');
+    put(root, '.is-carrying', (card && g.mode === 'drag') || Cards3D.holds());   // the wheel of the stars takes the place of the powers
     put(root, '.is-aiming', canCancel());
     put(root, '.is-picked', !!MFUI.selected); put(root, '.is-up', MFUI.buildMenu);
     if (now - lastRefresh >= REFRESH_MS || lastSel !== MFUI.selected) { lastRefresh = now; lastSel = MFUI.selected; refresh(); layout(p); }
-    const hint = MFUI.placing && !card ? (!keyboard.matches ? tr('Toucher = placer') + '  ·  ' + tr('maintenir et glisser = orienter') : tr('Clic = placer') + '  ·  ' + tr('maintenir et glisser = orienter') + '  ·  ' + tr('clic droit / Échap = annuler')) : '';
+    const hint = MFUI.placing && !card && !(g && g.over) ? (!keyboard.matches ? tr('Toucher = placer') + '  ·  ' + tr('maintenir et glisser = orienter') : tr('Clic = placer') + '  ·  ' + tr('maintenir et glisser = orienter') + '  ·  ' + tr('clic droit / Échap = annuler')) : '';
     const msg = MFUI.toastT > 0 ? MFUI.toastMsg : '';
     put(els.toast, 'text', msg || hint); put(els.toast, '.is-alert', !!msg); put(els.toast, 'hidden', msg || hint ? null : '');
     put(els.back, 'hidden', MFUI.touch && canCancel() ? null : '');   // a selection has its own close button

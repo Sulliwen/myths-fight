@@ -151,7 +151,7 @@
 .is-float .mfh-gold { position: absolute; left: calc(var(--u) * 32); bottom: calc(var(--u) * 28); }
 .is-cartes .mfh-gold { color: #FFF4E2; gap: calc(var(--u) * 4); } .is-cartes .mfh-gold .mfh-bar { width: calc(var(--u) * 180); background: #4A2338; } .is-cartes .mfh-sum { font-size: calc(var(--u) * 32); } .is-cartes .mfh-sum strong { font-size: calc(var(--u) * 54); font-weight: 800; } .is-cartes .mfh-next { color: inherit; font-size: max(13px, calc(var(--u) * 20)); }
 .is-float .mfh-faith { position: absolute; right: calc(var(--u) * 24); bottom: calc(var(--u) * 20); width: calc(var(--u) * 276); transition: opacity .15s; }
-.is-float.is-carrying .mfh-faith { opacity: 0; }
+.is-float.is-carrying .mfh-faith { opacity: 0; } .is-carrying .mfh-faith, .is-carrying .mfh-faith * { pointer-events: none !important; }
 .is-float .mfh-sheet { z-index: 4; position: absolute; left: 50%; top: calc(var(--u) * 118); transform: translateX(-50%); width: calc(var(--u) * 640); padding: calc(var(--u) * 16); border-radius: calc(var(--r) * 1.6); background: var(--ground); box-shadow: 0 18px 36px rgba(20, 10, 14, .5); }
 .is-float.is-aiming .mfh-sheet, .is-float.is-aiming .mfh-lore { display: none; }
 .is-float .mfh-in { gap: calc(var(--u) * 12) calc(var(--u) * 20); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .is-float .mfh-in header img { width: calc(var(--u) * 76); height: calc(var(--u) * 76); }
