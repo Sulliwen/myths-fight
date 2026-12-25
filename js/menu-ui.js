@@ -449,6 +449,7 @@ const MFMenu = (function () {
     stage.innerHTML = VIEW_OF[screen()](); paint();
     stage.querySelectorAll('main, .mfd-list, .mfd-row').forEach((e, i) => { if (tops[i]) { e.scrollTop = tops[i][0]; e.scrollLeft = tops[i][1]; } });
     const b = d && [...stage.querySelectorAll(`[data-act="${d.act}"]`)].find((e) => e.dataset.id === d.id); if (b) b.focus({ preventScroll: true });
+    const f = stage.querySelector('.mfd-naming input'); if (f && f !== document.activeElement) { f.focus(); f.select(); }   // within the click, or a phone would not open its keyboard
   }
   function goBack() {
     ui.rebinding = null; if (ui.mode === 'multi') Duel.leave(); if (screen() === 'compte' && AccountUI.back()) return;
@@ -549,6 +550,9 @@ const MFMenu = (function () {
         if (b && (b.tagName === 'INPUT' || b.tagName === 'SELECT')) return;   // see 'input' below
         if (b && !b.disabled && b.getAttribute('aria-disabled') !== 'true') act(b.dataset.act, b.dataset.id, b); else if (langOpen) { langOpen = false; built = ''; }
       });
+      const tabName = (e) => e.target.dataset && e.target.dataset.act === 'deck-name' && e.target.dataset.id === 'tab';   // see deckTab (js3d/decks-ui.js)
+      root.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tabName(e)) MFDeckUI.named(e.target, true); });
+      root.addEventListener('focusout', (e) => { if (tabName(e)) setTimeout(() => { if (document.activeElement !== e.target) MFDeckUI.named(e.target); }, 0); });
       root.addEventListener('input', (e) => {
         if (/^(deck|lot)-/.test(e.target.dataset.act)) { if (MFDeckUI.input(e.target, root)) redraw(); return; }
         if (e.target.dataset.act === 'duel-code') { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, ''); Duel.typed(e.target.value); return; }

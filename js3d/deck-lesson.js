@@ -36,7 +36,7 @@ const DeckLesson = (function () {
       text: () => [tr('Vos pioches sont pleines : pour ajouter une carte, retirez-en une autre.'), tr('Les boutons − et + sont sous chaque carte.')],
       goals: () => [[tr('Retirer une carte de rang IV'), () => card(SPARE) < S.had], [tr('Ajouter une carte de rang V'), () => card(GAP) > 0]] },
     { title: () => tr('Un deck prêt à jouer'), show: [LINE], spot: () => '.mfd-piles, .mfd-advice',
-      text: () => [tr('Vingt cartes de Terre, vingt de Ciel, aucun trou : la Phalange peut monter jusqu\'au rang VI.'), fill(tr('Vous pouvez garder {0} decks et choisir celui que vous jouez.'), DECK_RULES.maxDecks)] },
+      text: () => [tr('Vingt cartes de Terre, vingt de Ciel, aucun trou : la Phalange peut monter jusqu\'au rang VI.'), fill(tr('Vous pouvez garder {0} decks et choisir celui que vous jouez.'), DECK_RULES.maxDecks), Tutorial.touch() ? tr('Touchez deux fois le nom d\'un deck pour le changer.') : tr('Double-cliquez sur le nom d\'un deck pour le changer.')] },
     { title: () => tr('Des points à placer'), show: [LINE], spot: () => '.mfd-points',
       enter: () => { S.had = MFDecks.unplaced(MFDecks.cur()); }, allow: (name, id) => name === 'deck-spot' || (name === 'deck-point' && /\/1$/.test(id)),
       text: () => [fill(tr('Un deck a autant de points que le niveau de votre profil. Le vôtre : {0}.'), MFDecks.budget()), tr('Un point renforce les bâtiments au rang de la carte choisie. Une carte en reçoit autant que son propre niveau.')],

@@ -318,7 +318,7 @@ const MFDecks = (function () {
       s.decks.splice(s.decks.indexOf(d), 1); s.at[d.faction] = l[i ? i - 1 : 1]; save(); return true;
     },
     /* Name as shown: a starter deck the player has not renamed follows the language of the game. */
-    title: (d) => (Object.values(R.starterName).indexOf(d.name) >= 0 ? tr(d.name) : d.name || tr('Sans nom')),
+    title: (d) => (Object.values(R.starterName).indexOf(d.name) >= 0 ? tr(d.name) : d.name.trim() || tr('Sans nom')),
     rename: function (name) { cur().name = String(name).slice(0, R.nameMax); save(); },
     /* Why one more copy is refused, or ''. A pile may go over 20 while the player swaps cards: `ready` decides. */
     refusal: function (key) {

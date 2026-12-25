@@ -262,3 +262,6 @@ body:has(.mft.is-menu:not([hidden])) .mfd-loot-won { align-self: flex-end; }
 .mfd-info .mfd-pnote { font-size: .92em; opacity: .85; } .mfd-more.is-left span { padding: .2em .6em; border-radius: 1em; background: #FF8A45; color: #2A1018; }
 @media (max-height: 540px) and (min-aspect-ratio: 4/5) { .mfd-points .mfd-whose button { height: 30px; } .mfd-points li { row-gap: 0; } .mfd-points li button { height: 27px; } .mfd-info .mfd-pnote { display: none; } }
 @media (max-aspect-ratio: 4/5) { .mfd-points .mfd-whose button { height: 40px; max-width: none; font-size: 15px; } }
+/* Name of a deck, typed over on its tab after a double click */
+.mfd-naming { flex: none; min-height: max(44px, calc(var(--u) * 52)); padding: 0 calc(var(--u) * 14); display: flex; align-items: center; gap: calc(var(--u) * 10); border-radius: calc(var(--u) * 10); box-shadow: inset 0 0 0 calc(var(--u) * 4) var(--fire); background: var(--paper); color: var(--ink); font-size: max(12px, calc(var(--u) * 18)); font-weight: 700; }
+.mfd-naming .mfd-name { width: auto; min-width: calc(var(--u) * 90); min-height: 0; padding: 0; border: 0; font-size: max(14px, calc(var(--u) * 23)); line-height: 1.2; field-sizing: content; } @media (max-width: 760px), (max-height: 540px) { .mfd-naming .mfd-name { font-size: 16px; } }

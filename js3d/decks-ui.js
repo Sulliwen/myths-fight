@@ -41,6 +41,20 @@ const MFDeckUI = (function () {
   const bar = (name) => `<div class="mfd-bar"><h2>${esc(name)}</h2>${deckSort()}</div>`;   // first line of the board
 
   /* --- Decks --- */
+  /* Tab of a deck. A double click on the name of a deck turns its tab into a field, to be typed over in place: Enter or a click elsewhere keeps the new name, Escape the old one. */
+  const TWICE_MS = 450;
+  let naming = false, was = '', tapped = { id: '', at: 0 };
+  const width = (name) => Math.max(5, name.length);
+  function deckTab(k, i) {
+    const n = total(k) === 40 ? '' : `<span>${total(k)}/40</span>`, v = k.name && MFDecks.title(k), on = i === MFDecks.index();
+    return on && naming ? `<label class="mfd-naming"><input type="text" class="mfd-name" data-act="deck-name" data-id="tab" size="${width(v)}" maxlength="${DECK_RULES.nameMax}" spellcheck="false" autocomplete="off" aria-label="${esc(tr('Nom du deck'))}" value="${esc(v)}">${n}</label>`
+      : `<button type="button" data-act="deck-pick" data-id="${i}" aria-pressed="${on}" title="${esc(tr('Double-cliquez sur le nom pour le changer'))}"><b>${esc(MFDecks.title(k))}</b>${n}</button>`;
+  }
+  /* The field of a tab is left: only this tab is drawn again, so that a click on another button is not lost. */
+  function named(el, undo) {
+    naming = false; if (undo) { MFDecks.rename(was); MFMenu.refresh(); return; }
+    const l = el.closest('.mfd-naming'); if (l && l.isConnected) l.outerHTML = deckTab(MFDecks.cur(), MFDecks.index());
+  }
   function rankOf(c) { return hasRank(c) ? c.rank || 1 : 0; }
   function nameOf(c, faction) {
     return c.kind === 'pouvoir' ? FACTIONS[faction].powers[c.ref].nom : c.kind === 'artefact' ? ARTEFACTS[c.ref].nom : isTower(c.ref) ? towerIdentity(c.ref, rankOf(c)).nom : creatureName(BUILDING_DEFS[c.ref].creatureId, rankOf(c));
@@ -136,11 +150,11 @@ const MFDeckUI = (function () {
     };
     const n = (kind) => all.reduce((s, c) => s + (c.kind === kind ? MFDecks.copies(d, c.key) : 0), 0), one = MFDecks.list().length < 2;
     return `<div class="mfm-bg">${img(ART + 'bg-codex.jpg')}</div><i class="mfd-dim"></i><div class="mfm-page mfd"><header class="mfm-head mfd-head"><h1>${esc(tr('Decks'))}</h1>${skies()}<div class="mfd-list" role="group" aria-label="${esc(tr('Vos decks'))}">`
-      + MFDecks.list().map((k, i) => `<button type="button" data-act="deck-pick" data-id="${i}" aria-pressed="${i === MFDecks.index()}"><b>${esc(MFDecks.title(k))}</b>${total(k) === 40 ? '' : `<span>${total(k)}/40</span>`}</button>`).join('')
+      + MFDecks.list().map(deckTab).join('')
       + (MFDecks.full() ? '' : btn('deck-add', '', tr('Nouveau deck'), 'is-new')) + `</div>${btn('deck-copy', '', tr('Copier'), '', MFDecks.full())}${btn('deck-drop', '', tr('Supprimer'), '', one)}${btn('col-open', '', tr('Collection'))}${btn('deck-lots', '', tr('Cartomancienne'))}${btn('deck-lesson', '', tr('Leçon'))}${btn('back', '', tr('Retour'))}</header>`
       + `<main class="mfd-main"><div class="mfd-left"><nav class="mfd-tabs" aria-label="${esc(tr('Lignées'))}">` + tabs.map(([id, name, pic]) => `<button type="button" data-act="deck-tab" data-id="${id}" aria-pressed="${id === tab}"${id === EXTRAS || id === RELICS || byRank() || MFCollection.discovered(id) ? '' : ' class="is-locked"'}>${pic ? img(pic) : `<i>${NUMERALS[id]}</i>`}<b>${esc(name)}</b><span>${inTab(id) || ''}</span></button>`).join('')
       + `</nav><div class="mfd-board${tab === EXTRAS ? ' is-extras' : tab === RELICS ? ' is-relics' : byRank() ? ' is-rank' : ''}">${tab === EXTRAS ? boardExtras(d) : tab === RELICS ? boardRelics(d) : byRank() ? boardRank(d, +tab) : boardLineage(d)}</div></div>`
-      + `<aside class="mfm-panel mfd-sum" aria-label="${esc(tr('Contenu du deck'))}"><input type="text" class="mfd-name" data-act="deck-name" maxlength="${DECK_RULES.nameMax}" spellcheck="false" autocomplete="off" aria-label="${esc(tr('Nom du deck'))}" value="${esc(d.name && MFDecks.title(d))}">`
+      + `<aside class="mfm-panel mfd-sum" aria-label="${esc(tr('Contenu du deck'))}"><input type="text" class="mfd-name" data-act="deck-name" data-id="sheet" maxlength="${DECK_RULES.nameMax}" spellcheck="false" autocomplete="off" aria-label="${esc(tr('Nom du deck'))}" value="${esc(d.name && MFDecks.title(d))}">`
       + `<div class="mfd-piles">${pile('terre', tr('Terre'))}${pile('ciel', tr('Ciel'))}</div><div class="mfd-table"><div aria-hidden="true"><span>${esc(tr('Rang'))}</span>${NUMERALS.slice(1).map((r) => `<i>${r}</i>`).join('')}</div>${refs.map(row).join('')}`
       + `<div class="mfd-mores">${[[EXTRAS, tr('Pouvoirs : {0}'), 'pouvoir'], [RELICS, tr('Artefacts : {0}'), 'artefact']].map(([id, name, kind]) => `<button type="button" data-act="deck-tab" data-id="${id}" class="mfd-more${tab === id ? ' is-on' : ''}"><span>${esc(fill(name, n(kind)))}</span></button>`).join('')}<button type="button" data-act="deck-spot" data-id="" class="mfd-more${MFDecks.unplaced(d) ? ' is-left' : ''}"><span>${esc(fill(tr('Points : {0} sur {1}'), MFDecks.budget() - MFDecks.unplaced(d), MFDecks.budget()))}</span></button></div></div>`
       + `<div class="mfd-advice" role="status">${advice(d)}</div><div class="mfm-seg mfd-ai" role="group" aria-label="${esc(tr('Difficulté'))}">${AI_LEVEL_IDS.map((id) => btn('level', id, AI_LEVELS[id].nom)).join('')}</div>${foot(d)}</aside></main></div>`;
@@ -350,13 +364,17 @@ const MFDeckUI = (function () {
 
   /* --- Actions. Returns true when the screen must be redrawn. --- */
   function act(name, id, ui) {
+    naming = false;   // any other gesture ends the typing of a name
     if (name === 'deck-tab') { tab = id; if (byRank() && BUILDING_DEFS[id]) MFSettings.set('deckSort', 'lignee'); }   // a row of the table opens its lineage
     else if (name === 'deck-sort') { if (MFSettings.get('deckSort') === id) return false; MFSettings.set('deckSort', id); }
     else if (name === 'col-sort') { if (MFSettings.get('cardSort') === id) return false; MFSettings.set('cardSort', id); }
     else if (name === 'deck-step') { const [key, by] = id.split('/'); if (!MFDecks.change(key, +by)) return false; Sound.select(); }
     else if (name === 'deck-point') { const [key, k, by] = id.split('/'); if (!MFDecks.setPoint(key, k, +by)) return false; Sound.select(); }
     else if (name === 'deck-spot') { if (id) spot = id; else { const d = MFDecks.cur(), c = cardsOf(d.faction).find((k) => k.key === spot && MFDecks.copies(d, k.key)) || cardsOf(d.faction).find((k) => rankOf(k) && MFDecks.copies(d, k.key)); if (!c) return false; spot = c.key; tab = c.ref; if (byRank()) MFSettings.set('deckSort', 'lignee'); } }   // from the table: where the points are
-    else if (name === 'deck-pick') MFDecks.pick(+id);
+    else if (name === 'deck-pick') {
+      const now = Date.now(), twice = tapped.id === id && now - tapped.at < TWICE_MS; tapped = { id: twice ? '' : id, at: now };   // the first click has drawn the page again: the browser does not always call it a double click
+      if (twice && +id === MFDecks.index()) { naming = true; was = MFDecks.cur().name; } else if (+id === MFDecks.index()) return false; else MFDecks.pick(+id);
+    }
     else if (name === 'deck-add') MFDecks.add(tr('Deck'));
     else if (name === 'deck-copy') MFDecks.copy(tr('Deck'));
     else if (name === 'deck-drop') { const d = MFDecks.cur(); if (total(d) && !confirm(fill(tr('Supprimer le deck « {0} » ?'), MFDecks.title(d)))) return false; MFDecks.drop(); }
@@ -404,12 +422,12 @@ const MFDeckUI = (function () {
   }
   /* A field changed: the deck name is written in place, so that typing is never interrupted. True: redraw. */
   function input(el, root) {
-    if (el.dataset.act === 'deck-name') { MFDecks.rename(el.value); const b = root.querySelector('.mfd-list [aria-pressed="true"] b'); if (b) b.textContent = MFDecks.title(MFDecks.cur()); }
+    if (el.dataset.act === 'deck-name') { MFDecks.rename(el.value); const b = root.querySelector('.mfd-list [aria-pressed="true"] b'); if (b) b.textContent = MFDecks.title(MFDecks.cur()); if (el.dataset.id === 'tab') { el.size = width(el.value); el.parentNode.scrollIntoView({ block: 'nearest', inline: 'nearest' }); root.querySelector('.mfd-sum .mfd-name').value = el.value; } }
     return false;
   }
   /* Lesson on decks (js3d/deck-lesson.js): opens a tab, and chooses a card of the collection. */
   function show(id, key) { step = ''; laid = []; ask = ''; deal = false; held = null; pack = -1; going = ''; tab = id; picked = key || ''; fresh = []; said = 0; }
   /* From the end of a match: to the fortune teller, to spend the embers just won. */
   function spoils() { enter(); }
-  return { skies: skies, won: unveiled, spoils: spoils, decks: decks, collection: collection, sortelle: sortelle, loot: loot, ways: ways, lost: lost, fullName: (key) => { const { c, sky } = cardOf(key); return fullName(c, sky); }, act: act, input: input, show: show, tab: () => tab };
+  return { skies: skies, won: unveiled, spoils: spoils, decks: decks, collection: collection, sortelle: sortelle, loot: loot, ways: ways, lost: lost, fullName: (key) => { const { c, sky } = cardOf(key); return fullName(c, sky); }, act: act, input: input, named: named, show: show, tab: () => tab };
 })();

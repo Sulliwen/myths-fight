@@ -1836,6 +1836,9 @@
     "Placer un point avec l'un des boutons +": "Place a point with one of the + buttons",
     "{0} cartes identiques, hors de vos decks, donnent au choix une carte du rang suivant, ou la même, un niveau plus haut : elle recevra un point de plus.": "{0} identical cards, outside your decks, give you either a card of the next rank, or the same one a level higher: it will take one more point.",
     "Les cartes se retournent aussitôt. Recueillez-les : elles rejoignent votre collection.": "The cards turn over at once. Gather them: they join your collection.",
+    "Double-cliquez sur le nom pour le changer": "Double-click the name to change it",
+    "Double-cliquez sur le nom d'un deck pour le changer.": "Double-click the name of a deck to change it.",
+    "Touchez deux fois le nom d'un deck pour le changer.": "Tap the name of a deck twice to change it.",
     /* DICT_EN_END */
   });
 
@@ -3582,6 +3585,9 @@
     "Placer un point avec l'un des boutons +": "用任一 + 按钮分配一点",
     "{0} cartes identiques, hors de vos decks, donnent au choix une carte du rang suivant, ou la même, un niveau plus haut : elle recevra un point de plus.": "{0} 张不在卡组中的相同牌可任选其一：换成下一阶的一张牌，或让同一张牌升一级，从而多获得一点。",
     "Les cartes se retournent aussitôt. Recueillez-les : elles rejoignent votre collection.": "牌会立刻翻开。拾取它们，它们便加入你的收藏。",
+    "Double-cliquez sur le nom pour le changer": "双击名称即可更改",
+    "Double-cliquez sur le nom d'un deck pour le changer.": "双击卡组名称即可更改。",
+    "Touchez deux fois le nom d'un deck pour le changer.": "连点两次卡组名称即可更改。",
     /* DICT_ZH_END */
   });
 
