@@ -600,6 +600,7 @@ const MFMenu = (function () {
       root.addEventListener('input', (e) => {
         if (/^(deck|lot)-/.test(e.target.dataset.act)) { if (MFDeckUI.input(e.target, root)) redraw(); return; }
         if (e.target.dataset.act === 'adm-find') { AdminUI.search(e.target, root); return; }
+        if (e.target.dataset.act === 'adm-stage') { if (AdminUI.pick(e.target)) redraw(); return; }
         if (e.target.dataset.act === 'duel-code') { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, ''); Duel.typed(e.target.value); return; }
         if (e.target.dataset.act !== 'volume') return;
         if (Sound.isMuted()) Sound.toggleMute();

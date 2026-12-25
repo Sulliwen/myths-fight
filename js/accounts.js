@@ -53,6 +53,14 @@ const MFAccount = (function () {
 
   /* The progress of the account replaces the one of this browser. */
   function take(r) { put(r.save); acc.rev = r.rev; acc.sum = sum(r.save); acc.tries = []; acc.stamp = Date.now(); ask = false; keep(); heard('new'); }
+  /* An administrator has moved the player along the ladder of js/stages.js since the save of this browser: { rev: the last version that came from the player, all: the account had been started afresh before }. */
+  const moved = (r) => { try { return JSON.parse(r.save).given || null; } catch (e) { return null; } };
+  /* Only the step comes from the server: the cards, decks and embers earned here since are kept. */
+  function merge(r) {
+    const a = JSON.parse(collect()), b = JSON.parse(r.save), c = b.collection || {}; a.progress = b.progress; a.quests = b.quests;
+    if (a.collection) { a.collection.won = c.won || {}; a.collection.rewards = (a.collection.rewards || []).filter((w) => w.why !== 'defi'); } else a.collection = c;
+    take({ rev: r.rev, save: JSON.stringify(a) }); acc.sum = ''; keep();   // still to be sent
+  }
   /* Sends what was played, or looks for what was played elsewhere. */
   async function sync() {
     if (busy || two || !acc || !acc.token || !server) return;
@@ -67,11 +75,12 @@ const MFAccount = (function () {
       else if (r.no === 'old') {
         if (r.save === collect() || acc.tries.indexOf(sum(r.save)) >= 0) { acc.rev = r.rev; acc.sum = sum(r.save); acc.tries = []; keep(); again = dirty(collect()); }   // our own save, whose answer was lost
         else if (r.save === '{}') { if (idle()) { take(r); heard('reset'); } }   // started afresh by an administrator: nothing to choose, once the game under way is over
+        else if (moved(r) && (moved(r).all || moved(r).rev <= acc.rev)) { if (idle()) { if (moved(r).all) take(r); else merge(r); heard('given'); again = true; } }
         else { two = r; heard('two'); }
       }
       else if (!r.no && mine) { acc.rev = r.rev; acc.sum = sum(now); acc.tries = []; ask = false; keep(); }
       else if (!r.no && !r.save) ask = false;
-      else if (!r.no && idle() && !dirty(collect())) { take(r); if (r.save === '{}') heard('reset'); }   // played elsewhere since: here it is
+      else if (!r.no && idle() && !dirty(collect())) { take(r); if (r.save === '{}') heard('reset'); else if (moved(r)) { heard('given'); again = true; } }   // played elsewhere since: here it is
     }
     busy = false; if (status() !== was) heard('status');
     if (again) return sync();
@@ -80,7 +89,7 @@ const MFAccount = (function () {
 
   const strong = (p) => p.length >= 8;
   return {
-    /* opts: server ; idle(): no game is under way, the progress can be replaced ; heard(what): 'auth', 'two', 'new' or 'status'. */
+    /* opts: server ; idle(): no game is under way, the progress can be replaced ; heard(what): 'auth', 'two', 'new', 'reset', 'given' or 'status'. */
     init: function (opts) {
       server = opts.server; idle = opts.idle; heard = opts.heard; if (!server) return;
       base = collect(); sync(); setInterval(sync, EVERY);

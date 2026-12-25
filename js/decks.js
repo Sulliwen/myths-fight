@@ -80,10 +80,10 @@ const MFCollection = (function () {
   function load() {
     let raw = null; try { raw = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
     s = fresh(); isNew = !raw || !raw.own;
+    for (const sky of SKIES) if (raw && raw.won && Array.isArray(raw.won[sky])) s.won[sky] = trialsOf(sky).map((t) => t.power).filter((i) => raw.won[sky].indexOf(i) >= 0);   // even without cards yet: an administrator may have placed a new player further (js/stages.js)
     if (isNew) { save(); return; }
     const known = SKIES.reduce((a, sky) => a.concat(cardsOf(sky).filter(hasRank).map((c) => c.key)), []), old = Object.keys(raw.own).some((k) => OLD_TOWER.test(k)), own0 = s.own;
     raw.own = currentKeys(raw.own); s.own = {}; for (const k of known) if (raw.own[k] > 0) s.own[k] = raw.own[k] | 0;
-    for (const sky of SKIES) if (raw.won && Array.isArray(raw.won[sky])) s.won[sky] = trialsOf(sky).map((t) => t.power).filter((i) => raw.won[sky].indexOf(i) >= 0);
     for (const k of known) { const n = Math.min(raw.levels && raw.levels[k] | 0, STAT_POINTS.levelMax - 1); if (n > 0) s.levels[k] = n; }
     // Until 2026-12-25 points were won by a lineage: each becomes a level of the card that paid for it (rank 1 for the first one, then three of each rank).
     if (!raw.levels && raw.points) for (const sky of SKIES) for (const ref of lineages(sky)) for (let i = 0; i < Math.min(raw.points[ref] | 0, 10); i++) { const k = ref + '.' + (Math.floor((i + 2) / 3) + 1); s.levels[k] = (s.levels[k] || 0) + 1; }

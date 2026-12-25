@@ -43,7 +43,7 @@ const MFProgress = (function () {
   function unlocked(mode) { return mode === 'decks' ? s.intro : mode === 'ia' ? s.arena : mode === 'defi' ? s.trials > 0 : mode === 'multi' ? s.multi : s.wins >= goal(mode); }
   function goal(mode) { return mode === 'sandbox' ? HARD_WINS : mode === 'editeur' ? EDITOR_WINS : 0; }   // wins against the hardest AI
   return {
-    HARD_LEVEL: HARD_LEVEL, HARD_WINS: HARD_WINS,
+    HARD_LEVEL: HARD_LEVEL, HARD_WINS: HARD_WINS, EDITOR_WINS: EDITOR_WINS,
     unlocked: unlocked,
     /* The introduction leaves the main menu once it is over, and the decks take its place ; the Codex keeps it (js/menu-ui.js). */
     inMenu: function (mode) { return mode === 'intro' ? !s.intro : mode !== 'decks' || s.intro; },
