@@ -278,7 +278,7 @@ const MFMenu = (function () {
     return `<div class="mfm-bg">${img(SKY_ART[held.left])}</div><div class="mfm-fade"></div><div class="mfm-page" role="dialog" aria-label="${esc(tr('Partie interrompue'))}"><h1>${esc(tr('Partie interrompue'))}</h1><main class="mfm-trio">`
       + bigCard('comeback', '', 'card-reprendre.jpg', tr('Reprendre'), names + ' · ' + duration(held.t), 'is-main') + bigCard('forsake', '', 'card-menu.jpg', tr('Abandonner'), tr('Retour au menu')) + '</main></div>';
   }
-  const maxNote = (w) => (w.debugged ? `<p class="mfm-gain is-quiet">${esc(tr('Partie jouée avec MAX : elle ne compte pas.'))}</p>` : '');
+  const maxNote = (w) => (w.debugged ? `<p class="mfm-gain is-quiet">${esc(tr('Partie jouée avec les outils Debug : elle ne compte pas.'))}</p>` : '');
   const questNote = (w) => { const l = game ? Trials3D.questLine(w) : ''; return l ? `<p class="mfm-gain${w.quest.length ? '' : ' is-quiet'}">${esc(l)}</p>` : ''; };   // docs/20
   /* End of a trial of the gods (docs/20). Won: the power itself comes on the next page (reward). */
   function trialOver(w) {

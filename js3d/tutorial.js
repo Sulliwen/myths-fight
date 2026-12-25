@@ -162,7 +162,7 @@ const Tutorial = (function () {
       enter: () => { MFUI.selected = null; },
       text: () => [touch() ? tr("Touchez votre Gymnase pour ouvrir sa fiche.") : tr("Cliquez sur votre Gymnase pour ouvrir sa fiche.")], goals: () => [[tr('Ouvrir la fiche du Gymnase'), (w) => MFUI.selected === mine(w, HOME)]] },
     { part: 4, title: () => tr('La fiche du Gymnase'), spot: () => '.mfh-sheet', tick: (w) => { MFUI.selected = mine(w, HOME); },   // the sheet the player just opened stays: Athena explains it, and « Continuer » closes it
-      text: () => [tr("Elle dit quelle créature naît ici, et à quel rythme. Les points placés dans votre deck augmentent ses valeurs."), tr("Les cases 1 à 7 sont les rangs du Gymnase. Dessous, la fiche annonce la carte et l'or qu'il faut pour le suivant.")] },
+      text: () => [tr("Elle dit quelle créature naît ici, et à quel rythme. Les points placés dans votre deck augmentent ses valeurs."), tr("La barre se remplit jusqu'à la prochaine naissance. Dessous, la fiche annonce la carte et l'or qu'il faut pour le rang suivant.")] },
     evolveStep(2, { title: () => tr('Évoluer'), enter: () => { MFUI.selected = null; }, text: () => [fill(tr("Le rang II demande sa carte, et {0} or."), rankCost(2)), tr('Glissez la carte de rang II sur le Gymnase.'), fill(tr("Seule cette demeure change : elle rapporte {0} or de plus par versement, et ses prochaines créatures naîtront plus fortes. Celles qui marchent déjà restent comme elles sont."), CFG.incomeRank)] }),
     { part: 4, wide: true, title: () => tr('Sept rangs, quatre paliers'), board: ranksBoard,
       text: () => [tr("Changer de palier change la créature et peut lui donner un pouvoir. Les places sont comptées, toutes lignées confondues : une seule demeure peut atteindre le rang 7.")] },
@@ -300,10 +300,10 @@ const Tutorial = (function () {
   function uncover(s) {   // once per step: her sheet goes to the other side of the screen when it hides what the player must see
     if (fly || S.check || S.swapped || S.folded) return;
     const r = els.say.getBoundingClientRect(), t = s.spot && box(s.spot(world, S) || 'x-none');
-    if (t && Math.max(0, Math.min(r.right, t.l + t.w) - Math.max(r.left, t.l)) * Math.max(0, Math.min(r.bottom, t.t + t.h) - Math.max(r.top, t.t)) > t.w * t.h * COVERED) { S.flip = !S.flip; S.swapped = true; return; }
+    if (t && Math.max(0, Math.min(r.right, t.l + t.w) - Math.max(r.left, t.l)) * Math.max(0, Math.min(r.bottom, t.t + t.h) - Math.max(r.top, t.t)) > t.w * t.h * COVERED) { if (MFPanels.moved(els.say)) { MFPanels.home(els.say); return; } S.flip = !S.flip; S.swapped = true; return; }
     const a = s.at ? s.at(world) : s.pin && s.pin(world, S); if (!a) return;
     const q = project(a.x, a.y, 0);
-    if (q.vis && q.x > r.left - CLEAR && q.x < r.right + CLEAR && q.y > r.top - CLEAR && q.y < r.bottom + CLEAR) { S.flip = !S.flip; S.swapped = true; }
+    if (q.vis && q.x > r.left - CLEAR && q.x < r.right + CLEAR && q.y > r.top - CLEAR && q.y < r.bottom + CLEAR) { if (MFPanels.moved(els.say)) { MFPanels.home(els.say); return; } S.flip = !S.flip; S.swapped = true; }
   }
   let root = null, els = {}, shown = '';
   function init() {

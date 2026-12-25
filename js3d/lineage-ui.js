@@ -9,6 +9,7 @@ const LineageUI = (function () {
   let ref = 'oly_limier', tab = 'arbre', at = 'A1', opened = true, back = 'collection';   // lineage on screen, page, skill on the panel, just opened, screen it was opened from
   const esc = (s) => MFMenu.esc(s), fill = (s, ...v) => MFMenu.fill(s, ...v), img = (src, cls) => `<img${cls ? ` class="${cls}"` : ''} src="${src}" alt="" draggable="false" decoding="sync">`;
   const LEAF = '<svg viewBox="0 0 24 32" aria-hidden="true"><path d="M12 1Q23 12 12 31Q1 12 12 1Z"/></svg>';
+  const TREE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.500A5.200 5.200 0 0 0 7 5.300A4.800 4.800 0 0 0 3.600 13.600C4.800 14.500 6.300 14.700 7.600 14.300L10.700 17V20.300L8.300 22.500H15.700L13.300 20.300V17L16.400 14.300C17.700 14.700 19.200 14.500 20.400 13.600A4.800 4.800 0 0 0 17 5.300A5.200 5.200 0 0 0 12 1.500Z"/></svg>';
   const skyOf = (r) => BUILDING_DEFS[r].faction, nameOf = (r) => MFDeckUI.lineage(r), skillsOf = (r) => LINEAGE_SKILLS[r].skills, tall = () => matchMedia('(max-aspect-ratio: 4/5), (max-height: 540px)').matches;   // phones: a narrower tree, that scrolls
   const btn = (act, id, label, cls, off) => `<button type="button"${cls ? ` class="${cls}"` : ''} data-act="${act}" data-id="${id}"${off ? ' aria-disabled="true"' : ''}>${esc(label)}</button>`;
   const tierName = (r) => (r === 7 ? tr('Divin') : r > 4 ? tr('Mythologique') : r > 2 ? tr('Surnaturel') : tr('Mortel'));
@@ -139,7 +140,7 @@ const LineageUI = (function () {
       const p = player(), r = asked, path = (MFCollection.line(r) || { path: [] }).path, open = skillsOpen(p, r), name = creatureName(r, bestRank(p, r));
       const one = (id) => { const S = skillsOf(r)[id], on = path.indexOf(id) >= 0; return `<button type="button" class="mfh-pick${on ? ' is-path' : ''}" data-act="skill" data-id="${r}/${id}">${TreeArt.medal(S.icon, SKILL_TREE[id].rank, 'own')}<span><b>${esc(S.nom())}</b><small>${esc(skillText(r, id))}</small>${on ? `<em>${esc(tr('Sur votre voie'))}</em>` : ''}</span></button>`; };
       const badge = (x) => `<button type="button" class="mfh-treebadge" data-act="skills" data-id="${x}" aria-expanded="${x === r && !shut}">${LEAF}<b>${counted[x]}</b><span>${esc(x !== r ? creatureName(x, bestRank(p, x)) : fill(counted[x] > 1 ? tr('{0} : compétences à choisir') : tr('{0} : une compétence à choisir'), name))}</span></button>`;
-      return `<div class="mfh-treebar">${waiting().map(badge).join('')}<button type="button" class="mfh-treebadge" data-act="tree" data-id="${r}">${esc(tr("Voir l'arbre"))}</button></div>${shut ? '' : `<div class="mfh-picks" role="group" aria-label="${esc(tr('Choisir une compétence, pour toute la partie'))}">${open.map(one).join('')}</div>`}`;
+      return `<div class="mfh-treebar">${waiting().map(badge).join('')}${treeBtn(r)}</div>${shut ? '' : `<div class="mfh-picks" role="group" aria-label="${esc(tr('Choisir une compétence, pour toute la partie'))}">${open.map(one).join('')}</div>`}`;
     },
     live: () => {},
   };
@@ -181,7 +182,10 @@ const LineageUI = (function () {
   }
   /* Skills on the sheet of a dwelling (those its next creature gets) or of a creature. */
   const skillsFor = (e) => (e.type === 'recruit' ? bornSkills(world.players[e.side], e.creatureId, e.rankNum) : e.skills) || [];
-  const note = (e) => { const l = skillsFor(e), mine = e.type === 'recruit' && e.side === player().side && trees().indexOf(e.creatureId) >= 0; return l.length || mine ? `<div class="mfh-skills" role="group" aria-label="${esc(tr('Compétences'))}">${l.map((id) => `<span tabindex="0" data-tip="${esc(skillsOf(e.creatureId)[id].nom() + '\n' + skillText(e.creatureId, id))}">${TreeArt.medal(skillsOf(e.creatureId)[id].icon, SKILL_TREE[id].rank, 'own')}</span>`).join('')}${mine ? `<button type="button" data-act="tree" data-id="${e.creatureId}">${LEAF}${esc(tr("Voir l'arbre"))}</button>` : ''}</div>` : ''; };
+  /* Opens the tree of a lineage: an icon, its name in the tip. */
+  const treeBtn = (r) => `<button type="button" class="mfh-seetree" data-act="tree" data-id="${r}" aria-label="${esc(tr("Voir l'arbre"))}" data-tip="${esc(tr("Voir l'arbre"))}">${TREE}</button>`;
+  const treeOf = (e) => (e.type === 'recruit' && e.side === player().side && trees().indexOf(e.creatureId) >= 0 ? treeBtn(e.creatureId) : '');
+  const note = (e) => { const l = skillsFor(e); return l.length ? `<div class="mfh-skills" role="group" aria-label="${esc(tr('Compétences'))}">${l.map((id) => `<span tabindex="0" data-tip="${esc(skillsOf(e.creatureId)[id].nom() + '\n' + skillText(e.creatureId, id))}">${TreeArt.medal(skillsOf(e.creatureId)[id].icon, SKILL_TREE[id].rank, 'own')}</span>`).join('')}</div>` : ''; };
   /* The end of a match: what the lineages have learnt, and the powers and artefacts laid. */
   const gained = (w) => {
     const lines = w.mastery || [], cards = w.learnt || [], all = lines.concat(cards), name = (m) => (m.ref ? nameOf(m.ref) : MFDeckUI.playedName(m.key, m.sky)), up = (l) => l.filter((m) => m.to > m.from); if (!all.length) return '';
@@ -191,5 +195,5 @@ const LineageUI = (function () {
     return `<p class="mfm-gain mfl-gain">${out.map(esc).join('<br>')}</p>`;
   };
   TreeArt.init();
-  return { show: (r) => { ref = r; tab = 'arbre'; at = 'A1'; }, page: page, painted: painted, arrival: arrival, act: act, hud: hud, book: book, trees: trees, leaf: LEAF, consult: consult, look: (id) => { on = id; Sound.select(); }, reading: () => !!big, close: () => { const was = !!big; big = ''; return was; }, pick: pick, turn: (r) => { if (r !== big) show(r); }, fold: (r) => { if (r && r !== asked) { asked = r; shut = false; } else shut = !shut; }, skillsFor: skillsFor, note: note, gained: gained, link: link, brief: brief, from: () => back };
+  return { show: (r) => { ref = r; tab = 'arbre'; at = 'A1'; }, page: page, painted: painted, arrival: arrival, act: act, hud: hud, book: book, trees: trees, leaf: LEAF, tree: TREE, treeOf: treeOf, consult: consult, look: (id) => { on = id; Sound.select(); }, reading: () => !!big, close: () => { const was = !!big; big = ''; return was; }, pick: pick, turn: (r) => { if (r !== big) show(r); }, fold: (r) => { if (r && r !== asked) { asked = r; shut = false; } else shut = !shut; }, skillsFor: skillsFor, note: note, gained: gained, link: link, brief: brief, from: () => back };
 })();

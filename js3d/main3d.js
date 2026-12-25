@@ -30,7 +30,7 @@ init3D(sceneCanvas);
 // `opts.sandbox` → mode Bac à sable (or illimité, deux camps humains) ; `opts.rightFaction` fige la
 // faction adverse (sinon aléatoire ≠ joueur). Nettoie les objets 3D et réinitialise l'état d'édition.
 function newGame(faction, level, opts) {
-  opts = opts || {}; if (!opts.world) MFResume.drop(); MFReport.note('partie'); MFSettings.set('debugSpells', false);   // MAX is chosen again in each game: one where it served does not count
+  opts = opts || {}; if (!opts.world) MFResume.drop(); MFReport.note('partie'); MFSettings.set('debugSpells', false); MFSettings.set('debugTools', false);   // Debug, then MAX, are chosen again in each game: one where it served does not count
   for (const o of U3.values()) scene.remove(o.group); U3.clear();
   while (DEAD3.length) finishDeath(0);   // corps en train de mourir (mort jouée, render3d) de la partie précédente
   for (const o of B3.values()) scene.remove(o.group); B3.clear();
@@ -1341,7 +1341,7 @@ function drawRaReticle(g) {
 // Tous les écrans de menu sont en HTML au-dessus du canvas (js/menu-ui.js, docs/07).
 MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, sandbox: startSandbox, tutorial: startTutorial, trial: startTrialGame, refuses: DeckLesson.refuses, deckLesson: DeckLesson.start,
   resume: resumeGame, leave: MFResume.drop, preload: (faction) => requestModels([faction], 1), loading: () => (modelsReady() ? (Duel.waiting() ? 1 : null) : modelsProgress()) } });
-AccountUI.init(); HUD3D.init(); Tutorial.init(); Trials3D.init(); Oar3D.init(); Pails3D.init(); Judgement3D.init(); Feats3D.init(); DeckLesson.init();
+AccountUI.init(); HUD3D.init(); Tutorial.init(); Trials3D.init(); Oar3D.init(); Pails3D.init(); Judgement3D.init(); Feats3D.init(); DeckLesson.init(); MFPanels.init();
 const TRY = (/[?&]essai=(\w+)/.exec(location.search) || [])[1];   // ?essai=asgard : straight into a duel with a pantheon still locked in the menu (docs/06)
 const DEMO = window.PowerDemo;   // ?pouvoir=asgard.thorfall : one divine power, over and over, for the 3D gallery
 if (DEMO) DEMO.launch(); else if (Duel.resume() || Duel.invited() || (MFResume.asked() && MFResume.waiting() && resumeGame())) {} else if (FACTIONS[TRY]) startGame(TRY, 'debutant', TRY === 'olympe' ? 'khemet' : 'olympe'); else MFIntro.launch();   // opening film, over the menu
@@ -1442,7 +1442,7 @@ function draw(now) {
   MFReport.stage(2); syncScene(world, gt, sdt); Oar3D.scene(gt); Pails3D.scene(); Judgement3D.scene(gt);
   Cards3D.sync(MFUI.mode === 'pause' && !net ? 0 : sdt);
   updatePlacement3D();
-  MFReport.stage(3); renderScene(); MFReport.stage(4);
+  MFReport.stage(3); Portrait3D.draw(dt); renderScene(); MFReport.stage(4);
 
   const Wpx = window.innerWidth, Hpx = window.innerHeight;
   hctx.clearRect(0, 0, Wpx, Hpx);

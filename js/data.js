@@ -203,7 +203,8 @@ const MFSettings = (function () {
     showHealthBars: true,   // barre de vie des créatures & bâtiments
     gameSpeed: 1,           // multiplicateur de tempo de la simulation (solo)
     debugMode: isLocalEnv(),    // INTERRUPTEUR MAÎTRE des outils de dev (toggle Options, TweakPane en sandbox,
-                                // bouton « sortir maintenant », bouton MAX). Défaut = ACTIVÉ en local, DÉSACTIVÉ en prod.
+                                // « toutes les cartes dans les decks »). Défaut = ACTIVÉ en local, DÉSACTIVÉ en prod.
+    debugTools: false,          // bouton Debug en partie : montre MAX et « sortir maintenant » (docs/07). Coupé au début de chaque partie.
     debugSpells: false,         // GOD‑MODE (sorts illimités/niveau max + or illimité) — activé via le bouton MAX en jeu
                                 // (offert à tous pendant l'alpha, docs/07). Coupé au début de chaque partie.
     menuTheme: 1,           // thème musical du menu : 1 (défaut, liste de quatre pistes), 2 (second seul) ou 3 (réarrangement orchestral du 1) — voir MENU_THEMES

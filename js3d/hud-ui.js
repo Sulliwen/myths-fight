@@ -24,13 +24,14 @@ const HUD3D = (function () {
   const GLYPH = {
     pause: 'M8 5V19M16 5V19', close: 'M6 6L18 18M18 6L6 18', back: 'M10 5L4 11L10 17M4 11H15A5 5 0 0 1 15 21H12',
     aim: 'M12 4A8 8 0 1 0 12.010 4M12 1V7M12 17V23M1 12H7M17 12H23', book: 'M12 6C9 4 5 4 3 5V19C5 18 9 18 12 20C15 18 19 18 21 19V5C19 4 15 4 12 6ZM12 6V20',
-    swap: 'M4 8H19L15 4M20 16H5L9 20', minus: 'M6 12H18', plus: 'M6 12H18M12 6V18',
+    swap: 'M4 8H19L15 4M20 16H5L9 20', minus: 'M6 12H18', plus: 'M6 12H18M12 6V18', play: 'M8 5L19 12L8 19Z', skip: 'M4 6L11 12L4 18ZM12 6L19 12L12 18Z',
+    band: 'M12 5A3 3 0 1 0 12.010 5M6.500 20C6.500 16 9 14 12 14S17.500 16 17.500 20M5.500 7.500A2.200 2.200 0 1 0 5.510 7.500M1.500 18C1.500 15.500 2.800 14.500 4.500 14.300M18.500 7.500A2.200 2.200 0 1 0 18.510 7.500M22.500 18C22.500 15.500 21.200 14.500 19.500 14.300',
   };
   const COIN = '<svg class="mfh-coin" aria-hidden="true" viewBox="0 0 26 26"><path d="M13 1L25 13L13 25L1 13Z" fill="#E0A526"/><path d="M13 7L19 13L13 19L7 13Z" fill="#FFF3C4"/></svg>';
   const TO_CARDS = '<svg aria-hidden="true" viewBox="0 0 44 40"><g stroke="#12142B" stroke-width="1.500"><rect x="5" y="8" width="17" height="26" rx="2.500" fill="#B4AECB" transform="rotate(-14 13 21)"/><rect x="22" y="8" width="17" height="26" rx="2.500" fill="#F6C453" transform="rotate(14 31 21)"/><rect x="13.500" y="4" width="17" height="27" rx="2.500" fill="#FFF6E3"/></g><path d="M22 11L26 17.500L22 24L18 17.500Z" fill="#12142B"/></svg>';
   const TO_BANNER = '<svg aria-hidden="true" viewBox="0 0 36 26"><rect x="1" y="1" width="34" height="24" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="4" y="15" width="28" height="7" rx="1" fill="currentColor"/><rect x="10" y="4" width="16" height="3" rx="1" fill="currentColor"/></svg>';
 
-  let root = null, dress = '', lastRefresh = 0, lastSel = null, loreOpen = false;
+  let root = null, dress = '', lastRefresh = 0, lastSel = null, loreOpen = false, unfolded = false, sidedFor = null;
   let tipOwner = null, tipTimer = 0, holdTimer = 0, held = false;
   const ids = new WeakMap(); let nextId = 0;
   const uid = (e) => { if (!ids.has(e)) ids.set(e, ++nextId); return ids.get(e); };
@@ -99,18 +100,20 @@ const HUD3D = (function () {
     key: () => (world.duel ? 'd' : 'x') + (LineageUI.trees().length ? 't' : ''),
     html: () => {
       const cards = style() === 'cartes', other = cards ? tr('Bandeau') : tr('Cartes');
-      return (LineageUI.trees().length ? `<button type="button" class="mfh-leaf" data-act="tree" data-id="" data-b="tree" aria-label="${esc(tr('Arbres de compétences'))}" data-tip="${esc(tr('Arbres de compétences') + '\n' + tr('Voir vos arbres en entier. Le combat continue.'))}">${LineageUI.leaf}</button>` : '')
-        + `<button type="button" class="mfh-swap" data-act="style" data-tip="${esc(tr('Changer d’interface') + '\n' + other)}">${cards ? TO_BANNER : TO_CARDS}<span>${esc(other)}</span></button>`
+      return (LineageUI.trees().length ? `<button type="button" class="mfh-leaf" data-act="tree" data-id="" data-b="tree" aria-label="${esc(tr('Arbres de compétences'))}" data-tip="${esc(tr('Arbres de compétences') + '\n' + tr('Voir vos arbres en entier. Le combat continue.'))}">${LineageUI.tree}</button>` : '')
+        + `<button type="button" class="mfh-swap" data-act="style" aria-label="${esc(tr('Changer d’interface') + ' : ' + other)}" data-tip="${esc(tr('Changer d’interface') + '\n' + other)}">${cards ? TO_BANNER : TO_CARDS}</button>`
         + (world.duel ? '' : `<button type="button" data-act="speed" data-b="speed" data-tip="${esc(tr('Vitesse de jeu'))}"></button>`)
         + `<button type="button" data-act="pause" aria-label="${esc(tr('Pause'))}" data-tip="${esc(tr('Pause') + '  ·  ' + tr('Échap'))}">${svg(GLYPH.pause, 'is-bold')}</button>`;
     },
     live: (b) => { if (b.speed) put(b.speed, 'text', '×' + num(MFSettings.get('gameSpeed') || 1, 1)); if (b.tree) put(b.tree, 'aria-pressed', String(LineageUI.reading())); },
   };
-  const canMax = () => !world.duel && !player().lesson;   // for every player during the alpha (docs/07) ; no effect in the introduction nor against a god (spellsDebug, js/sim.js)
-  const aside = {   // sandbox side, MAX
-    key: () => (world.sandbox ? 's' : '') + (canMax() ? 'm' : ''),
+  const canDebug = () => !world.duel && !player().lesson;   // for every player during the alpha (docs/07) ; no effect in the introduction nor against a god (spellsDebug, js/sim.js)
+  const debugOn = () => canDebug() && !!MFSettings.get('debugTools');   // shows MAX, and « Sortir maintenant » in the sheet of a dwelling
+  const aside = {   // sandbox side, Debug, MAX
+    key: () => (world.sandbox ? 's' : '') + (canDebug() ? 'd' : '') + (debugOn() ? 'm' : ''),
     html: () => (world.sandbox ? `<button type="button" data-act="side" data-b="side" data-tip="${esc(tr('Changer de camp') + '  ·  ' + keyLabel(Keybinds.get('sandboxSide')))}">${svg(GLYPH.swap)}<span data-b="who"></span></button>` : '')
-      + (canMax() ? `<button type="button" data-act="max" data-b="max" data-tip="${esc(tr('MAX : or illimité, pouvoirs divins au maximum') + '\n' + tr('La partie ne comptera pas'))}">MAX</button>` : ''),
+      + (canDebug() ? `<button type="button" data-act="debug" aria-pressed="${debugOn()}" data-tip="${esc(tr('Debug') + '\n' + tr('Montre les outils d’essai : MAX, et sortir une créature tout de suite'))}">${esc(tr('Debug'))}</button>` : '')
+      + (debugOn() ? `<button type="button" data-act="max" data-b="max" data-tip="${esc(tr('MAX : or illimité, pouvoirs divins au maximum') + '\n' + tr('La partie ne comptera pas'))}">MAX</button>` : ''),
     live: (b) => { put(b.who, 'text', MFUI.controlledSide === 'left' ? tr('Joueur 1') : tr('Joueur 2')); put(b.max, 'aria-pressed', String(!!MFSettings.get('debugSpells'))); },
   };
 
@@ -260,14 +263,17 @@ const HUD3D = (function () {
   const statKeys = (e) => (e.type === 'tower' ? CFG.tower.stats : CFG.statUpgrade.stats);
   const statValue = (k, v) => (k === 'hp' ? num(Math.round(v)) : num(v, k === 'atkSpeed' ? 2 : v < 10 ? 1 : 0));
   const statName = (k) => STAT_UP_LIST.find((s) => s.key === k).label;
-  const rankPips = (r) => `<div class="mfh-rank" role="img" aria-label="${esc(rankLabel(r) + ' / ' + RANK_MAX)}">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<i class="is-r${n}${n <= r ? ' is-on' : ''}">${n}</i>`).join('')}</div>`;
+  // When the next creature comes out (docs/07 « Jauge de naissance »). Own dwellings only: the enemy's timing is not shown.
+  const birthBar = () => '<div class="mfh-birth" data-b="birth"><p><b data-b="birthIn"></b><span data-b="birthEvery"></span></p><i></i></div>';
   const picture = (e) => (e.kind === 'sanctuaire' ? `${SCREENS}sanctuaries/${e.faction}.png` : '');   // a building shows its card
   function heading(title, lines, pic) {
     return `<header>${pic ? `<img src="${pic}" alt="" draggable="false">` : ''}<div><h2>${esc(title)}</h2>${lines.map((l, i) => (l == null ? '' : `<p${i ? ' class="mfh-small"' : ''}>${l}</p>`)).join('')}</div></header>`;
   }
   const loreText = (e) => { const i = getInfo(e); return (i.competences && i.competences.length && e.kind !== 'sanctuaire' ? i.competences.map((c) => tr(c)).join('  ·  ') + '\n' : '') + (i.lore || ''); };
   const loreBtn = () => `<button type="button" class="mfh-icon" data-act="lore" data-b="book" aria-expanded="${loreOpen}" data-tip="${esc(tr('Son histoire'))}" aria-label="${esc(tr('Son histoire'))}">${svg(GLYPH.book)}</button>`;
-  const corner = (book) => `<div class="mfh-corner">${book ? loreBtn() : ''}<button type="button" class="mfh-icon" data-act="close" aria-label="${esc(tr('Fermer'))}" data-tip="${esc(tr('Fermer') + '  ·  ' + tr('Échap'))}">${svg(GLYPH.close)}</button></div>`;
+  const FOLDS = ['home', 'tower', 'towerlook', 'look', 'unit'];   // on a phone, these sheets open as a thin strip (hud.css, .is-folded)
+  const foldBtn = () => `<button type="button" class="mfh-icon mfh-fold" data-act="fold" data-b="fold" aria-expanded="${unfolded}" aria-label="${esc(tr('Voir toute la fiche'))}">${svg('M5 9L12 16L19 9', 'is-bold')}</button>`;
+  const corner = (book, folds) => `<div class="mfh-corner">${folds ? foldBtn() : ''}${book ? loreBtn() : ''}<button type="button" class="mfh-icon" data-act="close" aria-label="${esc(tr('Fermer'))}" data-tip="${esc(tr('Fermer') + '  ·  ' + tr('Échap'))}">${svg(GLYPH.close)}</button></div>`;
   const buys = (k) => (k === 'home' || k === 'tower') && !player().statMax;   // with cards, the levels come from the points of the deck (docs/17)
   const levels = (e, k) => { const p = world.players[e.side]; return p.statMax ? deckPoints(p, e, k) : e.statUp[k] || 0; };   // with cards: the points of the deck, without the levels everyone has
   const plus = (e, k) => Math.round(CFG.statUpgrade.step * 100 * levels(e, k));
@@ -278,22 +284,22 @@ const HUD3D = (function () {
   // Artefacts of a lineage, on its dwellings and on the creatures that got them (docs/18). What they do is in the tip.
   const relicsOf = (e) => (e.type === 'recruit' ? artefactsOf(world, e.side, e.creatureId) : e.artefacts || []);
   const relicNote = (ids) => `<p class="mfh-note mfh-relic" tabindex="-1" data-tip="${esc(ids.map((id) => ARTEFACTS[id].nom + '\n' + artefactText(id).slice(1).join('\n')).join('\n\n'))}">${esc(ids.map((id) => ARTEFACTS[id].nom).join(', '))}</p>`;
-  const pauseBtn = () => '<button type="button" data-act="prod" data-b="prod"></button>';
-  const muster = () => `<div class="mfh-step" role="group" aria-label="${esc(tr('Sortie groupée'))}" data-tip="${esc(tr('Sortie groupée') + '\n' + tr('retient les unités produites puis libère le bloc'))}"><button type="button" data-act="muster" data-id="-1" data-b="less" aria-label="${esc(tr('Réduire la taille du bloc'))}">${svg(GLYPH.minus)}</button><span data-b="muster" aria-live="polite"></span><button type="button" data-act="muster" data-id="1" data-b="more" aria-label="${esc(tr('Agrandir le bloc'))}">${svg(GLYPH.plus)}</button></div>`;
+  const pauseBtn = () => `<button type="button" data-act="prod" data-b="prod"><span class="mfh-off">${svg(GLYPH.pause, 'is-bold')}</span><span class="mfh-on">${svg(GLYPH.play)}</span></button>`;   // icons, their name in the tip (docs/07 « Icônes d'abord »)
+  const muster = () => `<div class="mfh-step" role="group" aria-label="${esc(tr('Grouper'))}" data-b="band"><button type="button" data-act="muster" data-id="-1" data-b="less" aria-label="${esc(tr('Réduire la taille du bloc'))}">${svg(GLYPH.minus)}</button><span>${svg(GLYPH.band)}<b data-b="muster" aria-live="polite"></b></span><button type="button" data-act="muster" data-id="1" data-b="more" aria-label="${esc(tr('Agrandir le bloc'))}">${svg(GLYPH.plus)}</button></div>`;
   const TRACKS = [['power', 'foudre'], ['cooldown', ''], ['faveur', '']];
 
   const VIEW = {
-    home: (e) => heading(BUILDING_DEFS[e.defId].nom, [`<span data-b="makes"></span>`, `<span data-b="life"></span>`], picture(e)) + rankPips(e.rankNum)
+    home: (e) => heading(BUILDING_DEFS[e.defId].nom, [`<span data-b="makes"></span>`, `<span data-b="life"></span>`], picture(e)) + birthBar()
       + statCells(e, buys('home')) + (relicsOf(e).length ? relicNote(relicsOf(e)) : buys('home') ? `<p class="mfh-note">${esc(tr('Toucher une valeur l’améliore'))}</p>` : '') + LineageUI.note(e) + evolveBtn()
-      + `<div class="mfh-row">${pauseBtn()}${muster()}${MFSettings.get('debugMode') && !world.duel ? `<button type="button" data-act="release" data-tip="${esc(tr('Sortir maintenant') + ' (debug)')}" aria-label="${esc(tr('Sortir maintenant'))}">⏩</button>` : ''}</div>`,
-    tower: (e) => heading(towerIdentity(e.defId, e.rankNum).nom, [esc(tr('Tour de défense')), `<span data-b="life"></span>`], picture(e)) + rankPips(e.rankNum)
+      + `<div class="mfh-row">${pauseBtn()}${muster()}${LineageUI.treeOf(e)}${debugOn() ? `<button type="button" data-act="release" data-tip="${esc(tr('Sortir maintenant') + '\n' + tr('La partie ne comptera pas'))}" aria-label="${esc(tr('Sortir maintenant'))}">${svg(GLYPH.skip)}</button>` : ''}</div>`,
+    tower: (e) => heading(towerIdentity(e.defId, e.rankNum).nom, [esc(rankLabel(e.rankNum) + ' · ' + tr('Tour de défense')), `<span data-b="life"></span>`], picture(e))
       + statCells(e, buys('home')) + (buys('home') ? `<p class="mfh-note">${esc(tr('Toucher une valeur l’améliore'))}</p>` : '') + evolveBtn(),
-    towerlook: (e) => heading(towerIdentity(e.defId, e.rankNum).nom, [esc(tr('Tour de défense')), `<span data-b="life"></span>`], picture(e)) + rankPips(e.rankNum) + statCells(e, false) + `<p class="mfh-text">${esc(loreText(e))}</p>`,
-    look: (e) => heading(getInfo(e).titre, [e.type ? `<span data-b="makes"></span>` : esc(getInfo(e).sousTitre), `<span data-b="life"></span>`], picture(e)) + (e.type ? rankPips(e.rankNum) : '') + `<p class="mfh-text">${esc(loreText(e))}</p>`,
+    towerlook: (e) => heading(towerIdentity(e.defId, e.rankNum).nom, [esc(rankLabel(e.rankNum) + ' · ' + tr('Tour de défense')), `<span data-b="life"></span>`], picture(e)) + statCells(e, false) + `<p class="mfh-text">${esc(loreText(e))}</p>`,
+    look: (e) => heading(getInfo(e).titre, [e.type ? `<span data-b="makes"></span>` : esc(getInfo(e).sousTitre), `<span data-b="life"></span>`], picture(e)) + `<p class="mfh-text">${esc(loreText(e))}</p>`,
     unit: (e) => {
       const caps = creatureCaps(e), info = getInfo(e);
-      return heading(info.titre, [esc(rankLabel(e.rankNum || e.rank) + ' · ' + facNom(CREATURES[e.creatureId].faction)) + ' <em data-b="wall"></em>', esc((ARM_LABELS[e.armor] ? tr('Armure') + ' : ' + ARM_LABELS[e.armor] : '') + '  ·  ' + (ATK_LABELS[e.attack] ? tr('Attaque') + ' : ' + ATK_LABELS[e.attack] : ''))])
-        + statCells(e, false)
+      return '<canvas class="mfh-portrait" data-b="portrait" aria-hidden="true"></canvas>' + heading(info.titre, [esc(rankLabel(e.rankNum || e.rank) + ' · ' + facNom(CREATURES[e.creatureId].faction)) + ' <em data-b="wall"></em>', esc((ARM_LABELS[e.armor] ? tr('Armure') + ' : ' + ARM_LABELS[e.armor] : '') + '  ·  ' + (ATK_LABELS[e.attack] ? tr('Attaque') + ' : ' + ATK_LABELS[e.attack] : ''))])
+        + statCells(e, false) + (relicsOf(e).length ? relicNote(relicsOf(e)) : '')
         + (caps.length ? `<div class="mfh-caps">${caps.map((c, i) => `<button type="button" data-act="cap" data-id="${i}" data-b="cap${i}"${c.type === 'activable' && e.side === player().side ? '' : ' class="is-info"'}><img src="${glyph(c.icon)}" alt="" draggable="false"></button>`).join('')}</div>` : '') + LineageUI.note(e)
         + `<p class="mfh-text">${esc((relicsOf(e).length ? tr('Artefact') + ' : ' + relicsOf(e).map((id) => ARTEFACTS[id].nom).join(', ') + '\n' : '') + info.lore)}</p>`;
     },
@@ -332,17 +338,35 @@ const HUD3D = (function () {
     }
     put(b.evTitle, 'text', title); put(b.evCost, 'text', sub); put(b.evolve, 'aria-disabled', off ? 'true' : null);
   }
+  // The story opens with the book. Only the bottom panel, which has the room, shows at once that of a creature or of an enemy.
+  const hasStory = (k) => !!k && k !== 'group' && (root.classList.contains('is-float') || ['home', 'tower', 'temple'].indexOf(k) >= 0);
+  const isFolded = (k) => !unfolded && FOLDS.indexOf(k) >= 0 && root.classList.contains('is-float') && MFEnv.compact && !document.body.classList.contains('is-lesson');   // Athena explains the whole sheet
+  // The sheet is a column on the right (docs/07). It opens on the left when it would hide what has just been selected; then it stays there.
+  function pickSide() {
+    const e = MFUI.selected; if (!e) { sidedFor = null; unfolded = false; return; }
+    if (sidedFor === e) return; sidedFor = e;
+    const u = Math.max(0.78, Math.min(window.innerWidth / 1600, window.innerHeight / 900)), at = project(e.x, e.y, 0);
+    put(root, '.is-left', !MFPanels.moved(parts.sheet.box) && !document.body.classList.contains('is-lesson') && at.x > window.innerWidth - 440 * u);   // 24 of margin, 292 of column, 52 of buttons, and half a building
+  }
   const sheet = {
     key: () => {
       const k = kindOf(); if (!k) return '';
       const e = MFUI.selected, p = player();
-      return [k, k === 'group' ? shown().map(uid).join('.') : uid(e), e.rankNum, k === 'temple' ? p.unlocked.join() : '', k === 'home' ? relicsOf(e).join() : '', k === 'home' || k === 'unit' ? LineageUI.skillsFor(e).join() : '', k === 'unit' ? creatureCaps(e).map((c) => c.def.id).join() : '', MFSettings.get('debugMode')].join('|');
+      return [k, k === 'group' ? shown().map(uid).join('.') : uid(e), e.rankNum, k === 'temple' ? p.unlocked.join() : '', k === 'home' ? relicsOf(e).join() : '', k === 'home' || k === 'unit' ? LineageUI.skillsFor(e).join() : '', k === 'unit' ? creatureCaps(e).map((c) => c.def.id).join() : '', debugOn()].join('|');
     },
-    html: () => { const k = kindOf(), e = MFUI.selected; return (k !== 'group' && e.type ? '<div class="mfh-card" data-b="card" aria-hidden="true"></div>' : '') + `<div class="mfh-in is-${k}">` + VIEW[k](e) + '</div>' + corner(['home', 'tower', 'temple'].indexOf(k) >= 0); },
+    html: () => { const k = kindOf(), e = MFUI.selected; return (k !== 'group' && e.type ? '<div class="mfh-card" data-b="card" aria-hidden="true"></div>' : '') + `<div class="mfh-in is-${k}" data-b="in">` + VIEW[k](e) + '</div>' + corner(hasStory(k), FOLDS.indexOf(k) >= 0); },
     live: (b) => {
       const k = kindOf(), e = MFUI.selected, p = player();
+      const folded = isFolded(k); put(b.in, 'data-act', folded ? 'fold' : null); if (b.fold) put(b.fold, 'aria-expanded', String(!folded));
       if (b.card) { const c = Cards3D.faceOf(e); if (b.card.firstChild !== c) b.card.replaceChildren(c); }   // drawn again once its picture is loaded
-      if (b.makes) put(b.makes, 'text', fill(tr('{0}, toutes les {1} s'), creatureName(e.creatureId, e.rankNum || e.rank), num(e.interval, 1)));
+      if (b.portrait) Portrait3D.show(b.portrait, e);
+      if (b.makes) { const name = creatureName(e.creatureId, e.rankNum || e.rank); put(b.makes, 'text', rankLabel(e.rankNum) + ' · ' + (b.birth ? name : fill(tr('{0}, toutes les {1} s'), name, num(e.interval, 1)))); }
+      if (b.birth) {
+        const left = Math.max(1, Math.ceil(e.spawnTimer)), n = e.musterSize | 0;
+        put(b.birth, '--k', Math.max(0, Math.min(1, 1 - e.spawnTimer / e.interval)).toFixed(3)); put(b.birth, '.is-off', !!e.paused);
+        put(b.birthIn, 'text', e.paused ? tr('Production en pause') : n ? fill(tr('Groupe : {0} sur {1}'), Math.min(n, e.reserve | 0), n) : fill(tr('Naissance dans {0} s'), left));
+        put(b.birthEvery, 'text', e.paused ? '' : n ? fill(tr('+1 dans {0} s'), left) : fill(tr('toutes les {0} s'), num(e.interval, 1)));
+      }
       if (b.life) put(b.life, 'text', tr('PV') + ' ' + hpText(e) + (k === 'temple' ? '' : e.type === 'recruit' ? '  ·  ' + fill(tr('+{0} or / {1} s'), num(e.income), CFG.incomeTick) : ''));
       if (b.shp || b.sdmg) {
         const st = statsOf(e), buy = buys(k), own = k === 'home' || k === 'tower';
@@ -359,8 +383,8 @@ const HUD3D = (function () {
         }
       }
       liveEvolve(b);
-      if (b.prod) { const ds = selectedDemeures(MFUI), off = ds.length && ds.every((d) => d.paused); put(b.prod, 'text', off ? tr('Reprendre') : tr('Pause')); put(b.prod, '.is-on', off); put(b.prod, 'data-tip', (off ? tr('Reprendre la production') : tr('Mettre en pause')) + '  ·  ' + keyLabel(Keybinds.get('pauseProd'))); }
-      if (b.muster) { const n = e.musterSize | 0; put(b.muster, 'text', n ? fill(tr('Par {0}'), n) : tr('Grouper')); put(b.less, 'aria-disabled', n <= 0 ? 'true' : null); put(b.more, 'aria-disabled', n >= CFG.muster.maxSize ? 'true' : null); }
+      if (b.prod) { const ds = selectedDemeures(MFUI), off = ds.length && ds.every((d) => d.paused); put(b.prod, 'aria-label', off ? tr('Reprendre la production') : tr('Mettre en pause')); put(b.prod, '.is-on', off); put(b.prod, 'data-tip', (off ? tr('Reprendre la production') : tr('Mettre en pause')) + '  ·  ' + keyLabel(Keybinds.get('pauseProd'))); }
+      if (b.muster) { const n = e.musterSize | 0; put(b.muster, 'text', n ? String(n) : ''); put(b.band, 'data-tip', tr('Grouper') + (n ? '  ·  ' + fill(tr('Par {0}'), n) : '') + '\n' + tr('retient les unités produites puis libère le bloc')); put(b.less, 'aria-disabled', n <= 0 ? 'true' : null); put(b.more, 'aria-disabled', n >= CFG.muster.maxSize ? 'true' : null); }
       if (k === 'group') groupInfo(shown()).slice(0, 6).forEach((r, i) => put(b['g' + i], 'text', (r.rang || '') + '  ·  ' + tr('PV') + ' ' + num(r.hp) + '/' + num(r.maxHp)));
       if (k === 'temple') {
         const label = { power: fill(tr('Puissance niv. {0}'), divinePowerLvl(p, 0) + 1), cooldown: tr('Recharge') + ' −' + Math.round(CFG.divineUp.cdStep * 100) + '\u00a0%', faveur: tr('Faveur max') + ' +' + CFG.faveurUp.step };
@@ -393,15 +417,15 @@ const HUD3D = (function () {
       }
     },
   };
-  const lore = {   // the story of a building of yours, on demand: the sheet itself is for commands
-    key: () => (loreOpen && ['home', 'tower', 'temple'].indexOf(kindOf()) >= 0 ? uid(MFUI.selected) + '|' + MFUI.selected.rankNum : ''),
+  const lore = {   // the story, on demand: the sheet itself is for commands and values
+    key: () => (loreOpen && hasStory(kindOf()) ? uid(MFUI.selected) + '|' + MFUI.selected.rankNum : ''),
     html: () => `<p>${esc(loreText(MFUI.selected))}</p>`, live: () => {},
   };
 
   /* --- Parts and frame loop --- */
   const parts = { duel, tools, aside, gold, homes, slots, faith, sheet, lore, tree: LineageUI.hud, book: LineageUI.book };
   function refresh() {
-    Cards3D.preload();
+    Cards3D.preload(); pickSide(); put(root, '.is-folded', isFolded(kindOf()));
     for (const n in parts) {
       const p = parts[n], k = p.key();
       if (k !== p.sig) {
@@ -421,7 +445,7 @@ const HUD3D = (function () {
     const p = player(), now = performance.now(), look = [style(), p.faction, MFI18N.getLang(), !!p.cards, MFUI.touch, MFEnv.compact].join('|');
     if (look !== dress) {
       dress = look; lastRefresh = 0;
-      root.className = `mfh is-${style()} fac-${p.faction}${p.cards || style() === 'cartes' ? ' is-float' : ' is-docked'}${p.cards ? ' has-cards' : ''}${MFUI.touch ? ' is-touch' : ''}`; root.lang = MFI18N.getLang(); seen.delete(root);   // className has just dropped the states written by put()
+      root.className = `mfh is-${style()} fac-${p.faction}${p.cards || style() === 'cartes' ? ' is-float' : ' is-docked'}${p.cards ? ' has-cards' : ''}${MFUI.touch ? ' is-touch' : ''}`; root.lang = MFI18N.getLang(); seen.delete(root); sidedFor = null; requestAnimationFrame(MFPanels.all);   // className has just dropped the states written by put()
       for (const n in parts) parts[n].sig = null;
     }
     // While something is dragged (building being turned, selection box, card, camera), the panels let the pointer through.
@@ -489,6 +513,7 @@ const HUD3D = (function () {
     else if (name === 'pause') MFUI.mode = 'pause';
     else if (name === 'back') backOrCancel();
     else if (name === 'side') toggleControlledSide();
+    else if (name === 'debug') { if (!MFSettings.toggle('debugTools')) MFSettings.set('debugSpells', false); Sound.select(); }   // closed: MAX goes off with it
     else if (name === 'max') toast(MFSettings.toggle('debugSpells') ? tr('MAX activé : cette partie ne compte pas') : tr('MAX désactivé'));
     else if (name === 'build') { if (MFUI.placing === id) cancelPlacing(); else startPlacing(id); }
     else if (name === 'power') {   // locked: the Sanctuary's sheet says how to open it
@@ -502,13 +527,14 @@ const HUD3D = (function () {
     else if (name === 'tree-close') LineageUI.close();
     else if (name === 'raaim') said({ k: 'manual' }, (r) => Sound.divineToggle('ra_aim', r.manual));
     else if (name === 'lore') { loreOpen = !loreOpen; put(parts.sheet.b.book, 'aria-expanded', String(loreOpen)); }
+    else if (name === 'fold') unfolded = !unfolded;
     else if (name === 'close') { MFUI.abilityMode = null; MFUI.selected = null; }
     else if (!e) return;
     else if (name === 'evolve') evolveSelection();
     else if (name === 'stat') said({ k: 'stat', b: e.id, stat: id }, () => Sound.upgrade());
     else if (name === 'prod') toggleWork(selectedDemeures(MFUI));
     else if (name === 'muster') order({ k: 'muster', b: e.id, n: Math.max(0, (e.musterSize | 0) + +id) });
-    else if (name === 'release') order({ k: 'release', b: e.id }, (r) => { if (r.ok) { Sound.spawn(e.side); toast(tr('Créature sortie immédiatement')); } });
+    else if (name === 'release') order({ k: 'release', b: e.id }, (r) => { if (r.ok) { world.debugged = true; Sound.spawn(e.side); toast(tr('Créature sortie immédiatement')); } });
     else if (name === 'divup') said({ k: 'divine', track: id }, () => Sound.upgrade());
     else if (name === 'powup') said({ k: 'deepen', i: +id }, () => Sound.upgrade());
     else if (name === 'unlock') said({ k: 'unlock', i: +id }, () => Sound.upgrade());
