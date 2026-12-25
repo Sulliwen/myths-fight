@@ -245,6 +245,10 @@ function renderPanel() {
   const cat = buildCatalogue();
   listEl.innerHTML = '';
   unitButtons = [];
+  // Link to a creature or a tower at a rank: viewer.html#oly_hoplite@3 opens the model it has at that rank.
+  const link = /^#(\w+)@([1-7])$/.exec(location.hash), firstRank = (e) => e.rankNum || RANK_TIER_FIRST[e.rank] || 1;
+  let linked = 0;
+  const atRank = (cid, e) => { if (!link || cid !== link[1] || firstRank(e) > +link[2] || firstRank(e) < linked) return false; linked = firstRank(e); return true; };
   let defaultSel = null;   // modèle sélectionné par défaut (Hoplite d'Olympe)
   const known = ['oly', 'asg', 'khe', 'sva'];
   const order = known.filter(f => cat[f]).concat(Object.keys(cat).filter(f => !known.includes(f)));
@@ -266,7 +270,7 @@ function renderPanel() {
         for (const e of lin.ranks) {
           const b = unitBtn(e, ranksEl);
           // A link to a creature opens its first model. Fall back to the Hoplite.
-          if ((location.hash === '#' + lin.key && e === lin.ranks[0]) ||
+          if (atRank(lin.key, e) || (location.hash === '#' + lin.key && e === lin.ranks[0]) ||
               (!defaultSel && lin.key === 'oly_hoplite' && e.rank === 'mortel')) {
             defaultSel = { e, b, folds: [fbody, cbody, ranksEl] };
           }
@@ -284,7 +288,7 @@ function renderPanel() {
       }
       if (tours.length) {
         const wrap = category(tr('Tour'), bbody, 'ranks', true);
-        for (const e of tours) unitBtn(e, wrap);
+        for (const e of tours) { const b = unitBtn(e, wrap); if (atRank(e.key.split('@')[0], e)) defaultSel = { e, b, folds: [fbody, bbody, wrap] }; }
       }
       if (F.sanctuary) unitBtn(F.sanctuary, category(tr('Sanctuaire'), bbody, 'ranks', true));
     }

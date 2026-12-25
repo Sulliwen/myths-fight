@@ -93,7 +93,6 @@ const MFMenu = (function () {
   const fresh = () => (game && MFIntro.playing() ? [] : modes().filter((m) => canPlay(m) && MFProgress.isNew(m.id)));   // cards about to turn over, one after the other
   const MAGIC_AT = 0.8, MAGIC_LATE = 1.3, MAGIC_IN = 0.9;   // s: the Codex appears, this long after the page or after the last card that turns over ; the lights gather, then the word shows (mfm-wisp)
 
-
   // Pantheons to come, face down: nothing to choose yet.
   const soon = () => `<ul class="mfm-soon" aria-label="${esc(tr('À venir'))}">${UPCOMING_SKIES.map((u) => `<li>${img('card-dos.jpg')}<span><b>${esc(u.nom)}</b><small>${esc(u.lieu)}</small><small>${esc(tr('À venir'))}</small></span></li>`).join('')}</ul>`;
 
@@ -238,15 +237,7 @@ const MFMenu = (function () {
       + `<div class="mfm-row is-note"><span>${esc(tr('1 à 8, H, D, C, T, S, V et Échap sont fixes'))}</span><button type="button" class="mfm-link" data-act="resetkeys">${esc(tr('Tout rétablir'))}</button></div></section></main></div>`;
   }
 
-  /* --- Codex --- */
-  function codex() {
-    const notes = { histoire: tr('Le monde et le choc des panthéons'), bestiaire: tr('Créatures, bâtiments et sanctuaires'), guide: tr('Règles, économie et contrôles') };
-    const art = { histoire: 'card-histoire.jpg', bestiaire: 'card-galerie.jpg', guide: 'card-guide.jpg' };
-    const lesson = MFProgress.inMenu('intro') ? '' : bigCard('mode', 'intro', 'card-intro.jpg', tr('Introduction'), tr('Rejouer la leçon d\'Athéna'));   // it has left the main menu
-    const film = bigCard('film', '', 'card-film.jpg', tr('Prologue'), tr("Le film d'ouverture"));
-    return `<div class="mfm-bg">${img('bg-codex.jpg')}</div><div class="mfm-fade"></div><div class="mfm-page">${head(tr('Codex'))}<main class="mfm-trio${lesson ? ' is-five' : ''}">` + film + lesson
-      + CODEX_ENTRIES.map((c) => bigCard('entry', c.id, art[c.id], c.label, notes[c.id])).join('') + '</main></div>';
-  }
+  /* --- Codex: the story ; its other pages are in js3d/codex-ui.js --- */
   // The story is stored as wrapped lines, one empty line between paragraphs: one page per paragraph.
   function pages(lines) {
     const glue = MFI18N.getLang() === 'zh' && lines === CODEX_HISTOIRE ? '' : ' ', out = [[]];
@@ -255,24 +246,19 @@ const MFMenu = (function () {
   }
   // Which picture goes with which page: read on the French source, whatever the language on screen.
   const pageArt = (i) => {
-    const t = pages(I18N_SRC.codexHistoire)[i] || '';
-    return /^Écoute d'abord les dieux de l'Olympe/.test(t) ? GOD_ART.olympe : /^Écoute les dieux de Khemet/.test(t) ? GOD_ART.khemet : /^Écoute (maintenant|enfin)/.test(t) ? 'card-dos.jpg' : 'card-histoire.jpg';
+    const t = pages(I18N_SRC.codexHistoire)[i] || '', sky = pageSky(i), found = PAGE_ART.find((p) => p[0].test(t));
+    return sky ? GOD_ART[sky] : found ? found[1] : 'card-histoire.jpg';
   };
+  const PAGE_SKY = [[/^Écoute d'abord les dieux de l'Olympe/, 'olympe'], [/^Écoute maintenant les seigneurs d'Asgard/, 'asgard'], [/^Écoute les dieux de Khemet/, 'khemet'], [/^Écoute enfin les dieux du Svarga/, 'svarga']];
+  const PAGE_ART = [[/^L'homme, lui/, 'card-film.jpg'], [/^Car voici/, 'card-menu.jpg'], [/^Et c'est pourquoi/, '../cards/pouvoir-vajra.jpg'], [/^Et lorsqu'un peuple/, 'bg-khemet.jpg'], [/^Telle est en effet/, 'bg-olympe.jpg'], [/^Devant quoi/, '../cards/pouvoir-pesee.jpg'],
+    [/^Or il vient/, 'card-multi.jpg'], [/^Ce lieu/, 'bg-home.jpg'], [/^Car telle est la loi/, 'card-duel.jpg'], [/^Voilà les quatre/, 'bg-film.jpg'], [/^Qui donc/, 'bg-svarga.jpg'], [/^Cette main/, 'card-decks.jpg']];
+  const pageSky = (i) => { const t = pages(I18N_SRC.codexHistoire)[i] || '', p = PAGE_SKY.find((s) => s[0].test(t)); return p ? p[1] : ''; };
   function story() {
     const n = pages(CODEX_HISTOIRE).length;
-    return `<div class="mfm-bg is-dim">${img('bg-codex.jpg')}</div><div class="mfm-fade"></div><div class="mfm-page">${head(tr('Histoire'))}<main class="mfm-story"><div class="mfm-card" aria-hidden="true"><img src="" alt="" draggable="false"></div>`
+    return `<div class="mfm-bg is-dim">${img('bg-codex.jpg')}</div><div class="mfm-fade"></div><div class="mfm-page">${head(tr('Histoire'))}<main class="mfm-story"><div class="mfm-plate"><div class="mfm-card" aria-hidden="true"><img src="" alt="" draggable="false"></div><button type="button" class="mfm-second" data-act="codex-story" hidden></button></div>`
       + `<div><article class="mfm-sheet" aria-live="polite" tabindex="0"><p></p></article><nav aria-label="${esc(tr('Pages'))}"><button type="button" class="mfm-second" data-act="page" data-id="-1">${esc(tr('Précédente'))}</button>`
       + `<div class="mfm-dots">${Array.from({ length: n }, (_, i) => `<button type="button" data-act="goto" data-id="${i}" aria-label="${esc(fill(tr('Page {0} sur {1}'), i + 1, n))}"></button>`).join('')}</div>`
       + `<button type="button" class="mfm-play" data-act="page" data-id="1">${esc(tr('Suivante'))}</button></nav></div></main></div>`;
-  }
-  function guide() {
-    const parts = [];
-    codexGuide().forEach((l) => { if (l.h) parts.push({ h: l.h, p: [] }); else if (l) parts[parts.length - 1].p.push(l); });
-    const pic = (dir, ids) => `<div class="mfm-icons" aria-hidden="true">${ids.map((i) => `<img src="assets/ui/${dir}/${i}.png" alt="">`).join('')}</div>`;
-    const extra = { 0: pic('sanctuaries', ['olympe', 'khemet']), 2: pic('build-icons', ['oly_hoplite', 'oly_serpent', 'oly_geant']),
-      4: `<div class="mfm-icons is-keys" aria-hidden="true">${[1, 2, 3, 4].map((i) => `<kbd>${esc(keyLabel(Keybinds.get('power' + i)))}</kbd>`).join('')}</div>` };
-    return `<div class="mfm-bg is-dim">${img('bg-codex.jpg')}</div><div class="mfm-fade"></div><div class="mfm-page">${head(tr('Guide'))}<main class="mfm-guide" tabindex="0">`
-      + parts.map((s, i) => `<section class="mfm-panel"><h2>${esc(s.h)}</h2>${s.p.map((l) => `<p>${esc(l)}</p>`).join('')}${extra[i] || ''}</section>`).join('') + '</main></div>';
   }
 
   /* --- Pause and end of the game --- */
@@ -359,13 +345,14 @@ const MFMenu = (function () {
   }
 
   /* --- State → page --- */
-  const INNER = { sandbox: ['sable', sandbox], multi: ['multi', multi], options: ['options', options], codex: ['codex', codex], pause: ['pause', pause], over: ['fin', over],
+  const INNER = { sandbox: ['sable', sandbox], multi: ['multi', multi], options: ['options', options], codex: ['codex', () => CodexUI.hub()], pause: ['pause', pause], over: ['fin', over],
     defis: ['defis', () => Trials3D.page()],   // js3d/trials-ui.js
     profil: ['profil', () => ProfileUI.page()],   // js3d/profile-ui.js
     compte: ['compte', () => AccountUI.page()],   // js3d/accounts-ui.js
     decks: ['decks', () => MFDeckUI.decks()], collection: ['collection', () => MFDeckUI.collection()], lots: ['sortelle', () => MFDeckUI.sortelle()],   // js3d/decks-ui.js
     ways: ['facons', () => MFDeckUI.ways()], loot: ['butin', () => MFDeckUI.loot()] };   // only shown by the lesson on decks ; after a victory, see screen()
-  const VIEW_OF = { vol: robbed, guet: () => MFDeckUI.watch(), accueil: cardsHome, choix: cardsChoice, fresque: fresco, histoire: story, guide: guide, attente: loading, epilogue: epilogue, recompense: reward, athena: () => Trials3D.scene(duration(MFQuests.held(MFQuests.waiting()))) };   // js3d/trials-ui.js
+  const VIEW_OF = { vol: robbed, guet: () => MFDeckUI.watch(), accueil: cardsHome, choix: cardsChoice, fresque: fresco, histoire: story, guide: () => CodexUI.guide(), creatures: () => CodexUI.creatures(), pouvoirs: () => CodexUI.gifts(),   // js3d/codex-ui.js
+     attente: loading, epilogue: epilogue, recompense: reward, athena: () => Trials3D.scene(duration(MFQuests.held(MFQuests.waiting()))) };   // js3d/trials-ui.js
   let looting = false;   // the end screen gives way to the opponent's deck
   Object.values(INNER).forEach((v) => { VIEW_OF[v[0]] = v[1]; });
   function screen() {   // '' = nothing to show, the game (or the 2D canvas menus) has the screen
@@ -377,7 +364,7 @@ const MFMenu = (function () {
     if (game && (ui.mode === 'menu' || ui.mode === 'faction' || (ui.mode === 'over' && looting)) && MFCollection.loot()) return 'butin';   // cards left undrawn wait here
     if (ui.mode === 'menu' || ui.mode === 'faction') return style() === 'fresque' ? 'fresque' : ui.mode === 'faction' ? 'choix' : 'accueil';
     if (!game) return '';
-    if (ui.mode === 'codextext') return ui.codexPage === 'guide' ? 'guide' : 'histoire';
+    if (ui.mode === 'codextext') return ['guide', 'creatures', 'pouvoirs'].indexOf(ui.codexPage) >= 0 ? ui.codexPage : 'histoire';
     if (ui.mode === 'play') return game.loading() == null ? '' : 'attente';
     if (ui.mode === 'over' && game.world().tutorial) return 'epilogue';   // the introduction cannot be lost
     return INNER[ui.mode] ? INNER[ui.mode][0] : '';
@@ -427,12 +414,14 @@ const MFMenu = (function () {
       c.querySelector('img').src = ART + PORTRAIT[id]; c.querySelector('b').textContent = FACTIONS[id].nom;
     });
     each('[data-act="side"]', (b) => b.setAttribute('aria-pressed', ui[b.dataset.side === 'left' ? 'sandboxLeft' : 'sandboxRight'] === b.dataset.id));
+    showChosen();
     one('.mfm-story', (m) => {
       const all = pages(CODEX_HISTOIRE), t = all[page = Math.max(0, Math.min(all.length - 1, page))], len = t.length * (MFI18N.getLang() === 'zh' ? 2.2 : 1);
       const p = m.querySelector('article p'), cap = document.createElement('span');
       cap.textContent = t[0]; p.replaceChildren(cap, t.slice(1));
       p.style.setProperty('--size', len > 930 ? 26 : len > 780 ? 28 : 30); p.parentNode.scrollTop = 0;
       m.querySelector('.mfm-card img').src = ART + pageArt(page);
+      const sky = pageSky(page), link = m.querySelector('[data-act="codex-story"]'); link.hidden = !sky; if (sky) { link.dataset.id = sky; link.textContent = tr('Voir ses créatures'); }
       each('[data-act="goto"]', (b) => { if (+b.dataset.id === page) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
       each('[data-act="page"]', (b) => { b.setAttribute('aria-disabled', !all[page + +b.dataset.id]); });
     });
@@ -462,10 +451,18 @@ const MFMenu = (function () {
   }
 
   // Decks and lots change under the player's hand: same page again, keyboard focus and scrolling kept.
+  /* Codex: the lineage or the chapter on screen stays in sight in its column, which is a row on a phone. The page itself does not move. */
+  function showChosen() {
+    const rail = stage.querySelector('.mfx-rail'), b = rail && rail.querySelector('[aria-pressed="true"]'); if (!b) return;
+    const R = rail.getBoundingClientRect(), B = b.getBoundingClientRect(), by = (lo, hi, from, to) => (lo < from ? lo - from : hi > to ? hi - to : 0);
+    rail.scrollLeft += by(B.left, B.right, R.left, R.right); rail.scrollTop += by(B.top, B.bottom, R.top, R.bottom);
+  }
+  const SCROLLS = 'main, .mfd-list, .mfd-row, .mfx-rail, .mfx-shelves';
   function redraw() {
-    const a = document.activeElement, d = a && root.contains(a) && a.dataset.act ? a.dataset : null, tops = [...stage.querySelectorAll('main, .mfd-list, .mfd-row')].map((e) => [e.scrollTop, e.scrollLeft]);
+    const a = document.activeElement, d = a && root.contains(a) && a.dataset.act ? a.dataset : null, tops = [...stage.querySelectorAll(SCROLLS)].map((e) => [e.scrollTop, e.scrollLeft]);
     stage.innerHTML = VIEW_OF[screen()](); paint();
-    stage.querySelectorAll('main, .mfd-list, .mfd-row').forEach((e, i) => { if (tops[i]) { e.scrollTop = tops[i][0]; e.scrollLeft = tops[i][1]; } });
+    stage.querySelectorAll(SCROLLS).forEach((e, i) => { if (tops[i]) { e.scrollTop = tops[i][0]; e.scrollLeft = tops[i][1]; } });
+    showChosen();
     const b = d && [...stage.querySelectorAll(`[data-act="${d.act}"]`)].find((e) => e.dataset.id === d.id); if (b) b.focus({ preventScroll: true });
     const f = stage.querySelector('.mfd-naming input'); if (f && f !== document.activeElement) { f.focus(); f.select(); }   // within the click, or a phone would not open its keyboard
   }
@@ -499,6 +496,7 @@ const MFMenu = (function () {
     else if (/^(deck|col|lot|loot)-/.test(name)) { if (MFDeckUI.act(name, id, ui)) redraw(); }
     else if (name === 'profile') ui.mode = 'profil';
     else if (name === 'account') { AccountUI.open(); ui.accountFrom = ui.mode; ui.mode = 'compte'; }
+    else if (name.startsWith('codex-')) { if (CodexUI.act(name, id, ui)) redraw(); }
     else if (name.startsWith('acc-')) AccountUI.act(name, id, el);
     else if (name === 'options') { ui.optionsFrom = ui.mode === 'pause' ? 'pause' : 'menu'; ui.mode = 'options'; }
     else if (name === 'mode') {
@@ -516,7 +514,7 @@ const MFMenu = (function () {
     else if (name === 'level') { ui.difficulty = id; paint(); }
     else if (name === 'play' && MFProgress.unlocked('ia') && !factionLocked(god) && !shut(god)) start(god);
     // Inner screens (3D)
-    else if (name === 'entry') { if (id === 'bestiaire') openBestiaireOverlay(); else { ui.codexPage = id; page = 0; ui.mode = 'codextext'; } }
+    else if (name === 'entry') { if (id === 'bestiaire') openBestiaireOverlay(); else { if (ui.mode === 'codex') { page = 0; CodexUI.reset(); } ui.codexPage = id; ui.mode = 'codextext'; } }
     else if (name === 'film') MFIntro.replay();
     else if (name === 'page') { page += +id; paint(); }
     else if (name === 'goto') { page = +id; paint(); }
@@ -605,10 +603,11 @@ const MFMenu = (function () {
       if (toastEl.hidden === !!msg) toastEl.hidden = !msg;
       if (msg && toastEl.textContent !== msg) toastEl.textContent = msg;
     },
-    // Left and right arrows turn the pages of the story. True when the key was used.
+    // Left and right arrows turn the pages of the Codex. True when the key was used.
     turnPage: function (key) {
       const d = key === 'ArrowRight' ? 1 : key === 'ArrowLeft' ? -1 : 0;
-      if (!d || screen() !== 'histoire') return false;
+      if (!d || !game || ui.mode !== 'codextext') return false;
+      if (screen() !== 'histoire') { if (CodexUI.step(ui.codexPage, d)) redraw(); return true; }
       page += d; paint(); return true;
     },
     // A menu button has the keyboard focus: Enter and Space belong to it, not to the game shortcuts.

@@ -2630,7 +2630,10 @@ function codexGuide() {
 
 // Overlay Galerie 3D : iframe plein écran (viewer.html) par-dessus le canvas du jeu.
 // Partagé par les deux rendus (2D/3D) — la page viewer est autonome. Au Retour : revient au Codex.
-function openBestiaireOverlay() {
+/* target: what to show first, as a link of viewer.html ('oly_hoplite@3', 'asg_thorfall') ; from: page of the Codex to come back to, '' for its first page. */
+let _galleryFrom = '';
+function openBestiaireOverlay(target, from) {
+  _galleryFrom = from || '';
   if (typeof document === 'undefined') return;
   let ov = document.getElementById('mf-bestiaire-overlay');
   if (!ov) {
@@ -2656,7 +2659,7 @@ function openBestiaireOverlay() {
   const back = document.getElementById('mf-bestiaire-back');
   if (back) back.innerHTML = MFMenu.nav();
   // (re)charge le viewer à chaque ouverture (état frais)
-  frame.src = 'viewer.html';
+  frame.src = 'viewer.html?t=' + Date.now() + (target ? '#' + target : '');   // a new address each time: a change of target alone would not reload the page
   ov.style.display = 'block';
 }
 function bestiaireOpen() {
@@ -2672,8 +2675,8 @@ function closeBestiaireOverlay() {
     const frame = document.getElementById('mf-bestiaire-frame');
     if (frame) frame.src = 'about:blank';   // libère le contexte WebGL du viewer
   }
-  // de retour au Codex (le hub), quel que soit le rendu
-  if (typeof MFUI !== 'undefined') MFUI.mode = 'codex';
+  // de retour à la page du Codex d'où l'on vient, sinon à son accueil, quel que soit le rendu
+  if (typeof MFUI !== 'undefined') { MFUI.mode = _galleryFrom ? 'codextext' : 'codex'; if (_galleryFrom) MFUI.codexPage = _galleryFrom; }
 }
 
 /* --- Palette / direction artistique (docs/07) --- */
