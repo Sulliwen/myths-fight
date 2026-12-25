@@ -46,7 +46,7 @@ const MFMenu = (function () {
     if (m.id === 'multi' && !m.available) return tr('Un duel en ligne');
     if (!MFProgress.unlocked(m.id) && MFProgress.goal(m.id)) return fill(tr("{0} victoires contre l'IA {1} ({2} / {0})"), MFProgress.goal(m.id), AI_LEVELS[MFProgress.HARD_LEVEL].nom, MFProgress.wins(m.id));
     if (!m.available) return tr('Gagné');
-    return MFProgress.inMenu('intro') ? tr("Terminez l'introduction") : MFProgress.unlocked('ia') ? tr("Lancez une partie dans L'Arène") : tr('Suivez la leçon des decks');
+    return MFProgress.inMenu('intro') ? tr("Terminez l'introduction") : MFProgress.unlocked('ia') ? tr("Terminez une partie dans L'Arène") : tr('Suivez la leçon des decks');
   }
 
   function levelNote(id) {

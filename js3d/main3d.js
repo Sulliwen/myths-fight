@@ -55,7 +55,7 @@ function newGame(faction, level, opts) {
   resetCamera(player().side);   // cadre la vue sur le camp du joueur au début de chaque partie
 }
 // `rightFaction` fige l'adversaire (Recommencer / Rejouer) ; omis = tiré au sort.
-function startGame(faction, level, rightFaction) { MFProgress.arenaStarted(); MFUI.controlledSide = 'left'; newGame(faction, level, { rightFaction: rightFaction }); MFUI.mode = 'play'; }
+function startGame(faction, level, rightFaction) { MFUI.controlledSide = 'left'; newGame(faction, level, { rightFaction: rightFaction }); MFUI.mode = 'play'; }
 // Duel en ligne (js3d/duel.js).
 function startDuel(D) { MFUI.controlledSide = D.side; newGame(D.left, 'debutant', { rightFaction: D.right, duel: D }); MFUI.mode = 'play'; }
 // Relance la partie en cours avec les mêmes panthéons (et le même niveau d'IA).
@@ -1343,7 +1343,10 @@ const DEMO = window.PowerDemo;   // ?pouvoir=asgard.thorfall : one divine power,
 if (DEMO) DEMO.launch(); else if (Duel.resume() || Duel.invited()) {} else if (FACTIONS[TRY]) startGame(TRY, 'debutant', TRY === 'olympe' ? 'khemet' : 'olympe'); else MFIntro.launch();   // opening film, over the menu
 // Une victoire peut ouvrir un mode de jeu (js/progress.js) ; l'écran de fin lit world.progress.
 function recordWin() {
-  if (!world.sandbox && !world.tutorial && !world.debugged) MFProgress.played(player().faction);   // won or lost: opens the Codex (docs/06)
+  if (!world.sandbox && !world.tutorial && !world.debugged) {   // won or lost (docs/06 « Déblocage des modes »)
+    MFProgress.played(player().faction);   // opens the Codex
+    if (!world.trial && !world.duel) MFProgress.arenaPlayed();   // opens the trials of the gods and the online duel
+  }
   if (world.duel) return;   // online: only the stake, settled by js3d/duel.js. No embers, or two friends could make them at will (docs/06 §2)
   if (!world.sandbox && !world.tutorial && !world.debugged) for (const id in QUESTS) {   // the quests against the gods (docs/20): each opened by the first defeat against its god, then every game counts, won or lost
     const o = world.oar, carried = id === 'rame' && o && o.quest; if (!MFQuests.needed(id)) continue;

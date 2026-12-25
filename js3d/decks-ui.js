@@ -32,6 +32,7 @@ const MFDeckUI = (function () {
   const lineages = (d) => FACTIONS[d.faction].lineages.map((l) => l.creatureId).concat(towersOf(d.faction));   // one tab, one row: the tower too
   const total = (d) => { const t = MFDecks.count(d); return t.terre + t.ciel; };
   const btn = (act, id, label, cls, off) => `<button type="button"${cls ? ` class="${cls}"` : ''} data-act="${act}" data-id="${id}"${off ? ' aria-disabled="true"' : ''}>${esc(label)}</button>`;
+  const toTrials = () => (MFProgress.unlocked('defi') ? btn('mode', 'defi', tr('Défi des dieux')) : `<small>${esc(tr("Terminez une partie dans L'Arène"))}</small>`);   // where a power is won, or how to get there
 
   /* Choice of the order of the cards, kept from one visit to the next (MFSettings). Keys 1, 2, 3...: see sortKey (js/menu-ui.js). */
   const sortOf = (key) => (DeckLesson.active() ? 'lignee' : MFSettings.get(key));   // the lesson speaks of lineages
@@ -66,7 +67,7 @@ const MFDeckUI = (function () {
   const chip = (key) => (RANK_KEY.test(key) && MFCollection.level(key) > 1 ? `<em class="mfd-lvl">${esc(fill(tr('Niv. {0}'), MFCollection.level(key)))}</em>` : '');
   function cardHtml(d, c) {
     const n = MFDecks.copies(d, c.key), own = MFCollection.owned(c.key), name = nameOf(c, d.faction), rank = rankOf(c), full = fullName(c, d.faction), kind = kindOf(c), pic = artOf(c, d.faction);
-    if (!own && !n) return `<article class="mfd-card is-back" aria-label="${esc(fill(tr('Carte à obtenir : {0}'), full))}">${img(ART + 'card-dos.jpg')}<div><b>${esc(name)}</b>${rank ? `<i>${NUMERALS[rank]}</i>` : ''}${rank === 7 ? `<small>${esc(tr('Épreuve à venir'))}</small>` : !rank ? btn('mode', 'defi', tr('Défi des dieux')) : btn('deck-lots', '', tr('Cartomancienne'))}</div></article>`;
+    if (!own && !n) return `<article class="mfd-card is-back" aria-label="${esc(fill(tr('Carte à obtenir : {0}'), full))}">${img(ART + 'card-dos.jpg')}<div><b>${esc(name)}</b>${rank ? `<i>${NUMERALS[rank]}</i>` : ''}${rank === 7 ? `<small>${esc(tr('Épreuve à venir'))}</small>` : !rank ? toTrials() : btn('deck-lots', '', tr('Cartomancienne'))}</div></article>`;
     const why = MFDecks.refusal(c.key), step = (by, sign, label, off) => `<button type="button" data-act="deck-step" data-id="${c.key}/${by}" aria-label="${esc(fill(label, full))}"${off ? ' aria-disabled="true"' : ''}>${sign}</button>`;
     return `<article class="mfd-card ${kind}${n ? ' is-in' : ''}" aria-label="${esc(full)}"><div class="mfd-pic">${img(pic)}${rank ? `<i>${NUMERALS[rank]}</i>` : ''}${chip(c.key)}</div><b${name.length > 15 ? ' class="is-long"' : ''}>${esc(name)}</b>`
       + `<div class="mfd-step">${step(-1, '−', tr('Retirer une carte : {0}'), !n)}<span${n > own ? ' class="is-over"' : ''} title="${esc(why === 'divine' && !n ? tr('Une seule carte de rang VII par deck') : fill(tr('Dans ce deck : {0}. Dans votre collection : {1}.'), n, own))}"><strong>${n}</strong> / ${Math.min(own, c.max)}</span>${step(1, '+', tr('Ajouter une carte : {0}'), !!why)}</div></article>`;
@@ -110,7 +111,7 @@ const MFDeckUI = (function () {
     const of = (kind) => cardsOf(d.faction).filter((c) => c.kind === kind).map((c) => cardHtml(d, c)).join(''), open = FACTIONS[d.faction].powers[0], first = open.nom;
     const have = MFCollection.hasPower(d.faction, 0);
     const door = have ? `<article class="mfd-card is-pouvoir is-in" aria-label="${esc(first)}"><div class="mfd-pic">${img(powerArt(open))}</div><b>${esc(first)}</b><div class="mfd-step is-fixed"><span>${esc(tr('Ouverture'))}</span></div></article>`
-      : `<article class="mfd-card is-back" aria-label="${esc(fill(tr('Carte à obtenir : {0}'), first))}">${img(ART + 'card-dos.jpg')}<div><b>${esc(first)}</b>${btn('mode', 'defi', tr('Défi des dieux'))}</div></article>`;
+      : `<article class="mfd-card is-back" aria-label="${esc(fill(tr('Carte à obtenir : {0}'), first))}">${img(ART + 'card-dos.jpg')}<div><b>${esc(first)}</b>${toTrials()}</div></article>`;
     return `${bar(tr('Ciel'))}${door}${of('pouvoir')}`
       + `<section class="mfd-info is-two"><div><h3>${esc(have ? tr("Pouvoir d'ouverture") : tr('Pouvoirs à gagner'))}</h3><p>${esc(!have ? tr("Ces cartes puissantes ne s'achètent pas. Remportez l'épreuve d'un dieu, et son pouvoir est à vous.") : fill(tr('{0} est là dès le début, en plus des 40 cartes. Les autres pouvoirs se posent sur le Sanctuaire.'), first))}</p></div></section>`;
   }
