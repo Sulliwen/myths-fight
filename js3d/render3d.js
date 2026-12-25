@@ -1131,6 +1131,7 @@ function syncScene(world, t, dt) {
     o.core.material = emat(SIDE_COL[side].accent, 0.3 + 0.65 * ratio);
     o.group.position.y = s.flash > 0 ? (fxr() - 0.5) * 0.08 : 0;
   }
+  Skills3D.sync(world);   // marks of the skills on the ground (skills3d.js, docs/24)
   Powers3D.sync(world, dt);   // divine powers in the scene (powers3d.js, docs/19)
 }
 

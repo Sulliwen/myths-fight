@@ -1863,6 +1863,67 @@ const DECK_RULES = { pile: 20, copies: 5, divine: 1, power: 1, artefact: 1, maxD
  * levelMax: of a card ; each: points in one characteristic ; base: levels every building has in a match with cards, on both sides, on top of the points.
  * The AI gets a share of the points the player placed (AI_LEVELS[].points), on its cards of the same ranks, placed in the order `ai`. « à équilibrer » */
 const STAT_POINTS = { levelMax: 12, each: 5, base: { hp: 1, dmg: 1 }, ai: ['hp', 'dmg', 'atkSpeed'] };
+/* Lineage cards (docs/17 « La carte de lignée »): one per lineage, which carries its skill tree. levels: mastery it takes to be at level 1, 2... ; a finished game gives `win` or `loss` (a lost one must last `after` seconds)
+ * to each lineage that reached `rank` in it. « à équilibrer » */
+const LINEAGE_CARD = { levels: [0, 4, 10, 20, 35, 55], win: 2, loss: 1, after: 360, rank: 2 };
+/* The skill tree (docs/24, js/skills.js): the same fifteen places for every lineage. rank: of the creatures it changes, and the one to reach before taking it ; from: a place opens once one of these is taken (none: the foot of the tree).
+ * L: attack, C: control, R: defence. */
+const SKILL_TREE = {
+  A1: { rank: 2, from: [] }, B1: { rank: 2, from: [] },
+  L1: { rank: 3, from: ['A1'] }, R1: { rank: 3, from: ['B1'] },
+  L2: { rank: 4, from: ['L1'] }, R2: { rank: 4, from: ['R1'] },
+  L3: { rank: 5, from: ['L2'] }, C1: { rank: 5, from: ['L2', 'R2'] }, R3: { rank: 5, from: ['R2'] },
+  L4: { rank: 6, from: ['L3'] }, C2: { rank: 6, from: ['C1'] }, R4: { rank: 6, from: ['R3'] },
+  L5: { rank: 7, from: ['L4'] }, C3: { rank: 7, from: ['C2'] }, R5: { rank: 7, from: ['R4'] },
+};
+/* What each lineage puts in it. branches: names of the left, middle and right ones ; paths: ready-made ones, in order of rank, followed by the AI ;
+ * a skill: fx (its rule in js/skills.js), n (its numbers: shares, seconds, distances), nom, does, myth. A lineage left out has no tree yet. « à équilibrer » */
+const LINEAGE_SKILLS = (function () {
+  const pct = (v) => Math.round(v * 100), put = (s, ...v) => v.reduce((t, x, i) => t.replace('{' + i + '}', x), s).replace(/ (?=[%s]( |\.|,|$))/g, '\u00a0');   // a number stays with its unit
+  return {
+    oly_limier: {
+      branches: { L: () => tr('La Traque'), C: () => tr('Le Seuil'), R: () => tr('La Garde') },
+      paths: [
+        { nom: () => tr('Le Chasseur'), why: () => tr('Tue et repart'), own: ['A1', 'L1', 'L2', 'L3', 'L4', 'L5'] },
+        { nom: () => tr('Le Portier'), why: () => tr('Personne ne passe'), own: ['B1', 'R1', 'R2', 'C1', 'C2', 'C3'] },
+        { nom: () => tr('Le Venimeux'), why: () => tr('Le frapper coûte cher'), own: ['B1', 'R1', 'R2', 'R3', 'R4', 'R5'] },
+        { nom: () => tr('Le Touche-à-tout'), why: () => tr('Renonce au sommet'), own: ['A1', 'B1', 'L1', 'R1', 'L2', 'C1'] },
+      ],
+      skills: {
+        A1: { fx: 'scent', icon: 'nose', n: { vision: 0.25 }, nom: () => tr("Flair d'Épire"), does: (n) => put(tr("Vision +{0} %. Parmi les proies à portée, il mord d'abord la plus blessée."), pct(n.vision)),
+          myth: () => tr("Aristote cite les molosses de chasse d'Épire (Histoire des animaux, IX, 1).") },
+        B1: { fx: 'spikes', icon: 'collar', n: { back: 0.1 }, nom: () => tr('Collier clouté'), does: (n) => put(tr('Renvoie {0} % des dégâts de mêlée à celui qui le frappe.'), pct(n.back)),
+          myth: () => tr('Varron décrit ce collier à clous, qui protège les chiens de berger des loups (II, 9).') },
+        L1: { fx: 'leap', icon: 'leap', n: { more: 0.5 }, nom: () => tr('Premier bond'), does: (n) => put(tr('Sa première morsure sur une nouvelle proie est un bond : dégâts +{0} %.'), pct(n.more)),
+          myth: () => tr('Orthros sentit venir Héraclès et se jeta sur lui (Apollodore, II, 5, 10).') },
+        R1: { fx: 'herd', icon: 'bull', n: { dr: 0.1, radius: 36 }, nom: () => tr('Gardien du troupeau'), does: (n) => put(tr('Les créatures alliées proches subissent {0} % de dégâts en moins. Ne se cumule pas.'), pct(n.dr)),
+          myth: () => tr('Orthros gardait les bœufs rouges de Géryon (Apollodore, II, 5, 10).') },
+        L2: { fx: 'rush', icon: 'bone', n: { more: 0.3, dur: 3 }, nom: () => tr('Curée'), does: (n) => put(tr('Après avoir tué : vitesse et cadence +{0} % pendant {1} s.'), pct(n.more), n.dur),
+          myth: () => tr('Invention du jeu, tirée de la chasse à courre.') },
+        R2: { fx: 'watch', icon: 'eyes', n: { less: 0.5 }, nom: () => tr('Une tête veille'), does: () => tr('Les étourdissements durent moitié moins longtemps sur lui.'),
+          myth: () => tr("Invention du jeu : à deux têtes, on ne dort jamais tout à fait.") },
+        L3: { fx: 'raw', icon: 'fang', n: { heal: 0.15 }, nom: () => tr('Chair crue'), does: (n) => put(tr('Il récupère en PV {0} % des dégâts de ses morsures.'), pct(n.heal)),
+          myth: () => tr('« Mangeur de chair crue » : le nom que lui donne Hésiode (Théogonie, 311).') },
+        C1: { fx: 'howl', icon: 'howl', n: { weaken: 0.2, dur: 4, radius: 40, calm: 4 }, nom: () => tr("Voix d'airain"), does: (n) => put(tr('En entrant au combat, il aboie : les ennemis proches infligent {0} % de dégâts en moins pendant {1} s.'), pct(n.weaken), n.dur),
+          myth: () => tr("« Le chien d'Hadès à la voix d'airain » (Hésiode, Théogonie, 311).") },
+        R3: { fx: 'snakes', icon: 'snake', n: { share: 0.12, dur: 3 }, nom: () => tr('Échine de serpents'), does: (n) => put(tr('Qui le frappe en mêlée est mordu à son tour : venin pendant {0} s.'), n.dur),
+          myth: () => tr('Des têtes de serpents lui poussent sur le dos (Apollodore, II, 5, 12).') },
+        L4: { fx: 'chain', icon: 'chain', n: {}, nom: () => tr('Chaîne rompue'), does: () => tr('Rien ne le ralentit. Chaque proie tuée lui rend son Premier bond.'),
+          myth: () => tr("Héraclès le tira au jour avec des chaînes d'adamant (Ovide, Métamorphoses, VII, 412).") },
+        C2: { fx: 'threshold', icon: 'gate', n: { slow: 0.4, dur: 4, reach: 40, past: 3 }, nom: () => tr('Nul ne ressort'), does: (n) => put(tr('Un ennemi qui le dépasse est ralenti de {0} % pendant {1} s.'), pct(n.slow), n.dur),
+          myth: () => tr('Il flatte ceux qui entrent et dévore ceux qui veulent sortir (Hésiode, Théogonie, 769-773).') },
+        R4: { fx: 'foam', icon: 'drops', n: { share: 0.12, dur: 4, every: 2, radius: 12, ahead: 8 }, nom: () => tr("Écume d'aconit"), does: (n) => put(tr('Là où il se bat, sa bave laisse une flaque de venin pendant {0} s.'), n.dur),
+          myth: () => tr("L'aconit est né de son écume (Ovide, Métamorphoses, VII, 415-419).") },
+        L5: { fx: 'maw', icon: 'maw', n: { preys: 5 }, nom: () => tr('Cinquante gueules'), does: () => tr("Il mord jusqu'à cinq proies à la fois, au lieu de trois."),
+          myth: () => tr('« Aux cinquante têtes » (Hésiode, Théogonie, 312).') },
+        C3: { fx: 'gate', icon: 'key', n: { hold: 1 }, nom: () => tr('La porte est partout'), does: (n) => put(tr('La Tétanie saisit aussi un être divin entouré des siens, et tient {0} s après la morsure.'), n.hold),
+          myth: () => tr("Récit du jeu : il ne garde plus la porte, elle est partout où il se couche.") },
+        R5: { fx: 'tail', icon: 'tail', n: { every: 6, radius: 24, push: 14, share: 0.12, dur: 3 }, nom: () => tr('Queue de dragon'), does: (n) => put(tr('Toutes les {0} s, sa queue balaie derrière lui : ennemis repoussés et envenimés.'), n.every),
+          myth: () => tr("Sa queue est celle d'un dragon (Apollodore, II, 5, 12).") },
+      },
+    },
+  };
+})();
 /* « Défi des dieux » (docs/20, js/trials.js): each god is an opponent, who plays the pantheon the trial belongs to. « à équilibrer »
  * power: the one he strikes with, and the one to win ; hold: seconds to last ; ai: how he plays his cards (AI_GOD) ; gold: what he gets on top of his income, per second ;
  * first, every: seconds before his first strike, then between two ; min: creatures it takes to be worth one ; level: of his power at the start, one more every `grow` seconds. */
@@ -3296,7 +3357,7 @@ const Sound = (function () {
     if (!ensure() || ac.state !== 'running') return;    // attend le 1er geste utilisateur (resume)
     let want = null;
     if (mode === 'menu' || mode === 'faction' || mode === 'multi' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext' || mode === 'defis' || mode === 'sandbox' || mode === 'profil' || mode === 'compte' || mode === 'admin') want = 'menu';
-    else if (mode === 'decks' || mode === 'collection' || mode === 'lots' || mode === 'ways' || mode === 'loot') want = 'decks';
+    else if (mode === 'decks' || mode === 'collection' || mode === 'lignee' || mode === 'lots' || mode === 'ways' || mode === 'loot') want = 'decks';
     else if (mode === 'play' || mode === 'pause') want = TRACKS[faction] ? faction : 'olympe';
     // 'over' → want = null : on coupe la musique pour laisser sonner le sting de fin.
     ducked = (mode === 'pause');

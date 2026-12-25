@@ -12,7 +12,7 @@
  * Look: assets/ui/menus/tutorial.css.
  * ===================================================================== */
 const DeckLesson = (function () {
-  const LINE = 'oly_hoplite', OTHER = 'oly_chasseur', GAP = LINE + '.5', SPARE = LINE + '.4', FOE = 'khemet';   // practice deck: rank 5 is missing, and its places went to rank 4
+  const LINE = 'oly_hoplite', OTHER = 'oly_chasseur', HOUND = 'oly_limier', GAP = LINE + '.5', SPARE = LINE + '.4', FOE = 'khemet';   // practice deck: rank 5 is missing, and its places went to rank 4
   const CHECK_T = 0.9, LEAVE_MS = 500;   // LEAVE_MS: real time, a click meant for the step before must not leave the lesson
   const fill = (s, ...v) => MFMenu.fill(s, ...v), card = (key) => MFDecks.copies(MFDecks.cur(), key);
   let on = false, at = -1, S = null;
@@ -43,6 +43,8 @@ const DeckLesson = (function () {
       goals: () => [[tr("Placer un point avec l'un des boutons +"), () => MFDecks.unplaced(MFDecks.cur()) < S.had]] },
     { title: () => tr('Votre collection'), mode: 'collection', show: [LINE, LINE + '.1'], spot: () => '.mfd-detail',
       text: () => [tr("Chaque carte obtenue est un exemplaire. Un deck n'utilise que ceux que vous possédez."), fill(tr('{0} cartes identiques, hors de vos decks, donnent au choix une carte du rang suivant, ou la même, un niveau plus haut : elle recevra un point de plus.'), LOTS.fuse)] },
+    { title: () => tr('La carte de lignée'), mode: 'lignee', spot: () => '.mfl-scene', enter: () => LineageUI.show(HOUND),
+      text: () => [tr("Chaque lignée a la sienne, qui porte son arbre de compétences. Elle monte de niveau quand vous jouez la lignée."), tr("En partie, à chaque nouveau rang, vous choisissez une compétence : une par niveau de la carte, au plus."), tr('Ici, vous préparez votre voie à l\'avance.')] },
     { title: () => tr('Trois façons d\'obtenir des cartes'), mode: 'ways', spot: () => '.mfd-ways main',
       text: () => [tr("Battre l'IA, battre un joueur, ou aller chez la Cartomancienne."), tr('Entre joueurs, si les deux mettent leur deck en jeu, le gagnant pioche dans celui du perdant.')] },
     { title: () => tr("Battre l'IA"), mode: 'loot', spot: () => '.mfd-loot-spread',
@@ -121,7 +123,7 @@ const DeckLesson = (function () {
     root.classList.toggle('is-flip', hidden(true) < hidden(false));   // its usual side when both hide as much
   }
   function sync(dt) {   // after the menu, every frame
-    if (!on && MFUI.mode === 'decks' && MFProgress.lessonDue() && !MFCollection.reward()) start();   // first visit
+    if (!on && MFUI.mode === 'decks' && MFProgress.lessonDue() && !MFCollection.reward() && !MFCollection.arrival()) start();   // first visit
     if (on && MFUI.mode !== (STEPS[at].mode || 'decks')) stop();   // the player left
     if (root.hidden === on) root.hidden = !on;
     if (!on) { shown = ''; return; }

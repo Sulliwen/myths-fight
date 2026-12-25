@@ -36,7 +36,17 @@ function lootTier(world, side) {
 /* Characteristics of a lineage: the creature's, or those of a tower. */
 const statsOfRef = (ref) => (BUILDING_DEFS[ref].type === 'tower' ? CFG.tower.stats : CFG.statUpgrade.stats);
 /* Online, the points of a deck travel on its cards ({ kind, ref, rank, n, p }) ; read back, they stay within what a card can take. The level of the other player is only known to their own browser: it is not checked. */
-const withPoints = (lines, pts) => lines.map((l) => (pts[cardKey(l)] ? Object.assign({}, l, { p: pts[cardKey(l)] }) : l));
+const withPoints = (lines, pts, levels) => lines.map((l) => { const p = pts[cardKey(l)], t = l.kind === 'lignee' && levels && levels[l.ref]; return p || t ? Object.assign({}, l, p ? { p: p } : {}, t ? { t: t } : {}) : l; });   // t: level of the lineage card (docs/24), on the rank 1 card
+/* Levels of the lineage cards that came with a deck: { creature id → 1 to 6 }. */
+function treesIn(lines) { const out = {}; for (const l of lines) if (l.kind === 'lignee' && BUILDING_DEFS[l.ref] && BUILDING_DEFS[l.ref].type === 'recruit') out[l.ref] = Math.max(1, Math.min(LINEAGE_CARD.levels.length, l.t | 0)); return out; }
+/* Level of a lineage card (docs/17) with this mastery: { level, into: mastery since that level, need: from it to the next, 0 at the top }. */
+function lineLevel(xp) { const L = LINEAGE_CARD.levels; let i = L.length - 1; while (xp < L[i]) i--; return { level: i + 1, into: xp - L[i], need: i + 1 < L.length ? L[i + 1] - L[i] : 0 }; }
+/* A path prepared beforehand: at most as many skills as a card has levels, each linked to the foot of the tree. */
+function cleanPath(ids) {
+  const out = [], todo = Object.keys(SKILL_TREE).filter((id) => Array.isArray(ids) && ids.indexOf(id) >= 0);   // in order of rank
+  for (const id of todo) { const from = SKILL_TREE[id].from; if (out.length < LINEAGE_CARD.levels.length && (!from.length || from.some((k) => out.indexOf(k) >= 0))) out.push(id); }
+  return out;
+}
 function pointsIn(lines) {
   const out = {};
   for (const l of lines) {
@@ -61,7 +71,7 @@ function turnDue(l, i) { const k = l.due[l.got.length], j = l.keys[i] === k ? i 
  * Real accounts will draw on the server (docs/17), so plain chance is enough here ; `rnd` is only for the tests. */
 const MFCollection = (function () {
   const KEY = 'mythfight_collection', L = LOTS, FIRST = 'olympe', SKIES = Object.keys(CARD_DECKS);
-  let s = null, isNew = false, kept = null;   // losses: [{ sky, keys, duel, here }], cards taken by an opponent and not shown yet ; here: the player was there at the end of the match ; kept: the player's cards, put aside during a lesson ; own: { key → copies } ; skies: open pantheons ; rewards: [{ sky, why }], opened but not shown yet ; wins: duels won, read by js/profile.js ; unseen: keys of cards bought at the fortune teller's, already owned, not shown yet ; loots: [{ id, sky, keys, n, got }], decks of beaten opponents, face down: n cards to draw, got = places already drawn 
+  let s = null, isNew = false, kept = null;   // lines: { creature id → what its lineage card remembers, see line() } ; arrivals: [{ ref, gift }], lineage cards not shown yet ; losses: [{ sky, keys, duel, here }], cards taken by an opponent and not shown yet ; here: the player was there at the end of the match ; kept: the player's cards, put aside during a lesson ; own: { key → copies } ; skies: open pantheons ; rewards: [{ sky, why }], opened but not shown yet ; wins: duels won, read by js/profile.js ; unseen: keys of cards bought at the fortune teller's, already owned, not shown yet ; loots: [{ id, sky, keys, n, got }], decks of beaten opponents, face down: n cards to draw, got = places already drawn 
   const isOpen = (sky) => s.skies.indexOf(sky) >= 0 || (MFSettings.get('allCards') && !!CARD_DECKS[sky]);
   const here = () => MFDecks.cur().faction;
   const lineages = (sky) => FACTIONS[sky || here()].lineages.map((l) => l.creatureId).concat(towersOf(sky || here()));   // the tower is collected as a lineage is
@@ -74,7 +84,19 @@ const MFCollection = (function () {
   function giveStarter(own, sky) { for (const line of CARD_DECKS[sky]) if (hasRank(line)) { const k = cardKey(line); own[k] = (own[k] || 0) + (line.kind === 'tour' ? L.towers : line.n); } }
   function fresh() {
     const own = {}; giveStarter(own, FIRST);
-    return { own: own, met: {}, levels: {}, won: {}, skies: [FIRST], rewards: [], unseen: [], loots: [], losses: [], embers: L.embers, wins: 0, seq: 0, era: 2 };   // era: which gods have taken their powers back, for older collections
+    return { own: own, met: {}, levels: {}, lines: {}, arrivals: [], won: {}, skies: [FIRST], rewards: [], unseen: [], loots: [], losses: [], embers: L.embers, wins: 0, seq: 0, era: 2 };   // era: which gods have taken their powers back, for older collections
+  }
+  /* --- Lineage cards (docs/17 « La carte de lignée »): one per lineage met, for good. Not among the cards: no deck, no draw, no stake, no burning. --- */
+  const isLineage = (ref) => !!CREATURES[ref], metLine = (ref) => [1, 2, 3, 4, 5, 6, 7].some((r) => s.met[ref + '.' + r] || s.own[ref + '.' + r] > 0);
+  const blankLine = () => ({ xp: 0, games: 0, wins: 0, best: 0, born: 0, path: [] });   // xp: mastery ; best: highest rank of a dwelling ; born: of a creature ; path: skills marked beforehand
+  const lineOf = (ref) => s.lines[ref] || blankLine();
+  /* The first card of a lineage is about to join the collection: its lineage card comes with it, and a rank 1 card when the player would have none. */
+  function arrive(keys) {
+    for (const k of keys) {
+      const m = RANK_KEY.exec(k), ref = m && m[1]; if (!m || !isLineage(ref) || metLine(ref) || s.arrivals.some((a) => a.ref === ref)) continue;
+      const gift = !(s.own[ref + '.1'] > 0) && keys.indexOf(ref + '.1') < 0; if (gift) s.own[ref + '.1'] = 1;
+      s.arrivals.push({ ref: ref, gift: gift });
+    }
   }
   function meet() { for (const k in s.own) if (s.own[k] > 0) s.met[k] = 1; }
   function save() { if (kept) return; meet(); try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
@@ -89,6 +111,12 @@ const MFCollection = (function () {
     for (const k of known) { const n = Math.min(raw.levels && raw.levels[k] | 0, STAT_POINTS.levelMax - 1); if (n > 0) s.levels[k] = n; }
     // Until 2026-12-25 points were won by a lineage: each becomes a level of the card that paid for it (rank 1 for the first one, then three of each rank).
     if (!raw.levels && raw.points) for (const sky of SKIES) for (const ref of lineages(sky)) for (let i = 0; i < Math.min(raw.points[ref] | 0, 10); i++) { const k = ref + '.' + (Math.floor((i + 2) / 3) + 1); s.levels[k] = (s.levels[k] || 0) + 1; }
+    for (const sky of SKIES) for (const L of FACTIONS[sky].lineages) {
+      const r = raw.lines && raw.lines[L.creatureId]; if (!r || typeof r !== 'object') continue;
+      const l = blankLine(), num = (v, most) => Math.max(0, Math.min(most, Math.floor(+v) || 0));
+      l.xp = num(r.xp, 1e6); l.games = num(r.games, 1e6); l.wins = num(r.wins, 1e6); l.best = num(r.best, 7); l.born = num(r.born, 7); l.path = cleanPath(r.path); s.lines[L.creatureId] = l;
+    }
+    if (Array.isArray(raw.arrivals)) s.arrivals = raw.arrivals.filter((a) => a && isLineage(a.ref)).map((a) => ({ ref: a.ref, gift: !!a.gift }));
     if (Array.isArray(raw.skies)) s.skies = SKIES.filter((sky) => sky === FIRST || raw.skies.indexOf(sky) >= 0);
     if (Array.isArray(raw.rewards)) s.rewards = raw.rewards.filter((r) => r && s.skies.indexOf(r.sky) >= 0).map((r) => Object.assign({ sky: r.sky, why: String(r.why) }, trialOf(r.sky, r.power) ? { power: r.power } : {}));
     for (const k of ['embers', 'wins', 'seq']) s[k] = Math.max(0, raw[k] | 0);
@@ -161,7 +189,7 @@ const MFCollection = (function () {
       for (let i = 0; i < L.cards; i++) keys.push(refs[Math.floor(rnd() * refs.length)] + '.' + (pick(odds, rnd) + 1));
       // Without its rank 1, no other card of a lineage can be played: a chosen lot brings the missing one.
       if (ref && !real(ref + '.1')) keys[0] = ref + '.1';
-      s.embers -= cost;
+      s.embers -= cost; arrive(keys);
       for (const k of keys) s.own[k] = real(k) + 1;
       s.unseen = s.unseen.concat(keys); save(); return keys;
     },
@@ -205,7 +233,7 @@ const MFCollection = (function () {
     lootDraw: function (i) {
       reread(); const l = s.loots[0]; if (!l || !l.keys[i] || l.got.length >= l.n || l.got.indexOf(i) >= 0) return '';
       if (l.due) turnDue(l, i);   // all face down: nobody can tell
-      l.got.push(i); s.own[l.keys[i]] = real(l.keys[i]) + 1; save(); return l.keys[i];
+      l.got.push(i); arrive([l.keys[i]]); s.own[l.keys[i]] = real(l.keys[i]) + 1; save(); return l.keys[i];
     },
     /* Everything is drawn: puts the deck away. Returns the cards won, or null. */
     lootDone: function () { const l = s.loots[0]; if (!l || l.got.length < l.n) return null; s.loots.shift(); save(); return l.got.map((i) => l.keys[i]); },
@@ -215,6 +243,27 @@ const MFCollection = (function () {
     /* What `lose` took, kept until the player has seen it (docs/17 « Mise »). lossSeen: the one of this match, or the one on screen. */
     mourn: function (sky, keys, duel, here) { reread(); s.losses.push({ sky: sky, keys: keys, duel: duel | 0, here: !!here }); save(); },
     loss: () => s.losses[0] || null, lossSeen: function (duel) { reread(); if (duel) s.losses = s.losses.filter((l) => l.duel !== duel); else s.losses.shift(); save(); },
+    /* The lineage card: null as long as no card of the lineage was ever owned. { level, into, need (see lineLevel), games, wins, best, born, path }. */
+    line: (ref) => (isLineage(ref) && (all() || metLine(ref)) ? Object.assign({}, lineOf(ref), lineLevel(lineOf(ref).xp), all() ? { level: LINEAGE_CARD.levels.length, need: 0 } : {}) : null),
+    /* What a match needs to know (makeWorld, opts.trees). */
+    lineLevels: function (sky) { const out = {}; for (const L of FACTIONS[sky].lineages) { const l = this.line(L.creatureId); if (l) out[L.creatureId] = l.level; } return out; },
+    /* Marks a skill of the prepared path, or takes it out with everything it held up. `ids`: a whole path instead. */
+    setPath: function (ref, ids) {
+      const l = s.lines[ref] = lineOf(ref), was = l.path.join(); if (typeof ids === 'string' && l.path.length >= LINEAGE_CARD.levels.length && l.path.indexOf(ids) < 0) return false; l.path = cleanPath(Array.isArray(ids) ? ids : l.path.indexOf(ids) >= 0 ? l.path.filter((k) => k !== ids) : l.path.concat(ids));
+      if (l.path.join() === was) return false; save(); return true;
+    },
+    arrival: () => s.arrivals[0] || null, arrivalSeen: function () { s.arrivals.shift(); save(); },
+    /* A game is over: mastery for each lineage played in it, up to rank LINEAGE_CARD.rank at least. Returns [{ ref, gain, from: level, to: level }], for the end screen. A game that does not count changes nothing. */
+    linesOver: function (w, side) {
+      const C = LINEAGE_CARD, out = []; if (w.sandbox || w.tutorial || w.debugged) return out;
+      reread(); const p = w.players[side], won = w.winner === side, long = w.t >= C.after, worth = won ? (w.forfeit && !long ? 0 : C.win) : long ? C.loss : 0;   // a duel given up at once teaches nothing
+      for (const ref in p.tally.ranks) {
+        const l = s.lines[ref] = lineOf(ref), from = lineLevel(l.xp).level, gain = p.tally.ranks[ref] >= C.rank ? worth : 0;
+        l.games++; if (won) l.wins++; l.best = Math.max(l.best, p.tally.ranks[ref]); l.born = Math.max(l.born, p.tally.born[ref] || 0); l.xp += gain;
+        if (gain) out.push({ ref: ref, gain: gain, from: from, to: lineLevel(l.xp).level });
+      }
+      save(); return out;
+    },
     reset: function () { s = fresh(); save(); },
     /* Lesson on decks (js3d/deck-lesson.js): the cards of a new player, and those of this deck. Nothing is saved until practice(null), which gives the player's own back. */
     practice: function (n) {

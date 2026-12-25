@@ -13,7 +13,7 @@ let world = makeWorld(1);
 // (js/debug-stats.js) pour ré-appliquer les stats éditées aux unités vivantes.
 window.MF_getWorld = function () { return world; };
 let last = performance.now(), gt = 0;
-/* mode : 'menu' | 'faction' | 'sandbox' | 'multi' | 'options' | 'codex' | 'codextext' | 'decks' | 'collection' | 'lots' | 'ways' | 'loot' | 'defis' | 'play' | 'pause' | 'over' */
+/* mode : 'menu' | 'faction' | 'sandbox' | 'multi' | 'options' | 'codex' | 'codextext' | 'decks' | 'collection' | 'lignee' | 'lots' | 'ways' | 'loot' | 'defis' | 'play' | 'pause' | 'over' */
 const MFUI = { mode: 'menu', optionsFrom: 'menu', codexFrom: 'menu', codexPage: 'histoire', difficulty: 'debutant', rebinding: null, buttons: [], selected: null, group: null, lastTap: null, divineMode: null, abilityMode: null, placing: null, aim: null, facing: null, buildMenu: false, toastMsg: '', toastT: 0, hover: null, hoverPrev: null, hoverT: 0, touchHold: false, overHud: false, mx: -9999, my: -9999, nx: 0, ny: 0, touch: (typeof MFEnv !== 'undefined' && MFEnv.touch), controlledSide: 'left', sandboxLeft: 'olympe', sandboxRight: 'khemet' };
 // Camp contrôlé par le joueur humain. Toujours 'left' hors Bac à sable ; en sandbox, bascule J1/J2 (Tab).
 const player = () => world.players[MFUI.controlledSide];
@@ -43,9 +43,9 @@ function newGame(faction, level, opts) {
   else { ai = FACTION_IDS[(Math.random() * FACTION_IDS.length) | 0]; if (ai === faction) ai = FACTION_IDS[(FACTION_IDS.indexOf(faction) + 1) % FACTION_IDS.length]; }
   const cards = !opts.sandbox && !!CARD_DECKS[faction] && ((!opts.tutorial && MFDecks.lines(faction)) || true);   // docs/18 : le deck choisi, sinon celui de départ (toujours lui dans l'Introduction) ; une faction sans deck joue sans cartes
   const D = opts.duel;   // online: everything comes from the server, the same for both
-  if (D) { world = makeWorld(D.seed, D.left, D.right, level, { duel: true, cards: D.cards, rightCards: D.rightCards, points: D.points, rightPoints: D.rightPoints, fog: D.fog }); world.tick = 0; }
+  if (D) { world = makeWorld(D.seed, D.left, D.right, level, { duel: true, cards: D.cards, rightCards: D.rightCards, points: D.points, rightPoints: D.rightPoints, trees: D.trees, rightTrees: D.rightTrees, fog: D.fog }); world.tick = 0; }
   else if (opts.world) world = opts.world;   // taken up again (js/resume.js)
-  else world = makeWorld((Math.random() * 1e9) | 0, faction, ai, level, { sandbox: !!opts.sandbox, cards: cards, points: Array.isArray(cards) ? MFDecks.limits(faction) : null, fog: !opts.tutorial && !opts.trial && MFSettings.get('fogOfWar') });
+  else world = makeWorld((Math.random() * 1e9) | 0, faction, ai, level, { sandbox: !!opts.sandbox, cards: cards, points: Array.isArray(cards) ? MFDecks.limits(faction) : null, trees: opts.tutorial ? null : MFCollection.lineLevels(faction), fog: !opts.tutorial && !opts.trial && MFSettings.get('fogOfWar') });
   world.tutorial = !!opts.tutorial; Tutorial.reset(world.tutorial);
   if (opts.trial) { const def = trialsOf(ai)[opts.trial.index], quest = Object.keys(QUESTS).find((id) => QUESTS[id].trial === def.id); startTrial(world, def, quest ? MFQuests.count(quest) : 0, (i) => MFCollection.wonPower(faction, i), MFCollection.hasPower(ai, def.power), quest ? MFQuests.pick(quest) : ''); world.trial.sky = ai; world.trial.index = opts.trial.index; }   // docs/20
   if (!opts.world && !opts.sandbox && !opts.tutorial && !opts.trial && !D) barPowers(world.players.left, (i) => MFCollection.hasPower(faction, i));   // powers not won yet ; the introduction lends the Lightning ; online, both computers must play the same match
@@ -157,6 +157,7 @@ function backOrCancel() {
   if (MFUI.placing) { cancelPlacing(); return true; }
   if (MFUI.abilityMode !== null) { MFUI.abilityMode = null; return true; }
   if (MFUI.pull) { MFUI.pull = null; return true; }   // stretch let go, still aiming
+  if (MFUI.mode === 'play' && MFUI.divineMode === null && LineageUI.close()) return true;   // skill trees open over the match
   if (MFUI.divineMode !== null) { MFUI.divineMode = null; return true; }
   if (MFUI.buildMenu) { MFUI.buildMenu = false; return true; }
   if (MFUI.mode === 'play' && MFUI.selected) { MFUI.selected = null; return true; }
@@ -167,6 +168,7 @@ function backOrCancel() {
   if (MFUI.mode === 'multi') { Duel.leave(); MFUI.mode = 'menu'; return true; }
   if (MFUI.mode === 'sandbox' || MFUI.mode === 'decks' || MFUI.mode === 'defis') { MFUI.mode = 'menu'; return true; }
   if (MFUI.mode === 'lots' || MFUI.mode === 'collection') { MFUI.mode = 'decks'; return true; }
+  if (MFUI.mode === 'lignee') { MFUI.mode = 'collection'; return true; }
   if (MFUI.mode === 'options') { MFUI.mode = MFUI.optionsFrom || 'menu'; return true; }
   if (MFUI.mode === 'codextext') { MFMenu.back(); return true; }   // from a lineage or a chapter, to its table first
   if (MFUI.mode === 'codex') { MFUI.mode = 'menu'; return true; }
@@ -1416,7 +1418,7 @@ function draw(now) {
     if (DEMO) DEMO.tick(sdt); else if (!Tutorial.holdsCamera()) cameraScroll(dt);
     updateRaAim(sdt);   // mode manuel de Rê : la cible rattrape le curseur avec inertie (raAimRate)
     if (world.state === 'over') {
-      if (!world.closed) { world.closed = true; MFResume.drop(); recordWin(); world.xp = MFProfile.over(world, player().side); }   // once, and at once: closing the page during the scene below loses nothing
+      if (!world.closed) { world.closed = true; MFResume.drop(); recordWin(); world.xp = MFProfile.over(world, player().side); world.mastery = MFCollection.linesOver(world, player().side); }   // once, and at once: closing the page during the scene below loses nothing
       if (!Pails3D.finale(dt)) { MFUI.mode = 'over'; (world.winner === player().side ? Sound.win : Sound.lose)(); }
     }
   }

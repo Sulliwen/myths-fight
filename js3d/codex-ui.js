@@ -167,6 +167,13 @@ const CodexUI = (function () {
       tr('Un rang manquant bloque la lignée : sans carte de rang IV, celle de rang V ne servira jamais.'),
       tr('Le deck a autant de points que le niveau de votre profil. Une carte en reçoit au plus autant que son propre niveau.'),
       fill(tr('Un point ajoute {0} % à une caractéristique, {1} points au plus dans chacune.'), pct(CFG.statUpgrade.step), STAT_POINTS.each)]) + go('decks', '', tr('Decks'), 'decks') },
+    { art: 'bg-olympe.jpg', title: () => tr('Lignées et compétences'), body: () => list([
+      fill(tr('Chaque lignée a sa carte de lignée, qui arrive avec sa première carte. Elle reste dans votre collection et monte de niveau quand vous jouez la lignée, jusqu\'au niveau {0}.'), LINEAGE_CARD.levels.length),
+      fill(tr("Une victoire lui donne {0} de maîtrise, une défaite après {1} minutes {2}, si la lignée a atteint le rang {3} dans la partie."), LINEAGE_CARD.win, LINEAGE_CARD.after / 60, LINEAGE_CARD.loss, NUMERALS[LINEAGE_CARD.rank]),
+      tr("Quand la lignée atteint un nouveau rang, vous choisissez une compétence pour toute la partie : une par niveau de la carte, au plus. Le combat continue, et le point attend si vous n'avez pas le temps."),
+      tr('Une compétence sert aux créatures de son rang ou au-dessus, nées après votre choix.'),
+      tr("Dans la collection, le nom d'une lignée ouvre sa carte : vous y préparez votre voie."),
+      fill(tr("Pour l'instant, un seul arbre a poussé : {0}."), Object.keys(LINEAGE_SKILLS).map((r) => MFDeckUI.lineage(r)).join(', '))]) + go('decks', '', tr('Decks'), 'decks') },
     { art: 'sortelle.jpg', at: 40, title: () => tr('Obtenir des cartes'), body: () => list([
       fill(tr("Battre l'IA : vous piochez {0} à {1} cartes de rang I ou II dans son deck, selon l'ampleur de la victoire."), LOTS.loot[0], LOTS.loot[2]),
       tr('Battre un joueur : si vos deux decks sont en jeu, le gagnant pioche dans celui du perdant.'),

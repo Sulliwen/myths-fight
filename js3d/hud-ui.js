@@ -96,14 +96,15 @@ const HUD3D = (function () {
 
   /* --- Corner buttons --- */
   const tools = {
-    key: () => (world.duel ? 'd' : 'x'),
+    key: () => (world.duel ? 'd' : 'x') + (LineageUI.trees().length ? 't' : ''),
     html: () => {
       const cards = style() === 'cartes', other = cards ? tr('Bandeau') : tr('Cartes');
-      return `<button type="button" class="mfh-swap" data-act="style" data-tip="${esc(tr('Changer d’interface') + '\n' + other)}">${cards ? TO_BANNER : TO_CARDS}<span>${esc(other)}</span></button>`
+      return (LineageUI.trees().length ? `<button type="button" class="mfh-leaf" data-act="tree" data-id="" data-b="tree" aria-label="${esc(tr('Arbres de compétences'))}" data-tip="${esc(tr('Arbres de compétences') + '\n' + tr('Voir vos arbres en entier. Le combat continue.'))}">${LineageUI.leaf}</button>` : '')
+        + `<button type="button" class="mfh-swap" data-act="style" data-tip="${esc(tr('Changer d’interface') + '\n' + other)}">${cards ? TO_BANNER : TO_CARDS}<span>${esc(other)}</span></button>`
         + (world.duel ? '' : `<button type="button" data-act="speed" data-b="speed" data-tip="${esc(tr('Vitesse de jeu'))}"></button>`)
         + `<button type="button" data-act="pause" aria-label="${esc(tr('Pause'))}" data-tip="${esc(tr('Pause') + '  ·  ' + tr('Échap'))}">${svg(GLYPH.pause, 'is-bold')}</button>`;
     },
-    live: (b) => b.speed && put(b.speed, 'text', '×' + num(MFSettings.get('gameSpeed') || 1, 1)),
+    live: (b) => { if (b.speed) put(b.speed, 'text', '×' + num(MFSettings.get('gameSpeed') || 1, 1)); if (b.tree) put(b.tree, 'aria-pressed', String(LineageUI.reading())); },
   };
   const canMax = () => !world.duel && !player().lesson;   // for every player during the alpha (docs/07) ; no effect in the introduction nor against a god (spellsDebug, js/sim.js)
   const aside = {   // sandbox side, MAX
@@ -283,7 +284,7 @@ const HUD3D = (function () {
 
   const VIEW = {
     home: (e) => heading(BUILDING_DEFS[e.defId].nom, [`<span data-b="makes"></span>`, `<span data-b="life"></span>`], picture(e)) + rankPips(e.rankNum)
-      + statCells(e, buys('home')) + (relicsOf(e).length ? relicNote(relicsOf(e)) : buys('home') ? `<p class="mfh-note">${esc(tr('Toucher une valeur l’améliore'))}</p>` : '') + evolveBtn()
+      + statCells(e, buys('home')) + (relicsOf(e).length ? relicNote(relicsOf(e)) : buys('home') ? `<p class="mfh-note">${esc(tr('Toucher une valeur l’améliore'))}</p>` : '') + LineageUI.note(e) + evolveBtn()
       + `<div class="mfh-row">${pauseBtn()}${muster()}${MFSettings.get('debugMode') && !world.duel ? `<button type="button" data-act="release" data-tip="${esc(tr('Sortir maintenant') + ' (debug)')}" aria-label="${esc(tr('Sortir maintenant'))}">⏩</button>` : ''}</div>`,
     tower: (e) => heading(towerIdentity(e.defId, e.rankNum).nom, [esc(tr('Tour de défense')), `<span data-b="life"></span>`], picture(e)) + rankPips(e.rankNum)
       + statCells(e, buys('home')) + (buys('home') ? `<p class="mfh-note">${esc(tr('Toucher une valeur l’améliore'))}</p>` : '') + evolveBtn(),
@@ -293,7 +294,7 @@ const HUD3D = (function () {
       const caps = creatureCaps(e), info = getInfo(e);
       return heading(info.titre, [esc(rankLabel(e.rankNum || e.rank) + ' · ' + facNom(CREATURES[e.creatureId].faction)) + ' <em data-b="wall"></em>', esc((ARM_LABELS[e.armor] ? tr('Armure') + ' : ' + ARM_LABELS[e.armor] : '') + '  ·  ' + (ATK_LABELS[e.attack] ? tr('Attaque') + ' : ' + ATK_LABELS[e.attack] : ''))])
         + statCells(e, false)
-        + (caps.length ? `<div class="mfh-caps">${caps.map((c, i) => `<button type="button" data-act="cap" data-id="${i}" data-b="cap${i}"${c.type === 'activable' && e.side === player().side ? '' : ' class="is-info"'}><img src="${glyph(c.icon)}" alt="" draggable="false"></button>`).join('')}</div>` : '')
+        + (caps.length ? `<div class="mfh-caps">${caps.map((c, i) => `<button type="button" data-act="cap" data-id="${i}" data-b="cap${i}"${c.type === 'activable' && e.side === player().side ? '' : ' class="is-info"'}><img src="${glyph(c.icon)}" alt="" draggable="false"></button>`).join('')}</div>` : '') + LineageUI.note(e)
         + `<p class="mfh-text">${esc((relicsOf(e).length ? tr('Artefact') + ' : ' + relicsOf(e).map((id) => ARTEFACTS[id].nom).join(', ') + '\n' : '') + info.lore)}</p>`;
     },
     temple: (e) => {
@@ -334,7 +335,7 @@ const HUD3D = (function () {
     key: () => {
       const k = kindOf(); if (!k) return '';
       const e = MFUI.selected, p = player();
-      return [k, k === 'group' ? shown().map(uid).join('.') : uid(e), e.rankNum, k === 'temple' ? p.unlocked.join() : '', k === 'home' ? relicsOf(e).join() : '', k === 'unit' ? creatureCaps(e).map((c) => c.def.id).join() : '', MFSettings.get('debugMode')].join('|');
+      return [k, k === 'group' ? shown().map(uid).join('.') : uid(e), e.rankNum, k === 'temple' ? p.unlocked.join() : '', k === 'home' ? relicsOf(e).join() : '', k === 'home' || k === 'unit' ? LineageUI.skillsFor(e).join() : '', k === 'unit' ? creatureCaps(e).map((c) => c.def.id).join() : '', MFSettings.get('debugMode')].join('|');
     },
     html: () => { const k = kindOf(), e = MFUI.selected; return (k !== 'group' && e.type ? '<div class="mfh-card" data-b="card" aria-hidden="true"></div>' : '') + `<div class="mfh-in is-${k}">` + VIEW[k](e) + '</div>' + corner(['home', 'tower', 'temple'].indexOf(k) >= 0); },
     live: (b) => {
@@ -397,7 +398,7 @@ const HUD3D = (function () {
   };
 
   /* --- Parts and frame loop --- */
-  const parts = { duel, tools, aside, gold, homes, slots, faith, sheet, lore };
+  const parts = { duel, tools, aside, gold, homes, slots, faith, sheet, lore, tree: LineageUI.hud, book: LineageUI.book };
   function refresh() {
     Cards3D.preload();
     for (const n in parts) {
@@ -406,6 +407,7 @@ const HUD3D = (function () {
         if (tipOwner && p.box.contains(tipOwner)) hideTip();
         p.sig = k; p.box.hidden = k === ''; p.box.innerHTML = k === '' ? '' : p.html(); p.b = {};
         p.box.querySelectorAll('[data-b]').forEach((el) => { p.b[el.dataset.b] = el; });
+        if (k !== '' && p.placed) p.placed(p.box);
       }
       if (k !== '') p.live(p.b);
     }
@@ -426,7 +428,7 @@ const HUD3D = (function () {
     put(root, '.is-through', !!(MFUI.aim || MFUI.pull || Marquee3D.pending || orbiting || card));
     put(root, '.is-carrying', (card && g.mode === 'drag') || Cards3D.holds());   // the wheel of the stars takes the place of the powers
     put(root, '.is-aiming', canCancel());
-    put(root, '.is-picked', !!MFUI.selected); put(root, '.is-up', MFUI.buildMenu);
+    put(root, '.is-picked', !!MFUI.selected); put(root, '.has-picks', !!parts.tree.box.querySelector('.mfh-picks')); put(root, '.has-book', !parts.book.box.hidden); put(root, '.is-up', MFUI.buildMenu);
     if (now - lastRefresh >= REFRESH_MS || lastSel !== MFUI.selected) { lastRefresh = now; lastSel = MFUI.selected; refresh(); layout(p); }
     const hint = MFUI.placing && !card && !(g && g.over) ? (!keyboard.matches ? tr('Toucher = placer') + '  ·  ' + tr('maintenir et glisser = orienter') : tr('Clic = placer') + '  ·  ' + tr('maintenir et glisser = orienter') + '  ·  ' + tr('clic droit / Échap = annuler')) : '';
     const msg = MFUI.toastT > 0 ? MFUI.toastMsg : '';
@@ -491,6 +493,12 @@ const HUD3D = (function () {
     else if (name === 'power') {   // locked: the Sanctuary's sheet says how to open it
       if (powerUnlocked(p, +id)) tryDivineMode(+id); else { cancelPlacing(); MFUI.divineMode = null; MFUI.abilityMode = null; setSelection(MFUI, [p.sanctuaire]); Sound.select(); }
     }
+    else if (name === 'skill') LineageUI.pick(id);
+    else if (name === 'skills') LineageUI.fold();
+    else if (name === 'tree') LineageUI.consult(id);
+    else if (name === 'tree-of') LineageUI.consult(id);
+    else if (name === 'tree-look') LineageUI.look(id);
+    else if (name === 'tree-close') LineageUI.close();
     else if (name === 'raaim') said({ k: 'manual' }, (r) => Sound.divineToggle('ra_aim', r.manual));
     else if (name === 'lore') { loreOpen = !loreOpen; put(parts.sheet.b.book, 'aria-expanded', String(loreOpen)); }
     else if (name === 'close') { MFUI.abilityMode = null; MFUI.selected = null; }
@@ -512,7 +520,7 @@ const HUD3D = (function () {
     root = document.createElement('div'); root.hidden = true;
     root.innerHTML = '<section class="mfh-duel" data-part="duel"></section><div class="mfh-tools" data-part="tools"></div><div class="mfh-aside" data-part="aside"></div>'
       + '<div class="mfh-dock"><i class="mfh-frieze" aria-hidden="true"></i><section class="mfh-gold" data-part="gold"></section><section class="mfh-build"><div class="mfh-homes" data-part="homes"></div><div class="mfh-slots" data-part="slots"></div></section><section class="mfh-sheet" data-part="sheet"></section><section class="mfh-faith" data-part="faith"></section></div>'
-      + `<aside class="mfh-lore" data-part="lore"></aside><button type="button" class="mfh-back" data-act="back" aria-label="${esc(tr('Retour / Annuler'))}" hidden>${svg(GLYPH.back)}</button><p class="mfh-toast" role="status" hidden></p><div class="mfh-tip" role="tooltip" hidden><img alt=""><b></b><p></p></div>`;
+      + `<aside class="mfh-lore" data-part="lore"></aside><section class="mfh-tree" data-part="tree"></section><section class="mfh-book" data-part="book" aria-label="${esc(tr('Arbres de compétences'))}"></section><button type="button" class="mfh-back" data-act="back" aria-label="${esc(tr('Retour / Annuler'))}" hidden>${svg(GLYPH.back)}</button><p class="mfh-toast" role="status" hidden></p><div class="mfh-tip" role="tooltip" hidden><img alt=""><b></b><p></p></div>`;
     root.querySelectorAll('[data-part]').forEach((box) => { parts[box.dataset.part].box = box; });
     const one = (s) => root.querySelector(s);
     Object.assign(els, { dock: one('.mfh-dock'), back: one('.mfh-back'), toast: one('.mfh-toast'), tip: one('.mfh-tip'), tipImg: one('.mfh-tip img'), tipTitle: one('.mfh-tip b'), tipText: one('.mfh-tip p') });
@@ -548,7 +556,7 @@ const HUD3D = (function () {
     const lift = (e) => { if (!finger) return; const drag = finger.drag; finger = null; if (!drag) return; e.preventDefault(); if (e.type === 'touchend') Cards3D.up(); else Cards3D.cancel(); MFUI.mx = MFUI.my = -9999; };
     root.addEventListener('touchend', lift, { passive: false }); root.addEventListener('touchcancel', lift, { passive: false });
     root.addEventListener('contextmenu', (e) => { e.preventDefault(); if (canCancel()) backOrCancel(); });
-    root.addEventListener('wheel', (e) => { if (e.target.closest('.mfh-text, .mfh-lore, .mfh-slots.is-scroll')) return; e.preventDefault(); setZoom(zoom * (e.deltaY > 0 ? 1.08 : 0.92)); }, { passive: false });
+    root.addEventListener('wheel', (e) => { if (e.target.closest('.mfh-text, .mfh-lore, .mfh-book, .mfh-slots.is-scroll')) return; e.preventDefault(); setZoom(zoom * (e.deltaY > 0 ? 1.08 : 0.92)); }, { passive: false });
     root.addEventListener('click', (e) => {
       if (held) { held = false; return; }   // that was a long press: it showed the tooltip
       if (e.detail && cardOf(e)) return;   // pointer: already handled on press and release (keyboard clicks have no detail)

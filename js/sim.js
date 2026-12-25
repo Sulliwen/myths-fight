@@ -115,14 +115,15 @@ function makePlayer(side, isAI, faction, aiLevel) {
     raAim: null,       // {x,y} point visé par le joueur en mode manuel (fourni par l'UI, clampé à la portée au tir)
     sanctuaire: { kind: 'sanctuaire', side: side, faction: faction, x: sx, y: LANE_Y, hp: CFG.sanctuaire.hp, maxHp: CFG.sanctuaire.hp, armor: CFG.sanctuaire.armor, flash: 0 },
     ai: { buildT: 2.5, castT: 6, idx: 0 },
-    tally: { kills: 0, towers: 0, rank: 0, oar: 0, apple: 0 },   // enemy creatures brought down, towers built, best rank of a dwelling (js/quests.js)
+    tally: { kills: 0, towers: 0, rank: 0, oar: 0, apple: 0, ranks: {}, born: {} },   // enemy creatures brought down, towers built, best rank of a dwelling (js/quests.js) ; the same by lineage, and best rank of a creature born
   };
   return p;
 }
 
 /* opts.sandbox : mode Bac à sable — aucune IA (les deux camps sont pilotés à la main, voir UI
  * MFUI.controlledSide) et or illimité (maintenu à CFG.sandboxGold chaque frame dans updateWorld).
- * opts.duel : en ligne (docs/06 §2), deux humains, chacun son deck (opts.cards et opts.points à gauche, opts.rightCards et opts.rightPoints à droite), aucun mode debug. */
+ * opts.duel : en ligne (docs/06 §2), deux humains, chacun son deck (opts.cards et opts.points à gauche, opts.rightCards et opts.rightPoints à droite), aucun mode debug.
+ * opts.trees (and opts.rightTrees online): levels of the lineage cards, by lineage (docs/24, js/skills.js). */
 function makeWorld(seed, leftFaction, rightFaction, aiLevel, opts) {
   const sandbox = !!(opts && opts.sandbox), duel = !!(opts && opts.duel);
   if (duel) _uid = 1;   // orders name creatures and buildings by id: both computers must count alike
@@ -138,10 +139,12 @@ function makeWorld(seed, leftFaction, rightFaction, aiLevel, opts) {
   };
   // Cartes en partie (docs/18, js/cards.js) : les deux camps, ou aucun. Chacun a son propre flux de tirage.
   if (duel) { world.duel = world.players.left.duel = world.players.right.duel = true; world.players.left.statMax = opts.points || {}; world.players.right.statMax = opts.rightPoints || {};   // each with the points of their own deck, not evened out
-    initCards(world.players.left, seed, opts.cards); initCards(world.players.right, (seed || 1) ^ 0x3E91B, opts.rightCards); }
+    initCards(world.players.left, seed, opts.cards); initCards(world.players.right, (seed || 1) ^ 0x3E91B, opts.rightCards);
+    if (opts.trees) startTrees(world.players.left, opts.trees); if (opts.rightTrees) startTrees(world.players.right, opts.rightTrees); }
   else if (opts && opts.cards && initCards(world.players.left, seed, Array.isArray(opts.cards) ? opts.cards : null)) {
     world.players.left.statMax = opts.points || {};
     aiCards(world.players.right, (seed || 1) ^ 0x3E91B); aiPoints(world.players.right, world.players.left, aiLevelDef(world.players.right.aiLevel).points);
+    if (opts.trees) { startTrees(world.players.left, opts.trees); aiTrees(world.players.right, world.players.left, aiLevelDef(world.players.right.aiLevel).points, seed || 1); }
   }
   return world;
 }
@@ -181,6 +184,7 @@ function buildBlocked(world, p, type) {
 }
 
 /* --- Achat / construction (placement libre dans la zone ; x,y omis = auto pour l'IA) --- */
+function reachRank(p, ref, rank) { const t = p.tally; t.rank = Math.max(t.rank, rank); t.ranks[ref] = Math.max(t.ranks[ref] || 0, rank); }   // a dwelling gets there
 function buyBuilding(world, p, type, x, y, facing, byCard) {
   const def = BUILDING_DEFS[type];
   if (!def) return { ok: false };
@@ -213,7 +217,7 @@ function buyBuilding(world, p, type, x, y, facing, byCard) {
   placePoints(p, b); if (b.type === 'tower') applyTowerStats(b);
   if (facing != null) b.facing = facing;   // orientation choisie par le joueur (sinon celle du camp, au rendu)
   world.buildings.push(b);
-  if (b.type === 'tower') p.tally.towers++; else p.tally.rank = Math.max(p.tally.rank, 1);
+  if (b.type === 'tower') p.tally.towers++; else reachRank(p, b.creatureId, 1);
   recomputeIncome(world, p);
   return { ok: true, b: b };
 }
@@ -245,7 +249,7 @@ function evolveBuilding(world, p, b, byCard) {
   placePoints(p, b);
   if (b.type === 'tower') applyTowerStats(b);
   else {
-    p.tally.rank = Math.max(p.tally.rank, c.rankNum);
+    reachRank(p, b.creatureId, c.rankNum);
     // Économie de demeure PAR RANG : la production et le revenu suivent le nouveau rang (rétro-compatible si défauts).
     const ep = demeureParams(b.defId, c.rankNum);
     b.interval = ep.interval; if (b.spawnTimer > b.interval) b.spawnTimer = b.interval; b.income = ep.income;
@@ -2042,7 +2046,8 @@ function boostStats(st, statUp, artefacts) {
 }
 /* Stats of the creature a dwelling sends out: its rank, the upgrades bought, the artefacts of its lineage (BEFORE hp/maxHp are fixed). Also read by the HUD. */
 function recruitStats(world, b, artefacts) {
-  return boostStats(computeStats(b.creatureId, rankNum(b.rankNum || b.rank)), b.statUp, artefacts || artefactsOf(world, b.side, b.creatureId));
+  const rank = rankNum(b.rankNum || b.rank), p = world.players[b.side], ids = p.trees ? bornSkills(p, b.creatureId, rank) : null, st = boostStats(computeStats(b.creatureId, rank), b.statUp, artefacts || artefactsOf(world, b.side, b.creatureId));
+  return ids ? skillStats(st, b.creatureId, ids) : st;
 }
 /* --- Vagues --- */
 // offset (optionnel) : { dx, dy } déplacement DÉTERMINISTE depuis (b.x, LANE_Y) pour une libération en lot
@@ -2107,10 +2112,13 @@ function spawnUnit(world, b, offset) {
 
     statUp: b.statUp || null,    // réf vers les niveaux d'amélioration de la demeure → permet de re-dériver les stats (panneau debug)
     artefacts: relics.length ? relics : null,   // artefacts de sa lignée à sa naissance (docs/18) : elle les garde
+    skills: null,   // compétences de sa lignée à sa naissance (docs/24) : elle les garde
   });
   // CAPACITÉS DE CRÉATURE (docs/14 §3.3) : pose le tableau résolu + l'état de JAUGE runtime sur l'unité, mais
   // SEULEMENT les jauges réellement utilisées par ses capacités (pas de pollution sur les unités sans capacité).
   const _spawned = world.units[world.units.length - 1];
+  const owner = world.players[b.side]; owner.tally.born[b.creatureId] = Math.max(owner.tally.born[b.creatureId] || 0, rn);
+  if (owner.trees && (_spawned.skills = bornSkills(owner, b.creatureId, rn))) { world.skilled = true; _spawned.maw = st.maw || 0; }
   initGauges(_spawned, st);
   sfxCombat('spawn', b.side, _spawned);   // unité passée pour la banque propre à sa faction (cosmétique)
   // ESCOUADE (docs/14 §9.1) : le Champion d'Arès (oly_hoplite légendaire) arrive désormais SEUL. Sa jauge CHARISME se
@@ -2184,7 +2192,7 @@ function recomputeLiveUnits(world) {
     if (u.dead || u.hp <= 0 || !u.creatureId) continue;
     if (u.furyBase) endFury(u);   // le profil normal d'abord, sinon la fin de la fureur rendrait les anciens chiffres
     const st = computeStats(u.creatureId, u.rankNum || u.rank);
-    boostStats(st, u.statUp, u.artefacts);   // améliorations de demeure et artefacts, à l'identique du spawn
+    boostStats(st, u.statUp, u.artefacts); if (u.skills) skillStats(st, u.creatureId, u.skills);   // améliorations de demeure, artefacts et compétences, à l'identique du spawn
     const frac = u.maxHp > 0 ? u.hp / u.maxHp : 1;   // conserve le pourcentage de vie courant
     u.maxHp = Math.round(st.hp);
     u.hp = Math.max(1, Math.round(u.maxHp * frac));
@@ -2192,6 +2200,7 @@ function recomputeLiveUnits(world) {
     u.attack = st.attack; u.armor = st.armor;   // types de combat éditables à chaud (panneau d'équilibrage)
     u.formation = !!st.formation;                // re-dérive Synaspismos (docs/14 §9.1) comme attack/armor ; u.formCount (état vivant) préservé
     u.heads = st.heads || 0;                     // re-dérive la morsure multiple (Nichée d'Échidna, docs/14 §9.3)
+    if (u.skills) u.maw = st.maw || 0;
     u.tetany = !!st.tetany;                      // re-dérive la tétanie (Cerbère) ; u.statuses (état vivant) préservé
     u.dodge = st.dodge || 0;                     // re-dérive l'esquive des tirs (Chasseresses d'Artémis, docs/14 §9.2)
     u.constrict = st.constrict || null;          // re-dérive la config de constriction (Engeance de Lerne, docs/14 §9.4) ; canaux/têtes vivants préservés
@@ -2279,6 +2288,10 @@ function damage(world, target, amount, attack, attacker) {
   if (world.feat) { amount *= featHurt(world, target, attacker); if (!(amount > 0)) return true; }   // the challenge of a god (js/feats.js)
   if (target.bears) amount *= target.bears;   // the bearer of the oar: Hermes protects travellers (js/oar.js)
   if (attacker && attacker.creatureId) { const arms = armedBy(world, attacker); amount *= furyMight(world, attacker.side) * (arms ? arms.might : 1) * (world.players[attacker.side].might || 1); }   // Sekhmet, Durga, Athena (js/judgement.js)
+  if (attacker && attacker.creatureId) {   // skill trees (docs/24): a voice that weakens, a first leap
+    if (attacker.statuses) for (const s of attacker.statuses) if (s.might) amount *= s.might;
+    if (attacker.skills) amount *= skillMight(attacker, target);
+  }
   // PÉTRIFICATION (docs/14 §9.6) : une STATUE (immuneRanged + vulnMelee, posés par le Regard de Méduse) est BRISÉE
   // par la mêlée/siège/tranchant (= MORT instantanée, AU LIEU des dégâts) et INERTE au reste (tir/magie → 0 dégât).
   // Testé AVANT l'esquive et le calcul de dégât → aucun world.rng parasite (unités non pétrifiées : statuses null → skip).
@@ -2288,7 +2301,7 @@ function damage(world, target, amount, attack, attacker) {
       fxBurst(target.x, target.y - 6, '#cfd4da', 14, 55);
       // PV MIS EN COMMUN (docs/14 §9.1) : un membre de peloton FORMÉ ne se brise pas seul → dégât de pool (maxHp).
       if (platoonInstantKill(world, target)) return;
-      target.hp = 0; handleDeath(world, target); return;                  // BRIS = mort (prime de kill normale, camp de l'attaquant)
+      target.hp = 0; handleDeath(world, target); if (attacker && attacker.skills) skillKill(world, attacker, target); return;                  // BRIS = mort (prime de kill normale, camp de l'attaquant)
     }
     if (hasStatus(target, 'immuneRanged') && isRangedHit(attack, attacker)) {
       fxHit(target.x, target.y - 6, '#cfd4da'); return;                   // inerte aux tirs/magie : 0 dégât, aucun crédit de Faveur
@@ -2317,6 +2330,7 @@ function damage(world, target, amount, attack, attacker) {
   // Dès le niveau 3, les créatures alliées aussi, d'une part plus faible.
   const ward = isBuilding || isSancT ? osirisStoneAt(osirisLevel(world, target.side)) : target.creatureId ? osirisAllies(world, target.side) : 0;
   if (ward > 0) dealt = Math.max(1, Math.round(dealt * (1 - ward)));
+  if (target.herd > 0) dealt = Math.max(1, Math.round(dealt * (1 - target.herd)));   // beside a guardian of the herd (js/skills.js)
   const praised = armedBy(world, target); if (praised) dealt = Math.max(1, Math.round(dealt * (1 - praised.guard)));
   const dusk = twilight(world), byCreature = !!(attacker && attacker.creatureId);
   if (isSancT && byCreature && attacker.side !== target.side) target.touched = true;   // struck by a creature, not by a power: the challenge of Poseidon (js/trials.js)
@@ -2366,6 +2380,7 @@ function damage(world, target, amount, attack, attacker) {
   weighHeart(world, attacker, target, lost);   // Khemet's scales
   if (target.creatureId) onWound(world, target, lost, attacker);   // Gleipnir, vajra
   if (target.dead && target.creatureId && attacker && attacker.creatureId) drinkBlood(world, attacker, target);
+  if (attacker && (attacker.skills || target.skills)) skillStruck(world, attacker, target, lost, !attacker.projectile && attack !== 'magie');
   target.flash = 0.12;
   const isUnit = !!target.creatureId, isSanc = target.kind === 'sanctuaire';
   const fy = isSanc ? target.y - 30 : (isUnit ? target.y - 16 : target.y - 28);
@@ -2492,7 +2507,8 @@ function playerDestroy(world, target) {
 function applyStatus(u, spec) {
   if (!u || u.dead || u.hp <= 0 || !spec) return null;
   if (!u.statuses) u.statuses = [];
-  const dur = spec.dur || 0;
+  let dur = spec.dur || 0;
+  if (u.skills && spec.kind === 'etourdi') { const w = skill(u, 'watch'); if (w) dur *= w.less; }   // one head keeps watch (docs/24)
   if (spec.tag) {                                   // un même tag = un seul statut (refresh, pas d'empilement)
     for (const s of u.statuses) if (s.tag === spec.tag) {
       s.rooted = !!spec.rooted; s.disarmed = !!spec.disarmed;
@@ -2500,7 +2516,7 @@ function applyStatus(u, spec) {
       s.slowMove = (spec.slowMove != null) ? spec.slowMove : 1;
       s.slowAttack = (spec.slowAttack != null) ? spec.slowAttack : 1;
       s.dot = spec.dot || 0;                        // DoT (venin) : dps rafraîchi ; dotAcc (fractionnaire) PRÉSERVÉ
-      s.source = spec.source || null;
+      s.source = spec.source || null; if (spec.might) s.might = spec.might;
       if (s.mode !== 'lethal') s.t = dur;           // recharge la durée/laisse (les 'lethal' ne se rafraîchissent pas)
       return s;
     }
@@ -2515,6 +2531,7 @@ function applyStatus(u, spec) {
     dur: dur, t: (spec.mode === 'lethal') ? 0 : dur,   // fixed/maintained : t décompte de dur→0 ; lethal : t monte 0→dur
     source: spec.source || null,
   };
+  if (spec.might) s.might = spec.might;               // part of its damage it still deals (docs/24)
   u.statuses.push(s);
   return s;
 }
@@ -2603,13 +2620,15 @@ function canAttack(u) {
   return true;
 }
 function moveFactor(u) {
-  if (!u.statuses || u.statuses.length === 0) return 1;
-  let f = 1; for (const s of u.statuses) if (s.slowMove < 1) f *= s.slowMove;
+  let f = u.skills ? skillPace(u) : 1;
+  if (!u.statuses || u.statuses.length === 0 || (u.skills && skill(u, 'chain'))) return f;
+  for (const s of u.statuses) if (s.slowMove < 1) f *= s.slowMove;
   return f;
 }
 function attackFactor(u) {
-  if (!u.statuses || u.statuses.length === 0) return 1;
-  let f = 1; for (const s of u.statuses) if (s.slowAttack < 1) f *= s.slowAttack;
+  let f = u.skills ? skillPace(u) : 1;
+  if (!u.statuses || u.statuses.length === 0 || (u.skills && skill(u, 'chain'))) return f;
+  for (const s of u.statuses) if (s.slowAttack < 1) f *= s.slowAttack;
   return f;
 }
 
@@ -2631,8 +2650,8 @@ function collectBites(u, tgt, enemyList) {
     if (e !== tgt) others.push({ e, d: SimMath.hypot(e.x - u.x, e.y - u.y) });
   }
   others.sort((a, b) => a.d - b.d || a.e.id - b.e.id);     // déterministe
-  const nOthers = Math.min(heads - 1, others.length);
-  const selected = [{ target: tgt, heads: heads - nOthers }];   // principale = têtes restantes (excédent cumulé)
+  const nOthers = Math.min(Math.max(heads, u.maw || 0) - 1, others.length);   // maw: more preys than heads (docs/24), never more jaws on one
+  const selected = [{ target: tgt, heads: Math.max(1, heads - nOthers) }];   // principale = têtes restantes (excédent cumulé)
   for (let i = 0; i < nOthers; i++) selected.push({ target: others[i].e, heads: 1 });
   return { selected, adjacentCreatures };
 }
@@ -2646,14 +2665,14 @@ function maintainTetany(world, u, bites) {
   const heads = u.heads || 1;
   const bitten = new Map();          // créature mordue → nb de têtes reçues ce pas
   for (const b of bites.selected) if (b.target && b.target.creatureId) bitten.set(b.target, b.heads);
-  const isolated = bites.adjacentCreatures.length === 1;
+  const isolated = bites.adjacentCreatures.length === 1, gate = u.skills ? skill(u, 'gate') : null;   // docs/24
   for (const e of bites.adjacentCreatures) {
     let tet = false;
     if (e.rank === 'mortel') tet = true;
     else if (e.rank === 'mythique') tet = bitten.has(e);
-    else if (e.rank === 'legendaire') tet = isolated && bitten.get(e) === heads;
+    else if (e.rank === 'legendaire') tet = gate ? bitten.has(e) : isolated && bitten.get(e) === heads;
     if (tet) applyStatus(e, { tag: 'tetany:' + u.id, kind: 'tetany', rooted: true, disarmed: true,
-                              mode: 'maintained', dur: CFG.echidna.tetanyLeash, source: u });
+                              mode: 'maintained', dur: gate ? gate.hold : CFG.echidna.tetanyLeash, source: u });
   }
 }
 
@@ -2942,7 +2961,7 @@ function acquireTarget(u, list) {
     const chief = u.squadLeaderRef;
     if (chief && !chief.dead && chief.squareOn) return acquireInSector(u, chief, list);
   }
-  return nearestTarget(u, list, true);
+  return (u.skills && scentedPrey(u, list)) || nearestTarget(u, list, true);
 }
 
 /* SYNASPISMOS (Phalange, docs/14 §9.1) — SCAN DE FORMATION (déterministe, aucun world.rng). Pour chaque porteur
@@ -3213,6 +3232,7 @@ function updateWorld(world, dt) {
   // 1a-bis) SYNASPISMOS (Phalange, docs/14 §9.1) : scan de formation → u.formCount (mur de boucliers/lances). Fait
   //   AVANT les frappes/dégâts du pas pour que la réduction de dégât s'applique aussi aux AoE de ce frame. Déterministe.
   updateFormations(world);
+  if (world.skilled) updateSkills(world, dt);   // docs/24
   // 1b) frappes en attente (éclairs séquentiels)
   for (let i = world.pendingStrikes.length - 1; i >= 0; i--) {
     const s = world.pendingStrikes[i]; s.t -= dt;
@@ -3422,6 +3442,7 @@ function updateWorld(world, dt) {
     let engageRange = u.range + 2;
     if (u.formation && tgt && hasInterposingPhalange(u, tgt, atk[u.side])) { engageRange = u.range + CFG.phalange.spearRangeBonus; u.spearWall = true; }   // persisté pour le renderer (reflet/trait de lance)
     const inRange = tgt && res.d <= engageRange;
+    if (u.skills) updateSkilled(world, u, dt, !!inRange);   // docs/24
     u.tgtTower = tgt && tgt.type === 'tower' ? tgt : null;   // on ne contourne pas la tour qu'on va frapper (avoidRoadTowers)
     if (inRange) {
       // NICHÉE D'ÉCHIDNA (docs/14 §9.3) : calcule une seule fois la morsure multiple / adjacence du pas.

@@ -18,6 +18,7 @@ function startTrial(world, def, pieces, won, again, pick) {
   if (god.cards) { initCards(god, 1 + Math.floor(world.rng() * 1e9), god.cards.deck.filter((l) => l.kind !== 'pouvoir')); aiFirstHand(god); }   // no other power in his deck
   barPowers(god, (i) => i === def.power); god.unlocked[def.power] = true;
   if (me.statMax) aiPoints(god, me, 1);   // a god has as many points as his challenger placed
+  if (me.trees) aiTrees(god, me, 1, 1 + god.cards.deck.length);   // and his lineage cards are as high
   const help = Object.values(QUESTS).find((q) => q.trial === def.id);
   if (help && pieces) { if (help.strikes) world.trial.aegis = help.strikes * pieces; else if (help === QUESTS.rame) startOarTrial(world, 'left'); else startJudgedTrial(world, pick); me.gold += help.gold * pieces; }
   if (won) {

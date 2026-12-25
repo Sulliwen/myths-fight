@@ -16,6 +16,7 @@ const ORDERS = (function () {
     card: (w, p, o) => (p.cards ? playCard(w, p, o.uid, o.b == null ? { x: finite(o.x), y: finite(o.y), facing: finite(o.facing) } : { b: building(w, p, o.b) }) : NO),
     burn: (w, p, o) => (p.cards ? burnCard(p, o.uid) : NO),
     pile: (w, p, o) => { if (!p.cards) return NO; chooseCardPile(p, o.pile); return { ok: true }; },
+    skill: (w, p, o) => (p.trees ? chooseSkill(w, p, String(o.ref), String(o.id)) : NO),   // docs/24, js/skills.js
     draw: (w, p, o) => (p.cards && CARD_PILES.indexOf(o.pile) >= 0 ? buyCard(p, o.pile) : NO),
     /* Buildings */
     build: (w, p, o) => { const x = finite(o.x), y = finite(o.y), d = Object.prototype.hasOwnProperty.call(BUILDING_DEFS, o.ref) && BUILDING_DEFS[o.ref]; return x == null || y == null || !d || d.faction !== p.faction ? NO : buyBuilding(w, p, o.ref, x, y, finite(o.facing)); },
@@ -56,6 +57,6 @@ function worldSum(world) {
   const add = (v) => { f[0] = +v || 0; for (let i = 0; i < 2; i++) h = Math.imul(h ^ bits[i], 16777619); h ^= h >>> 15; };
   for (const u of world.units) { add(u.id); add(u.x); add(u.y); add(u.hp); add(u.atkTimer); }
   for (const b of world.buildings) { add(b.id); add(b.x); add(b.y); add(b.hp); add(b.rankNum); add(b.spawnTimer); add(b.artefact ? b.artefact.uid : 0); }
-  for (const s of ['left', 'right']) { const p = world.players[s]; add(p.gold); add(p.faveur); add(p.sanctuaire.hp); if (p.cards) { add(p.cards.drawT); for (const c of p.cards.hand) add(c.uid); } }
+  for (const s of ['left', 'right']) { const p = world.players[s]; add(p.gold); add(p.faveur); add(p.sanctuaire.hp); if (p.cards) { add(p.cards.drawT); for (const c of p.cards.hand) add(c.uid); } if (p.trees) for (const ref in p.trees) for (const id of p.trees[ref].chosen) add(Object.keys(SKILL_TREE).indexOf(id)); }
   add(world.t); return h >>> 0;
 }

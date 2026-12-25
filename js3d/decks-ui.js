@@ -189,7 +189,7 @@ const MFDeckUI = (function () {
   const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   function dealt(n) { if (!deal) return ''; deal = false; if (!calm()) Sound.deal(n, DEAL_GAP); return ' is-dealing'; }
   function lay(what) { step = what; said = 0; ask = ''; want = ''; laid = []; held = null; pack = -1; going = ''; deal = true; toView(); }
-  function enter(sky) { fresh = []; stored = 0; lay(sky ? 'skies' : ''); ask = sky || ''; const late = MFCollection.unseen().slice(); if (!sky && late.length) turnOver(late); }
+  function enter(sky) { later = null; fresh = []; stored = 0; lay(sky ? 'skies' : ''); ask = sky || ''; const late = MFCollection.unseen().slice(); if (!sky && late.length) turnOver(late); }
   // On a phone, the table may be off the screen when a request is made.
   function toView() { setTimeout(() => { const el = document.querySelector('.mfd-stage'); if (el) el.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }); }, 60); }
   /* The cards of a lot fall on the table, then turn over one by one, the best last. */
@@ -198,6 +198,10 @@ const MFDeckUI = (function () {
     if (turning) { Sound.deal(Math.min(keys.length, 6), 0.07); const lot = laid; setTimeout(() => { if (laid !== lot) return; settled = true; const el = document.querySelector('.mfd-stage'); if (el) el.classList.add('is-settled'); }, (TURN_AT + 0.22 * Math.min(keys.length, 6)) * 1000); }
     Sound.reveal(calm() ? 0 : TURN_AT); toView();
   }
+  /* A lineage never met before is among them: its lineage card is shown first (js3d/lineage-ui.js), then resume() turns the lot over. */
+  let later = null;
+  function reveal(keys) { if (MFCollection.arrival()) later = keys; else turnOver(keys); }
+  function resume() { const keys = later; later = null; if (keys) turnOver(keys); }
   /* The cards are the player's from the moment they are paid for ; picking them up is only a gesture. They fly to the collection, one after the other. */
   function pickUp(l) {
     l.forEach((i, n) => { fly(i, n, n === l.length - 1); laid[i] = ''; }); Sound.select();
@@ -321,7 +325,7 @@ const MFDeckUI = (function () {
       return `<button type="button" class="${kindOf(c)}${news(c.key) ? ' is-new' : ''}${can ? ' is-ripe' : ''}" data-act="col-pick" data-id="${c.key}" aria-pressed="${picked === c.key}" aria-label="${esc(fullName(c, sky()) + ' × ' + own + (can ? ', ' + tr('à réunir') : ''))}">${img(artOf(c, sky()))}<i>${NUMERALS[rankOf(c)]}</i>${chip(c.key)}<em>×${own}</em></button>`;
     };
     return `<div class="mfm-bg">${img(ART + 'bg-codex.jpg')}</div><i class="mfd-dim"></i><div class="mfm-page mfd-coll"><header class="mfm-head mfd-head">${MFMenu.nav()}<h1>${esc(tr('Collection'))}</h1>${skies()}${sortBy('cardSort', 'col-sort', [['lignee', tr('Lignée')], ['rang', tr('Rang')], ['nombre', tr('Nombre')], ['reunir', tr('À réunir')]])}${purse(EMBER, MFCollection.embers(), tr('Braises'))}${btn('decks', '', tr('Decks'))}${btn('deck-lots', '', tr('Cartomancienne'))}</header>`
-      + `<main class="mfd-main"><div class="mfd-grid${order ? ' is-flat' : ''}">${order ? `<section>${all.filter((c) => MFCollection.copies(c.key)).sort(order).map(cell).join('')}</section>` : refs.map((ref) => `<section${MFCollection.discovered(ref) ? '' : ' class="is-locked"'}><h2>${esc(lineage(ref))}</h2>${all.filter((c) => c.ref === ref).map(cell).join('')}</section>`).join('') + [['pouvoir', tr('Pouvoirs')], ['artefact', tr('Artefacts')]].map(([kind, name]) => `<section><h2>${esc(name)}</h2>${all.filter((c) => c.kind === kind).map(cell).join('')}</section>`).join('')}`
+      + `<main class="mfd-main"><div class="mfd-grid${order ? ' is-flat' : ''}">${order ? `<section>${all.filter((c) => MFCollection.copies(c.key)).sort(order).map(cell).join('')}</section>` : refs.map((ref) => `<section${MFCollection.discovered(ref) ? '' : ' class="is-locked"'}><h2>${MFCollection.line(ref) ? `<button type="button" class="mfl-line" data-act="line-open" data-id="${ref}">${esc(lineage(ref))}<small><svg viewBox="0 0 24 32" aria-hidden="true"><path d="M12 1Q23 12 12 31Q1 12 12 1Z"/></svg>${esc(fill(tr('Niveau {0}'), MFCollection.line(ref).level))}</small></button>` : esc(lineage(ref))}</h2>${all.filter((c) => c.ref === ref).map(cell).join('')}</section>`).join('') + [['pouvoir', tr('Pouvoirs')], ['artefact', tr('Artefacts')]].map(([kind, name]) => `<section><h2>${esc(name)}</h2>${all.filter((c) => c.kind === kind).map(cell).join('')}</section>`).join('')}`
       + `<footer><p class="mfd-total">${esc(fill(tr('{0} cartes'), n))}</p><p><i class="mfd-dot"></i>${esc(fill(tr('{0} cartes libres : elles peuvent se réunir.'), LOTS.fuse))}</p>${MFSettings.get('debugMode') ? btn('col-reset', '', tr('Remettre la collection à zéro (test)')) : ''}</footer></div>`
       + `<aside class="mfm-panel mfd-detail" aria-label="${esc(tr('Carte choisie'))}">${detail(all.find((c) => c.key === picked && MFCollection.copies(c.key)))}</aside></main></div>`;
   }
@@ -422,11 +426,12 @@ const MFDeckUI = (function () {
       ask = ''; going = id;
       setTimeout(() => { if (going !== id || ui.mode !== 'lots' || !MFDecks.sky(id)) return; lay('lineages'); MFMenu.refresh(); }, calm() ? 300 : GO_MS);
     }
+    else if (name === 'lot-for') { MFDecks.sky(BUILDING_DEFS[id].faction); enter(); lay('lineages'); want = id; ui.mode = 'lots'; return false; }   // from its lineage card
     else if (name === 'lot-pack') {
       if (pack >= 0 || (held && held.ref)) return false;
       if (!held) { if (said === 3) return false; said = 3; Sound.veil(); return true; }   // embers first
       const taken = held; pack = +id; Sound.deal(1, 0);
-      setTimeout(() => { if (held !== taken || ui.mode !== 'lots') return; held = null; pack = -1; turnOver(taken.keys); MFMenu.refresh(); }, calm() ? 300 : PICK_MS);
+      setTimeout(() => { if (held !== taken || ui.mode !== 'lots') return; held = null; pack = -1; reveal(taken.keys); MFMenu.refresh(); }, calm() ? 300 : PICK_MS);
     }
     else if (name === 'lot-pile') { if (held) return false; want = id; said = 0; Sound.deal(1, 0); }
     else if (name === 'col-open') { const m = RANK_KEY.exec(picked); if (m) MFDecks.sky(BUILDING_DEFS[m[1]].faction); ui.mode = 'collection'; return false; }
@@ -446,7 +451,7 @@ const MFDeckUI = (function () {
       sweep(); const lot = { keys: keys, known: before };
       if (id === 'chosen') {
         lot.ref = want; held = lot; said = 0; Sound.deal(1, 0); toView();
-        setTimeout(() => { if (held !== lot || ui.mode !== 'lots') return; held = null; turnOver(keys); MFMenu.refresh(); }, calm() ? 300 : PICK_MS);
+        setTimeout(() => { if (held !== lot || ui.mode !== 'lots') return; held = null; reveal(keys); MFMenu.refresh(); }, calm() ? 300 : PICK_MS);
       } else { lay(''); deal = false; held = lot; spread = true; said = 2; Sound.upgrade(); if (!calm()) setTimeout(() => { if (held === lot) Sound.deal(9, 0.1); }, PAID_MS); }
     }
     else return false;
@@ -461,5 +466,5 @@ const MFDeckUI = (function () {
   function show(id, key) { step = ''; laid = []; ask = ''; deal = false; held = null; pack = -1; going = ''; tab = id; picked = key || ''; fresh = []; said = 0; }
   /* From the end of a match: to the fortune teller, to spend the embers just won. */
   function spoils() { enter(); }
-  return { skies: skies, won: unveiled, spoils: spoils, decks: decks, collection: collection, sortelle: sortelle, loot: loot, watch: watch, turns: turns, follow: follow, look: look, ways: ways, lost: lost, fullName: (key) => { const { c, sky } = cardOf(key); return fullName(c, sky); }, act: act, input: input, named: named, show: show, tab: () => tab };
+  return { skies: skies, lineage: lineage, holding: () => !!held, resume: resume, won: unveiled, spoils: spoils, decks: decks, collection: collection, sortelle: sortelle, loot: loot, watch: watch, turns: turns, follow: follow, look: look, ways: ways, lost: lost, fullName: (key) => { const { c, sky } = cardOf(key); return fullName(c, sky); }, act: act, input: input, named: named, show: show, tab: () => tab };
 })();
