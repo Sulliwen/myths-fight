@@ -212,6 +212,7 @@ const Duel = (function () {
   if (URL_) GAME_MODES.find((m) => m.id === 'multi').available = true;
 
   return {
+    http: () => (local ? location.origin : SERVER.replace(/^ws/, 'http')),   // the same server keeps the accounts (js/accounts.js)
     on, send, advance, sync, host, join, resume, invited, leave, again, toRoom,
     /* The other computer has not finished loading, or has not started the clock: the match is not shown yet. */
     waiting: () => !!match && !match.live && !match.turn && !match.turns.length,

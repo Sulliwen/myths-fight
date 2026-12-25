@@ -154,6 +154,7 @@ function backOrCancel() {
   if (MFUI.mode === 'play') { MFUI.mode = 'pause'; return true; }
   if (MFUI.mode === 'pause') { MFUI.mode = 'play'; return true; }
   if (MFUI.mode === 'faction') { MFUI.mode = 'menu'; return true; }
+  if (MFUI.mode === 'compte' || MFUI.mode === 'profil') { MFMenu.back(); return true; }
   if (MFUI.mode === 'multi') { Duel.leave(); MFUI.mode = 'menu'; return true; }
   if (MFUI.mode === 'sandbox' || MFUI.mode === 'decks' || MFUI.mode === 'defis') { MFUI.mode = 'menu'; return true; }
   if (MFUI.mode === 'lots' || MFUI.mode === 'collection') { MFUI.mode = 'decks'; return true; }
@@ -1337,7 +1338,7 @@ function drawRaReticle(g) {
 MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, sandbox: startSandbox, tutorial: startTutorial, trial: startTrialGame, refuses: DeckLesson.refuses, deckLesson: DeckLesson.start,
   playDeck: () => startGame(MFDecks.cur().faction, MFUI.difficulty),
   preload: (faction) => requestModels([faction], 1), loading: () => (modelsReady() ? (Duel.waiting() ? 1 : null) : modelsProgress()) } });
-HUD3D.init(); Tutorial.init(); Trials3D.init(); Oar3D.init(); Pails3D.init(); DeckLesson.init();
+AccountUI.init(); HUD3D.init(); Tutorial.init(); Trials3D.init(); Oar3D.init(); Pails3D.init(); DeckLesson.init();
 const TRY = (/[?&]essai=(\w+)/.exec(location.search) || [])[1];   // ?essai=asgard : straight into a duel with a pantheon still locked in the menu (docs/06)
 const DEMO = window.PowerDemo;   // ?pouvoir=asgard.thorfall : one divine power, over and over, for the 3D gallery
 if (DEMO) DEMO.launch(); else if (Duel.resume() || Duel.invited()) {} else if (FACTIONS[TRY]) startGame(TRY, 'debutant', TRY === 'olympe' ? 'khemet' : 'olympe'); else MFIntro.launch();   // opening film, over the menu
@@ -1387,7 +1388,7 @@ function frame(now) {
     if (MFUI.duskIn !== world && !world.trial && twilight(world) > 0) { MFUI.duskIn = world; toast(tr('Crépuscule des dieux : pouvoirs et tours faiblissent, les Sanctuaires se fissurent.')); MFUI.toastT = 6; }   // told once per game
     if (DEMO) DEMO.tick(sdt); else if (!Tutorial.holdsCamera()) cameraScroll(dt);
     updateRaAim(sdt);   // mode manuel de Rê : la cible rattrape le curseur avec inertie (raAimRate)
-    if (world.state === 'over') { MFUI.mode = 'over'; recordWin(); (world.winner === player().side ? Sound.win : Sound.lose)(); }
+    if (world.state === 'over') { MFUI.mode = 'over'; recordWin(); world.xp = MFProfile.over(world, player().side); (world.winner === player().side ? Sound.win : Sound.lose)(); }
   }
   // Boucle SOUTENUE du rayon de Rê pilotée par l'état (joueur humain) : suit raFiring tant qu'on est en jeu,
   // coupée (fondu) hors 'play' (pause/menu/fin) — l'API est idempotente.

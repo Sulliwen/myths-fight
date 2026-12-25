@@ -1890,6 +1890,9 @@ function cardPortraits(ref) { return CARD_PORTRAITS[ref] || (BUILDING_DEFS[ref].
  * carte du rang suivant, jusqu'au rang 6 ; loot : cartes piochées dans la Terre du vaincu (rangs 1 et 2), pour toute victoire, Sanctuaire intact, ou terres jamais atteintes. */
 const LOTS = { embers: 200, omens: 2, towers: 5, cards: 5, any: 100, chosen: 250, faction: 1100, introGift: 'khemet', odds: [45, 30, 14, 7, 3, 1], discover: 2, burn: [5, 5, 10, 10, 20, 30], fuse: 3,
   win: 60, loss: 25, lossAfter: 360, ai: { debutant: 0.5, mortelle: 0.75, mythique: 1 }, omenEvery: 10, loot: [1, 2, 3] };
+/* Experience of the player (docs/22, js/profile.js). ai: a game against the AI, times LOTS.ai of its level ; duel: online ; after: seconds a lost game must last to count (a duel given up too) ; trial: once its power is won, or lost after `after` s ;
+ * intro, power, piece, quest: earned once ; old: per win from before profiles existed ; level: from level 1 to 2, then more for each next one ; embers: given at each level. « à équilibrer » */
+const XP = { ai: { win: 100, loss: 40 }, duel: { win: 150, loss: 75 }, after: 360, trial: { again: 60, loss: 25, after: 120 }, intro: 100, power: 300, piece: 60, quest: 100, old: 75, level: [100, 50], embers: 50 };
 /* Espacement minimal entre centres de bâtiments, PAR AXE (rectangle d'emprise, pas un cercle) : deux bâtiments
  * sont trop proches si |dx| < BUILD_MIN_DX ET |dy| < BUILD_MIN_DY. 42 sim × 0,105 = 4,4 u ; 24 × 0,18 = 4,3 u
  * = emprise des plus gros bâtiments → plus aucun chevauchement visuel (l'ancien cercle de 19 sim ne valait que

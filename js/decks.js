@@ -2,7 +2,7 @@
  * Myths Fight — decks.js
  * What the player prepares before a match: the cards they own (docs/17 « Contre l'IA »), and their decks (docs/18 « L'éditeur de
  * deck »). Rules and storage only, no drawing: the screens live in js3d/decks-ui.js.
- * There is no account yet: both are kept in the browser (localStorage), as js/progress.js does.
+ * Both are kept in the browser (localStorage), as js/progress.js does, and by the account of the player if there is one (js/accounts.js).
  * A card is known everywhere by its key: 'oly_hoplite.3' (lineage or tower, and rank), 'pouvoir.3', 'artefact.lion'.
  * ===================================================================== */
 const cardKey = (c) => (hasRank(c) ? c.ref + '.' + (c.rank || 1) : c.kind + '.' + c.ref);
@@ -118,6 +118,11 @@ const MFCollection = (function () {
     reward: () => s.rewards[0] || null,
     rewardSeen: function () { s.rewards.shift(); save(); },
     named: (sky) => lineages(sky).filter(discovered),   // lineages a chosen lot may name
+    /* For the profile (js/profile.js): powers really won ; wins against the AI ; different cards owned, out of all those with a rank. */
+    powersWon: () => Object.values((kept || s).won).reduce((a, l) => a + l.length, 0), wins: () => (kept || s).wins,
+    album: function () { const c = kept || s, all = SKIES.reduce((a, sky) => a.concat(cardsOf(sky).filter(hasRank)), []); return { has: all.filter((k) => c.own[k.key]).length, of: all.length }; },
+    gift: function (n) { reread(); s.embers += n; save(); },   // embers of a new level
+    skiesOpen: () => (kept || s).skies.length,
     embers: () => s.embers, omens: () => s.omens, lots: () => s.lots,
     /* Buys a veiled lot: of one lineage already discovered (`ref`), or of any of the current pantheon. Returns it, or null. */
     draw: function (ref, rnd) {

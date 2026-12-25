@@ -1,0 +1,124 @@
+/* =====================================================================
+ * Myths Fight 3D — accounts-ui.js
+ * « Rejoindre les Dieux » (docs/21): the button of the main menu and the pages of the account. What they do is in js/accounts.js ; they are shown by js/menu-ui.js (screen 'compte').
+ * ===================================================================== */
+const AccountUI = (function () {
+  const esc = (s) => MFMenu.esc(s), fill = (s, ...v) => MFMenu.fill(s, ...v), number = (n) => n.toLocaleString(MFI18N.getLang());
+  let page = 'creer', from = 'creer', code = '', shut = false, sure = false, typed = '';   // from: where « Vos données » was opened ; code: shown once ; shut: a request is under way, and the page stays (its answer may hold the recovery code) ; sure: signing out without saving, already warned ; typed: name, from one page to the next
+  const LAUREL = (function () {
+    const leaf = (x, y, rx, ry, a) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" transform="rotate(${a} ${x} ${y})"/>`, stem = (d) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>`;
+    return '<svg viewBox="0 0 48 48" aria-hidden="true" fill="currentColor">' + stem('M24 43C12 41 5 32 7 18') + stem('M24 43C36 41 43 32 41 18')
+      + [[7, 15, -8], [6, 24, -32], [9, 32, -52], [15, 39, -72]].map(([x, y, a]) => leaf(x, y, 3, 6.4, a) + leaf(x + 6, y - 1, 2.6, 5.6, a + 62) + leaf(48 - x, y, 3, 6.4, -a) + leaf(42 - x, y - 1, 2.6, 5.6, -a - 62)).join('')
+      + '<path d="M24 11l2.7 6.2 6.7.6-5.1 4.4 1.5 6.6-5.8-3.5-5.8 3.5 1.5-6.6-5.1-4.4 6.7-.6z"/></svg>';
+  })();
+  const state = () => ({ saved: tr('Progression enregistrée'), soon: tr('Enregistrement en cours…'), offline: tr('Hors ligne : gardée ici'), out: tr('À reconnecter') })[MFAccount.status()] || tr('Créer un compte');
+  const why = (r) => ({ name: tr('Le nom doit avoir 3 à 16 lettres ou chiffres.'), taken: tr('Ce nom est déjà pris.'), bad: page === 'oubli' ? tr('Ce nom et ce code ne vont pas ensemble.') : page === 'creer' || page === 'connexion' ? tr('Ce nom et ce mot de passe ne vont pas ensemble.') : tr("Ce n'est pas le bon mot de passe."),
+    locked: fill(tr("Trop d'essais. Réessayez dans {0} min."), r.wait), busy: tr("Trop d'essais. Réessayez dans {0} min.").replace('{0}', 1), auth: tr('Reconnectez-vous à votre compte.') })[r.no] || tr('Impossible de joindre le serveur. Réessayez dans un instant.');
+
+  /* --- Pages --- */
+  const secret = (id, label, hint, fresh) => `<label for="${id}">${esc(label)}${hint ? ` <small>${esc(hint)}</small>` : ''}<span class="field"><input id="${id}" type="password" autocomplete="${fresh ? 'new' : 'current'}-password" maxlength="200"><button type="button" class="see" data-act="acc-see" data-id="${id}">${esc(tr('Voir'))}</button></span></label>`;
+  const who = (hint) => `<label for="mfa-name">${esc(tr('Nom de joueur'))}${hint ? ` <small>${esc(hint)}</small>` : ''}<span class="field"><input id="mfa-name" autocomplete="username" autocapitalize="off" maxlength="16" spellcheck="false" value="${esc(typed)}"></span></label>`;
+  const go = (id, label, cls) => `<button type="button" class="${cls || 'mfm-link'}" data-act="acc-go" data-id="${id}">${esc(label)}</button>`;
+  const send = (label, cls) => `<p class="bad" role="alert"></p><button class="mfm-play${cls ? ' ' + cls : ''}">${esc(label)}</button>`;
+  const h2 = (t) => `<h2>${esc(t)}</h2>`, p = (t, cls) => `<p${cls ? ` class="${cls}"` : ''}>${esc(t)}</p>`;
+  const strongHint = () => tr('8 caractères au moins');
+  const side = (title, w, when, id, cls) => `<div><h3>${esc(title)}</h3><ul>${[w.level ? fill(tr('Niveau {0}'), w.level) : '', fill(tr('{0} cartes, {1} decks'), number(w.cards), w.decks), w.powers ? fill(tr('{0} pouvoirs divins'), w.powers) : tr('Aucun pouvoir divin'), fill(tr('{0} Braises'), number(w.embers)), when].filter(Boolean).map((t) => `<li>${esc(t)}</li>`).join('')}</ul><button type="button" class="mfm-play ${cls}" data-act="acc-keep" data-id="${id}">${esc(tr('Garder celle-ci'))}</button></div>`;
+  const PAGES = {   // [title, body, wide]
+    creer: () => [tr('Rejoindre les Dieux'), h2(tr('Créer un compte')) + p(tr("Vos cartes, vos decks et vos victoires vous suivront d'un ordinateur à l'autre.")) + who(tr('3 à 16 lettres ou chiffres')) + p(tr("N'y mettez pas votre vrai nom."), 'is-hint') + secret('mfa-pass', tr('Mot de passe'), strongHint(), true)
+      + send(tr('Créer mon compte')) + `<div class="row">${go('connexion', tr("J'ai déjà un compte"))}${go('donnees', tr('Vos données'))}</div>`],
+    code: () => [tr('Votre code de secours'), h2(fill(tr('Gardez-le précieusement, {0}'), MFAccount.name() || typed)) + p(tr('Si vous oubliez votre mot de passe, ce code est le seul moyen de retrouver votre compte. Il ne sera plus jamais affiché.'))
+      + `<div class="code"><strong>${esc(code)}</strong><button type="button" class="mfm-link" data-act="acc-copy">${esc(tr('Copier'))}</button></div><label class="check"><input type="checkbox" id="mfa-noted">${esc(tr("Je l'ai noté"))}</label><button type="button" class="mfm-play" data-act="acc-noted">${esc(tr('Continuer'))}</button>`],
+    connexion: () => [tr('Rejoindre les Dieux'), h2(tr('Se connecter')) + who() + secret('mfa-pass', tr('Mot de passe')) + send(tr('Me connecter')) + `<div class="row">${go('creer', tr('Créer un compte'))}${go('oubli', tr('Mot de passe oublié'))}</div>`],
+    oubli: () => [tr('Mot de passe oublié'), h2(tr('Retrouver mon compte')) + who() + `<label for="mfa-code">${esc(tr('Code de secours'))}<span class="field"><input id="mfa-code" autocomplete="off" spellcheck="false" maxlength="24" placeholder="ABCD-EFGH-JKLM-NPQR"></span></label>` + secret('mfa-pass', tr('Nouveau mot de passe'), strongHint(), true)
+      + send(tr('Changer le mot de passe')) + p(tr('Vous recevrez ensuite un nouveau code de secours.'), 'is-hint')],
+    choix: () => { const t = MFAccount.two(); if (!t) return PAGES.compte();
+      const at = new Date(t.at), day = at.toLocaleDateString(MFI18N.getLang(), { day: 'numeric', month: 'long' }), hour = at.toLocaleTimeString(MFI18N.getLang(), { hour: '2-digit', minute: '2-digit' });
+      return [tr('Deux progressions'), h2(tr('Laquelle garder ?')) + p(t.entering ? tr("Vous avez déjà joué dans ce navigateur. Les deux progressions ne s'additionnent pas : l'autre sera effacée.") : tr("Vous avez joué ailleurs en même temps qu'ici. Les deux progressions ne s'additionnent pas : l'autre sera effacée."))
+        + `<div class="two">${side(tr('Celle de votre compte'), t.there, fill(tr('Enregistrée le {0} à {1}'), day, hour), 'compte', '')}${side(tr('Celle de ce navigateur'), t.here, tr('Pas encore enregistrée'), 'ici', 'quiet')}</div>`, true]; },
+    compte: () => { const w = MFAccount.mine(), n = (v, t) => `<div><dt>${esc(t)}</dt><dd>${number(v)}</dd></div>`;
+      return [tr('Mon compte'), h2(MFAccount.name()) + `<p data-acc-state>${esc(state())}</p><dl>${n(w.cards, tr('cartes'))}${n(w.decks, tr('decks'))}${n(w.powers, tr('pouvoirs'))}${n(w.embers, tr('Braises'))}</dl>`
+        + `<div class="row">${go('nouveau', tr('Changer le mot de passe'))}${go('nouveaucode', tr('Nouveau code de secours'))}</div><hr><p class="bad" role="alert"></p><button type="button" class="mfm-play quiet" data-act="acc-out">${esc(tr('Me déconnecter'))}</button>`
+        + `<div class="row">${go('donnees', tr('Vos données'))}${go('supprimer', tr('Supprimer mon compte'), 'mfm-link is-bad')}</div>`]; },
+    nouveau: () => [tr('Mon compte'), h2(tr('Changer le mot de passe')) + p(tr('Vos autres appareils devront se reconnecter.')) + secret('mfa-old', tr('Mot de passe actuel')) + secret('mfa-pass', tr('Nouveau mot de passe'), strongHint(), true) + send(tr('Changer le mot de passe'))],
+    nouveaucode: () => [tr('Mon compte'), h2(tr('Nouveau code de secours')) + p(tr("L'ancien code ne marchera plus.")) + secret('mfa-pass', tr('Mot de passe')) + send(tr('Recevoir un nouveau code'))],
+    supprimer: () => [tr('Mon compte'), h2(tr('Supprimer mon compte ?')) + p(tr('Votre nom et votre progression en ligne seront effacés tout de suite, sans retour possible. Vous pourrez continuer à jouer dans ce navigateur.')) + secret('mfa-pass', tr('Mot de passe'))
+      + '<p class="bad" role="alert"></p>' + go('compte', tr('Garder mon compte'), 'mfm-play') + `<button class="mfm-play quiet">${esc(tr('Supprimer pour toujours'))}</button>`],
+    donnees: () => [tr('Vos données'), h2(tr('Ce que nous gardons')) + p(tr('Votre nom de joueur, votre progression, et les dates de création et de dernière visite du compte.')) + p(tr('Votre mot de passe et votre code de secours ne sont jamais gardés tels quels : personne ne peut les lire, nous non plus.'))
+      + p(tr("Pas d'e-mail, pas de publicité, rien n'est vendu ni partagé. Le jeu est hébergé par GitHub et les comptes par Cloudflare.")) + p(tr('« Supprimer mon compte » efface tout. Un compte sans visite depuis 3 ans est effacé aussi.'))],
+  };
+  const BACK = { connexion: 'creer', oubli: 'connexion', nouveau: 'compte', nouveaucode: 'compte', supprimer: 'compte' };
+  const alone = () => page === 'code' || (page === 'choix' && !(MFAccount.two() || {}).entering);   // no way back: the code must be noted, the progress chosen
+  function show(id) { page = id; sure = false; MFMenu.refresh(); }
+  const start = () => (MFAccount.name() ? 'compte' : MFAccount.last() ? 'connexion' : 'creer');
+
+  /* --- Forms --- */
+  const val = (id) => { const e = document.getElementById(id); return e ? e.value : ''; };
+  function wrong(text, id) { const e = document.querySelector('.mfa .bad'); if (e) e.textContent = text; const i = id && document.getElementById(id); if (i) i.focus(); }
+  async function run(ask) {
+    const off = (v) => document.querySelectorAll('.mfa .mfm-play').forEach((e) => { e.disabled = v; });
+    shut = true; wrong(''); off(true);
+    let r; try { r = await ask(); } catch (e) { r = { no: 'line' }; }   // no crypto.subtle: page opened without https
+    shut = false; off(false); return r;
+  }
+  const refused = (r, id) => { if (r.no === 'auth') { typed = MFAccount.last(); show('connexion'); toast(why(r)); return true; } if (r.no) wrong(why(r), id); return !!r.no; };
+  const FORMS = {
+    creer: async () => { const r = await run(() => MFAccount.create(typed, val('mfa-pass'))); if (!refused(r, r.no === 'taken' ? 'mfa-name' : '')) { code = r.code; show('code'); } },
+    connexion: async () => { const r = await run(() => MFAccount.login(typed, val('mfa-pass'))); if (!refused(r, 'mfa-pass')) { if (MFAccount.two()) show('choix'); else home(tr('Progression retrouvée')); } },
+    oubli: async () => { const r = await run(() => MFAccount.recover(typed, val('mfa-code'), val('mfa-pass'))); if (!refused(r, 'mfa-code')) { code = r.code; show('code'); } },
+    nouveau: async () => { const r = await run(() => MFAccount.password(val('mfa-old'), val('mfa-pass'))); if (!refused(r, 'mfa-old')) { show('compte'); toast(tr('Mot de passe changé')); } },
+    nouveaucode: async () => { const r = await run(() => MFAccount.code(val('mfa-pass'))); if (!refused(r, 'mfa-pass')) { code = r.code; show('code'); } },
+    supprimer: async () => { const r = await run(() => MFAccount.remove(val('mfa-pass'))); if (!refused(r, 'mfa-pass')) home(tr('Compte supprimé')); },
+  };
+  function home(text) { typed = ''; code = ''; page = 'creer'; MFUI.mode = MFUI.mode === 'compte' && MFUI.accountFrom === 'profil' ? 'profil' : 'menu'; MFMenu.refresh(); if (text) toast(text); }
+
+  return {
+    init: function () {
+      MFAccount.init({ server: Duel.http(), idle: () => ['menu', 'faction', 'compte', 'options', 'codex', 'profil'].indexOf(MFUI.mode) >= 0, heard: function (what) {
+        if (what === 'auth') toast(tr('Reconnectez-vous à votre compte.')); else if (what === 'new' && MFUI.mode !== 'play') MFMenu.refresh();
+        document.querySelectorAll('[data-acc-state]').forEach((e) => { e.textContent = state(); });   // the page is not drawn again: the player may be typing
+      } });
+    },
+    /* Main menu: a plate beside the cards, or a link among those of the fresco. */
+    button: function (link) {
+      if (!MFAccount.available()) return ''; const name = MFAccount.name();
+      if (link) return `<button type="button" class="mfm-tojoin" data-act="account">${esc(name || tr('Rejoindre les Dieux'))}</button>`;
+      return `<button type="button" class="mfm-join${name ? ' is-in' : ''}" data-act="account">${LAUREL}<span><b>${esc(name || tr('Rejoindre les Dieux'))}</b><small data-acc-state>${esc(state())}</small></span></button>`;
+    },
+    laurel: LAUREL, state: state,   // for the profile (js3d/profile-ui.js)
+    open: function () { page = start(); typed = MFAccount.last(); sure = false; },
+    /* The two progresses come before any page of the menu. */
+    urgent: () => { const t = MFAccount.two(); return !!t && !t.entering; },
+    page: function () {
+      if (this.urgent()) page = 'choix'; else if (page === 'choix' && !MFAccount.two()) page = start();
+      if (!MFAccount.name() && ['compte', 'nouveau', 'nouveaucode', 'supprimer'].indexOf(page) >= 0) page = start();
+      const v = PAGES[page]();
+      return `<div class="mfm-bg"><img src="assets/ui/menus/bg-compte.jpg" alt="" draggable="false"></div><div class="mfm-page"><header class="mfm-head"><h1>${esc(v[0])}</h1>${alone() ? '' : `<button type="button" data-act="back">${esc(tr('Retour'))}</button>`}</header><main><form class="mfm-panel mfa${v[2] ? ' is-wide' : ''}" novalidate>${v[1]}</form></main></div>`;
+    },
+    /* What has the keyboard when a page opens: its first field, unless that would raise the keyboard of a phone. Nothing when two progresses are compared: that choice is final. */
+    first: (el) => (page === 'choix' ? null : (matchMedia('(hover: hover)').matches && el.querySelector('.mfa .field input')) || el.querySelector('button')),
+    /* True when the account keeps the screen. */
+    back: function () {
+      if (shut || alone()) return true;
+      if (page === 'choix') { MFAccount.giveUp(); show('connexion'); return true; }
+      const to = page === 'donnees' ? from : page === 'connexion' && MFAccount.last() ? '' : BACK[page]; if (!to) { page = 'creer'; return false; }
+      show(to); return true;
+    },
+    act: function (name, id, el) {
+      if (shut && name !== 'acc-see') return;
+      if (name === 'acc-go') { const n = document.getElementById('mfa-name'); if (n) typed = n.value.trim(); if (id === 'donnees') from = page; show(id); }
+      else if (name === 'acc-see') { const i = document.getElementById(id), on = i.type === 'password'; i.type = on ? 'text' : 'password'; el.textContent = on ? tr('Cacher') : tr('Voir'); }
+      else if (name === 'acc-copy') { const no = () => { el.textContent = tr('À noter à la main'); }; if (navigator.clipboard) navigator.clipboard.writeText(code).then(() => { el.textContent = tr('Copié'); }, no); else no(); }
+      else if (name === 'acc-noted') { if (!document.getElementById('mfa-noted').checked) { document.querySelector('.mfa .check').classList.add('is-asked'); return; } code = ''; if (MFAccount.two()) show('choix'); else home(tr('Progression enregistrée')); }
+      else if (name === 'acc-keep') { MFAccount.choose(id === 'compte'); home(id === 'compte' ? tr('Progression retrouvée') : tr('Progression gardée')); }
+      else if (name === 'acc-out') run(() => MFAccount.logout(sure)).then((r) => {
+        if (r.no === 'line') { sure = true; wrong(tr('Le serveur ne répond pas : ce que vous venez de jouer serait perdu. Appuyez encore une fois pour vous déconnecter quand même.')); }
+        else if (r.no === 'two') show('choix'); else if (!r.no) home(tr('Vous êtes déconnecté')); });
+    },
+    submit: function () {
+      const n = document.getElementById('mfa-name'), f = FORMS[page]; if (!f || shut) return;
+      if (n) { typed = n.value.trim(); if (!MFAccount.goodName(typed)) { wrong(why({ no: 'name' }), 'mfa-name'); return; } }
+      if (['creer', 'oubli', 'nouveau'].indexOf(page) >= 0 && !MFAccount.strong(val('mfa-pass'))) { wrong(tr('Le mot de passe doit avoir au moins 8 caractères.'), 'mfa-pass'); return; }
+      f();
+    },
+  };
+})();

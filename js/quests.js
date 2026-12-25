@@ -2,7 +2,7 @@
  * Myths Fight — quests.js
  * Help earned by playing (docs/20 « L'Égide d'Athéna », « La Rame d'Ulysse »): a quest has pieces, each one a goal that adds up from game to game, won or lost.
  * It opens on the first lost trial of its god: someone tells about it once (`waiting`), and only then does it count and show.
- * What each piece asks and brings: QUESTS, in js/data.js. Kept in the browser until the accounts exist. Screens: js3d/trials-ui.js.
+ * What each piece asks and brings: QUESTS, in js/data.js. Kept in the browser, and by the account of the player if there is one (js/accounts.js). Screens: js3d/trials-ui.js.
  * ===================================================================== */
 const MFQuests = (function () {
   const KEY = 'mythfight_quests';

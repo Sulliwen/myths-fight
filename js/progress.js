@@ -1,7 +1,7 @@
 /* =====================================================================
  * Myths Fight — progress.js
- * What the player has opened in the main menu (docs/06 « Déblocage des modes »). There is no account yet: it is kept in the
- * browser (localStorage), so another browser, another device or cleared site data starts from scratch.
+ * What the player has opened in the main menu (docs/06 « Déblocage des modes »). It is kept in the browser (localStorage) ;
+ * an account (js/accounts.js, docs/21) carries it to another browser or device.
  *
  * New player: only the introduction is open. Finishing it opens the decks ; their lesson opens the Arena (duel against the AI) and the trials of the gods ; the first game started in the Arena opens the online duel ; HARD_WINS wins against
  * the hardest AI open the sandbox, EDITOR_WINS win the map editor (still to come: the wins already count). Someone who already played before this file existed keeps everything open.
@@ -80,6 +80,7 @@ const MFProgress = (function () {
     codexNew: function () { return s.codex < 3; },
     codexVisited: function () { s.codex = 3; save(); },
     stamp: function () { return +s.intro + '.' + +s.arena + +s.multi + '.' + Math.min(EDITOR_WINS, s.wins); },
-    load: load,   // reads the browser again (tests)
+    load: load,   // reads the browser again (another account, tests)
+    reset: function () { s = fresh(); save(); },   // a new player, whatever else the browser remembers (js/accounts.js)
   };
 })();
