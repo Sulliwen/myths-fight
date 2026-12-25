@@ -1,7 +1,7 @@
 /* =====================================================================
  * Myths Fight — trials.js
  * « Défi des dieux » (docs/20): to win a divine power, one faces the god who holds it. A real game with the player's own deck, against a god
- * who plays his pantheon and strikes with his power, for free and at his own rhythm. Lasting until the end of the count wins the power (`hold`) ; against Poseidon, one blow on his Sanctuary (`touch`).
+ * who plays his pantheon and strikes with his power, for free and at his own rhythm. Lasting until the end of the count wins the power (`hold`) ; against Poseidon, one blow on his Sanctuary (`touch`) ; against Hapy, the right measure of his river (`pails`).
  * Deterministic simulation only: no drawing, no input. Screens and texts: js3d/trials-ui.js. Powers won: js/decks.js (MFCollection).
  *
  * The trials themselves are numbers: TRIALS, in js/data.js.
@@ -9,8 +9,9 @@
 const TRIAL_RETRY = 1;   // s: a god who finds nobody worth his power looks again
 
 /* Turns a new world (makeWorld, with cards) into a trial: the god is the right side. `pieces`: of the quest that helps against him (QUESTS), if there is one.
- * won(i): powers the player won; the others stay out, and so do their cards, even those lent to everyone until their pantheon has trials. */
-function startTrial(world, def, pieces, won) {
+ * won(i): powers the player won; the others stay out, and so do their cards, even those lent to everyone until their pantheon has trials.
+ * again: a trial already won, played anew. */
+function startTrial(world, def, pieces, won, again) {
   const me = world.players.left, god = world.players.right;
   world.trial = { def: def, t: 0, strike: def.first, casts: 0, aegis: 0 };
   me.lesson = true;   // the MAX button of the debug mode has no effect here (spellsDebug, sim.js)
@@ -24,6 +25,7 @@ function startTrial(world, def, pieces, won) {
     const lines = me.cards ? me.cards.deck.filter((l) => l.kind !== 'pouvoir' || !me.barred[l.ref]) : [];
     if (me.cards && lines.length < me.cards.deck.length) initCards(me, 1 + Math.floor(world.rng() * 1e9), lines);
   }
+  if (def.pails) startPails(world, again);
   godLevel(world);
 }
 /* His power grows with time. */
@@ -47,6 +49,12 @@ function godAim(world, idx) {
   const crowd = new Map(foes.map((u) => [u, foes.filter((o) => groundDist(o, u.x, u.y) <= R).length])), ok = foes.filter((u) => crowd.get(u) >= min);
   return ok.sort((a, b) => (d.behavior === 'discorde' ? (b.rankNum || 1) - (a.rankNum || 1) : 0) || crowd.get(b) - crowd.get(a) || a.id - b.id)[0] || null;
 }
+/* A power that stays lit (the flood of Hapy): paid by nobody, for `last` seconds, then again after `every`. */
+function floodOn(world) {
+  const T = world.trial, D = T.def, god = world.players.right, lit = !!god.toggles[D.power];
+  if (T.strike > 0) { god.faveur = lit ? faveurMax(god) : 0; return; }
+  god.faveur = lit ? 0 : faveurMax(god); toggleDivine(world, god, D.power); T.strike = lit ? D.every - D.last : D.last; if (!lit) T.casts++;
+}
 /* The Aegis of Athena (docs/20): a strike she turns back falls on the thickest crowd of the god's own army, as one bolt of the same strength. */
 function mirrorStrike(world, idx, from) {
   const god = world.players.right, d = powerDef(god, 0), crit = divinePowerLvl(god, 0) >= 3, dmg = divineDmgVal(god, idx) * (crit ? 2 : 1), R = d.radius * (crit ? 1.5 : 1), foes = foesOf(world, 'left');
@@ -59,13 +67,14 @@ function updateTrial(world, dt) {
   const T = world.trial, D = T.def, god = world.players.right;
   if (world.state !== 'playing') return;
   T.t += dt; T.strike -= dt; god.gold += (D.gold || 0) * dt; godLevel(world);
-  if (T.strike <= 0) {
+  if (D.last) floodOn(world); else if (T.strike <= 0) {
     const idx = godPower(world), at = godAim(world, idx); T.strike = TRIAL_RETRY; T.seeks = true;
     if (at && T.aegis > 0) { mirrorStrike(world, idx, at); T.aegis--; T.strike = D.every; T.casts++; T.seeks = false; }
     else if (at) { god.powerCd[idx] = 0; god.faveur = divineCost(god, idx); if (castDivine(world, god, idx, at.x, at.y).ok) { T.strike = D.every; T.casts++; T.seeks = false; } }
   }
-  god.faveur = 0;   // the AI never casts by itself
-  if (D.touch) {   // the challenge of Poseidon: one blow of a creature on his Sanctuary
+  if (!D.last) god.faveur = 0;   // the AI never casts by itself
+  if (D.pails) { if (updatePails(world, dt)) { world.state = 'over'; world.winner = 'left'; } }
+  else if (D.touch) {   // the challenge of Poseidon: one blow of a creature on his Sanctuary
     const a = world.players.left.sanctuaire.x, b = god.sanctuaire.x; T.near = 0;
     for (const u of world.units) if (!u.dead && u.side === 'left' && u.creatureId) T.near = Math.max(T.near, Math.min(1, (u.x - a) / (b - a)));
     T.best = Math.max(T.best || 0, T.near);

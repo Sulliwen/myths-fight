@@ -3476,7 +3476,9 @@ function updateWorld(world, dt) {
         }
       }
     } else if (canMove(u)) {   // SOCLE DE STATUTS (docs/14 §9.7) : une unité IMMOBILISÉE (rooted : tétanie…) ne se déplace plus
-      if (tgt) {
+      if (u.errand) {   // the volunteer of the pails walks where he is sent, back included, and waits there (js/pails.js)
+        const dx = u.errand.x - u.x, dy = u.errand.y - u.y, d = SimMath.hypot(dx, dy), step = Math.min(d, spd * dt); if (d > 0) { u.x += dx / d * step; u.y += dy / d * step; }
+      } else if (tgt) {
         // PAS 2D NORMALISÉ vers la cible (docs/01) : vrai vecteur (X ET Y à pleine vitesse selon la direction) au lieu
         //   du X plein signe + Y demi-vitesse d'avant → l'unité peut REBROUSSER CHEMIN vers un ennemi DERRIÈRE elle
         //   (nearestTarget est déjà omnidirectionnel). Le clamp de couloir (laneHalf) en aval reste le dernier mot.
@@ -3524,7 +3526,7 @@ function updateWorld(world, dt) {
       //   brace à l'arrêt. Renderer : fallback shieldWalk → walk si le clip manque → rien ne casse en attendant l'asset.
       u.anim = (inRange || !canMove(u)) ? 'brace' : 'shieldWalk';
     }
-    else if (inRange || !canMove(u)) u.anim = (u.formation && u.formCount > 0) ? 'brace' : 'idle';
+    else if (inRange || !canMove(u) || (u.errand && SimMath.hypot(u.errand.x - u.x, u.errand.y - u.y) < 0.5)) u.anim = (u.formation && u.formCount > 0) ? 'brace' : 'idle';
     else u.anim = 'walk';
   }
 

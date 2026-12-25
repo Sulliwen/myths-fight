@@ -283,6 +283,7 @@ function aiChampion(world, p, lvl) {
 /* Khemet lights and holds. Ra burns whatever comes near the Pyramid (his Favour is only spent while he fires). Further away, with the powers she has bought: the scales on
  * the thickest crowd, the flood under wounded creatures, or the fury of Sekhmet in a large fight ; one at a time, and never while Ra has a target. */
 function aiKhemet(world, p, lvl) {
+  if (world.trial) return;   // a god lights his own power (js/trials.js)
   const home = raCenter(p.side), foes = visibleFoes(world, p), max = faveurMax(p), near = foes.some(u => SimMath.hypot(u.x - home.x, u.y - home.y) <= raRange(p));
   if (near && !p.toggles[0] && p.faveur >= max * 0.4) toggleDivine(world, p, 0);
   const pes = powerIdx(p, 'pesee'), crue = powerIdx(p, 'crue'), sek = powerIdx(p, 'sekhmet');

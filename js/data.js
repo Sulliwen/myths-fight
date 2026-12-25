@@ -1802,7 +1802,7 @@ const CARD_DECKS = {
     ...rankCards('khe_serpent', [3, 2, 3, 2, 0, 0, 0]),
     ...rankCards('khe_chacal',  [2, 2, 2, 2, 0, 0, 0]),
     ...rankCards('khe_tour',    [3, 1, 1, 0, 0, 0, 0], 'tour'),
-    { kind: 'pouvoir', ref: 3, n: 1 },   // Crue du Nil
+    { kind: 'pouvoir', ref: 1, n: 1 },   // Bouclier d'Osiris : la Crue du Nil se gagne contre Hâpy (TRIALS)
   ],
   asgard: [
     ...rankCards('asg_berserker', [4, 3, 3, 3, 2, 1, 0]),
@@ -1862,6 +1862,8 @@ const TRIALS = {
     { id: 'poseidon', power: 3, touch: true, ai: 'dieu', gold: 2, first: 25, every: 18, min: 2, level: 5 },
     { id: 'eris', power: 4, hold: 300, ai: 'dieu', gold: 8, first: 20, every: 12, min: 2, level: 1 },
   ],
+  /* pails: the challenge of the two pails (js/pails.js) ; last: seconds a power that stays lit does stay lit. */
+  khemet: [{ id: 'hapy', power: 3, pails: true, ai: 'dieu', gold: 1, first: 25, every: 45, last: 25, level: 1 }],
 };
 /* « L'Égide d'Athéna » (docs/20, js/quests.js): the quest that lets a beginner beat Zeus. pieces: what each one asks, `n` in all, or in a single game (`best`) ; what every
  * piece brings against him: `strikes` turned back on his own army, and `gold` at the start. « à équilibrer » */
@@ -1873,6 +1875,9 @@ const QUESTS = {
 };
 /* Players from before the trials lose the power of their starter deck ; this Sky card takes its place (js/decks.js). */
 const TRIAL_GIFT = { olympe: 'oly_limier.3' };
+/* « Les seaux » (docs/20, js/pails.js): the volunteer and his two pails. home, gap: from the Sanctuary, where the first pail stands, and between the two ; bank: from the middle of the river, where he fills them ; speed, hp, guard: his own, guard being the share of the damage he takes ;
+ * work, pour: seconds to fill or empty at the river, to pour one into the other ; again: seconds before another volunteer ; sets: [smaller pail, larger pail, measures to bring]: the first for whoever has not won yet, then one of the others, all three trips long. « à équilibrer » */
+const PAILS = { home: 62, gap: 26, bank: 34, speed: 14, hp: 500, guard: 0.5, work: 2, pour: 1.5, again: 8, sets: [[3, 5, 4], [4, 7, 6], [5, 7, 4], [5, 8, 6]] };
 function trialsOf(sky) { return TRIALS[sky] || []; }
 function trialOf(sky, power) { return trialsOf(sky).find((t) => t.power === power) || null; }
 /* Portrait d'une carte de rang (assets/ui/cards/<lignée ou tour>-<n>.webp) : rang → n. Une lignée absente suit son panthéon, sinon `base` ; une tour a un modèle par palier. */
@@ -2777,7 +2782,7 @@ const POWER_SFX = {
 /* Other powers and creature abilities with their own bank, played by the simulation when the effect lands (Sound.power). */
 const ABILITY_SFX = { tsunami: 'tsunami', shore: 'ts_arrivee', cri: 'cri_gorgones', petrify: 'petrify', aegis: 'egide', wall: 'mur' };
 /* Quests (docs/20): who arrives (id of the quest), then its steps. Generated banks only, and no synthesised fallback: silence is better. */
-const QUEST_SFX = { egide: ['egide', 0.6], rame: ['evolve_surnaturel', 0.45], open: ['codex_reveal', 0.45], give: ['spawn', 0.5], plant: ['imp_rock', 0.55], won: ['win', 0.8] };
+const QUEST_SFX = { egide: ['egide', 0.6], rame: ['evolve_surnaturel', 0.45], open: ['codex_reveal', 0.45], give: ['spawn', 0.5], plant: ['imp_rock', 0.55], won: ['win', 0.8], water: ['vj_eaux', 0.4] };
 
 /* Rank evolution (docs/07 §Audio): the bank follows the tier of the rank just reached (docs/03: 1-2, 3-4, 5-6, 7). */
 function evolveBank(rank) { const n = rankNum(rank || 1); return n >= 7 ? 'evolve_divin' : n >= 3 ? 'evolve_surnaturel' : 'evolve_mortel'; }

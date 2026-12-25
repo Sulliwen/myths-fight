@@ -463,6 +463,7 @@ const MFMenu = (function () {
     else if (name === 'spoils') { MFDeckUI.spoils(game.world().spoils.keys); ui.mode = 'lots'; }
     else if (name === 'loot') looting = true;
     else if (name === 'loot-done') { const keys = MFCollection.lootDone(); if (!keys) return; looting = false; MFDeckUI.won(keys); if (id) MFDeckUI.act('col-open', '', ui); }
+    else if (name === 'trial-sky') { if (Trials3D.view(id)) redraw(); }
     else if (name === 'trial') { const at = id.split('.'); game.trial(at[0], +at[1]); }
     else if (name === 'deck-lesson') game.deckLesson();
     else if (name === 'deck-play') { if (MFDecks.ready(MFDecks.cur())) game.playDeck(); }

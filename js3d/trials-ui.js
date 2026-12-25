@@ -13,6 +13,8 @@ const Trials3D = (function () {
       text: () => [tr("Un seul coup sur mon Sanctuaire, et ma vague est à vous. Aucune armée n'est arrivée jusque-là."), tr("Ulysse m'a défié. Il a mis dix ans à rentrer chez lui.")] },
     eris: { god: () => tr('Éris'), hit: () => tr('Pomme'), short: () => tr('Sa pomme fait se battre vos troupes entre elles'),
       text: () => [tr("Vous avez une belle armée. Voyons combien de temps elle reste unie."), tr("Une seule de mes pommes a suffi à perdre Troie.")] },
+    hapy: { god: () => tr('Hâpy'), hit: () => tr('La crue'), short: () => tr('Sa crue ralentit vos troupes et soigne les siennes'),
+      text: () => [tr("Mon fleuve nourrit l'Égypte depuis le premier jour. Je sais ce qu'il contient, à la goutte près."), tr('Beaucoup sont venus avec leurs seaux. Aucun ne m\'a rapporté la juste mesure.')] },
   };
   /* The quest that helps against Zeus: name of each piece, and what it asks. */
   const PIECE = {
@@ -42,7 +44,7 @@ const Trials3D = (function () {
   let spoken = 0, unveiled = false;
   const dots = () => S().lines.map((_, i) => `<i${i <= spoken ? ' class="is-on"' : ''}></i>`).join(''), label = () => (spoken < S().lines.length - 1 ? tr('Continuer') : S().last());
   function scene(held) {
-    spoken = 0; speaker = MFQuests.waiting() || speaker;
+    spoken = 0; speaker = MFQuests.waiting() || speaker; viewed = skyOf(QUESTS[speaker].trial);
     return `<div class="mfm-bg"><img src="assets/ui/menus/bg-olympe.jpg" alt="" draggable="false"></div><div class="mfm-fade"></div><i class="mfm-shade"></i><div class="mfm-page"><main class="mfm-scene is-${speaker}"><img src="${S().face()}" alt="" draggable="false">`
       + `<section><h1>${esc(S().who())}</h1><p aria-live="polite">${esc(S().lines[0](held))}</p><footer><span aria-hidden="true">${dots()}</span><button type="button" class="mfm-play" data-act="athena">${esc(label())}</button></footer></section></main></div>`;
   }
@@ -88,10 +90,12 @@ const Trials3D = (function () {
   const SOON = 5;   // s: the line of the next strike lights up
   /* When the god strikes next, and with what: a few words, the line must stay small. */
   function threat(t) {
-    const name = SAY[t.def.id].hit(); return t.strike > 0 && !t.seeks ? fill(tr('{0} dans {1} s'), name, Math.ceil(t.strike)) : fill(tr('{0} : prête'), name);
+    const name = SAY[t.def.id].hit(); if (t.def.last && world.players.right.toggles[t.def.power]) return fill(tr('En crue encore {0} s'), Math.ceil(t.strike));
+    return t.strike > 0 && !t.seeks ? fill(tr('{0} dans {1} s'), name, Math.ceil(t.strike)) : fill(tr('{0} : prête'), name);
   }
   function sync() {   // after the HUD, every frame
     const t = T(); if (root.hidden === !!t) root.hidden = !t;
+    if (t) viewed = t.sky;   // the page opens on the sky of the last trial
     document.body.classList.toggle('is-trial', !!t);
     if (!t) { shown = ''; return; }
     const D = t.def, W = SAY[D.id], sig = D.id + waiting + MFI18N.getLang() + touch();
@@ -101,31 +105,41 @@ const Trials3D = (function () {
       if (waiting) {
         const pw = FACTIONS[t.sky].powers[D.power];
         els.say.innerHTML = Tutorial.sheet({ who: W.god(), face: powerArt(pw), sub: tr('Défi des dieux'), title: pw.nom, next: tr('Commencer'), links: [['leave', tr('Revenir plus tard')]], text: W.text(),
-          goals: [[D.touch ? tr('Portez un seul coup à son Sanctuaire, avec une de vos créatures.') : fill(tr('Tenez {0} minutes sans perdre votre Sanctuaire.'), D.hold / 60)]] });
+          goals: D.pails ? [[fill(tr('Rapportez exactement {0} mesures de son fleuve, avec un seau de {1} et un seau de {2}.'), world.pails.want, world.pails.caps[0], world.pails.caps[1])], [tr('Un volontaire porte un seau à la rivière : il le remplit s\'il est vide, le vide s\'il est plein.')], [tr('De retour, il peut verser un seau dans l\'autre. S\'il meurt en route, son seau se renverse.')]] : [[D.touch ? tr('Portez un seul coup à son Sanctuaire, avec une de vos créatures.') : fill(tr('Tenez {0} minutes sans perdre votre Sanctuaire.'), D.hold / 60)]] });
       }
     }
     if (waiting) return;
-    const left = D.touch ? tr('Frappez son Sanctuaire') : fill(tr('Tenez encore {0}'), clock(D.hold - t.t)), next = threat(t) + (t.aegis ? ' · ' + fill(tr('Égide : {0}'), t.aegis) : ''), sig2 = left + next;
+    const left = D.pails ? fill(tr('Exactement {0} mesures'), world.pails.want) : D.touch ? tr('Frappez son Sanctuaire') : fill(tr('Tenez encore {0}'), clock(D.hold - t.t)), next = threat(t) + (t.aegis ? ' · ' + fill(tr('Égide : {0}'), t.aegis) : ''), sig2 = left + next;
     if (t.aegis < seen) toast(tr("L'Égide renvoie la foudre !")); seen = t.aegis;
     if (sig2 !== line) { line = sig2; els.text.textContent = left; els.next.textContent = next; els.next.classList.toggle('is-soon', !t.seeks && t.strike <= SOON); }
-    els.bar.style.transform = `scaleX(${(D.touch ? t.near || 0 : Math.min(1, t.t / D.hold)).toFixed(3)})`;
+    els.goal.classList.toggle('is-pails', !!D.pails);
+    els.bar.style.transform = `scaleX(${(D.pails ? 0 : D.touch ? t.near || 0 : Math.min(1, t.t / D.hold)).toFixed(3)})`;
   }
 
-  /* --- Menu page: one card per trial --- */
+  /* --- Menu page: one sky at a time, a card per trial, then the powers whose god has no trial yet --- */
+  let viewed = '';   // the sky shown ; at first, that of the deck in hand
+  const SKIES = Object.keys(CARD_DECKS), skyOf = (trial) => SKIES.find((sky) => trialsOf(sky).some((D) => D.id === trial));
+  const skyNow = () => viewed || (viewed = MFDecks.cur().faction);
+  function view(sky) { if (SKIES.indexOf(sky) < 0 || sky === skyNow()) return false; viewed = sky; return true; }
+  function tabs() {
+    return `<nav class="mfm-gods" aria-label="${esc(tr('Panthéon'))}">${SKIES.map((sky) => { const all = trialsOf(sky), won = all.filter((D) => MFCollection.hasPower(sky, D.power)).length;
+      return `<button type="button" data-act="trial-sky" data-id="${sky}" aria-pressed="${sky === skyNow()}">${esc(FACTIONS[sky].nom)}${all.length ? `<small>${won} / ${all.length}</small>` : ''}</button>`; }).join('')}</nav>`;
+  }
   function page() {
-    const img = (src) => `<img src="${src}" alt="" draggable="false">`, back = 'assets/ui/menus/card-dos.jpg';
-    const d = MFDecks.cur(), skies = Object.keys(TRIALS), free = Object.keys(CARD_DECKS).filter((sky) => !trialsOf(sky).length).map((sky) => FACTIONS[sky].nom);
-    const cards = skies.map((sky) => trialsOf(sky).map((D, i) => {
+    const img = (src) => `<img src="${src}" alt="" draggable="false">`, back = 'assets/ui/menus/card-dos.jpg', d = MFDecks.cur(), sky = skyNow(), all = trialsOf(sky);
+    const shut = (name, why, cls) => `<button type="button" class="mfm-big${cls}" disabled><span class="mfm-card is-back">${img(back)}<span class="mfm-label"><b>${esc(name)}</b><small>${esc(why)}</small></span></span></button>`;
+    const cards = all.map((D, i) => {
       const W = SAY[D.id], pw = FACTIONS[sky].powers[D.power], won = MFCollection.hasPower(sky, D.power);
-      if (!won && !MFCollection.trialOpen(sky, i)) return `<button type="button" class="mfm-big" disabled><span class="mfm-card is-back">${img(back)}<span class="mfm-label"><b>${esc(W.god())}</b><small>${esc(fill(tr("Gagnez d'abord l'épreuve de {0}"), SAY[trialsOf(sky)[i - 1].id].god()))}</small></span></span></button>`;
+      if (!won && !MFCollection.trialOpen(sky, i)) return shut(W.god(), fill(tr("Gagnez d'abord l'épreuve de {0}"), SAY[all[i - 1].id].god()), '');
       return `<button type="button" class="mfm-big${won ? ' is-won' : ''}" data-act="trial" data-id="${sky}.${i}"><span class="mfm-card"><span class="mfm-pic">${img(powerArt(pw))}</span><b>${esc(W.god())}</b><small>${esc(won ? fill(tr('{0} : gagné'), pw.nom) : W.short())}</small></span></button>`;
-    }).join('')).join('');
-    const left = skies.reduce((n, sky) => n + trialsOf(sky).filter((D) => !MFCollection.hasPower(sky, D.power)).length, 0);
-    return `<div class="mfm-bg"><img src="assets/ui/menus/bg-olympe.jpg" alt="" draggable="false"></div><div class="mfm-fade"></div><div class="mfm-page"><header class="mfm-head"><h1>${esc(tr('Défi des dieux'))}</h1>${MFProgress.decksHidden() ? '' : `<div class="mfm-with">${MFDeckUI.skies()}<button type="button" data-act="decks">${esc(fill(tr('Deck : {0}'), MFDecks.lines(d.faction) ? MFDecks.title(d) : tr('deck de départ')))}</button></div>`}<button type="button" data-act="back">${esc(tr('Retour'))}</button></header>`
-      + `<main class="mfm-trio">${cards}</main><footer class="mfm-trials">${quests() ? quest() : ''}<p>${esc(left ? tr("Affrontez un dieu avec votre deck. Relevez son défi, et son pouvoir est à vous.") : tr("Tous les pouvoirs de l'Olympe sont à vous."))}</p>${free.length ? `<small>${esc(fill(tr('Épreuves à venir : {0}. En attendant, leurs pouvoirs sont offerts, mais ils ne servent pas face à un dieu.'), free.join(', ')))}</small>` : ''}</footer></div>`;
+    }).join('');
+    const later = FACTIONS[sky].powers.filter((pw, i) => !pw.reqLvl && !trialOf(sky, i)), left = all.some((D) => !MFCollection.hasPower(sky, D.power)), help = quests() && skyOf(QUESTS[quests()].trial) === sky;
+    const word = left ? tr('Affrontez un dieu avec votre deck. Relevez son défi, et son pouvoir est à vous.') : all.length ? tr('Vous avez relevé tous les défis de ce ciel.') : tr('Les dieux de ce ciel ne vous défient pas encore.');
+    return `<div class="mfm-bg"><img src="assets/ui/menus/bg-${sky}.jpg" alt="" draggable="false"></div><div class="mfm-fade"></div><div class="mfm-page"><header class="mfm-head"><h1>${esc(tr('Défi des dieux'))}</h1>${MFProgress.decksHidden() ? '' : `<div class="mfm-with">${MFDeckUI.skies()}<button type="button" data-act="decks">${esc(fill(tr('Deck : {0}'), MFDecks.lines(d.faction) ? MFDecks.title(d) : tr('deck de départ')))}</button></div>`}<button type="button" data-act="back">${esc(tr('Retour'))}</button></header>${tabs()}`
+      + `<main class="mfm-trio">${cards}${later.map((pw) => shut(pw.nom, tr('Épreuve à venir'), ' is-later')).join('')}</main><footer class="mfm-trials">${help ? quest() : ''}<p>${esc(word)}</p>${later.length ? `<small>${esc(tr('Les pouvoirs sans épreuve sont offerts en attendant, mais ils ne servent pas face à un dieu.'))}</small>` : ''}</footer></div>`;
   }
   return {
-    goalBox: () => els.goal, init: init, sync: sync, page: page, questLine: questLine, scene: scene, say: say, unveil: () => { unveiled = true; }, godOf: (id) => SAY[id].god(),
+    goalBox: () => els.goal, init: init, sync: sync, page: page, view: view, questLine: questLine, scene: scene, say: say, unveil: () => { unveiled = true; }, godOf: (id) => SAY[id].god(),
     reset: (on) => { waiting = on; shown = ''; seen = 0; },
     waits: () => waiting && !!world.trial,
     key: function (e) { if (!waiting || !T() || (e.key !== 'Enter' && e.key !== ' ')) return false; begin(); return true; },

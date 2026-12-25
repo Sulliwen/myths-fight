@@ -98,6 +98,18 @@
 @media (max-aspect-ratio: 4/5) { .mft.is-folded .mft-say { right: auto; } }
 @media (prefers-reduced-motion: reduce) { .mft * { animation: none !important; } }
 .is-oar .mfh-aside { display: none; }
+/* The two pails of Hapy (js3d/pails3d.js), in the line of his trial. */
+.mft-goal.is-pails { flex-direction: column; align-items: flex-start; gap: 5px; max-width: none; padding: 6px 10px 9px !important; } .mft-goal.is-pails > i { display: none; } .mft-goal.is-pails > div:first-child { display: flex; align-items: baseline; gap: 12px; }
+.mft-pails { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; max-width: 300px; } .mft-pails[hidden] { display: none; } .mft-pails > div { display: flex; gap: 4px; } .mft-pails small { flex-basis: 100%; width: 0; font-size: 14px; }
+.mft .mft-pails button { pointer-events: auto; border-radius: 8px; background: #FFF6E4; color: #2A1018; box-shadow: inset 0 0 0 2px var(--fire); } .mft .mft-pails button:disabled { box-shadow: inset 0 0 0 1px #C6B596; background: transparent; color: #6B5648; }
+.mft-pail { display: grid; grid-template: auto auto / 34px auto; align-items: center; column-gap: 7px; width: 98px; min-height: 48px; padding: 4px 6px; text-align: left; } .mft-pail svg { grid-row: 1 / 3; width: 34px; height: 34px; overflow: hidden; } .mft-pail b { font: 700 16px/1.1 inherit; font-variant-numeric: tabular-nums; white-space: nowrap; } .mft-pail span { font-size: 13px; line-height: 1.1; white-space: nowrap; }
+.mft-pail .w { fill: #E3D2B0; } .mft-pail g rect { fill: #4FB3E8; } .mft-pail g g { transition: transform .5s ease-out; } .mft-pail.is-away { opacity: .75; }
+.mft-pour { width: 40px; height: 48px; display: grid; place-items: center; } .mft-pour svg { width: 22px; height: 22px; }
+@media (hover: hover) { .mft .mft-pails button:not(:disabled):hover { background: #FFE3C4; } }
+@media (max-aspect-ratio: 4/5) { .mft-goal.is-pails { top: 120px; } }
+@media (max-height: 540px) and (min-aspect-ratio: 4/5) { .mft-goal.is-pails { gap: 2px; padding: 2px 6px 5px !important; } .mft-pails { gap: 4px; } .mft-pails > div { gap: 3px; } .mft-pail { width: 79px; min-height: 44px; grid-template-columns: 24px auto; column-gap: 5px; padding: 2px 5px; } .mft-pail svg { width: 24px; height: 28px; } .mft-pail b { font-size: 15px; } .mft-pour { width: 34px; height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .mft-pail g g { transition: none; } }
+@media (max-height: 540px) and (min-aspect-ratio: 4/5) and (max-width: 740px) { .mft-goal.is-pails { padding: 2px 4px 5px !important; } .mft-pail { width: 69px; grid-template-columns: 18px auto; padding: 2px 3px; column-gap: 3px; } .mft-pail svg { width: 18px; } .mft-goal.is-pails > div:first-child { gap: 5px; } .mft-goal.is-pails p { font-size: 14px; } .mft-goal.is-pails small { font-size: 12px; } body:has(.mft-goal.is-pails:not([hidden])) .mfh-swap { display: none; } }   /* a small phone lying down: the pails take the place of the button that changes the interface */
 @media (min-height: 541px) and (min-aspect-ratio: 4/5) { body:has(.mfh:not(.is-cartes)) :is(.mft-goal, .mft.is-oar > .mft-oar) { top: calc(var(--u) * 122); } }   /* the wide banner of the other interface leaves no corner: under it */
 @media (min-height: 541px) and (min-aspect-ratio: 4/5) and (max-width: 1180px) { .mft-goal, .mft.is-oar > .mft-oar { top: calc(var(--u) * 122); max-width: none; } }   /* a tablet: the bars of the Sanctuaries start at the left edge */
 @media (max-aspect-ratio: 4/5) and (max-width: 380px) { .mft-goal, .mft.is-oar > .mft-oar { top: 120px; } }
