@@ -26,7 +26,7 @@ const Duel = (function () {
   /* What both computers must share: the rules themselves and every number they use. Words are left out, they follow the language. */
   async function fingerprint() {
     if (rules) return rules;
-    const numbers = JSON.stringify([CFG, BUILDING_DEFS, CREATURES, CARD_DECKS, DECK_RULES, LOTS.loot], (k, v) => (typeof v === 'string' ? undefined : v));
+    const numbers = JSON.stringify([CFG, BUILDING_DEFS, CREATURES, CARD_DECKS, DECK_RULES, STAT_POINTS, LOTS.loot], (k, v) => (typeof v === 'string' ? undefined : v));
     const code = await Promise.all(['js/sim.js', 'js/cards.js', 'js/orders.js', 'js/decks.js'].map((f) => fetch(f).then((r) => r.text())));
     let h = 2166136261; const all = numbers + code.join('').replace(/\r/g, ''); for (let i = 0; i < all.length; i++) h = Math.imul(h ^ all.charCodeAt(i), 16777619);
     return (rules = (h >>> 0).toString(36) + '.' + all.length);
@@ -122,7 +122,7 @@ const Duel = (function () {
     history.replaceState(null, '', location.pathname); MFUI.mode = 'multi'; join(m[1]); return true;
   }
   function pick(ok) {
-    const lines = MFDecks.lines(room.faction) || CARD_DECKS[room.faction]; room.ok = !!ok;
+    const mine = MFDecks.lines(room.faction), lines = mine ? withPoints(mine, MFDecks.limits(room.faction)) : CARD_DECKS[room.faction]; room.ok = !!ok;
     room.stake = room.stake && canStake(room.faction);
     tell({ t: 'pick', faction: room.faction, deck: lines, ok: room.ok, fog: room.fog, stake: room.stake }); changed();
   }
@@ -151,7 +151,7 @@ const Duel = (function () {
     const left = lines(m.left), right = lines(m.right); if (!left || !right) { leave('deck'); return; }
     match = { turns: [], next: 0, turn: 0, left: 0, acc: 0, live: false, ready: false, seq: 0, waits: new Map(), away: 0, down: false, ended: null, id: m.seed, stake: !!m.stake };
     if (m.stake) stakes((l) => (l.some((e) => e.id === m.seed && e.token === room.token) ? l : l.concat({ id: m.seed, code: room.code, token: room.token, side: room.side, left: m.left, right: m.right })));
-    startDuel({ side: room.side, seed: m.seed, fog: !!m.fog, left: m.left.faction, right: m.right.faction, cards: left, rightCards: right });
+    startDuel({ side: room.side, seed: m.seed, fog: !!m.fog, left: m.left.faction, right: m.right.faction, cards: left, rightCards: right, points: pointsIn(m.left.deck), rightPoints: pointsIn(m.right.deck) });
   }
   function send(o, done) {
     if (!match || match.ended || match.down || world.state !== 'playing') { if (done) done({ ok: false, why: 'Connexion perdue' }); return; }

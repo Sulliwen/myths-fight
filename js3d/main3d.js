@@ -43,7 +43,7 @@ function newGame(faction, level, opts) {
   else { ai = FACTION_IDS[(Math.random() * FACTION_IDS.length) | 0]; if (ai === faction) ai = FACTION_IDS[(FACTION_IDS.indexOf(faction) + 1) % FACTION_IDS.length]; }
   const cards = !opts.sandbox && !!CARD_DECKS[faction] && ((!opts.tutorial && MFDecks.lines(faction)) || true);   // docs/18 : le deck choisi, sinon celui de départ (toujours lui dans l'Introduction) ; une faction sans deck joue sans cartes
   const D = opts.duel;   // online: everything comes from the server, the same for both
-  if (D) { world = makeWorld(D.seed, D.left, D.right, level, { duel: true, cards: D.cards, rightCards: D.rightCards, fog: D.fog }); world.tick = 0; }
+  if (D) { world = makeWorld(D.seed, D.left, D.right, level, { duel: true, cards: D.cards, rightCards: D.rightCards, points: D.points, rightPoints: D.rightPoints, fog: D.fog }); world.tick = 0; }
   else world = makeWorld((Math.random() * 1e9) | 0, faction, ai, level, { sandbox: !!opts.sandbox, cards: cards, points: Array.isArray(cards) ? MFDecks.limits(faction) : null, fog: !opts.tutorial && !opts.trial && MFSettings.get('fogOfWar') });
   world.tutorial = !!opts.tutorial; Tutorial.reset(world.tutorial);
   if (opts.trial) { const def = trialsOf(ai)[opts.trial.index], quest = Object.keys(QUESTS).find((id) => QUESTS[id].trial === def.id); startTrial(world, def, quest ? MFQuests.count(quest) : 0, (i) => MFCollection.wonPower(faction, i), MFCollection.hasPower(ai, def.power)); world.trial.sky = ai; world.trial.index = opts.trial.index; }   // docs/20

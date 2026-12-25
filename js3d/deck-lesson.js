@@ -37,15 +37,19 @@ const DeckLesson = (function () {
       goals: () => [[tr('Retirer une carte de rang IV'), () => card(SPARE) < S.had], [tr('Ajouter une carte de rang V'), () => card(GAP) > 0]] },
     { title: () => tr('Un deck prêt à jouer'), show: [LINE], spot: () => '.mfd-piles, .mfd-advice',
       text: () => [tr('Vingt cartes de Terre, vingt de Ciel, aucun trou : la Phalange peut monter jusqu\'au rang VI.'), fill(tr('Vous pouvez garder {0} decks et choisir celui que vous jouez.'), DECK_RULES.maxDecks)] },
+    { title: () => tr('Des points à placer'), show: [LINE], spot: () => '.mfd-points',
+      enter: () => { S.had = MFDecks.unplaced(MFDecks.cur()); }, allow: (name, id) => name === 'deck-spot' || (name === 'deck-point' && /\/1$/.test(id)),
+      text: () => [fill(tr('Un deck a autant de points que le niveau de votre profil. Le vôtre : {0}.'), MFDecks.budget()), tr('Un point renforce les bâtiments au rang de la carte choisie. Une carte en reçoit autant que son propre niveau.')],
+      goals: () => [[tr("Placer un point avec l'un des boutons +"), () => MFDecks.unplaced(MFDecks.cur()) < S.had]] },
     { title: () => tr('Votre collection'), mode: 'collection', show: [LINE, LINE + '.1'], spot: () => '.mfd-detail',
-      text: () => [tr("Chaque carte obtenue est un exemplaire. Un deck n'utilise que ceux que vous possédez."), fill(tr('{0} cartes identiques, hors de vos decks, se réunissent en une carte du rang suivant.'), LOTS.fuse)] },
+      text: () => [tr("Chaque carte obtenue est un exemplaire. Un deck n'utilise que ceux que vous possédez."), fill(tr('{0} cartes identiques, hors de vos decks, donnent au choix une carte du rang suivant, ou la même, un niveau plus haut : elle recevra un point de plus.'), LOTS.fuse)] },
     { title: () => tr('Trois façons d\'obtenir des cartes'), mode: 'ways', spot: () => '.mfd-ways main',
       text: () => [tr("Battre l'IA, battre un joueur, ou aller chez la Cartomancienne."), tr('Entre joueurs, si les deux mettent leur deck en jeu, le gagnant pioche dans celui du perdant.')] },
     { title: () => tr("Battre l'IA"), mode: 'loot', spot: () => '.mfd-loot-spread',
       enter: () => { if (!MFCollection.loot()) { MFCollection.addLoot(FOE, CARD_DECKS[FOE], LOTS.loot[2]); MFCollection.lootDraw(4); } },   // the real screen, with one card already turned over
       text: () => [tr("Une victoire étale devant vous la pioche de Terre de l'adversaire, face cachée."), fill(tr("Vous y prenez des cartes de rang I ou II : une seule, ou jusqu'à {0} si la victoire est large."), LOTS.loot[2]), tr('Vos parties rapportent aussi des Braises.')] },
-    { title: () => tr('Chez la Cartomancienne'), mode: 'lots', spot: () => (window.innerWidth / window.innerHeight < 0.8 ? '.mfd-asks > :first-child' : '.mfd-trade'),   // upright, both lots leave no room for the sheet
-      text: () => [fill(tr("Elle est muette : elle répond avec ses cartes. Contre vos Braises, elle donne des lots de {0} cartes, du rang I au rang VI."), LOTS.cards), tr("Le lot du hasard puise dans tous vos ciels et donne plus de hauts rangs. Le lot par lignée n'en donne qu'une, et plus de cartes Mortelles."), tr('Les cartes se retournent aussitôt, et rejoignent votre collection.')] },
+    { title: () => tr('Chez la Cartomancienne'), mode: 'lots', spot: () => (window.innerWidth / window.innerHeight < 0.8 ? '.mfd-asks' : '.mfd-trade'),   // upright, the sheet covers her table rather than the lots
+      text: () => [fill(tr("Elle est muette : elle répond avec ses cartes. Contre vos Braises, elle donne des lots de {0} cartes, du rang I au rang VI."), LOTS.cards), tr("Le lot du hasard puise dans tous vos ciels et donne plus de hauts rangs. Le lot par lignée n'en donne qu'une, et plus de cartes Mortelles."), tr('Les cartes se retournent aussitôt. Recueillez-les : elles rejoignent votre collection.')] },
     { title: () => tr('Les pouvoirs divins'), show: ['autres'], spot: () => '.mfd-board .mfd-card:nth-of-type(-n+3)',
       text: () => [tr("Ce sont les cartes les plus puissantes. La Cartomancienne n'en vend pas, et l'IA vaincue n'en laisse aucune."), tr("Un pouvoir ne se gagne qu'en remportant l'épreuve de son dieu, dans le Défi des dieux.")]
         .concat(Object.keys(CARD_DECKS).some((sky) => !trialsOf(sky).length) ? [tr('Certains panthéons n\'ont pas encore d\'épreuve : en attendant, leurs pouvoirs sont offerts.')] : []) },

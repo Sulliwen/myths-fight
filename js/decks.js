@@ -35,6 +35,18 @@ function lootTier(world, side) {
 
 /* Characteristics of a lineage: the creature's, or those of a tower. */
 const statsOfRef = (ref) => (BUILDING_DEFS[ref].type === 'tower' ? CFG.tower.stats : CFG.statUpgrade.stats);
+/* Online, the points of a deck travel on its cards ({ kind, ref, rank, n, p }) ; read back, they stay within what a card can take. The level of the other player is only known to their own browser: it is not checked. */
+const withPoints = (lines, pts) => lines.map((l) => (pts[cardKey(l)] ? Object.assign({}, l, { p: pts[cardKey(l)] }) : l));
+function pointsIn(lines) {
+  const out = {};
+  for (const l of lines) {
+    const key = cardKey(l), m = RANK_KEY.exec(key); if (!m || !BUILDING_DEFS[m[1]] || !l.p || out[key]) continue;
+    const o = {}; let room = STAT_POINTS.levelMax;
+    for (const k of statsOfRef(m[1])) { const v = Math.max(0, Math.min(STAT_POINTS.each, room, l.p[k] | 0)); if (v) { o[k] = v; room -= v; } }
+    out[key] = o;
+  }
+  return out;
+}
 /* The cards of a deck that can change hands (docs/17 « Butin »), copy by copy: not the powers, which everyone has, nor rank 7, which takes a trial. */
 function lootKeys(lines) { const keys = []; for (const l of lines) if (hasRank(l) && l.rank !== 7) for (let i = 0; i < l.n; i++) keys.push(cardKey(l)); return keys; }
 /* Online stake (docs/17 « Mise »): the cards the loser gives up. Drawn from the seed of the match, so that both computers name the same ones without a word ; the winner still turns over places of their choice. */

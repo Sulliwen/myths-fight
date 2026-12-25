@@ -1214,7 +1214,6 @@
     "Il vous reste de l'or. Ajoutez une lignée différente.": "You have gold left. Add a different lineage.",
     "Ils se battent seuls": "They fight on their own",
     "Je retiens le temps. Préparez votre défense.": "I am holding time still. Prepare your defense.",
-    "{0} cartes identiques, hors de vos decks, se réunissent en une carte du rang suivant.": "{0} identical cards, outside your decks, unite into one card of the next rank.",
     "Ajouter une carte de rang V": "Add a rank V card",
     "Ce tableau résume le deck : une ligne par lignée, une case par rang.": "This table sums up the deck: one row per lineage, one box per rank.",
     "Chaque carte obtenue est un exemplaire. Un deck n'utilise que ceux que vous possédez.": "Each card you obtain is one copy. A deck only uses the copies you own.",
@@ -1790,7 +1789,6 @@
     "Le serveur ne répond pas : ce que vous venez de jouer serait perdu. Appuyez encore une fois pour vous déconnecter quand même.": "The server does not answer: what you have just played would be lost. Press once more to sign out anyway.",
     "Vous êtes déconnecté": "You are signed out",
     "Le mot de passe doit avoir au moins 8 caractères.": "The password must have at least 8 characters.",
-    "Les cartes se retournent aussitôt, et rejoignent votre collection.": "The cards turn over at once, and join your collection.",
     "Chances de chaque carte, par rang": "Odds of each card, by rank",
     "Ouvrir ce ciel": "Open this sky",
     "Tirer {0} cartes au hasard": "Draw {0} random cards",
@@ -1832,6 +1830,12 @@
     "Placer ses points": "Place its points",
     "Chaque niveau atteint offre {0} Braises, et un point de plus à répartir dans chacun de vos decks.": "Each level reached gives {0} Embers, and one more point to share out in each of your decks.",
     "Points par deck : {0}": "Points per deck: {0}",
+    "Des points à placer": "Points to place",
+    "Un deck a autant de points que le niveau de votre profil. Le vôtre : {0}.": "A deck has as many points as your profile level. Yours: {0}.",
+    "Un point renforce les bâtiments au rang de la carte choisie. Une carte en reçoit autant que son propre niveau.": "A point strengthens the buildings at the rank of the chosen card. A card takes as many as its own level.",
+    "Placer un point avec l'un des boutons +": "Place a point with one of the + buttons",
+    "{0} cartes identiques, hors de vos decks, donnent au choix une carte du rang suivant, ou la même, un niveau plus haut : elle recevra un point de plus.": "{0} identical cards, outside your decks, give you either a card of the next rank, or the same one a level higher: it will take one more point.",
+    "Les cartes se retournent aussitôt. Recueillez-les : elles rejoignent votre collection.": "The cards turn over at once. Gather them: they join your collection.",
     /* DICT_EN_END */
   });
 
@@ -2956,7 +2960,6 @@
     "Il vous reste de l'or. Ajoutez une lignée différente.": "你还有金币。加入另一条谱系吧。",
     "Ils se battent seuls": "它们自行作战",
     "Je retiens le temps. Préparez votre défense.": "我已停住时间。准备防御吧。",
-    "{0} cartes identiques, hors de vos decks, se réunissent en une carte du rang suivant.": "{0} 张相同且不在卡组中的牌，可合并成一张高一阶的牌。",
     "Ajouter une carte de rang V": "加入一张 V 阶牌",
     "Ce tableau résume le deck : une ligne par lignée, une case par rang.": "这张表概括了整套卡组：每行一个谱系，每格一个阶。",
     "Chaque carte obtenue est un exemplaire. Un deck n'utilise que ceux que vous possédez.": "每获得一张牌，就是一份。卡组只能使用你拥有的牌。",
@@ -3532,7 +3535,6 @@
     "Le serveur ne répond pas : ce que vous venez de jouer serait perdu. Appuyez encore une fois pour vous déconnecter quand même.": "服务器没有响应：你刚才的进度将会丢失。再按一次仍可退出登录。",
     "Vous êtes déconnecté": "你已退出登录",
     "Le mot de passe doit avoir au moins 8 caractères.": "密码至少需要8个字符。",
-    "Les cartes se retournent aussitôt, et rejoignent votre collection.": "卡牌会立即翻开，并加入你的收藏。",
     "Chances de chaque carte, par rang": "每张牌各阶的概率",
     "Ouvrir ce ciel": "开启这片天空",
     "Tirer {0} cartes au hasard": "随机抽取 {0} 张牌",
@@ -3574,6 +3576,12 @@
     "Placer ses points": "分配它的点数",
     "Chaque niveau atteint offre {0} Braises, et un point de plus à répartir dans chacun de vos decks.": "每升一级可获得 {0} 余烬，且每个卡组多一点可分配的点数。",
     "Points par deck : {0}": "每个卡组的点数：{0}",
+    "Des points à placer": "有待分配的点数",
+    "Un deck a autant de points que le niveau de votre profil. Le vôtre : {0}.": "卡组的点数等于你的档案等级。你的等级：{0}。",
+    "Un point renforce les bâtiments au rang de la carte choisie. Une carte en reçoit autant que son propre niveau.": "点数会强化与所选牌同阶的建筑。一张牌最多可获得与自身等级相同的点数。",
+    "Placer un point avec l'un des boutons +": "用任一 + 按钮分配一点",
+    "{0} cartes identiques, hors de vos decks, donnent au choix une carte du rang suivant, ou la même, un niveau plus haut : elle recevra un point de plus.": "{0} 张不在卡组中的相同牌可任选其一：换成下一阶的一张牌，或让同一张牌升一级，从而多获得一点。",
+    "Les cartes se retournent aussitôt. Recueillez-les : elles rejoignent votre collection.": "牌会立刻翻开。拾取它们，它们便加入你的收藏。",
     /* DICT_ZH_END */
   });
 

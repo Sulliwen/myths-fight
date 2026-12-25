@@ -122,7 +122,7 @@ function makePlayer(side, isAI, faction, aiLevel) {
 
 /* opts.sandbox : mode Bac à sable — aucune IA (les deux camps sont pilotés à la main, voir UI
  * MFUI.controlledSide) et or illimité (maintenu à CFG.sandboxGold chaque frame dans updateWorld).
- * opts.duel : en ligne (docs/06 §2), deux humains, chacun son deck (opts.cards à gauche, opts.rightCards à droite), aucun mode debug. */
+ * opts.duel : en ligne (docs/06 §2), deux humains, chacun son deck (opts.cards et opts.points à gauche, opts.rightCards et opts.rightPoints à droite), aucun mode debug. */
 function makeWorld(seed, leftFaction, rightFaction, aiLevel, opts) {
   const sandbox = !!(opts && opts.sandbox), duel = !!(opts && opts.duel);
   if (duel) _uid = 1;   // orders name creatures and buildings by id: both computers must count alike
@@ -137,7 +137,7 @@ function makeWorld(seed, leftFaction, rightFaction, aiLevel, opts) {
     state: 'playing', winner: null,
   };
   // Cartes en partie (docs/18, js/cards.js) : les deux camps, ou aucun. Chacun a son propre flux de tirage.
-  if (duel) { world.duel = world.players.left.duel = world.players.right.duel = true; world.players.left.statMax = {}; world.players.right.statMax = {};   // no points on either side: a duel is played on equal terms
+  if (duel) { world.duel = world.players.left.duel = world.players.right.duel = true; world.players.left.statMax = opts.points || {}; world.players.right.statMax = opts.rightPoints || {};   // each with the points of their own deck, not evened out
     initCards(world.players.left, seed, opts.cards); initCards(world.players.right, (seed || 1) ^ 0x3E91B, opts.rightCards); }
   else if (opts && opts.cards && initCards(world.players.left, seed, Array.isArray(opts.cards) ? opts.cards : null)) {
     world.players.left.statMax = opts.points || {};
