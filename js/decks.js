@@ -57,7 +57,7 @@ const stakeDraw = (lines, n, seed) => shuffleCards(lootKeys(lines), makeRNG(seed
  * Real accounts will draw on the server (docs/17), so plain chance is enough here ; `rnd` is only for the tests. */
 const MFCollection = (function () {
   const KEY = 'mythfight_collection', L = LOTS, FIRST = 'olympe', SKIES = Object.keys(CARD_DECKS);
-  let s = null, isNew = false, kept = null;   // kept: the player's cards, put aside during a lesson ; own: { key → copies } ; skies: open pantheons ; rewards: [{ sky, why }], opened but not shown yet ; wins: duels won, read by js/profile.js ; unseen: keys of cards bought at the fortune teller's, already owned, not shown yet ; loots: [{ id, sky, keys, n, got }], decks of beaten opponents, face down: n cards to draw, got = places already drawn 
+  let s = null, isNew = false, kept = null;   // losses: [{ sky, keys }], cards taken by an opponent while the player was away, not shown yet ; kept: the player's cards, put aside during a lesson ; own: { key → copies } ; skies: open pantheons ; rewards: [{ sky, why }], opened but not shown yet ; wins: duels won, read by js/profile.js ; unseen: keys of cards bought at the fortune teller's, already owned, not shown yet ; loots: [{ id, sky, keys, n, got }], decks of beaten opponents, face down: n cards to draw, got = places already drawn 
   const isOpen = (sky) => s.skies.indexOf(sky) >= 0 || (MFSettings.get('allCards') && !!CARD_DECKS[sky]);
   const here = () => MFDecks.cur().faction;
   const lineages = (sky) => FACTIONS[sky || here()].lineages.map((l) => l.creatureId).concat(towersOf(sky || here()));   // the tower is collected as a lineage is
@@ -70,7 +70,7 @@ const MFCollection = (function () {
   function giveStarter(own, sky) { for (const line of CARD_DECKS[sky]) if (hasRank(line)) { const k = cardKey(line); own[k] = (own[k] || 0) + (line.kind === 'tour' ? L.towers : line.n); } }
   function fresh() {
     const own = {}; giveStarter(own, FIRST);
-    return { own: own, levels: {}, won: {}, skies: [FIRST], rewards: [], unseen: [], loots: [], embers: L.embers, wins: 0, seq: 0 };
+    return { own: own, levels: {}, won: {}, skies: [FIRST], rewards: [], unseen: [], loots: [], losses: [], embers: L.embers, wins: 0, seq: 0 };
   }
   function save() { if (kept) return; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
   function load() {
@@ -87,6 +87,7 @@ const MFCollection = (function () {
     if (Array.isArray(raw.rewards)) s.rewards = raw.rewards.filter((r) => r && s.skies.indexOf(r.sky) >= 0).map((r) => Object.assign({ sky: r.sky, why: String(r.why) }, trialOf(r.sky, r.power) ? { power: r.power } : {}));
     for (const k of ['embers', 'wins', 'seq']) s[k] = Math.max(0, raw[k] | 0);
     if (Array.isArray(raw.unseen)) s.unseen = raw.unseen.filter((k) => known.indexOf(k) >= 0);
+    if (Array.isArray(raw.losses)) s.losses = raw.losses.filter((l) => l && SKIES.indexOf(l.sky) >= 0 && Array.isArray(l.keys) && l.keys.length && l.keys.every((k) => known.indexOf(k) >= 0)).map((l) => ({ sky: l.sky, keys: l.keys }));
     // From before 2026-12-25, when a lot stayed closed until the next match: its cards join the collection.
     const closed = Array.isArray(raw.lots) ? raw.lots.reduce((a, l) => a.concat(l && Array.isArray(l.keys) ? l.keys.filter((k) => known.indexOf(k) >= 0) : []), []) : [];
     if (closed.length) { for (const k of closed) s.own[k] = (s.own[k] || 0) + 1; s.unseen = s.unseen.concat(closed); }
@@ -201,6 +202,9 @@ const MFCollection = (function () {
     /* Online stake: does the player really own every card of this deck? And the cards a lost duel takes away. */
     holds: (lines) => lines.every((l) => !hasRank(l) || real(cardKey(l)) >= l.n),
     lose: function (keys) { reread(); const gone = keys.filter((k) => { if (!real(k)) return false; if (!--s.own[k]) delete s.own[k]; return true; }); save(); return gone; },
+    /* What `lose` took from a player who was not there to see it: kept until shown (docs/17 « Mise »). */
+    mourn: function (sky, keys) { reread(); s.losses.push({ sky: sky, keys: keys }); save(); },
+    loss: () => s.losses[0] || null, lossSeen: function () { reread(); s.losses.shift(); save(); },
     reset: function () { s = fresh(); save(); },
     /* Lesson on decks (js3d/deck-lesson.js): the cards of a new player, and those of this deck. Nothing is saved until practice(null), which gives the player's own back. */
     practice: function (n) {

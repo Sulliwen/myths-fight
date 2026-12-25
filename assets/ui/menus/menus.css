@@ -476,3 +476,7 @@
 @media (max-aspect-ratio: 4/5) { .mfp { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 14px; } .mfp > section { flex: none; padding: 16px 18px; } }
 @media (max-height: 540px) and (min-aspect-ratio: 4/5) { .mfp { align-items: start; gap: 10px; } .mfp > section { padding: 12px 14px; } }
 @media (prefers-reduced-motion: reduce) { .mfm-xp i b { animation: none; } }
+/* Cards lost in a duel: the fallen card alone (left before the result), then, on a phone held sideways, the cards beside the text, large enough to be read */
+.mfm-fall.is-alone .is-fallen { left: 50%; top: 50%; right: auto; bottom: auto; margin: 0; translate: -62% -50%; }
+@media (min-aspect-ratio: 1/1) { .has-lost .mfm-fall:not(.is-alone) .is-fallen { left: calc(var(--u) * 320); } }
+@media (max-height: 540px) and (min-aspect-ratio: 1/1) { .has-lost .mfm-fall { display: none; } .mfm-stage:has(.has-lost) .mfm-shade { background: rgba(24, 14, 22, .74); } .mfm .has-lost .mfm-verdict { flex: 1 1 auto !important; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; column-gap: 24px; row-gap: 8px; } .has-lost .mfm-verdict > * { grid-column: 1; } .has-lost .mfm-verdict > .mfd-lost { --h: min(186px, 25vw); grid-column: 2; grid-row: 1 / 9; align-self: center; gap: 10px; margin: 0; flex-wrap: nowrap; } .has-lost .mfm-verdict > div:not(.mfd-lost) { margin-top: 0; gap: 8px; } }

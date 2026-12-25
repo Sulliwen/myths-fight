@@ -1603,7 +1603,6 @@
     "Mettre mes cartes en jeu": "Stake my cards",
     "Miser tout mon deck": "Stake my whole deck",
     "À venir, pour les joueurs expérimentés": "Coming soon, for experienced players",
-    "Mise perdue : {0}": "Stake lost: {0}",
     "Revanche, cartes en jeu": "Rematch, cards at stake",
     "Sans mise : personne ne gagne ni ne perd de cartes.": "No stake: nobody wins or loses cards.",
     "Votre adversaire pioche dans votre deck": "Your opponent draws from your deck",
@@ -1841,6 +1840,8 @@
     "Touchez deux fois le nom d'un deck pour le changer.": "Tap the name of a deck twice to change it.",
     "L'adversaire termine le combat sur son écran. Vos cartes à piocher arrivent dans quelques secondes.": "Your opponent is finishing the match on their screen. Your cards to draw will be here in a few seconds.",
     "L'adversaire termine le combat sur son écran. Le sort de votre mise arrive dans quelques secondes.": "Your opponent is finishing the match on their screen. What becomes of your stake will be known in a few seconds.",
+    "Mise perdue": "Stake lost",
+    "Votre duel en ligne s'est terminé sans vous, par une défaite.": "Your online duel ended without you, in defeat.",
     /* DICT_EN_END */
   });
 
@@ -3354,7 +3355,6 @@
     "Mettre mes cartes en jeu": "押上我的牌",
     "Miser tout mon deck": "押上整副卡组",
     "À venir, pour les joueurs expérimentés": "即将推出，面向资深玩家",
-    "Mise perdue : {0}": "押牌失败，失去：{0}",
     "Revanche, cartes en jeu": "再战，押牌",
     "Sans mise : personne ne gagne ni ne perd de cartes.": "不押牌：双方都不会赢得或失去牌。",
     "Votre adversaire pioche dans votre deck": "对手将从你的卡组中抽牌",
@@ -3592,6 +3592,8 @@
     "Touchez deux fois le nom d'un deck pour le changer.": "连点两次卡组名称即可更改。",
     "L'adversaire termine le combat sur son écran. Vos cartes à piocher arrivent dans quelques secondes.": "对手的画面还在播放战斗结尾。你可抽取的牌几秒后就到。",
     "L'adversaire termine le combat sur son écran. Le sort de votre mise arrive dans quelques secondes.": "对手的画面还在播放战斗结尾。几秒后即可知道你的赌注结果。",
+    "Mise perdue": "押牌已失",
+    "Votre duel en ligne s'est terminé sans vous, par une défaite.": "你的在线对决在你离开后结束，结果是战败。",
     /* DICT_ZH_END */
   });
 

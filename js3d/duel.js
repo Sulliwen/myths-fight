@@ -85,12 +85,14 @@ const Duel = (function () {
     const loser = p[opposite(m.winner)], deck = lines(loser), n = LOTS.loot[m.tier] || LOTS.loot[0]; if (!deck) return null;
     const keys = stakeDraw(deck, n, id);
     if (m.winner === p.side) { MFCollection.addLoot(loser.faction, deck, n, null, keys); return { won: keys.length }; }
-    return { lost: MFCollection.lose(keys) };
+    return { lost: MFCollection.lose(keys), sky: loser.faction };
   }
-  function tellLost(r) { if (r && r.lost && r.lost.length) toast(MFMenu.fill(tr('Mise perdue : {0}'), r.lost.map(MFDeckUI.fullName).join(', '))); changed(); }
+  /* The player is no longer on the end screen: the cards taken are shown at the menu, until seen. */
+  function tellLost(r) { if (r && r.lost && r.lost.length) MFCollection.mourn(r.sky, r.lost); changed(); }
   /* Duels for cards left before their end: asks the server. */
   function settleOld() {
     const l = stakes(); if (!l.length || !URL_) return;
+    if (DeckLesson.active()) { setTimeout(settleOld, 5000); return; }   // the player's own cards are put aside
     for (const p of l) {
       const s = new WebSocket(URL_ + '/duel/' + p.code); s.onopen = () => s.send(JSON.stringify({ t: 'claim', token: p.token, id: p.id }));
       s.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === 'result' && !m.wait) tellLost(settle(p.id, p.token, m)); };
