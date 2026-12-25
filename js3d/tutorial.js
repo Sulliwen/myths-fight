@@ -50,7 +50,10 @@ const Tutorial = (function () {
       for (const list of [c.piles.terre, c.piles.ciel, c.discard.terre, c.discard.ciel]) { const i = list.findIndex((k) => cardKey(k) === key); if (i >= 0) { c.hand.push(list.splice(i, 1)[0]); break; } }
     }
   }
-  function openingHand(w) { const c = w.players.left.cards; for (const k of c.hand.splice(0)) c.piles[cardPile(k)].push(k); deal(w, OPENING); }
+  function openingHand(w) {   // the artefacts of the starter deck stay out: nothing here explains them
+    const c = w.players.left.cards; for (const k of c.hand.splice(0)) c.piles[cardPile(k)].push(k);
+    c.piles.ciel = c.piles.ciel.filter((k) => k.kind !== 'artefact'); deal(w, OPENING);
+  }
   /* Khemet's camp: built for good, but its dwellings sleep until the last lesson. */
   function camp(w) {
     const p = w.players.right; p.cards = null;   // the foe of the lessons follows a script, without a deck

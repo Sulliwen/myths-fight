@@ -123,7 +123,7 @@ const MFCollection = (function () {
     for (const sky of SKIES) for (const c of cardsOf(sky)) if (!hasRank(c)) { const k = playedKey(c.key, sky), v = Math.max(0, Math.min(1e6, Math.floor(+(raw.played && raw.played[k])) || 0)); if (v) s.played[k] = v; }
     if (Array.isArray(raw.arrivals)) s.arrivals = raw.arrivals.filter((a) => a && isLineage(a.ref)).map((a) => ({ ref: a.ref, gift: !!a.gift }));
     if (Array.isArray(raw.skies)) s.skies = SKIES.filter((sky) => sky === FIRST || raw.skies.indexOf(sky) >= 0);
-    if (Array.isArray(raw.rewards)) s.rewards = raw.rewards.filter((r) => r && s.skies.indexOf(r.sky) >= 0).map((r) => Object.assign({ sky: r.sky, why: String(r.why) }, trialOf(r.sky, r.power) ? { power: r.power } : {}));
+    if (Array.isArray(raw.rewards)) s.rewards = raw.rewards.filter((r) => r && s.skies.indexOf(r.sky) >= 0).map((r) => Object.assign({ sky: r.sky, why: String(r.why) }, trialOf(r.sky, r.power) ? { power: r.power, joined: !!r.joined, out: RANK_KEY.test(r.out) && BUILDING_DEFS[r.out.slice(0, -2)] ? r.out : '' } : {}));
     for (const k of ['embers', 'wins', 'seq']) s[k] = Math.max(0, raw[k] | 0);
     if (Array.isArray(raw.unseen)) s.unseen = raw.unseen.filter((k) => known.indexOf(k) >= 0);
     if (Array.isArray(raw.losses)) s.losses = raw.losses.filter((l) => l && SKIES.indexOf(l.sky) >= 0 && Array.isArray(l.keys) && l.keys.length && l.keys.every((k) => known.indexOf(k) >= 0)).map((l) => ({ sky: l.sky, keys: l.keys, duel: l.duel | 0, here: !!l.here }));
@@ -163,7 +163,8 @@ const MFCollection = (function () {
     /* True the first time. The reward is then shown by the menu. */
     winPower: function (sky, i) {
       const l = s.won[sky] = s.won[sky] || []; if (l.indexOf(i) >= 0) return false;
-      l.push(i); s.rewards.push({ sky: sky, why: 'defi', power: i }); save(); return true;
+      l.push(i); const put = MFDecks.receive(sky, 'pouvoir.' + i);   // its card goes straight into the deck played there
+      s.rewards.push({ sky: sky, why: 'defi', power: i, joined: !!put, out: put ? put.out : '' }); save(); return true;
     },
     /* Face up in the Codex and in the gallery: a card the player has had at least once (`met`: { key → 1 }, kept when the last copy is spent or lost) ; a power that is won. Nothing of a closed pantheon, even a card won in a duel, until it opens. */
     known: (key, sky) => all() || (isOpen(sky) && (/^(pouvoir|artefact)\./.test(key) ? real(key, sky) > 0 : !!s.met[key])),
@@ -329,7 +330,7 @@ const MFDecks = (function () {
     s = { decks: decks, cur: FIRST, at: {} };
     for (const d of decks) if (!s.at[d.faction]) s.at[d.faction] = (!first && raw.at && of(d.faction)[raw.at[d.faction]]) || d;
     const last = !first && decks[raw.cur | 0]; if (last) { s.cur = last.faction; s.at[s.cur] = last; }
-    const patched = decks.filter(patch).length;
+    const patched = decks.filter((d) => patch(d) | renew(d)).length;
     if (first || patched) save();
   }
   /* A power the player has not won leaves the deck, and a Sky card they own takes its place: a deck that could be played still can. */
@@ -343,6 +344,28 @@ const MFDecks = (function () {
     return true;
   }
 
+  /* Until 2026-12-25 a starter deck had no artefact, but a third copy of two rank 3 cards. One the player never changed becomes the new one ; its points stay. */
+  function renew(d) {
+    const now = starter(d.faction).n, old = Object.assign({}, now), refs = [...new Set(CARD_DECKS[d.faction].filter((l) => l.kind === 'lignee').map((l) => l.ref))];
+    for (const k in now) if (/^artefact/.test(k)) delete old[k];
+    for (const ref of refs.slice(1)) old[ref + '.3']++;
+    const same = Object.keys(old).length === Object.keys(d.n).length && Object.keys(old).every((k) => d.n[k] === old[k]);
+    if (same) d.n = now;
+    return same;
+  }
+  /* The Sky card with the most copies, if it has more than one, or ''. */
+  const spare = (d) => (cardsOf(d.faction).filter((k) => k.pile === 'ciel' && hasRank(k) && copies(d, k.key) > 1).sort((a, b) => copies(d, b.key) - copies(d, a.key) || a.rank - b.rank)[0] || { key: '' }).key;
+  /* Puts a power or an artefact in the deck. A full Sky gives a place: one copy of its most repeated card, never the last one, so that no rank goes missing.
+   * Returns { out: key of the card taken out, or '' }, or null when nothing was done. */
+  function slip(d, key) {
+    const c = cardsOf(d.faction).find((k) => k.key === key); if (!c || copies(d, key) >= Math.min(c.max, MFCollection.owned(key, d.faction))) return null;
+    let out = '';
+    if (count(d).ciel >= R.pile) { out = spare(d); if (!out) return null; d.n[out]--; }
+    d.n[key] = copies(d, key) + 1; return { out: out };
+  }
+  /* Powers and artefacts the player has, which would serve in this deck, and which are not in it. An artefact needs a lineage of the deck to carry it. */
+  const waiting = (d) => (count(d).ciel >= R.pile && !spare(d) ? [] : cardsOf(d.faction).filter((c) => !hasRank(c) && !copies(d, c.key) && MFCollection.owned(c.key, d.faction)
+    && (c.kind === 'pouvoir' || FACTIONS[d.faction].lineages.some((L) => copies(d, L.creatureId + '.1') && canCarry(c.ref, L.creatureId))))).map((c) => c.key);
 
   /* The deck chosen for a pantheon: its starter when it has none yet. */
   function chosen(sky) { if (!s.at[sky]) { s.at[sky] = starter(sky); s.decks.push(s.at[sky]); } return s.at[sky]; }
@@ -386,7 +409,7 @@ const MFDecks = (function () {
   load();
 
   return {
-    count: count, ready: ready, ranks: ranks, chain: chain, copies: copies, divineIn: divineIn, lacking: lacking, load: load,
+    count: count, waiting: waiting, ready: ready, ranks: ranks, chain: chain, copies: copies, divineIn: divineIn, lacking: lacking, load: load,
     /* Everything below is about the pantheon on screen ; `sky` changes it. `of`: the deck chosen for any pantheon. */
     list: list, cur: cur, index: () => list().indexOf(cur()), full: () => list().length >= R.maxDecks, of: chosen,
     sky: function (sky) { if (!CARD_DECKS[sky] || !MFCollection.open(sky)) return false; s.cur = sky; chosen(sky); save(); return true; },
@@ -427,6 +450,10 @@ const MFDecks = (function () {
     },
     /* What a match needs to know of them (makeWorld, opts.points). */
     limits: (faction) => share(chosen(faction)),
+    /* A card just won goes into the deck played in this pantheon. See `slip`. */
+    receive: function (sky, key) { const put = slip(chosen(sky), key); if (put) save(); return put; },
+    /* Puts in the current deck the powers and artefacts left out of it. Returns how many found a place. */
+    fill: function () { const d = cur(), n = waiting(d).filter((key) => slip(d, key)).length; if (n) save(); return n; },
     /* Takes out of the current deck what the player does not own. */
     trim: function () {
       const d = cur();

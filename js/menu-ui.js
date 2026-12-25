@@ -310,9 +310,10 @@ const MFMenu = (function () {
   /* A pantheon has just opened (js/decks.js): shown alone, before the page the player was going to. Its card turns over first, then come the
    * text, the lineages one by one, and the buttons ; a mode opened at the same time turns its own card over afterwards, on the home page. */
   function powerReward(r) {   // won in a trial
-    const pw = FACTIONS[r.sky].powers[r.power], first = r.power === 0;
+    const pw = FACTIONS[r.sky].powers[r.power], first = r.power === 0, m = RANK_KEY.exec(r.out || ''), deck = MFDecks.title(MFDecks.of(r.sky));
+    const joined = !r.joined ? '' : (m ? fill(tr('Sa carte a rejoint votre deck « {0} », à la place d\'un exemplaire en trop : {1}, rang {2}.'), deck, m[1].endsWith('_tour') ? tr('Tours') : creatureName(BUILDING_DEFS[m[1]].creatureId, +m[2]), ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][+m[2]]) : fill(tr('Sa carte a rejoint votre deck « {0} ».'), deck)) + ' ' + tr('Une fois piochée, posez-la sur votre Sanctuaire.');
     return `<div class="mfm-bg">${img(SKY_ART[r.sky])}</div><div class="mfm-fade"></div><i class="mfm-shade"></i><div class="mfm-page"><main class="mfm-reward is-power"><div class="mfm-prize is-new">${burst()}<div class="mfm-card"><span class="mfm-pic">${img('../cards/pouvoir-' + pw.id + '.jpg')}</span><b>${esc(pw.nom)}</b><small>${esc(tr('Pouvoir divin'))}</small>${img('card-dos.jpg', 'mfm-veil')}</div></div>`
-      + `<section><p class="mfm-gain">${esc(tr('Pouvoir gagné'))}</p><h1>${esc(fill(tr('{0} est à vous'), pw.nom))}</h1><p>${esc(first ? tr("Vous l'avez désormais dès le début de chaque partie, sans carte à poser. Il grandit au Sanctuaire.") : tr('Sa carte est dans votre collection. Mettez-la dans un deck, puis posez-la sur votre Sanctuaire pendant la partie.'))}</p>`
+      + `<section><p class="mfm-gain">${esc(tr('Pouvoir gagné'))}</p><h1>${esc(fill(tr('{0} est à vous'), pw.nom))}</h1><p>${esc(first ? tr("Vous l'avez désormais dès le début de chaque partie, sans carte à poser. Il grandit au Sanctuaire.") : joined || tr('Sa carte est dans votre collection. Mettez-la dans un deck, puis posez-la sur votre Sanctuaire pendant la partie.'))}</p>`
       + `<div class="mfm-next"><button type="button" class="mfm-play" data-act="reward" data-id="">${esc(tr('Continuer'))}</button>${first ? '' : `<button type="button" class="mfm-second" data-act="reward" data-id="${r.sky}">${esc(tr('Voir le deck'))}</button>`}</div></section></main></div>`;
   }
   function reward() {

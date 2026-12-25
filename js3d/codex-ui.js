@@ -54,6 +54,7 @@ const CodexUI = (function () {
     { art: 'card-multi.jpg', title: () => tr('Composer un deck'), body: () => list([
       fill(tr('Un deck compte {0} cartes : {1} de Terre et {1} de Ciel.'), DECK_RULES.pile * 2, DECK_RULES.pile),
       fill(tr("Une carte y figure {0} fois au plus. Un deck n'a qu'une carte de rang VII. Un pouvoir ou un artefact y figure une fois par niveau de sa carte."), DECK_RULES.copies),
+      tr('Les cartes de pouvoir et d\'artefact comptent dans les cartes de Ciel : tous les decks ont la même taille.'),
       tr('Un rang manquant bloque la lignée : sans carte de rang IV, celle de rang V ne servira jamais.'),
       tr('Le deck a autant de points que le niveau de votre profil. Une carte en reçoit au plus autant que son propre niveau.'),
       fill(tr('Un point ajoute {0} % à une caractéristique, {1} points au plus dans chacune.'), pct(CFG.statUpgrade.step), STAT_POINTS.each)]) + go('decks', '', tr('Decks'), 'decks') },

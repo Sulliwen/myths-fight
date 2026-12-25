@@ -183,6 +183,8 @@ const MFDeckUI = (function () {
     if (!MFDecks.ready(d)) return say('is-bad', `<b>${esc(missing(d))}</b> ${esc(tr('Un deck compte 20 cartes de Terre et 20 de Ciel.'))}`);
     const bad = lineages(d).find((ref) => MFDecks.chain(d, ref).gap);
     if (bad) return say('is-bad', `<b>${esc(lineage(bad))}</b> ${esc(reach(d, bad))}`, btn('deck-tab', bad, tr('Voir'), 'mfd-see'));
+    const out = MFDecks.waiting(d).length;
+    if (out) return say('', esc(out > 1 ? fill(tr('{0} cartes de pouvoir ou d\'artefact peuvent remplacer des exemplaires en trop.'), out) : tr('Une carte de pouvoir ou d\'artefact peut remplacer un exemplaire en trop.')), btn('deck-fill', '', tr('Échanger'), 'mfd-see'));
     const left = MFDecks.unplaced(d);
     return left ? say('', `<b>${esc(tr('Prêt à jouer'))}</b> ${esc(fill(tr('Points à placer : {0}'), left))}`, btn('deck-spot', '', tr('Placer'), 'mfd-see')) : say('is-good', `<b>${esc(tr('Prêt à jouer'))}</b> ${esc(tr('Chaque carte de rang a sa place : rien ne bloque.'))}`);
   }
@@ -501,6 +503,7 @@ const MFDeckUI = (function () {
     else if (name === 'deck-copy') MFDecks.copy(tr('Deck'));
     else if (name === 'deck-drop') { const d = MFDecks.cur(); if (total(d) && !confirm(fill(tr('Supprimer le deck « {0} » ?'), MFDecks.title(d)))) return false; MFDecks.drop(); }
     else if (name === 'deck-trim') MFDecks.trim();
+    else if (name === 'deck-fill') { if (!MFDecks.fill()) return false; Sound.upgrade(); }
     else if (name === 'deck-lots') { enter(); ui.mode = 'lots'; return false; }
     else if (name === 'deck-sky') { if (id === sky() || !MFDecks.sky(id)) return false; picked = ''; fresh = []; }
     else if (name === 'lot-sky') { enter(id); ui.mode = 'lots'; return false; }

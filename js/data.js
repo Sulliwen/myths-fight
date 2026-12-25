@@ -1800,34 +1800,38 @@ const BUILD_ZONE = {
   right: [ { x0: MAP_W - 252, x1: MAP_W - 34, y0: 92, y1: 144 }, { x0: MAP_W - 252, x1: MAP_W - 34, y0: 216, y1: 268 } ],
 };
 /* Decks de départ (docs/18) : 20 cartes de Terre et 20 de Ciel, toutes données à un nouveau joueur (docs/17). `ref` = id de bâtiment, ou rang du pouvoir dans
- * FACTIONS[f].powers. Une faction absente ici n'a pas encore de cartes. Aucun artefact au départ : le joueur les ajoute. « à équilibrer » */
+ * FACTIONS[f].powers. Une faction absente ici n'a pas encore de cartes. Deux artefacts dans chacun, que ses lignées savent porter. « à équilibrer » */
 function rankCards(ref, copies, first) { return copies.map((n, i) => (i ? { kind: 'rang', ref: ref, rank: i + 1, n: n } : { kind: first || 'lignee', ref: ref, n: n })).filter(l => l.n); }
 const CARD_DECKS = {
   olympe: [
     ...rankCards('oly_hoplite',  [4, 3, 3, 3, 2, 1, 0]),   // copies of the rank 1 to 7 cards
-    ...rankCards('oly_chasseur', [3, 2, 3, 2, 0, 0, 0]),
-    ...rankCards('oly_limier',   [2, 2, 3, 2, 0, 0, 0]),
+    ...rankCards('oly_chasseur', [3, 2, 2, 2, 0, 0, 0]),
+    ...rankCards('oly_limier',   [2, 2, 2, 2, 0, 0, 0]),
     ...rankCards('oly_tour',     [3, 1, 1, 0, 0, 0, 0], 'tour'),
-    // Aucun pouvoir, dans aucun des quatre : ils se gagnent tous (TRIALS).
+    { kind: 'artefact', ref: 'lion', n: 1 }, { kind: 'artefact', ref: 'hydre', n: 1 },
+    // Aucun pouvoir, dans aucun des quatre : ils se gagnent tous (TRIALS), et leur carte rejoint alors le deck (js/decks.js).
   ],
-  // Même structure pour les quatre : 3 lignées (aux rangs 6, 4 et 4), 5 cartes de tour, sans pouvoir.
+  // Même structure pour les quatre : 3 lignées (aux rangs 6, 4 et 4), 5 cartes de tour, 2 artefacts, sans pouvoir.
   khemet: [
     ...rankCards('khe_bia',     [4, 3, 3, 3, 2, 1, 0]),
-    ...rankCards('khe_serpent', [3, 2, 3, 2, 0, 0, 0]),
-    ...rankCards('khe_chacal',  [2, 2, 3, 2, 0, 0, 0]),
+    ...rankCards('khe_serpent', [3, 2, 2, 2, 0, 0, 0]),
+    ...rankCards('khe_chacal',  [2, 2, 2, 2, 0, 0, 0]),
     ...rankCards('khe_tour',    [3, 1, 1, 0, 0, 0, 0], 'tour'),
+    { kind: 'artefact', ref: 'lion', n: 1 }, { kind: 'artefact', ref: 'hydre', n: 1 },
   ],
   asgard: [
     ...rankCards('asg_berserker', [4, 3, 3, 3, 2, 1, 0]),
-    ...rankCards('asg_draugr',    [3, 2, 3, 2, 0, 0, 0]),
-    ...rankCards('asg_valkyrie',  [2, 2, 3, 2, 0, 0, 0]),
+    ...rankCards('asg_draugr',    [3, 2, 2, 2, 0, 0, 0]),
+    ...rankCards('asg_valkyrie',  [2, 2, 2, 2, 0, 0, 0]),
     ...rankCards('asg_tour',      [3, 1, 1, 0, 0, 0, 0], 'tour'),
+    { kind: 'artefact', ref: 'lion', n: 1 }, { kind: 'artefact', ref: 'freyja', n: 1 },
   ],
   svarga: [
     ...rankCards('sva_rakshasa', [4, 3, 3, 3, 2, 1, 0]),
-    ...rankCards('sva_naga',     [3, 2, 3, 2, 0, 0, 0]),
-    ...rankCards('sva_vanara',   [2, 2, 3, 2, 0, 0, 0]),
+    ...rankCards('sva_naga',     [3, 2, 2, 2, 0, 0, 0]),
+    ...rankCards('sva_vanara',   [2, 2, 2, 2, 0, 0, 0]),
     ...rankCards('sva_tour',     [3, 1, 1, 0, 0, 0, 0], 'tour'),
+    { kind: 'artefact', ref: 'lion', n: 1 }, { kind: 'artefact', ref: 'hydre', n: 1 },
   ],
 };
 /* Artefacts (docs/18 « Les artefacts ») : une carte posée sur une demeure, qui profite à toute sa lignée. « à équilibrer »
