@@ -53,7 +53,7 @@ const CodexUI = (function () {
       + table(tr('Rang'), RANKS.map((r) => NUMERALS[r]), [[tr('Demeures au plus'), RANKS.map((r) => cell(CFG.rankQuota[r]))], [tr("Prix de l'évolution, en or"), RANKS.map((r) => cell(CFG.evolve[r] || '—'))]]) },
     { art: 'card-multi.jpg', title: () => tr('Composer un deck'), body: () => list([
       fill(tr('Un deck compte {0} cartes : {1} de Terre et {1} de Ciel.'), DECK_RULES.pile * 2, DECK_RULES.pile),
-      fill(tr("Une carte y figure {0} fois au plus. Un deck n'a qu'une carte de rang VII, et un seul exemplaire de chaque pouvoir et de chaque artefact."), DECK_RULES.copies),
+      fill(tr("Une carte y figure {0} fois au plus. Un deck n'a qu'une carte de rang VII. Un pouvoir ou un artefact y figure une fois par niveau de sa carte."), DECK_RULES.copies),
       tr('Un rang manquant bloque la lignée : sans carte de rang IV, celle de rang V ne servira jamais.'),
       tr('Le deck a autant de points que le niveau de votre profil. Une carte en reçoit au plus autant que son propre niveau.'),
       fill(tr('Un point ajoute {0} % à une caractéristique, {1} points au plus dans chacune.'), pct(CFG.statUpgrade.step), STAT_POINTS.each)]) + go('decks', '', tr('Decks'), 'decks') },
@@ -62,7 +62,7 @@ const CodexUI = (function () {
       fill(tr("Une victoire lui donne {0} de maîtrise, une défaite après {1} minutes {2}, si la lignée a atteint le rang {3} dans la partie."), LINEAGE_CARD.win, LINEAGE_CARD.after / 60, LINEAGE_CARD.loss, NUMERALS[LINEAGE_CARD.rank]),
       tr("Quand la lignée atteint un nouveau rang, vous choisissez une compétence pour toute la partie : une par niveau de la carte, au plus. Le combat continue, et le point attend si vous n'avez pas le temps."),
       tr('Une compétence sert aux créatures de son rang ou au-dessus, nées après votre choix.'),
-      tr("Dans la collection, le nom d'une lignée ouvre sa carte : vous y préparez votre voie."),
+      tr("Sa carte s'ouvre depuis vos decks ou votre collection : vous y préparez votre voie."),
       fill(tr('Les lignées qui ont déjà leur arbre : {0}.'), Object.keys(LINEAGE_SKILLS).map((r) => MFDeckUI.lineage(r)).join(', '))]) + go('decks', '', tr('Decks'), 'decks') },
     { art: 'sortelle.jpg', at: 40, title: () => tr('Obtenir des cartes'), body: () => list([
       fill(tr("Battre l'IA : vous piochez {0} à {1} cartes de rang I ou II dans son deck, selon l'ampleur de la victoire."), LOTS.loot[0], LOTS.loot[2]),
@@ -77,7 +77,9 @@ const CodexUI = (function () {
       tr("Un pouvoir divin se gagne dans le Défi des dieux, en remportant l'épreuve de son dieu."),
       fill(tr('Sa carte se pose sur votre Sanctuaire, pour {0} or. Ensuite, chaque lancer coûte de la Faveur.'), CFG.cards.powerCost),
       tr("Certains pouvoirs restent actifs, et boivent la Faveur tant que vous ne les éteignez pas."),
-      fill(tr("Un artefact se pose sur une demeure, pour {0} or. Toute la lignée en profite."), CFG.cards.artefactCost)]) + go('codex-powers', '', tr('Voir les pouvoirs')) },
+      fill(tr("Un artefact se pose sur une demeure, pour {0} or. Toute la lignée en profite."), CFG.cards.artefactCost),
+      fill(tr("Posées en partie, ces cartes montent de niveau, jusqu'au niveau {0}. Au niveau 2, votre deck peut en contenir deux exemplaires."), PLAYED_CARD.levels.length),
+      fill(tr('Un pouvoir posé une deuxième fois coûte {0} % de Faveur en moins et revient plus vite. Un deuxième artefact équipe une autre lignée.'), pct(CFG.cards.powerCopy))]) + go('codex-powers', '', tr('Voir les pouvoirs')) },
     { art: 'card-sable.jpg', title: () => tr('Modes de jeu'), body: () => `<dl>${[
       [tr("L'Arène"), tr("Un duel contre l'IA, à trois niveaux de difficulté.")],
       [tr('Défi des dieux'), tr('Un dieu armé de son pouvoir affronte votre deck du même ciel. Relevez son défi, et ce pouvoir est à vous.') + ' ' + tr("Après une première défaite, une quête peut s'ouvrir : elle vous aide à prendre votre revanche.")],

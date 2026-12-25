@@ -299,6 +299,7 @@ const CFG = {
     drawEvery: 20,                                // secondes entre deux pioches gratuites
     buy: { baseCost: 50, growth: 1.35 },          // pioche payante : prix × growth à chaque achat, sans plafond
     burnGold: 10,                                 // or rendu par une carte brûlée
+    powerCopy: 0.2,                               // un exemplaire de plus d'un pouvoir déjà posé : part de Faveur et de recharge en moins
     powerCost: 200,                               // or pour installer un pouvoir divin
     artefactCost: 200,                            // or pour poser un artefact sur une demeure
   },
@@ -1856,8 +1857,8 @@ function artefactText(id) {
       : put(tr('Chaque coup touche aussi les ennemis autour de la cible, pour {0} % de ses dégâts.'), pct(A.splash.share)),
   ];
 }
-/* Règles d'un deck composé par le joueur (docs/18, js/decks.js) : cartes par pioche, copies par carte, cartes de rang 7, copies d'un pouvoir ou d'un artefact, et decks par panthéon. « à équilibrer » */
-const DECK_RULES = { pile: 20, copies: 5, divine: 1, power: 1, artefact: 1, maxDecks: 4, nameMax: 18, starterName: { olympe: 'Première phalange', khemet: 'Première crue', asgard: 'Premier hiver', svarga: 'Première aube' } };
+/* Règles d'un deck composé par le joueur (docs/18, js/decks.js) : cartes par pioche, copies par carte, cartes de rang 7, copies d'un pouvoir ou d'un artefact à son plus haut niveau (PLAYED_CARD), et decks par panthéon. « à équilibrer » */
+const DECK_RULES = { pile: 20, copies: 5, divine: 1, power: 3, artefact: 3, maxDecks: 4, nameMax: 18, starterName: { olympe: 'Première phalange', khemet: 'Première crue', asgard: 'Premier hiver', svarga: 'Première aube' } };
 /* Characteristic points (docs/17 « Les points de caractéristique »): a point is one level (CFG.statUpgrade.step) of a characteristic, for free, on the buildings that stand at the rank of the card it is placed on, towers included.
  * A deck has as many points as the level of the player's profile (js/profile.js) ; a card takes as many as its own level, 1 at first, one more each time identical cards are united.
  * levelMax: of a card ; each: points in one characteristic ; base: levels every building has in a match with cards, on both sides, on top of the points.
@@ -1866,6 +1867,8 @@ const STAT_POINTS = { levelMax: 12, each: 5, base: { hp: 1, dmg: 1 }, ai: ['hp',
 /* Lineage cards (docs/17 « La carte de lignée »): one per lineage, which carries its skill tree. levels: mastery it takes to be at level 1, 2... ; a finished game gives `win` or `loss` (a lost one must last `after` seconds)
  * to each lineage that reached `rank` in it. « à équilibrer » */
 const LINEAGE_CARD = { levels: [0, 4, 10, 20, 35, 55], win: 2, loss: 1, after: 360, rank: 2 };
+/* Power and artefact cards (docs/17 « Pouvoirs et artefacts »): same mastery as above, for each one laid during the game. At level n, a deck may hold n copies. « à équilibrer » */
+const PLAYED_CARD = { levels: [0, 6, 20] };
 /* The skill tree (docs/24, js/skills.js): the same fifteen places for every lineage. rank: of the creatures it changes, and the one to reach before taking it ; from: a place opens once one of these is taken (none: the foot of the tree).
  * L: attack, C: control, R: defence. */
 const SKILL_TREE = {

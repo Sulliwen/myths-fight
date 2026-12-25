@@ -123,9 +123,12 @@ function cardBlocked(world, p, card) {
   if (K.target === 'batiment') {
     if (!cardTargets(world, p, card).length) return noTarget(card);
     if (card.kind === 'rang' && !isTowerCard(card) && demeuresAtRank(world, p, card.rank) >= rankQuota(card.rank)) return 'Quota du rang visé atteint';
-  } else if (p.unlocked[card.ref]) return 'Déjà débloqué';
+  }
   return p.gold < cardCost(p, card) ? "Pas assez d'or" : null;
 }
+
+/* A power or an artefact has served in this game: its card gains mastery at the end (js/decks.js). */
+function laid(p, card) { p.tally.laid[card.kind + '.' + card.ref] = 1; }
 
 /* Plays a card of the hand. target = { x, y, facing } (ground), { b } (building) or nothing (Sanctuary).
  * On refusal the card stays in hand and nothing is paid. */
@@ -143,13 +146,14 @@ function playCard(world, p, uid, target) {
   }
   if (K.target === 'batiment') {
     if (cardTargets(world, p, card).indexOf(target.b) < 0) return { ok: false, why: noTarget(card) };
-    if (card.kind === 'artefact') { p.gold -= cardCost(p, card); target.b.artefact = card; takeFromHand(p, card); return { ok: true, b: target.b }; }
+    if (card.kind === 'artefact') { p.gold -= cardCost(p, card); target.b.artefact = card; laid(p, card); takeFromHand(p, card); return { ok: true, b: target.b }; }
     const r = evolveBuilding(world, p, target.b, true);
     if (!r.ok) return r;
     target.b.cards.push(card); takeFromHand(p, card);
     return { ok: true, b: target.b };
   }
-  p.gold -= cardCost(p, card); p.unlocked[card.ref] = true;
+  p.gold -= cardCost(p, card); p.unlocked[card.ref] = true; laid(p, card);
+  p.powerCards[card.ref] = (p.powerCards[card.ref] || 0) + 1;   // the first one opens the power, the next ones make it cheaper and quicker (thrift, js/sim.js)
   p.cards.installed.push(card); takeFromHand(p, card);
   return { ok: true };
 }

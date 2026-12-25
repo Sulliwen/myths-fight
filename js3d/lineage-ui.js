@@ -6,7 +6,7 @@
  * ===================================================================== */
 const LineageUI = (function () {
   const ART = 'assets/ui/menus/', TIERS = [1, 3, 5, 7], TABS = ['arbre', 'formes', 'parcours', 'cartes'], N = CardFace.NUMERALS;
-  let ref = 'oly_limier', tab = 'arbre', at = 'A1', opened = true;   // lineage on screen, page, skill on the panel, just opened
+  let ref = 'oly_limier', tab = 'arbre', at = 'A1', opened = true, back = 'collection';   // lineage on screen, page, skill on the panel, just opened, screen it was opened from
   const esc = (s) => MFMenu.esc(s), fill = (s, ...v) => MFMenu.fill(s, ...v), img = (src, cls) => `<img${cls ? ` class="${cls}"` : ''} src="${src}" alt="" draggable="false" decoding="sync">`;
   const LEAF = '<svg viewBox="0 0 24 32" aria-hidden="true"><path d="M12 1Q23 12 12 31Q1 12 12 1Z"/></svg>';
   const skyOf = (r) => BUILDING_DEFS[r].faction, nameOf = (r) => MFDeckUI.lineage(r), skillsOf = (r) => LINEAGE_SKILLS[r].skills, tall = () => matchMedia('(max-aspect-ratio: 4/5), (max-height: 540px)').matches;   // phones: a narrower tree, that scrolls
@@ -63,10 +63,24 @@ const LineageUI = (function () {
     return level(l) + `<article class="mfl-skill"><small>${esc(branchOf(ref, at) + ' · ' + fill(tr('Rang {0}'), N[SKILL_TREE[at].rank]))}</small><h2>${esc(S.nom())}</h2><p>${esc(skillText(ref, at))}</p><p class="mfl-myth">${esc(S.myth())}</p>${btn('line-mark', at, say, 'mfd-pay' + (k === 'own' ? ' is-plain' : ''), k === 'shut')}</article>`
       + `<div class="mfl-paths"><h3>${esc(fill(tr('Voie préparée : {0} sur {1}'), l.path.length, LINEAGE_CARD.levels.length))}</h3><p>${esc(tr('En partie, ces compétences seront mises en avant. Vous restez libre de votre choix.'))}</p><div>${T.paths.map((p, i) => `<button type="button" data-act="line-path" data-id="${i}" aria-pressed="${same(p.own)}"><b>${esc(p.nom())}</b><small>${esc(p.why())}</small></button>`).join('')}</div></div>`;
   }
-  function level(l) {
-    const n = LINEAGE_CARD.levels.length, pts = !LINEAGE_SKILLS[ref] ? '' : l.level > 1 ? fill(tr('{0} points par partie'), l.level) : tr('1 point par partie');
+  function level(l, r) {
+    const n = LINEAGE_CARD.levels.length, pts = !LINEAGE_SKILLS[r || ref] ? '' : l.level > 1 ? fill(tr('{0} points par partie'), l.level) : tr('1 point par partie');
     return `<div class="mfl-level"><div role="img" aria-label="${esc(fill(tr('Niveau {0} sur {1}'), l.level, n))}">${Array.from({ length: n }, (_, i) => `<i${i < l.level ? ' class="is-on"' : ''}>${LEAF}</i>`).join('')}</div><p><b>${esc(fill(tr('Niveau {0}'), l.level))}</b> ${esc(pts)}</p>`
       + (l.need ? `<i class="mfl-bar" style="--k:${(l.into / l.need).toFixed(3)}"></i><small>${esc(fill(tr('Maîtrise : {0} sur {1}'), l.into, l.need))}. ${esc(fill(tr('Victoire +{0}, défaite après {1} minutes +{2}, si la lignée a atteint le rang {3}.'), LINEAGE_CARD.win, LINEAGE_CARD.after / 60, LINEAGE_CARD.loss, N[LINEAGE_CARD.rank]))}</small>` : `<small>${esc(tr('Le plus haut niveau.'))}</small>`) + '</div>';
+  }
+  /* --- From the other screens --- */
+  /* The prepared path, in small: a medal for each skill marked, an empty place for the others. */
+  const medals = (r, l) => `<span class="mfl-path" aria-hidden="true">${LINEAGE_CARD.levels.map((_, i) => (l.path[i] ? TreeArt.medal(skillsOf(r)[l.path[i]].icon, SKILL_TREE[l.path[i]].rank, 'own') : '<i></i>')).join('')}</span>`;
+  /* The way to the tree from the deck screen. '' for a tower, or a lineage never met. named: the screen does not say which lineage it is. */
+  function link(r, named) {
+    const l = MFCollection.line(r); if (!l) return '';
+    return `<button type="button" class="mfl-link" data-act="line-open" data-id="${r}">${LEAF}<span><b>${esc(named ? fill(tr('Compétences : {0}'), nameOf(r)) : tr('Arbre de compétences'))}</b>${LINEAGE_SKILLS[r] ? medals(r, l) : `<small>${esc(tr('Il fleurira plus tard'))}</small>`}</span></button>`;
+  }
+  /* A lineage card on the panel of the Collection. */
+  function brief(r) {
+    const l = MFCollection.line(r), T = LINEAGE_SKILLS[r];
+    return `<header><h2>${esc(nameOf(r))}</h2><p>${esc(tr('Carte de lignée') + ' · ' + faceName(r, l))}</p></header>` + level(l, r) + (T ? `<div class="mfd-more"><h4>${esc(fill(tr('Voie préparée : {0} sur {1}'), l.path.length, LINEAGE_CARD.levels.length))}</h4>${l.path.length ? `<ul class="mfl-marked">${l.path.map((id) => `<li>${TreeArt.medal(skillsOf(r)[id].icon, SKILL_TREE[id].rank, 'own')}${esc(skillsOf(r)[id].nom())}</li>`).join('')}</ul>` : `<p>${esc(tr("Marquez d'avance les compétences que vous voulez prendre en partie."))}</p>`}</div>` : `<p class="mfd-more">${esc(tr("Son arbre de compétences n'a pas encore fleuri. Son niveau, lui, monte déjà."))}</p>`)
+      + btn('line-open', r, T ? tr("Voir l'arbre") : tr('Voir la carte'), 'mfd-pay');
   }
   /* --- The other pages --- */
   function forms(l) {
@@ -101,7 +115,7 @@ const LineageUI = (function () {
   }
   /* True: the page must be drawn again. */
   function act(name, id, ui) {
-    if (name === 'line-open') { if (!MFCollection.line(id)) return false; if (ref !== id) at = 'A1'; ref = id; tab = 'arbre'; opened = true; ui.mode = 'lignee'; return false; }
+    if (name === 'line-open') { if (!MFCollection.line(id)) return false; back = ui.mode === 'decks' ? 'decks' : 'collection'; if (ref !== id) at = 'A1'; ref = id; tab = 'arbre'; opened = true; ui.mode = 'lignee'; return false; }
     if (name === 'line-tab') { if (tab === id) return false; tab = id; return true; }
     if (name === 'line-skill') { at = id; Sound.select(); return true; }
     if (name === 'line-mark') { if (!MFCollection.setPath(ref, id)) return false; at = id; Sound.select(); return true; }
@@ -168,8 +182,14 @@ const LineageUI = (function () {
   /* Skills on the sheet of a dwelling (those its next creature gets) or of a creature. */
   const skillsFor = (e) => (e.type === 'recruit' ? bornSkills(world.players[e.side], e.creatureId, e.rankNum) : e.skills) || [];
   const note = (e) => { const l = skillsFor(e), mine = e.type === 'recruit' && e.side === player().side && trees().indexOf(e.creatureId) >= 0; return l.length || mine ? `<div class="mfh-skills" role="group" aria-label="${esc(tr('Compétences'))}">${l.map((id) => `<span tabindex="0" data-tip="${esc(skillsOf(e.creatureId)[id].nom() + '\n' + skillText(e.creatureId, id))}">${TreeArt.medal(skillsOf(e.creatureId)[id].icon, SKILL_TREE[id].rank, 'own')}</span>`).join('')}${mine ? `<button type="button" data-act="tree" data-id="${e.creatureId}">${LEAF}${esc(tr("Voir l'arbre"))}</button>` : ''}</div>` : ''; };
-  /* The end of a match: what each lineage learnt. */
-  const gained = (w) => (!w.mastery || !w.mastery.length ? '' : `<p class="mfm-gain mfl-gain">${w.mastery.map((m) => esc(fill(tr('{0} : maîtrise +{1}'), nameOf(m.ref), m.gain) + (m.to > m.from ? ', ' + fill(tr('niveau {0} !'), m.to) : ''))).join('<br>')}</p>`);
+  /* The end of a match: what the lineages have learnt, and the powers and artefacts laid. */
+  const gained = (w) => {
+    const lines = w.mastery || [], cards = w.learnt || [], all = lines.concat(cards), name = (m) => (m.ref ? nameOf(m.ref) : MFDeckUI.playedName(m.key, m.sky)), up = (l) => l.filter((m) => m.to > m.from); if (!all.length) return '';
+    const out = [fill(tr('Maîtrise +{0} : {1}'), all[0].gain, all.map(name).join(', '))];   // one game is worth the same to all of them
+    if (up(lines).length) out.push(fill(tr('Nouveau niveau : {0}'), up(lines).map((m) => name(m) + ' (' + m.to + ')').join(', ')));
+    if (up(cards).length) out.push(fill(tr('Un exemplaire de plus dans vos decks : {0}'), up(cards).map(name).join(', ')));
+    return `<p class="mfm-gain mfl-gain">${out.map(esc).join('<br>')}</p>`;
+  };
   TreeArt.init();
-  return { show: (r) => { ref = r; tab = 'arbre'; at = 'A1'; }, page: page, painted: painted, arrival: arrival, act: act, hud: hud, book: book, trees: trees, leaf: LEAF, consult: consult, look: (id) => { on = id; Sound.select(); }, reading: () => !!big, close: () => { const was = !!big; big = ''; return was; }, pick: pick, turn: (r) => { if (r !== big) show(r); }, fold: (r) => { if (r && r !== asked) { asked = r; shut = false; } else shut = !shut; }, skillsFor: skillsFor, note: note, gained: gained };
+  return { show: (r) => { ref = r; tab = 'arbre'; at = 'A1'; }, page: page, painted: painted, arrival: arrival, act: act, hud: hud, book: book, trees: trees, leaf: LEAF, consult: consult, look: (id) => { on = id; Sound.select(); }, reading: () => !!big, close: () => { const was = !!big; big = ''; return was; }, pick: pick, turn: (r) => { if (r !== big) show(r); }, fold: (r) => { if (r && r !== asked) { asked = r; shut = false; } else shut = !shut; }, skillsFor: skillsFor, note: note, gained: gained, link: link, brief: brief, from: () => back };
 })();

@@ -26,7 +26,7 @@ const DeckLesson = (function () {
       text: () => [tr("Pendant l'introduction, j'avais choisi vos cartes. Les prochaines viendront de votre deck, et c'est vous qui le composez."), tr('Voyons ensemble comment faire.')] },
     { title: () => tr('Quarante cartes'), spot: () => '.mfd-piles',
       text: () => [fill(tr('Un deck compte 40 cartes, en deux pioches de {0}.'), DECK_RULES.pile), tr("La Terre bâtit votre camp : ce sont les rangs I et II. Le Ciel l'élève : ce sont les rangs III à VII, les pouvoirs divins et les artefacts."), fill(tr('En partie, une carte gratuite arrive toutes les {0} secondes. Vous choisissez dans quelle pioche la tirer.'), CFG.cards.drawEvery)] },
-    { title: () => tr('Une carte par rang'), show: [OTHER], spot: () => '.mfd-board .mfd-card:nth-of-type(-n+2)',
+    { title: () => tr('Une carte par rang'), show: [OTHER], spot: () => '.mfd-group.is-terre',
       text: () => [tr("La carte de rang I construit un bâtiment. Ici, le Bois sacré, d'où sortent les Chasseresses."), tr("La carte de rang II se pose dessus et l'élève au rang II, et ainsi de suite jusqu'au rang VII."), tr("Il faut toujours la carte exacte. Et la jouer coûte de l'or.")] },
     { title: () => tr('Un rang manque'), spot: () => `.mfd-table [data-id="${LINE}"]`, allow: (name, id) => name === 'deck-tab' && id === LINE,
       text: () => [tr('Ce tableau résume le deck : une ligne par lignée, une case par rang.'), tr('Le « ! » montre un trou dans la Phalange. Sans carte de rang V, celle de rang VI ne servira jamais.'), Tutorial.touch() ? tr('Touchez la ligne de la Phalange.') : tr('Cliquez sur la ligne de la Phalange.')],
@@ -44,7 +44,7 @@ const DeckLesson = (function () {
     { title: () => tr('Votre collection'), mode: 'collection', show: [LINE, LINE + '.1'], spot: () => '.mfd-detail',
       text: () => [tr("Chaque carte obtenue est un exemplaire. Un deck n'utilise que ceux que vous possédez."), fill(tr('{0} cartes identiques, hors de vos decks, donnent au choix une carte du rang suivant, ou la même, un niveau plus haut : elle recevra un point de plus.'), LOTS.fuse)] },
     { title: () => tr('La carte de lignée'), mode: 'lignee', spot: () => '.mfl-scene', enter: () => LineageUI.show(HOUND),
-      text: () => [tr("Chaque lignée a la sienne, qui porte son arbre de compétences. Elle monte de niveau quand vous jouez la lignée."), tr("En partie, à chaque nouveau rang, vous choisissez une compétence : une par niveau de la carte, au plus."), tr('Ici, vous préparez votre voie à l\'avance.')] },
+      text: () => [tr("Chaque lignée a la sienne, qui porte son arbre de compétences. Elle monte de niveau quand vous jouez la lignée."), tr("En partie, à chaque nouveau rang, vous choisissez une compétence : une par niveau de la carte, au plus."), tr('Ici, vous préparez votre voie à l\'avance. Vos decks y mènent aussi, par « Arbre de compétences ».')] },
     { title: () => tr('Trois façons d\'obtenir des cartes'), mode: 'ways', spot: () => '.mfd-ways main',
       text: () => [tr("Battre l'IA, battre un joueur, ou aller chez la Cartomancienne."), tr('Entre joueurs, si les deux mettent leur deck en jeu, le gagnant pioche dans celui du perdant.')] },
     { title: () => tr("Battre l'IA"), mode: 'loot', spot: () => '.mfd-loot-spread',
@@ -52,8 +52,8 @@ const DeckLesson = (function () {
       text: () => [tr("Une victoire étale devant vous la pioche de Terre de l'adversaire, face cachée."), fill(tr("Vous y prenez des cartes de rang I ou II : une seule, ou jusqu'à {0} si la victoire est large."), LOTS.loot[2]), tr('Vos parties rapportent aussi des Braises.')] },
     { title: () => tr('Chez la Cartomancienne'), mode: 'lots', spot: () => (window.innerWidth / window.innerHeight < 0.8 ? '.mfd-asks' : '.mfd-trade'),   // upright, the sheet covers her table rather than the lots
       text: () => [fill(tr("Elle est muette : elle répond avec ses cartes. Contre vos Braises, elle donne des lots de {0} cartes, du rang I au rang VI."), LOTS.cards), tr("Le lot du hasard puise dans tous vos ciels et donne plus de hauts rangs. Le lot par lignée n'en donne qu'une, et plus de cartes Mortelles."), tr('Les cartes se retournent aussitôt. Recueillez-les : elles rejoignent votre collection.')] },
-    { title: () => tr('Les pouvoirs divins'), show: ['autres'], spot: () => '.mfd-board .mfd-card:nth-of-type(-n+3)',
-      text: () => [tr("Ils font partie des cartes les plus puissantes, comme les créatures de rang Divin (VII). La Cartomancienne ne vend ni les uns ni les autres, et l'IA vaincue n'en laisse pas."), tr("Un pouvoir ne se gagne qu'en remportant l'épreuve de son dieu, dans le Défi des dieux.")] },
+    { title: () => tr('Les pouvoirs divins'), show: ['autres'], spot: () => '.mfd-fan',
+      text: () => [tr("Ils font partie des cartes les plus puissantes, comme les créatures de rang Divin (VII). La Cartomancienne ne vend ni les uns ni les autres, et l'IA vaincue n'en laisse pas."), tr("Un pouvoir ne se gagne qu'en remportant l'épreuve de son dieu, dans le Défi des dieux."), tr("Posées en partie, les cartes de pouvoir et d'artefact montent de niveau. Chaque niveau permet un exemplaire de plus dans le deck.")] },
     { wide: true, title: () => tr('À vous de composer'), next: () => tr('Voir mes decks'), show: [LINE],
       text: () => [tr("Ce deck servait d'exercice. Les vôtres vous attendent, et celui de départ est prêt à jouer."), tr('Pour revoir cette leçon, choisissez « Leçon », en haut de cet écran.')].concat(MFProgress.unlocked('ia') ? [] : [tr("Au menu, « L'Arène » s'ouvre à vous. « Défi des dieux » suivra après votre première partie, gagnée ou perdue.")]) },
   ];
@@ -114,7 +114,7 @@ const DeckLesson = (function () {
   }
   /* Brings the target into view (the screens scroll on a phone), then puts the sheet on the side where it hides less of it. */
   function place(sel) {
-    const e = document.querySelector('.mfm ' + sel); if (e) (e.closest('.mfd-card') || e).scrollIntoView({ block: window.innerWidth / window.innerHeight < 0.8 ? 'start' : 'center', inline: 'nearest' });
+    const e = document.querySelector('.mfm ' + sel); if (e) (e.closest('.mfd-card, .mfd-slot') || e).scrollIntoView({ block: window.innerWidth / window.innerHeight < 0.8 ? 'start' : 'center', inline: 'nearest' });
     const r = Tutorial.box(sel, '.mfm '); if (!r) return;
     const hidden = (flip) => {
       root.classList.toggle('is-flip', flip); const b = els.say.getBoundingClientRect();

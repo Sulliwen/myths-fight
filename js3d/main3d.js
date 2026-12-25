@@ -171,7 +171,7 @@ function backOrCancel() {
   if (MFUI.mode === 'multi') { Duel.leave(); MFUI.mode = 'menu'; return true; }
   if (MFUI.mode === 'sandbox' || MFUI.mode === 'decks' || MFUI.mode === 'defis') { MFUI.mode = 'menu'; return true; }
   if (MFUI.mode === 'lots' || MFUI.mode === 'collection') { MFUI.mode = 'decks'; return true; }
-  if (MFUI.mode === 'lignee') { MFUI.mode = 'collection'; return true; }
+  if (MFUI.mode === 'lignee') { MFUI.mode = LineageUI.from(); return true; }
   if (MFUI.mode === 'options') { MFUI.mode = MFUI.optionsFrom || 'menu'; return true; }
   if (MFUI.mode === 'codextext') { MFMenu.back(); return true; }   // from a chapter, to its table first
   if (MFUI.mode === 'codex') { MFUI.mode = 'menu'; return true; }
@@ -574,7 +574,7 @@ function tryDivineMode(idx) {
     return;
   }
   if (p.powerCd[idx] > 0) { refuse(tr('Pouvoir en recharge')); return; }
-  if (p.faveur < Math.max(divineCost(p, idx), powerDef(p, idx).mode === 'toggle' ? powerDef(p, idx).drain : 0) && !spellsDebug(p)) { refuse(tr('Pas assez de Faveur')); return; }
+  if (p.faveur < Math.max(divineCost(p, idx), powerDef(p, idx).mode === 'toggle' ? toggleFloor(p, idx) : 0) && !spellsDebug(p)) { refuse(tr('Pas assez de Faveur')); return; }
   cancelPlacing(); MFUI.abilityMode = null;
   if (powerDef(p, idx).targeted === false) {   // sort non ciblé (ex. tsunami) : lancement immédiat, sans viser
     order({ k: 'cast', i: idx }, (r) => { if (r.ok) Sound.cast(powerDef(p, idx).behavior); else refuse(tr(r.why)); });
@@ -1422,7 +1422,7 @@ function draw(now) {
     if (DEMO) DEMO.tick(sdt); else if (!Tutorial.holdsCamera()) cameraScroll(dt);
     updateRaAim(sdt);   // mode manuel de Rê : la cible rattrape le curseur avec inertie (raAimRate)
     if (world.state === 'over') {
-      if (!world.closed) { world.closed = true; MFResume.drop(); recordWin(); world.xp = MFProfile.over(world, player().side); world.mastery = MFCollection.linesOver(world, player().side); }   // once, and at once: closing the page during the scene below loses nothing
+      if (!world.closed) { world.closed = true; MFResume.drop(); recordWin(); world.xp = MFProfile.over(world, player().side); world.mastery = MFCollection.linesOver(world, player().side); world.learnt = MFCollection.cardsOver(world, player().side); }   // once, and at once: closing the page during the scene below loses nothing
       if (!Pails3D.finale(dt)) { MFUI.mode = 'over'; (world.winner === player().side ? Sound.win : Sound.lose)(); }
     }
   }

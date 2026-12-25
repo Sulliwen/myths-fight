@@ -106,6 +106,7 @@ function makePlayer(side, isAI, faction, aiLevel) {
     divineDmgLvl: 0, divineCdLvl: 0, faveurLvl: 0,   // améliorations du Sanctuaire (puissance / cooldown / faveur)
     unlocked: FACTIONS[faction].powers.map(function (pw) { return pw.unlock === 0; }),
     powerCd: FACTIONS[faction].powers.map(function () { return 0; }),
+    powerCards: [],    // cards laid for each power, by index (js/cards.js) : see thrift
     // État actif des pouvoirs à BASCULE (mode:'toggle'), indexé comme powers[] (cf. contrat UI section pouvoirs).
     toggles: FACTIONS[faction].powers.map(function () { return false; }),
     raPhase: 'idle',   // machine à états du rayon de Protection de Rê (slot 0) : 'idle' | 'charge' | 'fire'
@@ -115,7 +116,7 @@ function makePlayer(side, isAI, faction, aiLevel) {
     raAim: null,       // {x,y} point visé par le joueur en mode manuel (fourni par l'UI, clampé à la portée au tir)
     sanctuaire: { kind: 'sanctuaire', side: side, faction: faction, x: sx, y: LANE_Y, hp: CFG.sanctuaire.hp, maxHp: CFG.sanctuaire.hp, armor: CFG.sanctuaire.armor, flash: 0 },
     ai: { buildT: 2.5, castT: 6, idx: 0 },
-    tally: { kills: 0, towers: 0, rank: 0, oar: 0, apple: 0, ranks: {}, born: {} },   // enemy creatures brought down, towers built, best rank of a dwelling (js/quests.js) ; the same by lineage, and best rank of a creature born
+    tally: { kills: 0, towers: 0, rank: 0, oar: 0, apple: 0, ranks: {}, born: {}, laid: {} },   // enemy creatures brought down, towers built, best rank of a dwelling (js/quests.js) ; the same by lineage, and best rank of a creature born ; powers and artefacts laid, by key (js/decks.js)
   };
   return p;
 }
@@ -391,7 +392,11 @@ function upgradePower(world, p, idx) {
   return { ok: true };
 }
 /* Favour per second of a toggle, at its current level. */
-function toggleDrain(p, idx) { const d = powerDef(p, idx); return d.behavior === 'ra_burn' ? raDrain(p) : d.behavior === 'sekhmet' ? d.drain + (p.fury || 0) * CFG.sekhmet.rise : d.drain + (divinePowerLvl(p, idx) - 1) * ((d.up && d.up.drainStep) || 0); }
+function toggleDrain(p, idx) { const d = powerDef(p, idx); return d.behavior === 'ra_burn' ? raDrain(p) : thrift(p, idx) * (d.behavior === 'sekhmet' ? d.drain + (p.fury || 0) * CFG.sekhmet.rise : d.drain + (divinePowerLvl(p, idx) - 1) * ((d.up && d.up.drainStep) || 0)); }
+/* Share of the Favour and of the recharge that is left when several cards of this power have been laid (docs/18). */
+function thrift(p, idx) { return 1 - CFG.cards.powerCopy * Math.max(0, (p.powerCards[idx] || 0) - 1); }
+/* Favour it takes to light a toggle: about one second of it. */
+function toggleFloor(p, idx) { return powerDef(p, idx).drain * thrift(p, idx); }
 /* Pouvoir castable ? `reqLvl` → débloqué par le NIVEAU de la Foudre (idx 0) ; sinon état statique (d'emblée / acheté à l'or). */
 /* Powers this player cannot have in this game: not won yet (docs/20). `has(i)`: may they have the power i? One that comes with a level follows the first. */
 function barPowers(p, has) {
@@ -415,14 +420,14 @@ function divineName(p, idx) {
   for (const t of d.tiers) if (lvl >= t.lvl) nom = t.nom;   // tiers en ordre croissant
   return nom;
 }
-function divineCost(p, idx) { if (spellsDebug(p)) return 0; const d = powerDef(p, idx); return Math.round(d.cost + (divinePowerLvl(p, idx) - 1) * ((d.up && d.up.faveurStep) || 0)); }
+function divineCost(p, idx) { if (spellsDebug(p)) return 0; const d = powerDef(p, idx); return Math.round((d.cost + (divinePowerLvl(p, idx) - 1) * ((d.up && d.up.faveurStep) || 0)) * thrift(p, idx)); }
 function divineDmgVal(p, idx) {
   const d = powerDef(p, idx);
   // Orage/Tempête : dégâts PAR ÉCLAIR (non-crit) = ceux de la Foudre (idx 0) au niveau courant.
   if (['orage', 'tempete', 'thorchain', 'mjolnir'].includes(d.behavior)) return divineDmgVal(p, 0);   // same for the two spells opened by Thor's hammer
   return Math.round(d.dmg * (1 + ((d.up && d.up.dmgStep) || 0) * (divinePowerLvl(p, idx) - 1)));
 }
-function divineCooldownVal(p, idx) { const d = powerDef(p, idx); return Math.max(CFG.divineUp.minCd, d.cooldown * (1 - (idx === 0 ? CFG.divineUp.cdStep * p.divineCdLvl : 0))); }
+function divineCooldownVal(p, idx) { const d = powerDef(p, idx); return Math.max(CFG.divineUp.minCd, d.cooldown * thrift(p, idx) * (1 - (idx === 0 ? CFG.divineUp.cdStep * p.divineCdLvl : 0))); }
 
 /* Améliorations du Sanctuaire (or) : 'power' | 'cooldown' | 'faveur' */
 function divineUpMaxed(p, track) {
@@ -1926,7 +1931,7 @@ function toggleDivine(world, p, idx, x, y) {
   }
   if (!powerUnlocked(p, idx)) return { ok: false, active: false, why: 'Pouvoir verrouillé' };
   const dbg = spellsDebug(p);
-  if (!dbg && p.faveur < d.drain) return { ok: false, active: false, why: 'Pas assez de Faveur' };   // au moins ~1 s de drain
+  if (!dbg && p.faveur < toggleFloor(p, idx)) return { ok: false, active: false, why: 'Pas assez de Faveur' };   // au moins ~1 s de drain
   const own = TWO_STEP[d.behavior];
   if (own && d.targeted && x == null) return { ok: false, active: false, why: 'Choisissez une cible' };
   p.toggles[idx] = true;

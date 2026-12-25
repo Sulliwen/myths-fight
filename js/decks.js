@@ -39,8 +39,9 @@ const statsOfRef = (ref) => (BUILDING_DEFS[ref].type === 'tower' ? CFG.tower.sta
 const withPoints = (lines, pts, levels) => lines.map((l) => { const p = pts[cardKey(l)], t = l.kind === 'lignee' && levels && levels[l.ref]; return p || t ? Object.assign({}, l, p ? { p: p } : {}, t ? { t: t } : {}) : l; });   // t: level of the lineage card (docs/24), on the rank 1 card
 /* Levels of the lineage cards that came with a deck: { creature id → 1 to 6 }. */
 function treesIn(lines) { const out = {}; for (const l of lines) if (l.kind === 'lignee' && BUILDING_DEFS[l.ref] && BUILDING_DEFS[l.ref].type === 'recruit') out[l.ref] = Math.max(1, Math.min(LINEAGE_CARD.levels.length, l.t | 0)); return out; }
-/* Level of a lineage card (docs/17) with this mastery: { level, into: mastery since that level, need: from it to the next, 0 at the top }. */
-function lineLevel(xp) { const L = LINEAGE_CARD.levels; let i = L.length - 1; while (xp < L[i]) i--; return { level: i + 1, into: xp - L[i], need: i + 1 < L.length ? L[i + 1] - L[i] : 0 }; }
+/* Level of a lineage card, or of a power or artefact card (docs/17), with this mastery: { level, into: mastery since that level, need: from it to the next, 0 at the top }. */
+const lineLevel = (xp) => masteryLevel(LINEAGE_CARD.levels, xp), playedLevel = (xp) => masteryLevel(PLAYED_CARD.levels, xp);
+function masteryLevel(L, xp) { let i = L.length - 1; while (xp < L[i]) i--; return { level: i + 1, into: xp - L[i], need: i + 1 < L.length ? L[i + 1] - L[i] : 0 }; }
 /* A path prepared beforehand: at most as many skills as a card has levels, each linked to the foot of the tree. */
 function cleanPath(ids) {
   const out = [], todo = Object.keys(SKILL_TREE).filter((id) => Array.isArray(ids) && ids.indexOf(id) >= 0);   // in order of rank
@@ -79,12 +80,15 @@ const MFCollection = (function () {
   const hasPower = (sky, i) => MFSettings.get('allCards') || !trialOf(sky, i) || (s.won[sky] || []).indexOf(i) >= 0;
   const level = (key) => Math.min(STAT_POINTS.levelMax, 1 + (s.levels[key] || 0));   // `levels`: { key → levels won }, kept even when no copy is left
   const wonPower = (sky, i) => MFSettings.get('allCards') || (s.won[sky] || []).indexOf(i) >= 0;   // in a trial, only these count
-  /* Artefacts are not won yet (docs/17): every player has one of each. */
+  /* Artefacts are not won yet (docs/17): every player has one of each.
+   * `played`: mastery of the power and artefact cards, { key, with its pantheon for a power → xp }. The same artefact card serves in every pantheon. */
+  const playedKey = (key, sky) => (/^pouvoir/.test(key) ? (sky || here()) + '.' : '') + key;
+  const grown = (key, sky) => (MFSettings.get('allCards') ? { level: PLAYED_CARD.levels.length, into: 0, need: 0 } : playedLevel(s.played[playedKey(key, sky)] || 0));
   // The cards of a starter deck, and spare towers.
   function giveStarter(own, sky) { for (const line of CARD_DECKS[sky]) if (hasRank(line)) { const k = cardKey(line); own[k] = (own[k] || 0) + (line.kind === 'tour' ? L.towers : line.n); } }
   function fresh() {
     const own = {}; giveStarter(own, FIRST);
-    return { own: own, met: {}, levels: {}, lines: {}, arrivals: [], won: {}, skies: [FIRST], rewards: [], unseen: [], loots: [], losses: [], embers: L.embers, wins: 0, seq: 0, era: 2 };   // era: which gods have taken their powers back, for older collections
+    return { own: own, met: {}, levels: {}, lines: {}, played: {}, arrivals: [], won: {}, skies: [FIRST], rewards: [], unseen: [], loots: [], losses: [], embers: L.embers, wins: 0, seq: 0, era: 2 };   // era: which gods have taken their powers back, for older collections
   }
   /* --- Lineage cards (docs/17 « La carte de lignée »): one per lineage met, for good. Not among the cards: no deck, no draw, no stake, no burning. --- */
   const isLineage = (ref) => !!CREATURES[ref], metLine = (ref) => [1, 2, 3, 4, 5, 6, 7].some((r) => s.met[ref + '.' + r] || s.own[ref + '.' + r] > 0);
@@ -116,6 +120,7 @@ const MFCollection = (function () {
       const l = blankLine(), num = (v, most) => Math.max(0, Math.min(most, Math.floor(+v) || 0));
       l.xp = num(r.xp, 1e6); l.games = num(r.games, 1e6); l.wins = num(r.wins, 1e6); l.best = num(r.best, 7); l.born = num(r.born, 7); l.path = cleanPath(r.path); s.lines[L.creatureId] = l;
     }
+    for (const sky of SKIES) for (const c of cardsOf(sky)) if (!hasRank(c)) { const k = playedKey(c.key, sky), v = Math.max(0, Math.min(1e6, Math.floor(+(raw.played && raw.played[k])) || 0)); if (v) s.played[k] = v; }
     if (Array.isArray(raw.arrivals)) s.arrivals = raw.arrivals.filter((a) => a && isLineage(a.ref)).map((a) => ({ ref: a.ref, gift: !!a.gift }));
     if (Array.isArray(raw.skies)) s.skies = SKIES.filter((sky) => sky === FIRST || raw.skies.indexOf(sky) >= 0);
     if (Array.isArray(raw.rewards)) s.rewards = raw.rewards.filter((r) => r && s.skies.indexOf(r.sky) >= 0).map((r) => Object.assign({ sky: r.sky, why: String(r.why) }, trialOf(r.sky, r.power) ? { power: r.power } : {}));
@@ -141,9 +146,12 @@ const MFCollection = (function () {
   /* Another window of the same browser may have changed the cards (two windows, one duel): read them again before cards change hands. */
   function reread() { try { if (!kept && localStorage.getItem(KEY)) load(); } catch (e) {} }
   const all = () => MFSettings.get('allCards');
-  const real = (key, sky) => { const m = /^pouvoir\.(\d+)$/.exec(key); return m ? +hasPower(sky || here(), +m[1]) : /^artefact\./.test(key) ? DECK_RULES.artefact : s.own[key] || 0; };   // a power key only means something within a pantheon
+  const real = (key, sky) => { const m = /^pouvoir\.(\d+)$/.exec(key); return m ? (hasPower(sky || here(), +m[1]) ? grown(key, sky).level : 0) : /^artefact\./.test(key) ? grown(key).level : s.own[key] || 0; };   // one copy for each level of a power or of an artefact ; a power key only means something within a pantheon
   const discovered = (ref) => [1, 2, 3, 4, 5, 6, 7].some((r) => real(ref + '.' + r));
   function grant(sky, why) { s.skies.push(sky); giveStarter(s.own, sky); s.rewards.push({ sky: sky, why: why }); save(); MFDecks.welcome(sky, why === 'lot'); }
+  /* Mastery a finished game is worth. A game that does not count is worth nothing, nor is a duel given up at once. */
+  const idle = (w) => !!(w.sandbox || w.tutorial || w.debugged);
+  function worth(w, side) { const C = LINEAGE_CARD, long = w.t >= C.after; return idle(w) ? 0 : w.winner === side ? (w.forfeit && !long ? 0 : C.win) : long ? C.loss : 0; }
   function pick(weights, rnd) { let x = rnd() * weights.reduce((a, b) => a + b, 0), i = 0; while (i < weights.length - 1 && (x -= weights[i]) >= 0) i++; return i; }
 
   return {
@@ -255,15 +263,27 @@ const MFCollection = (function () {
     arrival: () => s.arrivals[0] || null, arrivalSeen: function () { s.arrivals.shift(); save(); },
     /* A game is over: mastery for each lineage played in it, up to rank LINEAGE_CARD.rank at least. Returns [{ ref, gain, from: level, to: level }], for the end screen. A game that does not count changes nothing. */
     linesOver: function (w, side) {
-      const C = LINEAGE_CARD, out = []; if (w.sandbox || w.tutorial || w.debugged) return out;
-      reread(); const p = w.players[side], won = w.winner === side, long = w.t >= C.after, worth = won ? (w.forfeit && !long ? 0 : C.win) : long ? C.loss : 0;   // a duel given up at once teaches nothing
+      const C = LINEAGE_CARD, out = []; if (idle(w)) return out;
+      reread(); const p = w.players[side], won = w.winner === side, pay = worth(w, side);
       for (const ref in p.tally.ranks) {
-        const l = s.lines[ref] = lineOf(ref), from = lineLevel(l.xp).level, gain = p.tally.ranks[ref] >= C.rank ? worth : 0;
+        const l = s.lines[ref] = lineOf(ref), from = lineLevel(l.xp).level, gain = p.tally.ranks[ref] >= C.rank ? pay : 0;
         l.games++; if (won) l.wins++; l.best = Math.max(l.best, p.tally.ranks[ref]); l.born = Math.max(l.born, p.tally.born[ref] || 0); l.xp += gain;
         if (gain) out.push({ ref: ref, gain: gain, from: from, to: lineLevel(l.xp).level });
       }
       save(); return out;
     },
+    /* The same for the power and artefact cards laid in it. Returns [{ key, sky, gain, from, to }]. */
+    cardsOver: function (w, side) {
+      const p = w.players[side], gain = worth(w, side), out = []; if (!gain) return out;
+      reread();
+      for (const key in p.tally.laid) {
+        const k = playedKey(key, p.faction), from = playedLevel(s.played[k] || 0).level; s.played[k] = (s.played[k] || 0) + gain;
+        out.push({ key: key, sky: p.faction, gain: gain, from: from, to: playedLevel(s.played[k]).level });
+      }
+      if (out.length) save(); return out;
+    },
+    /* Level of a power or artefact card: { level, into, need }, as for a lineage. Also the copies a deck may hold. */
+    grown: grown,
     reset: function () { s = fresh(); save(); },
     /* Lesson on decks (js3d/deck-lesson.js): the cards of a new player, and those of this deck. Nothing is saved until practice(null), which gives the player's own back. */
     practice: function (n) {

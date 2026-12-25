@@ -488,7 +488,7 @@ const MFMenu = (function () {
   function goBack() {
     if (game && ui.mode === 'codextext' && ui.codexPage === 'guide' && CodexUI.back()) { redraw(); return; }   // from a chapter to the cards of all of them
     ui.rebinding = null; if (ui.mode === 'multi') Duel.leave(); if (screen() === 'compte' && AccountUI.back()) return;
-    ui.mode = ui.mode === 'lots' || ui.mode === 'collection' ? 'decks' : ui.mode === 'lignee' ? 'collection' : ui.mode === 'options' ? ui.optionsFrom || 'menu' : ui.mode === 'codextext' ? 'codex' : ui.mode === 'compte' ? ui.accountFrom || 'menu' : 'menu';
+    ui.mode = ui.mode === 'lots' || ui.mode === 'collection' ? 'decks' : ui.mode === 'lignee' ? LineageUI.from() : ui.mode === 'options' ? ui.optionsFrom || 'menu' : ui.mode === 'codextext' ? 'codex' : ui.mode === 'compte' ? ui.accountFrom || 'menu' : 'menu';
   }
   function goHome() {
     ui.rebinding = null; if (ui.mode === 'multi') Duel.leave(); if (screen() === 'compte' && !AccountUI.leave()) return;

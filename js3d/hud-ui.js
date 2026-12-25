@@ -567,6 +567,7 @@ const HUD3D = (function () {
   return {
     init, sync, style, STAT,
     powerText: (i) => powerTip(player(), i, true),
+    powerOf: (sky, i) => powerTip(makePlayer('left', false, sky), i, true),   // outside a match: the deck screen
     cardSize: () => { const c = root && root.querySelector('.mfh-slot'); return { w: c ? c.offsetWidth : 158, h: c ? c.offsetHeight : 236 }; },
     // A HUD button has the keyboard focus (reached with Tab): Enter and Space belong to it.
     focused: () => !!root && !root.hidden && root.contains(document.activeElement),

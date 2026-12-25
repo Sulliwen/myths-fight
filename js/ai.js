@@ -94,7 +94,7 @@ function aiFirstHand(p) {
 
 /* How far a card is from being playable: 0 now (gold aside), 1 or more = ranks still missing below it, Infinity = never. */
 function aiCardGap(world, p, lvl, card, mine) {
-  if (card.kind === 'pouvoir') return lvl.cast && !p.unlocked[card.ref] ? 0 : Infinity;
+  if (card.kind === 'pouvoir') return lvl.cast ? 0 : Infinity;
   if (card.kind === 'artefact') return cardTargets(world, p, card).length ? 0 : 1;
   if (card.kind !== 'rang') return 0;
   if (card.rank > lvl.evolve) return Infinity;

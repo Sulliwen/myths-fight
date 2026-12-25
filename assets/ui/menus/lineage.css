@@ -38,7 +38,7 @@
 /* The name of a lineage, in the Collection, opens its card */
 .mfm .mfd-grid h2 button.mfl-line { display: flex; width: 100%; height: 100%; min-height: 44px; flex-direction: column; justify-content: center; align-items: flex-start; gap: 3px; padding: 0 calc(var(--u) * 8); border: 2px solid #7A5F56; border-radius: calc(var(--u) * 10); background: rgba(74, 35, 56, .75); color: inherit; font: inherit; text-align: left; } .mfm .mfd-grid h2 button.mfl-line::before { display: none; }
 .mfl-line small { display: flex; align-items: center; gap: 4px; font: 700 max(11px, calc(var(--u) * 16))/1 'Alegreya Sans', sans-serif; color: #C9E29A; } .mfl-line svg { width: .75em; height: 1em; fill: currentColor; } @media (hover: hover) { .mfm .mfd-grid h2 button.mfl-line:hover { background: #6B3350; } }
-.mfm .mfl-gain { background: #C9E29A; }
+.mfm .mfl-gain { background: #C9E29A; font-size: max(14px, calc(var(--u) * 21)); line-height: 1.3; }
 
 /* During a match (js3d/hud-ui.js): above the hand of cards */
 .mfh-tree { position: absolute; z-index: 2; left: 50%; bottom: calc(var(--hand) + var(--u) * 16); transform: translateX(-50%); display: flex; flex-direction: column-reverse; align-items: center; gap: calc(var(--u) * 10); } .mfh-tree > * { pointer-events: auto; } .is-docked .mfh-tree { bottom: calc(var(--u) * 210); }
@@ -82,3 +82,10 @@
   .mfh .mfh-tree { width: calc(100vw - 16px); bottom: calc(var(--rest) + 64px); } .mfh-picks { width: 100%; flex-direction: column; gap: 6px; } .mfh .mfh-pick { width: 100%; min-height: 58px; padding: 6px 10px; gap: 10px; } .mfh-pick > svg { width: 44px; height: 44px; } .mfh .mfh-treebadge { white-space: normal; }
 }
 @media (prefers-reduced-motion: reduce) { .mfl-node .halo, .mfl-flow, .mfh-picks { animation: none; } .mfl-node.is-open .halo { opacity: .9; } }
+
+/* The way to the tree from the deck screen, and the prepared path on the panel of the Collection. */
+.mfm .mfl-link { flex: none; margin-left: auto; min-height: max(44px, calc(var(--u) * 58)); padding: calc(var(--u) * 6) calc(var(--u) * 16); display: flex; align-items: center; gap: calc(var(--u) * 12); border: 2px solid #A6D06A; border-radius: calc(var(--u) * 12); background: rgba(38, 48, 26, .88); color: #FFF3DC; text-align: left; text-shadow: none; } .mfl-link > svg { width: max(15px, calc(var(--u) * 22)); height: max(20px, calc(var(--u) * 30)); fill: #A6D06A; }
+.mfl-link b { display: block; font-size: max(14px, calc(var(--u) * 20)); line-height: 1.15; white-space: nowrap; } .mfl-link small { color: #C9E29A; font-size: max(12px, calc(var(--u) * 16)); } @media (hover: hover) { .mfm .mfl-link:hover { background: #45592C; } }
+:is(.mfl-path, .mfl-marked) :is(.halo, .pick) { display: none; } .mfl-path { margin-top: 3px; display: flex; gap: calc(var(--u) * 4); } .mfl-path svg, .mfl-path i { width: max(17px, calc(var(--u) * 24)); height: max(17px, calc(var(--u) * 24)); } .mfl-path i { border: 2px dashed rgba(201, 226, 154, .55); border-radius: 50%; }
+.mfl-marked { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 8); font-weight: 700; line-height: 1.1; } .mfl-marked li { display: flex; align-items: center; gap: 6px; } .mfl-marked svg { flex: none; width: max(26px, calc(var(--u) * 38)); height: max(26px, calc(var(--u) * 38)); }
+@media (max-aspect-ratio: 4/5) { .mfd-bench > header:has(.mfl-link) { flex-wrap: wrap; } .mfm .mfl-link { order: 3; flex: 1 0 100%; margin: 0; } }
