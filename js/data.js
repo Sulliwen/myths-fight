@@ -2661,7 +2661,7 @@ function openBestiaireOverlay(target, from) {
     frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;';
     const back = document.createElement('div');   // the same two signs as on the pages of the menu
     back.id = 'mf-bestiaire-back';
-    back.style.cssText = 'position:absolute;bottom:14px;right:14px;z-index:1;';
+    back.style.cssText = '--u:min(calc(100vw / 1600), calc(100vh / 900));position:absolute;top:max(8px, calc(var(--u) * 26));left:max(14px, calc(50vw - var(--u) * 752));z-index:1;';
     back.onclick = function (e) { const b = e.target.closest('[data-act]'); if (b) { closeBestiaireOverlay(); if (b.dataset.act === 'home') MFUI.mode = 'menu'; } };
     ov.appendChild(frame);
     ov.appendChild(back);

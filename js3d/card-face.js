@@ -110,5 +110,13 @@ const CardFace = (function () {
     const el = document.createElement('style'); el.textContent = css.join('\n'); document.head.appendChild(el);
   })();
 
-  return { RATIO: H / W, KINDS, kindOf, cssOf: (card) => KINDS[kindOf(card)].css, portrait, draw };
+  /* A card as a button of an HTML screen (Codex, gallery) ; sizes are given by the screen. o: { act, id, css, art, name, rank, on (chosen), style }, or { act, id, back: what it says to a screen reader } for a card face down: it tells nothing of what it hides. */
+  const BACK = 'assets/ui/menus/card-dos.jpg', plain = (s) => String(s).replace(/[&<>"]/g, (c) => '&#' + c.charCodeAt(0) + ';');
+  function html(o) {
+    const head = `<button type="button" data-act="${o.act}" data-id="${o.id}"${o.on === undefined ? '' : ` aria-pressed="${!!o.on}"`}${o.style ? ` style="${o.style}"` : ''}`, img = (src) => `<img src="${src}" alt="" draggable="false" decoding="sync">`;
+    if (o.back) return `${head} class="mfd-card is-back" aria-label="${plain(o.back)}">${img(BACK)}</button>`;
+    return `${head} class="mfd-card ${o.css}"><span class="mfd-pic">${img(o.art)}${o.rank ? `<i>${NUMERALS[o.rank]}</i>` : ''}</span><b class="is-long">${plain(o.name)}</b>${o.more || ''}</button>`;
+  }
+
+  return { RATIO: H / W, KINDS, NUMERALS, html, kindOf, cssOf: (card) => KINDS[kindOf(card)].css, portrait, draw };
 })();

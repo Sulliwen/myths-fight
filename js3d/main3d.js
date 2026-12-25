@@ -168,7 +168,7 @@ function backOrCancel() {
   if (MFUI.mode === 'sandbox' || MFUI.mode === 'decks' || MFUI.mode === 'defis') { MFUI.mode = 'menu'; return true; }
   if (MFUI.mode === 'lots' || MFUI.mode === 'collection') { MFUI.mode = 'decks'; return true; }
   if (MFUI.mode === 'options') { MFUI.mode = MFUI.optionsFrom || 'menu'; return true; }
-  if (MFUI.mode === 'codextext') { MFUI.mode = 'codex'; return true; }
+  if (MFUI.mode === 'codextext') { MFMenu.back(); return true; }   // from a lineage or a chapter, to its table first
   if (MFUI.mode === 'codex') { MFUI.mode = 'menu'; return true; }
   if (MFUI.mode === 'over') { if (Duel.on()) Duel.leave(); MFUI.mode = world.trial ? 'defis' : 'menu'; return true; }
   return false;

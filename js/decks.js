@@ -74,9 +74,10 @@ const MFCollection = (function () {
   function giveStarter(own, sky) { for (const line of CARD_DECKS[sky]) if (hasRank(line)) { const k = cardKey(line); own[k] = (own[k] || 0) + (line.kind === 'tour' ? L.towers : line.n); } }
   function fresh() {
     const own = {}; giveStarter(own, FIRST);
-    return { own: own, levels: {}, won: {}, skies: [FIRST], rewards: [], unseen: [], loots: [], losses: [], embers: L.embers, wins: 0, seq: 0 };
+    return { own: own, met: {}, levels: {}, won: {}, skies: [FIRST], rewards: [], unseen: [], loots: [], losses: [], embers: L.embers, wins: 0, seq: 0 };
   }
-  function save() { if (kept) return; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
+  function meet() { for (const k in s.own) if (s.own[k] > 0) s.met[k] = 1; }
+  function save() { if (kept) return; meet(); try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
   function load() {
     let raw = null; try { raw = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
     s = fresh(); isNew = !raw || !raw.own;
@@ -84,6 +85,7 @@ const MFCollection = (function () {
     if (isNew) { save(); return; }
     const known = SKIES.reduce((a, sky) => a.concat(cardsOf(sky).filter(hasRank).map((c) => c.key)), []), old = Object.keys(raw.own).some((k) => OLD_TOWER.test(k)), own0 = s.own;
     raw.own = currentKeys(raw.own); s.own = {}; for (const k of known) if (raw.own[k] > 0) s.own[k] = raw.own[k] | 0;
+    for (const k of known) if ((raw.met && raw.met[k]) || (raw.levels && raw.levels[k] > 0)) s.met[k] = 1; meet();
     for (const k of known) { const n = Math.min(raw.levels && raw.levels[k] | 0, STAT_POINTS.levelMax - 1); if (n > 0) s.levels[k] = n; }
     // Until 2026-12-25 points were won by a lineage: each becomes a level of the card that paid for it (rank 1 for the first one, then three of each rank).
     if (!raw.levels && raw.points) for (const sky of SKIES) for (const ref of lineages(sky)) for (let i = 0; i < Math.min(raw.points[ref] | 0, 10); i++) { const k = ref + '.' + (Math.floor((i + 2) / 3) + 1); s.levels[k] = (s.levels[k] || 0) + 1; }
@@ -125,6 +127,8 @@ const MFCollection = (function () {
       const l = s.won[sky] = s.won[sky] || []; if (l.indexOf(i) >= 0) return false;
       l.push(i); s.rewards.push({ sky: sky, why: 'defi', power: i }); save(); return true;
     },
+    /* Face up in the Codex and in the gallery: a card the player has had at least once (`met`: { key → 1 }, kept when the last copy is spent or lost) ; a power that is won. Nothing of a closed pantheon, even a card won in a duel, until it opens. */
+    known: (key, sky) => all() || (isOpen(sky) && (/^(pouvoir|artefact)\./.test(key) ? real(key, sky) > 0 : !!s.met[key])),
     copies: real, discovered: (ref) => all() || discovered(ref),
     /* Pantheons: open ones can be played against the AI, and their cards drawn. */
     open: isOpen, skies: () => SKIES.filter(isOpen), closed: () => SKIES.filter((sky) => !isOpen(sky)),

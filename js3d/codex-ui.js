@@ -1,6 +1,7 @@
 /* =====================================================================
  * Myths Fight 3D — codex-ui.js
  * The Codex (docs/07 « Codex »): its first page, the creatures, the powers with the artefacts, and the guide. The story stays in js/menu-ui.js.
+ * Everything is chosen as a card, laid on a table or held in a hand. A card the player never had is face down (MFCollection.known).
  * It describes the rules, it does not hold them: every number is read from js/data.js, and the state of a power at level 1 from js/sim.js.
  * js/menu-ui.js shows these pages (MFMenu) and sends here every action whose name starts with 'codex-', then redraws.
  * Look & sizes: assets/ui/menus/codex.css.
@@ -10,8 +11,9 @@ const CodexUI = (function () {
   const esc = (s) => MFMenu.esc(s), fill = (s, ...v) => MFMenu.fill(s, ...v), pct = (v) => Math.round(v * 100);
   const img = (src, cls) => `<img${cls ? ` class="${cls}"` : ''} src="${src}" alt="" draggable="false" decoding="sync">`;
   const icon = (ref) => `assets/ui/build-icons/${ref}.png`;
-  let sky = '', ref = '', rank = 1, gift = '', chapter = 0;   // what is on screen ; gift: 'p.<index of a power>' or 'a.<artefact>'
+  let sky = '', ref = '', rank = 1, gift = '', chapter = -1;   // what is on screen ; no `ref`: all the lineages of the sky ; chapter -1: all of them ; gift: 'p.<index of a power>' or 'a.<artefact>'
 
+  const sees = (key) => MFCollection.known(key, skyNow()), ranksOf = (id) => RANKS.filter((r) => sees(id + '.' + r)), hidden = () => tr('Carte à découvrir');
   const skyNow = () => sky || (sky = MFDecks.cur().faction);
   const isTower = (id) => BUILDING_DEFS[id].type === 'tower';
   const refsOf = (s) => FACTIONS[s].lineages.map((l) => l.creatureId).concat(towersOf(s));
@@ -29,12 +31,12 @@ const CodexUI = (function () {
   /* --- First page --- */
   function hub() {
     const card = (act, id, art, name, note) => `<button type="button" class="mfm-big" data-act="${act}" data-id="${id}"><span class="mfm-card"><span class="mfm-pic">${img(ART + art)}</span><b>${esc(name)}</b><small>${esc(note)}</small></span></button>`;
-    const small = (act, id, art, name, note) => `<button type="button" data-act="${act}" data-id="${id}">${img(ART + art)}<span><b>${esc(name)}</b><small>${esc(note)}</small></span></button>`;
+    const small = (act, id, art, name, note) => card(act, id, art, name, note);
     return `<div class="mfm-bg">${img(ART + 'bg-codex.jpg')}</div><div class="mfm-fade"></div><div class="mfm-page">${head(tr('Codex'))}<main class="mfx-hub"><div class="mfm-trio is-four">`
       + card('entry', 'creatures', 'card-galerie.jpg', tr('Créatures'), tr('Chaque lignée, du rang I au rang VII')) + card('entry', 'pouvoirs', '../cards/pouvoir-poseidon.jpg', tr('Pouvoirs'), tr('Les faveurs des dieux et les artefacts'))
       + card('entry', 'histoire', 'card-histoire.jpg', tr('Histoire'), tr('Le monde et le choc des panthéons')) + card('entry', 'guide', 'card-guide.jpg', tr('Guide'), tr('Les règles, les cartes et les commandes'))
-      + `</div><nav class="mfx-more">${small('film', '', 'card-film.jpg', tr('Prologue'), tr("Le film d'ouverture"))}${MFProgress.inMenu('intro') ? '' : small('mode', 'intro', 'card-intro.jpg', tr('Introduction'), tr("Rejouer la leçon d'Athéna"))}`   // the lesson has left the main menu
-      + `${small('entry', 'bestiaire', 'card-menu.jpg', tr('Galerie 3D'), tr('Créatures, bâtiments et sanctuaires'))}</nav></main></div>`;
+      + `</div><nav class="mfm-trio mfx-more">${small('film', '', 'card-film.jpg', tr('Prologue'), tr("Le film d'ouverture"))}${MFProgress.inMenu('intro') ? '' : small('mode', 'intro', 'card-intro.jpg', tr('Introduction'), tr("Rejouer la leçon d'Athéna"))}`   // the lesson has left the main menu
+      + `${small('entry', 'bestiaire', 'bg-svarga.jpg', tr('Galerie 3D'), tr('Tout voir de près'))}</nav></main></div>`;
   }
 
   /* --- Creatures and towers --- */
@@ -72,12 +74,21 @@ const CodexUI = (function () {
       + `<h3>${esc(tower ? tr('Tour') : tr('Demeure'))}</h3><div class="mfx-home">${img(icon(id))}<p><b>${esc(tower ? towerIdentity(id, r).nom : D.nom)}</b> ${esc(tower ? tr('Elle peut se poser sur la route, et ne prend la place d\'aucune demeure.') : fill(tr("Une vague toutes les {0} s, et +{1} or de revenu."), P.interval.toLocaleString(MFI18N.getLang()), P.income))} ${esc(fill(r === 1 ? tr('La carte coûte {0} or.') : tr('La carte de ce rang coûte {0} or.'), P.cost))}</p></div>`
       + (relics.length ? `<h3>${esc(tr('Peut porter'))}</h3>${relicChips(relics)}` : '') + '</section>';
   }
+  /* All the lineages of a sky, on a table: each one shows the highest rank the player knows. */
+  function spread(s, refs) {
+    const all = refs.reduce((n, id) => n + ranksOf(id).length, 0), lay = refs.map((id) => {
+      const got = ranksOf(id), r = got[got.length - 1]; if (!r) return CardFace.html({ act: 'codex-hidden', id: id, back: hidden() });
+      return CardFace.html({ act: 'codex-ref', id: id, css: lookOf(id, r), art: CardFace.portrait(id, r), name: lineName(id), rank: r, more: `<span class="mfx-pips" aria-label="${esc(fill(tr('{0} rangs sur {1}'), got.length, 7))}">${RANKS.map((n) => `<i${got.indexOf(n) >= 0 ? ' class="is-got"' : ''}></i>`).join('')}</span>` });
+    });
+    return `<main class="mfx-table-top"><div class="mfx-lay">${lay.join('')}</div><p class="mfx-cue">${esc(all === refs.length * 7 ? tr('Toutes les cartes de ce ciel sont dévoilées.') : MFCollection.open(s) ? fill(tr('{0} cartes dévoilées sur {1}. Les autres se retournent en rejoignant votre collection.'), all, refs.length * 7) : tr("Ce ciel s'ouvre chez la Cartomancienne. Ses cartes se dévoileront une à une."))}</p></main>`;
+  }
   function creatures() {
-    const s = skyNow(), refs = refsOf(s); if (refs.indexOf(ref) < 0) { ref = refs[0]; }
-    const rail = `<nav class="mfx-rail" aria-label="${esc(tr('Lignées'))}">${refs.map((id) => `<button type="button" data-act="codex-ref" data-id="${id}" aria-pressed="${id === ref}">${img(CardFace.portrait(id, 1))}<span><b>${esc(lineName(id))}</b><small>${esc(isTower(id) ? BUILDING_DEFS[id].nom : ROLE[BUILDING_DEFS[id].role]())}</small></span></button>`).join('')}</nav>`;
-    const face = `<div class="mfx-face"><article class="mfd-card ${lookOf(ref, rank)}"><div class="mfd-pic">${img(CardFace.portrait(ref, rank))}<i>${NUMERALS[rank]}</i></div><b class="is-long">${esc(nameAt(ref, rank))}</b></article>`
-      + `<nav class="mfx-ranks" aria-label="${esc(tr('Rangs'))}">${RANKS.map((r) => `<button type="button" class="${lookOf(ref, r)}" data-act="codex-rank" data-id="${r}" aria-pressed="${r === rank}" aria-label="${esc(fill(tr('Rang {0}'), NUMERALS[r]) + ', ' + nameAt(ref, r))}">${img(CardFace.portrait(ref, r))}<i>${NUMERALS[r]}</i></button>`).join('')}</nav></div>`;
-    return frame(`bg-${s}.jpg`, tr('Créatures'), skies(), `<main class="mfx-beasts">${rail}${face}${sheet(ref, rank)}</main>`);
+    const s = skyNow(), refs = refsOf(s), got = refs.indexOf(ref) < 0 ? [] : ranksOf(ref); if (!got.length) ref = '';
+    if (!ref) return frame(`bg-${s}.jpg`, tr('Créatures'), skies(), spread(s, refs));
+    if (got.indexOf(rank) < 0) rank = got.filter((r) => r < rank).pop() || got[0];
+    const hand = RANKS.map((r, i) => CardFace.html(got.indexOf(r) < 0 ? { act: 'codex-hidden', id: r, back: hidden(), style: '--i:' + i } : { act: 'codex-rank', id: r, on: r === rank, css: lookOf(ref, r), art: CardFace.portrait(ref, r), name: nameAt(ref, r), rank: r, style: '--i:' + i })).join('');
+    const face = `<div class="mfx-face"><article class="mfd-card ${lookOf(ref, rank)}"><div class="mfd-pic">${img(CardFace.portrait(ref, rank))}<i>${NUMERALS[rank]}</i></div><b class="is-long">${esc(nameAt(ref, rank))}</b></article><nav class="mfx-hand" aria-label="${esc(tr('Rangs'))}">${hand}</nav></div>`;
+    return frame(`bg-${s}.jpg`, lineName(ref), skies(), `<main class="mfx-beasts">${face}${sheet(ref, rank)}</main>`);
   }
 
   /* --- Divine powers and artefacts --- */
@@ -107,16 +118,22 @@ const CodexUI = (function () {
   function relicSheet(s, id) {
     const [who, gain, rule] = artefactText(id), can = FACTIONS[s].lineages.filter((l) => canCarry(id, l.creatureId));
     return `<section class="mfm-panel mfx-sheet is-gift" tabindex="0"><div class="mfx-banner">${img(artefactArt(id))}</div><header><h2>${esc(ARTEFACTS[id].nom)}</h2><p>${esc([tr('Artefact'), FACTIONS[ARTEFACTS[id].from].nom].join(' · '))}</p></header><p class="mfx-lore">${esc(gain)}. ${esc(rule)}</p><h3>${esc(who)}</h3>`
-      + `<p class="mfx-chips">${can.map((l) => `<button type="button" data-act="codex-beast" data-id="${l.creatureId}">${img(CardFace.portrait(l.creatureId, 1))}${esc(l.lignee)}</button>`).join('')}</p>`
+      + `<p class="mfx-chips">${can.filter((l) => ranksOf(l.creatureId).length).map((l) => `<button type="button" data-act="codex-beast" data-id="${l.creatureId}">${img(CardFace.portrait(l.creatureId, ranksOf(l.creatureId)[0]))}${esc(l.lignee)}</button>`).join('')}${can.some((l) => !ranksOf(l.creatureId).length) ? `<span>${esc(tr('et des lignées à découvrir'))}</span>` : ''}</p>`
       + `<h3>${esc(tr('Le poser'))}</h3><p>${esc(fill(tr('Sa carte se pose sur une demeure, pour {0} or. Toute la lignée en profite.'), CFG.cards.artefactCost))}</p></section>`;
   }
+  /* A card still face down: it says where to win it, not what it is. */
+  function hiddenSheet(s, k) {
+    const D = k[0] === 'p' ? trialOf(s, +k.slice(2)) : null, open = MFCollection.open(s);
+    return `<section class="mfm-panel mfx-sheet is-gift is-hidden" tabindex="0"><header><h2>${esc(hidden())}</h2><p>${esc(FACTIONS[s].nom)}</p></header><p class="mfx-lore">${esc(!open ? tr("Ce ciel s'ouvre chez la Cartomancienne. Ses cartes se dévoileront une à une.") : D ? fill(tr('Se gagne dans l\'épreuve de {0}.'), Trials3D.godOf(D.id)) : tr('Elle se retournera en rejoignant votre collection.'))}</p>`
+      + `<footer>${open && D && MFProgress.unlocked('defi') ? btn('codex-trial', s, tr('Défi des dieux')) : ''}</footer></section>`;
+  }
+  const giftSeen = (k) => sees(k[0] === 'p' ? 'pouvoir.' + k.slice(2) : 'artefact.' + k.slice(2)), giftsOf = (s) => powersOf(s).map((_, i) => 'p.' + i).concat(artefactsFor(s).map((id) => 'a.' + id));
   function gifts() {
-    const s = skyNow(), relics = artefactsFor(s), k = gift.slice(2);
-    if (!(gift[0] === 'p' ? powersOf(s)[+k] : gift[0] === 'a' && relics.indexOf(k) >= 0)) gift = 'p.0';
-    const card = (id, cls, art, name) => `<button type="button" class="mfd-card ${cls}" data-act="codex-gift" data-id="${id}" aria-pressed="${id === gift}"><span class="mfd-pic">${img(art)}</span><b class="is-long">${esc(name)}</b></button>`;
+    const s = skyNow(), all = giftsOf(s); if (all.indexOf(gift) < 0) gift = all.find(giftSeen) || all[0];
+    const card = (k, css, art, name) => CardFace.html(giftSeen(k) ? { act: 'codex-gift', id: k, on: k === gift, css: css, art: art, name: name } : { act: 'codex-gift', id: k, on: k === gift, back: hidden() });
     const shelf = (title, cls, cards) => `<section class="${cls}"><h2>${esc(title)}</h2><div>${cards.join('')}</div></section>`;
-    return frame(`bg-${s}.jpg`, tr('Pouvoirs'), skies(), `<main class="mfx-gifts"><div class="mfx-shelves">${shelf(tr('Pouvoirs divins'), 'is-powers', powersOf(s).map((pw, i) => card('p.' + i, 'is-pouvoir', powerArt(pw), pw.nom)))}${shelf(tr('Artefacts'), 'is-relics', relics.map((id) => card('a.' + id, 'is-artefact', artefactArt(id), ARTEFACTS[id].nom)))}</div>`
-      + `${gift[0] === 'p' ? powerSheet(s, +gift.slice(2)) : relicSheet(s, gift.slice(2))}</main>`);
+    return frame(`bg-${s}.jpg`, tr('Pouvoirs'), skies(), `<main class="mfx-gifts"><div class="mfx-shelves">${shelf(tr('Pouvoirs divins'), 'is-powers', powersOf(s).map((pw, i) => card('p.' + i, 'is-pouvoir', powerArt(pw), pw.nom)))}${shelf(tr('Artefacts'), 'is-relics', artefactsFor(s).map((id) => card('a.' + id, 'is-artefact', artefactArt(id), ARTEFACTS[id].nom)))}</div>`
+      + `${!giftSeen(gift) ? hiddenSheet(s, gift) : gift[0] === 'p' ? powerSheet(s, +gift.slice(2)) : relicSheet(s, gift.slice(2))}</main>`);
   }
 
   /* --- Guide: one chapter at a time --- */
@@ -176,10 +193,11 @@ const CodexUI = (function () {
       + `<dl class="mfx-keys">${KEYBIND_DEFS.map((k) => `<div><dt>${esc(k.label)}</dt><dd><kbd>${esc(keyLabel(Keybinds.get(k.id)))}</kbd></dd></div>`).join('')}</dl>` },
   ];
   function go(act, id, label, mode) { return !mode || (MFProgress.unlocked(mode) && !MFProgress.decksHidden()) ? `<p class="mfx-go">${btn(act, id, label)}</p>` : ''; }   // a way to the screen the chapter speaks of, once it is open
-  function guide() {
-    const c = CHAPTERS[chapter];
-    return frame('bg-codex.jpg', tr('Guide'), '', `<main class="mfx-guide"><nav class="mfx-rail" aria-label="${esc(tr('Chapitres'))}">${CHAPTERS.map((k, i) => `<button type="button" data-act="codex-chapter" data-id="${i}" aria-pressed="${i === chapter}">${img(ART + k.art)}<span><b>${esc(k.title())}</b></span></button>`).join('')}</nav>`
-      + `<section class="mfm-panel mfx-page" tabindex="0"><div class="mfx-banner"${c.at ? ` style="--at: ${c.at}%"` : ''}>${img(ART + c.art)}</div><h2>${esc(c.title())}</h2>${c.body()}</section></main>`);
+  function guide() {   // the chapters on a table, then the one that is picked, beside its text
+    const c = CHAPTERS[chapter], turn = (d, label) => `<button type="button" class="mfm-second" data-act="codex-chapter" data-id="${chapter + d}"${CHAPTERS[chapter + d] ? '' : ' disabled'}>${esc(label)}</button>`;
+    if (!c) return frame('bg-codex.jpg', tr('Guide'), '', `<main class="mfx-table-top is-chapters"><nav class="mfx-lay" aria-label="${esc(tr('Chapitres'))}">${CHAPTERS.map((k, i) => CardFace.html({ act: 'codex-chapter', id: i, css: 'is-t4 is-cover', art: ART + k.art, name: k.title() })).join('')}</nav></main>`);
+    return frame('bg-codex.jpg', tr('Guide'), '', `<main class="mfx-guide"><div class="mfx-face"><article class="mfd-card is-t4 is-cover" aria-hidden="true"><div class="mfd-pic">${img(ART + c.art)}</div><b class="is-long">${esc(c.title())}</b></article><nav class="mfx-turn">${turn(-1, tr('Précédent'))}<span>${chapter + 1} / ${CHAPTERS.length}</span>${turn(1, tr('Suivant'))}</nav></div>`
+      + `<section class="mfm-panel mfx-page" tabindex="0"><h2>${esc(c.title())}</h2>${c.body()}</section></main>`);
   }
 
   function open(ui, page) { ui.codexPage = page; ui.mode = 'codextext'; }
@@ -188,7 +206,8 @@ const CodexUI = (function () {
     /* Answers a 'codex-' action. True: the same page has something else to show. */
     act: function (name, id, ui) {
       if (name === 'codex-sky') { if (id === skyNow()) return false; sky = id; ref = ''; if (gift[0] === 'p') gift = ''; return true; }
-      if (name === 'codex-ref') { ref = id; return true; }
+      if (name === 'codex-ref') { ref = id; rank = ranksOf(id).pop() || 1; return true; }
+      if (name === 'codex-hidden') return false;   // it stays face down
       if (name === 'codex-rank') { rank = +id; return true; }
       if (name === 'codex-gift') { gift = id; return true; }
       if (name === 'codex-chapter') { chapter = +id; return true; }
@@ -202,11 +221,13 @@ const CodexUI = (function () {
     },
     /* Left and right arrows: the next rank, power or chapter. True when something changed. */
     step: function (page, d) {
-      if (page === 'creatures') { const r = rank + d; if (r < 1 || r > 7) return false; rank = r; return true; }
-      if (page === 'guide') { const c = chapter + d; if (!CHAPTERS[c]) return false; chapter = c; return true; }
-      const all = powersOf(skyNow()).map((_, i) => 'p.' + i).concat(artefactsFor(skyNow()).map((id) => 'a.' + id)), k = all[all.indexOf(gift) + d];
+      if (page === 'creatures') { const got = ref ? ranksOf(ref) : [], r = got[got.indexOf(rank) + d]; if (!r) return false; rank = r; return true; }
+      if (page === 'guide') { const c = chapter + d; if (chapter < 0 || !CHAPTERS[c]) return false; chapter = c; return true; }
+      const all = giftsOf(skyNow()).filter((g) => giftSeen(g) || g === gift), k = all[all.indexOf(gift) + d];
       if (!k) return false; gift = k; return true;
     },
-    reset: () => { chapter = 0; },
+    /* From a lineage or a chapter to the table it was picked from. False: already there. */
+    back: function (page) { if (page === 'creatures' && ref) { ref = ''; return true; } if (page === 'guide' && chapter >= 0) { chapter = -1; return true; } return false; },
+    reset: () => { chapter = -1; ref = ''; },
   };
 })();

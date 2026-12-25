@@ -18,6 +18,7 @@
  *   de ces entrées) remplace l'échelle de palier RANK_SCALE du renderer pour ce rang (croissance progressive, docs/03 règle 15).
  *   Fusions SUPERFICIELLES : un champ posé à la racine est hérité tant qu'une entrée plus précise ne le ré-énonce pas.
  *   La résolution est faite par unitModelDef() (bas de ce fichier), partagée par le renderer, le viewer et tools/mf3d. */
+const RANK_SCALE = { mortel: 1.0, mythique: 1.32, legendaire: 1.7 };   // size of a tier whose model has no `rankScale`
 const UNIT_MODELS = {
   oly_hoplite: {   // Phalange : UN SEUL HOMME du rang 1 au rang 7, quatre armures (docs/05). Corps Hyper3D, sources/olympe/phalange_build.py.
     // Gestes des anciens Hoplite et Champion (rig Mixamo), lance et bouclier sur leurs propres os (Spear, Shield) : lâchés dans Death.

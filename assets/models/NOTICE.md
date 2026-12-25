@@ -185,7 +185,7 @@ séparée — accessoire d'arme légitime.)*
   **Branché** (2026-06-19) dans `UNIT_MODELS` sous la clé **`neu_cheval`** (préfixe `neu_` → section
   **« Neutre »** de la galerie ; créature d'affichage seule, absente de `data.js`, pas d'Attack) :
   `height: 2.0, faceOffset: 0, yOffset: 0, clips:{idle:'Idle',walk:'Walk'}`. Libellé galerie « Cheval »
-  (viewer.html `VIEWER_ONLY_NOMS`). Le fichier reste sous `olympe/creatures/` (origine du mesh) ;
+  (`js3d/gallery.js`, mode `viewer.html?atelier=1`). Le fichier reste sous `olympe/creatures/` (origine du mesh) ;
   faction logique **Neutre** côté galerie.
 - **Étanche** : union self (EXACT) + recalc normales + decimate collapse → **livré 0 bord ouvert,
   0 non-manifold, 1 composant** (vérifié sur ré-import **FBX**, ~5 950 tris, ~2 980 sommets, 1

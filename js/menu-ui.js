@@ -483,6 +483,7 @@ const MFMenu = (function () {
     const f = stage.querySelector('.mfd-naming input'); if (f && f !== document.activeElement) { f.focus(); f.select(); }   // within the click, or a phone would not open its keyboard
   }
   function goBack() {
+    if (game && ui.mode === 'codextext' && CodexUI.back(ui.codexPage)) { redraw(); return; }   // from a lineage to the cards of its sky
     ui.rebinding = null; if (ui.mode === 'multi') Duel.leave(); if (screen() === 'compte' && AccountUI.back()) return;
     ui.mode = ui.mode === 'lots' || ui.mode === 'collection' ? 'decks' : ui.mode === 'options' ? ui.optionsFrom || 'menu' : ui.mode === 'codextext' ? 'codex' : ui.mode === 'compte' ? ui.accountFrom || 'menu' : 'menu';
   }

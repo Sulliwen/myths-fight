@@ -109,8 +109,6 @@ const loadedBuildingModels = {};        // defId -> { scene, def } ; sanctuaire:
 
 const selectables = [];                 // groupes raycastables (unités, bâtiments, sanctuaires)
 
-const RANK_SCALE = { mortel: 1.0, mythique: 1.32, legendaire: 1.7 };
-
 /* Sol, route, décor, horizon, ciel et brouillard : js3d/terrain3d.js (terrain procédural par faction, reconstruit
  * à chaque partie par ensureTerrain(world), appelé depuis syncScene). Ici : uniquement le PLAN DE PICK invisible. */
 let hemiLight = null;
