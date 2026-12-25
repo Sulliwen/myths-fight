@@ -39,7 +39,7 @@ const DeckLesson = (function () {
       text: () => [tr('Vingt cartes de Terre, vingt de Ciel, aucun trou : la Phalange peut monter jusqu\'au rang VI.'), fill(tr('Vous pouvez garder {0} decks et choisir celui que vous jouez.'), DECK_RULES.maxDecks), Tutorial.touch() ? tr('Touchez deux fois le nom d\'un deck pour le changer.') : tr('Double-cliquez sur le nom d\'un deck pour le changer.')] },
     { title: () => tr('Des points à placer'), show: [LINE], spot: () => '.mfd-points',
       enter: () => { S.had = MFDecks.unplaced(MFDecks.cur()); }, allow: (name, id) => name === 'deck-spot' || (name === 'deck-point' && /\/1$/.test(id)),
-      text: () => [fill(tr('Un deck a autant de points que le niveau de votre profil. Le vôtre : {0}.'), MFDecks.budget()), tr('Un point renforce les bâtiments au rang de la carte choisie. Une carte en reçoit autant que son propre niveau.')],
+      text: () => [fill(tr('Un deck a autant de points que le niveau de votre profil. Le vôtre : {0}.'), MFDecks.budget()), tr("Distribuez vos points sur vos cartes pour augmenter leur puissance. Le niveau d'une carte est le nombre maximal de points qu'elle peut recevoir.")],
       goals: () => [[tr("Placer un point avec l'un des boutons +"), () => MFDecks.unplaced(MFDecks.cur()) < S.had]] },
     { title: () => tr('Votre collection'), mode: 'collection', show: [LINE, LINE + '.1'], spot: () => '.mfd-detail',
       text: () => [tr("Chaque carte obtenue est un exemplaire. Un deck n'utilise que ceux que vous possédez."), fill(tr('{0} cartes identiques, hors de vos decks, donnent au choix une carte du rang suivant, ou la même, un niveau plus haut : elle recevra un point de plus.'), LOTS.fuse)] },
@@ -51,7 +51,7 @@ const DeckLesson = (function () {
     { title: () => tr('Chez la Cartomancienne'), mode: 'lots', spot: () => (window.innerWidth / window.innerHeight < 0.8 ? '.mfd-asks' : '.mfd-trade'),   // upright, the sheet covers her table rather than the lots
       text: () => [fill(tr("Elle est muette : elle répond avec ses cartes. Contre vos Braises, elle donne des lots de {0} cartes, du rang I au rang VI."), LOTS.cards), tr("Le lot du hasard puise dans tous vos ciels et donne plus de hauts rangs. Le lot par lignée n'en donne qu'une, et plus de cartes Mortelles."), tr('Les cartes se retournent aussitôt. Recueillez-les : elles rejoignent votre collection.')] },
     { title: () => tr('Les pouvoirs divins'), show: ['autres'], spot: () => '.mfd-board .mfd-card:nth-of-type(-n+3)',
-      text: () => [tr("Ce sont les cartes les plus puissantes. La Cartomancienne n'en vend pas, et l'IA vaincue n'en laisse aucune."), tr("Un pouvoir ne se gagne qu'en remportant l'épreuve de son dieu, dans le Défi des dieux.")]
+      text: () => [tr("Ils font partie des cartes les plus puissantes, comme les créatures de rang Divin (VII). La Cartomancienne ne vend ni les uns ni les autres, et l'IA vaincue n'en laisse pas."), tr("Un pouvoir ne se gagne qu'en remportant l'épreuve de son dieu, dans le Défi des dieux.")]
         .concat(Object.keys(CARD_DECKS).some((sky) => !trialsOf(sky).length) ? [tr('Certains panthéons n\'ont pas encore d\'épreuve : en attendant, leurs pouvoirs sont offerts.')] : []) },
     { wide: true, title: () => tr('À vous de composer'), next: () => tr('Voir mes decks'), show: [LINE],
       text: () => [tr("Ce deck servait d'exercice. Les vôtres vous attendent, et celui de départ est prêt à jouer."), tr('Pour revoir cette leçon, choisissez « Leçon », en haut de cet écran.')].concat(MFProgress.unlocked('ia') ? [] : [tr("Au menu, « L'Arène » et « Défi des dieux » s'ouvrent à vous.")]) },
@@ -72,7 +72,8 @@ const DeckLesson = (function () {
   function stop() { if (on) MFProgress.lessonOver(); on = false; at = -1; MFDecks.practice(null); MFCollection.practice(null); MFDeckUI.show(''); }
   /* Over, or left before the end: the decks of the player. */
   function quit() { Sound.select(); stop(); MFUI.mode = 'decks'; MFMenu.refresh(); }
-  function next() { if (at === STEPS.length - 1) { quit(); return; } Sound.select(); go(at + 1); }
+  function next() { if (STEPS[at].goals) return;   // second click on a "Continuer" that a slow frame had not yet erased
+    if (at === STEPS.length - 1) { quit(); return; } Sound.select(); go(at + 1); }
   /* A click in the menu: true (and says why) when the lesson does not accept it. */
   function refuses(name, id) {
     if (!on) return false;

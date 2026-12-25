@@ -198,7 +198,7 @@ const Tutorial = (function () {
     { part: 6, title: () => tr('Renforcer vos pouvoirs'), spot: () => '.mfh-sheet',
       text: () => { const P = FACTIONS.olympe.powers; return [tr("Ici, l'or rend la Foudre plus forte et plus fréquente, et agrandit votre réserve de Faveur."), fill(tr("Au niveau {0}, la Foudre ouvre l'Orage ; au niveau {1}, la Tempête. Un autre pouvoir s'installe en posant sa carte ici."), P[1].reqLvl, P[2].reqLvl)]; } },
     { part: 6, title: () => tr('Un pouvoir se mérite'), right: true, cam: () => ({ x: 60, zoom: 0.8 }), pin: (w) => above(w.players.left.sanctuaire, 6), enter: () => { MFUI.selected = null; },   // the Lightning is only lent here (docs/20)
-      text: () => [tr("Zeus vous prête sa Foudre pour cette bataille. Ensuite, il faudra la gagner."), tr("Les pouvoirs divins sont les cartes les plus puissantes. Un seul moyen de les obtenir : remporter l'épreuve de leur dieu, dans le Défi des dieux.")] },
+      text: () => [tr("Zeus vous prête sa Foudre pour cette bataille. Ensuite, il faudra la gagner."), tr("Les pouvoirs divins font partie des cartes les plus puissantes. Un seul moyen de les obtenir : remporter l'épreuve de leur dieu, dans le Défi des dieux.")] },
 
     /* 7. The battle */
     { part: 7, title: () => tr('À vous de jouer'), next: () => tr("À l'assaut"), cam: () => ({ x: MAP_W - 60, zoom: 0.8 }), pin: (w) => above(w.players.right.sanctuaire, 6),
