@@ -30,7 +30,7 @@ init3D(sceneCanvas);
 // `opts.sandbox` → mode Bac à sable (or illimité, deux camps humains) ; `opts.rightFaction` fige la
 // faction adverse (sinon aléatoire ≠ joueur). Nettoie les objets 3D et réinitialise l'état d'édition.
 function newGame(faction, level, opts) {
-  opts = opts || {};
+  opts = opts || {}; MFSettings.set('debugSpells', false);   // MAX is chosen again in each game: one where it served does not count
   for (const o of U3.values()) scene.remove(o.group); U3.clear();
   while (DEAD3.length) finishDeath(0);   // corps en train de mourir (mort jouée, render3d) de la partie précédente
   for (const o of B3.values()) scene.remove(o.group); B3.clear();
@@ -154,7 +154,7 @@ function backOrCancel() {
   if (MFUI.mode === 'play') { MFUI.mode = 'pause'; return true; }
   if (MFUI.mode === 'pause') { MFUI.mode = 'play'; return true; }
   if (MFUI.mode === 'faction') { MFUI.mode = 'menu'; return true; }
-  if (MFUI.mode === 'compte' || MFUI.mode === 'profil') { MFMenu.back(); return true; }
+  if (MFUI.mode === 'compte' || MFUI.mode === 'profil' || MFUI.mode === 'admin') { MFMenu.back(); return true; }
   if (MFUI.mode === 'multi') { Duel.leave(); MFUI.mode = 'menu'; return true; }
   if (MFUI.mode === 'sandbox' || MFUI.mode === 'decks' || MFUI.mode === 'defis') { MFUI.mode = 'menu'; return true; }
   if (MFUI.mode === 'lots' || MFUI.mode === 'collection') { MFUI.mode = 'decks'; return true; }

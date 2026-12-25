@@ -105,10 +105,11 @@ const HUD3D = (function () {
     },
     live: (b) => b.speed && put(b.speed, 'text', '×' + num(MFSettings.get('gameSpeed') || 1, 1)),
   };
-  const aside = {   // sandbox side, developer tools
-    key: () => (world.sandbox ? 's' : '') + (MFSettings.get('debugMode') && !world.duel ? 'd' : ''),
+  const canMax = () => !world.duel && !player().lesson;   // for every player during the alpha (docs/07) ; no effect in the introduction nor against a god (spellsDebug, js/sim.js)
+  const aside = {   // sandbox side, MAX
+    key: () => (world.sandbox ? 's' : '') + (canMax() ? 'm' : ''),
     html: () => (world.sandbox ? `<button type="button" data-act="side" data-b="side" data-tip="${esc(tr('Changer de camp') + '  ·  ' + keyLabel(Keybinds.get('sandboxSide')))}">${svg(GLYPH.swap)}<span data-b="who"></span></button>` : '')
-      + (MFSettings.get('debugMode') && !world.duel ? `<button type="button" data-act="max" data-b="max" data-tip="${esc(tr('MAX (debug) : sorts au max + or illimité'))}">MAX</button>` : ''),
+      + (canMax() ? `<button type="button" data-act="max" data-b="max" data-tip="${esc(tr('MAX : or illimité, pouvoirs divins au maximum') + '\n' + tr('La partie ne comptera pas'))}">MAX</button>` : ''),
     live: (b) => { put(b.who, 'text', MFUI.controlledSide === 'left' ? tr('Joueur 1') : tr('Joueur 2')); put(b.max, 'aria-pressed', String(!!MFSettings.get('debugSpells'))); },
   };
 
@@ -485,7 +486,7 @@ const HUD3D = (function () {
     else if (name === 'pause') MFUI.mode = 'pause';
     else if (name === 'back') backOrCancel();
     else if (name === 'side') toggleControlledSide();
-    else if (name === 'max') toast(MFSettings.toggle('debugSpells') ? tr('God‑mode activé') : tr('God‑mode désactivé'));
+    else if (name === 'max') toast(MFSettings.toggle('debugSpells') ? tr('MAX activé : cette partie ne compte pas') : tr('MAX désactivé'));
     else if (name === 'build') { if (MFUI.placing === id) cancelPlacing(); else startPlacing(id); }
     else if (name === 'power') {   // locked: the Sanctuary's sheet says how to open it
       if (powerUnlocked(p, +id)) tryDivineMode(+id); else { cancelPlacing(); MFUI.divineMode = null; MFUI.abilityMode = null; setSelection(MFUI, [p.sanctuaire]); Sound.select(); }

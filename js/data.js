@@ -193,7 +193,7 @@ const MFSettings = (function () {
     debugMode: isLocalEnv(),    // INTERRUPTEUR MAÎTRE des outils de dev (toggle Options, TweakPane en sandbox,
                                 // bouton « sortir maintenant », bouton MAX). Défaut = ACTIVÉ en local, DÉSACTIVÉ en prod.
     debugSpells: false,         // GOD‑MODE (sorts illimités/niveau max + or illimité) — activé via le bouton MAX en jeu
-                                // (visible seulement quand debugMode). Opt‑in : OFF par défaut, même en local.
+                                // (offert à tous pendant l'alpha, docs/07). Coupé au début de chaque partie.
     menuTheme: 1,           // thème musical du menu : 1 (défaut, liste de quatre pistes), 2 (second seul) ou 3 (réarrangement orchestral du 1) — voir MENU_THEMES
     fogOfWar: false,        // brouillard de guerre, choisi avant la partie (docs/01, rendu 3D) ; lu une fois, au lancement
     allCards: false,        // test : toutes les cartes sont possédées dans l'éditeur de deck (docs/17), option visible en mode debug
@@ -3238,7 +3238,7 @@ const Sound = (function () {
     curFaction = faction || curFaction;
     if (!ensure() || ac.state !== 'running') return;    // attend le 1er geste utilisateur (resume)
     let want = null;
-    if (mode === 'menu' || mode === 'faction' || mode === 'multi' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext' || mode === 'defis') want = 'menu';
+    if (mode === 'menu' || mode === 'faction' || mode === 'multi' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext' || mode === 'defis' || mode === 'sandbox' || mode === 'profil' || mode === 'compte' || mode === 'admin') want = 'menu';
     else if (mode === 'decks' || mode === 'collection' || mode === 'lots' || mode === 'ways' || mode === 'loot') want = 'decks';
     else if (mode === 'play' || mode === 'pause') want = TRACKS[faction] ? faction : 'olympe';
     // 'over' → want = null : on coupe la musique pour laisser sonner le sting de fin.

@@ -38,7 +38,7 @@ const MFAccount = (function () {
     if (!o.progress) MFProgress.reset();
     reload(); base = '';
   }
-  const enter = (r, had) => { acc = { name: r.name, token: r.token, rev: r.rev, sum: sum(had), tries: [], stamp: Date.now() }; base = ''; ask = false; offline = false; keep(); };
+  const enter = (r, had) => { acc = { name: r.name, token: r.token, rev: r.rev, sum: sum(had), tries: [], stamp: Date.now(), admin: !!r.admin }; base = ''; ask = false; offline = false; keep(); };
   /* The player has nothing to lose here: not even the introduction is done. */
   const blank = () => !MFProgress.unlocked('decks') && !MFProgress.unlocked('ia');
   /* Signed in. Same progress on both sides, or none here: the account's. Else the player chooses. */
@@ -51,6 +51,8 @@ const MFAccount = (function () {
   const what = (save) => { let o = {}; try { o = JSON.parse(save); } catch (e) {} const c = o.collection || {}, add = (l) => l.reduce((a, b) => a + b, 0);
     return { cards: add(Object.values(c.own || {})), decks: ((o.decks || {}).decks || []).length, powers: add(Object.values(c.won || {}).map((l) => l.length)), embers: c.embers || 0, level: o.profile ? MFProfile.at(o.profile.xp || 0).level : 0 }; };
 
+  /* The progress of the account replaces the one of this browser. */
+  function take(r) { put(r.save); acc.rev = r.rev; acc.sum = sum(r.save); acc.tries = []; acc.stamp = Date.now(); ask = false; keep(); heard('new'); }
   /* Sends what was played, or looks for what was played elsewhere. */
   async function sync() {
     if (busy || two || !acc || !acc.token || !server) return;
@@ -60,14 +62,16 @@ const MFAccount = (function () {
     const r = mine ? await call('save', { token: token, rev: acc.rev, save: now }) : ask ? await call('load', { token: token, rev: acc.rev }) : null;
     if (r && acc && acc.token === token) {
       offline = r.no === 'line' || r.no === 'data';
+      if (!r.no && !!r.admin !== !!acc.admin) { acc.admin = !!r.admin; keep(); heard('new'); }
       if (r.no === 'auth') { acc.token = ''; keep(); heard('auth'); }
       else if (r.no === 'old') {
         if (r.save === collect() || acc.tries.indexOf(sum(r.save)) >= 0) { acc.rev = r.rev; acc.sum = sum(r.save); acc.tries = []; keep(); again = dirty(collect()); }   // our own save, whose answer was lost
+        else if (r.save === '{}') { if (idle()) { take(r); heard('reset'); } }   // started afresh by an administrator: nothing to choose, once the game under way is over
         else { two = r; heard('two'); }
       }
       else if (!r.no && mine) { acc.rev = r.rev; acc.sum = sum(now); acc.tries = []; ask = false; keep(); }
       else if (!r.no && !r.save) ask = false;
-      else if (!r.no && idle() && !dirty(collect())) { put(r.save); acc.rev = r.rev; acc.sum = sum(r.save); acc.stamp = Date.now(); ask = false; keep(); heard('new'); }   // played elsewhere since: here it is
+      else if (!r.no && idle() && !dirty(collect())) { take(r); if (r.save === '{}') heard('reset'); }   // played elsewhere since: here it is
     }
     busy = false; if (status() !== was) heard('status');
     if (again) return sync();
@@ -110,6 +114,10 @@ const MFAccount = (function () {
       if (acc && acc.token) call('logout', { token: acc.token }, true);
       acc = null; put('{}'); keep(); return {};
     },
+    /* Administration (docs/21): the server checks the right again at each request. */
+    admin: () => !!(acc && acc.token && acc.admin),
+    rule: (action, body) => (acc && acc.token ? call(action, Object.assign({ token: acc.token }, body)) : Promise.resolve({ no: 'auth' })),
+    look: async function () { while (busy) await new Promise((ok) => setTimeout(ok, 100)); ask = true; await sync(); },   // sends what is new here, or fetches what changed there
     mine: () => what(collect()),
     /* Two progresses: { here, there } to compare, or null. */
     two: () => (two ? { here: what(collect()), there: what(two.save), at: two.at, entering: !!two.entering } : null),
