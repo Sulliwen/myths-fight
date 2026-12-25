@@ -37,7 +37,7 @@ const MFDeckUI = (function () {
 
   /* Choice of the order of the cards, kept from one visit to the next (MFSettings). Keys 1, 2, 3...: see sortKey (js/menu-ui.js). */
   const sortOf = (key) => (DeckLesson.active() ? 'lignee' : MFSettings.get(key));   // the lesson speaks of lineages
-  const sortBy = (key, act, choices) => `<div class="mfd-sort" role="group" aria-label="${esc(tr('Trier par'))}"><span aria-hidden="true">${esc(tr('Trier par'))}</span>${choices.map(([id, name], i) => `<button type="button" data-act="${act}" data-id="${id}" aria-pressed="${sortOf(key) === id}" aria-keyshortcuts="${i + 1}">${esc(name)}<kbd aria-hidden="true">${i + 1}</kbd></button>`).join('')}</div>`;
+  const sortBy = (key, act, choices) => `<div class="mfd-sort" role="group" aria-label="${esc(tr('Trier par'))}"><span aria-hidden="true">${esc(tr('Trier par'))}</span>${choices.map(([id, name], i) => `<button type="button" data-act="${act}" data-id="${id}" aria-pressed="${sortOf(key) === id}" aria-keyshortcuts="${i + 1}">${esc(name)}</button>`).join('')}</div>`;
   const deckSort = () => sortBy('deckSort', 'deck-sort', [['lignee', tr('Lignée')], ['rang', tr('Rang')]]);
   const byRank = () => sortOf('deckSort') === 'rang';
 

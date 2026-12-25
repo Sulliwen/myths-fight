@@ -125,7 +125,7 @@ const MFMenu = (function () {
     }).join('');
     return `<div class="mfm-bg">${Object.keys(SKY_ART).map((id) => `<img data-sky="${id}" src="${ART + SKY_ART[id]}" alt="" draggable="false">`).join('')}</div><div class="mfm-fade"></div>`
       + `<div class="mfm-choice"><header>${nav()}<h1>${esc(tr('Sous quel ciel ?'))}</h1></header>`
-      + `<div class="mfm-gods" role="group" aria-label="${esc(tr('Panthéon'))}">${gods}</div>${soon()}`
+      + `<div class="mfm-heavens" role="group" aria-label="${esc(tr('Panthéon'))}">${gods}</div>${soon()}`
       + `<footer>${levels()}<div class="mfm-set">${fog()}${deckChip()}</div><button type="button" class="mfm-play" data-act="play">${esc(tr('Jouer ce lot'))}</button></footer></div>`;
   }
 

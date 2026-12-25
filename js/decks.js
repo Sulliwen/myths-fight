@@ -96,6 +96,7 @@ const MFCollection = (function () {
   const lineOf = (ref) => s.lines[ref] || blankLine();
   /* The first card of a lineage is about to join the collection: its lineage card comes with it, and a rank 1 card when the player would have none. */
   function arrive(keys) {
+    if (kept) return;   // a card of the lesson on decks: its reveal would cover the next steps
     for (const k of keys) {
       const m = RANK_KEY.exec(k), ref = m && m[1]; if (!m || !isLineage(ref) || metLine(ref) || s.arrivals.some((a) => a.ref === ref)) continue;
       const gift = !(s.own[ref + '.1'] > 0) && keys.indexOf(ref + '.1') < 0; if (gift) s.own[ref + '.1'] = 1;
