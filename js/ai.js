@@ -62,12 +62,22 @@ function aiDeck(faction, level, rng) {
   const relics = Object.keys(ARTEFACTS).filter(id => canCarry(id, homes[0].ref)); for (let i = 0; i < (D.artefacts || 0) && relics.length; i++) gods.push({ kind: 'artefact', ref: pick(relics), n: 1 });
   return homes.concat(rankCards(order.find(id => BUILDING_DEFS[id].type === 'tower'), D.tower, 'tour'), gods);
 }
-/* Points of an opponent (docs/17): a share of what the player has on average, each lineage counting for its cards in the deck, and never less than at the start. Placed one by one, the same for all lineages. */
+/* Points of an opponent (docs/17): `share` of those the player placed, on cards of the same ranks. Each card of the player is answered by one card of the opponent, towers by towers:
+ * same rank or the nearest, not used yet, most copies first. What a card cannot take goes to the next one. */
 function aiPoints(p, foe, share) {
-  const total = (o) => Object.values(o).reduce((a, b) => a + b, 0), given = total(STAT_POINTS.start), lines = foe.cards.deck.filter(hasRank), cards = lines.reduce((t, l) => t + l.n, 0);
-  const mean = cards ? lines.reduce((t, l) => t + l.n * total(foe.statMax[l.ref] || STAT_POINTS.start), 0) / cards : given, pts = {};
-  for (let i = 0; i < Math.max(given, Math.round(mean * share)); i++) { const k = STAT_POINTS.ai[i % STAT_POINTS.ai.length]; pts[k] = (pts[k] || 0) + 1; }
-  p.statMax = {}; for (const id in BUILDING_DEFS) if (BUILDING_DEFS[id].faction === p.faction) p.statMax[id] = pts;
+  const sum = (o) => Object.values(o || {}).reduce((a, b) => a + b, 0), key = (l) => l.ref + '.' + (l.rank || 1), of = (deck) => deck.filter(hasRank).map((l) => ({ key: key(l), rank: l.rank || 1, tower: isTowerCard(l), n: l.n }));
+  const mine = of(p.cards.deck), theirs = of(foe.cards.deck).map((c) => Object.assign(c, { pts: sum(foe.statMax[c.key]) })).filter((c) => c.pts).sort((a, b) => a.rank - b.rank || b.pts - a.pts), full = STAT_POINTS.each * STAT_POINTS.ai.length;
+  p.statMax = {}; let due = 0, given = 0;
+  for (const c of theirs) {
+    due += c.pts * share; let left = Math.round(due) - given; given += left;
+    const far = (m) => (m.tower === c.tower ? 0 : 10) + Math.abs(m.rank - c.rank);
+    for (const m of mine.slice().sort((a, b) => !!p.statMax[a.key] - !!p.statMax[b.key] || far(a) - far(b) || b.n - a.n || (a.key < b.key ? -1 : 1))) {
+      if (!left) break;
+      const o = p.statMax[m.key] || {}; let i = sum(o);
+      for (; left && i < full; i++, left--) { const k = STAT_POINTS.ai[i % STAT_POINTS.ai.length]; o[k] = (o[k] || 0) + 1; }
+      p.statMax[m.key] = o;
+    }
+  }
 }
 function aiCards(p, seed) {
   if (!initCards(p, seed, aiDeck(p.faction, p.aiLevel, makeRNG(seed >>> 0)))) return false;

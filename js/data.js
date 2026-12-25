@@ -295,7 +295,7 @@ const CFG = {
   // améliorations du Sanctuaire (payées en or) :
   divineUp: { baseCost: 130, growth: 1.5, cdStep: 0.1, minCd: 8, maxCdLvl: 6 },   // puissance/cooldown
   faveurUp: { baseCost: 150, growth: 1.6, step: 40, maxLvl: 6 },                   // +capacité de Faveur
-  // Améliorations de caractéristiques par bâtiment — payées en or, par stat. Avec des cartes, elles ne s'achètent pas : ce sont les points de la lignée (STAT_POINTS).
+  // Améliorations de caractéristiques par bâtiment — payées en or, par stat. Avec des cartes, elles ne s'achètent pas : ce sont les points placés sur ses cartes (STAT_POINTS).
   // Coût du prochain achat = baseCost × growth^(niveau actuel) ; chaque niveau ajoute step×100 % à la stat. « à équilibrer »
   statUpgrade: {
     baseCost: 60,   // or pour le 1er niveau (0→1)
@@ -1849,10 +1849,11 @@ function artefactText(id) {
 }
 /* Règles d'un deck composé par le joueur (docs/18, js/decks.js) : cartes par pioche, copies par carte, cartes de rang 7, copies d'un pouvoir ou d'un artefact, et decks par panthéon. « à équilibrer » */
 const DECK_RULES = { pile: 20, copies: 5, divine: 1, power: 1, artefact: 1, maxDecks: 4, nameMax: 18, starterName: { olympe: 'Première phalange', khemet: 'Première crue', asgard: 'Premier hiver', svarga: 'Première aube' } };
-/* Characteristic points (docs/17 « Les points de caractéristique »), per lineage, the tower included: a point is one level (CFG.statUpgrade.step) of a characteristic, for free, on every building of the lineage.
- * max: points of a lineage, those of the start included ; each: points in one characteristic ; start: given, and where they are until the player moves them ;
- * step: points paid with cards of the same rank: the first ones with rank 1, the next with rank 2… The AI gets a share of the player's (AI_LEVELS[].points), so that the gap stays small, placed in the order `ai`. « à équilibrer » */
-const STAT_POINTS = { max: 12, each: 5, start: { hp: 1, dmg: 1 }, step: 3, ai: ['hp', 'dmg', 'atkSpeed'] };
+/* Characteristic points (docs/17 « Les points de caractéristique »): a point is one level (CFG.statUpgrade.step) of a characteristic, for free, on the buildings that stand at the rank of the card it is placed on, towers included.
+ * A deck has as many points as the level of the player's profile (js/profile.js) ; a card takes as many as its own level, 1 at first, one more each time identical cards are united.
+ * levelMax: of a card ; each: points in one characteristic ; base: levels every building has in a match with cards, on both sides, on top of the points.
+ * The AI gets a share of the points the player placed (AI_LEVELS[].points), on its cards of the same ranks, placed in the order `ai`. « à équilibrer » */
+const STAT_POINTS = { levelMax: 12, each: 5, base: { hp: 1, dmg: 1 }, ai: ['hp', 'dmg', 'atkSpeed'] };
 /* « Défi des dieux » (docs/20, js/trials.js): each god is an opponent, who plays the pantheon the trial belongs to. « à équilibrer »
  * power: the one he strikes with, and the one to win ; hold: seconds to last ; ai: how he plays his cards (AI_GOD) ; gold: what he gets on top of his income, per second ;
  * first, every: seconds before his first strike, then between two ; min: creatures it takes to be worth one ; level: of his power at the start, one more every `grow` seconds. */
@@ -1885,11 +1886,11 @@ const CARD_PORTRAITS = { base: [1, 1, 3, 3, 5, 5, 7], tower: [1, 1, 3, 3, 3, 3, 
   oly_gorgone: [1, 1, 3, 4, 5, 5, 7], khe_bia: [1, 2, 3, 4, 5, 6, 7], asg_loup: [1, 2, 3, 3, 5, 6, 7], asg_draugr: [1, 2, 3, 4, 5, 5, 7] };
 function cardPortraits(ref) { return CARD_PORTRAITS[ref] || (BUILDING_DEFS[ref].type === 'tower' ? CARD_PORTRAITS.tower : CARD_PORTRAITS[BUILDING_DEFS[ref].faction] || CARD_PORTRAITS.base); }
 /* Collection et lots de la Cartomancienne (docs/17 « Contre l'IA », js/decks.js). « à équilibrer »
- * faction : prix d'un nouveau panthéon, avec tout son deck de départ ; introGift : celui qu'offre la fin de l'introduction ; cards : cartes par lot ; odds : chances (%) des rangs 1 à 6 ; discover : poids d'une lignée pas encore découverte ; burn : Braises
+ * faction : prix d'un nouveau panthéon, avec tout son deck de départ ; introGift : celui qu'offre la fin de l'introduction ; cards : cartes par lot ; odds : chances (%) des rangs 1 à 6, plus de hauts rangs au hasard (any), plus de Mortels dans une lignée choisie (chosen) ; burn : Braises
  * rendues par carte brûlée, rang 1 à 6 (toujours moins que son prix, sinon l'autel fabriquerait des Braises) ; towers : Tours de rang 1 au départ ; fuse : cartes identiques à réunir pour une
  * carte du rang suivant, jusqu'au rang 6 ; loot : cartes piochées dans la Terre du vaincu (rangs 1 et 2), pour toute victoire, Sanctuaire intact, ou terres jamais atteintes. */
-const LOTS = { embers: 200, omens: 2, towers: 5, cards: 5, any: 100, chosen: 250, faction: 1100, introGift: 'khemet', odds: [45, 30, 14, 7, 3, 1], discover: 2, burn: [5, 5, 10, 10, 20, 30], fuse: 3,
-  win: 60, loss: 25, lossAfter: 360, ai: { debutant: 0.5, mortelle: 0.75, mythique: 1 }, omenEvery: 10, loot: [1, 2, 3] };
+const LOTS = { embers: 200, towers: 5, cards: 5, any: 100, chosen: 250, faction: 1100, introGift: 'khemet', odds: { any: [40, 25, 18, 10, 5, 2], chosen: [52, 33, 9, 3, 2, 1] }, burn: [5, 5, 10, 10, 20, 30], fuse: 3,
+  win: 60, loss: 25, lossAfter: 360, ai: { debutant: 0.5, mortelle: 0.75, mythique: 1 }, loot: [1, 2, 3] };
 /* Experience of the player (docs/22, js/profile.js). ai: a game against the AI, times LOTS.ai of its level ; duel: online ; after: seconds a lost game must last to count (a duel given up too) ; trial: once its power is won, or lost after `after` s ;
  * intro, power, piece, quest: earned once ; old: per win from before profiles existed ; level: from level 1 to 2, then more for each next one ; embers: given at each level. « à équilibrer » */
 const XP = { ai: { win: 100, loss: 40 }, duel: { win: 150, loss: 75 }, after: 360, trial: { again: 60, loss: 25, after: 120 }, intro: 100, power: 300, piece: 60, quest: 100, old: 75, level: [100, 50], embers: 50 };

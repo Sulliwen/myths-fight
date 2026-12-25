@@ -17,7 +17,7 @@ function startTrial(world, def, pieces, won, again) {
   me.lesson = true;   // the MAX button of the debug mode has no effect here (spellsDebug, sim.js)
   if (god.cards) { initCards(god, 1 + Math.floor(world.rng() * 1e9), god.cards.deck.filter((l) => l.kind !== 'pouvoir')); aiFirstHand(god); }   // no other power in his deck
   barPowers(god, (i) => i === def.power); god.unlocked[def.power] = true;
-  if (me.statMax) aiPoints(god, me, 1);   // a god has as many points as his challenger
+  if (me.statMax) aiPoints(god, me, 1);   // a god has as many points as his challenger placed
   const help = Object.values(QUESTS).find((q) => q.trial === def.id);
   if (help && pieces) { if (help.strikes) world.trial.aegis = help.strikes * pieces; else startOarTrial(world, 'left'); me.gold += help.gold * pieces; }
   if (won) {

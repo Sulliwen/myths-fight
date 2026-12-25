@@ -298,7 +298,7 @@ const MFMenu = (function () {
     const lost = w.lost && w.lost.length ? w.lost : null, again = !!net && !!net.room && net.room.stake && foeHere && net.room.peer.stake;
     const loot = w.spoils && MFCollection.loot(), toDraw = loot ? loot.n - loot.got.length : 0, next = (act, label, main) => `<button type="button" class="${main ? 'mfm-play' : 'mfm-second'}" data-act="${act}">${esc(label)}</button>`;
     const large = !w.spoils ? '' : ['', tr('Votre Sanctuaire est intact.'), tr("L'ennemi n'a jamais atteint vos terres.")][w.spoils.tier || 0];
-    const c = w.spoils, won2 = !c ? '' : [c.embers ? fill(tr('+{0} Braises'), c.embers) : '', c.omen ? tr('+1 Présage') : '', c.keys.length ? fill(tr('{0} cartes révélées'), c.keys.length) : ''].filter(Boolean).join(', ');   // docs/17
+    const c = w.spoils, won2 = c && c.embers ? fill(tr('+{0} Braises'), c.embers) : '';   // docs/17
     return `<div class="mfm-bg">${img(SKY_ART[winner] || 'bg-codex.jpg')}</div><div class="mfm-fade"></div><i class="mfm-shade"></i><div class="mfm-page ${won ? 'is-won' : 'is-lost'}${lost ? ' has-lost' : ''}">`
       + `<div class="mfm-fall" aria-hidden="true"><div class="mfm-card is-fallen">${img(PORTRAIT[loser] || 'card-dos.jpg')}</div><div class="mfm-card is-winner"><span class="mfm-pic">${img(PORTRAIT[winner] || 'card-dos.jpg')}</span><b>${esc(name(winner))}</b><small>${esc(tr('règne sur cet âge'))}</small></div></div>`
       + `<main class="mfm-verdict${loot ? ' has-loot' : ''}"><h1>${esc(won ? tr('Victoire !') : tr('Défaite'))}</h1><p>${esc(w.forfeit ? tr("L'adversaire a quitté le duel.") : won ? tr('Le Sanctuaire ennemi est tombé.') : tr('Votre Sanctuaire est tombé.'))}${large ? ' ' + esc(large) : ''}</p><p class="mfm-recap">${esc(recap)}</p>${lost ? `<p class="mfm-gain">${esc(lost.length > 1 ? fill(tr('Votre adversaire vous prend {0} cartes.'), lost.length) : tr('Votre adversaire vous prend 1 carte.'))}${MFDecks.lines(me.faction) ? '' : ' ' + esc(tr('Votre deck est incomplet : complétez-le pour le rejouer.'))}</p>${MFDeckUI.lost(lost)}` : ''}${gain ? `<p class="mfm-gain">${esc(gain)}</p>` : ''}${questNote(w)}${game ? ProfileUI.gain(w.xp) : ''}${won2 ? `<div class="mfd-spoils"><p class="mfm-gain">${esc(won2)}</p>${loot ? '' : next('spoils', tr('Chez la Cartomancienne'))}</div>` : ''}`
@@ -465,7 +465,7 @@ const MFMenu = (function () {
     else if (name === 'decks') { if (el.classList.contains('mfm-deck')) MFDecks.sky(god); ui.mode = 'decks'; }
     else if (name === 'reward') { const pw = MFCollection.reward().power != null; MFCollection.rewardSeen(); if (id && pw) MFDeckUI.show('autres'); if (id) { MFDecks.sky(id); ui.mode = 'decks'; } }
     else if (name === 'athena') { if (Trials3D.say(stage)) Sound.select(); else { MFQuests.told(MFQuests.waiting()); Trials3D.unveil(); ui.mode = 'defis'; } }
-    else if (name === 'spoils') { MFDeckUI.spoils(game.world().spoils.keys); ui.mode = 'lots'; }
+    else if (name === 'spoils') { MFDeckUI.spoils(); ui.mode = 'lots'; }
     else if (name === 'loot') looting = true;
     else if (name === 'loot-done') { const keys = MFCollection.lootDone(); if (!keys) return; looting = false; MFDeckUI.won(keys); if (id) MFDeckUI.act('col-open', '', ui); }
     else if (name === 'trial-sky') { if (Trials3D.view(id)) redraw(); }

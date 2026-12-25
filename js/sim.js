@@ -137,7 +137,7 @@ function makeWorld(seed, leftFaction, rightFaction, aiLevel, opts) {
     state: 'playing', winner: null,
   };
   // Cartes en partie (docs/18, js/cards.js) : les deux camps, ou aucun. Chacun a son propre flux de tirage.
-  if (duel) { world.duel = world.players.left.duel = world.players.right.duel = true; world.players.left.statMax = {}; world.players.right.statMax = {};   // the points of the start for both: a duel is played on equal terms
+  if (duel) { world.duel = world.players.left.duel = world.players.right.duel = true; world.players.left.statMax = {}; world.players.right.statMax = {};   // no points on either side: a duel is played on equal terms
     initCards(world.players.left, seed, opts.cards); initCards(world.players.right, (seed || 1) ^ 0x3E91B, opts.rightCards); }
   else if (opts && opts.cards && initCards(world.players.left, seed, Array.isArray(opts.cards) ? opts.cards : null)) {
     world.players.left.statMax = opts.points || {};
@@ -210,7 +210,7 @@ function buyBuilding(world, p, type, x, y, facing, byCard) {
     b.statUp = {}; for (const s of CFG.tower.stats) b.statUp[s] = 0;
     applyTowerStats(b); b.hp = b.maxHp;
   }
-  if (p.statMax) { for (const s in b.statUp) b.statUp[s] = statLimit(p, b.defId, s); if (b.type === 'tower') applyTowerStats(b); }   // with cards: the points of the lineage
+  placePoints(p, b); if (b.type === 'tower') applyTowerStats(b);
   if (facing != null) b.facing = facing;   // orientation choisie par le joueur (sinon celle du camp, au rendu)
   world.buildings.push(b);
   if (b.type === 'tower') p.tally.towers++; else p.tally.rank = Math.max(p.tally.rank, 1);
@@ -242,6 +242,7 @@ function evolveBuilding(world, p, b, byCard) {
   if (p.gold < c.cost) return { ok: false, why: "Pas assez d'or" };
   p.gold -= c.cost;
   b.rankNum = c.rankNum; b.rank = c.rank; b.invested += c.cost;
+  placePoints(p, b);
   if (b.type === 'tower') applyTowerStats(b);
   else {
     p.tally.rank = Math.max(p.tally.rank, c.rankNum);
@@ -292,8 +293,14 @@ function evolveBuildings(world, p, list) {
  * Tour : effet IMMÉDIAT sur la tour (applyTowerStats), sans vitesse ni vision. Persiste à l'évolution. */
 function statUpgradeCost(level) { return Math.round(CFG.statUpgrade.baseCost * SimMath.pow(CFG.statUpgrade.growth, level)); }
 
-/* Levels every building of a lineage has with cards: its points (docs/17), those of the start when the player has not moved them. */
-function statLimit(p, defId, stat) { return (p.statMax[defId] || STAT_POINTS.start)[stat] || 0; }
+/* With cards (docs/17): the points the deck places on the card of the rank this building stands at, on top of the levels everyone has.
+ * A new object each time: creatures already born keep the one they were born with. */
+function deckPoints(p, b, stat) { return ((p.statMax && p.statMax[b.defId + '.' + b.rankNum]) || {})[stat] || 0; }
+function placePoints(p, b) {
+  if (!p.statMax) return;
+  const up = {}; for (const s in b.statUp) up[s] = (STAT_POINTS.base[s] || 0) + deckPoints(p, b, s);
+  b.statUp = up;
+}
 
 function canUpgradeStat(world, p, b, stat) {   // null with cards: the levels come from the points
   if (p.statMax || !b || (b.type !== 'recruit' && b.type !== 'tower') || b.side !== p.side) return null;

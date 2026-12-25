@@ -13,7 +13,7 @@ const ProfileUI = (function () {
       : `<p>${esc(tr('Sans compte, votre progression reste dans ce navigateur.'))}</p><button type="button" class="mfm-play" data-act="account">${esc(tr('Rejoindre les Dieux'))}</button>`;
     const ways = [[tr("Victoire contre l'IA"), Object.values(LOTS.ai).map((k) => XP.ai.win * k).join(' / ')], [tr('Victoire en ligne'), XP.duel.win], [tr('Pouvoir divin gagné'), XP.power], [tr("Étape d'une quête"), XP.piece]];
     return `<section class="mfm-panel mfp-me"><div class="mfp-crest"><span aria-hidden="true">${AccountUI.laurel}<b>${L.level}</b></span><div><h2>${esc(name || fill(tr('Niveau {0}'), L.level))}</h2>${name ? `<p>${esc(fill(tr('Niveau {0}'), L.level))}</p>` : ''}</div></div>`
-      + `<div>${bar(L.into, L.need, tr('Expérience'))}<p class="mfp-of"><span>${esc(fill(tr("{0} / {1} d'expérience"), number(L.into), number(L.need)))}</span></p></div><p class="is-hint">${esc(fill(tr('Chaque niveau atteint offre {0} Braises.'), XP.embers))}</p>${account}`
+      + `<div>${bar(L.into, L.need, tr('Expérience'))}<p class="mfp-of"><span>${esc(fill(tr("{0} / {1} d'expérience"), number(L.into), number(L.need)))}</span></p></div><p class="is-hint">${esc(fill(tr('Chaque niveau atteint offre {0} Braises, et un point de plus à répartir dans chacun de vos decks.'), XP.embers))}</p>${account}`
       + `<h3>${esc(tr("Gagner de l'expérience"))}</h3><dl class="mfp-list">${ways.map(([t, v]) => `<div><dt>${esc(t)}</dt><dd>+${v}</dd></div>`).join('')}</dl><p class="is-hint">${esc(fill(tr('Une défaite en rapporte aussi, après {0} minutes de combat.'), XP.after / 60))}</p></section>`;
   }
   function progress() {
@@ -37,7 +37,7 @@ const ProfileUI = (function () {
     /* End of a game: `x` is what MFProfile.over() returned. */
     gain: function (x) {
       if (!x || !(x.gain || x.embers)) return ''; const up = x.to.level > x.from.level, pc = (l) => (l.into / l.need * 100).toFixed(1) + '%';
-      return `<p class="mfm-xp${up ? ' is-up' : ''}"><b>${esc(up ? fill(tr('Niveau {0} atteint !'), x.to.level) : fill(tr('Niveau {0}'), x.to.level))}</b><i aria-hidden="true"><b style="--from:${up ? '0%' : pc(x.from)};width:${pc(x.to)}"></b></i>${x.gain ? `<span>${esc(fill(tr("+{0} d'expérience"), number(x.gain)))}</span>` : ''}${x.embers ? `<span>${esc(fill(tr('+{0} Braises'), number(x.embers)))}</span>` : ''}</p>`;
+      return `<p class="mfm-xp${up ? ' is-up' : ''}"><b>${esc(up ? fill(tr('Niveau {0} atteint !'), x.to.level) : fill(tr('Niveau {0}'), x.to.level))}</b><i aria-hidden="true"><b style="--from:${up ? '0%' : pc(x.from)};width:${pc(x.to)}"></b></i>${x.gain ? `<span>${esc(fill(tr("+{0} d'expérience"), number(x.gain)))}</span>` : ''}${x.embers ? `<span>${esc(fill(tr('+{0} Braises'), number(x.embers)))}</span>` : ''}${up ? `<span>${esc(fill(tr('Points par deck : {0}'), x.to.level))}</span>` : ''}</p>`;
     },
   };
 })();

@@ -267,9 +267,10 @@ const HUD3D = (function () {
   const loreBtn = () => `<button type="button" class="mfh-icon" data-act="lore" data-b="book" aria-expanded="${loreOpen}" data-tip="${esc(tr('Son histoire'))}" aria-label="${esc(tr('Son histoire'))}">${svg(GLYPH.book)}</button>`;
   const corner = (book) => `<div class="mfh-corner">${book ? loreBtn() : ''}<button type="button" class="mfh-icon" data-act="close" aria-label="${esc(tr('Fermer'))}" data-tip="${esc(tr('Fermer') + '  ·  ' + tr('Échap'))}">${svg(GLYPH.close)}</button></div>`;
   const buys = (k) => (k === 'home' || k === 'tower') && !player().statMax;   // with cards, the levels come from the points of the deck (docs/17)
-  const plus = (e, k) => Math.round(CFG.statUpgrade.step * 100 * e.statUp[k]);
+  const levels = (e, k) => { const p = world.players[e.side]; return p.statMax ? deckPoints(p, e, k) : e.statUp[k] || 0; };   // with cards: the points of the deck, without the levels everyone has
+  const plus = (e, k) => Math.round(CFG.statUpgrade.step * 100 * levels(e, k));
   const statCells = (e, buy) => `<div class="mfh-stats">${statKeys(e).map((k) => (buy ? `<button type="button" data-act="stat" data-id="${k}" data-b="s${k}">${svg(STAT[k])}<b data-b="v${k}"></b>${cost(`<span data-b="c${k}"></span>`)}</button>`
-    : `<span tabindex="-1" data-b="s${k}">${svg(STAT[k])}<b data-b="v${k}"></b>${e.type && e.statUp && e.statUp[k] ? `<small class="mfh-plus">+${plus(e, k)}\u00a0%</small>` : ''}</span>`)).join('')}</div>`;
+    : `<span tabindex="-1" data-b="s${k}">${svg(STAT[k])}<b data-b="v${k}"></b>${e.type && e.statUp && levels(e, k) ? `<small class="mfh-plus">+${plus(e, k)}\u00a0%</small>` : ''}</span>`)).join('')}</div>`;
   // With cards, a building is raised by the card laid on it (docs/18): the sheet only tells which one.
   const evolveBtn = () => (player().cards ? '<p class="mfh-need" data-b="need"><b data-b="needTitle"></b><small data-b="needCard"></small></p>' : `<button type="button" class="mfh-evolve" data-act="evolve" data-b="evolve"><b data-b="evTitle"></b><small data-b="evCost"></small></button>`);
   // Artefacts of a lineage, on its dwellings and on the creatures that got them (docs/18). What they do is in the tip.
@@ -350,7 +351,7 @@ const HUD3D = (function () {
             put(b['c' + key], 'text', num(u.cost)); put(b['s' + key], 'aria-disabled', p.gold < u.cost ? 'true' : null);
             put(b['s' + key], 'data-tip', name + '\n' + tr('niv') + ' ' + u.level + ' → ' + (u.level + 1) + '  ·  ' + fill(tr('{0} or'), num(u.cost)) + statHotkeyHint(key));
             put(b['s' + key], 'aria-label', name + ' ' + statValue(key, st[key]) + ', ' + fill(tr('{0} or'), num(u.cost)));
-          } else if (own) put(b['s' + key], 'data-tip', name + (e.statUp[key] ? '\n' + fill(tr('Points de votre deck : {0}, soit +{1} %'), e.statUp[key], plus(e, key)) : ''));
+          } else if (own) put(b['s' + key], 'data-tip', name + (levels(e, key) ? '\n' + fill(tr('Points de votre deck : {0}, soit +{1} %'), levels(e, key), plus(e, key)) : ''));
           else put(b['s' + key], 'data-tip', name + (key === 'range' && k === 'unit' ? (e.projectile ? tr(' (dist.)') : tr(' (mêlée)')) : ''));
         }
       }

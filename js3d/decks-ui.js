@@ -9,9 +9,11 @@ const MFDeckUI = (function () {
   const sky = () => MFDecks.cur().faction;   // pantheon on screen, the same in the three screens
   const skyOf = (c) => (!hasRank(c) ? sky() : BUILDING_DEFS[c.ref].faction);   // cards just obtained may come from another one
   const EXTRAS = 'autres', RELICS = 'artefacts';   // tabs of the powers and of the artefacts
-  let tab = '', want = '', ask = '', said = 0;   // want: pile chosen on the right stand ; ask: closed sky chosen, to be bought
-  let atTable = false, going = '', held = 0, pack = -1, deal = false, spread = false, landed = 0;   // fortune teller: sky chosen or not yet ; card rising ; lot paid for, whose pack is not taken yet ; pack taken ; cards to deal, packs to shuffle at the next drawing ; lot just bought
-  let picked = '', lotId = 0, fresh = [];   // card chosen in the collection ; lot chosen at the fortune teller's ; cards just obtained
+  let tab = '', want = '', ask = '', said = 0, lack = 0;   // lack: embers missing for what the player has just tried to buy ; want: lineage named for a lot ; ask: closed sky chosen, to be bought
+  let step = '', going = '', held = null, pack = -1, deal = false, spread = false, turning = false;   // fortune teller: what lies on her table: '' (the packs), 'skies', 'lineages' ; sky card rising ; lot paid for, not shown yet: { keys, known: lineages known before it, ref: the one named } ; pack taken ; cards to deal, packs to shuffle at the next drawing ; cards of a lot to turn over
+  let spot = '';   // card whose points are on the board
+  let picked = '', fresh = [];   // card chosen in the collection ; cards just obtained
+  let laid = [], settled = false, stored = 0;   // cards of a lot on the fortune teller's table, '' once picked up ; all face up ; picked up during this visit
 
   const esc = (s) => MFMenu.esc(s), fill = (s, ...v) => MFMenu.fill(s, ...v);
   const img = (src, cls) => `<img${cls ? ` class="${cls}"` : ''} src="${src}" alt="" draggable="false" decoding="sync">`;
@@ -46,11 +48,13 @@ const MFDeckUI = (function () {
   const fullName = (c, faction) => nameOf(c, faction) + (rankOf(c) ? ' ' + NUMERALS[rankOf(c)] : '');
   const kindOf = CardFace.cssOf;
   const artOf = (c, faction) => (c.kind === 'pouvoir' ? powerArt(FACTIONS[faction].powers[c.ref]) : c.kind === 'artefact' ? artefactArt(c.ref) : portrait(c.ref, rankOf(c)));
+  /* Level of a card, once it is more than the first. */
+  const chip = (key) => (RANK_KEY.test(key) && MFCollection.level(key) > 1 ? `<em class="mfd-lvl">${esc(fill(tr('Niv. {0}'), MFCollection.level(key)))}</em>` : '');
   function cardHtml(d, c) {
     const n = MFDecks.copies(d, c.key), own = MFCollection.owned(c.key), name = nameOf(c, d.faction), rank = rankOf(c), full = fullName(c, d.faction), kind = kindOf(c), pic = artOf(c, d.faction);
     if (!own && !n) return `<article class="mfd-card is-back" aria-label="${esc(fill(tr('Carte à obtenir : {0}'), full))}">${img(ART + 'card-dos.jpg')}<div><b>${esc(name)}</b>${rank ? `<i>${NUMERALS[rank]}</i>` : ''}${rank === 7 ? `<small>${esc(tr('Épreuve à venir'))}</small>` : !rank ? btn('mode', 'defi', tr('Défi des dieux')) : btn('deck-lots', '', tr('Cartomancienne'))}</div></article>`;
     const why = MFDecks.refusal(c.key), step = (by, sign, label, off) => `<button type="button" data-act="deck-step" data-id="${c.key}/${by}" aria-label="${esc(fill(label, full))}"${off ? ' aria-disabled="true"' : ''}>${sign}</button>`;
-    return `<article class="mfd-card ${kind}${n ? ' is-in' : ''}" aria-label="${esc(full)}"><div class="mfd-pic">${img(pic)}${rank ? `<i>${NUMERALS[rank]}</i>` : ''}</div><b${name.length > 15 ? ' class="is-long"' : ''}>${esc(name)}</b>`
+    return `<article class="mfd-card ${kind}${n ? ' is-in' : ''}" aria-label="${esc(full)}"><div class="mfd-pic">${img(pic)}${rank ? `<i>${NUMERALS[rank]}</i>` : ''}${chip(c.key)}</div><b${name.length > 15 ? ' class="is-long"' : ''}>${esc(name)}</b>`
       + `<div class="mfd-step">${step(-1, '−', tr('Retirer une carte : {0}'), !n)}<span${n > own ? ' class="is-over"' : ''} title="${esc(why === 'divine' && !n ? tr('Une seule carte de rang VII par deck') : fill(tr('Dans ce deck : {0}. Dans votre collection : {1}.'), n, own))}"><strong>${n}</strong> / ${Math.min(own, c.max)}</span>${step(1, '+', tr('Ajouter une carte : {0}'), !!why)}</div></article>`;
   }
   function reach(d, ref) {
@@ -65,19 +69,22 @@ const MFDeckUI = (function () {
   /* Same signs as on the sheet of a building (js3d/hud-ui.js). */
   const statSign = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HUD3D.STAT[k]}"/></svg>`;
   const statNames = () => ({ hp: tr('PV'), dmg: tr('Dégâts'), atkSpeed: tr('Cadence'), range: tr('Portée'), speed: tr('Vitesse'), vision: tr('Vision') });
-  /* The points of a lineage, shared out in this deck (docs/17). */
-  function pointsHtml(d, ref) {
-    const p = MFDecks.points(d, ref), left = MFDecks.unplaced(d, ref), N = STAT_POINTS.each, names = statNames();
-    const step = (k, by, sign, label, off) => `<button type="button" data-act="deck-point" data-id="${ref}/${k}/${by}" aria-label="${esc(fill(label, names[k]))}"${off ? ' aria-disabled="true"' : ''}>${sign}</button>`;
-    return `<div class="mfd-points"><h4>${esc(tr('Points de caractéristique'))}<em${left ? ' class="is-left"' : ''}>${esc(left ? fill(tr('{0} à placer'), left) : fill(tr('{0} sur {1}'), MFCollection.points(ref), STAT_POINTS.max))}</em></h4><ul>`
-      + statsOfRef(ref).map((k) => `<li>${statSign(k)}<b>${esc(names[k])}</b>${step(k, -1, '−', tr('Retirer un point : {0}'), !p[k])}<i role="img" aria-label="${esc(fill(tr('{0} sur {1}'), p[k] || 0, N))}">${Array.from({ length: N }, (_, i) => `<u${i < (p[k] || 0) ? ' class="is-on"' : ''}></u>`).join('')}</i>${step(k, 1, '+', tr('Ajouter un point : {0}'), !left || p[k] >= N)}</li>`).join('')
-      + `</ul><p>${esc(fill(tr('Chaque point ajoute {0} % à cette valeur, sans rien payer. Vos adversaires en ont aussi, selon les vôtres.'), Math.round(CFG.statUpgrade.step * 100)))}</p></div>`;
+  /* The points of the deck (docs/17), on the cards of the lineage shown: first whose, then on what. */
+  function pointsHtml(d, cards) {
+    if (!cards.some((c) => c.key === spot)) spot = cards[0].key;
+    const c = cards.find((k) => k.key === spot), p = MFDecks.points(d, spot), left = MFDecks.unplaced(d), room = MFDecks.room(d, spot), N = STAT_POINTS.each, names = statNames(), on = (key) => Object.values(MFDecks.points(d, key)).reduce((a, b) => a + b, 0);
+    const step = (k, by, sign, label, off) => `<button type="button" data-act="deck-point" data-id="${spot}/${k}/${by}" aria-label="${esc(fill(label, names[k]))}"${off ? ' aria-disabled="true"' : ''}>${sign}</button>`;
+    return `<div class="mfd-points"><h4>${esc(tr('Points du deck'))}<em${left ? ' class="is-left"' : ''}>${esc(left ? fill(tr('{0} à placer'), left) : fill(tr('{0} sur {0}'), MFDecks.budget()))}</em></h4>`
+      + `<div class="mfd-whose" role="group" aria-label="${esc(tr('Carte qui reçoit les points'))}">${cards.map((k) => `<button type="button" data-act="deck-spot" data-id="${k.key}" aria-pressed="${k.key === spot}" aria-label="${esc(fill(tr('{0}, points : {1} sur {2}'), fullName(k, d.faction), on(k.key), MFCollection.level(k.key)))}"><b>${NUMERALS[rankOf(k)]}</b><span>${on(k.key)}/${MFCollection.level(k.key)}</span></button>`).join('')}</div><ul>`
+      + statsOfRef(c.ref).map((k) => `<li>${statSign(k)}<b>${esc(names[k])}</b>${step(k, -1, '−', tr('Retirer un point : {0}'), !p[k])}<i role="img" aria-label="${esc(fill(tr('{0} sur {1}'), p[k] || 0, N))}">${Array.from({ length: N }, (_, i) => `<u${i < (p[k] || 0) ? ' class="is-on"' : ''}></u>`).join('')}</i>${step(k, 1, '+', tr('Ajouter un point : {0}'), room < 1 || p[k] >= N)}</li>`).join('') + '</ul></div>';
   }
+  /* Why the card takes no more points, or how many it can take. */
+  const pointsNote = (d) => fill(tr('{0}, niveau {1}. Points au plus : {1}. Chacun ajoute {2} %.'), fullName(cardsOf(d.faction).find((c) => c.key === spot), d.faction), MFCollection.level(spot), Math.round(CFG.statUpgrade.step * 100));
   function boardLineage(d) {
-    const cards = cardsOf(d.faction).filter((c) => c.ref === tab).map((c) => cardHtml(d, c)), def = BUILDING_DEFS[tab];
-    return `${bar(tr('Terre'))}${cards.slice(0, 2).join('')}<section class="mfd-info has-points"><div><h3>${esc(lineage(tab))}</h3>`
+    const all = cardsOf(d.faction).filter((c) => c.ref === tab), cards = all.map((c) => cardHtml(d, c)), def = BUILDING_DEFS[tab], mine = all.filter((c) => MFDecks.copies(d, c.key)), points = mine.length ? pointsHtml(d, mine) : '';
+    return `${bar(tr('Terre'))}${cards.slice(0, 2).join('')}<section class="mfd-info${points ? ' has-points' : ''}"><div><h3>${esc(lineage(tab))}</h3>`
       + `<p>${esc(isTower(tab) ? fill(tr('{0}, {1} or. Elle se pose même sur la route. Chaque rang demande sa carte.'), def.nom, def.cost) : fill(tr('{0}, {1} or. Une créature toutes les {2} s. Chaque rang demande sa carte.'), def.nom, def.cost, def.interval.toLocaleString(MFI18N.getLang())))}</p>`
-      + `<p class="mfd-reach${MFDecks.chain(d, tab).gap ? ' is-bad' : ''}">${esc(reach(d, tab))}</p></div>${MFCollection.discovered(tab) ? pointsHtml(d, tab) : ''}</section><h2>${esc(tr('Ciel'))}</h2>${cards.slice(2).join('')}`;
+      + `<p class="mfd-reach${MFDecks.chain(d, tab).gap ? ' is-bad' : ''}">${esc(reach(d, tab))}</p>${points ? `<p class="mfd-pnote">${esc(pointsNote(d))}</p>` : ''}</div>${points}</section><h2>${esc(tr('Ciel'))}</h2>${cards.slice(2).join('')}`;
   }
   /* Every card of one rank, whatever its lineage. The text takes the places left of the second row. */
   function boardRank(d, r) {
@@ -131,108 +138,161 @@ const MFDeckUI = (function () {
     return `<div class="mfm-bg">${img(ART + 'bg-codex.jpg')}</div><i class="mfd-dim"></i><div class="mfm-page mfd"><header class="mfm-head mfd-head"><h1>${esc(tr('Decks'))}</h1>${skies()}<div class="mfd-list" role="group" aria-label="${esc(tr('Vos decks'))}">`
       + MFDecks.list().map((k, i) => `<button type="button" data-act="deck-pick" data-id="${i}" aria-pressed="${i === MFDecks.index()}"><b>${esc(MFDecks.title(k))}</b>${total(k) === 40 ? '' : `<span>${total(k)}/40</span>`}</button>`).join('')
       + (MFDecks.full() ? '' : btn('deck-add', '', tr('Nouveau deck'), 'is-new')) + `</div>${btn('deck-copy', '', tr('Copier'), '', MFDecks.full())}${btn('deck-drop', '', tr('Supprimer'), '', one)}${btn('col-open', '', tr('Collection'))}${btn('deck-lots', '', tr('Cartomancienne'))}${btn('deck-lesson', '', tr('Leçon'))}${btn('back', '', tr('Retour'))}</header>`
-      + `<main class="mfd-main"><div class="mfd-left"><nav class="mfd-tabs" aria-label="${esc(tr('Lignées'))}">` + tabs.map(([id, name, pic]) => `<button type="button" data-act="deck-tab" data-id="${id}" aria-pressed="${id === tab}"${id === EXTRAS || id === RELICS || byRank() || MFCollection.discovered(id) ? '' : ' class="is-locked"'}>${pic ? img(pic) : `<i>${NUMERALS[id]}</i>`}<b>${esc(name)}</b><span>${inTab(id) || ''}</span>${id !== EXTRAS && id !== RELICS && !byRank() && inTab(id) && MFDecks.unplaced(d, id) ? `<i class="mfd-todo" role="img" aria-label="${esc(tr('Points à placer'))}"></i>` : ''}</button>`).join('')
+      + `<main class="mfd-main"><div class="mfd-left"><nav class="mfd-tabs" aria-label="${esc(tr('Lignées'))}">` + tabs.map(([id, name, pic]) => `<button type="button" data-act="deck-tab" data-id="${id}" aria-pressed="${id === tab}"${id === EXTRAS || id === RELICS || byRank() || MFCollection.discovered(id) ? '' : ' class="is-locked"'}>${pic ? img(pic) : `<i>${NUMERALS[id]}</i>`}<b>${esc(name)}</b><span>${inTab(id) || ''}</span></button>`).join('')
       + `</nav><div class="mfd-board${tab === EXTRAS ? ' is-extras' : tab === RELICS ? ' is-relics' : byRank() ? ' is-rank' : ''}">${tab === EXTRAS ? boardExtras(d) : tab === RELICS ? boardRelics(d) : byRank() ? boardRank(d, +tab) : boardLineage(d)}</div></div>`
       + `<aside class="mfm-panel mfd-sum" aria-label="${esc(tr('Contenu du deck'))}"><input type="text" class="mfd-name" data-act="deck-name" maxlength="${DECK_RULES.nameMax}" spellcheck="false" autocomplete="off" aria-label="${esc(tr('Nom du deck'))}" value="${esc(d.name && MFDecks.title(d))}">`
       + `<div class="mfd-piles">${pile('terre', tr('Terre'))}${pile('ciel', tr('Ciel'))}</div><div class="mfd-table"><div aria-hidden="true"><span>${esc(tr('Rang'))}</span>${NUMERALS.slice(1).map((r) => `<i>${r}</i>`).join('')}</div>${refs.map(row).join('')}`
-      + `<div class="mfd-mores">${[[EXTRAS, tr('Pouvoirs : {0}'), 'pouvoir'], [RELICS, tr('Artefacts : {0}'), 'artefact']].map(([id, name, kind]) => `<button type="button" data-act="deck-tab" data-id="${id}" class="mfd-more${tab === id ? ' is-on' : ''}"><span>${esc(fill(name, n(kind)))}</span></button>`).join('')}</div></div>`
+      + `<div class="mfd-mores">${[[EXTRAS, tr('Pouvoirs : {0}'), 'pouvoir'], [RELICS, tr('Artefacts : {0}'), 'artefact']].map(([id, name, kind]) => `<button type="button" data-act="deck-tab" data-id="${id}" class="mfd-more${tab === id ? ' is-on' : ''}"><span>${esc(fill(name, n(kind)))}</span></button>`).join('')}<button type="button" data-act="deck-spot" data-id="" class="mfd-more${MFDecks.unplaced(d) ? ' is-left' : ''}"><span>${esc(fill(tr('Points : {0} sur {1}'), MFDecks.budget() - MFDecks.unplaced(d), MFDecks.budget()))}</span></button></div></div>`
       + `<div class="mfd-advice" role="status">${advice(d)}</div><div class="mfm-seg mfd-ai" role="group" aria-label="${esc(tr('Difficulté'))}">${AI_LEVEL_IDS.map((id) => btn('level', id, AI_LEVELS[id].nom)).join('')}</div>${foot(d)}</aside></main></div>`;
   }
 
   /* --- Fortune teller --- */
-  // Her first line is that of docs/15 ; index = `said`.
-  const lines = () => [tr("« Je ne choisis pas pour toi : je répartis. Le lot tombe ; à toi d'en faire une vie. »"), tr('« Un lot de plus sur tes genoux. Laisse-lui son voile, ou lève-le. »'), tr("« Tu n'as pas attendu. Regarde, alors. »"),
-    tr('« La braise est tombée, les cartes se réveillent. Laisse ta main choisir. »'), tr("« Les Braises d'abord. La main choisit ensuite. »")];
+  // She is mute (docs/15): these lines tell what she does, never what she says.
+  const gesture = () => (said === 1 ? tr('Elle retourne vos cartes, et les pousse vers vous.') : said === 5 ? tr('Vos cartes ont rejoint votre collection.') : said === 2 ? tr('Elle étale cinq paquets, et attend votre main.') : said === 3 ? tr("Elle tend la paume : les Braises d'abord.")
+    : said === 4 ? fill(tr('Elle recompte, et secoue la tête : il vous manque {0} Braises. Chaque combat en rapporte.'), num(lack))
+      : step === 'skies' ? (ask ? tr('Elle tapote la carte restée de dos : ce ciel est encore fermé.') : tr('Elle pose une carte par ciel, et attend votre choix.'))
+        : step === 'lineages' ? tr('Elle étale les lignées de ce ciel. Laquelle voulez-vous ?') : tr('La Cartomancienne ne dit pas un mot. Ses cartes parlent pour elle.'));
   const EMBER = '<svg aria-hidden="true" viewBox="0 0 28 34"><path d="M14 1C20 10 27 14 26 23C25 30 20 33 14 33C8 33 3 30 2 23C2 17 7 15 9 9C12 12 13 14 13 17C16 13 16 7 14 1Z" fill="#FF8A45"/><path d="M14 19C18 23 19 26 17 29C15 31 12 31 11 29C9 26 12 23 14 19Z" fill="#FFE3A0"/></svg>';
-  const OMEN = '<svg aria-hidden="true" viewBox="0 0 38 26"><path d="M1 13C9 1 29 1 37 13C29 25 9 25 1 13Z" fill="#A993FF"/><circle cx="19" cy="13" r="7" fill="#2A1840"/></svg>';
   const num = (n) => n.toLocaleString(MFI18N.getLang());
   const purse = (icon, n, name) => `<span class="mfd-purse">${icon}<strong>${num(n)}</strong>${esc(name)}</span>`;
   const news = (key) => fresh.filter((k) => k === key).length;
   // Small card of the collection and of an opened lot.
   function mini(c, count, act) {
-    const F = skyOf(c), name = nameOf(c, F), inner = `<span>${img(artOf(c, F))}${rankOf(c) ? `<i>${NUMERALS[rankOf(c)]}</i>` : ''}</span><b${name.length > 13 ? ' class="is-long"' : ''}>${esc(name)}</b><em>${count}</em>`;
-    return act ? `<button type="button" class="${kindOf(c)}${news(c.key) ? ' is-new' : ''}" data-act="${act}" data-id="${c.key}" aria-pressed="${picked === c.key}" aria-label="${esc(fullName(c, F) + ' ' + count)}">${inner}</button>` : `<div class="${kindOf(c)} is-new" aria-label="${esc(fullName(c, F) + ' ' + count)}">${inner}</div>`;
+    const F = skyOf(c);
+    return `<button type="button" class="${kindOf(c)}${news(c.key) ? ' is-new' : ''}" data-act="${act}" data-id="${c.key}" aria-pressed="${picked === c.key}" aria-label="${esc(fullName(c, F) + ' ' + count)}">${face(c, F)}<em>${count}</em></button>`;
   }
-  function doLot(lots) {
-    if (lots.some((l) => l.id === lotId)) return `<h3>${esc(tr('Lot voilé'))}</h3><button type="button" class="mfd-pay is-omen" data-act="lot-reveal" data-id="${lotId}"${MFCollection.omens() ? '' : ' aria-disabled="true"'}>${esc(tr('Révéler : 1 Présage'))}</button><p>${esc(tr("Ou gratuitement, après votre prochaine partie contre l'IA."))}</p>`;
-    if (fresh.length) return `<p>${esc(tr('Ces cartes ont rejoint votre collection.'))}</p>` + btn('col-open', '', tr('Voir la collection'), 'mfd-pay is-plain');
-    return `<p>${esc(lots.length ? tr('Un lot vous attend. Choisissez-le pour lever son voile.') : tr('Faites tomber un lot : il arrivera ici, voilé.'))}</p>`;
+  function face(c, F) {
+    const name = nameOf(c, F);
+    return `<span>${img(artOf(c, F))}${rankOf(c) ? `<i>${NUMERALS[rankOf(c)]}</i>` : ''}</span><b${name.length > 13 ? ' class="is-long"' : ''}>${esc(name)}</b>`;
   }
-  // One sentence per pantheon: French does not say « de » the same way before each name.
-  const anyNote = () => ({ olympe: tr("{0} cartes d'Olympe. Les lignées à découvrir sortent plus souvent."), khemet: tr('{0} cartes de Khemet. Les lignées à découvrir sortent plus souvent.'), asgard: tr("{0} cartes d'Asgard. Les lignées à découvrir sortent plus souvent."), svarga: tr('{0} cartes de Svarga. Les lignées à découvrir sortent plus souvent.') }[sky()]);
-  /* Two moments. First she lays out one card per sky, face down when it is closed ; the player chooses one (GO_MS: it rises, the others go
-   * back to her). Then she deals that sky on two stands. Left, a fairground game: pay, she shuffles and spreads the packs, take one (PICK_MS: it
-   * rises, then falls among the lots). Right, a pile per lineage, face up.
-   * The lot is drawn and saved as soon as it is paid: a player who leaves without taking a pack finds it among the lots. */
-  const GO_MS = 1350, PICK_MS = 900, PAID_MS = 350, PACKS = 5, DEAL_GAP = 0.09;   // DEAL_GAP: s between two cards dealt, as in decks.css
+  /* One table, and two requests under it. She is mute: her cards are her words, so each step is laid out on the table.
+   * At random, a fairground game: pay, she shuffles and spreads the packs, take one (PICK_MS: it rises, then its cards fall and turn over).
+   * By lineage: she lays out one card per sky, face down when it is closed ; the chosen one rises, she takes the others back (GO_MS) and lays out its lineages.
+   * Name one, pay: it rises (PICK_MS) and its cards fall.
+   * A lot is drawn and owned as soon as it is paid: the cards of a player who leaves before seeing them are shown on the next visit. */
+  const GO_MS = 1350, PICK_MS = 900, PAID_MS = 350, FLY_MS = 640, PACKS = 5, DEAL_GAP = 0.09, TURN_AT = 0.95;   // s, as in decks.css: between two cards dealt ; before the first card of a lot shows its face
   const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   function dealt(n) { if (!deal) return ''; deal = false; if (!calm()) Sound.deal(n, DEAL_GAP); return ' is-dealing'; }
-  function enter(sky) { said = 0; ask = sky || ''; lotId = 0; fresh = []; held = 0; pack = -1; going = ''; atTable = false; deal = true; }
-  function toTable() { going = ''; ask = ''; said = 0; held = 0; pack = -1; want = ''; atTable = true; deal = true; }
-  // Pays: greyed, and saying why, while nothing is chosen or embers are short.
-  function pay(kind, cost, missing, label) {
-    const lack = cost - MFCollection.embers(), off = missing || lack > 0;
-    return `<button type="button" class="mfd-pay" data-act="lot-draw" data-id="${kind}"${off ? ' aria-disabled="true"' : ''}>${esc(missing || fill(lack > 0 ? tr('Il manque {0} Braises') : label || tr('Payer {0} Braises'), num(lack > 0 ? lack : cost)))}</button>`;
+  function lay(what) { step = what; said = 0; ask = ''; want = ''; laid = []; held = null; pack = -1; going = ''; deal = true; toView(); }
+  function enter(sky) { fresh = []; stored = 0; lay(sky ? 'skies' : ''); ask = sky || ''; const late = MFCollection.unseen().slice(); if (!sky && late.length) turnOver(late); }
+  // On a phone, the table may be off the screen when a request is made.
+  function toView() { setTimeout(() => { const el = document.querySelector('.mfd-stage'); if (el) el.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }); }, 60); }
+  /* The cards of a lot fall on the table, then turn over one by one, the best last. */
+  function turnOver(keys) {
+    laid = keys.slice().sort((a, b) => RANK_KEY.exec(a)[2] - RANK_KEY.exec(b)[2]); fresh = fresh.concat(keys); picked = laid[laid.length - 1]; MFCollection.seen(keys); turning = !calm(); settled = !turning; said = 1;
+    if (turning) { Sound.deal(Math.min(keys.length, 6), 0.07); const lot = laid; setTimeout(() => { if (laid !== lot) return; settled = true; const el = document.querySelector('.mfd-stage'); if (el) el.classList.add('is-settled'); }, (TURN_AT + 0.22 * Math.min(keys.length, 6)) * 1000); }
+    Sound.reveal(calm() ? 0 : TURN_AT); toView();
   }
-  function skyChoice() {
+  /* The cards are the player's from the moment they are paid for ; picking them up is only a gesture. They fly to the collection, one after the other. */
+  function pickUp(l) {
+    l.forEach((i, n) => { fly(i, n, n === l.length - 1); laid[i] = ''; }); Sound.select();
+    if (!laid.some(Boolean)) { laid = []; said = 5; deal = true; }
+  }
+  const left = () => laid.map((key, i) => (key ? i : -1)).filter((i) => i >= 0);
+  function sweep() { const l = left(); if (l.length) pickUp(l); deal = false; }   // she is asked for something else: the cards still there go too
+  function fly(i, n, last) {
+    const row = document.querySelector('.mfd-stage .mfd-row'), el = row && row.children[i], bag = document.querySelector('.mfd-bag img');
+    const land = () => {
+      stored++; const b = document.querySelector('.mfd-bag'); if (!b) return;
+      const m = b.querySelector('em'); m.textContent = '+' + stored; m.hidden = false; if (!calm()) b.animate([{ transform: 'none' }, { transform: 'scale(1.14)' }, { transform: 'none' }], 260); if (last) Sound.upgrade();
+    };
+    if (!el || !bag || calm()) { land(); return; }
+    const a = el.getBoundingClientRect(), z = bag.getBoundingClientRect(), x = z.left + z.width / 2 - a.left - a.width / 2, y = z.top + z.height / 2 - a.top - a.height / 2;
+    const box = document.createElement('div'), copy = el.cloneNode(true); copy.removeAttribute('data-turn'); copy.tabIndex = -1; const back = copy.querySelector('.mfd-back'); if (back) back.remove();
+    box.className = 'mfd-fly'; box.setAttribute('aria-hidden', 'true'); box.innerHTML = '<div class="mfd-stage"><div class="mfd-row"></div></div>'; box.querySelector('.mfd-row').append(copy);
+    box.style.cssText = `left:${a.left}px;top:${a.top}px;width:${a.width}px;height:${a.height}px;--u:${getComputedStyle(el).getPropertyValue('--u')}`; el.closest('.mfm').append(box);
+    box.animate([{ transform: 'none' }, { transform: `translate(${x * 0.12}px, ${y * 0.12 - 26}px) scale(1.06) rotate(-3deg)`, offset: 0.3 }, { transform: `translate(${x}px, ${y}px) scale(${z.height / a.height}) rotate(6deg)` }], { duration: FLY_MS, delay: n * 120, easing: 'ease-in-out', fill: 'both' })
+      .onfinish = () => { box.remove(); land(); };
+  }
+  // Pays: the button says what it does, and its price. Short of embers: greyed, the price shows how many the player has, and a click makes her say it (so never aria-disabled, which the menu ignores). `shut`: why nothing can be bought here yet.
+  function pay(kind, cost, label, shut) {
+    const had = MFCollection.embers(), short = had < cost;
+    if (shut) return `<button type="button" class="mfd-pay" data-act="lot-draw" data-id="${kind}" aria-disabled="true">${esc(shut)}</button>`;
+    return `<button type="button" class="mfd-pay${short ? ' is-poor' : ''}" data-act="lot-draw" data-id="${kind}" aria-label="${esc(label + ' : ' + fill(tr('{0} Braises'), num(cost)) + (short ? '. ' + fill(tr('Il manque {0} Braises'), num(cost - had)) : ''))}"><span>${esc(label)}</span><i class="mfd-price${short ? ' is-short' : ''}">${EMBER}${short ? `<b>${num(had)}</b> / ` : ''}${num(cost)}</i></button>`;
+  }
+  // The odds of a lot, rank by rank under the name of each tier, next to its price.
+  const TIERS = () => [tr('Mortel'), tr('Surnaturel'), tr('Mythologique')];
+  const odds = (kind) => `<div class="mfd-odds"><small>${esc(tr('Chances de chaque carte, par rang'))}</small><ul>${TIERS().map((name, t) => `<li><strong>${esc(name)}</strong>${[2 * t, 2 * t + 1].map((i) => `<span><b>${NUMERALS[i + 1]}</b>${LOTS.odds[kind][i]}\u00a0%</span>`).join('')}</li>`).join('')}</ul></div>`;
+  // Cards of the lot just taken, copy by copy, the best last, to be picked up. A gap where one was: the others do not move.
+  function gained() {
+    const turn = turning; turning = false;
+    return `<div class="mfd-row">${laid.map((key, i) => {
+      if (!key) return '<i class="mfd-gap"></i>';
+      const { c, sky: F } = cardOf(key);
+      return `<button type="button" class="${kindOf(c)} is-new"${turn ? ` data-turn style="--i:${Math.min(i, 6)}"` : ''} data-act="lot-take" data-id="${i}" aria-label="${esc(fill(tr('Recueillir : {0}'), fullName(c, F)))}">${face(c, F)}<small>${esc(FACTIONS[F].nom)}</small>${turn ? img(ART + 'card-dos.jpg', 'mfd-back') : ''}</button>`;
+    }).join('')}</div>`;
+  }
+  function packs() {
+    const back = (i) => `<button type="button" style="--i:${i}" data-act="lot-pack" data-id="${i}"${held || !i ? '' : ' tabindex="-1"'} aria-pressed="${i === pack}" aria-label="${esc(fill(tr('Paquet {0}'), i + 1))}">${img(ART + 'card-dos.jpg')}</button>`;
+    const how = !held ? ' is-shut' : pack >= 0 ? ' is-picked' : spread ? ' is-spread' : ''; spread = false;
+    return `<div class="mfd-packs${how}" role="group" aria-label="${esc(tr('Lot du hasard'))}">${Array.from({ length: PACKS }, (_, i) => back(i)).join('')}</div>`;
+  }
+  const LOCK = '<svg class="mfd-lock" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 11V8a5 5 0 0 1 10 0v3" fill="none" stroke="#FFF3DC" stroke-width="2.6"/><rect x="4" y="11" width="16" height="11" rx="2.5" fill="#FFF3DC"/></svg>';
+  function skyCards() {
     const all = MFCollection.skies(), shut = MFCollection.closed(), ids = FACTION_MENU_IDS.filter((id) => all.indexOf(id) >= 0 || shut.indexOf(id) >= 0); if (shut.indexOf(ask) < 0) ask = '';
     const card = (id, i) => {
       const F = FACTIONS[id], refs = MFCollection.lineages(id), open = all.indexOf(id) >= 0;
-      const inner = open ? `<span class="mfm-card"><span class="mfm-pic">${img(ART + 'card-' + id + '.jpg')}</span><b>${esc(F.nom)}</b><small>${esc(fill(tr('{0} lignées sur {1}'), refs.filter((r) => !isTower(r) && MFCollection.discovered(r)).length, F.lineages.length))}</small></span>`
+      const inner = open ? `<span class="mfm-card"><span class="mfm-pic">${img(ART + 'card-' + id + '.jpg')}</span><b>${esc(F.nom)}</b><small>${esc(fill(tr('{0} lignées sur {1}'), refs.filter((r) => !isTower(r) && (held ? held.known.indexOf(r) >= 0 : MFCollection.discovered(r))).length, F.lineages.length))}</small></span>`
         : `<span class="mfm-card is-back">${img(ART + 'card-dos.jpg')}<span class="mfm-label"><b>${esc(F.nom)}</b><small>${esc(fill(tr('{0} Braises'), num(LOTS.faction)))}</small></span></span>`;
       return `<button type="button" class="${id === going ? 'is-going' : id === ask ? 'is-asked' : ''}" style="--i:${i}" data-act="lot-table" data-id="${id}" aria-pressed="${id === (going || ask)}">${id === going ? MFMenu.burst() : ''}${inner}</button>`;
     };
-    return `<section class="mfd-spread${dealt(ids.length)}${going ? ' is-leaving' : ''}"><h2>${esc(tr('Choisissez un ciel'))}</h2><div class="mfd-skycards">${ids.map(card).join('')}</div>`
-      + `<div class="mfd-open">${ask ? `<p><b>${esc(FACTIONS[ask].nom)}</b> ${esc(tr('Un panthéon, avec son deck de départ.'))}</p>` + pay('faction', LOTS.faction, '', tr('Ouvrir : {0} Braises')) : ''}</div>`
-      + `<ul class="mfd-later" aria-label="${esc(tr('À venir'))}">${UPCOMING_SKIES.map((u) => `<li>${img(ART + 'card-dos.jpg')}<span><b>${esc(u.nom)}</b><small>${esc(u.lieu)}</small><small>${esc(tr('À venir'))}</small></span></li>`).join('')}</ul></section>`;
+    return `<div class="mfd-skycards" role="group" aria-label="${esc(tr('Choisissez un ciel'))}">${ids.map(card).join('')}</div>`
+      + (ask ? `<div class="mfd-open"><p><b>${esc(FACTIONS[ask].nom)}</b> ${esc(tr('Un panthéon, avec son deck de départ.'))}</p>${pay('faction', LOTS.faction, tr('Ouvrir ce ciel'))}</div>`
+        : `<ul class="mfd-later" aria-label="${esc(tr('À venir'))}">${UPCOMING_SKIES.map((u) => `<li>${img(ART + 'card-dos.jpg')}<span><b>${esc(u.nom)}</b><small>${esc(tr('À venir'))}</small></span></li>`).join('')}</ul>`);   // the purchase takes the place of the pantheons to come
   }
-  function stands() {
-    const refs = MFCollection.lineages(), found = MFCollection.named(), lots = MFCollection.lots().filter((l) => l.id !== held); if (refs.indexOf(want) < 0) want = '';
-    const news1 = MFCollection.skies().reduce((a, id) => a.concat(cardsOf(id)), []).filter((c) => rankOf(c) && news(c.key));
-    const back = (i) => `<button type="button" style="--i:${i}" data-act="lot-pack" data-id="${i}"${held || !i ? '' : ' tabindex="-1"'} aria-pressed="${i === pack}" aria-label="${esc(fill(tr('Paquet {0}'), i + 1))}">${img(ART + 'card-dos.jpg')}</button>`;
-    const packs = !held ? ' is-shut' : pack >= 0 ? ' is-picked' : spread ? ' is-spread' : ''; spread = false;
-    const pile = (ref, i) => `<button type="button" class="${found.indexOf(ref) < 0 ? 'is-unknown' : ''}" style="--i:${PACKS + i}" data-act="lot-pile" data-id="${ref}" aria-pressed="${ref === want}"><span>${img(portrait(ref, 1))}</span><b${lineage(ref).length > 9 ? ' class="is-long"' : ''}>${esc(lineage(ref))}</b></button>`;
-    return `<section class="mfd-lots${dealt(PACKS + refs.length)}" aria-label="${esc(tr('Lots'))}"><article class="mfd-stand"><h2>${esc(tr('Lot du hasard'))}</h2><p>${esc(fill(anyNote(), LOTS.cards))}</p><div class="mfd-packs${packs}" role="group" aria-label="${esc(tr('Lot du hasard'))}">${Array.from({ length: PACKS }, (_, i) => back(i)).join('')}</div>${held ? `<p class="mfd-cue">${esc(tr('Choisissez un paquet'))}</p>` : pay('any', LOTS.any)}</article>`
-      + `<article class="mfd-stand"><h2>${esc(tr('Lot choisi'))}</h2><p>${esc(fill(tr('{0} cartes de la lignée que vous nommez.'), LOTS.cards))}</p><div class="mfd-heaps" role="group" aria-label="${esc(tr('Lignée du lot'))}">${refs.map(pile).join('')}</div>${pay('chosen', LOTS.chosen, !want ? tr('Choisissez une pile') : found.indexOf(want) < 0 ? tr('À découvrir dans un lot du hasard') : '')}</article></section>`
-      + `<section class="mfd-stock" aria-label="${esc(tr('Vos lots'))}"><h2>${esc(tr('Vos lots'))}</h2><div><div class="mfd-row">`
-      + lots.map((l) => `<button type="button" data-act="lot-pick" data-id="${l.id}"${l.id === landed ? ' data-landed' : ''} aria-pressed="${l.id === lotId}" aria-label="${esc(tr('Lot voilé'))}">${img(ART + 'card-dos.jpg', 'is-veiled')}<em>×${l.keys.length}</em></button>`).join('')
-      + news1.map((c) => mini(c, '+' + news(c.key))).join('')
-      + `</div><div class="mfd-do">${doLot(lots)}</div></div></section><footer><p>${esc(tr('Chances de chaque carte :') + ' ' + LOTS.odds.map((o, i) => NUMERALS[i + 1] + ' ' + o + ' %').join(', ') + '.')}</p></footer>`;
+  // Lineages known to the player ; those of a lot not shown yet stay a secret.
+  const known = () => (held ? held.known : MFCollection.skies().reduce((a, id) => a.concat(MFCollection.named(id)), []));
+  function piles() {
+    const found = known(), taken = held && held.ref;
+    const pile = (ref, i) => { const shut = found.indexOf(ref) < 0; return `<button type="button" class="${shut ? 'is-unknown' : ''}${ref === taken ? ' is-going' : ''}" style="--i:${i}" data-act="lot-pile" data-id="${ref}" aria-pressed="${ref === want}"><span>${img(portrait(ref, 1))}</span>${shut ? LOCK : ''}<b${lineage(ref).length > 9 ? ' class="is-long"' : ''}>${esc(lineage(ref))}</b></button>`; };
+    return `<div class="mfd-heaps" role="group" aria-label="${esc(tr('Lignée du lot'))}">${MFCollection.lineages().map(pile).join('')}</div>`;
+  }
+  function table() {
+    const cards = laid.length > 0, n = cards ? 0 : step === 'skies' ? FACTION_MENU_IDS.length : step === 'lineages' ? MFCollection.lineages().length : PACKS;
+    const links = cards ? btn('lot-take', 'all', tr('Recueillir'), 'mfd-pay is-plain') : step === 'lineages' && !held ? btn('lot-skies', '', tr('Changer de ciel')) : '';
+    return `<section class="mfd-stand mfd-stage${n ? dealt(n) : ''}${going || (held && held.ref) ? ' is-leaving' : ''}${cards && settled ? ' is-settled' : ''}" aria-label="${esc(tr('Sa table'))}">${cards ? gained() : step === 'skies' ? skyCards() : step === 'lineages' ? piles() : packs()}${links ? `<div class="mfd-links">${links}</div>` : ''}</section>`;
+  }
+  const cue = (text) => `<p class="mfd-cue">${esc(text)}</p>`;
+  /* The two lots. Going from one to the other is free: only the one on the table, lit, has a button that pays ; the other is one large button (`lot-kind`). */
+  function requests() {
+    const locked = step === 'lineages' && !!want && known().indexOf(want) < 0, n = LOTS.cards;
+    const one = (kind, on, title, note, foot) => `<article class="mfd-ask${on ? ' is-on' : ''}"><h2>${esc(title)}${on ? '' : `<i class="mfd-price">${EMBER}${num(LOTS[kind])}</i>`}</h2><p>${esc(note)}</p>${odds(kind)}${on ? foot : `<button type="button" class="mfd-pay mfd-go" data-act="lot-kind" data-id="${kind}"${held ? ' aria-disabled="true"' : ''} aria-label="${esc(tr('Voir ce lot') + ' : ' + title)}">${esc(tr('Voir ce lot'))}</button>`}</article>`;
+    const named = step === 'skies' ? cue(tr('Choisissez un ciel')) : !want ? cue(tr('Choisissez une lignée')) : pay('chosen', LOTS.chosen, fill(tr('Tirer {0} cartes au hasard de cette lignée'), n), locked ? tr("Débloquez cette lignée contre l'IA ou un joueur") : '');
+    return `<div class="mfd-asks">${one('any', !step, tr('Lot du hasard'), fill(tr('{0} cartes, de tous vos ciels. Plus de chances de hauts rangs.'), n), held && !held.ref ? cue(tr('Choisissez un paquet')) : pay('any', LOTS.any, fill(tr('Tirer {0} cartes au hasard'), n)))}`
+      + `${one('chosen', !!step, tr('Lot par lignée'), locked ? tr('Une seule carte de cette lignée suffit. Un lot du hasard peut aussi la donner.') : fill(tr("{0} cartes d'une même lignée. Plus de chances de rangs Mortels."), n), named)}</div>`;
   }
   function sortelle() {
-    const body = atTable ? stands() : skyChoice(); landed = 0;
-    const line = atTable ? lines()[said] : ask ? tr("« Celui-là garde son voile. Quelques Braises, et il s'ouvre à toi. »") : tr('« Chaque ciel a laissé tomber ses mythes sur mon seuil. Lequel veux-tu ramasser ? »');
-    return `<div class="mfm-bg">${img(ART + (atTable ? `bg-${sky()}.jpg` : 'bg-codex.jpg'))}</div><i class="mfd-dim"></i><div class="mfd-keeper">${img(ART + 'sortelle.jpg')}</div><div class="mfm-page mfd-shop"><header class="mfm-head mfd-head"><h1>${esc(tr('Cartomancienne'))}</h1>${purse(EMBER, MFCollection.embers(), tr('Braises'))}${purse(OMEN, MFCollection.omens(), tr('Présages'))}${atTable ? btn('lot-skies', '', tr('Changer de ciel')) : ''}${btn('col-open', '', tr('Collection'))}${btn('back', '', tr('Retour'))}</header>`
-      + `<main class="mfd-stall"><section class="mfd-her"><p role="status">${esc(line.replace(/« /g, '«\u00a0').replace(/ (?=[?!;:»])/g, '\u00a0').replace(/-/g, '-\u2060'))}</p></section><div class="mfd-trade">${body}</div></main></div>`;
+    return `<div class="mfm-bg">${img(ART + 'bg-codex.jpg')}</div><i class="mfd-dim"></i><div class="mfd-keeper">${img(ART + 'sortelle.jpg')}</div><div class="mfm-page mfd-shop"><header class="mfm-head mfd-head"><h1>${esc(tr('Cartomancienne'))}</h1>${purse(EMBER, MFCollection.embers(), tr('Braises'))}<button type="button" class="mfd-bag" data-act="col-open" data-id="">${img(ART + 'card-dos.jpg')}<span>${esc(tr('Collection'))}</span><em${stored ? '' : ' hidden'}>+${stored}</em></button>${btn('back', '', tr('Retour'))}</header>`
+      + `<main class="mfd-stall"><section class="mfd-her"><p role="status">${esc(gesture().replace(/ (?=[?!;:])/g, '\u00a0'))}</p></section><div class="mfd-trade">${table()}${requests()}</div></main></div>`;
   }
 
-  let earned = '';   // lineage that has just won a point: its panel says so
+  let earned = '';   // card that has just gained a level: its panel says so
   /* --- Collection: one row per lineage, one column per rank. Uniting cards gives one in the next column. --- */
-  /* What identical cards give: the next rank, or a point for their lineage. */
+  /* What identical cards give: the next rank, or the same card a level higher. */
   function unite(c, spare, own, to) {
     const m = RANK_KEY.exec(c.key), N = LOTS.fuse; if (c.kind === 'artefact') return ruleHtml(c, sky());
     if (!m) return `<p>${esc(tr('Cette carte ne se réunit pas et ne se brûle pas.'))}</p>`;
-    if (+m[2] >= 6) return `<p>${esc(+m[2] === 6 ? tr("Le rang VII ne s'obtient pas en réunissant des cartes : il faudra une épreuve, à venir.") : tr('Cette carte ne se réunit pas et ne se brûle pas.'))}</p>`;
-    const ref = m[1], r = MFCollection.pointRank(ref), pts = MFCollection.points(ref), few = spare < N, left = MFDecks.unplaced(MFDecks.of(BUILDING_DEFS[ref].faction), ref);
+    if (+m[2] === 7) return `<p>${esc(tr('Cette carte ne se réunit pas et ne se brûle pas.'))}</p>`;
+    const lvl = MFCollection.level(c.key), more = MFCollection.canRise(c.key), few = spare < N, d = MFDecks.of(BUILDING_DEFS[m[1]].faction);
     const pick = (act, off, pic, name) => `<button type="button" data-act="${act}" data-id="${c.key}"${off ? ' aria-disabled="true"' : ''}>${pic}<b>${esc(name)}</b></button>`;
     const why = few ? (own >= N ? fill(tr("Il en faut {0} libres. Retirez-en d'un deck pour la réunir."), N) : fill(tr('Il en faut {0} identiques, hors de vos decks.'), N)) : '';
-    const next = !r ? tr('Cette lignée a tous ses points.') : fill(tr('Points : {0} sur {1}. Le prochain demande {2} cartes de rang {3}.'), pts, STAT_POINTS.max, N, NUMERALS[r]);
+    const next = more ? fill(tr('Niveau {0}. Points au plus dans un deck : {0}.'), lvl) : fill(tr('Niveau {0}, le plus haut.'), lvl);
     return `<div class="mfd-either"><h4>${esc(fill(tr('{0} cartes identiques donnent, au choix :'), N))}</h4><div>`
       + (to ? pick('col-fuse', few, `<span class="${kindOf(to)}">${img(artOf(to, sky()))}<i>${NUMERALS[rankOf(to)]}</i></span>`, fill(tr('Une carte de rang {0}'), NUMERALS[rankOf(to)])) : '')
-      + pick('col-point', few || r !== +m[2], `<span class="is-point">${statSign('dmg')}${statSign('hp')}</span>`, tr('Un point de caractéristique')) + '</div>'
-      + (earned === ref && left ? `<p role="status">${esc(fill(tr('{0} : un point de plus.'), lineage(ref)))} ${btn('col-place', ref, tr('Le placer'), 'mfd-see')}</p>` : `<p>${esc(why || next)}</p>`) + '</div>';
+      + pick('col-level', few || !more, `<span class="${kindOf(c)}">${img(artOf(c, sky()))}<i>${NUMERALS[rankOf(c)]}</i>${more ? `<em class="mfd-lvl">${esc(fill(tr('Niv. {0}'), lvl + 1))}</em>` : ''}</span>`, more ? fill(tr('La même, au niveau {0}'), lvl + 1) : tr('Niveau le plus haut')) + '</div>'
+      + (earned === c.key ? `<p role="status">${esc(fill(tr('{0} passe au niveau {1}.'), fullName(c, sky()), lvl))} ${MFDecks.copies(d, c.key) && MFDecks.room(d, c.key) > 0 ? btn('col-place', c.key, tr('Placer ses points'), 'mfd-see') : ''}</p>` : `<p>${esc(why || next)}</p>`) + '</div>';
   }
   function detail(c) {
     if (!c) return `<p>${esc(tr('Choisissez une carte pour la réunir ou la brûler.'))}</p>`;
     const own = MFCollection.copies(c.key), spare = MFCollection.spare(c.key), to = cardsOf(sky()).find((k) => k.key === MFCollection.fusion(c.key)), value = MFCollection.burnValue(c.key);
     const stat = (name, v) => `<div><dt>${esc(name)}</dt><dd>${v}</dd></div>`;
-    return `<article class="mfd-card ${kindOf(c)}"><div class="mfd-pic">${img(artOf(c, sky()))}${rankOf(c) ? `<i>${NUMERALS[rankOf(c)]}</i>` : ''}</div><b>${esc(nameOf(c, sky()))}</b></article>`
+    return `<article class="mfd-card ${kindOf(c)}"><div class="mfd-pic">${img(artOf(c, sky()))}${rankOf(c) ? `<i>${NUMERALS[rankOf(c)]}</i>` : ''}${chip(c.key)}</div><b>${esc(nameOf(c, sky()))}</b></article>`
       + `<dl>${stat(tr('Possédées'), own)}${stat(tr('Dans vos decks'), own - spare)}${stat(tr('Libres'), spare)}</dl>`
       + unite(c, spare, own, to)
       + (value ? `<button type="button" class="mfd-pay is-plain" data-act="col-burn" data-id="${c.key}"${spare ? '' : ' aria-disabled="true"'}>${esc(fill(tr('Brûler : +{0} Braises'), value))}</button>` : '');
   }
   // Orders of the collection, other than the table: owned cards only, best first ; cards that are equal keep the order of the lineages.
-  const spareOf = (c) => MFCollection.spare(c.key), ripe = (c) => !!MFCollection.fusion(c.key) && spareOf(c) >= LOTS.fuse;
+  const spareOf = (c) => MFCollection.spare(c.key), ripe = (c) => (!!MFCollection.fusion(c.key) || MFCollection.canRise(c.key)) && spareOf(c) >= LOTS.fuse;
   const ORDER = {
     rang: (a, b) => rankOf(b) - rankOf(a),
     nombre: (a, b) => MFCollection.copies(b.key) - MFCollection.copies(a.key) || rankOf(b) - rankOf(a),
@@ -243,7 +303,7 @@ const MFDeckUI = (function () {
     const cell = (c) => {
       const own = MFCollection.copies(c.key), can = ripe(c);
       if (!own) return `<i class="mfd-none" aria-label="${esc(fill(tr('Carte à obtenir : {0}'), fullName(c, sky())))}">${NUMERALS[rankOf(c)]}</i>`;
-      return `<button type="button" class="${kindOf(c)}${news(c.key) ? ' is-new' : ''}${can ? ' is-ripe' : ''}" data-act="col-pick" data-id="${c.key}" aria-pressed="${picked === c.key}" aria-label="${esc(fullName(c, sky()) + ' × ' + own + (can ? ', ' + tr('à réunir') : ''))}">${img(artOf(c, sky()))}<i>${NUMERALS[rankOf(c)]}</i><em>×${own}</em></button>`;
+      return `<button type="button" class="${kindOf(c)}${news(c.key) ? ' is-new' : ''}${can ? ' is-ripe' : ''}" data-act="col-pick" data-id="${c.key}" aria-pressed="${picked === c.key}" aria-label="${esc(fullName(c, sky()) + ' × ' + own + (can ? ', ' + tr('à réunir') : ''))}">${img(artOf(c, sky()))}<i>${NUMERALS[rankOf(c)]}</i>${chip(c.key)}<em>×${own}</em></button>`;
     };
     return `<div class="mfm-bg">${img(ART + 'bg-codex.jpg')}</div><i class="mfd-dim"></i><div class="mfm-page mfd-coll"><header class="mfm-head mfd-head"><h1>${esc(tr('Collection'))}</h1>${skies()}${sortBy('cardSort', 'col-sort', [['lignee', tr('Lignée')], ['rang', tr('Rang')], ['nombre', tr('Nombre')], ['reunir', tr('À réunir')]])}${purse(EMBER, MFCollection.embers(), tr('Braises'))}${btn('decks', '', tr('Decks'))}${btn('deck-lots', '', tr('Cartomancienne'))}${btn('back', '', tr('Retour'))}</header>`
       + `<main class="mfd-main"><div class="mfd-grid${order ? ' is-flat' : ''}">${order ? `<section>${all.filter((c) => MFCollection.copies(c.key)).sort(order).map(cell).join('')}</section>` : refs.map((ref) => `<section${MFCollection.discovered(ref) ? '' : ' class="is-locked"'}><h2>${esc(lineage(ref))}</h2>${all.filter((c) => c.ref === ref).map(cell).join('')}</section>`).join('') + [['pouvoir', tr('Pouvoirs')], ['artefact', tr('Artefacts')]].map(([kind, name]) => `<section><h2>${esc(name)}</h2>${all.filter((c) => c.kind === kind).map(cell).join('')}</section>`).join('')}`
@@ -283,7 +343,10 @@ const MFDeckUI = (function () {
   }
 
   // Cards that have just joined the collection: shown at the fortune teller's and marked in the collection.
-  function unveiled(keys) { fresh = keys; picked = keys[0] || ''; lotId = 0; }
+  function unveiled(keys) { fresh = keys; picked = keys[0] || ''; }
+
+  /* Would this purchase lack embers? Then `lack` says how many. */
+  function short(id) { if (held || (id === 'faction' ? !ask : id === 'any' ? !!step : (!want || MFCollection.named().indexOf(want) < 0))) return false; lack = LOTS[id] - MFCollection.embers(); return lack > 0; }
 
   /* --- Actions. Returns true when the screen must be redrawn. --- */
   function act(name, id, ui) {
@@ -291,46 +354,51 @@ const MFDeckUI = (function () {
     else if (name === 'deck-sort') { if (MFSettings.get('deckSort') === id) return false; MFSettings.set('deckSort', id); }
     else if (name === 'col-sort') { if (MFSettings.get('cardSort') === id) return false; MFSettings.set('cardSort', id); }
     else if (name === 'deck-step') { const [key, by] = id.split('/'); if (!MFDecks.change(key, +by)) return false; Sound.select(); }
-    else if (name === 'deck-point') { const [ref, k, by] = id.split('/'); if (!MFDecks.setPoint(ref, k, +by)) return false; Sound.select(); }
+    else if (name === 'deck-point') { const [key, k, by] = id.split('/'); if (!MFDecks.setPoint(key, k, +by)) return false; Sound.select(); }
+    else if (name === 'deck-spot') { if (id) spot = id; else { const d = MFDecks.cur(), c = cardsOf(d.faction).find((k) => k.key === spot && MFDecks.copies(d, k.key)) || cardsOf(d.faction).find((k) => rankOf(k) && MFDecks.copies(d, k.key)); if (!c) return false; spot = c.key; tab = c.ref; if (byRank()) MFSettings.set('deckSort', 'lignee'); } }   // from the table: where the points are
     else if (name === 'deck-pick') MFDecks.pick(+id);
     else if (name === 'deck-add') MFDecks.add(tr('Deck'));
     else if (name === 'deck-copy') MFDecks.copy(tr('Deck'));
     else if (name === 'deck-drop') { const d = MFDecks.cur(); if (total(d) && !confirm(fill(tr('Supprimer le deck « {0} » ?'), MFDecks.title(d)))) return false; MFDecks.drop(); }
     else if (name === 'deck-trim') MFDecks.trim();
     else if (name === 'deck-lots') { enter(); ui.mode = 'lots'; return false; }
-    else if (name === 'deck-sky') { if (id === sky() || !MFDecks.sky(id)) return false; picked = ''; fresh = []; lotId = 0; }
+    else if (name === 'deck-sky') { if (id === sky() || !MFDecks.sky(id)) return false; picked = ''; fresh = []; }
     else if (name === 'lot-sky') { enter(id); ui.mode = 'lots'; return false; }
-    else if (name === 'lot-skies') { enter(); Sound.select(); }
+    else if (name === 'lot-skies') { if (held) return false; lay('skies'); }
+    else if (name === 'lot-take') { const l = id === 'all' ? left() : laid[+id] ? [+id] : []; if (!settled || !l.length) return false; pickUp(l); }
     else if (name === 'lot-table') {
       if (going) return false;
-      if (!MFCollection.open(id)) { if (ask === id) return false; ask = id; Sound.veil(); return true; }
+      if (!MFCollection.open(id)) { if (ask === id) return false; ask = id; said = 0; Sound.veil(); return true; }
       ask = ''; going = id;
-      setTimeout(() => { if (going !== id || ui.mode !== 'lots' || !MFDecks.sky(id)) return; toTable(); MFMenu.refresh(); }, calm() ? 300 : GO_MS);
+      setTimeout(() => { if (going !== id || ui.mode !== 'lots' || !MFDecks.sky(id)) return; lay('lineages'); MFMenu.refresh(); }, calm() ? 300 : GO_MS);
     }
     else if (name === 'lot-pack') {
-      if (pack >= 0) return false;
-      if (!held) { if (said === 4) return false; said = 4; Sound.veil(); return true; }   // embers first
+      if (pack >= 0 || (held && held.ref)) return false;
+      if (!held) { if (said === 3) return false; said = 3; Sound.veil(); return true; }   // embers first
       const taken = held; pack = +id; Sound.deal(1, 0);
-      setTimeout(() => { if (held !== taken || ui.mode !== 'lots') return; lotId = landed = held; held = 0; pack = -1; said = 1; Sound.deal(3, 0.07); MFMenu.refresh(); }, calm() ? 300 : PICK_MS);
+      setTimeout(() => { if (held !== taken || ui.mode !== 'lots') return; held = null; pack = -1; turnOver(taken.keys); MFMenu.refresh(); }, calm() ? 300 : PICK_MS);
     }
-    else if (name === 'lot-pile') { want = id; Sound.deal(1, 0); }
+    else if (name === 'lot-pile') { if (held) return false; want = id; said = 0; Sound.deal(1, 0); }
     else if (name === 'col-open') { const m = RANK_KEY.exec(picked); if (m) MFDecks.sky(BUILDING_DEFS[m[1]].faction); ui.mode = 'collection'; return false; }
     else if (name === 'col-pick') { picked = id; earned = ''; }
     else if (name === 'col-fuse') { const to = MFCollection.fuse(id); if (!to) return false; unveiled([to]); Sound.reveal(0); }
-    else if (name === 'col-point') { if (!MFCollection.earnPoint(id)) return false; fresh = []; earned = RANK_KEY.exec(id)[1]; Sound.upgrade(); return true; }
-    else if (name === 'col-place') { tab = id; if (byRank()) MFSettings.set('deckSort', 'lignee'); MFDecks.sky(BUILDING_DEFS[id].faction); ui.mode = 'decks'; return false; }
+    else if (name === 'col-level') { if (!MFCollection.levelUp(id)) return false; fresh = []; earned = id; Sound.upgrade(); return true; }
+    else if (name === 'col-place') { spot = id; id = tab = RANK_KEY.exec(id)[1]; if (byRank()) MFSettings.set('deckSort', 'lignee'); MFDecks.sky(BUILDING_DEFS[id].faction); ui.mode = 'decks'; return false; }
     else if (name === 'col-burn') { if (!MFCollection.burn(id)) return false; fresh = []; Sound.upgrade(); }
     else if (name === 'col-reset') { if (!confirm(tr('Remettre la collection à zéro ? Vos cartes et vos Braises seront perdues.'))) return false; MFCollection.reset(); unveiled([]); }
     else if (name === 'loot-draw') { if (!MFCollection.lootDraw(+id)) return false; turned = +id; Sound.reveal(LOOT_HALF); }
-    else if (name === 'lot-draw' && id === 'faction') { if (ask && MFCollection.openSky(ask)) toTable(); return false; }   // the reward screen comes first (js/menu-ui.js), then its cards
+    else if (name === 'lot-kind') { const what = id === 'any' ? '' : 'skies'; if (held || going || !step === !what) return false; sweep(); lay(what); }
+    else if (name === 'lot-draw' && short(id)) { said = 4; }   // she says how many embers are missing
+    else if (name === 'lot-draw' && id === 'faction') { if (ask && MFCollection.openSky(ask)) lay('lineages'); return false; }   // the reward screen comes first (js/menu-ui.js), then its cards
     else if (name === 'lot-draw') {
-      if (id === 'chosen' ? !want : held) return false;
-      const l = MFCollection.draw(id === 'chosen' ? want : null); if (!l) return false; unveiled([]);
-      if (id === 'chosen') { lotId = landed = l.id; said = 1; Sound.deal(3, 0.07); }
-      else { held = l.id; pack = -1; spread = true; said = 3; Sound.upgrade(); if (!calm()) setTimeout(() => { if (held === l.id) Sound.deal(9, 0.1); }, PAID_MS); }
+      if (held || going || (id === 'chosen' ? !want || step !== 'lineages' : step)) return false;
+      const before = known(), keys = MFCollection.draw(id === 'chosen' ? want : null); if (!keys) return false;
+      sweep(); const lot = { keys: keys, known: before };
+      if (id === 'chosen') {
+        lot.ref = want; held = lot; said = 0; Sound.deal(1, 0); toView();
+        setTimeout(() => { if (held !== lot || ui.mode !== 'lots') return; held = null; turnOver(keys); MFMenu.refresh(); }, calm() ? 300 : PICK_MS);
+      } else { lay(''); deal = false; held = lot; spread = true; said = 2; Sound.upgrade(); if (!calm()) setTimeout(() => { if (held === lot) Sound.deal(9, 0.1); }, PAID_MS); }
     }
-    else if (name === 'lot-pick') { lotId = +id; fresh = []; }
-    else if (name === 'lot-reveal') { const keys = MFCollection.reveal(id); if (!keys) return false; unveiled(keys); said = 2; Sound.reveal(0.3); }
     else return false;
     return true;
   }
@@ -340,8 +408,8 @@ const MFDeckUI = (function () {
     return false;
   }
   /* Lesson on decks (js3d/deck-lesson.js): opens a tab, and chooses a card of the collection. */
-  function show(id, key) { atTable = true; deal = false; held = 0; pack = -1; going = ''; tab = id; picked = key || ''; fresh = []; lotId = 0; said = 0; }
-  /* From the end of a match: straight to the table, where the lots have just opened. */
-  function spoils(keys) { enter(); toTable(); unveiled(keys); if (keys[0]) MFDecks.sky(BUILDING_DEFS[RANK_KEY.exec(keys[0])[1]].faction); }
+  function show(id, key) { step = ''; laid = []; ask = ''; deal = false; held = null; pack = -1; going = ''; tab = id; picked = key || ''; fresh = []; said = 0; }
+  /* From the end of a match: to the fortune teller, to spend the embers just won. */
+  function spoils() { enter(); }
   return { skies: skies, won: unveiled, spoils: spoils, decks: decks, collection: collection, sortelle: sortelle, loot: loot, ways: ways, lost: lost, fullName: (key) => { const { c, sky } = cardOf(key); return fullName(c, sky); }, act: act, input: input, show: show, tab: () => tab };
 })();

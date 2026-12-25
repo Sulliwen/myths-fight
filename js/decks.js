@@ -33,7 +33,6 @@ function lootTier(world, side) {
   return world.push[foe] < Math.abs(world.players[foe].sanctuaire.x - border) ? 2 : home.hp >= home.maxHp ? 1 : 0;
 }
 
-const POINTS_GIVEN = Object.values(STAT_POINTS.start).reduce((a, b) => a + b, 0);
 /* Characteristics of a lineage: the creature's, or those of a tower. */
 const statsOfRef = (ref) => (BUILDING_DEFS[ref].type === 'tower' ? CFG.tower.stats : CFG.statUpgrade.stats);
 /* The cards of a deck that can change hands (docs/17 « Butin »), copy by copy: not the powers, which everyone has, nor rank 7, which takes a trial. */
@@ -46,20 +45,20 @@ const stakeDraw = (lines, n, seed) => shuffleCards(lootKeys(lines), makeRNG(seed
  * Real accounts will draw on the server (docs/17), so plain chance is enough here ; `rnd` is only for the tests. */
 const MFCollection = (function () {
   const KEY = 'mythfight_collection', L = LOTS, FIRST = 'olympe', SKIES = Object.keys(CARD_DECKS);
-  let s = null, isNew = false, kept = null;   // kept: the player's cards, put aside during a lesson ; own: { key → copies } ; skies: open pantheons ; rewards: [{ sky, why }], opened but not shown yet ; lots: [{ id, keys }], still veiled ; loots: [{ id, sky, keys, n, got }], decks of beaten opponents, face down: n cards to draw, got = places already drawn ; wins: duels won
+  let s = null, isNew = false, kept = null;   // kept: the player's cards, put aside during a lesson ; own: { key → copies } ; skies: open pantheons ; rewards: [{ sky, why }], opened but not shown yet ; wins: duels won, read by js/profile.js ; unseen: keys of cards bought at the fortune teller's, already owned, not shown yet ; loots: [{ id, sky, keys, n, got }], decks of beaten opponents, face down: n cards to draw, got = places already drawn 
   const isOpen = (sky) => s.skies.indexOf(sky) >= 0 || (MFSettings.get('allCards') && !!CARD_DECKS[sky]);
   const here = () => MFDecks.cur().faction;
   const lineages = (sky) => FACTIONS[sky || here()].lineages.map((l) => l.creatureId).concat(towersOf(sky || here()));   // the tower is collected as a lineage is
   /* Powers are won in the trials of the gods (docs/20), one by one. Those of a pantheon without trials belong to everyone. `won`: { pantheon → [index of a power] }. */
   const hasPower = (sky, i) => MFSettings.get('allCards') || !trialOf(sky, i) || (s.won[sky] || []).indexOf(i) >= 0;
-  const points = (ref) => Math.min(STAT_POINTS.max, POINTS_GIVEN + (s.points[ref] || 0));
+  const level = (key) => Math.min(STAT_POINTS.levelMax, 1 + (s.levels[key] || 0));   // `levels`: { key → levels won }, kept even when no copy is left
   const wonPower = (sky, i) => MFSettings.get('allCards') || (s.won[sky] || []).indexOf(i) >= 0;   // in a trial, only these count
   /* Artefacts are not won yet (docs/17): every player has one of each. */
   // The cards of a starter deck, and spare towers.
   function giveStarter(own, sky) { for (const line of CARD_DECKS[sky]) if (hasRank(line)) { const k = cardKey(line); own[k] = (own[k] || 0) + (line.kind === 'tour' ? L.towers : line.n); } }
   function fresh() {
     const own = {}; giveStarter(own, FIRST);
-    return { own: own, points: {}, won: {}, skies: [FIRST], rewards: [], lots: [], loots: [], embers: L.embers, omens: L.omens, wins: 0, seq: 0 };
+    return { own: own, levels: {}, won: {}, skies: [FIRST], rewards: [], unseen: [], loots: [], embers: L.embers, wins: 0, seq: 0 };
   }
   function save() { if (kept) return; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
   function load() {
@@ -69,16 +68,22 @@ const MFCollection = (function () {
     const known = SKIES.reduce((a, sky) => a.concat(cardsOf(sky).filter(hasRank).map((c) => c.key)), []), old = Object.keys(raw.own).some((k) => OLD_TOWER.test(k)), own0 = s.own;
     raw.own = currentKeys(raw.own); s.own = {}; for (const k of known) if (raw.own[k] > 0) s.own[k] = raw.own[k] | 0;
     for (const sky of SKIES) if (raw.won && Array.isArray(raw.won[sky])) s.won[sky] = trialsOf(sky).map((t) => t.power).filter((i) => raw.won[sky].indexOf(i) >= 0);
-    for (const sky of SKIES) for (const ref of lineages(sky)) { const n = raw.points && raw.points[ref] | 0; if (n > 0) s.points[ref] = Math.min(n, STAT_POINTS.max - POINTS_GIVEN); }
+    for (const k of known) { const n = Math.min(raw.levels && raw.levels[k] | 0, STAT_POINTS.levelMax - 1); if (n > 0) s.levels[k] = n; }
+    // Until 2026-12-25 points were won by a lineage: each becomes a level of the card that paid for it (rank 1 for the first one, then three of each rank).
+    if (!raw.levels && raw.points) for (const sky of SKIES) for (const ref of lineages(sky)) for (let i = 0; i < Math.min(raw.points[ref] | 0, 10); i++) { const k = ref + '.' + (Math.floor((i + 2) / 3) + 1); s.levels[k] = (s.levels[k] || 0) + 1; }
     if (Array.isArray(raw.skies)) s.skies = SKIES.filter((sky) => sky === FIRST || raw.skies.indexOf(sky) >= 0);
     if (Array.isArray(raw.rewards)) s.rewards = raw.rewards.filter((r) => r && s.skies.indexOf(r.sky) >= 0).map((r) => Object.assign({ sky: r.sky, why: String(r.why) }, trialOf(r.sky, r.power) ? { power: r.power } : {}));
-    for (const k of ['embers', 'omens', 'wins', 'seq']) s[k] = Math.max(0, raw[k] | 0);
-    if (Array.isArray(raw.lots)) s.lots = raw.lots.filter((l) => l && Array.isArray(l.keys)).map((l) => ({ id: l.id | 0, keys: l.keys.filter((k) => known.indexOf(k) >= 0) }));
+    for (const k of ['embers', 'wins', 'seq']) s[k] = Math.max(0, raw[k] | 0);
+    if (Array.isArray(raw.unseen)) s.unseen = raw.unseen.filter((k) => known.indexOf(k) >= 0);
+    // From before 2026-12-25, when a lot stayed closed until the next match: its cards join the collection.
+    const closed = Array.isArray(raw.lots) ? raw.lots.reduce((a, l) => a.concat(l && Array.isArray(l.keys) ? l.keys.filter((k) => known.indexOf(k) >= 0) : []), []) : [];
+    if (closed.length) { for (const k of closed) s.own[k] = (s.own[k] || 0) + 1; s.unseen = s.unseen.concat(closed); }
     if (Array.isArray(raw.loots)) s.loots = raw.loots.filter((l) => l && Array.isArray(l.keys) && Array.isArray(l.got) && SKIES.indexOf(l.sky) >= 0 && l.keys.every((k) => known.indexOf(k) >= 0))
       .map((l) => ({ id: l.id | 0, sky: l.sky, keys: l.keys, n: Math.min(l.n | 0, l.keys.length), got: l.got.filter((i) => l.keys[i]), due: Array.isArray(l.due) && l.due.every((k) => l.keys.indexOf(k) >= 0) ? l.due : undefined }));
     for (const l of s.loots) if (!l.got.length && !l.due) { l.keys = l.keys.filter((k) => /\.[12]$/.test(k)); l.n = Math.min(l.n, l.keys.length); }   // laid out when the AI still gave every rank ; a stake keeps them all
     s.loots = s.loots.filter((l) => l.n > 0);
     // A collection from before the tower ranks gets those of the starter deck, once.
+    if (closed.length) save();
     if (old) { for (const line of CARD_DECKS[FIRST]) if (line.kind === 'rang' && BUILDING_DEFS[line.ref].type === 'tower') s.own[cardKey(line)] = own0[cardKey(line)]; save(); }
     // From before the trials: the powers go back to the gods, and the card that takes their place in the starter deck is given.
     if (!raw.won) { for (const sky in TRIAL_GIFT) { const k = TRIAL_GIFT[sky]; s.own[k] = (s.own[k] || 0) + 1; } save(); }
@@ -91,7 +96,6 @@ const MFCollection = (function () {
   const discovered = (ref) => [1, 2, 3, 4, 5, 6, 7].some((r) => real(ref + '.' + r));
   function grant(sky, why) { s.skies.push(sky); giveStarter(s.own, sky); s.rewards.push({ sky: sky, why: why }); save(); MFDecks.welcome(sky, why === 'lot'); }
   function pick(weights, rnd) { let x = rnd() * weights.reduce((a, b) => a + b, 0), i = 0; while (i < weights.length - 1 && (x -= weights[i]) >= 0) i++; return i; }
-  function unveil(lot) { s.lots.splice(s.lots.indexOf(lot), 1); for (const k of lot.keys) s.own[k] = real(k) + 1; return lot.keys; }
 
   return {
     load: load, lineages: lineages, isNew: () => isNew,
@@ -123,20 +127,21 @@ const MFCollection = (function () {
     album: function () { const c = kept || s, all = SKIES.reduce((a, sky) => a.concat(cardsOf(sky).filter(hasRank)), []); return { has: all.filter((k) => c.own[k.key]).length, of: all.length }; },
     gift: function (n) { reread(); s.embers += n; save(); },   // embers of a new level
     skiesOpen: () => (kept || s).skies.length,
-    embers: () => s.embers, omens: () => s.omens, lots: () => s.lots,
-    /* Buys a veiled lot: of one lineage already discovered (`ref`), or of any of the current pantheon. Returns it, or null. */
+    embers: () => s.embers, unseen: () => s.unseen,
+    /* These cards have been shown. */
+    seen: function (keys) { for (const k of keys) { const i = s.unseen.indexOf(k); if (i >= 0) s.unseen.splice(i, 1); } save(); },
+    /* Buys a lot: of one lineage already discovered (`ref`), or of any lineage of any open pantheon. Its cards join the collection at once. Returns their keys, or null. */
     draw: function (ref, rnd) {
       const cost = ref ? L.chosen : L.any; rnd = rnd || Math.random;
       if (s.embers < cost || (ref && !discovered(ref))) return null;
-      const refs = ref ? [ref] : lineages(), keys = [], veiled = s.lots.reduce((a, l) => a.concat(l.keys), []);
-      // The first card of a lineage is always its rank 1: without it, no other card of that lineage can be played.
-      const has = (r) => real(r + '.1') || veiled.indexOf(r + '.1') >= 0 || keys.indexOf(r + '.1') >= 0;
-      for (let i = 0; i < L.cards; i++) { const r = refs[pick(refs.map((k) => (has(k) ? 1 : L.discover)), rnd)]; keys.push(r + '.' + (has(r) ? pick(L.odds, rnd) + 1 : 1)); }
+      const refs = ref ? [ref] : SKIES.filter(isOpen).reduce((a, sky) => a.concat(lineages(sky)), []), odds = ref ? L.odds.chosen : L.odds.any, keys = [];
+      for (let i = 0; i < L.cards; i++) keys.push(refs[Math.floor(rnd() * refs.length)] + '.' + (pick(odds, rnd) + 1));
+      // Without its rank 1, no other card of a lineage can be played: a chosen lot brings the missing one.
+      if (ref && !real(ref + '.1')) keys[0] = ref + '.1';
       s.embers -= cost;
-      const lot = { id: ++s.seq, keys: keys }; s.lots.push(lot); save(); return lot;
+      for (const k of keys) s.own[k] = real(k) + 1;
+      s.unseen = s.unseen.concat(keys); save(); return keys;
     },
-    /* Lifts the veil of a lot for one omen. Returns its cards, or null. */
-    reveal: function (id) { const lot = s.lots.find((l) => l.id === +id); if (!lot || s.omens < 1) return null; s.omens--; const keys = unveil(lot); save(); return keys; },
     /* Embers for one copy, 0 when this card cannot be burnt (powers, artefacts and rank 7 cannot be won back). */
     burnValue: function (key) { const m = RANK_KEY.exec(key); return m ? L.burn[m[2] - 1] || 0 : 0; },
     /* Copies that no deck needs: the only ones that can be burnt or united. */
@@ -148,24 +153,22 @@ const MFCollection = (function () {
       s.own[key] -= L.fuse; if (!s.own[key]) delete s.own[key];
       s.own[to] = real(to) + 1; save(); return to;
     },
-    /* Characteristic points of a lineage (docs/17). pointRank: rank of the cards the next one takes, or 0 at the most. */
-    points: (ref) => (all() ? STAT_POINTS.max : points(ref)),
-    pointRank: (ref) => (points(ref) >= STAT_POINTS.max ? 0 : Math.floor(points(ref) / STAT_POINTS.step) + 1),
-    /* The other use of identical cards: one point for their lineage. */
-    earnPoint: function (key) {
-      const m = RANK_KEY.exec(key); if (!m || +m[2] !== this.pointRank(m[1]) || this.spare(key) < L.fuse) return false;
-      s.own[key] -= L.fuse; if (!s.own[key]) delete s.own[key];
-      s.points[m[1]] = (s.points[m[1]] || 0) + 1; save(); return true;
+    /* Level of a card (docs/17): the points it can take in a deck. The other use of identical cards: they become one, a level higher. */
+    level: (key) => (all() ? STAT_POINTS.levelMax : level(key)),
+    canRise: (key) => RANK_KEY.test(key) && level(key) < STAT_POINTS.levelMax,
+    levelUp: function (key) {
+      if (!this.canRise(key) || this.spare(key) < L.fuse) return false;
+      s.own[key] -= L.fuse - 1; s.levels[key] = (s.levels[key] || 0) + 1; save(); return true;
     },
     burn: function (key) {
       const v = this.burnValue(key); if (!v || !this.spare(key)) return false;
       s.embers += v; if (!--s.own[key]) delete s.own[key]; save(); return true;
     },
-    /* A finished duel against the AI: embers, sometimes an omen, and every veiled lot opens. */
+    /* A finished duel against the AI: embers. */
     duelOver: function (won, level, seconds) {
-      const gain = Math.round((won ? L.win : seconds >= L.lossAfter ? L.loss : 0) * (L.ai[level] || 0)), keys = s.lots.slice().reduce((a, l) => a.concat(unveil(l)), []);
-      const omen = won && ++s.wins % L.omenEvery === 0; if (omen) s.omens++;
-      s.embers += gain; save(); return { embers: gain, omen: omen, keys: keys };
+      const gain = Math.round((won ? L.win : seconds >= L.lossAfter ? L.loss : 0) * (L.ai[level] || 0));
+      if (won) s.wins++;
+      s.embers += gain; save(); return { embers: gain };
     },
     /* A victory: the deck the opponent played (`lines`, as in CARD_DECKS) is laid out face down, and `n` of its cards can be drawn. Against the AI, only its Earth: ranks 1 and 2, towers included.
      * It waits, even from one visit to the next, until the player has drawn.
@@ -195,7 +198,7 @@ const MFCollection = (function () {
   };
 })();
 
-/* deck = { name, faction, n: { card key → copies }, p: { lineage → { characteristic → points } } }. `p` only holds what the player has moved. */
+/* deck = { name, faction, n: { card key → copies }, p: { card key → { characteristic → points } } }. What counts of `p`: see `share`. */
 const MFDecks = (function () {
   const KEY = 'mythfight_decks', R = DECK_RULES;
   const FIRST = 'olympe';
@@ -213,7 +216,7 @@ const MFDecks = (function () {
     let divine = 0;   // a single rank 7 card in the whole deck
     for (const c of cards) if (c.rank === 7 && n[c.key]) { if (divine >= R.divine) delete n[c.key]; else divine += n[c.key]; }
     const p = {};
-    for (const c of cards) if (c.ref in (d.p || {}) && !p[c.ref] && RANK_KEY.test(c.key)) { p[c.ref] = {}; for (const k of statsOfRef(c.ref)) { const v = Math.min(STAT_POINTS.each, (d.p[c.ref] || {})[k] | 0); if (v > 0) p[c.ref][k] = v; } }
+    for (const c of cards) if (RANK_KEY.test(c.key) && d.p && d.p[c.key]) for (const k of statsOfRef(c.ref)) { const v = Math.min(STAT_POINTS.each, d.p[c.key][k] | 0); if (v > 0) (p[c.key] = p[c.key] || {})[k] = v; }
     return { name: String(d.name || '').slice(0, R.nameMax), faction: d.faction, n: n, p: p };
   }
   const of = (sky) => s.decks.filter((d) => d.faction === sky);
@@ -262,13 +265,21 @@ const MFDecks = (function () {
   const ready = (d) => { const t = count(d); return t.terre === R.pile && t.ciel === R.pile && !lacking(d); };
   /* Copies of each rank (1 to 7) of a lineage, or of the tower. */
   const ranks = (d, ref) => [1, 2, 3, 4, 5, 6, 7].map((r) => copies(d, ref + '.' + r));
-  /* Points of a lineage as this deck shares them out ; never more than the player has. */
-  function points(d, ref) {
-    const from = (d.p || {})[ref] || STAT_POINTS.start, out = {}; let left = MFCollection.points(ref);
-    for (const k of statsOfRef(ref)) { const v = Math.min(from[k] || 0, left); if (v) { out[k] = v; left -= v; } }
+  /* Characteristic points (docs/17). A deck has as many as the level of the profile ; a card takes as many as its own level. */
+  const budget = () => (typeof MFProfile === 'undefined' ? 1 : MFProfile.level().level);
+  const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
+  /* The points that count, card by card: only on cards of the deck, and within the limits. Those of a card taken out come back with it, unless they were placed elsewhere. */
+  function share(d) {
+    const out = {}; let left = budget();
+    for (const c of cardsOf(d.faction)) {
+      const from = d.p && d.p[c.key]; if (!from || !copies(d, c.key)) continue;
+      const o = {}; let room = Math.min(left, MFCollection.level(c.key));
+      for (const k of statsOfRef(c.ref)) { const v = Math.min(from[k] || 0, room); if (v) { o[k] = v; room -= v; left -= v; } }
+      if (sum(o)) out[c.key] = o;
+    }
     return out;
   }
-  const unplaced = (d, ref) => MFCollection.points(ref) - Object.values(points(d, ref)).reduce((a, b) => a + b, 0);
+  const points = (d, key) => share(d)[key] || {}, unplaced = (d) => budget() - Object.values(share(d)).reduce((a, o) => a + sum(o), 0);
   /* A building climbs one card at a time. top: highest rank it can reach ; gap: missing rank that makes higher cards useless, or 0. */
   function chain(d, ref) {
     const n = ranks(d, ref); let top = 0;
@@ -308,16 +319,19 @@ const MFDecks = (function () {
       if (v) d.n[key] = v; else delete d.n[key];
       save(); return true;
     },
-    points: points, unplaced: unplaced,
-    /* Moves one point of a lineage in or out of a characteristic: free, and as often as wanted. */
-    setPoint: function (ref, stat, by) {
-      const d = cur(), p = points(d, ref), v = (p[stat] || 0) + by;
-      if (v < 0 || v > STAT_POINTS.each || statsOfRef(ref).indexOf(stat) < 0 || (by > 0 && unplaced(d, ref) < by)) return false;
+    budget: budget, points: points, unplaced: unplaced,
+    /* Points this card can still take, its own level and those left in the deck being the limits. */
+    room: (d, key) => Math.min(unplaced(d), MFCollection.level(key) - sum(points(d, key))),
+    /* Moves one point in or out of a characteristic of a card of the deck: free, and as often as wanted. */
+    setPoint: function (key, stat, by) {
+      const d = cur(), m = RANK_KEY.exec(key); if (!m || !copies(d, key) || statsOfRef(m[1]).indexOf(stat) < 0) return false;
+      const all = share(d), p = all[key] || {}, v = (p[stat] || 0) + by;
+      if (v < 0 || v > STAT_POINTS.each || (by > 0 && this.room(d, key) < by)) return false;
       if (v) p[stat] = v; else delete p[stat];
-      d.p = d.p || {}; d.p[ref] = p; save(); return true;
+      all[key] = p; d.p = all; save(); return true;
     },
-    /* What the buildings of a match may buy, lineage by lineage (makeWorld, opts.points). */
-    limits: function (faction) { const out = {}; for (const ref of MFCollection.lineages(faction)) out[ref] = points(chosen(faction), ref); return out; },
+    /* What a match needs to know of them (makeWorld, opts.points). */
+    limits: (faction) => share(chosen(faction)),
     /* Takes out of the current deck what the player does not own. */
     trim: function () {
       const d = cur();

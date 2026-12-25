@@ -192,7 +192,7 @@ const Duel = (function () {
   function close(m) {
     if (m.why === 'desync' || m.why === 'long' || m.why === 'line') { if (match.stake) settle(match.id, room.token, m); match = null; error = text(m.why); MFUI.mode = 'multi'; changed(); return; }
     if (world.state === 'playing') { world.state = 'over'; world.winner = m.winner; world.forfeit = m.why === 'forfeit'; }
-    if (match.stake && room) { const r = settle(match.id, room.token, m); if (r && r.won) world.spoils = { embers: 0, omen: false, keys: [], tier: m.tier }; else if (r) world.lost = r.lost; }
+    if (match.stake && room) { const r = settle(match.id, room.token, m); if (r && r.won) world.spoils = { embers: 0, tier: m.tier }; else if (r) world.lost = r.lost; }
     match.ended = m; if (room) pick(false); changed();   // the deck may have lost cards: the other player sees whether it can still be staked
   }
   /* After the match: the same pantheons and decks again, once both have asked. */
