@@ -44,7 +44,18 @@ function skill(u, fx) {
 /* Changes the stats of the rank (computeStats), at birth or when they are worked out again. */
 function skillStats(st, ref, ids) {
   const S = LINEAGE_SKILLS[ref].skills;
-  for (const id of ids) { const n = S[id].n; if (S[id].fx === 'scent') st.vision *= 1 + n.vision; if (S[id].fx === 'maw') st.maw = n.preys; }
+  for (const id of ids) {
+    const n = S[id].n;
+    switch (S[id].fx) {
+      case 'scent': st.vision *= 1 + n.vision; break;
+      case 'maw': st.maw = n.preys; break;
+      case 'reach': st.range *= 1 + n.reach; break;
+      case 'cry': st.capacites = st.capacites.map((c) => c.behavior === 'charge' ? Object.assign({}, c, { cost: c.cost * n.cost }) : c); break;
+      case 'teeth':   // copies: the tables of js/data.js are shared by every creature
+        st.capacites = st.capacites.map((c) => c.behavior === 'rally' && c.squadCount ? Object.assign({}, c, { squadCount: c.squadCount + n.men }) : c);
+        if (st.gauges && st.gauges.charisme) st.gauges = Object.assign({}, st.gauges, { charisme: Object.assign({}, st.gauges.charisme, { regen: st.gauges.charisme.regen * n.haste }) });
+    }
+  }
   return st;
 }
 
@@ -76,7 +87,12 @@ function updateSkills(world, dt) {
   if (world.skillFx) { for (const f of world.skillFx) f.t -= dt; world.skillFx = world.skillFx.filter((f) => f.t > 0); }
   if (!world.skilled) return;   // no creature with a skill was ever born
   const herds = [];
-  for (const u of world.units) { u.herd = 0; if (u.dead || !u.skills) continue; const n = skill(u, 'herd'); if (n) herds.push({ u: u, n: n }); }
+  for (const u of world.units) {
+    u.herd = 0; if (u.feud && ((u.feudT -= dt) <= 0 || u.feud.dead)) u.feud = null;
+    if (u.dead || !u.skills) continue;
+    const n = skill(u, 'herd'), hymn = skill(u, 'hymn'); if (n) herds.push({ u: u, n: n });
+    if (hymn) { let men = 1; for (const a of world.units) if (a !== u && !a.dead && a.side === u.side && a.creatureId === u.creatureId && groundDist(a, u.x, u.y) <= hymn.radius && ++men >= hymn.men) break; u.choir = men >= hymn.men; }
+  }
   for (const h of herds) for (const a of world.units) if (a !== h.u && !a.dead && a.side === h.u.side && groundDist(a, h.u.x, h.u.y) <= h.n.radius) a.herd = Math.max(a.herd, h.n.dr);   // two guardians do not add up
   if (world.pools) {
     for (const P of world.pools) {
@@ -89,6 +105,7 @@ function updateSkills(world, dt) {
 /* Each step of a living creature that has skills. foes: living creatures of the other side ; fights: its prey is within reach. */
 function updateSkilled(world, u, dt, fights) {
   if (u.frenzyT > 0) u.frenzyT -= dt;
+  if (u.creatureId === 'oly_hoplite') updatePhalanx(world, u, dt, fights);
   const howl = skill(u, 'howl'), gate = skill(u, 'threshold'), foam = skill(u, 'foam'), tail = skill(u, 'tail'), dir = u.side === 'left' ? 1 : -1;
   if (howl) {
     if (fights && !(u.calm < howl.calm)) {
@@ -122,6 +139,51 @@ function updateSkilled(world, u, dt, fights) {
     }
   }
 }
+/* The same, for the lineage of the Phalanx. */
+function updatePhalanx(world, u, dt, fights) {
+  const rest = skill(u, 'rest'), kneel = skill(u, 'kneel'), stone = skill(u, 'stone'), hymn = skill(u, 'hymn');
+  if (rest) {
+    const L = platoonLeader(u), hp = L && L.pool != null ? L.pool : u.hp;
+    if (fights || hp < u.restHp) u.restT = 0; else u.restT = (u.restT || 0) + dt;
+    if (u.restT >= rest.calm + 1) { u.restT -= 1; if (skillHeal(u, u.maxHp * rest.heal)) skillFx(world, 'rest', u, 0.7); }   // once per second, a second after the calm began
+    u.restHp = L && L.pool != null ? L.pool : u.hp;
+  }
+  if (kneel) {   // he marches as soon as nothing is within reach of his spear
+    const was = u.stillT || 0; u.stillT = fights || !canMove(u) ? was + dt : 0;
+    if (was < kneel.after && u.stillT >= kneel.after) skillFx(world, 'kneel', u, 0.6);
+  }
+  if (stone && u.squadCalled && !u.stoned) {   // kept in hand after the Call, until two enemies are close enough to blame each other
+    const near = foesOf(world, u.side).filter((e) => !hasStatus(e, 'immuneRanged') && groundDist(e, u.x, u.y) <= stone.radius);
+    if (near.length > 1) { u.stoned = true; for (const e of near) { feudWith(e, nearestTo(near.filter((o) => o !== e), e.x, e.y, Infinity), stone.dur); skillFx(world, 'stone', u, stone.dur, { to: e.id }); } }
+  }
+  if (hymn && u.choir && fights) { const p = world.players[u.side]; if (!(p.hymnT > world.t)) { p.hymnT = world.t + 1.6; skillFx(world, 'hymn', u, 0.9); } }   // one wave for the whole choir
+}
+/* This creature has to fight that one for a while, whatever its side (read by acquireTarget, after the apple of discord). */
+function feudWith(u, foe, dur) { u.feud = foe; u.feudT = dur; }
+/* Life given back, to the common pool of a formed square. False if there was nothing to heal. */
+function skillHeal(u, amount) {
+  const L = platoonLeader(u), chief = u.squad ? u : u.squadLeaderRef, jar = chief && skill(chief, 'jar'), more = Math.max(1, Math.round(amount)), pooled = Math.round(more * (jar ? 1 + jar.hp : 1));
+  if (L && L.pool != null) { if (L.pool >= L.poolMax) return false; L.pool = Math.min(L.poolMax, L.pool + pooled); return true; }
+  if (u.hp >= u.maxHp) return false;
+  u.hp = Math.min(u.maxHp, u.hp + more); if (chief && chief.poolClosed != null) chief.poolClosed += pooled;   // the square may open again with what he has recovered
+  return true;
+}
+/* A blow has just brought him to nothing. True: he stands up again, once in his life. */
+function skillStands(world, u) {
+  const n = skill(u, 'five'); if (!n || u.risen) return false;
+  u.risen = true; u.hp = Math.max(1, Math.round(u.maxHp * n.left)); skillFx(world, 'five', u, 1.2); return true;
+}
+/* The chief has just closed his square. */
+function skillSquare(world, u) {
+  const n = skill(u, 'battle'); if (skill(u, 'jar')) skillFx(world, 'jar', u, 0.9);
+  if (!n || u.battleT > world.t) return;
+  const men = [u].concat(u.squad.filter((m) => m && !m.dead)); let some = false;
+  for (const e of foesOf(world, u.side)) if (!hasStatus(e, 'immuneRanged') && groundDist(e, u.x, u.y) <= n.radius) { some = true; feudWith(e, nearestTo(men, e.x, e.y, Infinity), n.dur); }
+  if (some) { u.battleT = world.t + n.every; skillFx(world, 'battle', u, 1, { r: n.radius }); }
+}
+/* Part of a shot (creature or tower, no magic) that goes through ; of any blow. */
+function skillCover(world, u) { const n = skill(u, 'cover'); if (!n) return 1; if (!(u.coverT > world.t)) { u.coverT = world.t + 0.6; skillFx(world, 'cover', u, 0.35); } return 1 - n.less; }
+function skillGuard(u) { const n = skill(u, 'kneel'); return n && u.stillT >= n.after ? 1 - n.less : 1; }
 /* The most wounded prey within reach of its jaws ; null: the nearest enemy, as usual. */
 function scentedPrey(u, list) {
   if (!skill(u, 'scent')) return null;
@@ -134,12 +196,19 @@ function scentedPrey(u, list) {
   return best && { t: best, d: bd };
 }
 /* A blow is about to be dealt: by how much the skills of the one who strikes multiply it. */
-function skillMight(u, prey) { const leap = prey.creatureId && skill(u, 'leap'); return leap && !(u.bitten && u.bitten.indexOf(prey.id) >= 0) ? 1 + leap.more : 1; }
+function skillMight(u, prey) {
+  const leap = prey.creatureId && skill(u, 'leap'), butt = prey.creatureId && skill(u, 'butt'), second = u.spearWall && skill(u, 'second'); let f = 1;
+  if (leap && !(u.bitten && u.bitten.indexOf(prey.id) >= 0)) f *= 1 + leap.more;
+  if (butt) { const P = platoonPool(prey) || prey; if (P.hp < P.maxHp * butt.under) f *= butt.times; }   // the life of a formed square is that of all its men
+  if (second) f *= 1 + second.more;   // he strikes over the shoulder of an ally of the wall (hasInterposingPhalange)
+  return f;
+}
 /* The blow has landed, and took `lost` life. melee: given by the body of `attacker`. */
 function skillStruck(world, attacker, target, lost, melee) {
   if (attacker.skills && target.creatureId) {
     if (skill(attacker, 'leap') && !(attacker.bitten && attacker.bitten.indexOf(target.id) >= 0)) { (attacker.bitten = attacker.bitten || []).push(target.id); skillFx(world, 'leap', attacker, 0.45, { to: target.id }); }
-    const raw = skill(attacker, 'raw');
+    const raw = skill(attacker, 'raw'), butt = skill(attacker, 'butt');
+    if (butt && target.hp + lost < target.maxHp * butt.under && !(attacker.buttT > world.t)) { attacker.buttT = world.t + 0.5; skillFx(world, 'butt', attacker, 0.4, { to: target.id }); }
     if (raw && lost > 0 && !attacker.dead && attacker.hp < attacker.maxHp) { attacker.hp = Math.min(attacker.maxHp, attacker.hp + Math.max(1, Math.round(lost * raw.heal))); if (!(attacker.fedT > world.t)) { attacker.fedT = world.t + 0.5; skillFx(world, 'raw', attacker, 0.5, { to: target.id }); } }
     if (target.dead) skillKill(world, attacker, target);
   }
@@ -153,5 +222,8 @@ function skillKill(world, u, prey) {
   const rush = skill(u, 'rush'); if (rush && !u.dead) { u.frenzyT = rush.dur; skillFx(world, 'rush', u, 0.6); }
   if (skill(u, 'chain')) u.bitten = null;
 }
-/* How much faster it moves and strikes. */
-function skillPace(u) { return u.frenzyT > 0 ? 1 + skill(u, 'rush').more : 1; }
+/* How much faster it marches (move) or strikes. It only marches when nothing is within its reach. */
+function skillPace(u, move) {
+  const n = skill(u, move ? 'run' : 'hymn'), f = u.frenzyT > 0 ? 1 + skill(u, 'rush').more : 1;
+  return n && (move || u.choir) ? f * (1 + n.more) : f;
+}

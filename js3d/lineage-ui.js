@@ -112,17 +112,20 @@ const LineageUI = (function () {
   let was = tall(); window.addEventListener('resize', () => { const t = tall(); if (t !== was) MFMenu.redraw('lignee'); was = t; });
 
   /* --- During a match: the skills within reach, above the hand (docs/24 « Pendant la partie »). The game never stops. --- */
-  let shut = false, counted = 0;   // the player has folded the choice ; points waiting at the last look: a new one opens it again
+  let shut = false, counted = {}, asked = '';   // the player has folded the choice ; points of each lineage at the last look: a new one opens the choice again, on that lineage ; the lineage shown
   const waiting = () => { const p = player(); return p.trees && world.state === 'playing' ? Object.keys(p.trees).filter((r) => skillsOpen(p, r).length) : []; };
   const hud = {
     key: () => {
-      const p = player(), l = waiting(), n = l.reduce((a, r) => a + treePoints(p, r), 0); if (n > counted) shut = false; counted = n;
-      return l.length ? l.map((r) => r + treePoints(p, r) + skillsOpen(p, r).join('') + bestRank(p, r)).join('|') + shut + MFUI.controlledSide : '';
+      const p = player(), l = waiting(), now = {};
+      for (const r of l) { now[r] = treePoints(p, r); if (now[r] > (counted[r] || 0)) { shut = false; asked = r; } }
+      counted = now; if (l.indexOf(asked) < 0) asked = l[0] || '';
+      return l.length ? asked + l.map((r) => r + treePoints(p, r) + skillsOpen(p, r).join('') + bestRank(p, r)).join('|') + shut + MFUI.controlledSide : '';
     },
     html: () => {
-      const p = player(), r = waiting()[0], path = (MFCollection.line(r) || { path: [] }).path, open = skillsOpen(p, r), name = creatureName(r, bestRank(p, r));
+      const p = player(), r = asked, path = (MFCollection.line(r) || { path: [] }).path, open = skillsOpen(p, r), name = creatureName(r, bestRank(p, r));
       const one = (id) => { const S = skillsOf(r)[id], on = path.indexOf(id) >= 0; return `<button type="button" class="mfh-pick${on ? ' is-path' : ''}" data-act="skill" data-id="${r}/${id}">${TreeArt.medal(S.icon, SKILL_TREE[id].rank, 'own')}<span><b>${esc(S.nom())}</b><small>${esc(skillText(r, id))}</small>${on ? `<em>${esc(tr('Sur votre voie'))}</em>` : ''}</span></button>`; };
-      return `<div class="mfh-treebar"><button type="button" class="mfh-treebadge" data-act="skills" aria-expanded="${!shut}">${LEAF}<b>${counted}</b><span>${esc(fill(counted > 1 ? tr('{0} : compétences à choisir') : tr('{0} : une compétence à choisir'), name))}</span></button><button type="button" class="mfh-treebadge" data-act="tree" data-id="${r}">${esc(tr("Voir l'arbre"))}</button></div>${shut ? '' : `<div class="mfh-picks" role="group" aria-label="${esc(tr('Choisir une compétence, pour toute la partie'))}">${open.map(one).join('')}</div>`}`;
+      const badge = (x) => `<button type="button" class="mfh-treebadge" data-act="skills" data-id="${x}" aria-expanded="${x === r && !shut}">${LEAF}<b>${counted[x]}</b><span>${esc(x !== r ? creatureName(x, bestRank(p, x)) : fill(counted[x] > 1 ? tr('{0} : compétences à choisir') : tr('{0} : une compétence à choisir'), name))}</span></button>`;
+      return `<div class="mfh-treebar">${waiting().map(badge).join('')}<button type="button" class="mfh-treebadge" data-act="tree" data-id="${r}">${esc(tr("Voir l'arbre"))}</button></div>${shut ? '' : `<div class="mfh-picks" role="group" aria-label="${esc(tr('Choisir une compétence, pour toute la partie'))}">${open.map(one).join('')}</div>`}`;
     },
     live: () => {},
   };
@@ -133,7 +136,7 @@ const LineageUI = (function () {
   /* r: a lineage, or '' for the one that has a point to spend, else the one selected, else the first. The same button closes. */
   function consult(r) {
     const l = trees(), s = MFUI.selected; if (!l.length) return; if (big && (!r || r === big)) { big = ''; return; }
-    show(r || waiting()[0] || (s && l.indexOf(s.creatureId) >= 0 ? s.creatureId : l[0]));
+    show(r || (waiting().length && asked) || (s && l.indexOf(s.creatureId) >= 0 ? s.creatureId : l[0]));
   }
   function show(r) { const p = player(), open = skillsOpen(p, r); big = r; of = world; held = MFUI.selected; fresh = true; on = pathOf(r).find((id) => open.indexOf(id) >= 0) || open[0] || p.trees[r].chosen.slice(-1)[0] || 'A1'; Sound.select(); }
   const book = {
@@ -168,5 +171,5 @@ const LineageUI = (function () {
   /* The end of a match: what each lineage learnt. */
   const gained = (w) => (!w.mastery || !w.mastery.length ? '' : `<p class="mfm-gain mfl-gain">${w.mastery.map((m) => esc(fill(tr('{0} : maîtrise +{1}'), nameOf(m.ref), m.gain) + (m.to > m.from ? ', ' + fill(tr('niveau {0} !'), m.to) : ''))).join('<br>')}</p>`);
   TreeArt.init();
-  return { show: (r) => { ref = r; tab = 'arbre'; at = 'A1'; }, page: page, painted: painted, arrival: arrival, act: act, hud: hud, book: book, trees: trees, leaf: LEAF, consult: consult, look: (id) => { on = id; Sound.select(); }, reading: () => !!big, close: () => { const was = !!big; big = ''; return was; }, pick: pick, fold: () => { shut = !shut; }, skillsFor: skillsFor, note: note, gained: gained };
+  return { show: (r) => { ref = r; tab = 'arbre'; at = 'A1'; }, page: page, painted: painted, arrival: arrival, act: act, hud: hud, book: book, trees: trees, leaf: LEAF, consult: consult, look: (id) => { on = id; Sound.select(); }, reading: () => !!big, close: () => { const was = !!big; big = ''; return was; }, pick: pick, turn: (r) => { if (r !== big) show(r); }, fold: (r) => { if (r && r !== asked) { asked = r; shut = false; } else shut = !shut; }, skillsFor: skillsFor, note: note, gained: gained };
 })();

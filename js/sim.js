@@ -684,6 +684,7 @@ function applyChargeAres(world, u, cap, x, y) {
   u.chargeDmg = Math.max(1, Math.round(u.dmg * P.dmgMult));              // dégâts de piétinement figés au cast
   u.chargeAttack = cap.attack || 'perce';
   u.chargeHit = new Set();                                               // ids des ennemis DÉJÀ piétinés (chacun une fois)
+  if (u.skills) { u.stillT = 0; if (skill(u, 'cry')) skillFx(world, 'cry', u, 0.7); }   // docs/24
   u.anim = 'walk';                                                       // le renderer joue le clip de course (pas idle) → pas de glissement
   fxBurst(u.x, u.y - 6, '#ffcaa0', 14, 60); addShake(5);                 // burst/shake de départ
 }
@@ -774,6 +775,7 @@ function spawnSquad(world, chief, cap) {
     m.squadSlot = s;   // POSTE de l'escorte (offset {f,l} du carré) : figé à l'appel → azimut de secteur stable (ciblage Défense ultime)
     chief.squad.push(m);
   }
+  if (chief.skills && skill(chief, 'teeth')) for (const m of chief.squad) skillFx(world, 'teeth', m, 0.8);
   if (chief.squad.length < n && typeof console !== 'undefined')
     console.log('Escouade du Champion tronquée par unitCap (' + chief.squad.length + '/' + n + ')');
 }
@@ -824,6 +826,7 @@ function toggleSquare(world, u) {
   //   proportionnellement (uniforme) puis l'efface — chaque membre repart avec une blessure identique.
   if (u.squareOn) openPool(u);
   else { redistributePool(u); u.poolClosed = u.pool; u.pool = null; u.poolMax = null; }   // mémorise le pool à la FERMETURE (anti yo-yo, docs/14 §9.1)
+  if (u.squareOn && u.skills) skillSquare(world, u);
   fxBurst(u.x, u.y - 6, u.squareOn ? '#bcd8ff' : '#8899aa', 12, 55); addShake(2);
 }
 
@@ -855,6 +858,7 @@ function openPool(chief) {
   let pool = 0, poolMax = 0;
   if (!chief.dead) { pool += chief.hp; poolMax += chief.maxHp; }
   if (chief.squad) for (const m of chief.squad) if (m && !m.dead) { pool += m.hp; poolMax += m.maxHp; }
+  const jar = chief.skills && skill(chief, 'jar'); if (jar) { pool = Math.round(pool * (1 + jar.hp)); poolMax = Math.round(poolMax * (1 + jar.hp)); }   // docs/24
   if (chief.poolClosed != null) pool = Math.min(pool, chief.poolClosed);
   chief.pool = pool; chief.poolMax = poolMax;
 }
@@ -879,7 +883,10 @@ function collapsePlatoon(world, chief) {
   if (chief.squad) for (const m of chief.squad) if (m && !m.dead) members.push(m);
   chief.pool = null; chief.poolMax = null;
   for (const m of members) { m.hp = 0; handleDeath(world, m); }
-  if (!chief.dead) { chief.hp = 0; handleDeath(world, chief); }
+  if (chief.dead) return;
+  chief.hp = 0;
+  if (chief.skills && skillStands(world, chief)) { chief.squad = null; chief.squareOn = false; chief.poolClosed = null; }   // alone, all his men are dead
+  else handleDeath(world, chief);
 }
 
 /* Mort INSTANTANÉE convertie en dégât de POOL (docs/14 §9.1). Contre un membre d'un peloton FORMÉ, une source de mort
@@ -917,7 +924,7 @@ function applyHpLoss(world, target, dealt) {
     if (L.pool <= 0) collapsePlatoon(world, L);
   } else {                                        // hors carré → hp individuel + mort normale à 0
     target.hp -= dealt;
-    if (target.hp <= 0) handleDeath(world, target);
+    if (target.hp <= 0 && !(target.skills && skillStands(world, target))) handleDeath(world, target);
   }
 }
 
@@ -2331,6 +2338,7 @@ function damage(world, target, amount, attack, attacker) {
   const ward = isBuilding || isSancT ? osirisStoneAt(osirisLevel(world, target.side)) : target.creatureId ? osirisAllies(world, target.side) : 0;
   if (ward > 0) dealt = Math.max(1, Math.round(dealt * (1 - ward)));
   if (target.herd > 0) dealt = Math.max(1, Math.round(dealt * (1 - target.herd)));   // beside a guardian of the herd (js/skills.js)
+  if (target.skills) dealt = Math.max(1, Math.round(dealt * skillGuard(target)));
   const praised = armedBy(world, target); if (praised) dealt = Math.max(1, Math.round(dealt * (1 - praised.guard)));
   const dusk = twilight(world), byCreature = !!(attacker && attacker.creatureId);
   if (isSancT && byCreature && attacker.side !== target.side) target.touched = true;   // struck by a creature, not by a power: the challenge of Poseidon (js/trials.js)
@@ -2620,13 +2628,13 @@ function canAttack(u) {
   return true;
 }
 function moveFactor(u) {
-  let f = u.skills ? skillPace(u) : 1;
+  let f = u.skills ? skillPace(u, true) : 1;
   if (!u.statuses || u.statuses.length === 0 || (u.skills && skill(u, 'chain'))) return f;
   for (const s of u.statuses) if (s.slowMove < 1) f *= s.slowMove;
   return f;
 }
 function attackFactor(u) {
-  let f = u.skills ? skillPace(u) : 1;
+  let f = u.skills ? skillPace(u, false) : 1;
   if (!u.statuses || u.statuses.length === 0 || (u.skills && skill(u, 'chain'))) return f;
   for (const s of u.statuses) if (s.slowAttack < 1) f *= s.slowAttack;
   return f;
@@ -2957,6 +2965,7 @@ function acquireInSector(u, chief, list) {
  * carré défait, escorte libérée à la mort du chef) → ciblage normal INCHANGÉ (aucune branche parasite). */
 function acquireTarget(u, list) {
   if (u.grudge && !u.grudge.dead && u.grudge.hp > 0) return { t: u.grudge, d: SimMath.hypot(u.grudge.x - u.x, (u.grudge.y - u.y) * 0.7) };   // apple of discord
+  if (u.feud && !u.feud.dead && u.feud.hp > 0) return { t: u.feud, d: SimMath.hypot(u.feud.x - u.x, (u.feud.y - u.y) * 0.7) };   // stone of Cadmus, call of the square (js/skills.js)
   if (u.squadLeader != null && u.squadSlot) {
     const chief = u.squadLeaderRef;
     if (chief && !chief.dead && chief.squareOn) return acquireInSector(u, chief, list);
@@ -2975,9 +2984,9 @@ function acquireTarget(u, list) {
  * multiplicative plafonnée = min(drCap, count × drPerAlly). Reste un % (jamais une annulation → l'AoE/venin punit
  * encore le regroupement). Utilisée par updateFormations (persistance sur u.shieldWallDR) ET par damage() (via la
  * valeur persistée), pour qu'il n'existe qu'UNE source de vérité. */
-function shieldWallDR(count) {
+function shieldWallDR(count, perAlly) {
   if (!CFG.phalange || count <= 0) return 0;
-  return Math.min(CFG.phalange.drCap, count * CFG.phalange.drPerAlly);
+  return Math.min(CFG.phalange.drCap, count * (perAlly || CFG.phalange.drPerAlly));
 }
 
 function updateFormations(world) {
@@ -2993,7 +3002,8 @@ function updateFormations(world) {
       if (dx * dx + dy * dy <= r2) { n++; if (n >= cap) break; }
     }
     u.formCount = n;
-    u.shieldWallDR = shieldWallDR(n);   // persisté : lu à l'identique par damage() ce frame (une seule formule)
+    const S = u.skills && skill(u, 'shoulder');   // docs/24
+    u.shieldWallDR = shieldWallDR(n, S ? S.each : 0);   // persisté : lu à l'identique par damage() ce frame (une seule formule)
   }
 }
 
@@ -3424,7 +3434,7 @@ function updateWorld(world, dt) {
     let spd = u.speed * moveFactor(u);   // vitesse effective
     // BASCULE Défense ultime (docs/14 §9.1) : le Champion ralentit quand son carré est formé (posture). Les escortes
     //   sont placées par updateSquad (position overridée) → seul le Champion (u.squareOn) porte ce ralenti d'avance.
-    if (u.squareOn && CFG.phalange && CFG.phalange.defenseUltime) spd *= (CFG.phalange.defenseUltime.slowMul || 1);
+    if (u.squareOn && CFG.phalange && CFG.phalange.defenseUltime && !(u.skills && skill(u, 'jar'))) spd *= (CFG.phalange.defenseUltime.slowMul || 1);
     // SYNASPISMOS — ATTENTE/COALESCENCE (docs/14 §9.1) : un porteur de 1re ligne avec un créneau libre + un traînard
     //   rattrapable (u.formHold, posé par alignFormations au pas précédent) RALENTIT son avance (×holdSlow) pour laisser
     //   le traînard combler le créneau SUR LE CÔTÉ. BORNÉ : au-delà de holdMax (s) cumulées, ou si l'attente cesse,
@@ -3680,7 +3690,7 @@ function updateWorld(world, dt) {
       if (pr.trait) applyTraitHit(world, pr.src, pr.target, pr.trait);
       else if (pr.aoe) applyAbilityStrike(world, pr.src, pr.side, pr.tx, pr.ty, pr.dmg, pr.attack, pr.aoeRadius);
       else if (pr.target && !pr.target.dead) {
-        const hit = pr.dmg * (1 - (pr.attack !== 'magie' && artefactRule(pr.target, 'shotGuard') || 0));   // Peau du lion de Némée : tirs des créatures et des tours, ni magie ni capacités
+        const hit = pr.dmg * (1 - (pr.attack !== 'magie' && artefactRule(pr.target, 'shotGuard') || 0)) * (pr.attack !== 'magie' && pr.target.skills ? skillCover(world, pr.target) : 1);   // Peau du lion de Némée : tirs des créatures et des tours, ni magie ni capacités
         if (!damage(world, pr.target, hit, pr.attack, pr.src)) artefactHit(world, pr.src, pr.target, hit, pr.attack, true);
       }
       else fxHit(pr.x, pr.y, pr.c);

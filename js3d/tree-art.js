@@ -32,6 +32,21 @@ const TreeArt = (function () {
     gate: `<path d="M4 16L24 4L44 16V20H4Z"/><path d="M7 22H13V40H7ZM35 22H41V40H35ZM4 41H44V45H4ZM18 22H21V40H18ZM22.500 22H25.500V40H22.500ZM27 22H30V40H27Z"/>`,
     key: `<g transform="rotate(40 24 24)"><circle cx="24" cy="11" r="7.500" fill="none" stroke="currentColor" stroke-width="5"/><path d="M21.500 18H26.500V45H21.500ZM26 33H35V38H26ZM26 40H33V45H26Z"/></g>`,
     tail: `${L('M6 42Q38 44 38 27Q38 13 26 14Q17 16 20 24', 6)}<path d="M12 24H29L21 36Z"/>`,
+    spear: `<g transform="rotate(45 24 24)"><path d="M24-4L31 10L26.500 16V52H21.500V16L17 10Z"/></g>`,
+    shield: `<path fill-rule="evenodd" d="M24 4A20 20 0 1 0 24.100 4ZM24 9A15 15 0 1 1 23.900 9Z"/><circle cx="24" cy="24" r="8"/>`,
+    run: `<path d="M17 5H29L28 24L42 32Q46 35 43 40H17Q13 40 13 35Z"/>${L('M2 14H11M4 23H11M2 32H9', 3)}`,
+    wall: `<circle cx="33" cy="24" r="13"/><circle cx="15" cy="24" r="15" fill="#1C1018"/><circle cx="15" cy="24" r="13"/><g fill="#1C1018"><circle cx="15" cy="24" r="4"/><circle cx="37" cy="24" r="3"/></g>`,
+    rows: `${[0, 13, 26].map(y => `<path d="M3 ${y + 9}H30V${y + 4}L45 ${y + 11}L30 ${y + 18}V${y + 13}H3Z"/>`).join('')}`,
+    butt: `<path d="M21 2H27V17H32V22H16V17H21ZM17 25H31L24 47Z"/>`,
+    ant: `<circle cx="24" cy="9" r="6"/><circle cx="24" cy="21" r="5.500"/><ellipse cx="24" cy="36" rx="8" ry="10"/>${L('M20 4L15 0M28 4L33 0M19 20L9 13M29 20L39 13M19 23H7M29 23H41M20 26L10 36M28 26L38 36', 2.600)}`,
+    teeth: `<path d="M4 6Q12 1 18 7Q19 20 11 29Q3 19 4 6ZM30 6Q38 1 44 7Q45 20 37 29Q29 19 30 6ZM17 24Q24 18 31 24Q32 36 24 46Q16 36 17 24Z"/>`,
+    kneel: `<path d="M6 13A15 17 0 1 0 6.100 13Z" transform="translate(12 -2)"/>${L('M20 40L46 6', 4)}<path d="M10 41H40V46H10Z"/>`,
+    lyre: `${L('M13 6Q6 20 13 33Q24 42 35 33Q42 20 35 6', 5)}${L('M11 12H37', 4)}${L('M19 14V34M24 14V36M29 14V34', 2)}`,
+    stone: `<path d="M14 8L30 4L42 15L39 30L24 35L9 28L6 16Z"/>${L('M12 40L7 46M24 41V47M36 38L42 44', 3.400)}`,
+    five: `${[[24, 13], [11, 21], [37, 21], [16, 37], [32, 37]].map(([x, y]) => `<path transform="translate(${x} ${y})" d="M-6 7V-2Q-6-9 0-9Q6-9 6-2V7H2V0H-2V7Z"/>`).join('')}`,
+    cry: `<path d="M8 44V22Q8 6 23 5Q35 5 37 18L30 20V27L37 30V44H27V33H19V44Z"/>${L('M41 12Q46 17 45 24', 3)}<path d="M10 8Q22-3 36 6L33 9Q22 3 13 11Z"/>`,
+    square: `${[8, 24, 40].flatMap(x => [8, 24, 40].map(y => x === 24 && y === 24 ? '<path d="M24 14L27 21L34 24L27 27L24 34L21 27L14 24L21 21Z"/>' : `<circle cx="${x}" cy="${y}" r="5.500"/>`)).join('')}`,
+    jar: `<path d="M17 3H31V9H29Q41 14 41 26Q40 39 29 45H19Q8 39 7 26Q7 14 19 9H17Z"/>${L('M11 12Q2 13 5 22M37 12Q46 13 43 22', 3)}`,
   };
   /* A medal: crowned with rays when owned, plain disc otherwise. */
   function medal(icon, rank, state) {

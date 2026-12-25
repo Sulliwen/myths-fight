@@ -494,9 +494,9 @@ const HUD3D = (function () {
       if (powerUnlocked(p, +id)) tryDivineMode(+id); else { cancelPlacing(); MFUI.divineMode = null; MFUI.abilityMode = null; setSelection(MFUI, [p.sanctuaire]); Sound.select(); }
     }
     else if (name === 'skill') LineageUI.pick(id);
-    else if (name === 'skills') LineageUI.fold();
+    else if (name === 'skills') LineageUI.fold(id);
     else if (name === 'tree') LineageUI.consult(id);
-    else if (name === 'tree-of') LineageUI.consult(id);
+    else if (name === 'tree-of') LineageUI.turn(id);
     else if (name === 'tree-look') LineageUI.look(id);
     else if (name === 'tree-close') LineageUI.close();
     else if (name === 'raaim') said({ k: 'manual' }, (r) => Sound.divineToggle('ra_aim', r.manual));

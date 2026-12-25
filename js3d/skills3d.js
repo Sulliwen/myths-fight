@@ -9,6 +9,9 @@ const Skills3D = (() => {
   const MARKS = {
     howl: { c: '#C98A4B', from: 6 }, gate: { c: '#7A5BB0', at: 'to', from: 26, r: 9 }, tail: { c: '#86B04E', from: 6, half: true }, leap: { c: '#FF8A45', at: 'to', from: 5, r: 17 },
     raw: { c: '#C8372A', from: 15, r: 6 }, snakes: { c: '#86B04E', at: 'to', from: 5, r: 12 }, spikes: { c: '#DCCDB0', at: 'to', from: 5, r: 10 }, rush: { c: '#FF8A45', from: 5, r: 24 },
+    // the Phalanx
+    butt: { c: '#C98A4B', at: 'to', from: 15, r: 5 }, cover: { c: '#A9C6E6', from: 6, r: 11 }, rest: { c: '#CBD9B2', from: 5, r: 11 }, kneel: { c: '#DCCDB0', from: 15, r: 9 }, hymn: { c: '#F2C14E', from: 6, r: 32 },
+    teeth: { c: '#DCCDB0', from: 2, r: 12 }, stone: { c: '#C8372A', at: 'to', from: 8, r: 11 }, five: { c: '#F2C14E', from: 4, r: 22 }, cry: { c: '#C8372A', from: 6, r: 34 }, battle: { c: '#C8372A', from: 6 }, jar: { c: '#C98A4B', from: 34, r: 22 },
   };
   const live = new Map(), UP = 0.06, geo = {};   // mark, pool or creature of the simulation → mesh
   const shape = (k) => geo[k] || (geo[k] = (k === 'disc' ? new THREE.CircleBufferGeometry(1, 36) : k === 'half' ? new THREE.RingBufferGeometry(0.8, 1, 28, 1, Math.PI / 2, Math.PI) : new THREE.RingBufferGeometry(k === 'thin' ? 0.94 : 0.8, 1, 44)).rotateX(-Math.PI / 2));
