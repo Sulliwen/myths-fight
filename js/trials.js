@@ -1,7 +1,7 @@
 /* =====================================================================
  * Myths Fight — trials.js
  * « Défi des dieux » (docs/20): to win a divine power, one faces the god who holds it. A real game with the player's own deck, against a god
- * who plays his pantheon and strikes with his power, for free and at his own rhythm. Lasting until the end of the count wins the power (`hold`) ; against Poseidon, one blow on his Sanctuary (`touch`) ; against Hapy, the right measure of his river (`pails`), brought by a volunteer who must live.
+ * who plays his pantheon and strikes with his power, for free and at his own rhythm. Lasting until the end of the count wins the power (`hold`) ; against Poseidon, one blow on his Sanctuary (`touch`) ; against Hapy, the right measure of his river (`pails`), brought by a volunteer who must live ; against the gods of the three other skies, a challenge of their own (`feat`, js/feats.js).
  * Deterministic simulation only: no drawing, no input. Screens and texts: js3d/trials-ui.js. Powers won: js/decks.js (MFCollection).
  *
  * The trials themselves are numbers: TRIALS, in js/data.js.
@@ -26,11 +26,12 @@ function startTrial(world, def, pieces, won, again, pick) {
     if (me.cards && lines.length < me.cards.deck.length) initCards(me, 1 + Math.floor(world.rng() * 1e9), lines);
   }
   if (def.pails) startPails(world, again);
+  if (def.feat) startFeat(world, def, again);
   godLevel(world);
 }
 /* His power grows with time. */
 function godLevel(world) {
-  const T = world.trial, D = T.def, god = world.players.right, lvl = D.level + (D.grow ? Math.floor(T.t / D.grow) : 0);
+  const T = world.trial, D = T.def, god = world.players.right, lvl = D.level + (D.grow ? Math.floor(T.t / D.grow) : 0) + ((world.feat && world.feat.more) || 0);
   if (D.power === 0) god.divineDmgLvl = lvl - 1; else god.powerLvls[D.power] = Math.min(powerDef(god, D.power).maxLvl || 1, lvl) - 1;
 }
 /* The power he strikes with next: the Storm replaces the Lightning as soon as his level opens it. */
@@ -53,8 +54,11 @@ function godAim(world, idx) {
 function floodOn(world) {
   const T = world.trial, D = T.def, god = world.players.right, lit = !!god.toggles[D.power];
   if (T.strike > 0) { god.faveur = lit ? faveurMax(god) : 0; return; }
-  god.faveur = lit ? 0 : faveurMax(god); toggleDivine(world, god, D.power); T.strike = lit ? D.every - D.last : D.last; if (!lit) T.casts++;
+  const at = !lit && powerDef(god, D.power).targeted ? godAim(world, D.power) : null; if (!lit && powerDef(god, D.power).targeted && !at) { T.strike = TRIAL_RETRY; T.seeks = true; return; }
+  T.seeks = false; god.faveur = lit ? 0 : faveurMax(god); toggleDivine(world, god, D.power, at ? at.x : null, LANE_Y); T.strike = lit ? D.every - D.last : D.last; if (!lit) T.casts++;
 }
+/* A power that never goes out: the shield of Osiris, the anger of Sekhmet. */
+function keepLit(world) { const god = world.players.right, i = world.trial.def.power; god.faveur = faveurMax(god); if (!god.toggles[i]) toggleDivine(world, god, i); }
 /* The Aegis of Athena (docs/20): a strike she turns back falls on the thickest crowd of the god's own army, as one bolt of the same strength. */
 function mirrorStrike(world, idx, from) {
   const god = world.players.right, d = powerDef(god, 0), crit = divinePowerLvl(god, 0) >= 3, dmg = divineDmgVal(god, idx) * (crit ? 2 : 1), R = d.radius * (crit ? 1.5 : 1), foes = foesOf(world, 'left');
@@ -68,14 +72,15 @@ function updateTrial(world, dt) {
   if (world.state !== 'playing') return;
   T.t += dt; T.strike -= dt; god.gold += (D.gold || 0) * dt; godLevel(world);
   if (T.judged) { world.players.left.gold += T.judged.gold * dt; god.gold += T.judged.tribute * dt; }
-  if (D.last) floodOn(world); else if (T.strike <= 0) {
+  if (D.lit) keepLit(world); else if (D.last) floodOn(world); else if (!D.own && T.strike <= 0) {
     const idx = godPower(world), at = godAim(world, idx); T.strike = TRIAL_RETRY; T.seeks = true;
     if (at && T.aegis > 0) { mirrorStrike(world, idx, at); T.aegis--; T.strike = D.every; T.casts++; T.seeks = false; }
     else if (at && T.judged && T.judged.charm) { charmAround(world, at); T.strike = D.every; T.casts++; T.seeks = false; }   // Aphrodite
     else if (at) { god.powerCd[idx] = 0; god.faveur = divineCost(god, idx); if (castDivine(world, god, idx, at.x, at.y).ok) { T.strike = D.every; T.casts++; T.seeks = false; } }
   }
-  if (!D.last) god.faveur = 0;   // the AI never casts by itself
+  if (!D.last && !D.lit) god.faveur = 0;   // the AI never casts by itself
   if (D.pails) { const end = updatePails(world, dt); if (end) { world.state = 'over'; world.winner = end === 'won' ? 'left' : 'right'; T.fallen = end === 'lost'; } }
+  else if (D.feat) { const end = updateFeat(world, dt); if (end) { world.state = 'over'; world.winner = end === 'won' ? 'left' : 'right'; T.fallen = end === 'lost'; } }
   else if (D.touch) {   // the challenge of Poseidon: one blow of a creature on his Sanctuary
     const a = world.players.left.sanctuaire.x, b = god.sanctuaire.x; T.near = 0;
     for (const u of world.units) if (!u.dead && u.side === 'left' && u.creatureId) T.near = Math.max(T.near, Math.min(1, (u.x - a) / (b - a)));

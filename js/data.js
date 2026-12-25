@@ -1806,29 +1806,26 @@ const CARD_DECKS = {
     ...rankCards('oly_chasseur', [3, 2, 3, 2, 0, 0, 0]),
     ...rankCards('oly_limier',   [2, 2, 3, 2, 0, 0, 0]),
     ...rankCards('oly_tour',     [3, 1, 1, 0, 0, 0, 0], 'tour'),
-    // Aucun pouvoir : l'Olympe a ses épreuves (TRIALS), ses pouvoirs se gagnent.
+    // Aucun pouvoir, dans aucun des quatre : ils se gagnent tous (TRIALS).
   ],
-  // Même structure pour les quatre : 3 lignées (aux rangs 6, 4 et 4), 5 cartes de tour, et 1 pouvoir tant que le panthéon n'a pas d'épreuves.
+  // Même structure pour les quatre : 3 lignées (aux rangs 6, 4 et 4), 5 cartes de tour, sans pouvoir.
   khemet: [
     ...rankCards('khe_bia',     [4, 3, 3, 3, 2, 1, 0]),
     ...rankCards('khe_serpent', [3, 2, 3, 2, 0, 0, 0]),
-    ...rankCards('khe_chacal',  [2, 2, 2, 2, 0, 0, 0]),
+    ...rankCards('khe_chacal',  [2, 2, 3, 2, 0, 0, 0]),
     ...rankCards('khe_tour',    [3, 1, 1, 0, 0, 0, 0], 'tour'),
-    { kind: 'pouvoir', ref: 1, n: 1 },   // Bouclier d'Osiris : la Crue du Nil se gagne contre Hâpy (TRIALS)
   ],
   asgard: [
     ...rankCards('asg_berserker', [4, 3, 3, 3, 2, 1, 0]),
     ...rankCards('asg_draugr',    [3, 2, 3, 2, 0, 0, 0]),
-    ...rankCards('asg_valkyrie',  [2, 2, 2, 2, 0, 0, 0]),
+    ...rankCards('asg_valkyrie',  [2, 2, 3, 2, 0, 0, 0]),
     ...rankCards('asg_tour',      [3, 1, 1, 0, 0, 0, 0], 'tour'),
-    { kind: 'pouvoir', ref: 3, n: 1 },   // Élus d'Odin
   ],
   svarga: [
     ...rankCards('sva_rakshasa', [4, 3, 3, 3, 2, 1, 0]),
     ...rankCards('sva_naga',     [3, 2, 3, 2, 0, 0, 0]),
-    ...rankCards('sva_vanara',   [2, 2, 2, 2, 0, 0, 0]),
+    ...rankCards('sva_vanara',   [2, 2, 3, 2, 0, 0, 0]),
     ...rankCards('sva_tour',     [3, 1, 1, 0, 0, 0, 0], 'tour'),
-    { kind: 'pouvoir', ref: 1, n: 1 },   // Brasier d'Agni
   ],
 };
 /* Artefacts (docs/18 « Les artefacts ») : une carte posée sur une demeure, qui profite à toute sa lignée. « à équilibrer »
@@ -1876,7 +1873,52 @@ const TRIALS = {
     { id: 'eris', power: 4, hold: 300, ai: 'dieu', gold: 8, first: 20, every: 12, min: 2, level: 1 },
   ],
   /* pails: the challenge of the two pails (js/pails.js) ; last: seconds a power that stays lit does stay lit. */
-  khemet: [{ id: 'hapy', power: 3, pails: true, ai: 'dieu', gold: 1, first: 25, every: 45, last: 25, level: 1 }],
+  /* feat: the challenge of the god (js/feats.js, FEATS) ; hold: also how long it lasts, for Ra and Anubis ; lit: his power never goes out ; own: the challenge strikes by itself. */
+  khemet: [
+    { id: 'hapy', power: 3, pails: true, ai: 'dieu', gold: 1, first: 25, every: 45, last: 25, level: 1 },
+    { id: 'anubis', power: 2, feat: 'serments', hold: 300, ai: 'dieu', gold: 0, first: 25, every: 40, last: 22, level: 1, min: 2 },
+    { id: 'sekhmet', power: 4, feat: 'biere', ai: 'dieu', gold: 0, lit: true, level: 1 },
+    { id: 'osiris', power: 1, feat: 'morceaux', ai: 'dieu', gold: 0, lit: true, level: 3 },
+    { id: 're', power: 0, feat: 'barque', hold: 300, ai: 'dieu', gold: 0, first: 20, every: 26, last: 14, level: 1 },
+  ],
+  asgard: [
+    { id: 'thor', power: 0, feat: 'retenir', ai: 'dieu', gold: 0, first: 25, every: 14, min: 2, level: 1 },
+    { id: 'tyr', power: 4, feat: 'liens', ai: 'dieu', gold: 0, first: 25, every: 16, min: 2, level: 1 },
+    { id: 'odin', power: 3, feat: 'joute', ai: 'dieu', gold: 3, own: true, level: 1 },
+  ],
+  svarga: [
+    { id: 'agni', power: 1, feat: 'feux', ai: 'dieu', gold: 2, own: true, level: 1 },
+    { id: 'indra', power: 0, feat: 'pluies', ai: 'dieu', gold: 1, first: 25, every: 13, min: 2, level: 2 },
+    { id: 'shiva', power: 2, feat: 'danses', ai: 'dieu', gold: 2, own: true, min: 2, level: 1 },
+    { id: 'durga', power: 4, feat: 'formes', ai: 'dieu', gold: 2, own: true, level: 1 },
+    { id: 'vishnou', power: 3, feat: 'promesse', ai: 'dieu', gold: 1.5, own: true, level: 1 },
+    { id: 'brahma', power: 5, feat: 'voeu', ai: 'dieu', gold: 0, own: true, level: 1 },
+  ],
+};
+/* What each challenge is made of (docs/20, js/feats.js). Distances along the road (MAP_W), times in seconds. « à équilibrer »
+ * barque: off, from each Sanctuary to the ends of its way ; crew, haulers for full speed ; speed, back: with them, and pushed back ; near: how close one must be ; stronger: gates for one more level of the sunbeam.
+ * morceaux: want: pieces to bring ; first, every, out: when a bearer appears, how many pieces outside at once ; from: he must still be on this side ; wait: before Isis takes it back ; skin: share of the blows his army refuses at first.
+ * biere: want: jars to be drunk ; rise, calm: her anger per second, in % of damage, and what one jar takes off ; dead, r: creatures that must die within r ; last, drink, every, max: life of a jar, time she drinks, delay between two, jars at once.
+ * serments: n among list ; rank, lines, homes, gold: the limits sworn. retenir: need: ranks that must hold on, goal: seconds, for each of the three times ; reach, hand: who comes, who holds ; guard: share of the blows they take meanwhile.
+ * joute: want: right answers ; time: to answer ; back: dead sent back after a wrong one. liens: need: ranks that snap the first bonds, snap: seconds of it ; long: how long the last one waits before it tightens.
+ * pluies: want: rains ; r, need: size of the hill, creatures that carry it ; crush: share of life lost under it. feux: want: fires ; starve: seconds without a death ; min: deaths it must have eaten ; front: gap between the armies at most.
+ * danses: lead: silence before the count ; beats: seconds between the beats of each dance ; veil: the one without the ring ; count: drum strokes that give the pace before the first beat ; r, step, least, most: the flames ; dps. promesse: lo, hi: where ground may be given ; time: to choose ; stand: to last afterwards.
+ * formes: forms: their armour ; weapons: [name, type of attack], in the order of the Devi Mahatmya ; at, hp, guard: the champion ; faster: seconds less after each one held ; wound, heal: share of life. voeu: vows: [place, hour] ; hours: day, dusk, night, dawn ; river, bank: from its middle ; every: between two provocations. */
+const FEATS = {
+  barque: { off: 50, gates: 12, crew: 4, speed: 3.1, back: 2.6, near: 60, rope: 24, stronger: 3 },
+  morceaux: { want: 13, all: 14, first: 15, every: 8, out: 4, from: 400, wait: 25, reach: 24, skin: 0.25 },
+  biere: { want: 7, rise: 0.2, calm: 10, dead: 3, r: 42, last: 45, drink: 2.5, every: 8, max: 2 },
+  serments: { n: 3, list: ['tour', 'rang', 'lignees', 'demeures', 'or', 'achat'], rank: 3, lines: 2, homes: 4, gold: 300 },
+  retenir: { need: [2, 3, 5], goal: [3, 4, 5], reach: 90, hand: 36, guard: 0.2 },
+  joute: { first: 40, every: 28, time: 14, want: 5, back: 6 },
+  liens: { need: [4, 8], snap: 1.5, long: 14 },
+  pluies: { want: 7, r: 36, need: 3, crush: 0.3 },
+  feux: { want: 3, first: 25, every: 14, starve: 26, min: 3, front: 160 },
+  danses: { first: 25, every: 9, lead: 0.5, r: 58, step: 11, least: 14, most: 95, dps: 9, veil: 3, count: 2, beats: [[1.2, 1.2, 1.2, 1.2], [1.3, 1.3, 1.3, 1.3, 1.3, 1.3], [0.8, 0.8, 0.8, 0.8, 0.8, 0.8], [1.2, 1.2, 1.2, 1.2], [1.4, 1.25, 1.1, 1, 0.9, 0.8]] },
+  promesse: { first: 25, every: 25, time: 20, lo: 70, hi: 455, stand: 120 },
+  formes: { who: 'sva_rakshasa', rank: 5, at: 200, hp: 1400, guard: 0.12, first: 20, every: 9, faster: 0.4, wound: 0.3, heal: 0.06, forms: { homme: 'sansArmure', buffle: 'plaque', lion: 'ecaille', elephant: 'rembourre' },
+    weapons: [['trident', 'perce'], ['disque', 'tranchant'], ['lance', 'perce'], ['arc', 'perce'], ['foudre', 'magie'], ['baton', 'contondant'], ['epee', 'tranchant'], ['hache', 'tranchant']] },
+  voeu: { who: 'sva_rakshasa', rank: 4, hp: 380, hours: [26, 12, 20, 12], river: 26, bank: 60, every: 5, vows: [['riviere', 'crepuscule'], ['rive', 'crepuscule'], ['riviere', 'nuit'], ['rive', 'nuit']] },
 };
 /* « L'Égide d'Athéna » (docs/20, js/quests.js): the quest that lets a beginner beat Zeus. pieces: what each one asks, `n` in all, or in a single game (`best`) ; what every
  * piece brings against him: `strikes` turned back on his own army, and `gold` at the start. « à équilibrer » */
@@ -1890,7 +1932,7 @@ const QUESTS = {
   jugement: { trial: 'eris', silent: true, gold: 450, first: 60, again: 30, r: 90, need: 12, easier: 3, needMin: 5, lose: 25, goddesses: { hera: { gold: 4, tribute: 1 }, athena: { might: 1.7, guard: 0.4, wrath: 1.1 }, aphrodite: { charm: 8, r: 220, longer: 2 } }, pieces: [{ id: 'pomme', stat: 'apple', n: 1, best: true }] },
 };
 /* Players from before the trials lose the power of their starter deck ; this Sky card takes its place (js/decks.js). */
-const TRIAL_GIFT = { olympe: 'oly_limier.3' };
+const TRIAL_GIFT = { olympe: 'oly_limier.3', khemet: 'khe_chacal.3', asgard: 'asg_valkyrie.3', svarga: 'sva_vanara.3' };
 /* « Les jarres » (docs/20, js/pails.js): the volunteer and his two jars. who: his creature ; home, gap: from the Sanctuary, where the first pail stands, and between the two ; bank: from the middle of the river, where he fills them ; speed, hp, guard: his own, guard being the share of the damage he takes ;
  * work, pour: seconds to fill or empty at the river, to pour one into the other ; sets: [smaller pail, larger pail, measures to bring]: the first for whoever has not won yet, then one of the others, all three trips long. « à équilibrer » */
 const PAILS = { who: 'khe_bia', home: 62, gap: 26, bank: 34, speed: 14, hp: 500, guard: 0.5, work: 2, pour: 1.5, sets: [[3, 5, 4], [4, 7, 6], [5, 7, 4], [5, 8, 6]] };
@@ -2785,7 +2827,7 @@ const POWER_SFX = {
   elus:     { start: 'el_portes', phase: { charge: 'el_charge' }, log: { soul: { bank: 'el_ame', once: true } } },
   gleipnir: { start: 'gl_lien', phase: { pulled: 'gl_serre' }, log: { echo: { bank: 'gl_echo' } } },
   vajra:    { start: 'vj_vritra', phase: { burst: ['vajra', 'vj_eaux'] }, log: { hit: { bank: 'vj_coup' } } },
-  tandava:  { start: 'ta_feu', log: { beat: { bank: 'ta_tambour', last: 'ta_final' } } },
+  tandava:  { start: 'ta_feu', log: { tick: { bank: 'ta_tambour' }, beat: { bank: 'ta_tambour', last: 'ta_final' } } },
   agni:     { start: 'ag_allume', loop: { burn: 'ag_feu' }, log: { feed: { bank: 'ag_offrande' } } },
   pesee:    { start: 'pe_balance', phase: { rise: 'pe_ammit' }, log: { hit: { bank: 'pe_coeur' }, devour: { bank: 'pe_machoire' } } },
   crue:     { loop: { rise: 'cr_monte' }, phase: { ebb: 'cr_retrait' } },

@@ -1535,7 +1535,7 @@ function startDance(world, p, idx, x) {
 function dancing(o) { return !o.over && o.next != null; }
 function beatDrum(world, p) {
   const T = CFG.tandava, o = activePower(world, p.side, 'tandava');
-  if (!dancing(o)) return { ok: false, why: 'La danse est finie' };
+  if (o.held || !dancing(o)) return { ok: false, why: 'La danse est finie' };
   if (o.rest > 0) return { ok: true, behavior: 'tandava', next: true, idle: true };   // second hit of a double click: neither good nor bad
   const error = o.next + (world.orderLate || 0);   // where the drum was when the player struck
   if (Math.abs(error) > T.tol) { fxFloat(o.x, o.y - 30, error > 0 ? tr('Trop tôt') : tr('Trop tard'), '#ff9a7a'); o.over = true; return { ok: true, behavior: 'tandava', next: true, missed: true }; }
@@ -1783,7 +1783,7 @@ function secondStep(world, p, idx) {
 }
 function updatePowers(world, dt) {
   for (const o of world.powers.slice()) {
-    if (!TWO_STEP[o.kind].step(world, o, dt)) continue;
+    if (o.held || !TWO_STEP[o.kind].step(world, o, dt)) continue;   // held: a dance led by the challenge of Shiva (js/feats.js)
     world.powers.splice(world.powers.indexOf(o), 1);
     const p = world.players[o.side]; if (!TWO_STEP[o.kind].light && !spellsDebug(p)) p.powerCd[o.idx] = divineCooldownVal(p, o.idx);   // recharge starts once it is over
   }
@@ -1843,7 +1843,7 @@ function castDivine(world, p, idx, x, y) {
 /* Protection de Rê — rayon solaire auto-ciblant. Géométrie qui fait foi (sim + rendu) :
  * centre = centre du Sanctuaire (y = LANE_Y ; l'apex de la pyramide est un détail de rendu 3D),
  * portée = disque (sol+air) de rayon raRange autour de ce centre, croissant avec le niveau. */
-function raCenter(side) { const sx = side === 'left' ? 20 : MAP_W - 20; return { x: sx, y: LANE_Y }; }
+function raCenter(side, p) { if (p && p.raAt) return p.raAt; const sx = side === 'left' ? 20 : MAP_W - 20; return { x: sx, y: LANE_Y }; }   // raAt: his boat, in his challenge (js/feats.js)
 function raRange(p) { const R = CFG.raProtection; return R.baseRange + (divinePowerLvl(p, 0) - 1) * R.rangePerLvl; }
 function raDrain(p) { const R = CFG.raProtection; return R.drainBase + (divinePowerLvl(p, 0) - 1) * R.drainPerLvl; }
 function raManualUnlocked(p) { return divinePowerLvl(p, 0) >= CFG.raProtection.manualReqLvl; }
@@ -1860,7 +1860,7 @@ function raAimRate(p) {
 }
 /* Clampe un point monde {x,y} au disque de portée autour du Sanctuaire (réutilisable par l'UI). */
 function raClampToRange(p, x, y) {
-  const c = raCenter(p.side), rng = raRange(p);
+  const c = raCenter(p.side, p), rng = raRange(p);
   const dx = x - c.x, dy = y - c.y, d = SimMath.hypot(dx, dy);
   if (d <= rng || d === 0) return { x: x, y: y };
   const k = rng / d; return { x: c.x + dx * k, y: c.y + dy * k };
@@ -1886,7 +1886,7 @@ function raChargeFrac(p) {
  * Auto = ennemi le plus proche du CENTRE du Sanctuaire dans la portée (départage déterministe par id).
  * Manuel (déverrouillé) = p.raAim clampé au disque de portée. Réutilisable par l'UI (sim = source de vérité). */
 function raTargetPoint(world, p) {
-  const c = raCenter(p.side), rng = raRange(p);
+  const c = raCenter(p.side, p), rng = raRange(p);
   if (p.raManual && raManualUnlocked(p)) {
     if (!p.raAim) return null;
     return raClampToRange(p, p.raAim.x, p.raAim.y);
@@ -2276,6 +2276,7 @@ function damage(world, target, amount, attack, attacker) {
   if (target.dead || target.hp <= 0) return;
   if (boonHolds(world, target, attack)) return true;   // Brahma: as if parried
   if ((target.creatureId || target.kind === 'sanctuaire') && world.players && world.players[target.side].guard) amount *= world.players[target.side].guard;   // Athena, chosen in the Judgement
+  if (world.feat) { amount *= featHurt(world, target, attacker); if (!(amount > 0)) return true; }   // the challenge of a god (js/feats.js)
   if (target.bears) amount *= target.bears;   // the bearer of the oar: Hermes protects travellers (js/oar.js)
   if (attacker && attacker.creatureId) { const arms = armedBy(world, attacker); amount *= furyMight(world, attacker.side) * (arms ? arms.might : 1) * (world.players[attacker.side].might || 1); }   // Sekhmet, Durga, Athena (js/judgement.js)
   // PÉTRIFICATION (docs/14 §9.6) : une STATUE (immuneRanged + vulnMelee, posés par le Regard de Méduse) est BRISÉE
@@ -2408,6 +2409,7 @@ function handleDeath(world, target) {
   // unité
   target.dead = true;
   gatherSoul(world, target);   // Odin's chosen
+  if (world.feat && !target.faded) featDied(world, target);   // js/feats.js
   if (!target.faded) feedPyres(world, target);   // Agni
   if (!target.faded) sfxCombat('unitDeath', target);   // cri de mort par famille (humanoïde/bête/monstre/volant)
   // ESCOUADE (Défense ultime, docs/14 §9.1) : un Champion mort LIBÈRE ses escortes (squadLeader effacé → elles
@@ -2442,6 +2444,7 @@ function handleDeath(world, target) {
  * est protégé (le détruire reviendrait à perdre la partie) → renvoie false dans ce cas. */
 function playerDestroy(world, target) {
   if (!target || target.dead || target.hp <= 0 || target.kind === 'sanctuaire') return false;
+  if (world.feat) featGiven(world, target);   // js/feats.js
   target.hp = 0; target.dead = true;
   if (target.type === 'recruit' || target.type === 'tower') {   // bâtiment : recalcul de l'income + remboursement partiel
     const refund = Math.round((target.invested || 0) * CFG.demolishRefund);

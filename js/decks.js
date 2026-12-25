@@ -74,7 +74,7 @@ const MFCollection = (function () {
   function giveStarter(own, sky) { for (const line of CARD_DECKS[sky]) if (hasRank(line)) { const k = cardKey(line); own[k] = (own[k] || 0) + (line.kind === 'tour' ? L.towers : line.n); } }
   function fresh() {
     const own = {}; giveStarter(own, FIRST);
-    return { own: own, met: {}, levels: {}, won: {}, skies: [FIRST], rewards: [], unseen: [], loots: [], losses: [], embers: L.embers, wins: 0, seq: 0 };
+    return { own: own, met: {}, levels: {}, won: {}, skies: [FIRST], rewards: [], unseen: [], loots: [], losses: [], embers: L.embers, wins: 0, seq: 0, era: 2 };   // era: which gods have taken their powers back, for older collections
   }
   function meet() { for (const k in s.own) if (s.own[k] > 0) s.met[k] = 1; }
   function save() { if (kept) return; meet(); try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
@@ -105,7 +105,9 @@ const MFCollection = (function () {
     if (closed.length) save();
     if (old) { for (const line of CARD_DECKS[FIRST]) if (line.kind === 'rang' && BUILDING_DEFS[line.ref].type === 'tower') s.own[cardKey(line)] = own0[cardKey(line)]; save(); }
     // From before the trials: the powers go back to the gods, and the card that takes their place in the starter deck is given.
-    if (!raw.won) { for (const sky in TRIAL_GIFT) { const k = TRIAL_GIFT[sky]; s.own[k] = (s.own[k] || 0) + 1; } save(); }
+    // The gods of Khemet, Asgard and Svarga took theirs back later (`era`): same gift, for the skies this player has.
+    const due = Object.keys(TRIAL_GIFT).filter((sky) => (sky === FIRST ? !raw.won : !(raw.era >= 2) && s.skies.indexOf(sky) >= 0));
+    if (due.length || !(raw.era >= 2)) { for (const sky of due) { const k = TRIAL_GIFT[sky]; s.own[k] = (s.own[k] || 0) + 1; } save(); }
   }
   load();
   /* Another window of the same browser may have changed the cards (two windows, one duel): read them again before cards change hands. */

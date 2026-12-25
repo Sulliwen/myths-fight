@@ -378,7 +378,7 @@ const Powers3D = (() => {
     draw(v, p, dt) {
       const x = wx(p.x), z = wz(p.y), goal = p.r * MAP.sx, fade = v.gone == null ? 1 : 1 - v.gone / 0.8; if (v.bt != null) v.bt += dt; const bt = v.bt == null ? 9 : v.bt;
       const R = v.cur = v.bt == null ? goal * out(v.age / 0.55) : mix(v.from, goal, back(bt / 0.3)), pul = 1 + 0.7 * (1 - f(bt, 0, 0.5)), m = Math.round(8 + R * 4.6);
-      if (v.gone == null && p.next != null && p.period) { const k = 1 - cl(p.next / p.period), near = p.next < 0.12; ring(x, z, mix(R + 3.4, R, k), near ? 0.24 : 0.13, '#fff7d8', 0.95, null, 0.3); }
+      if (v.gone == null && !p.veiled && p.next != null && p.period) { const k = 1 - cl(p.next / p.period), near = p.next < 0.12; ring(x, z, mix(R + 3.4, R, k), near ? 0.24 : 0.13, '#fff7d8', 0.95, null, 0.3); }
       for (let i = 0; i < m; i++) { const a = i / m * PI2 + T * 0.55; flame(x + Math.cos(a) * R, z + Math.sin(a) * R, (1.55 + 0.16 * R) * pul * fade, 0.42 + R * 0.02, i); }
       ring(x, z, R + 0.25, 0.5, '#ff7a2a', 0.5 * fade, 'add'); disc(x, z, R, '#5a1c12', 0.32 * fade); if (bt < 0.45) { const k = bt / 0.45; disc(x, z, goal, '#ff9a3a', 0.6 * (1 - k), 'add'); ring(x, z, goal * (0.2 + 0.95 * out(k)), 0.7, '#ffe3a0', 1 - k); sparks(x, 1, z, 14, bt, 0.45, 8, '#ffcf6a', 77 + (v.n || 0), 6, 0.17); }
       lamp(x, 2.5, z + 2.5, '#ff8a3a', (1.4 + 2.2 * (1 - f(bt, 0, 0.5))) * fade, 18);
@@ -706,7 +706,7 @@ const Powers3D = (() => {
       for (const [m, R, w, col, lift] of [[10, r * 1.2, 0.4, '#c9507f', 0.3], [8, r * 0.85, 0.34, '#e08aac', 0.55]]) for (let i = 0; i < m; i++) { const a = i / m * PI2 + m; enter(c.x + Math.cos(a) * R * 0.72 * k, 0.12, c.z + Math.sin(a) * R * 0.72 * k, 0, -a, 0); put('ball', col, 1, 'soft', R * 0.2 + (g || 0) * 2, 0.14 + (g || 0) * 0.5, 0, R * 0.42 * k, 0.08, w * k, 0, 0, lift * k); leave(); }
       put('dome', hit > 0.05 ? '#ffffff' : '#ffe6a8', Math.min(0.97, (0.5 + 0.45 * hit) * k * blink), 'fade', c.x, 0.1, c.z, r, c.h * 1.2, r); ring(c.x, c.z, r, 0.09, '#fff0c0', 0.9 * k);
       if (g == null) tint(c.o, '#d9a84a', 0.2 + 0.4 * hit); lamp(c.x, c.mid, c.z + 2.4, '#ffe6a8', (0.3 + 0.8 * hit) * k, 7);
-      const Y = c.mid + c.h * 0.5 + 1.9 + 0.08 * Math.sin(T * 2.5); facing('disc', c.x, Y, c.z - 0.15, 0.95 * k, '#2a1210', 0.7 * k); facing('ring', c.x, Y, c.z - 0.1, 1.02 * k, '#ffd86a', 0.95 * k, 'fade', 0.92); enter(c.x, Y, c.z + 0.25, 0, 0.25 * Math.sin(T * 1.5), 0, 0.85 * k); FLAW[p.flaw](); leave();
+      const Y = c.mid + c.h * 0.5 + 1.9 + 0.08 * Math.sin(T * 2.5); facing('disc', c.x, Y, c.z - 0.15, 0.95 * k, '#2a1210', 0.7 * k); facing('ring', c.x, Y, c.z - 0.1, 1.02 * k, '#ffd86a', 0.95 * k, 'fade', 0.92); enter(c.x, Y, c.z + 0.25, 0, 0.25 * Math.sin(T * 1.5), 0, 0.85 * k); if (!p.sealed) FLAW[p.flaw](); leave();
       for (const e of v.ev) if (e.X != null && e.t < 0.5) { ring(c.x, c.z, r * (1 + 0.6 * out(e.t / 0.4)), 0.1, '#ffffff', 0.9 * (1 - e.t / 0.5)); sparks(c.x, c.mid, c.z + c.r * 0.7, 5, e.t, 0.4, 5, '#fff0c0', e.n + 1, 9, 0.11); }
     } };
 
@@ -716,7 +716,7 @@ const Powers3D = (() => {
     const p = W.players[side], active = litPower(p, 'ra_burn') >= 0; let s = suns[side]; if (!active && !s) return;
     if (!s) s = suns[side] = { on: 0, fire: 0, x: null, z: 0 };
     s.on = cl(s.on + (active ? dt / 0.5 : -dt / 0.4)); if (!s.on) { delete suns[side]; return; }
-    const c = raCenter(side), ax = (SANCTUARY_MODELS.khemet && SANCTUARY_MODELS.khemet.apex) || { dx: 0, dy: 0, h: 5.4 }, R = CFG.raProtection.aoeRadius * MAP.sx;
+    const c = raCenter(side, p), ax = p.raAt ? { dx: 0, dy: 0, h: 2 } : (SANCTUARY_MODELS.khemet && SANCTUARY_MODELS.khemet.apex) || { dx: 0, dy: 0, h: 5.4 }, R = CFG.raProtection.aoeRadius * MAP.sx;
     const charge = active && raCharging(p) ? raChargeFrac(p) : 0, firing = active && raFiring(p), pt = active ? raTargetPoint(W, p) : null, manual = p.raManual && raManualUnlocked(p);
     s.fire = cl(s.fire + (firing && pt ? dt / 0.12 : -dt / 0.22));
     if (pt) { const x = wx(pt.x), z = wz(pt.y), k = s.x == null || !s.fire && !charge ? 1 : 1 - Math.exp(-dt * 14); s.x = mix(s.x == null ? x : s.x, x, k); s.z = mix(s.x == null ? z : s.z, z, k); } else if (!s.fire) s.x = null;
@@ -799,8 +799,11 @@ const Powers3D = (() => {
       while (v.ev.length && v.ev[0].t > 2.2) { const e = v.ev.shift(); if (F.drop) F.drop(v, e); }
     }
     syncSpectral(world, dt); syncZeus(world, dt); syncKhemet(dt); if (api.aim) drawAim(api.aim);
+    if (api.scenery) { shapes.T = T; api.scenery(shapes, dt); }
     flushTints(dt); flush();
   }
-  const api = { aim: null, sync: sync, strike: strike, stats: () => { let n = 0, calls = 0; for (const k in batches) { const c = batches[k].mesh.count; n += c; if (c) calls++; } return { shapes: n, calls: calls, views: views.size }; } };
+  /* The same shapes for the challenges of the gods (js3d/feats3d.js), which draw their own things every frame through `scenery`. */
+  const shapes = { T: 0, put, disc, ring, seg, facing, sparks, lamp, enter, leave, where, tint, cl, out, rnd, arms: ARMS };
+  const api = { scenery: null, aim: null, sync: sync, strike: strike, stats: () => { let n = 0, calls = 0; for (const k in batches) { const c = batches[k].mesh.count; n += c; if (c) calls++; } return { shapes: n, calls: calls, views: views.size }; } };
   return api;
 })();

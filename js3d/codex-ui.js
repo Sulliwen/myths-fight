@@ -177,7 +177,7 @@ const CodexUI = (function () {
     { art: 'card-duel.jpg', title: () => tr('Attaques et armures'), body: () => `<p>${esc(tr("Une attaque blesse plus ou moins selon l'armure qu'elle rencontre."))}</p>`
       + table(tr('Attaque ↓ Armure →'), Object.values(ARM_LABELS), Object.keys(ATK_LABELS).map((a) => [ATK_LABELS[a], Object.keys(ARM_LABELS).map((r) => { const m = typeMult(a, r); return `<td class="${m > 1 ? 'is-good' : m < 1 ? 'is-bad' : ''}">${pct(m)} %</td>`; })]), 'is-types') },
     { art: 'card-olympe.jpg', title: () => tr('Dieux et artefacts'), body: () => list([
-      tr("Un pouvoir divin se gagne dans le Défi des dieux, en remportant l'épreuve de son dieu. Certains sont offerts en attendant la leur."),
+      tr("Un pouvoir divin se gagne dans le Défi des dieux, en remportant l'épreuve de son dieu."),
       fill(tr('Sa carte se pose sur votre Sanctuaire, pour {0} or. Ensuite, chaque lancer coûte de la Faveur.'), CFG.cards.powerCost),
       tr("Certains pouvoirs restent actifs, et boivent la Faveur tant que vous ne les éteignez pas."),
       fill(tr("Un artefact se pose sur une demeure, pour {0} or. Toute la lignée en profite."), CFG.cards.artefactCost)]) + go('entry', 'pouvoirs', tr('Voir les pouvoirs')) },

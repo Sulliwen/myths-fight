@@ -6,19 +6,22 @@
  * ===================================================================== */
 const MFQuests = (function () {
   const KEY = 'mythfight_quests';
+  let beaten = [];   // trials lost at least once
   let s = {};   /* { quest → { goal → how far, open, told, held: seconds the player lasted in the fight that opened it, tries: games in which the oar was carried, or the apple held, and lost ;
     pick: the goddess who has the apple, due: it is won and not given yet, again: Eris won all the same, the apple can be won anew and given to another } } */
   function load() {
     s = {}; let raw = null; try { raw = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+    beaten = raw && Array.isArray(raw.beaten) ? raw.beaten.filter((id) => typeof id === 'string') : [];
     for (const id in QUESTS) { const r = (raw && raw[id]) || {}; s[id] = { open: !!r.open, told: !!r.told, held: Math.max(0, r.held | 0), tries: Math.max(0, r.tries | 0) }; if (QUESTS[id].goddesses) { s[id].pick = QUESTS[id].goddesses[r.pick] ? r.pick : ''; s[id].due = !!r.open && !!r.due; s[id].again = !!r.again && !!s[id].pick; } for (const g of QUESTS[id].pieces) s[id][g.stat] = r.open ? Math.min(g.n, Math.max(0, r[g.stat] | 0)) : 0; }
   }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(Object.assign({ beaten: beaten }, s))); } catch (e) {} }
   const got = (id, g) => s[id][g.stat] >= g.n;
   load();
   return {
     load: load,
     /* True when this lost fight opens the quest. */
     open: function (id, held) { if (s[id].open) return false; s[id].open = true; s[id].held = held | 0; if (QUESTS[id].silent) s[id].told = true; save(); return true; },   // silent: nobody comes to speak of it
+    lost: function (trial) { if (beaten.indexOf(trial) < 0) { beaten.push(trial); save(); } }, isLost: (trial) => beaten.indexOf(trial) >= 0,
     isOpen: (id) => s[id].open && s[id].told,
     waiting: () => Object.keys(s).find((id) => s[id].open && !s[id].told) || '',
     held: (id) => s[id].held, told: function (id) { s[id].told = true; save(); },

@@ -206,7 +206,7 @@ function aiDance(world, p, lvl) {
   const idx = powerIdx(p, 'tandava'); if (idx < 0) return;
   const o = activePower(world, p.side, 'tandava');
   if (o) {
-    if (o.next == null || o.next > 0 || o.rolled) return;
+    if (o.held || o.next == null || o.next > 0 || o.rolled) return;   // held: the challenge of Shiva
     o.rolled = true; if (world.rng() < lvl.rhythm) beatDrum(world, p);   // a missed roll: she lets the beat go by
     return;
   }
