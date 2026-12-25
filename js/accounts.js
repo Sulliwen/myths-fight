@@ -103,7 +103,7 @@ const MFAccount = (function () {
         if ((was && was.stamp) !== (acc && acc.stamp)) { reload(); two = null; heard('new'); }
       });
     },
-    available: () => !!server, name: () => (acc && acc.token ? acc.name : ''), last: () => (acc ? acc.name : ''), status: status, sync: sync,
+    available: () => !!server, name: () => (acc && acc.token ? acc.name : ''), last: () => (acc ? acc.name : ''), status: status, sync: sync, token: () => (acc && acc.token) || '',   // token: for js/visits.js
     goodName: (n) => /^[\p{L}\p{N}]{3,16}$/u.test(n.normalize('NFC')), strong: strong,
     /* All of these answer { no: why } when they fail. */
     create: async function (name, password) {
