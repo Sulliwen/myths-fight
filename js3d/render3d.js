@@ -975,17 +975,21 @@ function buildTower(side, defId, tier) {
   const aura = makeAura(); g.add(aura);
   return { group: g, type: 'tower', crystal: crystal, aura: aura, base: g.children[0] };
 }
-/* Default front of a building the player did not turn (docs/04 « placement »), same convention as `facing` (js/data.js): towards the enemy. */
-function defaultFacing(side) { return side === 'left' ? 0 : Math.PI; }
-/* Rotation d'un bâtiment : façade du modèle (+Z, ou +X pour `frontX`) vers `facing`, choisi à la pose, sinon vers l'ennemi. */
-function buildingYaw(defId, side, facing) {
+/* Default front of a building the player did not turn (docs/04 « placement »), same convention as `facing` (js/data.js):
+ * a tower looks at the enemy, a dwelling opens onto the road, whichever side of it it stands on. */
+function defaultFacing(defId, side, y) {
+  if (BUILDING_DEFS[defId].type === 'tower') return side === 'left' ? 0 : Math.PI;
+  return y <= LANE_Y ? Math.PI / 2 : -Math.PI / 2;
+}
+/* Rotation d'un bâtiment : façade du modèle (+Z, ou +X pour `frontX`) vers `facing`, choisi à la pose, sinon l'orientation par défaut. */
+function buildingYaw(defId, side, facing, y) {
   const d = BUILDING_MODELS[defId];
-  return (d && d.frontX ? 0 : Math.PI / 2) - (facing != null ? facing : defaultFacing(side));
+  return (d && d.frontX ? 0 : Math.PI / 2) - (facing != null ? facing : defaultFacing(defId, side, y));
 }
 function buildBuilding(b) {
   const o = b.type === 'tower' ? buildTower(b.side, b.defId, b.rank) : buildRecruit(b.defId, b.side);
   o.tier = b.rank;
-  o.group.rotation.y = buildingYaw(b.defId, b.side, b.facing);
+  o.group.rotation.y = buildingYaw(b.defId, b.side, b.facing, b.y);
   o.base.userData.simRef = b; o.base.userData.side = b.side;
   return o;
 }
@@ -1184,7 +1188,7 @@ function showGhost(simx, simy, valid, side, facing) {
   if (!ghostGroup) return;
   ghostGroup.visible = true; ghostFoot.visible = true; ghostBody.scale.setScalar(1);   // une carte glissée les change (cards3d.js)
   ghostGroup.position.set(wx(simx), 0, wz(simy));
-  ghostBody.rotation.y = buildingYaw(ghostType, side, facing);
+  ghostBody.rotation.y = buildingYaw(ghostType, side, facing, simy);
   ghostFoot.scale.setScalar(buildingSpan(facing));
   ghostArrow.visible = facing != null; if (facing != null) ghostArrow.rotation.y = -facing;
   const mm = valid ? ghostMatOk : ghostMatBad;
