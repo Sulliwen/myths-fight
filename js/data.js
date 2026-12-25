@@ -7,12 +7,24 @@
 /* --- PRNG seedé (déterministe, voir docs/08) --- */
 function makeRNG(seed) {
   let s = seed >>> 0;
-  return function () {
+  return Object.assign(function () {
     s |= 0; s = (s + 0x6D2B79F5) | 0;
     let t = Math.imul(s ^ (s >>> 15), 1 | s);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+  }, { at: () => s >>> 0 });   // at(): where the draw stands ; makeRNG(at()) goes on from there (js/resume.js)
+}
+/* Life bars that overlap on the screen: each moves up until it clears those already placed. w, h: room a bar takes.
+ * Compared with the very value that was written, never by subtracting it again: rounding then found the gap a hair too small, and moved the bar to the same place for ever. */
+function spreadBars(bars, w, h) {
+  bars.sort((a, b) => a.y - b.y || a.x - b.x);
+  bars.forEach((bar, n) => {
+    for (let moved = true; moved;) {
+      moved = false;
+      for (let i = 0; i < n; i++) { const o = bars[i], top = o.y - h; if (Math.abs(bar.x - o.x) < w && bar.y > top && bar.y < o.y + h) { bar.y = top; moved = true; } }
+    }
+  });
+  return bars;
 }
 function rr(rng, a, b) { return a + (b - a) * rng(); }
 function ri(rng, a, b) { return Math.floor(rr(rng, a, b + 1)); }

@@ -21,6 +21,7 @@
 </style>
 </head>
 <body>
+<script>window.MF_BUILD = 'b6dd6e7';</script>   <!-- replaced by tools/deploy-pages.sh: the version a report or a saved game comes from -->
 <script>
 /* =====================================================================
  * Chargeur unifié : un seul endpoint pour les deux rendus (2D / 3D).
@@ -29,7 +30,7 @@
 (function () {
   var SETS = {
     '2d': { canvases: ['game'], scripts: ['js/i18n.js', 'js/data.js', 'js/render.js', 'js/sim.js', 'js/cards.js', 'js/orders.js', 'js/ai.js', 'js/progress.js', 'js/menu-ui.js', 'js/main.js', 'js/vendor/tweakpane.min.js', 'js/debug-stats.js'] },
-    '3d': { canvases: ['scene', 'hud'], scripts: ['js3d/vendor/three.min.js', 'js3d/vendor/GLTFLoader.js', 'js3d/vendor/SkeletonUtils.js', 'js/i18n.js', 'js/data.js', 'js/sim.js', 'js/cards.js', 'js/orders.js', 'js/oar.js', 'js/pails.js', 'js/trials.js', 'js/ai.js', 'js3d/models.js', 'js3d/render3d.js', 'js3d/fog3d.js', 'js3d/terrain3d.js', 'js3d/powers3d.js', 'js/accounts.js', 'js/progress.js', 'js/decks.js', 'js/quests.js', 'js/profile.js', 'js3d/card-face.js', 'js3d/fate-wheel.js', 'js/menu-ui.js', 'js3d/decks-ui.js', 'js3d/cards3d.js', 'js3d/hud-ui.js', 'js3d/tutorial.js', 'js3d/trials-ui.js', 'js3d/oar3d.js', 'js3d/pails3d.js', 'js3d/deck-lesson.js', 'js/intro.js', 'js3d/duel.js', 'js3d/accounts-ui.js', 'js3d/profile-ui.js', 'js3d/admin-ui.js', 'js3d/codex-ui.js', 'js3d/main3d.js', 'js/vendor/tweakpane.min.js', 'js/debug-stats.js'] },
+    '3d': { canvases: ['scene', 'hud'], scripts: ['js/report.js', 'js3d/vendor/three.min.js', 'js3d/vendor/GLTFLoader.js', 'js3d/vendor/SkeletonUtils.js', 'js/i18n.js', 'js/data.js', 'js/sim.js', 'js/cards.js', 'js/orders.js', 'js/oar.js', 'js/pails.js', 'js/trials.js', 'js/ai.js', 'js3d/models.js', 'js3d/render3d.js', 'js3d/fog3d.js', 'js3d/terrain3d.js', 'js3d/powers3d.js', 'js/accounts.js', 'js/progress.js', 'js/decks.js', 'js/quests.js', 'js/profile.js', 'js3d/card-face.js', 'js3d/fate-wheel.js', 'js/resume.js', 'js/menu-ui.js', 'js3d/decks-ui.js', 'js3d/cards3d.js', 'js3d/hud-ui.js', 'js3d/tutorial.js', 'js3d/trials-ui.js', 'js3d/oar3d.js', 'js3d/pails3d.js', 'js3d/deck-lesson.js', 'js/intro.js', 'js3d/duel.js', 'js3d/accounts-ui.js', 'js3d/profile-ui.js', 'js3d/admin-ui.js', 'js3d/codex-ui.js', 'js3d/main3d.js', 'js/vendor/tweakpane.min.js', 'js/debug-stats.js'] },
   };
   function getPref() { try { return localStorage.getItem('mythfight_render'); } catch (e) { return null; } }
   function setPref(v) { try { localStorage.setItem('mythfight_render', v); } catch (e) {} }

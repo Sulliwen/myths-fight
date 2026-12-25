@@ -21,7 +21,7 @@ function toast(m) { MFUI.toastMsg = m; MFUI.toastT = 1.7; }
 function refuse(m) { if (m) toast(m); Sound.error(); }   // the action is not possible: says why
 /* Every order of the player goes through here (js/orders.js). `done` gets the answer of the rule: at once, or, online, when both computers carry the order out. */
 function order(o, done) {
-  if (Duel.on()) Duel.send(o, done); else { const r = runOrder(world, MFUI.controlledSide, o); if (done) done(r); }
+  MFReport.note(o.k + (o.ref ? ':' + o.ref : '')); if (Duel.on()) Duel.send(o, done); else { const r = runOrder(world, MFUI.controlledSide, o); if (done) done(r); }
 }
 const idsOf = (list) => list.map((e) => e.id);
 
@@ -30,7 +30,7 @@ init3D(sceneCanvas);
 // `opts.sandbox` → mode Bac à sable (or illimité, deux camps humains) ; `opts.rightFaction` fige la
 // faction adverse (sinon aléatoire ≠ joueur). Nettoie les objets 3D et réinitialise l'état d'édition.
 function newGame(faction, level, opts) {
-  opts = opts || {}; MFSettings.set('debugSpells', false);   // MAX is chosen again in each game: one where it served does not count
+  opts = opts || {}; if (!opts.world) MFResume.drop(); MFReport.note('partie'); MFSettings.set('debugSpells', false);   // MAX is chosen again in each game: one where it served does not count
   for (const o of U3.values()) scene.remove(o.group); U3.clear();
   while (DEAD3.length) finishDeath(0);   // corps en train de mourir (mort jouée, render3d) de la partie précédente
   for (const o of B3.values()) scene.remove(o.group); B3.clear();
@@ -44,11 +44,12 @@ function newGame(faction, level, opts) {
   const cards = !opts.sandbox && !!CARD_DECKS[faction] && ((!opts.tutorial && MFDecks.lines(faction)) || true);   // docs/18 : le deck choisi, sinon celui de départ (toujours lui dans l'Introduction) ; une faction sans deck joue sans cartes
   const D = opts.duel;   // online: everything comes from the server, the same for both
   if (D) { world = makeWorld(D.seed, D.left, D.right, level, { duel: true, cards: D.cards, rightCards: D.rightCards, points: D.points, rightPoints: D.rightPoints, fog: D.fog }); world.tick = 0; }
+  else if (opts.world) world = opts.world;   // taken up again (js/resume.js)
   else world = makeWorld((Math.random() * 1e9) | 0, faction, ai, level, { sandbox: !!opts.sandbox, cards: cards, points: Array.isArray(cards) ? MFDecks.limits(faction) : null, fog: !opts.tutorial && !opts.trial && MFSettings.get('fogOfWar') });
   world.tutorial = !!opts.tutorial; Tutorial.reset(world.tutorial);
   if (opts.trial) { const def = trialsOf(ai)[opts.trial.index], quest = Object.keys(QUESTS).find((id) => QUESTS[id].trial === def.id); startTrial(world, def, quest ? MFQuests.count(quest) : 0, (i) => MFCollection.wonPower(faction, i), MFCollection.hasPower(ai, def.power)); world.trial.sky = ai; world.trial.index = opts.trial.index; }   // docs/20
-  if (!opts.sandbox && !opts.tutorial && !opts.trial && !D) barPowers(world.players.left, (i) => MFCollection.hasPower(faction, i));   // powers not won yet ; the introduction lends the Lightning ; online, both computers must play the same match
-  if (!opts.sandbox && !opts.tutorial && !opts.trial && !D && MFQuests.isOpen('rame') && !MFQuests.count('rame') && MFQuests.needed('rame')) startOarQuest(world, 'left', MFQuests.tries('rame'));   // docs/20
+  if (!opts.world && !opts.sandbox && !opts.tutorial && !opts.trial && !D) barPowers(world.players.left, (i) => MFCollection.hasPower(faction, i));   // powers not won yet ; the introduction lends the Lightning ; online, both computers must play the same match
+  if (!opts.world && !opts.sandbox && !opts.tutorial && !opts.trial && !D && MFQuests.isOpen('rame') && !MFQuests.count('rame') && MFQuests.needed('rame')) startOarQuest(world, 'left', MFQuests.tries('rame'));   // docs/20
   Trials3D.reset(!!opts.trial); Oar3D.reset(); Pails3D.reset();
   loadGameModels([faction, ai], opts.upTo);
   MFUI.selected = null; MFUI.divineMode = null; MFUI.abilityMode = null; MFUI.placing = null; MFUI.buildMenu = false; MFUI.toastT = 0;
@@ -56,6 +57,13 @@ function newGame(faction, level, opts) {
 }
 // `rightFaction` fige l'adversaire (Recommencer / Rejouer) ; omis = tiré au sort.
 function startGame(faction, level, rightFaction) { MFUI.controlledSide = 'left'; newGame(faction, level, { rightFaction: rightFaction }); MFUI.mode = 'play'; }
+/* The game left by a crash or a closed tab (js/resume.js, docs/06), where it stood. */
+function resumeGame() {
+  const w = MFResume.take(); if (!w) return false;
+  MFUI.controlledSide = 'left'; newGame(w.players.left.faction, w.players.right.aiLevel, { rightFaction: w.players.right.faction, world: w });
+  if (twilight(w) > 0) MFUI.duskIn = w;   // already told
+  MFUI.mode = 'play'; MFReport.note('reprise'); return true;
+}
 // Duel en ligne (js3d/duel.js).
 function startDuel(D) { MFUI.controlledSide = D.side; newGame(D.left, 'debutant', { rightFaction: D.right, duel: D }); MFUI.mode = 'play'; }
 // Relance la partie en cours avec les mêmes panthéons (et le même niveau d'IA).
@@ -886,18 +894,7 @@ function drawEntityBars(g, rdt) {
   }
   // 2) anti-chevauchement (filet de sécurité) : la séparation des unités règle l'essentiel,
   // mais la perspective peut encore empiler deux barres ; on décale vers le haut celles qui se recouvrent.
-  const W = 28, H = 6;   // largeur/hauteur de collision (≥ barre 26×4 + marge)
-  bars.sort((a, b) => a.y - b.y || a.x - b.x);
-  const placed = [];
-  for (const bar of bars) {
-    let moved = true;
-    while (moved) {
-      moved = false;
-      for (const o of placed) {
-        if (Math.abs(bar.x - o.x) < W && Math.abs(bar.y - o.y) < H) { bar.y = o.y - H; moved = true; }
-      }
-    }
-    placed.push(bar);
+  for (const bar of spreadBars(bars, 28, 6)) {   // largeur/hauteur de collision (≥ barre 26×4 + marge)
     entityBar(g, bar.x, bar.y, bar.ratio, bar.side, bar.platoon ? 42 : 26);   // barre du peloton = plus large (le carré entier)
   }
 }
@@ -1336,11 +1333,11 @@ function drawRaReticle(g) {
 /* --- Boucle --- */
 // Tous les écrans de menu sont en HTML au-dessus du canvas (js/menu-ui.js, docs/07).
 MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, sandbox: startSandbox, tutorial: startTutorial, trial: startTrialGame, refuses: DeckLesson.refuses, deckLesson: DeckLesson.start,
-  preload: (faction) => requestModels([faction], 1), loading: () => (modelsReady() ? (Duel.waiting() ? 1 : null) : modelsProgress()) } });
+  resume: resumeGame, leave: MFResume.drop, preload: (faction) => requestModels([faction], 1), loading: () => (modelsReady() ? (Duel.waiting() ? 1 : null) : modelsProgress()) } });
 AccountUI.init(); HUD3D.init(); Tutorial.init(); Trials3D.init(); Oar3D.init(); Pails3D.init(); DeckLesson.init();
 const TRY = (/[?&]essai=(\w+)/.exec(location.search) || [])[1];   // ?essai=asgard : straight into a duel with a pantheon still locked in the menu (docs/06)
 const DEMO = window.PowerDemo;   // ?pouvoir=asgard.thorfall : one divine power, over and over, for the 3D gallery
-if (DEMO) DEMO.launch(); else if (Duel.resume() || Duel.invited()) {} else if (FACTIONS[TRY]) startGame(TRY, 'debutant', TRY === 'olympe' ? 'khemet' : 'olympe'); else MFIntro.launch();   // opening film, over the menu
+if (DEMO) DEMO.launch(); else if (Duel.resume() || Duel.invited() || (MFResume.asked() && MFResume.waiting() && resumeGame())) {} else if (FACTIONS[TRY]) startGame(TRY, 'debutant', TRY === 'olympe' ? 'khemet' : 'olympe'); else MFIntro.launch();   // opening film, over the menu
 // Une victoire peut ouvrir un mode de jeu (js/progress.js) ; l'écran de fin lit world.progress.
 function recordWin() {
   if (!world.sandbox && !world.tutorial && !world.debugged) {   // won or lost (docs/06 « Déblocage des modes »)
@@ -1364,11 +1361,30 @@ function recordWin() {
   if (world.tutorial) world.progress = { opened: MFProgress.finishIntro() };
   else if (!world.debugged) world.progress = MFProgress.winDuel(world.players.right.aiLevel);
 }
+/* An error must not stop the game: it is reported, and the next image has its chance. Too many in a row: the player is told, and offered to take the game up again. */
 function frame(now) {
+  if (MFReport.fallen()) return;
+  const real = (now - drawnAt) / 1000; drawnAt = now;
+  try {
+    draw(now); const busy = MFUI.mode === 'play' && modelsReady(); MFReport.good(real, busy && !document.hidden);
+    if (busy && !Duel.on()) MFResume.tick(world, Math.min(real, 1));
+  } catch (e) { for (let i = 0; i < 8; i++) hctx.restore(); if (MFReport.miss(e)) return; }
+  requestAnimationFrame(frame);
+}
+const inGame = () => MFUI.mode === 'play' || MFUI.mode === 'pause' || (MFUI.mode === 'options' && MFUI.optionsFrom === 'pause');
+function keepGame() { if (inGame() && modelsReady() && !MFReport.missing()) MFResume.save(world); }   // the page may be closing
+document.addEventListener('visibilitychange', () => { if (document.hidden) keepGame(); }); window.addEventListener('pagehide', keepGame);
+MFReport.init({ server: DEMO ? '' : Duel.http(), state: () => ({ ecranDuJeu: MFUI.mode, ciels: world.players.left.faction + '/' + world.players.right.faction, niveau: world.players.right.aiLevel, genre: world.duel ? 'duel' : world.trial ? 'epreuve' : world.tutorial ? 'introduction' : world.sandbox ? 'sable' : 'arene',
+  temps: Math.round(world.t), vitesse: MFSettings.get('gameSpeed') || 1, creatures: world.units.length, batiments: world.buildings.length, tirs: world.projectiles.length, vue: [zoom, panX, panZ, camYaw, camPitch].map((v) => +v.toFixed(2)).join(' '), carte: gpuName() }) });
+sceneCanvas.addEventListener('webglcontextlost', () => MFReport.send('carte', 'La carte graphique a lâché la page', ''));   // three.js asks for it back by itself
+let drawnAt = 0, modeSeen = '';
+function draw(now) {
+  if (MFUI.mode !== modeSeen) { modeSeen = MFUI.mode; MFReport.note(modeSeen); }
+  MFReport.stage(0);
   let dt = (now - last) / 1000; last = now; if (dt > 0.05) dt = 0.05; gt += dt;
   const film = MFIntro.sync(MFUI.mode);
   if (!DEMO) Sound.musicFor(film ? 'film' : MFUI.mode, player().faction);   // musique pilotée par l'état du jeu (le film a la sienne)
-  if (film) { MFMenu.sync(); requestAnimationFrame(frame); return; }   // rien à dessiner derrière le film, sauf le menu qui l'attend
+  if (film) { MFMenu.sync(); return; }   // rien à dessiner derrière le film, sauf le menu qui l'attend
   // Bruits de combat : panoramique/atténuation selon le centre de la vue (x sim) et la demi-largeur visible.
   if (Sound.listen && typeof MAP !== 'undefined' && typeof panX !== 'undefined' && typeof _visW !== 'undefined') Sound.listen(MAP.cx + panX / MAP.sx, _visW / MAP.sx / 2);
   // Éditeur d'équilibrage (Tweakpane) : visible UNIQUEMENT en partie de Bac à sable (idempotent).
@@ -1379,7 +1395,7 @@ function frame(now) {
   Duel.sync();
   if (net && world.state === 'over' && (MFUI.mode === 'pause' || MFUI.mode === 'options')) MFUI.mode = 'play';
   if (MFUI.mode === 'play' && modelsReady()) {   // the game waits for its first models, behind the loading screen (js/menu-ui.js)
-    const step = simSteps(sdt);   // online, Duel.advance has already played the turns of the server
+    MFReport.stage(1); const step = simSteps(sdt);   // online, Duel.advance has already played the turns of the server
     for (let i = 0; i < step.n && !still && !net && world.state !== 'over'; i++) {
       if (world.trial) updateTrial(world, step.dt);
       if (world.oar) { updateOar(world); if (world.oar.quest && world.oar.state === 'done' && !world.debugged) MFQuests.record('rame', player().tally); }   // kept at once, even if the game is left
@@ -1390,7 +1406,7 @@ function frame(now) {
     if (MFUI.duskIn !== world && !world.trial && twilight(world) > 0) { MFUI.duskIn = world; toast(tr('Crépuscule des dieux : pouvoirs et tours faiblissent, les Sanctuaires se fissurent.')); MFUI.toastT = 6; }   // told once per game
     if (DEMO) DEMO.tick(sdt); else if (!Tutorial.holdsCamera()) cameraScroll(dt);
     updateRaAim(sdt);   // mode manuel de Rê : la cible rattrape le curseur avec inertie (raAimRate)
-    if (world.state === 'over') { MFUI.mode = 'over'; recordWin(); world.xp = MFProfile.over(world, player().side); (world.winner === player().side ? Sound.win : Sound.lose)(); }
+    if (world.state === 'over') { MFUI.mode = 'over'; MFResume.drop(); recordWin(); world.xp = MFProfile.over(world, player().side); (world.winner === player().side ? Sound.win : Sound.lose)(); }
   }
   // Boucle SOUTENUE du rayon de Rê pilotée par l'état (joueur humain) : suit raFiring tant qu'on est en jeu,
   // coupée (fondu) hors 'play' (pause/menu/fin) — l'API est idempotente.
@@ -1403,12 +1419,12 @@ function frame(now) {
   syncPull();
   syncAbilityAim();      // Trait d'Atalante : arc BANDÉ figé sur le tireur source pendant la visée (flag client, purement visuel)
 
-  if (MFUI.mode !== 'play' && MFUI.mode !== 'pause' && MFUI.mode !== 'over') { HUD3D.sync(); Tutorial.sync(); Trials3D.sync(); Oar3D.sync(); MFMenu.sync(); DeckLesson.sync(dt); requestAnimationFrame(frame); return; }   // these menus are opaque: no scene to draw behind them
+  if (MFUI.mode !== 'play' && MFUI.mode !== 'pause' && MFUI.mode !== 'over') { HUD3D.sync(); Tutorial.sync(); Trials3D.sync(); Oar3D.sync(); MFMenu.sync(); DeckLesson.sync(dt); return; }   // these menus are opaque: no scene to draw behind them
 
-  syncScene(world, gt, sdt); Oar3D.scene(gt); Pails3D.scene();
+  MFReport.stage(2); syncScene(world, gt, sdt); Oar3D.scene(gt); Pails3D.scene();
   Cards3D.sync(MFUI.mode === 'pause' && !net ? 0 : sdt);
   updatePlacement3D();
-  renderScene();
+  MFReport.stage(3); renderScene(); MFReport.stage(4);
 
   const Wpx = window.innerWidth, Hpx = window.innerHeight;
   hctx.clearRect(0, 0, Wpx, Hpx);
@@ -1428,9 +1444,8 @@ function frame(now) {
   }
   hctx.restore();
 
-  if (!DEMO) HUD3D.sync();
+  MFReport.stage(5); if (!DEMO) HUD3D.sync();
   Tutorial.sync(); Trials3D.sync(); Oar3D.sync(); Pails3D.sync(); MFMenu.sync(); DeckLesson.sync(dt);
-  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 

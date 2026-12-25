@@ -270,6 +270,14 @@ const MFMenu = (function () {
       + (duel ? '' : bigCard('restart', '', 'card-refaire.jpg', tr('Recommencer'), tr('Mêmes panthéons'))) + bigCard('resume', '', 'card-reprendre.jpg', tr('Reprendre'), duel ? tr('Le duel continue') : tr('Échap'), 'is-main') + bigCard('quit', '', 'card-menu.jpg', duel ? tr('Abandonner') : tr('Menu principal'), duel ? (Duel.staked() ? tr('Votre adversaire pioche dans votre deck') : tr('Votre adversaire gagne')) : tr('Quitter la partie'))
       + `</main><div class="mfm-bar">${slider()}<div class="mfm-song" role="group" aria-label="${esc(tr('Thème musical'))}">${arrow(-1, tr('Thème précédent'), 'M15 5L8 12L15 19')}<span aria-live="polite"></span>${arrow(1, tr('Thème suivant'), 'M9 5L16 12L9 19')}</div><button type="button" class="mfm-second" data-act="options">${esc(tr('Options'))}</button></div></div>`;
   }
+  /* The game a crash or a closed tab has cut short (js/resume.js, docs/06). Same look as the pause. */
+  let held;   // { left, right, level, t }, null: none ; read once, at the first menu
+  const cutShort = () => { if (held === undefined) held = game && game.resume ? MFResume.waiting() : null; return held; };
+  function comeback() {
+    const names = fill(tr('{0} contre {1}'), FACTIONS[held.left].nom, FACTIONS[held.right].nom);
+    return `<div class="mfm-bg">${img(SKY_ART[held.left])}</div><div class="mfm-fade"></div><div class="mfm-page" role="dialog" aria-label="${esc(tr('Partie interrompue'))}"><h1>${esc(tr('Partie interrompue'))}</h1><main class="mfm-trio">`
+      + bigCard('comeback', '', 'card-reprendre.jpg', tr('Reprendre'), names + ' · ' + duration(held.t), 'is-main') + bigCard('forsake', '', 'card-menu.jpg', tr('Abandonner'), tr('Retour au menu')) + '</main></div>';
+  }
   const maxNote = (w) => (w.debugged ? `<p class="mfm-gain is-quiet">${esc(tr('Partie jouée avec MAX : elle ne compte pas.'))}</p>` : '');
   const questNote = (w) => { const l = game ? Trials3D.questLine(w) : ''; return l ? `<p class="mfm-gain${w.quest.length ? '' : ' is-quiet'}">${esc(l)}</p>` : ''; };   // docs/20
   /* End of a trial of the gods (docs/20). Won: the power itself comes on the next page (reward). */
@@ -355,11 +363,12 @@ const MFMenu = (function () {
     decks: ['decks', () => MFDeckUI.decks()], collection: ['collection', () => MFDeckUI.collection()], lots: ['sortelle', () => MFDeckUI.sortelle()],   // js3d/decks-ui.js
     ways: ['facons', () => MFDeckUI.ways()], loot: ['butin', () => MFDeckUI.loot()] };   // only shown by the lesson on decks ; after a victory, see screen()
   const VIEW_OF = { vol: robbed, guet: () => MFDeckUI.watch(), accueil: cardsHome, choix: cardsChoice, fresque: fresco, histoire: story, guide: () => CodexUI.guide(), creatures: () => CodexUI.creatures(), pouvoirs: () => CodexUI.gifts(),   // js3d/codex-ui.js
-     attente: loading, epilogue: epilogue, recompense: reward, athena: () => Trials3D.scene(duration(MFQuests.held(MFQuests.waiting()))) };   // js3d/trials-ui.js
+     attente: loading, epilogue: epilogue, recompense: reward, reprise: comeback, athena: () => Trials3D.scene(duration(MFQuests.held(MFQuests.waiting()))) };   // js3d/trials-ui.js
   let looting = false;   // the end screen gives way to the opponent's deck
   Object.values(INNER).forEach((v) => { VIEW_OF[v[0]] = v[1]; });
   function screen() {   // '' = nothing to show, the game (or the 2D canvas menus) has the screen
     if (game && ['menu', 'faction', 'lots', 'decks', 'collection', 'defis', 'compte', 'profil'].indexOf(ui.mode) >= 0 && AccountUI.urgent()) return 'compte';   // played on two devices at once: the player chooses first
+    if (game && (ui.mode === 'menu' || ui.mode === 'faction') && !MFIntro.playing() && cutShort()) return 'reprise';
     if (game && ['menu', 'faction', 'lots', 'decks', 'collection', 'defis'].indexOf(ui.mode) >= 0 && MFCollection.reward()) return 'recompense';
     if (game && ['menu', 'faction', 'defis'].indexOf(ui.mode) >= 0 && MFQuests.waiting()) return 'athena';   // she comes before the page the player was going to
     if (game && (ui.mode === 'menu' || ui.mode === 'faction') && MFCollection.loss()) return 'vol';
@@ -433,7 +442,7 @@ const MFMenu = (function () {
   function build() {
     const s = screen(), had = root.contains(document.activeElement);
     if (s === 'choix' && (factionLocked(god) || shut(god))) god = 'olympe';
-    root.className = 'mfm is-' + (s === 'vol' ? 'fin' : s);   // same layout as the end screen
+    root.className = 'mfm is-' + (s === 'vol' ? 'fin' : s === 'reprise' ? 'pause is-reprise' : s);   // same layout as the end screen
     root.lang = MFI18N.getLang();
     const home = s === 'accueil' || s === 'fresque'; news = home ? fresh() : [];
     magic = !home || !codexDue() ? 0 : s === 'accueil' && news.length ? MAGIC_LATE + (news.length - 1) * TURN_NEXT + 1.5 : MAGIC_AT;
@@ -527,7 +536,9 @@ const MFMenu = (function () {
     else if (name === 'sandbox') game.sandbox(ui.sandboxLeft, ui.sandboxRight);
     else if (name === 'resume') ui.mode = 'play';
     else if (name === 'restart') game.restart();
-    else if (name === 'quit') { if (game && game.world().duel && Duel.on()) Duel.leave(); ui.mode = 'menu'; }
+    else if (name === 'comeback') { held = null; if (!game.resume()) { ui.toastMsg = tr('Cette partie ne peut plus être reprise.'); ui.toastT = 4; } }
+    else if (name === 'forsake') { held = null; game.leave(); }
+    else if (name === 'quit') { if (game && game.world().duel && Duel.on()) Duel.leave(); if (game && game.leave) game.leave(); ui.mode = 'menu'; }
     else if (name === 'duel-host') Duel.host();
     else if (name === 'duel-join') Duel.join(Duel.view().typed);
     else if (name === 'duel-sky') Duel.choose(id);

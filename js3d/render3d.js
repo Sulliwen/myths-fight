@@ -206,7 +206,7 @@ function pumpModels() {
     gltfLoader.load(f.url,
       (gltf) => { f.gltf = gltf; try { for (const use of f.uses) use(gltf); } finally { end(); } },
       undefined,
-      () => { console.warn('Myths Fight: modèle non chargé', f.url, '(servir via http, pas file://)'); end(); });   // repli procédural
+      () => { MFReport.send('modele', f.url, ''); console.warn('Myths Fight: modèle non chargé', f.url, '(servir via http, pas file://)'); end(); });   // repli procédural
   }
 }
 /* Créatures = meshes low-poly « shell soup » hand-editées (greffes, fills, recombinaisons) : leurs normales sont peu fiables ->
@@ -257,6 +257,9 @@ function instBuildingModel(entry) {
   return g;
 }
 
+/* Name of the graphics card, as the browser gives it. */
+let _gpu = null;
+function gpuName() { if (_gpu == null) try { const g = renderer.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'); _gpu = String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)).slice(0, 120); } catch (e) { _gpu = ''; } return _gpu; }
 function resize3D(w, h) {
   VW = w; VH = h;
   renderer.setSize(w, h, false);
