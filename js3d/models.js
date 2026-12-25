@@ -547,8 +547,8 @@ const BUILDING_MODELS = {
   khe_serpent:  { url: 'assets/models/khemet/buildings/marais_nil.glb',        height: 3.0 },   // Marais du Nil (bassin à lotus, papyrus, uræus doré, kiosque papyriforme)
   khe_sobek:    { url: 'assets/models/khemet/buildings/bassin_sobek.glb',      height: 2.6 },   // Bassin de Sobek (bassin sacré, crocodiles, portique et statue de Sobek)
   khe_aigle:    { url: 'assets/models/khemet/buildings/pic_re.glb',            height: 3.6 },   // Pic de Rê (pic rocheux, faucon de Rê-Horakhty devant le disque solaire)
-  // Sphinx (tour) : exception, il REGARDE +X (l'ennemi) et non la caméra ; `facesEnemy` = retourné au camp droit, les autres tours non.
-  khe_tour:     { url: 'assets/models/khemet/buildings/sphinx_criosphinx.glb', height: 3.6, muzzle: [1.2, 3.15, 0], facesEnemy: true,   // rangs 1-2 : Criosphinx (bélier d'Amon)
+  // Sphinx (tour) : exception, son modèle a sa façade sur +X et non sur +Z (`frontX`).
+  khe_tour:     { url: 'assets/models/khemet/buildings/sphinx_criosphinx.glb', height: 3.6, muzzle: [1.2, 3.15, 0], frontX: true,   // rangs 1-2 : Criosphinx (bélier d'Amon)
     tiers: {
       mythique:   { url: 'assets/models/khemet/buildings/sphinx_hieracosphinx.glb', height: 4.1, muzzle: [0.44, 3.67, 0] },   // rangs 3-6 : Hiéracosphinx (faucon au disque solaire)
       legendaire: { url: 'assets/models/khemet/buildings/sphinx_androsphinx.glb', height: 4.4, muzzle: [1.35, 4.15, 0] },   // rang 7 : Androsphinx (némès royal, obélisques)
@@ -566,14 +566,14 @@ const BUILDING_MODELS = {
       legendaire: { url: 'assets/models/svarga/buildings/vajra_stupa_legendaire.glb', height: 4.4, muzzle: [0, 3.5, 0] },   // rang 7 : éléphants d'Airavata et couronne d'éclairs
     } },
 };
+// yaw π/2 : la porte est modélisée sur l'axe Z ; on la tourne vers l'axe de la route (X), face à l'ennemi (le camp droit est retourné de π).
 const SANCTUARY_MODELS = {
-  olympe: { url: 'assets/models/olympe/buildings/parthenon.glb', height: 5.58 },              // Parthénon
-  asgard: { url: 'assets/models/asgard/buildings/valhalla.glb',  height: 5.0 },              // Valhalla
+  olympe: { url: 'assets/models/olympe/buildings/parthenon.glb', height: 5.58, yaw: Math.PI / 2 },   // Parthénon
+  asgard: { url: 'assets/models/asgard/buildings/valhalla.glb',  height: 5.0, yaw: Math.PI / 2 },   // Valhalla
   // apex = pyramidion mesuré : bbox Y∈[0,5.4], sommet (0,5.4,0), scale 1 → h=5.4, dx=dy=0 (refonte 2026-12).
   // Sert d'ancre à l'origine du rayon solaire de Protection de Rê (js3d/main3d.js).
-  // yaw π/2 : le portail (et ses braseros) est modélisé sur l'axe Z ; on le tourne vers l'axe de la route (X), face à l'ennemi. Apex centré → inchangé.
   khemet: { url: 'assets/models/khemet/buildings/grande_pyramide.glb', height: 5.4, yaw: Math.PI / 2, apex: { dx: 0, dy: 0, h: 5.4 } },  // Grande Pyramide
-  svarga: { url: 'assets/models/svarga/buildings/mont_meru.glb', height: 5.4 },             // Mont Meru
+  svarga: { url: 'assets/models/svarga/buildings/mont_meru.glb', height: 5.4, yaw: Math.PI / 2 },   // Mont Meru
 };
 
 /* Résolution d'un modèle d'unité : racine ← ranks[tier] ← byRank[rankNum] (fusion superficielle, cf. en-tête de UNIT_MODELS).

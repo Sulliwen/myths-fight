@@ -975,12 +975,12 @@ function buildTower(side, defId, tier) {
   const aura = makeAura(); g.add(aura);
   return { group: g, type: 'tower', crystal: crystal, aura: aura, base: g.children[0] };
 }
-/* Rotation d'un bâtiment. `facing` choisi à la pose (js/data.js) : façade du modèle (+Z, ou +X pour `facesEnemy`) vers cette direction.
- * Par défaut : camp droit retourné vers l'ennemi, SAUF les tours à façade (Talos, Heimdall, vajra), de face pour la caméra dans les deux camps. */
+/* Default front of a building the player did not turn (docs/04 « placement »), same convention as `facing` (js/data.js): towards the enemy. */
+function defaultFacing(side) { return side === 'left' ? 0 : Math.PI; }
+/* Rotation d'un bâtiment : façade du modèle (+Z, ou +X pour `frontX`) vers `facing`, choisi à la pose, sinon vers l'ennemi. */
 function buildingYaw(defId, side, facing) {
-  const def = BUILDING_DEFS[defId], frontX = !!(BUILDING_MODELS[defId] && BUILDING_MODELS[defId].facesEnemy);
-  if (facing != null) return frontX ? -facing : Math.PI / 2 - facing;
-  return side === 'left' || (def && def.type === 'tower' && !frontX) ? 0 : Math.PI;
+  const d = BUILDING_MODELS[defId];
+  return (d && d.frontX ? 0 : Math.PI / 2) - (facing != null ? facing : defaultFacing(side));
 }
 function buildBuilding(b) {
   const o = b.type === 'tower' ? buildTower(b.side, b.defId, b.rank) : buildRecruit(b.defId, b.side);

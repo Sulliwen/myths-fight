@@ -213,7 +213,7 @@ const Cards3D = (function () {
   function wheel(dir) {
     const card = grabbed();
     if (!card || grab.mode !== 'drag' || kindOf(card).target !== 'sol') return false;
-    const from = grab.facing == null ? (player().side === 'left' || card.kind === 'tour' ? Math.PI / 2 : -Math.PI / 2) : grab.facing;
+    const from = grab.facing == null ? defaultFacing(player().side) : grab.facing;
     grab.facing = from + dir * Math.PI / 4; return true;
   }
 

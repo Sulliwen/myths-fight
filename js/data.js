@@ -1964,7 +1964,7 @@ for (const side in BUILD_ZONE) {
   TOWER_ZONE[side] = [{ x0: zs[0].x0, x1: zs[0].x1, y0: Math.min(zs[0].y0, zs[1].y0), y1: Math.max(zs[0].y1, zs[1].y1) }];
 }
 /* Orientation d'un bâtiment (docs/04 « placement ») : `facing` = direction de la façade en radians dans le plan du sol
- * (0 = vers +x, π/2 = vers le bas de la carte / la caméra) ; absent = orientation par défaut du camp.
+ * (0 = vers +x, π/2 = vers le bas de la carte / la caméra) ; absent = face à l'ennemi (defaultFacing, js3d/render3d.js).
  * buildingSpan : élargissement de l'emprise, 1 droit → √2 en diagonale (l'emprise est quasi carrée en unités-monde). */
 function buildingSpan(facing) { return facing == null ? 1 : Math.abs(SimMath.cos(facing)) + Math.abs(SimMath.sin(facing)); }
 /* Pose orientée, partagée 2D/3D : `ui.aim` = point fixé tant que le clic est maintenu, `ui.facing` = orientation choisie.

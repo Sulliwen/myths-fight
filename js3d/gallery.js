@@ -53,7 +53,7 @@
   function placeSpec(id, r) {
     if (id.startsWith('sanc_')) { const d = SANCTUARY_MODELS[id.slice(5)]; return { url: d.url, clips: d.clips, height: d.height, dim: DIM }; }
     const d = BUILDING_MODELS[id], t = Object.keys(d.tiers || {}).filter((k) => RANK_TIER_FIRST[k] <= r).pop(), m = t ? d.tiers[t] : d;
-    return { url: m.url, clips: d.clips, height: m.height || 2.5, yaw: d.facesEnemy ? -Math.PI / 2 : d.yaw || 0, dim: DIM };   // the Sphinx looks along the road: here it faces the visitor
+    return { url: m.url, clips: d.clips, height: m.height || 2.5, yaw: d.frontX ? -Math.PI / 2 : d.yaw || 0, dim: DIM };   // the front of the Sphinx is on +X: turned to face the visitor
   }
   const specs = () => (kind === 'batiments' ? [placeSpec(ref, rank)] : line ? ranksOf(ref).map((r) => unitSpec(ref, r)) : [unitSpec(ref, rank)]);
 
