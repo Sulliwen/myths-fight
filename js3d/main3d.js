@@ -47,10 +47,11 @@ function newGame(faction, level, opts) {
   else if (opts.world) world = opts.world;   // taken up again (js/resume.js)
   else world = makeWorld((Math.random() * 1e9) | 0, faction, ai, level, { sandbox: !!opts.sandbox, cards: cards, points: Array.isArray(cards) ? MFDecks.limits(faction) : null, fog: !opts.tutorial && !opts.trial && MFSettings.get('fogOfWar') });
   world.tutorial = !!opts.tutorial; Tutorial.reset(world.tutorial);
-  if (opts.trial) { const def = trialsOf(ai)[opts.trial.index], quest = Object.keys(QUESTS).find((id) => QUESTS[id].trial === def.id); startTrial(world, def, quest ? MFQuests.count(quest) : 0, (i) => MFCollection.wonPower(faction, i), MFCollection.hasPower(ai, def.power)); world.trial.sky = ai; world.trial.index = opts.trial.index; }   // docs/20
+  if (opts.trial) { const def = trialsOf(ai)[opts.trial.index], quest = Object.keys(QUESTS).find((id) => QUESTS[id].trial === def.id); startTrial(world, def, quest ? MFQuests.count(quest) : 0, (i) => MFCollection.wonPower(faction, i), MFCollection.hasPower(ai, def.power), quest ? MFQuests.pick(quest) : ''); world.trial.sky = ai; world.trial.index = opts.trial.index; }   // docs/20
   if (!opts.world && !opts.sandbox && !opts.tutorial && !opts.trial && !D) barPowers(world.players.left, (i) => MFCollection.hasPower(faction, i));   // powers not won yet ; the introduction lends the Lightning ; online, both computers must play the same match
   if (!opts.world && !opts.sandbox && !opts.tutorial && !opts.trial && !D && MFQuests.isOpen('rame') && !MFQuests.count('rame') && MFQuests.needed('rame')) startOarQuest(world, 'left', MFQuests.tries('rame'));   // docs/20
-  Trials3D.reset(!!opts.trial); Oar3D.reset(); Pails3D.reset();
+  if (!opts.world && !opts.sandbox && !opts.tutorial && !opts.trial && !D && MFQuests.needed('jugement') && MFQuests.wants('jugement')) startAppleQuest(world, 'left', MFQuests.tries('jugement'));
+  Trials3D.reset(!!opts.trial); Oar3D.reset(); Pails3D.reset(); Judgement3D.reset();
   loadGameModels([faction, ai], opts.upTo);
   MFUI.selected = null; MFUI.divineMode = null; MFUI.abilityMode = null; MFUI.placing = null; MFUI.buildMenu = false; MFUI.toastT = 0;
   resetCamera(player().side);   // cadre la vue sur le camp du joueur au début de chaque partie
@@ -1334,7 +1335,7 @@ function drawRaReticle(g) {
 // Tous les écrans de menu sont en HTML au-dessus du canvas (js/menu-ui.js, docs/07).
 MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, sandbox: startSandbox, tutorial: startTutorial, trial: startTrialGame, refuses: DeckLesson.refuses, deckLesson: DeckLesson.start,
   resume: resumeGame, leave: MFResume.drop, preload: (faction) => requestModels([faction], 1), loading: () => (modelsReady() ? (Duel.waiting() ? 1 : null) : modelsProgress()) } });
-AccountUI.init(); HUD3D.init(); Tutorial.init(); Trials3D.init(); Oar3D.init(); Pails3D.init(); DeckLesson.init();
+AccountUI.init(); HUD3D.init(); Tutorial.init(); Trials3D.init(); Oar3D.init(); Pails3D.init(); Judgement3D.init(); DeckLesson.init();
 const TRY = (/[?&]essai=(\w+)/.exec(location.search) || [])[1];   // ?essai=asgard : straight into a duel with a pantheon still locked in the menu (docs/06)
 const DEMO = window.PowerDemo;   // ?pouvoir=asgard.thorfall : one divine power, over and over, for the 3D gallery
 if (DEMO) DEMO.launch(); else if (Duel.resume() || Duel.invited() || (MFResume.asked() && MFResume.waiting() && resumeGame())) {} else if (FACTIONS[TRY]) startGame(TRY, 'debutant', TRY === 'olympe' ? 'khemet' : 'olympe'); else MFIntro.launch();   // opening film, over the menu
@@ -1347,7 +1348,12 @@ function recordWin() {
   if (world.duel) return;   // online: only the stake, settled by js3d/duel.js. No embers, or two friends could make them at will (docs/06 §2)
   if (!world.sandbox && !world.tutorial && !world.debugged) for (const id in QUESTS) {   // the quests against the gods (docs/20): each opened by the first defeat against its god, then every game counts, won or lost
     const o = world.oar, carried = id === 'rame' && o && o.quest; if (!MFQuests.needed(id)) continue;
-    if (world.trial && world.trial.def.id === QUESTS[id].trial && world.winner !== player().side && MFQuests.open(id, world.trial.t)) world.watched = true;
+    if (world.trial && world.trial.def.id === QUESTS[id].trial && world.winner !== player().side && MFQuests.open(id, world.trial.t)) { if (QUESTS[id].silent) Trials3D.unveil(); else world.watched = true; }
+    if (id === 'jugement') {
+      const a = world.apple; if (world.trial && world.trial.judged && world.winner !== player().side) MFQuests.beaten(id);
+      if (a && a.state !== 'done' && a.far > 0) MFQuests.tried(id);
+      if (MFQuests.isOpen(id)) { world.quest = a && a.state === 'done' ? QUESTS[id].pieces : []; world.questId = id; } continue;
+    }
     if (carried && o.state !== 'done' && o.far > 0) MFQuests.tried(id);
     const got = MFQuests.record(id, player().tally); if (MFQuests.isOpen(id)) { world.quest = carried && o.state === 'done' ? QUESTS[id].pieces : got; world.questId = id; }
   }
@@ -1399,6 +1405,7 @@ function draw(now) {
     for (let i = 0; i < step.n && !still && !net && world.state !== 'over'; i++) {
       if (world.trial) updateTrial(world, step.dt);
       if (world.oar) { updateOar(world); if (world.oar.quest && world.oar.state === 'done' && !world.debugged) MFQuests.record('rame', player().tally); }   // kept at once, even if the game is left
+      if (world.apple) { updateApple(world, step.dt); if (world.apple.state === 'done' && !world.debugged) MFQuests.apple('jugement'); }
       updateWorld(world, step.dt);
       for (const s of ['left', 'right']) { const ap = world.players[s]; if (ap.isAI && !Tutorial.aiSleeps()) updateAI(ap, world, step.dt); }
     }
@@ -1419,9 +1426,9 @@ function draw(now) {
   syncPull();
   syncAbilityAim();      // Trait d'Atalante : arc BANDÉ figé sur le tireur source pendant la visée (flag client, purement visuel)
 
-  if (MFUI.mode !== 'play' && MFUI.mode !== 'pause' && MFUI.mode !== 'over') { HUD3D.sync(); Tutorial.sync(); Trials3D.sync(); Oar3D.sync(); MFMenu.sync(); DeckLesson.sync(dt); return; }   // these menus are opaque: no scene to draw behind them
+  if (MFUI.mode !== 'play' && MFUI.mode !== 'pause' && MFUI.mode !== 'over') { HUD3D.sync(); Tutorial.sync(); Trials3D.sync(); Oar3D.sync(); Judgement3D.sync(); MFMenu.sync(); DeckLesson.sync(dt); return; }   // these menus are opaque: no scene to draw behind them
 
-  MFReport.stage(2); syncScene(world, gt, sdt); Oar3D.scene(gt); Pails3D.scene();
+  MFReport.stage(2); syncScene(world, gt, sdt); Oar3D.scene(gt); Pails3D.scene(); Judgement3D.scene(gt);
   Cards3D.sync(MFUI.mode === 'pause' && !net ? 0 : sdt);
   updatePlacement3D();
   MFReport.stage(3); renderScene(); MFReport.stage(4);
@@ -1429,6 +1436,7 @@ function draw(now) {
   const Wpx = window.innerWidth, Hpx = window.innerHeight;
   hctx.clearRect(0, 0, Wpx, Hpx);
   // Les FX/overlays « monde » utilisent project() (px plein écran) → JAMAIS scalés.
+  if (MFUI.mode === 'play') Judgement3D.marks(hctx);
   if (MFUI.mode === 'play' || MFUI.mode === 'over') { drawRaReticle(hctx); drawFXOverlay(hctx); drawEntityBars(hctx, dt); drawStatusMarkers(hctx); drawSquareBadges3D(hctx); drawRecruitProgress(hctx); drawPausedBadges(hctx); drawMusterMarkers(hctx); Oar3D.marks(hctx, gt); Pails3D.marks(hctx); }
   // HUD/menus agrandis sur petit écran tactile : dessinés dans un espace logique réduit, mis à l'échelle.
   const us = hudScale();
@@ -1445,7 +1453,7 @@ function draw(now) {
   hctx.restore();
 
   MFReport.stage(5); if (!DEMO) HUD3D.sync();
-  Tutorial.sync(); Trials3D.sync(); Oar3D.sync(); Pails3D.sync(); MFMenu.sync(); DeckLesson.sync(dt);
+  Tutorial.sync(); Trials3D.sync(); Oar3D.sync(); Pails3D.sync(); Judgement3D.sync(); MFMenu.sync(); DeckLesson.sync(dt);
 }
 requestAnimationFrame(frame);
 

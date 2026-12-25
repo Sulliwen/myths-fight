@@ -6,10 +6,11 @@
  * ===================================================================== */
 const MFQuests = (function () {
   const KEY = 'mythfight_quests';
-  let s = {};   // { quest → { goal → how far, open, told, held: seconds the player lasted in the fight that opened it, tries: games in which the oar was carried and lost } }
+  let s = {};   /* { quest → { goal → how far, open, told, held: seconds the player lasted in the fight that opened it, tries: games in which the oar was carried, or the apple held, and lost ;
+    pick: the goddess who has the apple, due: it is won and not given yet, again: Eris won all the same, the apple can be won anew and given to another } } */
   function load() {
     s = {}; let raw = null; try { raw = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-    for (const id in QUESTS) { const r = (raw && raw[id]) || {}; s[id] = { open: !!r.open, told: !!r.told, held: Math.max(0, r.held | 0), tries: Math.max(0, r.tries | 0) }; for (const g of QUESTS[id].pieces) s[id][g.stat] = r.open ? Math.min(g.n, Math.max(0, r[g.stat] | 0)) : 0; }
+    for (const id in QUESTS) { const r = (raw && raw[id]) || {}; s[id] = { open: !!r.open, told: !!r.told, held: Math.max(0, r.held | 0), tries: Math.max(0, r.tries | 0) }; if (QUESTS[id].goddesses) { s[id].pick = QUESTS[id].goddesses[r.pick] ? r.pick : ''; s[id].due = !!r.open && !!r.due; s[id].again = !!r.again && !!s[id].pick; } for (const g of QUESTS[id].pieces) s[id][g.stat] = r.open ? Math.min(g.n, Math.max(0, r[g.stat] | 0)) : 0; }
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
   const got = (id, g) => s[id][g.stat] >= g.n;
@@ -17,11 +18,17 @@ const MFQuests = (function () {
   return {
     load: load,
     /* True when this lost fight opens the quest. */
-    open: function (id, held) { if (s[id].open) return false; s[id].open = true; s[id].held = held | 0; save(); return true; },
+    open: function (id, held) { if (s[id].open) return false; s[id].open = true; s[id].held = held | 0; if (QUESTS[id].silent) s[id].told = true; save(); return true; },   // silent: nobody comes to speak of it
     isOpen: (id) => s[id].open && s[id].told,
     waiting: () => Object.keys(s).find((id) => s[id].open && !s[id].told) || '',
     held: (id) => s[id].held, told: function (id) { s[id].told = true; save(); },
     tries: (id) => s[id].tries, tried: function (id) { s[id].tries++; save(); },
+    /* The Judgement (js/judgement.js). */
+    pick: (id) => s[id].pick || '', due: () => Object.keys(s).find((id) => s[id].due) || '',
+    wants: (id) => s[id].open && !s[id].due && (!s[id].pick || s[id].again),   // the apple may fall in the next game
+    apple: function (id) { if (s[id].due) return; for (const g of QUESTS[id].pieces) s[id][g.stat] = g.n; s[id].due = true; s[id].again = false; save(); },
+    choose: function (id, pick) { if (!s[id].due || !QUESTS[id].goddesses[pick]) return false; s[id].pick = pick; s[id].due = false; s[id].tries = 0; save(); return true; },
+    beaten: function (id) { if (s[id].pick && !s[id].again) { s[id].again = true; save(); } },
     /* The power this quest helps to win is still out of reach. */
     needed: (id) => Object.keys(TRIALS).some((sky) => trialsOf(sky).some((D) => D.id === QUESTS[id].trial && !MFCollection.hasPower(sky, D.power))),
     at: (id, g) => s[id][g.stat], got: got,

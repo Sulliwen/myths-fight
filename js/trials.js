@@ -10,8 +10,8 @@ const TRIAL_RETRY = 1;   // s: a god who finds nobody worth his power looks agai
 
 /* Turns a new world (makeWorld, with cards) into a trial: the god is the right side. `pieces`: of the quest that helps against him (QUESTS), if there is one.
  * won(i): powers the player won; the others stay out, and so do their cards, even those lent to everyone until their pantheon has trials.
- * again: a trial already won, played anew. */
-function startTrial(world, def, pieces, won, again) {
+ * again: a trial already won, played anew ; pick: the goddess chosen in the Judgement, against Eris (js/judgement.js). */
+function startTrial(world, def, pieces, won, again, pick) {
   const me = world.players.left, god = world.players.right;
   world.trial = { def: def, t: 0, strike: def.first, casts: 0, aegis: 0 };
   me.lesson = true;   // the MAX button of the debug mode has no effect here (spellsDebug, sim.js)
@@ -19,7 +19,7 @@ function startTrial(world, def, pieces, won, again) {
   barPowers(god, (i) => i === def.power); god.unlocked[def.power] = true;
   if (me.statMax) aiPoints(god, me, 1);   // a god has as many points as his challenger placed
   const help = Object.values(QUESTS).find((q) => q.trial === def.id);
-  if (help && pieces) { if (help.strikes) world.trial.aegis = help.strikes * pieces; else startOarTrial(world, 'left'); me.gold += help.gold * pieces; }
+  if (help && pieces) { if (help.strikes) world.trial.aegis = help.strikes * pieces; else if (help === QUESTS.rame) startOarTrial(world, 'left'); else startJudgedTrial(world, pick); me.gold += help.gold * pieces; }
   if (won) {
     barPowers(me, won);
     const lines = me.cards ? me.cards.deck.filter((l) => l.kind !== 'pouvoir' || !me.barred[l.ref]) : [];
@@ -67,9 +67,11 @@ function updateTrial(world, dt) {
   const T = world.trial, D = T.def, god = world.players.right;
   if (world.state !== 'playing') return;
   T.t += dt; T.strike -= dt; god.gold += (D.gold || 0) * dt; godLevel(world);
+  if (T.judged) { world.players.left.gold += T.judged.gold * dt; god.gold += T.judged.tribute * dt; }
   if (D.last) floodOn(world); else if (T.strike <= 0) {
     const idx = godPower(world), at = godAim(world, idx); T.strike = TRIAL_RETRY; T.seeks = true;
     if (at && T.aegis > 0) { mirrorStrike(world, idx, at); T.aegis--; T.strike = D.every; T.casts++; T.seeks = false; }
+    else if (at && T.judged && T.judged.charm) { charmAround(world, at); T.strike = D.every; T.casts++; T.seeks = false; }   // Aphrodite
     else if (at) { god.powerCd[idx] = 0; god.faveur = divineCost(god, idx); if (castDivine(world, god, idx, at.x, at.y).ok) { T.strike = D.every; T.casts++; T.seeks = false; } }
   }
   if (!D.last) god.faveur = 0;   // the AI never casts by itself

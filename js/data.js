@@ -1885,6 +1885,9 @@ const QUESTS = {
   /* « La Rame d'Ulysse » (js/oar.js), against Poseidon. home: from the Sanctuary, where the oar waits ; foot: from the enemy Sanctuary, where it is delivered: the edge of the enemy's camp ; nearer: added after each game in which it was carried and lost, up to footMax: the people come to meet it ; guard: share of the damage its bearer takes ; reach: how close a creature must be to take it once planted ;
    * river: half width ; hp: once planted ; splash: the wave that breaks falls back on the creatures of the god, up to `r` from the oar: share of their life, seconds of stun ; gold: more at the start of the trial. */
   rame: { trial: 'poseidon', gold: 300, home: 60, foot: 230, nearer: 60, footMax: 410, guard: 0.5, reach: 60, river: 26, hp: 900, splash: { r: 110, hurt: 1, stun: 2 }, pieces: [{ id: 'rame', stat: 'oar', n: 1, best: true }] },
+  /* « Le Jugement » (js/judgement.js), against Eris. first, again: seconds before the apple falls, and before it is thrown anew ; r: how close a creature counts ; need: seconds of mastery, less `easier` after each game that came close, down to needMin ; lose: seconds the enemy needs to send it back to her.
+   * goddesses: hera gold per second taken from Eris for the player, or tribute per second given to her ; athena might and guard: damage dealt by the player's creatures, taken by them and his Sanctuary, or wrath: damage dealt by those of Eris ; aphrodite charm: seconds during which the creatures of Eris up to `r` from each apple lay down their arms, or longer: seconds added to the quarrels. */
+  jugement: { trial: 'eris', silent: true, gold: 450, first: 60, again: 30, r: 90, need: 12, easier: 3, needMin: 5, lose: 25, goddesses: { hera: { gold: 4, tribute: 1 }, athena: { might: 1.7, guard: 0.4, wrath: 1.1 }, aphrodite: { charm: 8, r: 220, longer: 2 } }, pieces: [{ id: 'pomme', stat: 'apple', n: 1, best: true }] },
 };
 /* Players from before the trials lose the power of their starter deck ; this Sky card takes its place (js/decks.js). */
 const TRIAL_GIFT = { olympe: 'oly_limier.3' };
@@ -2796,7 +2799,7 @@ const POWER_SFX = {
 /* Other powers and creature abilities with their own bank, played by the simulation when the effect lands (Sound.power). */
 const ABILITY_SFX = { tsunami: 'tsunami', shore: 'ts_arrivee', cri: 'cri_gorgones', petrify: 'petrify', aegis: 'egide', wall: 'mur' };
 /* Quests (docs/20): who arrives (id of the quest), then its steps. Generated banks only, and no synthesised fallback: silence is better. */
-const QUEST_SFX = { egide: ['egide', 0.6], rame: ['evolve_surnaturel', 0.45], open: ['codex_reveal', 0.45], give: ['spawn', 0.5], plant: ['imp_rock', 0.55], won: ['win', 0.8], water: ['vj_eaux', 0.4] };
+const QUEST_SFX = { jugement: ['mj_vol', 0.6], egide: ['egide', 0.6], rame: ['evolve_surnaturel', 0.45], open: ['codex_reveal', 0.45], give: ['spawn', 0.5], plant: ['imp_rock', 0.55], won: ['win', 0.8], water: ['vj_eaux', 0.4] };
 
 /* Rank evolution (docs/07 §Audio): the bank follows the tier of the rank just reached (docs/03: 1-2, 3-4, 5-6, 7). */
 function evolveBank(rank) { const n = rankNum(rank || 1); return n >= 7 ? 'evolve_divin' : n >= 3 ? 'evolve_surnaturel' : 'evolve_mortel'; }

@@ -97,7 +97,7 @@
 }
 @media (max-aspect-ratio: 4/5) { .mft.is-folded .mft-say { right: auto; } }
 @media (prefers-reduced-motion: reduce) { .mft * { animation: none !important; } }
-.is-oar .mfh-aside { display: none; }
+:is(.is-oar, .is-apple) .mfh-aside { display: none; }
 /* The two pails of Hapy (js3d/pails3d.js), in the line of his trial. */
 .mft-goal.is-pails { flex-direction: column; align-items: flex-start; gap: 5px; max-width: none; padding: 6px 10px 9px !important; } .mft-goal.is-pails > i { display: none; } .mft-goal.is-pails > div:first-child { display: flex; align-items: baseline; gap: 12px; }
 .mft-pails { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; max-width: 300px; } .mft-pails[hidden] { display: none; } .mft-pails > div { display: flex; gap: 4px; } .mft-pails small { flex-basis: 100%; width: 0; font-size: 14px; }
@@ -113,3 +113,5 @@
 @media (min-height: 541px) and (min-aspect-ratio: 4/5) { body:has(.mfh:not(.is-cartes)) :is(.mft-goal, .mft.is-oar > .mft-oar) { top: calc(var(--u) * 122); } }   /* the wide banner of the other interface leaves no corner: under it */
 @media (min-height: 541px) and (min-aspect-ratio: 4/5) and (max-width: 1180px) { .mft-goal, .mft.is-oar > .mft-oar { top: calc(var(--u) * 122); max-width: none; } }   /* a tablet: the bars of the Sanctuaries start at the left edge */
 @media (max-aspect-ratio: 4/5) and (max-width: 380px) { .mft-goal, .mft.is-oar > .mft-oar { top: 120px; } }
+
+.mft-ally { padding: 9px 13px !important; border-radius: 10px; background: #F6D98A; line-height: 1.3; } .mft-ally b { display: block; color: #A3341F; }   /* the goddess chosen in the Judgement */

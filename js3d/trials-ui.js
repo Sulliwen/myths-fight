@@ -62,7 +62,15 @@ const Trials3D = (function () {
     return `<section class="mfm-quest is-one${first ? ' is-new' : ''}"><img src="${SEER}" alt="" draggable="false"><div><h2>${esc(tr("La Rame d'Ulysse"))}</h2><p>${esc(got ? oarGift() : tr("« Portez-la là où nul ne sait ce que c'est. »"))}</p></div>`
       + `<ul><li${got ? ' class="is-done"' : ''}><b>${esc(got ? tr('Elle vous attend contre Poséidon') : tr("Elle est dans L'Arène, près de votre Sanctuaire"))}</b><span>${esc(got ? tr('Trouvée') : tr("Confiez-la à une créature : elle marche sans se battre, et Hermès, qui protège les voyageurs, réduit de moitié les coups reçus. Si elle meurt, la rame revient au Sanctuaire. Plantez-la avant : une autre qui passe pourra la saisir."))}</span></li></ul></section>`;
   }
+  /* « Le Jugement », against Eris (js3d/judgement3d.js): the apple to win, then the goddess who has it. */
+  function appleQuest() {
+    const id = MFQuests.pick('jugement'), W = id && Judgement3D.who(id), first = unveiled, again = id && MFQuests.wants('jugement');
+    unveiled = false; const face = !id ? `<img src="${powerArt(FACTIONS.olympe.powers.find((pw) => pw.id === 'discorde'))}" alt="" draggable="false">` : `<span class="mfj-face">${W.face}</span>`;
+    return `<section class="mfm-quest is-one is-apple${first ? ' is-new' : ''}">${face}<div><h2>${esc(tr('Le Jugement'))}</h2><p>${esc(id ? W.gives() + ' ' + fill(tr("L'or de la pomme : {0} au départ."), QUESTS.jugement.gold) : tr("Éris s'ennuie, et ses pommes ne tombent pas toujours où elle voudrait. Retournez vous battre dans L'Arène."))}</p></div>`
+      + `<ul><li><b>${esc(id ? fill(tr('{0} combat avec vous'), W.name()) : tr('Une pomme d\'or, « à la plus belle »'))}</b><span>${esc(id ? Judgement3D.others(id).map((k) => Judgement3D.who(k).spite()).join(' ') + (again ? ' ' + tr("Pour changer d'avis, regagnez la pomme dans L'Arène.") : '') : tr('Elle tombera au milieu de la route. Tenez le cercle quelques secondes sans ennemi, et elle est à vous.'))}</span></li></ul></section>`;
+  }
   function quest() {
+    if (quests() === 'jugement') return appleQuest();
     if (quests() === 'rame') return oarQuest();
     const Q = QUESTS.egide, n = MFQuests.count('egide'), first = unveiled; unveiled = false;
     return `<section class="mfm-quest${first ? ' is-new' : ''}"><img src="assets/ui/menus/athena.jpg" alt="" draggable="false"><div><h2>${esc(tr("L'Égide d'Athéna"))}</h2><p>${esc(n ? gift(n) : tr("Même la foudre de Zeus ne perce pas mon bouclier. Rassemblez ses morceaux, il vous aidera contre lui."))}</p></div>`
@@ -71,11 +79,12 @@ const Trials3D = (function () {
   /* One line for the end screens: a piece just found, or how far the quest is. */
   function questLine(w) {
     if (!w.quest || !w.questId) return '';
+    if (w.questId === 'jugement') { const a = w.apple; return w.quest.length ? tr("La pomme d'or est à vous. Trois déesses la réclament.") : w.trial && w.trial.judged ? tr("Regagnez la pomme d'or dans L'Arène pour choisir une autre déesse.") : a && a.far > 0 ? tr("La pomme d'or vous a échappé. Éris la relancera à votre prochaine partie.") : ''; }
     if (w.questId === 'rame') { const o = w.oar; return w.quest.length ? tr("La Rame d'Ulysse est à vous : allez défier Poséidon.") : !o || !o.quest ? '' : o.far > 0 ? fill(tr("Rame d'Ulysse : portée sur {0} % du chemin"), Math.floor(o.far * 100)) : tr("La Rame d'Ulysse attend toujours près de votre Sanctuaire."); }
     if (!helps(QUESTS.egide.trial)) return '';
     return w.quest.length ? w.quest.map((g) => fill(tr("Égide d'Athéna, morceau trouvé : {0}"), PIECE[g.id][0]())).join(' · ') : MFQuests.count('egide') < QUESTS.egide.pieces.length ? fill(tr("Égide d'Athéna, morceaux trouvés : {0} sur {1}"), MFQuests.count('egide'), QUESTS.egide.pieces.length) : '';
   }
-  let root = null, els = {}, waiting = false, shown = '', line = '', seen = 0;
+  let root = null, els = {}, waiting = false, shown = '', line = '', seen = 0, charmed = 0;
 
   const T = () => (MFUI.mode === 'play' && world.trial && modelsReady() ? world.trial : null);
   function begin() { if (!waiting) return; waiting = false; Sound.select(); }
@@ -104,12 +113,13 @@ const Trials3D = (function () {
       els.say.hidden = !waiting; els.goal.hidden = waiting; root.classList.toggle('is-veiled', waiting); root.classList.toggle('is-wide', waiting);
       if (waiting) {
         const pw = FACTIONS[t.sky].powers[D.power];
-        els.say.innerHTML = Tutorial.sheet({ who: W.god(), face: powerArt(pw), sub: tr('Défi des dieux'), title: pw.nom, next: tr('Commencer'), links: [['leave', tr('Revenir plus tard')]], text: W.text(),
+        els.say.innerHTML = Tutorial.sheet({ who: W.god(), face: powerArt(pw), sub: tr('Défi des dieux'), title: pw.nom, board: t.judged ? `<p class="mft-ally"><b>${esc(fill(tr('{0} combat avec vous'), Judgement3D.who(t.judged.pick).name()))}</b> ${esc(Judgement3D.who(t.judged.pick).gives())}</p>` : '', next: tr('Commencer'), links: [['leave', tr('Revenir plus tard')]], text: W.text(),
           goals: D.pails ? [[fill(tr('Rapportez exactement {0} mesures de son fleuve, avec un seau de {1} et un seau de {2}.'), world.pails.want, world.pails.caps[0], world.pails.caps[1])], [tr('Un volontaire porte un seau à la rivière : il le remplit s\'il est vide, le vide s\'il est plein.')], [tr('De retour, il peut verser un seau dans l\'autre. S\'il meurt en route, son seau se renverse.')]] : [[D.touch ? tr('Portez un seul coup à son Sanctuaire, avec une de vos créatures.') : fill(tr('Tenez {0} minutes sans perdre votre Sanctuaire.'), D.hold / 60)]] });
       }
     }
     if (waiting) return;
-    const left = D.pails ? fill(tr('Exactement {0} mesures'), world.pails.want) : D.touch ? tr('Frappez son Sanctuaire') : fill(tr('Tenez encore {0}'), clock(D.hold - t.t)), next = threat(t) + (t.aegis ? ' · ' + fill(tr('Égide : {0}'), t.aegis) : ''), sig2 = left + next;
+    const left = D.pails ? fill(tr('Exactement {0} mesures'), world.pails.want) : D.touch ? tr('Frappez son Sanctuaire') : fill(tr('Tenez encore {0}'), clock(D.hold - t.t)), next = threat(t) + (t.judged ? ' · ' + Judgement3D.who(t.judged.pick).name() : '') + (t.aegis ? ' · ' + fill(tr('Égide : {0}'), t.aegis) : ''), sig2 = left + next;
+    if (t.judged && (t.judged.charmed || 0) > charmed) { charmed = t.judged.charmed; if (charmed === 1) { toast(tr('Aphrodite charme les troupes d\'Éris : elles baissent les armes !')); MFUI.toastT = 4; } }
     if (t.aegis < seen) toast(tr("L'Égide renvoie la foudre !")); seen = t.aegis;
     if (sig2 !== line) { line = sig2; els.text.textContent = left; els.next.textContent = next; els.next.classList.toggle('is-soon', !t.seeks && t.strike <= SOON); }
     els.goal.classList.toggle('is-pails', !!D.pails);
@@ -140,7 +150,7 @@ const Trials3D = (function () {
   }
   return {
     goalBox: () => els.goal, init: init, sync: sync, page: page, view: view, questLine: questLine, scene: scene, say: say, unveil: () => { unveiled = true; }, godOf: (id) => SAY[id].god(),
-    reset: (on) => { waiting = on; shown = ''; seen = 0; },
+    reset: (on) => { waiting = on; shown = ''; seen = 0; charmed = 0; },
     waits: () => waiting && !!world.trial,
     key: function (e) { if (!waiting || !T() || (e.key !== 'Enter' && e.key !== ' ')) return false; begin(); return true; },
   };

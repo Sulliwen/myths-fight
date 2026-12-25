@@ -115,7 +115,7 @@ function makePlayer(side, isAI, faction, aiLevel) {
     raAim: null,       // {x,y} point visé par le joueur en mode manuel (fourni par l'UI, clampé à la portée au tir)
     sanctuaire: { kind: 'sanctuaire', side: side, faction: faction, x: sx, y: LANE_Y, hp: CFG.sanctuaire.hp, maxHp: CFG.sanctuaire.hp, armor: CFG.sanctuaire.armor, flash: 0 },
     ai: { buildT: 2.5, castT: 6, idx: 0 },
-    tally: { kills: 0, towers: 0, rank: 0, oar: 0 },   // enemy creatures brought down, towers built, best rank of a dwelling (js/quests.js)
+    tally: { kills: 0, towers: 0, rank: 0, oar: 0, apple: 0 },   // enemy creatures brought down, towers built, best rank of a dwelling (js/quests.js)
   };
   return p;
 }
@@ -1561,6 +1561,7 @@ function updateDance(world, o, dt) {
 /* APPLE OF DISCORD (docs/05, Olympe). One enemy holds it: those around turn on him, and he fights back (u.grudge, read by acquireTarget).
  * When he falls, the nearest one picks it up. Set again at every step, so nothing outlives the power. */
 function rivalsOf(world, side, u, r) { return foesOf(world, side).filter(o => o !== u && !hasStatus(o, 'immuneRanged') && groundDist(o, u.x, u.y) <= r); }
+function quarrelMore(world) { return world.trial && world.trial.judged ? world.trial.judged.longer : 0; }   // seconds more: Aphrodite, spurned in the Judgement (js/judgement.js)
 function throwApple(world, p, idx, x, y) {
   const R = powerDef(p, idx).radius, u = nearestTo(foesOf(world, p.side), x, y, CFG.discorde.pick);
   if (!u) return { ok: false, why: 'Aucun ennemi à cet endroit' };
@@ -1573,7 +1574,7 @@ function updateQuarrel(world, o, dt) {
   o.left -= dt;
   if (!o.prey.dead) { o.x = o.prey.x; o.y = o.prey.y; }
   let taken = false;
-  if (o.phase === 'fly') { if (o.left > 0) return false; o.phase = 'quarrel'; o.left = CFG.discorde.last; taken = true; }
+  if (o.phase === 'fly') { if (o.left > 0) return false; o.phase = 'quarrel'; o.left = CFG.discorde.last + (o.side === 'right' ? quarrelMore(world) : 0); taken = true; }
   if (o.left <= 0) return true;
   if (o.prey.dead) {
     const next = nearestTo(foesOf(world, o.side), o.x, o.y, o.r); if (!next) return true;
@@ -2274,8 +2275,9 @@ function twilight(world) { return world.sandbox ? 0 : Math.max(0, (world.t - CFG
 function damage(world, target, amount, attack, attacker) {
   if (target.dead || target.hp <= 0) return;
   if (boonHolds(world, target, attack)) return true;   // Brahma: as if parried
+  if ((target.creatureId || target.kind === 'sanctuaire') && world.players && world.players[target.side].guard) amount *= world.players[target.side].guard;   // Athena, chosen in the Judgement
   if (target.bears) amount *= target.bears;   // the bearer of the oar: Hermes protects travellers (js/oar.js)
-  if (attacker && attacker.creatureId) { const arms = armedBy(world, attacker); amount *= furyMight(world, attacker.side) * (arms ? arms.might : 1); }   // Sekhmet, Durga
+  if (attacker && attacker.creatureId) { const arms = armedBy(world, attacker); amount *= furyMight(world, attacker.side) * (arms ? arms.might : 1) * (world.players[attacker.side].might || 1); }   // Sekhmet, Durga, Athena (js/judgement.js)
   // PÉTRIFICATION (docs/14 §9.6) : une STATUE (immuneRanged + vulnMelee, posés par le Regard de Méduse) est BRISÉE
   // par la mêlée/siège/tranchant (= MORT instantanée, AU LIEU des dégâts) et INERTE au reste (tir/magie → 0 dégât).
   // Testé AVANT l'esquive et le calcul de dégât → aucun world.rng parasite (unités non pétrifiées : statuses null → skip).
