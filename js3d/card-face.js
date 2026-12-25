@@ -3,24 +3,26 @@
  * The look of a card (docs/07 « Cadre des cartes »): metal, dark enamel, thin line and scrolls, richer at each tier.
  * One drawing for every screen:
  *   - canvas: draw() paints a whole card (hand and ground, js3d/cards3d.js);
- *   - HTML: a style sheet made here gives each class of KINDS its colours (--sky, --enamel, --metal, --frame) and the
- *     picture of its frame (--card-frame), used by decks.css and hud.css.
+ *   - HTML: a style sheet made here gives each class of KINDS its colours (--enamel, --metal, --frame) and the picture of its frame (--card-frame), and each
+ *     faction (of-olympe…) its background (--sky, --foot, and --card-foot over the picture) ; used by decks.css, hud.css and codex.css.
  * Units: a card is 256 × 384, whatever its size on screen.
  * ===================================================================== */
 const CardFace = (function () {
   const W = 256, H = 384, INK = '#1C1018';
   const TITLE = "Macondo, 'Noto Serif SC', 'Songti SC', SimSun, Georgia, serif", BODY = "'Alegreya Sans', 'Segoe UI', 'Noto Sans SC', 'Microsoft YaHei', sans-serif";
   const NUMERALS = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
-  // lo, mid, hi: the metal ; sky: behind the picture ; deco: how rich the corners are (1 to 4) ; css: class in the HTML screens
+  // The frame tells the tier. lo, mid, hi: the metal ; wall: its own background, when no faction gives it (WALLS) ; deco: how rich the corners are (1 to 4) ; css: class in the HTML screens
   const KINDS = {
-    mortel:       { css: 'is-t1', lo: '#8D7A5C', mid: '#DCCDB0', hi: '#FFFAF0', enamel: '#40302F', sky: ['#7FB2D9', '#E9CF9F'], deco: 1 },
-    mythique:     { css: 'is-t2', lo: '#6B3714', mid: '#C98A4B', hi: '#FFD9A8', enamel: '#43200F', sky: ['#7A4A2C', '#E0A86A'], deco: 2 },
-    mythologique: { css: 'is-t3', lo: '#46658C', mid: '#A9C6E6', hi: '#FFFFFF', enamel: '#17284F', sky: ['#33507E', '#A9C8EA'], deco: 3 },
-    legendaire:   { css: 'is-t4', lo: '#8A5208', mid: '#F2C14E', hi: '#FFF6C8', enamel: '#4D1230', sky: ['#7A3D10', '#FFE08A'], deco: 4 },
-    tour:         { css: 'is-tour', lo: '#5D5B66', mid: '#B9B7BE', hi: '#F6F5F9', enamel: '#33323D', sky: ['#6D7F99', '#C3BFAE'], deco: 1 },
-    pouvoir:      { css: 'is-pouvoir', lo: '#36217A', mid: '#8A6AD6', hi: '#DCCFFF', enamel: '#1F1244', sky: ['#1C1240', '#6A4BB8'], deco: 3 },
-    artefact:     { css: 'is-artefact', lo: '#1D5548', mid: '#5FA892', hi: '#D6FFF0', enamel: '#0C2F2A', sky: ['#0C2F2A', '#5FA892'], deco: 3 },   // green patina of old bronze
+    mortel:       { css: 'is-t1', lo: '#8D7A5C', mid: '#DCCDB0', hi: '#FFFAF0', enamel: '#40302F', deco: 1 },
+    mythique:     { css: 'is-t2', lo: '#6B3714', mid: '#C98A4B', hi: '#FFD9A8', enamel: '#43200F', deco: 2 },
+    mythologique: { css: 'is-t3', lo: '#46658C', mid: '#A9C6E6', hi: '#FFFFFF', enamel: '#17284F', deco: 3 },
+    legendaire:   { css: 'is-t4', lo: '#8A5208', mid: '#F2C14E', hi: '#FFF6C8', enamel: '#4D1230', deco: 4 },
+    tour:         { css: 'is-tour', lo: '#5D5B66', mid: '#B9B7BE', hi: '#F6F5F9', enamel: '#33323D', deco: 1 },
+    pouvoir:      { css: 'is-pouvoir', lo: '#36217A', mid: '#8A6AD6', hi: '#DCCFFF', enamel: '#1F1244', wall: 'pouvoir', deco: 3 },
+    artefact:     { css: 'is-artefact', lo: '#1D5548', mid: '#5FA892', hi: '#D6FFF0', enamel: '#0C2F2A', wall: 'artefact', deco: 3 },   // green patina of old bronze
   };
+  // The background tells the faction, the same at every tier: the wall, and its foot, in the dark under the name. The picture of a power or an artefact hides its wall.
+  const WALLS = { olympe: ['#B5A68A', '#3A352C'], khemet: ['#74A89F', '#1D3531'], asgard: ['#8FA5BB', '#2A343F'], svarga: ['#CF975C', '#452C16'], pouvoir: ['#4A3590', '#1F1244'], artefact: ['#3F7F6F', '#0C2F2A'] };
   const METAL = (M) => [[0, M.hi], [0.16, M.mid], [0.34, M.lo], [0.5, M.mid], [0.6, M.hi], [0.74, M.mid], [1, M.lo]];
   /* Frame of a card: its tier (ranks 5 and 6 have their own). A tower is of stone at its first tier ; a power and an artefact have no rank. */
   function kindOf(card) {
@@ -28,6 +30,7 @@ const CardFace = (function () {
     if (!hasRank(card)) return card.kind;
     return r < 3 && isTowerCard(card) ? 'tour' : r === 5 || r === 6 ? 'mythologique' : tierOfRank(r);
   }
+  const wallOf = (card) => (hasRank(card) ? BUILDING_DEFS[card.ref].faction : card.kind), cssOfSky = (sky) => 'of-' + sky;
   const portrait = (ref, rank) => `assets/ui/cards/${ref}-${cardPortraits(ref)[rank - 1]}.webp`;
 
   /* --- Drawing --- */
@@ -58,12 +61,30 @@ const CardFace = (function () {
     if (M.deco > 1) stud(g, M, 9, 9, M.deco > 2 ? 6.5 : 5);
   }
   function canvas(k) { const c = document.createElement('canvas'); c.width = W * k; c.height = H * k; const g = c.getContext('2d'); g.scale(k, k); g.imageSmoothingQuality = 'high'; return [c, g]; }
-  /* The frame alone, see-through in the middle, with the enamel behind the name. */
+  /* Behind the picture: one plain colour, matt and uneven like a painted wall, without gradient or glow. Always the same drawing: the grain comes from a fixed sequence. */
+  const backs = {};
+  let grains = null;
+  function grain() {   // light and dark patches around a middle grey, from broad to fine
+    if (grains) return grains;
+    const [c, g] = canvas(2); g.fillStyle = '#808080'; g.fillRect(0, 0, W, H);
+    let n = 7; const rnd = () => (n = n * 16807 % 2147483647) / 2147483647;
+    for (const [w, h, turn, a] of [[6, 8, 0.5, 0.34], [13, 17, -0.4, 0.3], [31, 37, 0.9, 0.22], [71, 83, -0.8, 0.16], [170, 190, 0.3, 0.12], [400, 400, 0, 0.1]]) {
+      const t = document.createElement('canvas'); t.width = w; t.height = h; const q = t.getContext('2d'), d = q.createImageData(w, h);
+      for (let i = 0; i < d.data.length; i += 4) { const v = 255 * rnd(); d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
+      q.putImageData(d, 0, 0); g.save(); g.globalAlpha = a; g.translate(W / 2, H / 2); g.rotate(turn); g.drawImage(t, -H * 0.7, -H * 0.7, H * 1.4, H * 1.4); g.restore();
+    }
+    return (grains = c);
+  }
+  function backdrop(wall) {
+    if (backs[wall]) return backs[wall];
+    const [c, g] = canvas(2); g.fillStyle = WALLS[wall][0]; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'soft-light'; g.drawImage(grain(), 0, 0, W, H);
+    return (backs[wall] = c);
+  }
+  /* The frame alone, see-through in the middle. */
   const frames = {};
   function frame(kind) {
     if (frames[kind]) return frames[kind];
-    const M = KINDS[kind], [c, g] = canvas(2), veil = g.createLinearGradient(0, 244, 0, 308);
-    veil.addColorStop(0, M.enamel + '00'); veil.addColorStop(1, M.enamel); g.fillStyle = veil; g.fillRect(20, 244, W - 40, H - 264);
+    const M = KINDS[kind], [c, g] = canvas(2);
     band(g, INK, 0, 18, 10, 10); band(g, metal(g, M), 3, 16, 10, 10); bevel(g, 3.8, 16, '#FFFFFF', INK); bevel(g, 9.2, 10, INK, '#FFFFFF');
     band(g, M.enamel, 10, 10, 20, 4); g.lineWidth = 2; g.strokeStyle = metal(g, M); g.beginPath(); inset(g, 19, 4); g.stroke();
     for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { g.save(); g.translate(sx > 0 ? 10 : W - 10, sy > 0 ? 10 : H - 10); g.scale(sx, sy); corner(g, M, sy < 0); g.restore(); }
@@ -78,17 +99,18 @@ const CardFace = (function () {
     g.lineWidth = 4.5; g.beginPath(); g.arc(x, y - 4, 7.5, Math.PI, 0); g.lineTo(x + 7.5, y + 1); g.moveTo(x - 7.5, y - 4); g.lineTo(x - 7.5, y + 1); g.stroke();
     g.fillStyle = '#FFF3DC'; g.fillRect(x - 12, y, 24, 15); g.fillStyle = '#2A1822'; g.fillRect(x - 2, y + 4, 4, 7);
   }
-  /* A whole card. o: { kind, image (or null), cover (the image fills the card), rank, cost, name, label, off (cannot be played: 'gold' = only gold is missing, 'lock' = anything else), lit (off, but under the pointer: lighter) } ; k: pixels per unit. */
+  /* A whole card. o: { kind (its frame), wall (its background, of WALLS), image (or null), cover (the image fills the card), rank, cost, name, label, off (cannot be played: 'gold' = only gold is missing, 'lock' = anything else), lit (off, but under the pointer: lighter) } ; k: pixels per unit. */
   function draw(o, k) {
     const M = KINDS[o.kind], im = o.image, [c, g] = canvas(k);
     g.save(); g.beginPath(); inset(g, 5, 14); g.clip();
-    const sky = g.createLinearGradient(0, 20, 0, H - 20); sky.addColorStop(0, M.sky[0]); sky.addColorStop(1, M.sky[1]); g.fillStyle = sky; g.fillRect(0, 0, W, H);
+    g.drawImage(backdrop(o.wall), 0, 0, W, H);
     if (im) {
       const w = o.cover ? W - 40 : W - 64, h = o.cover ? H - 40 : 230, s = Math[o.cover ? 'max' : 'min'](w / im.naturalWidth, h / im.naturalHeight), iw = im.naturalWidth * s, ih = im.naturalHeight * s;
       g.drawImage(im, (W - iw) / 2, o.cover ? 20 + (h - ih) * 0.4 : 292 - ih, iw, ih);
     }
     if (o.off) { g.globalCompositeOperation = 'saturation'; g.fillStyle = '#808080'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over'; g.fillStyle = `rgba(20,14,28,${o.lit ? 0.1 : 0.45})`; g.fillRect(0, 0, W, H); }   // the frame keeps its colour: the tier stays readable
     g.restore();
+    const foot = WALLS[o.wall][1], veil = g.createLinearGradient(0, 244, 0, 308); veil.addColorStop(0, foot + '00'); veil.addColorStop(1, foot); g.fillStyle = veil; g.fillRect(20, 244, W - 40, H - 264);   // behind the name
     g.drawImage(frame(o.kind), 0, 0, W, H);
     g.fillStyle = '#FFF3DC'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.shadowColor = '#000000'; g.shadowBlur = 5 * k;
     fit(g, o.name, W - 58, 36, TITLE, 400); g.fillText(o.name, W / 2, 318); fit(g, o.label, W - 58, 23, BODY, 700); g.fillText(o.label, W / 2, 345); g.shadowBlur = 0;
@@ -103,10 +125,12 @@ const CardFace = (function () {
 
   /* --- Colours and frames for the HTML screens --- */
   (function sheet() {
+    const wall = (id) => `--sky: url(${backdrop(id).toDataURL('image/jpeg', 0.9)}) center / cover; --foot: ${WALLS[id][1]}; --card-foot: linear-gradient(${WALLS[id][1]}00 ${24400 / 364}%, ${WALLS[id][1]} ${30800 / 364}%) center top / ${100 - 4000 / W}% ${36400 / H}% no-repeat;`;
     const css = Object.keys(KINDS).map((kind) => {
       const M = KINDS[kind];
-      return `.${M.css} { --frame: ${M.mid}; --enamel: ${M.enamel}; --sky: linear-gradient(${M.sky}); --metal: linear-gradient(135deg, ${METAL(M).map((s) => s[1] + ' ' + s[0] * 100 + '%')}); --card-frame: url(${frame(kind).toDataURL()}); }`;
+      return `.${M.css} { --frame: ${M.mid}; --enamel: ${M.enamel}; --metal: linear-gradient(135deg, ${METAL(M).map((s) => s[1] + ' ' + s[0] * 100 + '%')}); --card-frame: url(${frame(kind).toDataURL()}); ${M.wall ? wall(M.wall) : ''} }`;
     });
+    for (const id in WALLS) if (FACTIONS[id]) css.push(`.${cssOfSky(id)} { ${wall(id)} }`);
     const el = document.createElement('style'); el.textContent = css.join('\n'); document.head.appendChild(el);
   })();
 
@@ -118,5 +142,5 @@ const CardFace = (function () {
     return `${head} class="mfd-card ${o.css}"><span class="mfd-pic">${img(o.art)}${o.rank ? `<i>${NUMERALS[o.rank]}</i>` : ''}</span><b class="is-long">${plain(o.name)}</b>${o.more || ''}</button>`;
   }
 
-  return { RATIO: H / W, KINDS, NUMERALS, html, kindOf, cssOf: (card) => KINDS[kindOf(card)].css, portrait, draw };
+  return { RATIO: H / W, KINDS, WALLS, NUMERALS, html, kindOf, wallOf, cssOfSky, cssOf: (card) => KINDS[kindOf(card)].css + (hasRank(card) ? ' ' + cssOfSky(wallOf(card)) : ''), portrait, draw };
 })();

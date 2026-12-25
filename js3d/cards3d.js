@@ -61,7 +61,7 @@ const Cards3D = (function () {
     const key = [MFI18N.getLang(), card.kind === 'pouvoir' ? player().faction : '', card.kind, card.ref, rank, cost, off || '', !!(off && lit), ready, art].join('|');
     let c = faces.get(key);
     if (c) return c;
-    c = CardFace.draw({ kind: CardFace.kindOf(card), image: ready ? im : null, cover: !hasRank(card), rank: rank, cost: cost, name: cardName(card), label: label(card), off: off, lit: lit }, FACE_K);
+    c = CardFace.draw({ kind: CardFace.kindOf(card), wall: CardFace.wallOf(card), image: ready ? im : null, cover: !hasRank(card), rank: rank, cost: cost, name: cardName(card), label: label(card), off: off, lit: lit }, FACE_K);
     c.mfKey = key; faces.set(key, c);
     return c;
   }

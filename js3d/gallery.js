@@ -27,10 +27,10 @@
   const tale = (L) => { const r = ranksOf(L.creatureId); return r.length > 6 ? L.lore : rankContent(L.rankLore, r[r.length - 1] || 1) || L.lore; };   // the story of a lineage names its ranks: only when they are all known
   const lineOf = (id) => FACTIONS[sky].lineages.find((l) => l.creatureId === id);
   function items() {   // cards of the left column
-    const F = FACTIONS[sky], lines = F.lineages.map((l) => l.creatureId);
+    const F = FACTIONS[sky], lines = F.lineages.map((l) => l.creatureId), here = ' ' + CardFace.cssOfSky(sky);
     if (kind === 'pouvoirs') return F.powers.map((p, i) => ({ id: p.id, name: p.nom, css: 'is-pouvoir', art: powerArt(p), seen: sees('pouvoir.' + i) }));
-    if (kind === 'batiments') return lines.map((id) => ({ id: id, name: BUILDING_DEFS[id].nom, css: 'is-t1 is-place', art: `assets/ui/build-icons/${id}.png`, seen: ranksOf(id).length > 0 }))
-      .concat(towersOf(sky).map((id) => ({ id: id, name: BUILDING_DEFS[id].nom, css: 'is-tour', art: CardFace.portrait(id, 1), seen: ranksOf(id).length > 0 })), { id: 'sanc_' + sky, name: F.sanctuaire, css: 'is-t4 is-place', art: `assets/ui/sanctuaries/${sky}.png`, seen: workshop || MFCollection.open(sky) });
+    if (kind === 'batiments') return lines.map((id) => ({ id: id, name: BUILDING_DEFS[id].nom, css: 'is-t1 is-place' + here, art: `assets/ui/build-icons/${id}.png`, seen: ranksOf(id).length > 0 }))
+      .concat(towersOf(sky).map((id) => ({ id: id, name: BUILDING_DEFS[id].nom, css: 'is-tour' + here, art: CardFace.portrait(id, 1), seen: ranksOf(id).length > 0 })), { id: 'sanc_' + sky, name: F.sanctuaire, css: 'is-t4 is-place' + here, art: `assets/ui/sanctuaries/${sky}.png`, seen: workshop || MFCollection.open(sky) });
     return lines.map((id) => { const r = ranksOf(id)[0]; return { id: id, name: lineOf(id).lignee, css: r ? CardFace.cssOf({ kind: 'rang', ref: id, rank: r }) : '', art: r ? CardFace.portrait(id, r) : '', seen: !!r }; })
       .concat(workshop ? Object.keys(EXTRAS).filter((id) => EXTRAS[id].sky === sky).map((id) => ({ id: id, name: EXTRAS[id].name, css: 'is-artefact', art: ART + 'card-menu.jpg', seen: true })) : []);
   }

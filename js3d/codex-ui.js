@@ -195,8 +195,8 @@ const CodexUI = (function () {
   function go(act, id, label, mode) { return !mode || (MFProgress.unlocked(mode) && !MFProgress.decksHidden()) ? `<p class="mfx-go">${btn(act, id, label)}</p>` : ''; }   // a way to the screen the chapter speaks of, once it is open
   function guide() {   // the chapters on a table, then the one that is picked, beside its text
     const c = CHAPTERS[chapter], turn = (d, label) => `<button type="button" class="mfm-second" data-act="codex-chapter" data-id="${chapter + d}"${CHAPTERS[chapter + d] ? '' : ' disabled'}>${esc(label)}</button>`;
-    if (!c) return frame('bg-codex.jpg', tr('Guide'), '', `<main class="mfx-table-top is-chapters"><nav class="mfx-lay" aria-label="${esc(tr('Chapitres'))}">${CHAPTERS.map((k, i) => CardFace.html({ act: 'codex-chapter', id: i, css: 'is-t4 is-cover', art: ART + k.art, name: k.title() })).join('')}</nav></main>`);
-    return frame('bg-codex.jpg', tr('Guide'), '', `<main class="mfx-guide"><div class="mfx-face"><article class="mfd-card is-t4 is-cover" aria-hidden="true"><div class="mfd-pic">${img(ART + c.art)}</div><b class="is-long">${esc(c.title())}</b></article><nav class="mfx-turn">${turn(-1, tr('Précédent'))}<span>${chapter + 1} / ${CHAPTERS.length}</span>${turn(1, tr('Suivant'))}</nav></div>`
+    if (!c) return frame('bg-codex.jpg', tr('Guide'), '', `<main class="mfx-table-top is-chapters"><nav class="mfx-lay" aria-label="${esc(tr('Chapitres'))}">${CHAPTERS.map((k, i) => CardFace.html({ act: 'codex-chapter', id: i, css: 'is-t4 is-cover of-olympe', art: ART + k.art, name: k.title() })).join('')}</nav></main>`);
+    return frame('bg-codex.jpg', tr('Guide'), '', `<main class="mfx-guide"><div class="mfx-face"><article class="mfd-card is-t4 is-cover of-olympe" aria-hidden="true"><div class="mfd-pic">${img(ART + c.art)}</div><b class="is-long">${esc(c.title())}</b></article><nav class="mfx-turn">${turn(-1, tr('Précédent'))}<span>${chapter + 1} / ${CHAPTERS.length}</span>${turn(1, tr('Suivant'))}</nav></div>`
       + `<section class="mfm-panel mfx-page" tabindex="0"><h2>${esc(c.title())}</h2>${c.body()}</section></main>`);
   }
 
