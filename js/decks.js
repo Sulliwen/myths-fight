@@ -285,7 +285,9 @@ const MFCollection = (function () {
       if (out.length) save(); return out;
     },
     /* Level of a power or artefact card: { level, into, need }, as for a lineage. Also the copies a deck may hold. */
-    grown: grown,
+    grown: grown, playedKey: playedKey,
+    /* What a new player has, and the cards of a starter deck: for js/unlocks.js. */
+    fresh: fresh, starter: function (sky) { const own = {}; giveStarter(own, sky); return own; },
     reset: function () { s = fresh(); save(); },
     /* Lesson on decks (js3d/deck-lesson.js): the cards of a new player, and those of this deck. Nothing is saved until practice(null), which gives the player's own back. */
     practice: function (n) {

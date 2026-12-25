@@ -3,7 +3,7 @@
  * The player's account (docs/21): optional, it keeps the progress on the server (server/accounts.mjs). No drawing: the screens are in js3d/accounts-ui.js.
  * The browser always has its own copy, in localStorage, which stays what the game reads and writes: here it is only compared with what was last sent, every few seconds.
  * So nothing else in the game has to know about accounts, and playing without a line works.
- * Loaded before js/progress.js and the others, which may rewrite an old save as they read it: `untouched` remembers that nothing was played since.
+ * Loaded after js/gifts.js, and before js/progress.js and the others, which may rewrite an old save as they read it: `untouched` remembers that nothing was played since.
  * ===================================================================== */
 const MFAccount = (function () {
   const KEY = 'mythfight_account', PARTS = { progress: 'mythfight_progress', collection: 'mythfight_collection', decks: 'mythfight_decks', quests: 'mythfight_quests', stakes: 'mythfight_stakes', profile: 'mythfight_profile' };
@@ -53,12 +53,17 @@ const MFAccount = (function () {
 
   /* The progress of the account replaces the one of this browser. */
   function take(r) { put(r.save); acc.rev = r.rev; acc.sum = sum(r.save); acc.tries = []; acc.stamp = Date.now(); ask = false; keep(); heard('new'); }
-  /* An administrator has moved the player along the ladder of js/stages.js since the save of this browser: { rev: the last version that came from the player, all: the account had been started afresh before }. */
+  /* An administrator has moved the player along the ladder of js/stages.js, or unlocked things (js/unlocks.js), since the save of this browser: { rev: the last version that came from the player, all: the account had been started afresh before, stage: moved, gift: unlocked, see js/gifts.js }. */
   const moved = (r) => { try { return JSON.parse(r.save).given || null; } catch (e) { return null; } };
-  /* Only the step comes from the server: the cards, decks and embers earned here since are kept. */
+  const word = (r) => (moved(r).gift && !moved(r).stage ? 'gift' : 'given');
+  /* Only the step comes from the server, and what was unlocked is added here again: the cards, decks and embers earned here since are kept. */
   function merge(r) {
-    const a = JSON.parse(collect()), b = JSON.parse(r.save), c = b.collection || {}; a.progress = b.progress; a.quests = b.quests;
-    if (a.collection) { a.collection.won = c.won || {}; a.collection.rewards = (a.collection.rewards || []).filter((w) => w.why !== 'defi'); } else a.collection = c;
+    let a = JSON.parse(collect()); const b = JSON.parse(r.save), c = b.collection || {}, g = b.given;
+    if (g.stage || !g.gift) {
+      a.progress = b.progress; a.quests = b.quests;
+      if (a.collection) { a.collection.won = c.won || {}; a.collection.rewards = (a.collection.rewards || []).filter((w) => w.why !== 'defi'); } else a.collection = c;
+    }
+    if (g.gift) a = MFGifts.raise(a, g.gift);
     take({ rev: r.rev, save: JSON.stringify(a) }); acc.sum = ''; keep();   // still to be sent
   }
   /* Sends what was played, or looks for what was played elsewhere. */
@@ -75,12 +80,12 @@ const MFAccount = (function () {
       else if (r.no === 'old') {
         if (r.save === collect() || acc.tries.indexOf(sum(r.save)) >= 0) { acc.rev = r.rev; acc.sum = sum(r.save); acc.tries = []; keep(); again = dirty(collect()); }   // our own save, whose answer was lost
         else if (r.save === '{}') { if (idle()) { take(r); heard('reset'); } }   // started afresh by an administrator: nothing to choose, once the game under way is over
-        else if (moved(r) && (moved(r).all || moved(r).rev <= acc.rev)) { if (idle()) { if (moved(r).all) take(r); else merge(r); heard('given'); again = true; } }
+        else if (moved(r) && (moved(r).all || moved(r).rev <= acc.rev)) { if (idle()) { if (moved(r).all) take(r); else merge(r); heard(word(r)); again = true; } }
         else { two = r; heard('two'); }
       }
       else if (!r.no && mine) { acc.rev = r.rev; acc.sum = sum(now); acc.tries = []; ask = false; keep(); }
       else if (!r.no && !r.save) ask = false;
-      else if (!r.no && idle() && !dirty(collect())) { take(r); if (r.save === '{}') heard('reset'); else if (moved(r)) { heard('given'); again = true; } }   // played elsewhere since: here it is
+      else if (!r.no && idle() && !dirty(collect())) { take(r); if (r.save === '{}') heard('reset'); else if (moved(r)) { heard(word(r)); again = true; } }   // played elsewhere since: here it is
     }
     busy = false; if (status() !== was) heard('status');
     if (again) return sync();
@@ -89,7 +94,7 @@ const MFAccount = (function () {
 
   const strong = (p) => p.length >= 8;
   return {
-    /* opts: server ; idle(): no game is under way, the progress can be replaced ; heard(what): 'auth', 'two', 'new', 'reset', 'given' or 'status'. */
+    /* opts: server ; idle(): no game is under way, the progress can be replaced ; heard(what): 'auth', 'two', 'new', 'reset', 'given', 'gift' or 'status'. */
     init: function (opts) {
       server = opts.server; idle = opts.idle; heard = opts.heard; if (!server) return;
       base = collect(); sync(); setInterval(sync, EVERY);

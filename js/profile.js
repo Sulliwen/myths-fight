@@ -51,7 +51,8 @@ const MFProfile = (function () {
   load();
 
   return {
-    load: load, at: at, level: () => { settle(); return at(s.xp); }, stats: () => s,
+    load: load, at: at, cost: (level) => (level - 1) * XP.level[0] + (level - 1) * (level - 2) / 2 * XP.level[1],   // cost: experience it takes to be at this level
+    level: () => { settle(); return at(s.xp); }, stats: () => s,
     /* A game is over, and the other files have recorded it. Returns { gain, from, to (see at()), embers }, or null when it does not count. */
     over: function (w, side) {
       if (w.sandbox || w.debugged) return null;

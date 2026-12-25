@@ -477,7 +477,7 @@ const MFMenu = (function () {
     const R = rail.getBoundingClientRect(), B = b.getBoundingClientRect(), by = (lo, hi, from, to) => (lo < from ? lo - from : hi > to ? hi - to : 0);
     rail.scrollLeft += by(B.left, B.right, R.left, R.right); rail.scrollTop += by(B.top, B.bottom, R.top, R.bottom);
   }
-  const SCROLLS = 'main, .mfd-list, .mfd-row, .mfx-rail';
+  const SCROLLS = 'main, .mfd-rows, .mfd-list, .mfd-row, .mfx-rail';
   function redraw() {
     const a = document.activeElement, d = a && root.contains(a) && a.dataset.act ? a.dataset : null, tops = [...stage.querySelectorAll(SCROLLS)].map((e) => [e.scrollTop, e.scrollLeft]);
     stage.innerHTML = VIEW_OF[screen()](); paint(); if (screen() === 'lignee') LineageUI.painted(stage);

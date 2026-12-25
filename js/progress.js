@@ -82,6 +82,7 @@ const MFProgress = (function () {
     codexVisited: function () { s.codex = 3; save(); },
     stamp: function () { return +s.intro + '.' + +s.arena + +(s.trials > 0) + +s.multi + '.' + Math.min(EDITOR_WINS, s.wins); },
     load: load,   // reads the browser again (another account, tests)
+    fresh: fresh,
     reset: function () { s = fresh(); save(); },   // a new player, whatever else the browser remembers (js/accounts.js)
   };
 })();

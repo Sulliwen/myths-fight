@@ -74,7 +74,7 @@ const AccountUI = (function () {
   return {
     init: function () {
       MFAccount.init({ server: Duel.http(), idle: () => ['menu', 'faction', 'compte', 'options', 'codex', 'profil', 'admin'].indexOf(MFUI.mode) >= 0, heard: function (what) {
-        if (what === 'reset') toast(tr('Votre compte a été remis à zéro par un administrateur.')); else if (what === 'given') toast(tr('Un administrateur a changé votre avancement.')); else if (what === 'auth') toast(tr('Reconnectez-vous à votre compte.')); else if (what === 'new' && MFUI.mode !== 'play') MFMenu.refresh();
+        if (what === 'reset') toast(tr('Votre compte a été remis à zéro par un administrateur.')); else if (what === 'given') toast(tr('Un administrateur a changé votre avancement.')); else if (what === 'gift') toast(tr('Un administrateur a débloqué du contenu pour vous.')); else if (what === 'auth') toast(tr('Reconnectez-vous à votre compte.')); else if (what === 'new' && MFUI.mode !== 'play') MFMenu.refresh();
         document.querySelectorAll('[data-acc-state]').forEach((e) => { e.textContent = state(); });   // the page is not drawn again: the player may be typing
       } });
     },
