@@ -328,18 +328,49 @@ const MFDeckUI = (function () {
   /* --- After a victory: the opponent's deck, face down (docs/17 « Butin ») --- */
   const LOOT_HALF = 0.4;   // s: its face appears (mfd-loot in decks.css)
   let turned = -1;   // place of the card just drawn: the only one that turns over
-  function wonCard(key, sky, turns) {
+  function wonCard(key, sky, turns, note) {
     const c = cardsOf(sky).find((k) => k.key === key), name = nameOf(c, sky), n = MFCollection.copies(key);
     return `<article class="mfd-card ${kindOf(c)}${turns ? ' is-turning' : ''}" aria-label="${esc(fullName(c, sky))}"><div class="mfd-pic">${img(artOf(c, sky))}<i>${NUMERALS[rankOf(c)]}</i></div><b${name.length > 15 ? ' class="is-long"' : ''}>${esc(name)}</b>`
-      + `<div class="mfd-step is-fixed">${esc(n > 1 ? fill(tr('{0} possédées'), n) : tr('Nouvelle carte'))}</div>${turns ? img(ART + 'card-dos.jpg', 'mfd-loot-veil') : ''}</article>`;
+      + `<div class="mfd-step is-fixed">${esc(note ? note(n) : n > 1 ? fill(tr('{0} possédées'), n) : tr('Nouvelle carte'))}</div>${turns ? img(ART + 'card-dos.jpg', 'mfd-loot-veil') : ''}</article>`;
+  }
+  /* A deck face down, and the cards already drawn from it. `act`: what a click does, or nothing for the player who only watches. */
+  function spreadOut(l, act, note) {
+    const N = l.keys.length, left = l.n - l.got.length;
+    return `<section class="mfd-loot-spread${left ? '' : ' is-over'}${l.due ? ' is-whole' : ''}" style="--cols:${l.due ? Math.ceil(N / 2) : N};--cols-tall:${Math.ceil(N / (l.due ? 5 : 3))}">`
+      + l.keys.map((k, i) => { const got = l.got.indexOf(i) >= 0; return `<button type="button" ${act || 'tabindex="-1"'} data-id="${i}"${got ? ' class="is-drawn"' : ''}${got || !left || !act ? ' aria-disabled="true"' : ''} aria-label="${esc(fill(tr('Carte {0} sur {1}, face cachée'), i + 1, N))}">${img(ART + 'card-dos.jpg')}</button>`; }).join('')
+      + `</section><section class="mfd-loot-won">${Array.from({ length: l.n }, (_, k) => (k < l.got.length ? wonCard(l.keys[l.got[k]], l.sky, l.got[k] === turned, note) : '<div class="mfd-loot-slot"></div>')).join('')}</section>`;
+  }
+  /* The loser of a duel for cards watches the winner draw from their deck (docs/17 « Mise »): same table, and the winner's pointer (js3d/duel.js). */
+  const HAND = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2l15 11-7 .8L16 21l-3.4 1.6-3.8-7.3L4 20z"/></svg>';
+  let at = null;   // where the pointer is drawn, on its way to where it was last seen
+  function watch() {
+    const l = Duel.watch(), left = l.n - l.got.length; at = null;
+    return `<div class="mfm-bg">${img(ART + 'bg-' + l.sky + '.jpg')}</div><i class="mfd-dim"></i><div class="mfm-page mfd-loot"><header><h1>${esc(tr('Votre deck'))}</h1><p role="status">${esc(left > 1 ? fill(tr('Votre adversaire pioche. Encore {0} cartes.'), left) : left ? tr('Votre adversaire pioche. Encore une carte.') : tr('Ces cartes rejoignent sa collection.'))}</p></header>`
+      + '<main>' + spreadOut(l, '', (n) => (n ? fill(tr('Il vous en reste {0}'), n) : tr('La dernière')))
+      + `<footer><button type="button" class="${left ? 'mfm-second' : 'mfm-play'}" data-act="watched">${esc(left ? tr('Passer') : tr('Continuer'))}</button></footer></main><i class="mfd-hand" aria-hidden="true" hidden>${HAND}</i></div>`;
+  }
+  function turns(i) { turned = i; Sound.reveal(LOOT_HALF); }
+  /* Every image: the pointer of the winner goes on towards the place last received. */
+  function follow(eye) {
+    const page = document.querySelector('.mfm:not([hidden]) .mfd-loot'), hand = page && page.querySelector('.mfd-hand'), cell = hand && eye && page.querySelector(`.mfd-loot-spread [data-id="${eye.i}"]`); if (!cell) return;
+    const p = page.getBoundingClientRect(), c = cell.getBoundingClientRect(), over = page.querySelector('.is-eyed'), on = eye.u >= 0 && eye.u <= 1.6 && eye.v >= 0 && eye.v <= 1 && !cell.classList.contains('is-drawn') ? cell : null;
+    const x = Math.max(0, Math.min(p.width, c.left - p.left + eye.u * c.width)), y = Math.max(0, Math.min(p.height, c.top - p.top + eye.v * c.height));
+    at = at ? { x: at.x + (x - at.x) * 0.3, y: at.y + (y - at.y) * 0.3 } : { x: x, y: y };
+    hand.hidden = false; hand.classList.toggle('is-touch', eye.touch); hand.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
+    if (over !== on) { if (over) over.classList.remove('is-eyed'); if (on) on.classList.add('is-eyed'); }
+  }
+  /* The winner's side: which card the pointer is on or nearest to, and where. */
+  function look(e, root) {
+    const spread = root.querySelector('.mfd-loot-spread'); if (!spread || !Duel.live()) return;
+    let cell = e.target.closest && e.target.closest('.mfd-loot-spread [data-id]');
+    if (!cell) { let best = Infinity; for (const b of spread.children) { const r = b.getBoundingClientRect(), d = Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2); if (d < best) { best = d; cell = b; } } }
+    const r = cell.getBoundingClientRect(); Duel.looks({ i: +cell.dataset.id, u: (e.clientX - r.left) / r.width, v: (e.clientY - r.top) / r.height, p: e.pointerType === 'touch' ? 1 : 0 });
   }
   function loot() {
-    const l = MFCollection.loot(), N = l.keys.length, left = l.n - l.got.length, F = FACTIONS[l.sky].nom, open = MFCollection.open(l.sky);
+    const l = MFCollection.loot(), left = l.n - l.got.length, F = FACTIONS[l.sky].nom, open = MFCollection.open(l.sky);
     const say = left > 1 ? fill(l.due ? tr('Encore {0} cartes à piocher.') : tr('Encore {0} cartes de Terre à piocher.'), left) : left ? (l.due ? tr('Encore une carte à piocher.') : tr('Encore une carte de Terre à piocher.')) : open ? tr('Ces cartes ont rejoint votre collection.') : fill(tr("Ces cartes sont à vous. Elles serviront quand {0} vous ouvrira son ciel."), F);
-    return `<div class="mfm-bg">${img(ART + 'bg-' + l.sky + '.jpg')}</div><i class="mfd-dim"></i><div class="mfm-page mfd-loot"><header><h1>${esc(fill(tr('Deck adverse : {0}'), F))}</h1><p role="status">${esc(say)}</p></header>`
-      + `<main><section class="mfd-loot-spread${left ? '' : ' is-over'}${l.due ? ' is-whole' : ''}" style="--cols:${l.due ? Math.ceil(N / 2) : N};--cols-tall:${Math.ceil(N / (l.due ? 5 : 3))}">`
-      + l.keys.map((k, i) => { const got = l.got.indexOf(i) >= 0; return `<button type="button" data-act="loot-draw" data-id="${i}"${got ? ' class="is-drawn"' : ''}${got || !left ? ' aria-disabled="true"' : ''} aria-label="${esc(fill(tr('Carte {0} sur {1}, face cachée'), i + 1, N))}">${img(ART + 'card-dos.jpg')}</button>`; }).join('')
-      + `</section><section class="mfd-loot-won">${Array.from({ length: l.n }, (_, k) => (k < l.got.length ? wonCard(l.keys[l.got[k]], l.sky, l.got[k] === turned) : '<div class="mfd-loot-slot"></div>')).join('')}</section>`
+    return `<div class="mfm-bg">${img(ART + 'bg-' + l.sky + '.jpg')}</div><i class="mfd-dim"></i><div class="mfm-page mfd-loot"><header><h1>${esc(fill(tr('Deck adverse : {0}'), F))}</h1><p role="status">${esc(say + (left && Duel.live() ? ' ' + tr('Votre adversaire peut suivre vos gestes en direct.') : ''))}</p></header>`
+      + '<main>' + spreadOut(l, 'data-act="loot-draw"')
       + `<footer${left ? ' class="is-waiting"' : ''}><button type="button" class="mfm-play" data-act="loot-done" data-id=""${left ? ' disabled' : ''}>${esc(tr('Continuer'))}</button>${open ? `<button type="button" class="mfm-second" data-act="loot-done" data-id="collection"${left ? ' disabled' : ''}>${esc(tr('Voir la collection'))}</button>` : ''}</footer></main></div>`;
   }
 
@@ -404,7 +435,7 @@ const MFDeckUI = (function () {
     else if (name === 'col-place') { spot = id; id = tab = RANK_KEY.exec(id)[1]; if (byRank()) MFSettings.set('deckSort', 'lignee'); MFDecks.sky(BUILDING_DEFS[id].faction); ui.mode = 'decks'; return false; }
     else if (name === 'col-burn') { if (!MFCollection.burn(id)) return false; fresh = []; Sound.upgrade(); }
     else if (name === 'col-reset') { if (!confirm(tr('Remettre la collection à zéro ? Vos cartes et vos Braises seront perdues.'))) return false; MFCollection.reset(); unveiled([]); }
-    else if (name === 'loot-draw') { if (!MFCollection.lootDraw(+id)) return false; turned = +id; Sound.reveal(LOOT_HALF); }
+    else if (name === 'loot-draw') { if (!MFCollection.lootDraw(+id)) return false; Duel.drew(+id); turned = +id; Sound.reveal(LOOT_HALF); }
     else if (name === 'lot-kind') { const what = id === 'any' ? '' : 'skies'; if (held || going || !step === !what) return false; sweep(); lay(what); }
     else if (name === 'lot-draw' && short(id)) { said = 4; }   // she says how many embers are missing
     else if (name === 'lot-draw' && id === 'faction') { if (ask && MFCollection.openSky(ask)) lay('lineages'); return false; }   // the reward screen comes first (js/menu-ui.js), then its cards
@@ -429,5 +460,5 @@ const MFDeckUI = (function () {
   function show(id, key) { step = ''; laid = []; ask = ''; deal = false; held = null; pack = -1; going = ''; tab = id; picked = key || ''; fresh = []; said = 0; }
   /* From the end of a match: to the fortune teller, to spend the embers just won. */
   function spoils() { enter(); }
-  return { skies: skies, won: unveiled, spoils: spoils, decks: decks, collection: collection, sortelle: sortelle, loot: loot, ways: ways, lost: lost, fullName: (key) => { const { c, sky } = cardOf(key); return fullName(c, sky); }, act: act, input: input, named: named, show: show, tab: () => tab };
+  return { skies: skies, won: unveiled, spoils: spoils, decks: decks, collection: collection, sortelle: sortelle, loot: loot, watch: watch, turns: turns, follow: follow, look: look, ways: ways, lost: lost, fullName: (key) => { const { c, sky } = cardOf(key); return fullName(c, sky); }, act: act, input: input, named: named, show: show, tab: () => tab };
 })();

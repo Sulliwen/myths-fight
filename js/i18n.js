@@ -1842,6 +1842,16 @@
     "L'adversaire termine le combat sur son écran. Le sort de votre mise arrive dans quelques secondes.": "Your opponent is finishing the match on their screen. What becomes of your stake will be known in a few seconds.",
     "Mise perdue": "Stake lost",
     "Votre duel en ligne s'est terminé sans vous, par une défaite.": "Your online duel ended without you, in defeat.",
+    "Votre adversaire peut suivre vos gestes en direct.": "Your opponent can follow your moves live.",
+    "Votre adversaire pioche. Encore {0} cartes.": "Your opponent is drawing. {0} cards to go.",
+    "Votre adversaire pioche. Encore une carte.": "Your opponent is drawing. One card to go.",
+    "Ces cartes rejoignent sa collection.": "These cards join their collection.",
+    "Vous avez perdu votre duel en ligne.": "You lost your online duel.",
+    "Votre adversaire va piocher {0} cartes dans votre deck. Vous verrez son choix en direct.": "Your opponent is about to draw {0} cards from your deck. You will see their choice live.",
+    "Votre adversaire va piocher 1 carte dans votre deck. Vous verrez son choix en direct.": "Your opponent is about to draw 1 card from your deck. You will see their choice live.",
+    "Voir les cartes tout de suite": "See the cards now",
+    "Votre deck": "Your deck",
+    "Passer": "Skip",
     /* DICT_EN_END */
   });
 
@@ -3594,6 +3604,16 @@
     "L'adversaire termine le combat sur son écran. Le sort de votre mise arrive dans quelques secondes.": "对手的画面还在播放战斗结尾。几秒后即可知道你的赌注结果。",
     "Mise perdue": "押牌已失",
     "Votre duel en ligne s'est terminé sans vous, par une défaite.": "你的在线对决在你离开后结束，结果是战败。",
+    "Votre adversaire peut suivre vos gestes en direct.": "对手可以实时看到你的动作。",
+    "Votre adversaire pioche. Encore {0} cartes.": "对手正在抽牌，还剩 {0} 张。",
+    "Votre adversaire pioche. Encore une carte.": "对手正在抽牌，还剩一张。",
+    "Ces cartes rejoignent sa collection.": "这些牌归入对手的收藏。",
+    "Vous avez perdu votre duel en ligne.": "你输掉了在线对决。",
+    "Votre adversaire va piocher {0} cartes dans votre deck. Vous verrez son choix en direct.": "对手即将从你的卡组中抽取 {0} 张牌。你会实时看到对手的选择。",
+    "Votre adversaire va piocher 1 carte dans votre deck. Vous verrez son choix en direct.": "对手即将从你的卡组中抽取 1 张牌。你会实时看到对手的选择。",
+    "Voir les cartes tout de suite": "立即查看这些牌",
+    "Votre deck": "你的卡组",
+    "Passer": "跳过",
     /* DICT_ZH_END */
   });
 

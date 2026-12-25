@@ -61,6 +61,7 @@ const Duel = (function () {
     else if (m.t === 'n' && match) { if (m.n === match.next) { match.turns.push(m.c || null); match.next++; } }
     else if (m.t === 'away' && match) { match.live = false; match.away = performance.now() + m.s * 1000; }
     else if (m.t === 'end' && match) finish(m);
+    else if (m.t === 'show' && match && m.id === match.id) seen(m);
     else if (m.t === 'no') {
       if (m.why === 'taken' && room && !room.token) { ws = null; host(); return; }   // this code is in use: another one
       const quiet = m.why === 'gone' && room && room.back; leave(quiet ? '' : m.why);
@@ -84,11 +85,11 @@ const Duel = (function () {
     if (m.winner !== 'left' && m.winner !== 'right') return null;   // cancelled: everyone keeps their cards
     const loser = p[opposite(m.winner)], deck = lines(loser), n = LOTS.loot[m.tier] || LOTS.loot[0]; if (!deck) return null;
     const keys = stakeDraw(deck, n, id);
-    if (m.winner === p.side) { MFCollection.addLoot(loser.faction, deck, n, null, keys); return { won: keys.length }; }
-    return { lost: MFCollection.lose(keys), sky: loser.faction };
+    if (m.winner === p.side) { MFCollection.addLoot(loser.faction, deck, n, stakeRnd(id), keys, id); return { won: keys.length }; }
+    return { lost: MFCollection.lose(keys), sky: loser.faction, id: id, due: keys, spread: stakeSpread(deck, id) };
   }
   /* The player is no longer on the end screen: the cards taken are shown at the menu, until seen. */
-  function tellLost(r) { if (r && r.lost && r.lost.length) MFCollection.mourn(r.sky, r.lost); changed(); }
+  function tellLost(r) { if (r && r.lost && r.lost.length) MFCollection.mourn(r.sky, r.lost, r.id); changed(); }
   /* Duels for cards left before their end: asks the server. */
   function settleOld() {
     const l = stakes(); if (!l.length || !URL_) return;
@@ -98,6 +99,28 @@ const Duel = (function () {
       s.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === 'result' && !m.wait) tellLost(settle(p.id, p.token, m)); };
     }
     setTimeout(settleOld, 70000);   // one still running, or the server out of reach
+  }
+
+  /* --- The draw, seen by both players (docs/17 « Mise ») ---
+   * The winner's computer tells what they do: screen open, pointer over a card, card drawn. The loser's lays out the same deck and does the same.
+   * The pointer is told as a card and a place on it, so that it means the same on two screens of different shapes. */
+  const PATIENCE = 30000, LOOK_MS = 70;   // ms without a card drawn before the loser is simply shown the cards ; ms between two places of the pointer
+  let watch = null, early = [], look = null, lookAt = 0;   // watch: the loser's side, { id, sky, keys, n, due, got, open, eye, until } ; early: what came before this computer had finished the match
+  function seen(m) {
+    if (!watch) { if (!match.ended) { early = early.filter((e) => e.i === undefined).slice(-9); early.push(m); } return; }
+    if (m.i !== undefined && m.i >= 0 && m.i < watch.keys.length) watch.eye = { i: m.i, u: m.u, v: m.v, touch: !!m.p };
+    if (m.o && !watch.open) { watch.open = true; watch.until = performance.now() + PATIENCE; }
+    if (m.d !== undefined && watch.keys[m.d] && watch.got.length < watch.n && watch.got.indexOf(m.d) < 0) { turnDue(watch, m.d); watch.got.push(m.d); watch.open = true; watch.until = performance.now() + PATIENCE; if (MFUI.mode === 'over') MFDeckUI.turns(m.d); }
+  }
+  /* The loser has seen enough, or there is nothing more to see: the end screen shows the cards taken. */
+  function reveal() { if (!watch) return; MFCollection.lossSeen(watch.id); watch = null; changed(); }
+  /* The deck the winner has in front of them is the one the other player is looking at. */
+  const live = () => { const l = MFCollection.loot(); return !!(l && l.duel && match && match.ended && match.id === l.duel && room && room.peer && room.peer.on); };
+  const show = (o) => { if (live()) tell(Object.assign({ t: 'show', id: match.id }, o)); };
+  function follow(now) {
+    if (look && now - lookAt >= LOOK_MS) { show(look); look = null; lookAt = now; }
+    if (!watch) return;
+    if (watch.got.length < watch.n && (now > watch.until || !ws || !room || !room.peer || !room.peer.on)) reveal(); else if (watch.open && MFUI.mode === 'over') MFDeckUI.follow(watch.eye);
   }
 
   /* --- Room --- */
@@ -131,6 +154,7 @@ const Duel = (function () {
   /* `why`: the server or the line put an end to it, not the player. The result of a finished match stays on screen. */
   function leave(why) {
     if (why && match && (match.ended || match.verdict)) { const s = ws; ws = null; room = null; if (s) s.close(); keep(); changed(); return; }
+    watch = null;   // the menu will show the cards taken, if they were not seen
     const was = match, id = was && was.stake && !was.ended ? was.id : 0, token = room && room.token; tell({ t: 'quit' }); const s = ws; ws = null; room = null; match = null; keep();
     if (s && id) {   // the server still has to say what this costs
       s.onclose = null; s.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === 'end') { tellLost(settle(id, token, m)); s.close(); } }; setTimeout(settleOld, 8000);
@@ -150,6 +174,7 @@ const Duel = (function () {
   }
   function begin(m) {
     if (match && m.again && !match.ended) { match.ready = false; match.live = false; return; }   // back after a cut: the match goes on from where it is
+    watch = null; early = [];
     const left = lines(m.left), right = lines(m.right); if (!left || !right) { leave('deck'); return; }
     match = { turns: [], next: 0, turn: 0, left: 0, acc: 0, live: false, ready: false, seq: 0, waits: new Map(), away: 0, down: false, ended: null, id: m.seed, stake: !!m.stake };
     if (m.stake) stakes((l) => (l.some((e) => e.id === m.seed && e.token === room.token) ? l : l.concat({ id: m.seed, code: room.code, token: room.token, side: room.side, left: m.left, right: m.right })));
@@ -194,18 +219,21 @@ const Duel = (function () {
   function close(m) {
     if (m.why === 'desync' || m.why === 'long' || m.why === 'line') { if (match.stake) settle(match.id, room.token, m); match = null; error = text(m.why); MFUI.mode = 'multi'; changed(); return; }
     if (world.state === 'playing') { world.state = 'over'; world.winner = m.winner; world.forfeit = m.why === 'forfeit'; }
-    if (match.stake && room) { const r = settle(match.id, room.token, m); if (r && r.won) world.spoils = { embers: 0, tier: m.tier }; else if (r) world.lost = r.lost; }
+    if (match.stake && room) { const r = settle(match.id, room.token, m); if (r && r.won) world.spoils = { embers: 0, tier: m.tier }; else if (r && r.lost.length) {
+      world.lost = r.lost; MFCollection.mourn(r.sky, r.lost, r.id, true);
+      watch = { id: r.id, sky: r.sky, keys: r.spread, n: r.due.length, due: r.due, got: [], open: false, eye: null, until: performance.now() + PATIENCE }; early.forEach(seen);
+    } }
     match.ended = m; if (room) pick(false); changed();   // the deck may have lost cards: the other player sees whether it can still be staked
   }
   /* After the match: the same pantheons and decks again, once both have asked. */
   function again() { if (room && !room.ok) pick(true); }
-  function toRoom() { match = null; MFUI.mode = 'multi'; changed(); }
+  function toRoom() { watch = null; match = null; MFUI.mode = 'multi'; changed(); }
 
   /* --- What the screens show --- */
   let banner = null;
   function sync() {
     if (room && !ws && room.token && performance.now() > retryAt) { retryAt = Infinity; connect({ token: room.token, from: match ? match.next : 0 }); }
-    const now = performance.now(), secs = match && match.away ? Math.max(0, Math.ceil((match.away - now) / 1000)) : 0;
+    const now = performance.now(); follow(now); const secs = match && match.away ? Math.max(0, Math.ceil((match.away - now) / 1000)) : 0;
     const text = !match || match.ended || MFUI.mode === 'over' ? '' : match.down ? tr('Connexion perdue, nouvel essai…') : secs ? MFMenu.fill(tr("L'adversaire s'est déconnecté. Il a {0} s pour revenir."), secs) : match.turns.length > LATE * 2 ? tr('Reprise du duel…') : '';
     if (!banner) { banner = document.createElement('p'); banner.className = 'mfm-line-state'; banner.setAttribute('role', 'status'); document.body.appendChild(banner); }
     banner.hidden = !text; if (text && banner.textContent !== text) banner.textContent = text;
@@ -224,6 +252,7 @@ const Duel = (function () {
     toggleStake: () => { if (room && !room.ok && canStake(room.faction)) { room.stake = !room.stake; pick(false); } }, canStake: canStake, staked: () => !!match && match.stake,
     /* The match is over here, but the server has not yet said so: the other computer still has its last seconds to play. The cards at stake wait for it. */
     settling: () => !!match && match.stake && !match.ended && !!room,
+    watch: () => watch, reveal: reveal, live: live, opened: () => show({ o: 1 }), drew: (i) => { look = null; show({ d: i }); }, looks: (o) => { look = o; },
     typed: (v) => { typed = v; },
     link: () => location.origin + location.pathname + '?duel=' + room.code,
     view: () => ({ room: room, error: error, typed: typed, ended: match && match.ended }),

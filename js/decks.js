@@ -51,13 +51,17 @@ function pointsIn(lines) {
 function lootKeys(lines) { const keys = []; for (const l of lines) if (hasRank(l) && l.rank !== 7) for (let i = 0; i < l.n; i++) keys.push(cardKey(l)); return keys; }
 /* Online stake (docs/17 « Mise »): the cards the loser gives up. Drawn from the seed of the match, so that both computers name the same ones without a word ; the winner still turns over places of their choice. */
 const stakeDraw = (lines, n, seed) => shuffleCards(lootKeys(lines), makeRNG(seed)).slice(0, n);
+/* The loser's deck as it lies face down, the same on both screens. */
+const stakeRnd = (seed) => makeRNG(seed + 1), stakeSpread = (lines, seed) => shuffleCards(lootKeys(lines), stakeRnd(seed));
+/* The next card given up comes under the place the winner has chosen. */
+function turnDue(l, i) { const k = l.due[l.got.length], j = l.keys[i] === k ? i : l.keys.findIndex((v, p) => v === k && l.got.indexOf(p) < 0); l.keys[j] = l.keys[i]; l.keys[i] = k; }
 
 /* The cards the player owns, copy by copy, and what buys more of them. Olympe is open from the start, the other pantheons are bought (docs/17).
  * `sky`, wherever it may be left out, is the pantheon of the current deck.
  * Real accounts will draw on the server (docs/17), so plain chance is enough here ; `rnd` is only for the tests. */
 const MFCollection = (function () {
   const KEY = 'mythfight_collection', L = LOTS, FIRST = 'olympe', SKIES = Object.keys(CARD_DECKS);
-  let s = null, isNew = false, kept = null;   // losses: [{ sky, keys }], cards taken by an opponent while the player was away, not shown yet ; kept: the player's cards, put aside during a lesson ; own: { key → copies } ; skies: open pantheons ; rewards: [{ sky, why }], opened but not shown yet ; wins: duels won, read by js/profile.js ; unseen: keys of cards bought at the fortune teller's, already owned, not shown yet ; loots: [{ id, sky, keys, n, got }], decks of beaten opponents, face down: n cards to draw, got = places already drawn 
+  let s = null, isNew = false, kept = null;   // losses: [{ sky, keys, duel, here }], cards taken by an opponent and not shown yet ; here: the player was there at the end of the match ; kept: the player's cards, put aside during a lesson ; own: { key → copies } ; skies: open pantheons ; rewards: [{ sky, why }], opened but not shown yet ; wins: duels won, read by js/profile.js ; unseen: keys of cards bought at the fortune teller's, already owned, not shown yet ; loots: [{ id, sky, keys, n, got }], decks of beaten opponents, face down: n cards to draw, got = places already drawn 
   const isOpen = (sky) => s.skies.indexOf(sky) >= 0 || (MFSettings.get('allCards') && !!CARD_DECKS[sky]);
   const here = () => MFDecks.cur().faction;
   const lineages = (sky) => FACTIONS[sky || here()].lineages.map((l) => l.creatureId).concat(towersOf(sky || here()));   // the tower is collected as a lineage is
@@ -87,12 +91,12 @@ const MFCollection = (function () {
     if (Array.isArray(raw.rewards)) s.rewards = raw.rewards.filter((r) => r && s.skies.indexOf(r.sky) >= 0).map((r) => Object.assign({ sky: r.sky, why: String(r.why) }, trialOf(r.sky, r.power) ? { power: r.power } : {}));
     for (const k of ['embers', 'wins', 'seq']) s[k] = Math.max(0, raw[k] | 0);
     if (Array.isArray(raw.unseen)) s.unseen = raw.unseen.filter((k) => known.indexOf(k) >= 0);
-    if (Array.isArray(raw.losses)) s.losses = raw.losses.filter((l) => l && SKIES.indexOf(l.sky) >= 0 && Array.isArray(l.keys) && l.keys.length && l.keys.every((k) => known.indexOf(k) >= 0)).map((l) => ({ sky: l.sky, keys: l.keys }));
+    if (Array.isArray(raw.losses)) s.losses = raw.losses.filter((l) => l && SKIES.indexOf(l.sky) >= 0 && Array.isArray(l.keys) && l.keys.length && l.keys.every((k) => known.indexOf(k) >= 0)).map((l) => ({ sky: l.sky, keys: l.keys, duel: l.duel | 0, here: !!l.here }));
     // From before 2026-12-25, when a lot stayed closed until the next match: its cards join the collection.
     const closed = Array.isArray(raw.lots) ? raw.lots.reduce((a, l) => a.concat(l && Array.isArray(l.keys) ? l.keys.filter((k) => known.indexOf(k) >= 0) : []), []) : [];
     if (closed.length) { for (const k of closed) s.own[k] = (s.own[k] || 0) + 1; s.unseen = s.unseen.concat(closed); }
     if (Array.isArray(raw.loots)) s.loots = raw.loots.filter((l) => l && Array.isArray(l.keys) && Array.isArray(l.got) && SKIES.indexOf(l.sky) >= 0 && l.keys.every((k) => known.indexOf(k) >= 0))
-      .map((l) => ({ id: l.id | 0, sky: l.sky, keys: l.keys, n: Math.min(l.n | 0, l.keys.length), got: l.got.filter((i) => l.keys[i]), due: Array.isArray(l.due) && l.due.every((k) => l.keys.indexOf(k) >= 0) ? l.due : undefined }));
+      .map((l) => ({ id: l.id | 0, sky: l.sky, keys: l.keys, n: Math.min(l.n | 0, l.keys.length), got: l.got.filter((i) => l.keys[i]), duel: l.duel | 0, due: Array.isArray(l.due) && l.due.every((k) => l.keys.indexOf(k) >= 0) ? l.due : undefined }));
     for (const l of s.loots) if (!l.got.length && !l.due) { l.keys = l.keys.filter((k) => /\.[12]$/.test(k)); l.n = Math.min(l.n, l.keys.length); }   // laid out when the AI still gave every rank ; a stake keeps them all
     s.loots = s.loots.filter((l) => l.n > 0);
     // A collection from before the tower ranks gets those of the starter deck, once.
@@ -185,16 +189,16 @@ const MFCollection = (function () {
     },
     /* A victory: the deck the opponent played (`lines`, as in CARD_DECKS) is laid out face down, and `n` of its cards can be drawn. Against the AI, only its Earth: ranks 1 and 2, towers included.
      * It waits, even from one visit to the next, until the player has drawn.
-     * `due` (online stake): the cards that will be drawn, already lost by the opponent (stakeDraw) ; then the whole deck is laid out. */
-    addLoot: function (sky, lines, n, rnd, due) {
+     * `due` (online stake): the cards that will be drawn, already lost by the opponent (stakeDraw) ; then the whole deck is laid out, before any other one waiting. `duel`: number of the match, for the loser who watches (js3d/duel.js). */
+    addLoot: function (sky, lines, n, rnd, due, duel) {
       const keys = lootKeys(due ? lines : lines.filter((l) => cardPile(l) === 'terre')); reread();
-      if (keys.length) { s.loots.push({ id: ++s.seq, sky: sky, keys: shuffleCards(keys, rnd || Math.random), n: Math.min(n, keys.length), got: [], due: due }); save(); }
+      if (keys.length) { s.loots[due ? 'unshift' : 'push']({ id: ++s.seq, sky: sky, keys: shuffleCards(keys, rnd || Math.random), n: Math.min(n, keys.length), got: [], due: due, duel: duel }); save(); }
     },
     loot: () => s.loots[0] || null,
     /* Turns over the card at place `i`: it joins the collection. Returns its key, or ''. */
     lootDraw: function (i) {
       reread(); const l = s.loots[0]; if (!l || !l.keys[i] || l.got.length >= l.n || l.got.indexOf(i) >= 0) return '';
-      if (l.due) { const k = l.due[l.got.length], j = l.keys[i] === k ? i : l.keys.findIndex((v, p) => v === k && l.got.indexOf(p) < 0); l.keys[j] = l.keys[i]; l.keys[i] = k; }   // all face down: nobody can tell
+      if (l.due) turnDue(l, i);   // all face down: nobody can tell
       l.got.push(i); s.own[l.keys[i]] = real(l.keys[i]) + 1; save(); return l.keys[i];
     },
     /* Everything is drawn: puts the deck away. Returns the cards won, or null. */
@@ -202,9 +206,9 @@ const MFCollection = (function () {
     /* Online stake: does the player really own every card of this deck? And the cards a lost duel takes away. */
     holds: (lines) => lines.every((l) => !hasRank(l) || real(cardKey(l)) >= l.n),
     lose: function (keys) { reread(); const gone = keys.filter((k) => { if (!real(k)) return false; if (!--s.own[k]) delete s.own[k]; return true; }); save(); return gone; },
-    /* What `lose` took from a player who was not there to see it: kept until shown (docs/17 « Mise »). */
-    mourn: function (sky, keys) { reread(); s.losses.push({ sky: sky, keys: keys }); save(); },
-    loss: () => s.losses[0] || null, lossSeen: function () { reread(); s.losses.shift(); save(); },
+    /* What `lose` took, kept until the player has seen it (docs/17 « Mise »). lossSeen: the one of this match, or the one on screen. */
+    mourn: function (sky, keys, duel, here) { reread(); s.losses.push({ sky: sky, keys: keys, duel: duel | 0, here: !!here }); save(); },
+    loss: () => s.losses[0] || null, lossSeen: function (duel) { reread(); if (duel) s.losses = s.losses.filter((l) => l.duel !== duel); else s.losses.shift(); save(); },
     reset: function () { s = fresh(); save(); },
     /* Lesson on decks (js3d/deck-lesson.js): the cards of a new player, and those of this deck. Nothing is saved until practice(null), which gives the player's own back. */
     practice: function (n) {
