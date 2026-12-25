@@ -136,7 +136,7 @@ const MFDeckUI = (function () {
     const n = Math.abs(a + b), one = !a ? tr('Ciel') : !b ? tr('Terre') : '';
     return one ? fill(a + b > 0 ? tr('{1} : {0} à ajouter') : tr('{1} : {0} de trop'), n, one) : fill(a + b > 0 ? tr('{0} cartes à ajouter') : tr('{0} cartes de trop'), n);
   }
-  const foot = (d) => (MFDecks.ready(d) ? `<button type="button" class="mfm-play" data-act="deck-play">${esc(tr('Jouer ce deck'))}</button>` : `<p class="mfd-short">${esc(missing(d))}</p>`);
+  const foot = (d) => (MFDecks.ready(d) ? '' : `<p class="mfd-short">${esc(missing(d))}</p>`);
   function decks() {
     const d = MFDecks.cur(), refs = lineages(d), t = MFDecks.count(d);
     const ids = byRank() ? ['1', '2', '3', '4', '5', '6', '7'] : refs;   // a tab is a lineage or a rank
@@ -149,15 +149,15 @@ const MFDeckUI = (function () {
       return `<button type="button" data-act="deck-tab" data-id="${ref}"${ref === tab ? ' class="is-on"' : ''} aria-label="${esc(lineage(ref) + ' : ' + reach(d, ref))}"><span>${esc(lineage(ref))}</span>${n.map((v, i) => `<i class="${i + 1 === gap ? 'is-gap' : v ? 'is-t' + TIER[i + 1] : ''}">${i + 1 === gap ? '!' : v || ''}</i>`).join('')}</button>`;
     };
     const n = (kind) => all.reduce((s, c) => s + (c.kind === kind ? MFDecks.copies(d, c.key) : 0), 0), one = MFDecks.list().length < 2;
-    return `<div class="mfm-bg">${img(ART + 'bg-codex.jpg')}</div><i class="mfd-dim"></i><div class="mfm-page mfd"><header class="mfm-head mfd-head"><h1>${esc(tr('Decks'))}</h1>${skies()}<div class="mfd-list" role="group" aria-label="${esc(tr('Vos decks'))}">`
+    return `<div class="mfm-bg">${img(ART + 'bg-codex.jpg')}</div><i class="mfd-dim"></i><div class="mfm-page mfd"><header class="mfm-head mfd-head">${MFMenu.nav()}<h1>${esc(tr('Decks'))}</h1>${skies()}<div class="mfd-list" role="group" aria-label="${esc(tr('Vos decks'))}">`
       + MFDecks.list().map(deckTab).join('')
-      + (MFDecks.full() ? '' : btn('deck-add', '', tr('Nouveau deck'), 'is-new')) + `</div>${btn('deck-copy', '', tr('Copier'), '', MFDecks.full())}${btn('deck-drop', '', tr('Supprimer'), '', one)}${btn('col-open', '', tr('Collection'))}${btn('deck-lots', '', tr('Cartomancienne'))}${btn('deck-lesson', '', tr('Leçon'))}${btn('back', '', tr('Retour'))}</header>`
+      + (MFDecks.full() ? '' : btn('deck-add', '', tr('Nouveau deck'), 'is-new')) + `</div>${btn('deck-copy', '', tr('Copier'), '', MFDecks.full())}${btn('deck-drop', '', tr('Supprimer'), '', one)}${btn('col-open', '', tr('Collection'))}${btn('deck-lots', '', tr('Cartomancienne'))}${btn('deck-lesson', '', tr('Leçon'))}</header>`
       + `<main class="mfd-main"><div class="mfd-left"><nav class="mfd-tabs" aria-label="${esc(tr('Lignées'))}">` + tabs.map(([id, name, pic]) => `<button type="button" data-act="deck-tab" data-id="${id}" aria-pressed="${id === tab}"${id === EXTRAS || id === RELICS || byRank() || MFCollection.discovered(id) ? '' : ' class="is-locked"'}>${pic ? img(pic) : `<i>${NUMERALS[id]}</i>`}<b>${esc(name)}</b><span>${inTab(id) || ''}</span></button>`).join('')
       + `</nav><div class="mfd-board${tab === EXTRAS ? ' is-extras' : tab === RELICS ? ' is-relics' : byRank() ? ' is-rank' : ''}">${tab === EXTRAS ? boardExtras(d) : tab === RELICS ? boardRelics(d) : byRank() ? boardRank(d, +tab) : boardLineage(d)}</div></div>`
       + `<aside class="mfm-panel mfd-sum" aria-label="${esc(tr('Contenu du deck'))}"><input type="text" class="mfd-name" data-act="deck-name" data-id="sheet" maxlength="${DECK_RULES.nameMax}" spellcheck="false" autocomplete="off" aria-label="${esc(tr('Nom du deck'))}" value="${esc(d.name && MFDecks.title(d))}">`
       + `<div class="mfd-piles">${pile('terre', tr('Terre'))}${pile('ciel', tr('Ciel'))}</div><div class="mfd-table"><div aria-hidden="true"><span>${esc(tr('Rang'))}</span>${NUMERALS.slice(1).map((r) => `<i>${r}</i>`).join('')}</div>${refs.map(row).join('')}`
       + `<div class="mfd-mores">${[[EXTRAS, tr('Pouvoirs : {0}'), 'pouvoir'], [RELICS, tr('Artefacts : {0}'), 'artefact']].map(([id, name, kind]) => `<button type="button" data-act="deck-tab" data-id="${id}" class="mfd-more${tab === id ? ' is-on' : ''}"><span>${esc(fill(name, n(kind)))}</span></button>`).join('')}<button type="button" data-act="deck-spot" data-id="" class="mfd-more${MFDecks.unplaced(d) ? ' is-left' : ''}"><span>${esc(fill(tr('Points : {0} sur {1}'), MFDecks.budget() - MFDecks.unplaced(d), MFDecks.budget()))}</span></button></div></div>`
-      + `<div class="mfd-advice" role="status">${advice(d)}</div><div class="mfm-seg mfd-ai" role="group" aria-label="${esc(tr('Difficulté'))}">${AI_LEVEL_IDS.map((id) => btn('level', id, AI_LEVELS[id].nom)).join('')}</div>${foot(d)}</aside></main></div>`;
+      + `<div class="mfd-advice" role="status">${advice(d)}</div>${foot(d)}</aside></main></div>`;
   }
 
   /* --- Fortune teller --- */
@@ -276,7 +276,7 @@ const MFDeckUI = (function () {
       + `${one('chosen', !!step, tr('Lot par lignée'), locked ? tr('Une seule carte de cette lignée suffit. Un lot du hasard peut aussi la donner.') : fill(tr("{0} cartes d'une même lignée. Plus de chances de rangs Mortels."), n), named)}</div>`;
   }
   function sortelle() {
-    return `<div class="mfm-bg">${img(ART + 'bg-codex.jpg')}</div><i class="mfd-dim"></i><div class="mfd-keeper">${img(ART + 'sortelle.jpg')}</div><div class="mfm-page mfd-shop"><header class="mfm-head mfd-head"><h1>${esc(tr('Cartomancienne'))}</h1>${purse(EMBER, MFCollection.embers(), tr('Braises'))}<button type="button" class="mfd-bag" data-act="col-open" data-id="">${img(ART + 'card-dos.jpg')}<span>${esc(tr('Collection'))}</span><em${stored ? '' : ' hidden'}>+${stored}</em></button>${btn('back', '', tr('Retour'))}</header>`
+    return `<div class="mfm-bg">${img(ART + 'bg-codex.jpg')}</div><i class="mfd-dim"></i><div class="mfd-keeper">${img(ART + 'sortelle.jpg')}</div><div class="mfm-page mfd-shop"><header class="mfm-head mfd-head">${MFMenu.nav()}<h1>${esc(tr('Cartomancienne'))}</h1>${purse(EMBER, MFCollection.embers(), tr('Braises'))}<button type="button" class="mfd-bag" data-act="col-open" data-id="">${img(ART + 'card-dos.jpg')}<span>${esc(tr('Collection'))}</span><em${stored ? '' : ' hidden'}>+${stored}</em></button></header>`
       + `<main class="mfd-stall"><section class="mfd-her"><p role="status">${esc(gesture().replace(/ (?=[?!;:])/g, '\u00a0'))}</p></section><div class="mfd-trade">${table()}${requests()}</div></main></div>`;
   }
 
@@ -319,7 +319,7 @@ const MFDeckUI = (function () {
       if (!own) return `<i class="mfd-none" aria-label="${esc(fill(tr('Carte à obtenir : {0}'), fullName(c, sky())))}">${NUMERALS[rankOf(c)]}</i>`;
       return `<button type="button" class="${kindOf(c)}${news(c.key) ? ' is-new' : ''}${can ? ' is-ripe' : ''}" data-act="col-pick" data-id="${c.key}" aria-pressed="${picked === c.key}" aria-label="${esc(fullName(c, sky()) + ' × ' + own + (can ? ', ' + tr('à réunir') : ''))}">${img(artOf(c, sky()))}<i>${NUMERALS[rankOf(c)]}</i>${chip(c.key)}<em>×${own}</em></button>`;
     };
-    return `<div class="mfm-bg">${img(ART + 'bg-codex.jpg')}</div><i class="mfd-dim"></i><div class="mfm-page mfd-coll"><header class="mfm-head mfd-head"><h1>${esc(tr('Collection'))}</h1>${skies()}${sortBy('cardSort', 'col-sort', [['lignee', tr('Lignée')], ['rang', tr('Rang')], ['nombre', tr('Nombre')], ['reunir', tr('À réunir')]])}${purse(EMBER, MFCollection.embers(), tr('Braises'))}${btn('decks', '', tr('Decks'))}${btn('deck-lots', '', tr('Cartomancienne'))}${btn('back', '', tr('Retour'))}</header>`
+    return `<div class="mfm-bg">${img(ART + 'bg-codex.jpg')}</div><i class="mfd-dim"></i><div class="mfm-page mfd-coll"><header class="mfm-head mfd-head">${MFMenu.nav()}<h1>${esc(tr('Collection'))}</h1>${skies()}${sortBy('cardSort', 'col-sort', [['lignee', tr('Lignée')], ['rang', tr('Rang')], ['nombre', tr('Nombre')], ['reunir', tr('À réunir')]])}${purse(EMBER, MFCollection.embers(), tr('Braises'))}${btn('decks', '', tr('Decks'))}${btn('deck-lots', '', tr('Cartomancienne'))}</header>`
       + `<main class="mfd-main"><div class="mfd-grid${order ? ' is-flat' : ''}">${order ? `<section>${all.filter((c) => MFCollection.copies(c.key)).sort(order).map(cell).join('')}</section>` : refs.map((ref) => `<section${MFCollection.discovered(ref) ? '' : ' class="is-locked"'}><h2>${esc(lineage(ref))}</h2>${all.filter((c) => c.ref === ref).map(cell).join('')}</section>`).join('') + [['pouvoir', tr('Pouvoirs')], ['artefact', tr('Artefacts')]].map(([kind, name]) => `<section><h2>${esc(name)}</h2>${all.filter((c) => c.kind === kind).map(cell).join('')}</section>`).join('')}`
       + `<footer><p class="mfd-total">${esc(fill(tr('{0} cartes'), n))}</p><p><i class="mfd-dot"></i>${esc(fill(tr('{0} cartes libres : elles peuvent se réunir.'), LOTS.fuse))}</p>${MFSettings.get('debugMode') ? btn('col-reset', '', tr('Remettre la collection à zéro (test)')) : ''}</footer></div>`
       + `<aside class="mfm-panel mfd-detail" aria-label="${esc(tr('Carte choisie'))}">${detail(all.find((c) => c.key === picked && MFCollection.copies(c.key)))}</aside></main></div>`;

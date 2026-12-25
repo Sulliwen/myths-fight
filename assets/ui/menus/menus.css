@@ -163,10 +163,17 @@
 .mfm-arena .mfm-shop { display: none; align-self: flex-start; width: auto; padding: 0 1.2em; } .mfm-arena.is-shut .mfm-open { display: none; } .mfm-arena.is-shut .mfm-shop { display: block; }
 .is-fresque .mfm-switch { border: 2px solid #F6C453; border-radius: 4px; background: rgba(14, 16, 40, .86); font-size: max(14px, calc(var(--u) * 19)); font-weight: 700; }
 
+/* Back and main menu: two medallions, at the same place on every page */
+.mfm-nav { flex: none; display: flex; gap: max(8px, calc(var(--u, 1px) * 12)); }
+.mfm-nav button[data-act] { width: max(46px, calc(var(--u, 1px) * 66)); height: max(46px, calc(var(--u, 1px) * 66)); min-width: 0; min-height: 0; padding: 0; display: grid; place-items: center; border: 3px solid #F6C453; border-radius: 50%; background: radial-gradient(circle at 50% 28%, #7A4358, #2E1522 78%); color: #FFF3DC; box-shadow: inset 0 0 0 2px #2A1018, 0 4px 12px rgba(10, 4, 8, .65); cursor: pointer; touch-action: manipulation; transition: transform .15s, background-color .15s; }
+.mfm-nav svg { width: 56%; height: 56%; display: block; } .mfm-nav button[data-act]:active { transform: scale(.94); }
+@media (hover: hover) { .mfm-nav button[data-act]:hover { background: #FF8A45; color: #2A1018; border-color: #FFF3DC; transform: translateY(-2px); } }
+
 /* ---- Inner screens (3D renderer) ---- */
 .mfm-page { position: absolute; inset: 0; margin: auto; width: calc(var(--u) * 1456); display: flex; flex-direction: column; padding: calc(var(--u) * 36) 0 calc(var(--u) * 48); }
 .mfm-page > main { flex: 1; min-height: 0; }
-.mfm-head { display: flex; align-items: center; justify-content: space-between; }
+.mfm-head { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 24); } .mfm-nav + h1 { margin-right: auto; }
+@media (min-height: 541px) and (min-aspect-ratio: 4/5) { .mfm-head:not(.mfd-head), .mfm-choice header { margin: calc(var(--u) * -10) calc(var(--u) * -24) calc(var(--u) * 10); } }   /* the decks have a wider page: same place for the two medallions */
 .mfm-head h1 { font: 400 max(26px, calc(var(--u) * 56))/1.1 var(--title); }
 .mfm-head button { min-height: 44px; min-width: 44px; font-size: max(16px, calc(var(--u) * 23)); font-weight: 700; text-align: right; }
 .mfm-with { display: flex; align-items: center; gap: calc(var(--u) * 20); } .mfm-with > button { text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 2px; }
@@ -417,7 +424,7 @@
 @media (max-aspect-ratio: 4/5) { .mfm-gods { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; } .mfm-gods button { flex-direction: column; justify-content: center; gap: 1px; padding: 3px 2px; border-radius: 8px; font-size: 17px; line-height: 1.1; } .mfm-gods small { font-size: 13px; }
   .is-defis .mfm-trio:has(.is-later) { gap: 10px 8px !important; } .is-defis .mfm-big.is-later { width: 27vw; height: 40vw; } .is-defis .mfm-big:not(.is-later) ~ .is-later { width: 21vw; height: 33vw; } .is-defis .mfm-trio:has(.is-later) > :not(.is-later) { margin-inline: 20vw; } .is-defis .is-later b { font-size: 15px; } .is-defis .mfm-big:not(.is-later) ~ .is-later b { font-size: 13.5px; } .is-defis .is-later .mfm-label { padding-inline: 2px; } }
 @media (max-aspect-ratio: 4/5) and (max-height: 720px) { .is-defis .mfm-trio:has(.is-later) > :not(.is-later) { width: 33vw; height: 49vw; } .is-defis .mfm-trio:has(.is-later) > :not(.is-later) small { display: none; } .is-defis .mfm-big.is-later { height: 38vw; } }
-@media (max-height: 540px) and (min-aspect-ratio: 4/5) { .is-defis .mfm-page { padding-top: 8px; } .is-defis .mfm-head h1 { display: none; } .is-defis .mfm-head { justify-content: flex-end; gap: 16px; min-height: 44px; } .mfm-gods { position: absolute; left: 14px; top: 8px; gap: 5px; } .mfm-gods button { padding: 4px 11px; border-radius: 8px; font-size: 17px; } }
+@media (max-height: 540px) and (min-aspect-ratio: 4/5) { .is-defis .mfm-page { padding-top: 8px; } .is-defis .mfm-head h1 { display: none; } .is-defis .mfm-head { gap: 16px; min-height: 46px; } .is-defis .mfm-gods { position: absolute; left: 118px; top: 9px; gap: 5px; } .is-defis .mfm-gods button { padding: 4px 11px; border-radius: 8px; font-size: 17px; } }
 @media (max-height: 540px) and (min-aspect-ratio: 4/5) and (max-width: 940px) { .is-defis .mfd-skies, .mfm-gods small { display: none; } .is-defis .mfm-with > button { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
 
 /* « Rejoindre les Dieux »: the button and the pages of the account (js3d/accounts-ui.js) */

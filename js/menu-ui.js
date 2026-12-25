@@ -29,7 +29,7 @@ const MFMenu = (function () {
   const OTHER_ART = ['bg-options.jpg', 'bg-codex.jpg', 'card-reprendre.jpg', 'card-refaire.jpg', 'card-menu.jpg', 'card-film.jpg', 'card-histoire.jpg', 'card-galerie.jpg', 'card-guide.jpg'];
 
   let ui = null, start = null;          // MFUI and startGame() of the active renderer
-  let game = null;                      // 3D only: { world(), player(), restart(), tutorial(), sandbox(left, right), trial(sky, index), preload(faction), loading() → null or 0..1, playDeck() }
+  let game = null;                      // 3D only: { world(), player(), restart(), tutorial(), sandbox(left, right), trial(sky, index), preload(faction), loading() → null or 0..1 }
   let page = 0, watched = '';           // Codex story page ; last options state painted
   let root = null, stage = null, toastEl = null;
   let built = '', langOpen = false, god = 'olympe', preloaded = false;
@@ -97,6 +97,12 @@ const MFMenu = (function () {
   // Pantheons to come, face down: nothing to choose yet.
   const soon = () => `<ul class="mfm-soon" aria-label="${esc(tr('À venir'))}">${UPCOMING_SKIES.map((u) => `<li>${img('card-dos.jpg')}<span><b>${esc(u.nom)}</b><small>${esc(u.lieu)}</small><small>${esc(tr('À venir'))}</small></span></li>`).join('')}</ul>`;
 
+  /* Top left of every page of the menu: one step back, and straight to the main menu. The house has the roof of a temple. `home`: false where leaving would drop a match. */
+  const SIGNS = { back: '<path d="M11 4.5L3.5 12L11 19.5M4.5 12H20.5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>',
+    home: '<path fill="currentColor" d="M12 1.8L1.6 8.8V11H22.4V8.8ZM4 12.4H20V19H15V15.8A3 3 0 0 0 9 15.8V19H4ZM2.4 20.2H21.6V22.4H2.4Z"/>' };
+  const sign = (act, label) => `<button type="button" data-act="${act}" title="${esc(label)}" aria-label="${esc(label)}"><svg aria-hidden="true" viewBox="0 0 24 24">${SIGNS[act]}</svg></button>`;
+  const nav = (home) => `<div class="mfm-nav">${sign('back', tr('Retour'))}${home === false ? '' : sign('home', tr('Menu principal'))}</div>`;
+
   /* --- Cards --- */
   function cardsHome() {
     const news = fresh(), cards = modes().map((m) => {
@@ -118,7 +124,7 @@ const MFMenu = (function () {
       return `<button type="button" class="mfm-god" data-act="god" data-id="${id}"><span class="mfm-card"><span class="mfm-pic">${img(GOD_ART[id])}</span><b>${esc(F.nom)}</b><small>${esc(fill(tr('{0}, {1} lignées'), F.divine.nom, F.lineages.length))}</small></span></button>`;
     }).join('');
     return `<div class="mfm-bg">${Object.keys(SKY_ART).map((id) => `<img data-sky="${id}" src="${ART + SKY_ART[id]}" alt="" draggable="false">`).join('')}</div><div class="mfm-fade"></div>`
-      + `<div class="mfm-choice"><header><h1>${esc(tr('Sous quel ciel ?'))}</h1><button type="button" data-act="back">${esc(tr('Retour'))}</button></header>`
+      + `<div class="mfm-choice"><header>${nav()}<h1>${esc(tr('Sous quel ciel ?'))}</h1></header>`
       + `<div class="mfm-gods" role="group" aria-label="${esc(tr('Panthéon'))}">${gods}</div>${soon()}`
       + `<footer>${levels()}<div class="mfm-set">${fog()}${deckChip()}</div><button type="button" class="mfm-play" data-act="play">${esc(tr('Jouer ce lot'))}</button></footer></div>`;
   }
@@ -176,7 +182,7 @@ const MFMenu = (function () {
   }
 
   /* --- Shared by the inner screens --- */
-  const head = (title) => `<header class="mfm-head"><h1>${esc(title)}</h1><button type="button" data-act="back">${esc(tr('Retour'))}</button></header>`;
+  const head = (title, home) => `<header class="mfm-head">${nav(home)}<h1>${esc(title)}</h1></header>`;
   const slider = () => `<label class="mfm-vol"><span>${esc(tr('Volume'))}</span><input type="range" min="0" max="100" step="10" data-act="volume"><output></output></label>`;
   const bigCard = (act, id, art, name, note, cls) => `<button type="button" class="mfm-big ${cls || ''}" data-act="${act}" data-id="${id}"><span class="mfm-card"><span class="mfm-pic">${img(art)}</span><b>${esc(name)}</b><small>${esc(note)}</small></span></button>`;
   function duration(t) {
@@ -224,7 +230,7 @@ const MFMenu = (function () {
     const toggle = (key, label) => row(label, `<button type="button" class="mfm-toggle" role="switch" aria-label="${esc(label)}" data-act="toggle" data-id="${key}"></button>`);
     // Switching the renderer reloads the page: not offered while a game is paused, it would be lost.
     const renderer = ui.optionsFrom === 'pause' ? '' : seg('renderer', tr('Rendu'), [['3d', '3D'], ['2d', '2D']]);
-    return `<div class="mfm-bg">${img('bg-options.jpg')}</div><div class="mfm-page">${head(tr('Options'))}<main class="mfm-panels"><div class="mfm-panel">`
+    return `<div class="mfm-bg">${img('bg-options.jpg')}</div><div class="mfm-page">${head(tr('Options'), ui.optionsFrom !== 'pause')}<main class="mfm-panels"><div class="mfm-panel">`
       + `<section><h2>${esc(tr('Interface'))}</h2>${seg('menuStyle', tr('Menu'), [['cartes', tr('Cartes')], ['fresque', tr('Fresque')]])}${game ? seg('hudStyle', tr('En jeu'), [['cartes', tr('Cartes')], ['bandeau', tr('Bandeau')]]) : ''}${renderer}${toggle('showHealthBars', tr('Barres de vie'))}</section>`
       + `<section><h2>${esc(tr('Sons'))}</h2>${slider()}${seg('menuTheme', tr('Musique du menu'), [[1, '1'], [2, '2'], [3, '3']])}</section>`
       + `<section><h2>${esc(tr('Jeu'))}</h2>${seg('gameSpeed', tr('Vitesse'), SPEED_STEPS.map((v) => [v, '× ' + v.toLocaleString(MFI18N.getLang())]))}${toggle('debugMode', tr('Mode debug'))}${game && MFSettings.get('debugMode') ? toggle('allCards', tr('Toutes les cartes dans les decks (test)')) : ''}</section></div>`
@@ -398,7 +404,6 @@ const MFMenu = (function () {
   function preload() {   // the first models of the pantheon being chosen: the game then starts without waiting
     const s = screen();
     if (s === 'choix' || s === 'fresque') { if (!factionLocked(god) && !shut(god)) game.preload(god); }
-    else if (s === 'decks') game.preload(MFDecks.cur().faction);
     else if (s === 'sable') { game.preload(ui.sandboxLeft); game.preload(ui.sandboxRight); }
   }
   function paintInner() {
@@ -468,6 +473,10 @@ const MFMenu = (function () {
     ui.rebinding = null; if (ui.mode === 'multi') Duel.leave(); if (screen() === 'compte' && AccountUI.back()) return;
     ui.mode = ui.mode === 'lots' || ui.mode === 'collection' ? 'decks' : ui.mode === 'options' ? ui.optionsFrom || 'menu' : ui.mode === 'codextext' ? 'codex' : ui.mode === 'compte' ? ui.accountFrom || 'menu' : 'menu';
   }
+  function goHome() {
+    ui.rebinding = null; if (ui.mode === 'multi') Duel.leave(); if (screen() === 'compte' && !AccountUI.leave()) return;
+    ui.mode = 'menu';
+  }
   function act(name, id, el) {
     if (game && game.refuses(name, id)) return;   // lesson on decks (js3d/deck-lesson.js)
     if (name !== 'rebind') ui.rebinding = null;
@@ -487,7 +496,6 @@ const MFMenu = (function () {
     else if (name === 'trial-sky') { if (Trials3D.view(id)) redraw(); }
     else if (name === 'trial') { const at = id.split('.'); game.trial(at[0], +at[1]); }
     else if (name === 'deck-lesson') game.deckLesson();
-    else if (name === 'deck-play') { if (MFDecks.ready(MFDecks.cur())) game.playDeck(); }
     else if (/^(deck|col|lot|loot)-/.test(name)) { if (MFDeckUI.act(name, id, ui)) redraw(); }
     else if (name === 'profile') ui.mode = 'profil';
     else if (name === 'account') { AccountUI.open(); ui.accountFrom = ui.mode; ui.mode = 'compte'; }
@@ -503,6 +511,7 @@ const MFMenu = (function () {
       else if (id === 'ia') ui.mode = style() === 'cartes' ? 'faction' : 'menu';
     }
     else if (name === 'back') goBack();
+    else if (name === 'home') goHome();
     else if (name === 'god') { god = id; paint(); }
     else if (name === 'level') { ui.difficulty = id; paint(); }
     else if (name === 'play' && MFProgress.unlocked('ia') && !factionLocked(god) && !shut(god)) start(god);
@@ -540,7 +549,7 @@ const MFMenu = (function () {
 
   return {
     esc: esc, fill: fill,   // also used by the HUD (js3d/hud-ui.js)
-    burst: burst,
+    burst: burst, nav: nav,
     back: goBack,
     refresh: function () { built = ''; },   // the same screen has something else to show
     /* Keys 1, 2, 3... choose the order of the cards, where there is a choice (js3d/decks-ui.js). Not Ctrl + digit: browsers keep it to change tab.

@@ -92,10 +92,12 @@ const AccountUI = (function () {
       if (this.urgent()) page = 'choix'; else if (page === 'choix' && !MFAccount.two()) page = start();
       if (!MFAccount.name() && ['compte', 'nouveau', 'nouveaucode', 'supprimer'].indexOf(page) >= 0) page = start();
       const v = PAGES[page]();
-      return `<div class="mfm-bg"><img src="assets/ui/menus/bg-compte.jpg" alt="" draggable="false"></div><div class="mfm-page"><header class="mfm-head"><h1>${esc(v[0])}</h1>${alone() ? '' : `<button type="button" data-act="back">${esc(tr('Retour'))}</button>`}</header><main><form class="mfm-panel mfa${v[2] ? ' is-wide' : ''}" novalidate>${v[1]}</form></main></div>`;
+      return `<div class="mfm-bg"><img src="assets/ui/menus/bg-compte.jpg" alt="" draggable="false"></div><div class="mfm-page"><header class="mfm-head">${alone() ? '' : MFMenu.nav()}<h1>${esc(v[0])}</h1></header><main><form class="mfm-panel mfa${v[2] ? ' is-wide' : ''}" novalidate>${v[1]}</form></main></div>`;
     },
     /* What has the keyboard when a page opens: its first field, unless that would raise the keyboard of a phone. Nothing when two progresses are compared: that choice is final. */
     first: (el) => (page === 'choix' ? null : (matchMedia('(hover: hover)').matches && el.querySelector('.mfa .field input')) || el.querySelector('button')),
+    /* Straight to the main menu: false when the account keeps the screen. */
+    leave: function () { if (shut || alone()) return false; if (page === 'choix') MFAccount.giveUp(); page = 'creer'; return true; },
     /* True when the account keeps the screen. */
     back: function () {
       if (shut || alone()) return true;

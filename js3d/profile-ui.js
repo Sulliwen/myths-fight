@@ -33,7 +33,7 @@ const ProfileUI = (function () {
   }
 
   return {
-    page: () => `<div class="mfm-bg"><img src="assets/ui/menus/bg-profil.jpg" alt="" draggable="false"></div><div class="mfm-page"><header class="mfm-head"><h1>${esc(tr('Profil'))}</h1><button type="button" data-act="back">${esc(tr('Retour'))}</button></header><main class="mfp" tabindex="0">${me()}${progress()}${games()}</main></div>`,
+    page: () => `<div class="mfm-bg"><img src="assets/ui/menus/bg-profil.jpg" alt="" draggable="false"></div><div class="mfm-page"><header class="mfm-head">${MFMenu.nav()}<h1>${esc(tr('Profil'))}</h1></header><main class="mfp" tabindex="0">${me()}${progress()}${games()}</main></div>`,
     /* End of a game: `x` is what MFProfile.over() returned. */
     gain: function (x) {
       if (!x || !(x.gain || x.embers)) return ''; const up = x.to.level > x.from.level, pc = (l) => (l.into / l.need * 100).toFixed(1) + '%';

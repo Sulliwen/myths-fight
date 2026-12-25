@@ -2641,25 +2641,20 @@ function openBestiaireOverlay() {
     frame.id = 'mf-bestiaire-frame';
     frame.title = tr('Galerie 3D');
     frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;';
-    const back = document.createElement('button');
+    const back = document.createElement('div');   // the same two signs as on the pages of the menu
     back.id = 'mf-bestiaire-back';
-    back.type = 'button';
-    back.style.cssText = 'position:absolute;bottom:14px;right:14px;z-index:1;padding:8px 16px;'
-      + 'font:bold 15px monospace;color:#e6edff;background:rgba(24,34,58,0.92);'
-      + 'border:1.5px solid #7a5cff;border-radius:4px;cursor:pointer;';
-    back.onmouseenter = function () { back.style.background = 'rgba(74,98,150,0.96)'; back.style.borderColor = '#a9caff'; };
-    back.onmouseleave = function () { back.style.background = 'rgba(24,34,58,0.92)'; back.style.borderColor = '#7a5cff'; };
-    back.onclick = closeBestiaireOverlay;
+    back.style.cssText = 'position:absolute;bottom:14px;right:14px;z-index:1;';
+    back.onclick = function (e) { const b = e.target.closest('[data-act]'); if (b) { closeBestiaireOverlay(); if (b.dataset.act === 'home') MFUI.mode = 'menu'; } };
     ov.appendChild(frame);
     ov.appendChild(back);
     document.body.appendChild(ov);
   }
   const frame = document.getElementById('mf-bestiaire-frame');
   // Rafraîchit les libellés à CHAQUE ouverture (la langue a pu changer à chaud entre deux ouvertures,
-  // l'overlay étant créé une seule fois) → le bouton « Retour » suit la langue active.
+  // l'overlay étant créé une seule fois) → les deux boutons suivent la langue active.
   frame.title = tr('Galerie 3D');
   const back = document.getElementById('mf-bestiaire-back');
-  if (back) back.textContent = '← ' + tr('Retour');
+  if (back) back.innerHTML = MFMenu.nav();
   // (re)charge le viewer à chaque ouverture (état frais)
   frame.src = 'viewer.html';
   ov.style.display = 'block';

@@ -57,7 +57,7 @@
 .mfd-table .mfd-more { grid-template-columns: 1fr; } .mfd-table > .mfd-mores { grid-template-columns: 1fr 1fr 1fr; }
 .mfd-advice { min-height: calc(var(--u) * 72); display: flex; align-items: center; gap: calc(var(--u) * 12); font-size: max(13px, calc(var(--u) * 19)); line-height: 1.25; } .mfd-advice p { flex: 1; }
 .mfd-see { min-height: max(38px, calc(var(--u) * 44)); padding: 0 calc(var(--u) * 16) !important; border: 2px solid #7A5F56 !important; border-radius: 8px; font-weight: 800 !important; }
-.mfd-ai button { flex: 1; } .mfd-sum .mfm-play, .mfd-short { min-height: max(44px, calc(var(--u) * 64)); width: 100%; } .mfd-sum .mfm-play { font-size: max(18px, calc(var(--u) * 32)); }
+.mfd-short { min-height: max(44px, calc(var(--u) * 64)); width: 100%; }
 .mfd-short { display: grid; place-items: center; border-radius: calc(var(--u) * 10); background: #C6B596; color: #4A342C; font: 400 max(16px, calc(var(--u) * 26))/1.1 var(--title); }
 
 /* Fortune teller */
@@ -193,12 +193,12 @@ body:has(.mft.is-menu:not([hidden])) .mfd-loot-won { align-self: flex-end; }
   .mfm-page.mfd-ways { width: calc(100% - 28px); } .mfm-page.mfd-ways > main { gap: 10px; } .mfd-ways .mfm-big { width: 160px; height: 240px; } .mfd-ways .mfm-big b { font-size: 17px; }
   body:has(.mft.is-menu:not([hidden])) .mfd-loot-spread { --w: 70px; }
   .mfm-page.mfd-loot { --h: 144px; width: calc(100% - 28px); padding: 8px 0; gap: 8px; } .mfm-page.mfd-loot > main { gap: 8px; } .mfd-loot-spread { --w: 84px; gap: 6px 0; } .mfd-loot footer { bottom: 12px; gap: 8px; }
-  .mfd-list { overflow-x: auto; } .mfd-list button { flex: none; } .mfd-board { grid-template-rows: auto 190px auto 190px; } .mfd-board.is-extras { grid-template-rows: auto 190px 190px; } .mfd-board.is-relics { grid-template-rows: auto 190px 190px auto; } .mfd-table > * { grid-template-columns: 82px repeat(7, minmax(0, 1fr)); } .mfd-info > img { display: none; } .mfd-trade > * { flex: none; }.mfd-skycards { flex: none; } .mfd-sum { align-self: start; }
+  .mfm-page.mfd > header h1 { display: none; } .mfd-list { overflow-x: auto; } .mfd-list button { flex: none; } .mfd-board { grid-template-rows: auto 190px auto 190px; } .mfd-board.is-extras { grid-template-rows: auto 190px 190px; } .mfd-board.is-relics { grid-template-rows: auto 190px 190px auto; } .mfd-table > * { grid-template-columns: 82px repeat(7, minmax(0, 1fr)); } .mfd-info > img { display: none; } .mfd-trade > * { flex: none; }.mfd-skycards { flex: none; } .mfd-sum { align-self: start; }
 }
 /* Phone upright: one column that scrolls */
 @media (max-aspect-ratio: 4/5) {
   .mfd-later { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .mfm-page.mfd, .mfm-page.mfd-shop, .mfm-page.mfd-coll { --u: calc(100vw / 600); width: calc(100% - 24px); gap: 10px; } .mfm .mfd-head { flex-wrap: wrap; gap: 4px 16px; } .mfm .mfd-head h1 { flex: 1 0 100%; } .mfd-shop .mfd-head > button { margin-left: auto; } .mfd-list { order: 9; flex: 1 0 100%; overflow-x: auto; } .mfd-list button { flex: none; }
+  .mfm-page.mfd, .mfm-page.mfd-shop, .mfm-page.mfd-coll { --u: calc(100vw / 600); width: calc(100% - 24px); gap: 10px; } .mfm .mfd-head { flex-wrap: wrap; gap: 4px 16px; } .mfm .mfd-head h1 { flex: 1 0 calc(100% - 130px); } .mfd-shop .mfd-head > button { margin-left: auto; } .mfd-list { order: 9; flex: 1 0 100%; overflow-x: auto; } .mfd-list button { flex: none; }
   .mfm-page > .mfd-main, .mfm-page > .mfd-stall { display: flex; flex-direction: column; gap: 16px; overflow-y: auto; padding: 4px; } .mfd-main > *, .mfd-stall > *, .mfd-left > * { flex: none; }
   .mfd-tabs { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); } .mfd-board { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: none; gap: 8px; } .mfd-card { height: 196px; padding: calc(var(--u) * 11); } .mfd-step { margin: 0 0 calc(var(--u) * 5); } .mfd-info, .mfd-info.is-wide, .mfd-info.is-two { grid-column: 1 / -1; order: 1; padding: 4px 0; } .mfd-info > img { width: 90px; } .mfd-table > * { grid-template-columns: 104px repeat(7, minmax(0, 1fr)); }
   .mfm-page.mfd-ways { width: calc(100% - 24px); justify-content: flex-start; padding-top: 110px; } .mfm-page.mfd-ways > main { width: 100%; justify-content: space-between; gap: 6px; } .mfd-ways .mfm-big { width: 32%; height: 236px; } .mfd-ways .mfm-big b { font-size: 14.5px; line-height: 1.1; white-space: nowrap; } .mfd-ways .mfm-big small { min-height: 2.6em; }
