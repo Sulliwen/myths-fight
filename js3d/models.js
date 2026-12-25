@@ -569,6 +569,8 @@ const BUILDING_MODELS = {
 // yaw π/2 : la porte est modélisée sur l'axe Z ; on la tourne vers l'axe de la route (X), face à l'ennemi (le camp droit est retourné de π).
 /* Props of the divine powers (docs/19): one file per pantheon, one node per prop ; drawn by js3d/powers3d.js. */
 const POWER_MODELS = {
+  olympe: { url: 'assets/models/olympe/powers/olympe.glb' },
+  khemet: { url: 'assets/models/khemet/powers/khemet.glb' },
   asgard: { url: 'assets/models/asgard/powers/asgard.glb' },
   svarga: { url: 'assets/models/svarga/powers/svarga.glb' },
 };

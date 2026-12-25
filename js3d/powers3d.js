@@ -70,16 +70,32 @@ const Powers3D = (() => {
         add('fragmentShader', '#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 geometryNormal = normal;');
         add('fragmentShader', 'vec3 outgoingLight = diffuseColor.rgb * matcapColor.rgb;', 'float shine = matcapColor.r; vec3 outgoingLight = diffuseColor.rgb * (0.3 + 1.25 * shine) + vec3(1.0, 0.95, 0.84) * 0.42 * pow(shine, 5.0);');
       }
-      if (kind === 'flame') {   // red channel = height. The tongues lean and lick, each at its own time ; pale heart, red edge
+      if (kind === 'flame' || kind === 'fury') {   // fury: the same fire, blood red (Sekhmet). Red channel = height. The tongues lean and lick, each at its own time ; pale heart, red edge
         s.uniforms.uT = uT;
         s.vertexShader = 'uniform float uT;\nvarying vec3 vN, vV;\nvarying float vH;\n' + s.vertexShader.replace('#include <begin_vertex>', FACING + '\nfloat fp = instanceMatrix[3].x * 2.3 + instanceMatrix[3].z * 3.1 + color.g * 4.0, fh = color.r;\nvH = fh; transformed.x += (sin(uT * 7.0 + fp - fh * 4.0) * 0.13 + sin(uT * 12.7 + fp * 1.7 - fh * 7.0) * 0.05) * fh; transformed.z += cos(uT * 6.1 + fp - fh * 4.5) * 0.1 * fh; transformed.y *= 0.9 + 0.13 * sin(uT * 9.3 + fp * 1.3);');
-        s.fragmentShader = 'varying vec3 vN, vV;\nvarying float vH;\n' + s.fragmentShader.replace('#include <color_fragment>', 'float ff = abs(dot(normalize(vN), normalize(vV)));\nvec3 heart = mix(vec3(1.0, 0.95, 0.68), vec3(1.0, 0.68, 0.2), smoothstep(0.1, 0.75, vH)), rim = mix(vec3(1.0, 0.52, 0.12), vec3(0.86, 0.17, 0.06), smoothstep(0.05, 0.8, vH));\ndiffuseColor.rgb = mix(rim, heart, smoothstep(0.3, 0.88, ff - vH * 0.16));' + (clear ? 'diffuseColor.a *= vOp;' : ''));
+        s.fragmentShader = 'varying vec3 vN, vV;\nvarying float vH;\n' + s.fragmentShader.replace('#include <color_fragment>', 'float ff = abs(dot(normalize(vN), normalize(vV)));\nvec3 heart = ' + (kind === 'fury' ? 'mix(vec3(1.0, 0.62, 0.36), vec3(0.98, 0.24, 0.12)' : 'mix(vec3(1.0, 0.95, 0.68), vec3(1.0, 0.68, 0.2)') + ', smoothstep(0.1, 0.75, vH)), rim = ' + (kind === 'fury' ? 'mix(vec3(0.92, 0.14, 0.08), vec3(0.5, 0.02, 0.05)' : 'mix(vec3(1.0, 0.52, 0.12), vec3(0.86, 0.17, 0.06)') + ', smoothstep(0.05, 0.8, vH));\ndiffuseColor.rgb = mix(rim, heart, smoothstep(0.3, 0.88, ff - vH * 0.16));' + (clear ? 'diffuseColor.a *= vOp;' : ''));
       }
     };
     m.customProgramCacheKey = () => 'mfprop' + pass; return m;
   }
   function props(scene3) {   // called once per file, when it has arrived
     for (const node of scene3.children) { const list = PROPS[node.name] = []; node.traverse(m => { if (!m.isMesh) return; const k = node.name + '/' + m.material.name; GEO[k] = () => m.geometry; list.push([k, m.material.name]); }); }
+  }
+  /* --- painted water (wave of Poseidon, flood of the Nile): a sheet of points moved by the game ; its streaks and its lace of foam are drawn by the shader.
+   * aSea = (place along the flow, place across it) ; lace = shader expression, 0..1, how much foam there is at vSea */
+  function seaMaterial(o) {
+    const m = new THREE.MeshPhongMaterial(Object.assign({ vertexColors: true, side: THREE.DoubleSide, shininess: 60, specular: 0x0f1e1f }, o.look));
+    m.onBeforeCompile = s => {
+      s.uniforms.uT = uT; s.vertexShader = 'attribute vec2 aSea;\nvarying vec2 vSea;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSea = aSea;');
+      s.fragmentShader = 'uniform float uT;\nvarying vec2 vSea;\nfloat h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }\n'
+        + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + o.paint);
+    };
+    m.customProgramCacheKey = () => 'mfsea' + o.key; return m;
+  }
+  function sheet(rows, cols, material) {   // (rows + 1) x (cols + 1) points
+    const n = (rows + 1) * (cols + 1), g = new THREE.BufferGeometry(), I = []; for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) { const a = i * (cols + 1) + j, b = a + cols + 1; I.push(a, b + 1, b, a, a + 1, b + 1); }
+    for (const [k, w] of [['position', 3], ['normal', 3], ['color', 3], ['aSea', 2]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * w), w)); g.setIndex(I);
+    for (const k of ['position', 'normal']) g.attributes[k].setUsage(THREE.DynamicDrawUsage); const m = new THREE.Mesh(g, material); m.frustumCulled = false; return m;
   }
   const _g = new THREE.Matrix4();
   function emitProp(name, c, o) {   // at the matrix _g ; c = tint, multiplied with the colours of the model
@@ -89,6 +105,9 @@ const Powers3D = (() => {
   function prop(name, x, y, z, sx, sy, sz, rx, ry, rz, c, o) {
     if (sx == null) sx = 1; if (sy == null) sy = sz = sx;
     _q.setFromEuler(_e.set(rx || 0, ry || 0, rz || 0)); _g.compose(_p.set(x, y, z), _q, _s.set(sx, sy, sz)); emitProp(name, c || '#ffffff', o == null ? 1 : o);
+  }
+  function faced(name, x, y, z, s, rz, c, o) {   // prop modelled in the plane (x, y), turned towards the camera
+    const p = camera.position, dx = p.x - x, dz = p.z - z; enter(x, y, z, 0, Math.atan2(dx, dz), 0); prop(name, 0, 0, 0, s, s, s, -Math.atan2(p.y - y, Math.hypot(dx, dz)), 0, rz || 0, c, o); leave();
   }
   function limb(name, a, b, ux, uy, uz, w, len) {   // prop laid from a to b along its z axis, its back (y) towards (ux, uy, uz)
     _a.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const L = _a.length(); if (L < 1e-4) return; _a.multiplyScalar(1 / L); _c.set(ux, uy, uz).cross(_a).normalize(); _b.crossVectors(_a, _c);
@@ -465,39 +484,37 @@ const Powers3D = (() => {
       if (!byId.has(e.id)) for (let i = DEAD3.length - 1; i >= 0; i--) if (DEAD3[i].o.group.userData.simRef.id === e.id) finishDeath(i);   // swallowed: no body left
     },
     draw(v, p, dt) {
-      const bx = wx(p.x), zz = wz(p.y), bz = wz(LANE_Y) - 5, on = back(v.age / 0.6) * (v.gone == null ? 1 : 1 - f(v.gone, 1.4, 1.9)), c = '#e2ab3a', k = '#b57c22', R = p.r * MAP.sx;
+      const bx = wx(p.x), zz = wz(p.y), bz = wz(LANE_Y) - 5, on = back(v.age / 0.6) * (v.gone == null ? 1 : 1 - f(v.gone, 1.4, 1.9)), R = p.r * MAP.sx;
       v.w = v.w == null ? 0 : v.w + ((v.gone == null ? p.weight : 0) - v.w) * Math.min(1, dt * 6); const w = v.w, tilt = mix(-0.2, 0.3, w) + 0.02 * Math.sin(T * 2);
       if (v.gone == null) { ring(bx, zz, R * on, 0.14, '#ffcf5a', 0.75); disc(bx, zz, R * on, '#e2ab3a', 0.1); }
       if (on > 0.02) {
-        enter(bx, 0, bz, 0, 0, 0, on * 0.86); L('box', k, 0, 0.2, 0, 2.2, 0.4, 1.4); L('box', c, 0, 0.52, 0, 1.4, 0.28, 1); L('box', c, 0, 3.2, 0, 0.34, 5.4, 0.34); L('box', '#2ba39a', 0, 2.1, 0, 0.42, 0.4, 0.42); L('box', '#2ba39a', 0, 4.3, 0, 0.42, 0.4, 0.42); L('ball', c, 0, 6.1, 0, 0.42, 0.42, 0.42);
-        L('box', c, 0, 5.75, 0, 6.6, 0.24, 0.3, 0, 0, tilt);
+        enter(bx, 0, bz, 0, 0, 0, on * 0.98); prop('scales_post', 0, 0, 0); prop('scales_beam', 0, 4.6, 0, 1, 1, 1, 0, 0, tilt);
         for (const s of [-1, 1]) {
-          const ex = s * 3.3 * Math.cos(tilt), ey = 5.75 + s * 3.3 * Math.sin(tilt), py = ey - 2.5; L('oct', k, ex, ey, 0, 0.28, 0.28, 0.28); for (const q of [-0.8, 0.8]) for (const e of [-0.5, 0.5]) seg(ex, ey, 0, ex + q, py, e, 0.035, k, 1, 'lit'); L('cyl', c, ex, py, 0, 1.08, 0.16, 1.08); L('cyl', k, ex, py - 0.16, 0, 0.75, 0.18, 0.75);
-          if (s > 0) { L('leaf', '#fbf5e4', ex, py + 1.05, 0, 0.36, 1.9, 0.1, 0, 0, -0.12); L('box', k, ex, py + 0.75, 0.06, 0.06, 1.4, 0.06, 0, 0, -0.12); }
-          else { const h = 0.42 + 0.5 * w + 0.07 * Math.max(0, Math.sin(T * 9)), hc = '#c22f35'; enter(ex, py + 0.2 + h * 0.9, 0, 0, 0, 0, h); L('ball', hc, -0.4, 0.35, 0, 0.62, 0.62, 0.62); L('ball', hc, 0.4, 0.35, 0, 0.62, 0.62, 0.62); L('cone', hc, 0, -0.4, 0, 0.92, 1.35, 0.62, Math.PI); leave(); }
+          const ex = s * 3.05 * Math.cos(tilt), ey = 4.62 + s * 3.05 * Math.sin(tilt), sway = 0.05 * Math.sin(T * 1.7 + s); enter(ex, ey, 0, 0, 0, sway); prop('scales_pan', 0, 0, 0, 1, 1, 1, 0, 0.5, 0);
+          if (s > 0) prop('maat_feather', -0.62, -2.3, 0.1, 0.95, 0.95, 0.95, -0.25, 0.2, -0.8);
+          else { const h = 0.95 + 0.75 * w + 0.1 * Math.max(0, Math.sin(T * 9)); prop('heart_jar', 0, -2.5, 0, h, h, h, 0, 0.35, 0); }
+          leave();
         }
         leave(); lamp(bx, 4, bz + 3, '#ffd06a', 1.1 * on, 14);
       }
       const q = v.gone == null && p.target != null && byId.has(p.target) && where(p.target);
       if (q) { ring(q.x, q.z, q.r + 0.2 + 0.1 * Math.sin(T * 6), 0.16, w > 0.75 ? '#ff4a3a' : '#ffcf5a', 0.9); disc(q.x, q.z, q.r + 0.15, '#c22f35', 0.18 + 0.4 * w); tint(q.o, '#ff2a1a', 0.45 * w); }
-      for (const e of evs(v, 'hit')) { const t = e.t / 0.4; sparks(e.X, 1.3, e.Z, 5, e.t, 0.4, 4, '#ffd9a0', e.n, 9, 0.12); if (t < 1) for (let j = 0; j < 6; j++) { const g = cl(t * 1.2 - j * 0.04), s = 0.27 - j * 0.03; put('oct', j ? '#e0453f' : '#ffb09a', 1, 'glow', mix(e.X, bx - 2.8, g), 1.4 + Math.sin(g * Math.PI) * 1.6 + g * 1.6, mix(e.Z, bz, g), s, s, s); } }
+      for (const e of evs(v, 'hit')) { const t = e.t / 0.4; sparks(e.X, 1.3, e.Z, 5, e.t, 0.4, 4, '#ffd9a0', e.n, 9, 0.12); if (t < 1) for (let j = 0; j < 6; j++) { const g = cl(t * 1.2 - j * 0.04), s = 0.27 - j * 0.03; prop('blood', mix(e.X, bx - 2.8, g), 1.4 + Math.sin(g * Math.PI) * 1.6 + g * 1.6, mix(e.Z, bz, g), s, s, s); } }
       if (v.jaw == null) return; v.jaw += dt; if (!v.bit) v.jaw = Math.min(v.jaw, 0.56); const t = v.jaw; if (t > 1.95) { v.jaw = null; return; }   // the jaws wait for the simulation to bite
       const d = v.d, up = back(t / 0.35) * (1 - inn(f(t, 1.05, 1.55))), lunge = inn(f(t, 0.38, 0.58)) * (1 - 0.55 * f(t, 0.65, 1)), open = mix(0.62, 0.06, inn(f(t, 0.46, 0.59))), hx = v.jx + d * 3.3, hole = out(f(t, -0.05, 0.25)) * (1 - f(t, 1.5, 1.9));
-      disc(hx + d * 0.2, v.jz, 1.95 * hole, '#140d10', 0.97); ring(hx + d * 0.2, v.jz, 2.1 * hole, 0.2, '#e2ab3a', 0.9 * hole);
+      if (hole > 0.02) prop('pit', hx + d * 0.2, 0.05, v.jz, 2.05 * hole, 2.2 * hole, 2.05 * hole);
       if (up > 0.02) { enter(hx - d * 0.9 * lunge, mix(-4.6, 1.75, up) - 0.75 * lunge, v.jz, 0, d > 0 ? 0.32 : Math.PI - 0.32, 0, 1.25); enter(0, 0, 0, 0, 0, 0.1 - 0.22 * lunge); ammit(open); leave(); leave(); }
       dust(hx, v.jz, 2.6, t - 0.02, 0.8, '#d8cdb4', 12, 3); if (v.bit) { dust(v.jx, v.jz, 2.4, t - 0.58, 0.8, '#e6cf9a', 10, 5); sparks(v.jx, 2.6, v.jz, 16, t - 0.58, 0.8, 6, '#ff6a50', 8, 10, 0.16); }
     } };
 
-  const WN = 104, WM = 8, CW = 0.9, HALF = 4.7, SILT = ['#382a23', '#2f241f', '#291f1b'], WATER = ['#2f8f8a', '#38a39a', '#2a7f86', '#4bb5a6'];
+  const WN = 104, WM = 12, CW = 0.9, HALF = 4.7, NILE = ['#15666b', '#20827c', '#46a898'];
   let waterMat = null;
   function buildWater() {
-    const n = WN * WM * 6, P = new Float32Array(n * 3), C = new Float32Array(n * 3), g = new THREE.BufferGeometry(); let q = 0;
-    for (let i = 0; i < WN; i++) for (let j = 0; j < WM; j++) for (let k = 0; k < 2; k++) { const c = color(WATER[Math.floor(rnd(i * 31 + j * 7 + k + 1) * 4)]); for (let e = 0; e < 3; e++) c.toArray(C, 3 * q++); }
-    g.setAttribute('position', new THREE.BufferAttribute(P, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3).fill(0.577), 3));
-    if (!waterMat) waterMat = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, transparent: true, opacity: 0.84, shininess: 60, specular: 0x88bbaa, side: THREE.DoubleSide });
-    const m = new THREE.Mesh(g, waterMat); m.frustumCulled = false; m.renderOrder = 1; return m;
+    if (!waterMat) waterMat = seaMaterial({ key: 'nile', look: { transparent: true, opacity: 0.9 }, paint: 'vec2 q = vec2(vSea.x * 0.5 - uT * 1.3, vSea.y * 1.5 + 0.5 * sin(vSea.x * 0.7 + uT)); float a = n2(q), b = n2(q * vec2(1.7, 2.3) + 9.0);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.33, 0.38), 0.5 * smoothstep(0.62, 0.72, b)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.74, 0.67), 0.75 * smoothstep(0.7, 0.76, a)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.9, 0.86), smoothstep(0.84, 0.88, a) * 0.9);' });
+    const m = sheet(WN, WM, waterMat), C = m.geometry.attributes.color.array, A = m.geometry.attributes.aSea.array; let q = 0, r = 0;
+    for (let i = 0; i <= WN; i++) for (let j = 0; j <= WM; j++) { const z = j / WM * 2 - 1; color(NILE[Math.abs(z) > 0.8 ? 2 : (i * 7 + j * 3) % 5 ? 1 : 0]).toArray(C, 3 * q++); A[r++] = i * CW; A[r++] = z * HALF; }
+    m.renderOrder = 1; return m;
   }
-  const _gx = new Float32Array((WN + 1) * (WM + 1)), _gy = new Float32Array((WN + 1) * (WM + 1)), CELL = [[0, 0], [1, 1], [1, 0], [0, 0], [0, 1], [1, 1]];
   FX3.crue = { fade: 1.3,
     close(v) { if (v.water) { scene.remove(v.water); v.water.geometry.dispose(); v.water = null; } },
     draw(v, p, dt) {
@@ -505,10 +522,10 @@ const Powers3D = (() => {
       const edge = z => len + 0.7 * Math.sin(z * 1.7 + t * 2) + 0.35 * Math.sin(z * 4 - t * 3);
       if (v.phase !== 'rise') {   // black silt left behind, then shoots
         if (!v.born) v.born = []; const end = (v.phase !== 'silt' ? 1 : f(p.left, 0, 1.2)) * (v.gone == null ? 1 : 1 - f(v.gone, 0, 1.2));
-        for (let i = 0; i * 1.1 + 1 < far; i++) {
-          const u = 1 + i * 1.1, x = X0 + d * u; if (u < len || end <= 0.01) continue; if (v.born[i] == null) v.born[i] = v.age;
-          for (let j = 0; j < 4; j++) { const q = Math.floor(rnd(i * 4 + j + 30) * 3), r = (1.25 + 0.5 * rnd(i + j * 7)) * end; put('disc', SILT[q], 1, 'lit', x + rnd(i * 9 + j) - 0.5, 0.09 + q * 0.008 + (i * 4 + j) % 7 * 0.001, Z0 - 3.1 + j * 2.07 + (rnd(i * 4 + j) - 0.5) * 1.5, r, 1, r * 0.9); }
-          for (let j = 0; j < 3; j++) { const k = back((v.age - v.born[i] - 0.25 - j * 0.08) / 0.5) * end, z = Z0 - 3.5 + 7 * rnd(i * 3 + j + 200); if (k > 0.02) for (const s of [-1, 0, 1]) L('leaf', s ? '#5fa83f' : '#86c94e', x + s * 0.13, 0.38 * k, z, 0.09, 0.85 * k, 0.09, 0, 0, -s * 0.4); }
+        for (let i = 0; i * 1.9 + 1.2 < far; i++) {
+          const u = 1.2 + i * 1.9, x = X0 + d * u; if (u < len || end <= 0.01) continue; if (v.born[i] == null) v.born[i] = v.age;
+          for (let j = 0; j < 4; j++) { const n = i * 4 + j, r = (1.75 + 0.45 * rnd(n + 7)) * end; prop('silt' + (1 + Math.floor(rnd(n + 30) * 3) % 3), x + rnd(i * 9 + j) - 0.5, 0.05 + n % 7 * 0.004, Z0 - 3.15 + j * 2.1 + (rnd(n) - 0.5) * 0.9, r, 1.5 * end, r * 0.92, 0, rnd(n + 3) * PI2, 0); }
+          for (let j = 0; j < 7; j++) { const n = i * 7 + j, k = back((v.age - v.born[i] - 0.25 - j * 0.07) / 0.6) * end, h = k * (0.75 + 0.45 * rnd(n + 5)); if (h > 0.02) prop(j % 4 ? 'sprout' : 'barley', x + 1.9 * rnd(n + 60) - 0.95, 0.12, Z0 - 3.8 + 7.6 * rnd(n + 200), h, h, h, 0, n * 1.7, 0); }
         }
       }
       if (v.phase !== 'rise' && v.gone == null) for (const u of W.units) {   // black earth heals too, three times slower: one small sign
@@ -517,11 +534,16 @@ const Powers3D = (() => {
       }
       if (len < 0.5) { if (v.water) v.water.visible = false; return; }
       if (!v.water) { v.water = buildWater(); scene.add(v.water); } v.water.visible = true;
-      for (let i = 0; i <= WN; i++) for (let j = 0; j <= WM; j++) { const z = -HALF + 2 * HALF * j / WM, u = Math.min(i * CW, edge(z)), k = i * (WM + 1) + j; _gx[k] = u; _gy[k] = Math.max(0.14, 0.42 * cl((len - u) / 1.6) + 0.1 * Math.sin(u * 1.1 - t * 3.2 + z) + 0.08 * Math.sin(z * 2.1 + t * 2.3)); }
-      const a = v.water.geometry.attributes.position, P = a.array; let q = 0;
-      for (let i = 0; i < WN; i++) for (let j = 0; j < WM; j++) for (let e = 0; e < 6; e++) { const k = (i + CELL[e][0]) * (WM + 1) + j + CELL[e][1]; P[q++] = X0 + d * _gx[k]; P[q++] = _gy[k]; P[q++] = Z0 - HALF + 2 * HALF * (j + CELL[e][1]) / WM; } a.needsUpdate = true;
-      for (let j = 0; j < 26; j++) { const z = -HALF + 2 * HALF * j / 25, s = 0.3 + 0.12 * rnd(j); put('ico', '#f2fff6', 1, 'glow', X0 + d * (edge(z) - 0.1), 0.2 + 0.08 * Math.sin(t * 6 + j), Z0 + z, s, 0.2, 0.3, j, j, 0); }
-      for (let i = 0; 3 + i * 2.35 < len - 1.5; i++) { const x = X0 + d * (3 + i * 2.35 + 0.3 * Math.sin(t + i)), z = Z0 + (i % 2 ? 1 : -1) * (3.1 + 0.9 * rnd(i)); L('cyl', '#4f9a45', x, 0.5, z, 0.5, 0.06, 0.5); if (i % 3 === 0) for (let k = 0; k < 6; k++) { const b = k * 1.047; L('leaf', '#8fc7ff', x + Math.cos(b) * 0.18, 0.74, z + Math.sin(b) * 0.18, 0.12, 0.5, 0.12, Math.sin(b) * 0.6, 0, -Math.cos(b) * 0.6); } }
+      const g3 = v.water.geometry, P = g3.attributes.position.array; let q = 0;
+      for (let i = 0; i <= WN; i++) for (let j = 0; j <= WM; j++) {
+        const z = -HALF + 2 * HALF * j / WM, u = Math.min(i * CW, edge(z)); P[q++] = X0 + d * u; P[q++] = Math.max(0.14, 0.42 * cl((len - u) / 1.6) * (1 - 0.7 * Math.pow(Math.abs(z / HALF), 6)) + 0.1 * Math.sin(u * 1.1 - t * 3.2 + z) + 0.08 * Math.sin(z * 2.1 + t * 2.3)); P[q++] = Z0 + z * (1 + 0.05 * Math.sin(u * 0.9 + 1) + 0.03 * Math.sin(u * 2.3));
+      }
+      g3.attributes.position.needsUpdate = true; g3.computeVertexNormals();
+      for (let j = 0; j < 30; j++) { const z = -HALF + 2 * HALF * j / 29, s = 0.36 + 0.26 * rnd(j) + 0.05 * Math.sin(t * 6 + j); prop('foam' + (1 + j % 3), X0 + d * (edge(z) - 0.15 - 0.35 * rnd(j + 40)), 0.06, Z0 + z, s, s * 0.8, s, 0, j * 2 + t * 0.6, 0); }
+      for (let i = 0; 3 + i * 2.35 < len - 1.5; i++) {   // lilies riding the water along both banks
+        const x = X0 + d * (3 + i * 2.35 + 0.3 * Math.sin(t + i)), z = Z0 + (i % 2 ? 1 : -1) * (3.1 + 0.9 * rnd(i)), y = 0.5 + 0.05 * Math.sin(t * 2 + i), s = 0.55 + 0.3 * rnd(i + 8); prop('lily', x, y, z, s, s, s, 0.06 * Math.sin(t * 1.6 + i), i * 2.1, 0);
+        if (i % 3 === 0) { const b = 0.62 * back((v.age - 0.6 - i * 0.05) / 0.8); prop('nile_lotus', x, y + 0.03, z, b, b, b, 0, i, 0); } else if (i % 3 === 1) prop('lily', x + s * 1.1, y - 0.02, z + 0.4, s * 0.6, s * 0.6, s * 0.6, 0, i, 0);
+      }
       for (const u of W.units) {   // allies heal, enemies wade
         const o = U3.get(u.id); if (!o || u.dead || !o.group.visible) continue; const x = o.group.position.x, z = o.group.position.z; if ((x - X0) * d > len - 0.5 || (x - X0) * d < 0) continue;
         if (u.side === p.side) { if (u.hp < u.maxHp) { tint(o, '#36d8a0', 0.28 + 0.12 * Math.sin(t * 4 + u.id)); for (let j = 0; j < 2; j++) { const k = (t * 0.7 + u.id * 0.23 + j * 0.5) % 1; plus(x + (j ? 0.35 : -0.3), 1.3 + k * 1.7, z + 0.4, 0.36, '#a9ffd9', 1 - k); } } }
@@ -580,10 +602,6 @@ const Powers3D = (() => {
     const m = new THREE.Mesh(g, seaMat); m.frustumCulled = false; m.castShadow = true; return m;
   }
   let seaMat = null; const _seaC = new THREE.Color();
-  function trident(c, k) {
-    L('cyl', k, 0, 0, 0, 0.13, 5, 0.13); L('cyl', c, 0, 2.5, 0, 0.26, 0.3, 0.26); L('box', c, 0, 2.75, 0, 2, 0.24, 0.24);
-    for (const s of [-1, 0, 1]) { L('box', c, s * 0.9, 3.4, 0, 0.2, 1.3, 0.2); L('cone', '#fff3c0', s * 0.9, 4.3 + (s ? 0 : 0.25), 0, 0.26, 0.75, 0.26); } L('ball', '#2b8dbd', 0, 2.5, 0.2, 0.2, 0.2, 0.2);
-  }
   /* top of the water at a place of the road (x, e), 0 outside of the wave */
   function surface(v, x, e, X, Z0, up) {
     let h = 0, px = 0, py = 0;
@@ -610,7 +628,7 @@ const Powers3D = (() => {
       const d = v.d, Z0 = wz(LANE_Y), X = wx(p.x) + d * CFG.tsunami.thickness * MAP.sx, t = T, up = out(v.age / 0.3) * (v.gone == null ? 1 : 1 - f(v.gone, 0, 0.4));
       if (v.x0 == null) { v.x0 = X; v.wake = []; v.curl = 0; v.hits = new Map(); addShake(3); }
       // the trident springs up in front of the Sanctuary
-      if (v.age < 1.6) { const a = v.age, k = back(f(a, 0, 0.22)) * (1 - inn(f(a, 1.1, 1.6))), x = v.x0 + d * 2; enter(x, mix(-6, 2.3, k), Z0 - 1.2, 0, 0.35, d * -0.1, 1.1); trident('#e2ab3a', '#b57c22'); leave(); ring(x, Z0 - 1.2, 1 + 4 * out(a / 0.5), 0.3, '#d9f7ff', 1 - f(a, 0.1, 0.6)); sparks(x, 0.3, Z0 - 1.2, 22, a, 0.9, 9, '#a6e6f0', 5, 15, 0.2); lamp(x, 3, Z0 + 1.5, '#7fd8ff', 2 * (1 - f(a, 0.2, 1)), 14); }
+      if (v.age < 1.6) { const a = v.age, k = back(f(a, 0, 0.22)) * (1 - inn(f(a, 1.1, 1.6))), x = v.x0 + d * 2; enter(x, mix(-6, 2.3, k), Z0 - 1.2, -0.45, 0.35, d * -0.1, 1.1); prop('sea_trident', 0, 0, 0); leave(); ring(x, Z0 - 1.2, 1 + 4 * out(a / 0.5), 0.3, '#d9f7ff', 1 - f(a, 0.1, 0.6)); sparks(x, 0.3, Z0 - 1.2, 22, a, 0.9, 9, '#a6e6f0', 5, 15, 0.2); lamp(x, 3, Z0 + 1.5, '#7fd8ff', 2 * (1 - f(a, 0.2, 1)), 14); }
       // wet road and foam left behind
       for (let u = v.wake.length * 1.5; u < (X - v.x0) * d - 6 && v.gone == null; u += 1.5) v.wake.push(v.age);
       v.wake.forEach((b, i) => { const k = 1 - f(v.age - b, 0, 1.5); if (k <= 0) return; const x = v.x0 + d * i * 1.5; for (let j = 0; j < 3; j++) { const z = Z0 - 3 + j * 3 + rnd(i * 3 + j) * 1.4 - 0.7; disc(x + rnd(i + j * 5), z, 1.5, '#2b7fa8', 0.42 * k, 'fade', 0.08); const s = 0.26 * k * (0.5 + rnd(i * 7 + j)); put('ico', '#f2fff6', 1, 'glow', x + rnd(i * 5 + j), 0.12, z + rnd(i + j * 9) * 2 - 1, s * 1.5, s * 0.6, s, i, j, 0); } });
@@ -648,7 +666,6 @@ const Powers3D = (() => {
   let waveN = 0;
 
   /* ---- Apple of discord (Eris): a golden apple over the one who holds it, and red anger on those who want it */
-  function apple(s) { enter(0, 0, 0, 0, T * 1.6, 0.18, s); L('ball', '#d98a14', 0, 0, 0, 0.5, 0.46, 0.5); L('ball', '#eba526', 0, 0.12, 0, 0.42, 0.36, 0.42); L('rod', '#6b4a2a', 0.03, 0.5, 0, 0.05, 0.32, 0.05, 0, 0, -0.25); L('leaf', '#6fae4a', 0.2, 0.56, 0, 0.1, 0.36, 0.05, 0, 0, -1.2); leave(); }
   FX3.discorde = { fade: 0.9,
     event(v, e) { if (e.k === 'grab') { v.from = v.at; v.hop = 0; } },
     draw(v, p, dt) {
@@ -657,7 +674,7 @@ const Powers3D = (() => {
       const fly = p.phase === 'fly' ? 1 - cl(p.left / CFG.discorde.fly) : 1, H = v.hop == null || !v.from ? 1 : f(v.hop, 0, 0.35), a = H < 1 ? v.from : v.on, k = g == null ? 1 : 1 - f(g, 0.35, 0.9);
       const X = mix(a.x, v.on.x, H), Z = mix(a.z, v.on.z, H), y = mix(a.y, v.on.y, H) + 1.6 * Math.sin(H * Math.PI), Y = g == null ? y + (1 - fly) * 13 + 0.12 * Math.sin(T * 3) : Math.max(0.45, y - 9 * g * g * 3), x = X - v.d * (1 - fly) * 9;
       v.at = { x: X, y: y, z: Z };
-      enter(x, Y, Z); apple(1.15 * k); leave(); for (let i = 0; i < 3; i++) facing('disc', x, Y, Z - 0.5, 0.75 + i * 0.22, '#ffb52e', 0.1 * k, 'add'); lamp(x, Y - 1.2, Z + 2, '#ffc95a', 0.6 * k, 8);
+      const S = 1.55 * k; prop('apple', x, Y, Z, S, S, S, 0.12 * Math.sin(T * 2.1), T * 1.3, 0.16); if (fly === 1) { faced('apple_rays', x, Y, Z - 0.35, S * 0.98, T * 0.35, '#ffffff', 0.5 + 0.2 * Math.sin(T * 5)); faced('apple_rays', x, Y, Z - 0.4, S * 0.86, 0.2 - T * 0.25, '#ffc04a', 0.4); } lamp(x, Y - 1.2, Z + 2, '#ffc95a', 0.6 * k, 8);
       if (fly < 1) { for (let i = 1; i < 6; i++) disc(x - v.d * i * 0.35, Z, 0.2, '#ffd86a', 0.3 * (1 - i / 6), 'add', Y + i * 0.5); ring(v.on.x, v.on.z, R * (1.4 - 0.4 * fly), 0.12, '#ffd86a', 0.7 * fly); return; }
       const w = g == null ? 1 - 0.6 * (1 - f(p.left, 0, 1)) : 0; ring(X, Z, R, 0.13, '#ffc23a', 0.75 * w); disc(X, Z, R, '#c8322a', 0.1 * w);
       if (g == null) for (const u of W.units) if (u.grudge && !u.dead && u.side !== p.side) { const q = where(u.id); if (!q) continue; tint(q.o, u.id === p.holder ? '#c98a1c' : '#c8281c', 0.4 + 0.12 * Math.sin(T * 9 + u.id)); ring(q.x, q.z, q.r * 0.9, 0.08, '#e8502c', 0.7 * w); }
@@ -667,8 +684,7 @@ const Powers3D = (() => {
 
   /* ---- Fury of Sekhmet: her creatures redden as the anger rises ; a kill sends blood back to the killer ; claws when she turns on them */
   const claws = (b, t, seed) => {   // three slashes across a body
-    if (t > 0.5) return; const k = f(t, 0, 0.12), o = 1 - f(t, 0.22, 0.5), s = b.r * 0.95, m = seed % 2 ? 1 : -1;
-    for (let i = -1; i < 2; i++) { const x = b.x + i * s * 0.48, y = b.mid + s * 0.9, z = b.z + b.r * 0.9; seg(x + m * s * 0.4, y, z, x + m * s * (0.4 - 0.8 * k), y - s * 1.8 * k, z, 0.1, '#ff3a2a', o, 'add'); seg(x + m * s * 0.4, y, z, x + m * s * (0.4 - 0.8 * k), y - s * 1.8 * k, z, 0.045, '#ffe0c8', o); }
+    if (t > 0.5) return; const k = f(t, 0, 0.12), s = b.r * 1.05, y = b.mid + b.r * 0.2; enter(b.x, y + s * (1 - k), b.z + b.r * 0.9, 0, 0, 0, seed % 2 ? s : -s, s * k + 0.01, s); prop('claw_marks', 0, 0, 0, 1, 1, 1, -0.35, 0, 0, '#ffffff', 1 - f(t, 0.24, 0.5)); leave();
   };
   FX3.sekhmet = { fade: 0.6,
     phase(v) { if (v.phase === 'wrath') addShake(4); },
@@ -678,12 +694,12 @@ const Powers3D = (() => {
       const last = v.ev.filter(e => e.k === 'bite').pop();
       for (const u of W.units) {
         if (u.dead || u.side !== p.side) continue; const b = where(u.id); if (!b) continue;
-        tint(b.o, mad ? '#ff2a14' : '#d8301c', (0.22 + 0.34 * a + 0.16 * beat * (0.4 + a)) * k); ring(b.x, b.z, b.r * (0.95 + 0.1 * beat), 0.07 + 0.09 * a, '#e23a24', (0.45 + 0.4 * a) * k);
+        tint(b.o, mad ? '#ff2a14' : '#d8301c', (0.22 + 0.34 * a + 0.16 * beat * (0.4 + a)) * k); const F = b.r * (0.98 + 0.05 * beat), h = (0.55 + 0.3 * b.h) * (0.75 + 0.7 * a + 0.2 * beat) * k; disc(b.x, b.z, b.r * 1.15, '#b3170f', (0.2 + 0.2 * a) * k); const N = 5 + Math.round(a * 3); for (let i = 0; i < N; i++) { const q = (i + 0.7 * rnd(u.id * 3 + i)) / N * PI2, H = h * (0.4 + 0.6 * rnd(u.id + i * 5)) * (Math.sin(q) > 0 ? 0.45 : 0.82), w = 0.52 + 0.45 * H; enter(b.x + Math.cos(q) * F, 0.03, b.z + Math.sin(q) * F * 0.9, -0.5, 0, 0); prop('fury' + (1 + i % 2), 0, 0, 0, w, H * 1.25, w); leave(); }
         for (let i = 0; i < 1 + Math.round(a * 2); i++) { const q = (T * (0.8 + a * 0.6) + rnd(u.id + i * 7)) % 1, s = 0.1 * (1 - q) * k; put('oct', i ? '#ff8a3a' : '#ff4a2a', 1, 'glow', b.x + (rnd(u.id * 3 + i) - 0.5) * b.r * 1.5, 0.2 + q * b.h, b.z + 0.35, s, s * 1.9, s); }
         if (last) claws(b, last.t, u.id);
       }
       for (const e of v.ev) if (e.k === 'drink' && e.a) {
-        const t = e.t; for (let i = 0; i < 7; i++) { const q = io(f(t, i * 0.035, 0.38 + i * 0.035)); if (q <= 0 || q >= 1) continue; const s = 0.17 * (1 - 0.4 * q); put('ico', '#e0281c', 1, 'glow', mix(e.x, e.a.x, q) + (rnd(i) - 0.5) * 0.5, mix(0.8, e.a.mid, q) + Math.sin(q * Math.PI) * 1.2, mix(e.z, e.a.z, q), s, s, s, t * 6, i, 0); }
+        const t = e.t; for (let i = 0; i < 7; i++) { const q = io(f(t, i * 0.035, 0.38 + i * 0.035)); if (q <= 0 || q >= 1) continue; const s = 0.17 * (1 - 0.4 * q); prop('blood', mix(e.x, e.a.x, q) + (rnd(i) - 0.5) * 0.5, mix(0.8, e.a.mid, q) + Math.sin(q * Math.PI) * 1.2, mix(e.z, e.a.z, q), s, s, s, 0, 0, 0.6 * (e.a.x < e.x ? -1 : 1)); }
         if (t > 0.4) ring(e.a.x, e.a.z, e.a.r * (0.9 + 0.9 * out(f(t, 0.4, 0.8))), 0.1, '#ff6a4a', 1 - f(t, 0.45, 0.85));
       }
     } };
@@ -768,8 +784,8 @@ const Powers3D = (() => {
     s.fire = cl(s.fire + (firing && pt ? dt / 0.12 : -dt / 0.22));
     if (pt) { const x = wx(pt.x), z = wz(pt.y), k = s.x == null || !s.fire && !charge ? 1 : 1 - Math.exp(-dt * 14); s.x = mix(s.x == null ? x : s.x, x, k); s.z = mix(s.x == null ? z : s.z, z, k); } else if (!s.fire) s.x = null;
     const op = out(s.on), X = wx(c.x) + ax.dx * MAP.sx, Z = wz(c.y) + ax.dy * MAP.sz, r = (0.62 + 0.03 * Math.sin(T * 1.7) + 0.26 * out(charge) + 0.2 * s.fire) * back(s.on), Y = ax.h + 0.95;
-    put('ball', '#ffc83d', 1, 'glow', X, Y, Z, r, r, r, 0, T * 0.3, 0); for (let i = 1; i < 6; i++) facing('disc', X, Y, Z, r * (1 + i * 0.22), '#ff9d1f', (0.1 + 0.04 * s.fire) * op, 'add');
-    facing('ring', X, Y, Z, r * (1.75 - 0.35 * charge), '#ffdf85', 0.8 * op, 'fade', 0.94); lamp(X, Y + 1, Z + 2, '#ffc95a', (0.7 + 0.8 * Math.max(charge, s.fire)) * op, 13);
+    prop('ra_sun', X, Y, Z, r, r, r, 0.2, T * 0.25, 0); faced('uraeus', X, Y, Z, r * 1.12); for (let i = 1; i < 6; i++) facing('disc', X, Y, Z, r * (1 + i * 0.22), '#ff9d1f', (0.1 + 0.04 * s.fire) * op, 'add');
+    lamp(X, Y + 1, Z + 2, '#ffc95a', (0.7 + 0.8 * Math.max(charge, s.fire)) * op, 13);
     ring(wx(c.x), wz(c.y), raRange(p) * MAP.sx * op, 0.13, '#ffd76a', (manual ? 0.75 : 0.3) * op); if (manual) disc(wx(c.x), wz(c.y), raRange(p) * MAP.sx, '#ffd24a', 0.07 * op);
     if (s.x == null) return; const k = s.fire, w = k * (0.96 + 0.04 * Math.sin(T * 23)), x = s.x, z = s.z;
     if (charge) { disc(x, z, R * out(charge), '#ffb52e', 0.2 * charge, 'add'); ring(x, z, R, 0.1, '#ffdf85', 0.7 * charge); }
@@ -778,10 +794,6 @@ const Powers3D = (() => {
     disc(x, z, R, '#ffa826', 0.24 * k, 'add'); disc(x, z, R * 0.56, '#ffc04a', 0.2 * k, 'add', 0.12); ring(x, z, R, 0.12, '#ffe9a6', 0.9 * k); lamp(x, 2.2, z + 0.8, '#ffc04a', 1.5 * w, 11);
     for (let i = 0; i < 9; i++) { const q = (T * 0.8 + rnd(i)) % 1, a = rnd(i + 20) * PI2, d = R * 0.75 * Math.sqrt(rnd(i + 40)), S = 0.085 * (1 - q) * k; put('oct', '#ffe08a', 1, 'glow', x + Math.cos(a) * d, 0.2 + q * 2, z + Math.sin(a) * d, S, S * 1.7, S); }   // golden dust rising in the light
     if (firing && pt) for (const u of W.units) if (u.side !== side && !u.dead && Math.hypot(u.x - pt.x, u.y - pt.y) <= CFG.raProtection.aoeRadius) { const o = bodyOf(u.id); if (o) tint(o, '#e08a1c', 0.42 + 0.08 * Math.sin(T * 9 + u.id)); }
-  }
-  function djed() {   // the backbone of Osiris: a flared pillar under four bars. Origin = its foot, 2.2 high
-    L('cyl', '#d9a22f', 0, 0.09, 0, 0.44, 0.18, 0.44); L('cyl', '#157f66', 0, 0.23, 0, 0.32, 0.12, 0.32); L('cyl', '#e6b23c', 0, 0.78, 0, 0.21, 1, 0.21);
-    for (let i = 0; i < 4; i++) { L('cyl', '#e6b23c', 0, 1.32 + i * 0.24, 0, 0.44 - i * 0.03, 0.12, 0.44 - i * 0.03); L('cyl', '#1fa585', 0, 1.44 + i * 0.24, 0, 0.24, 0.12, 0.24); }
   }
   function drawWard(key, side, o, hp, big, dt, on) {   // one guarded building
     let w = wards.get(key); if (!w) { if (!on) return; wards.set(key, w = { on: 0, hit: 9, hp: hp, age: 9, r: 0, h: 0, n: wards.size }); }
@@ -792,7 +804,8 @@ const Powers3D = (() => {
     const k = f(w.on, delay, delay + 0.5); if (!k) return; const e = out(k), hit = 1 - f(w.hit, 0, 0.45), birth = 1 - f(w.on, delay + 0.2, delay + 1), r = w.r * (0.7 + 0.3 * e);
     put('dome', hit > 0.05 ? '#b8ffe0' : '#35d6a4', Math.min(0.97, (0.42 + 0.05 * Math.sin(T * 2 + w.n) + 0.5 * hit + 0.35 * birth) * e), 'fade', g.x, 0.06, g.z, r, w.h * e, r);
     disc(g.x, g.z, r, '#1fa585', (0.16 + 0.2 * hit) * e); ring(g.x, g.z, r, 0.13, '#7df0c8', 0.85 * e); ring(g.x, g.z, r * 0.93, 0.05, '#ffd76a', 0.8 * e);
-    const q = big ? 1.05 : 0.44 + 0.06 * r; for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2; enter(g.x + Math.cos(a) * r, (back(k) - 1) * 2.3 * q, g.z + Math.sin(a) * r, 0, 0, 0, q); djed(); leave(); }
+    const q = big ? 1.05 : 0.44 + 0.06 * r; for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2; enter(g.x + Math.cos(a) * r, (back(k) - 1) * 2.3 * q, g.z + Math.sin(a) * r, 0, 0, 0, q); prop('djed', 0, 0, 0); leave(); }
+    const n = Math.round(PI2 * r / (big ? 1.5 : 0.95)), tile = PI2 * r / n; for (let i = 0; i < n; i++) { const a = (i + 0.5) / n * PI2; enter(g.x + Math.cos(a) * r, 0.05, g.z + Math.sin(a) * r, 0, -a, 0); prop('ward_frieze', 0, 0, 0, tile, tile * back(k), tile); leave(); }   // border of papyrus and buds
   }
   /* From level 3 the shield also covers the creatures: a thin veil, since there may be a hundred of them. At level 5 it burns with the fire of Ra. */
   function drawVeils(side, dt) {
