@@ -336,7 +336,7 @@ const MFMenu = (function () {
   const afterGame = () => (game && game.world().fromCodex ? 'codex' : 'menu');   // the introduction played again from the Codex goes back there
   function epilogue() {
     const g = game.world().progress, missing = [
-      [tr('Arbres de compétences'), tr("La Phalange et les Molosses ont le leur. Les autres lignées auront aussi le leur, avec de vrais choix à faire.")],
+      [tr('Arbres de compétences'), tr("Chaque lignée a le sien. Ses compétences n'ont pas encore leurs propres gestes.")],
       [tr('Attaques et pouvoirs des créatures'), tr("Beaucoup de créatures n'ont pas encore leur façon de combattre ni leurs pouvoirs.")],
       [tr('Éditeur de cartes'), tr('Sa carte reste face cachée dans le menu.')]];
     return `<div class="mfm-bg">${img(SKY_ART.olympe)}</div><div class="mfm-fade"></div><i class="mfm-shade"></i><div class="mfm-page"><main class="mfm-epilogue"><section>`

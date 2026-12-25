@@ -64,7 +64,7 @@ const CodexUI = (function () {
       tr("Quand la lignée atteint un nouveau rang, vous choisissez une compétence pour toute la partie : une par niveau de la carte, au plus. Le combat continue, et le point attend si vous n'avez pas le temps."),
       tr('Une compétence sert aux créatures de son rang ou au-dessus, nées après votre choix.'),
       tr("Sa carte s'ouvre depuis vos decks ou votre collection : vous y préparez votre voie."),
-      fill(tr('Les lignées qui ont déjà leur arbre : {0}.'), Object.keys(LINEAGE_SKILLS).map((r) => MFDeckUI.lineage(r)).join(', '))]) + go('decks', '', tr('Decks'), 'decks') },
+      tr("Chaque lignée a son arbre : quinze compétences sur trois branches. À gauche on attaque, au milieu on gêne l'ennemi, à droite on tient.")]) + go('decks', '', tr('Decks'), 'decks') },
     { art: 'sortelle.jpg', at: 40, title: () => tr('Obtenir des cartes'), body: () => list([
       fill(tr("Battre l'IA : vous piochez {0} à {1} cartes de rang I ou II dans son deck, selon l'ampleur de la victoire."), LOTS.loot[0], LOTS.loot[2]),
       tr('Battre un joueur : si vos deux decks sont en jeu, le gagnant pioche dans celui du perdant.'),

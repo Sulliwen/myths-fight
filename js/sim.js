@@ -1099,7 +1099,8 @@ function startFury(world, u) {
   const F = CFG.chasseresse.fury, n = nearestFoe(world, u);
   if (u.furyT > 0 || !n.t || n.d > F.trigger) return false;
   u.furyBase = { projectile: u.projectile, range: u.range, dmg: u.dmg, atkSpeed: u.atkSpeed, attack: u.attack, meleeImpactFrac: u.meleeImpactFrac };
-  u.furyT = F.dur; u.projectile = false; u.range = F.range; u.attack = F.attack; u.meleeImpactFrac = F.impactFrac;
+  const claws = u.skills && skill(u, 'claws');   // docs/24
+  u.furyT = F.dur + (claws ? claws.dur : 0); u.projectile = false; u.range = F.range; u.attack = F.attack; u.meleeImpactFrac = F.impactFrac;
   u.dmg = Math.round(u.dmg * F.dmgMult); u.atkSpeed *= F.rateMult; u.atkTimer = Math.min(u.atkTimer, 0.2);
   fxRing(u.x, u.y - 6, '#ff9a5a', 16);
   return true;
@@ -1113,7 +1114,7 @@ function raiseWall(world, u) {
   if (!n.t || n.d < W.minDist || n.d > u.vision || (n.t.x - u.x) * fx <= 0) return false;   // only an enemy in front
   const x = u.x + fx * clamp(Math.abs(n.t.x - u.x) * W.ahead, W.aheadMin, W.aheadMax);
   if (world.walls.some(w => w.type !== 'oar' && w.side === u.side && Math.abs(w.x - x) < W.gap)) return false;
-  const hp = Math.round(u.maxHp * W.hpMult);
+  const thick = u.skills && skill(u, 'rampart'), hp = Math.round(u.maxHp * W.hpMult * (thick ? 1 + thick.hp : 1));   // docs/24
   world.walls.push({ id: _uid++, type: 'wall', side: u.side, x: x, y: LANE_Y, hp: hp, maxHp: hp, armor: 'batiment', age: 0, flash: 0, dead: false });
   u.animLock = Math.max(u.animLock, 0.9);
   addShake(3); fxBurst(x, LANE_Y, '#c8b890', 16, 50);
@@ -2300,9 +2301,11 @@ function damage(world, target, amount, attack, attacker) {
   if (world.feat) { amount *= featHurt(world, target, attacker); if (!(amount > 0)) return true; }   // the challenge of a god (js/feats.js)
   if (target.bears) amount *= target.bears;   // the bearer of the oar: Hermes protects travellers (js/oar.js)
   if (attacker && attacker.creatureId) { const arms = armedBy(world, attacker); amount *= furyMight(world, attacker.side) * (arms ? arms.might : 1) * (world.players[attacker.side].might || 1); }   // Sekhmet, Durga, Athena (js/judgement.js)
+  if (target.statuses) for (const s of target.statuses) if (s.frail) amount *= s.frail;   // armour cut open by a skill (docs/24)
   if (attacker && attacker.creatureId) {   // skill trees (docs/24): a voice that weakens, a first leap
+    if (attacker.banner) amount *= 1 + attacker.banner;
     if (attacker.statuses) for (const s of attacker.statuses) if (s.might) amount *= s.might;
-    if (attacker.skills) amount *= skillMight(attacker, target);
+    if (attacker.skills) amount *= skillMight(world, attacker, target);
   }
   // PÉTRIFICATION (docs/14 §9.6) : une STATUE (immuneRanged + vulnMelee, posés par le Regard de Méduse) est BRISÉE
   // par la mêlée/siège/tranchant (= MORT instantanée, AU LIEU des dégâts) et INERTE au reste (tir/magie → 0 dégât).
@@ -2330,6 +2333,7 @@ function damage(world, target, amount, attack, attacker) {
     fxHit(target.x, target.y - 6, '#c9ffd6');
     return true;   // comme une parade : le coup n'a pas porté, donc ni poison ni éclaboussure
   }
+  if (target.skills && skillParry(world, target)) return true;   // an old skin, an illusion: as if parried (docs/24)
   let dealt = Math.max(1, Math.round(amount * typeMult(attack, target.armor)));
   // ÉGIDE (docs/14 §9.6) : part de dégât retirée ; la créature qui frappe AU CONTACT est pétrifiée un instant.
   const egide = target.statuses && target.statuses.find(s => s.kind === 'egide');
@@ -2343,7 +2347,7 @@ function damage(world, target, amount, attack, attacker) {
   const ward = isBuilding || isSancT ? osirisStoneAt(osirisLevel(world, target.side)) : target.creatureId ? osirisAllies(world, target.side) : 0;
   if (ward > 0) dealt = Math.max(1, Math.round(dealt * (1 - ward)));
   if (target.herd > 0) dealt = Math.max(1, Math.round(dealt * (1 - target.herd)));   // beside a guardian of the herd (js/skills.js)
-  if (target.skills) dealt = Math.max(1, Math.round(dealt * skillGuard(target)));
+  if (target.skills) dealt = Math.max(1, Math.round(dealt * skillGuard(target, attack)));
   const praised = armedBy(world, target); if (praised) dealt = Math.max(1, Math.round(dealt * (1 - praised.guard)));
   const dusk = twilight(world), byCreature = !!(attacker && attacker.creatureId);
   if (isSancT && byCreature && attacker.side !== target.side) target.touched = true;   // struck by a creature, not by a power: the challenge of Poseidon (js/trials.js)
@@ -2393,7 +2397,7 @@ function damage(world, target, amount, attack, attacker) {
   weighHeart(world, attacker, target, lost);   // Khemet's scales
   if (target.creatureId) onWound(world, target, lost, attacker);   // Gleipnir, vajra
   if (target.dead && target.creatureId && attacker && attacker.creatureId) drinkBlood(world, attacker, target);
-  if (attacker && (attacker.skills || target.skills)) skillStruck(world, attacker, target, lost, !attacker.projectile && attack !== 'magie');
+  if (attacker && world.skilled) skillStruck(world, attacker, target, lost, !attacker.projectile && attack !== 'magie');
   target.flash = 0.12;
   const isUnit = !!target.creatureId, isSanc = target.kind === 'sanctuaire';
   const fy = isSanc ? target.y - 30 : (isUnit ? target.y - 16 : target.y - 28);
@@ -2437,6 +2441,7 @@ function handleDeath(world, target) {
   // unité
   target.dead = true;
   gatherSoul(world, target);   // Odin's chosen
+  if (world.skilled && !target.faded) skillDeath(world, target);   // docs/24
   if (world.feat && !target.faded) featDied(world, target);   // js/feats.js
   if (!target.faded) feedPyres(world, target);   // Agni
   if (!target.faded) sfxCombat('unitDeath', target);   // cri de mort par famille (humanoïde/bête/monstre/volant)
@@ -2529,7 +2534,7 @@ function applyStatus(u, spec) {
       s.slowMove = (spec.slowMove != null) ? spec.slowMove : 1;
       s.slowAttack = (spec.slowAttack != null) ? spec.slowAttack : 1;
       s.dot = spec.dot || 0;                        // DoT (venin) : dps rafraîchi ; dotAcc (fractionnaire) PRÉSERVÉ
-      s.source = spec.source || null; if (spec.might) s.might = spec.might;
+      s.source = spec.source || null; if (spec.might) s.might = spec.might; if (spec.frail) s.frail = spec.frail;
       if (s.mode !== 'lethal') s.t = dur;           // recharge la durée/laisse (les 'lethal' ne se rafraîchissent pas)
       return s;
     }
@@ -2545,6 +2550,7 @@ function applyStatus(u, spec) {
     source: spec.source || null,
   };
   if (spec.might) s.might = spec.might;               // part of its damage it still deals (docs/24)
+  if (spec.frail) s.frail = spec.frail;               // by how much the blows it takes are multiplied (docs/24)
   u.statuses.push(s);
   return s;
 }
@@ -2634,13 +2640,14 @@ function canAttack(u) {
 }
 function moveFactor(u) {
   let f = u.skills ? skillPace(u, true) : 1;
-  if (!u.statuses || u.statuses.length === 0 || (u.skills && skill(u, 'chain'))) return f;
+  if (!u.statuses || u.statuses.length === 0 || (u.skills && skillFree(u))) return f;
   for (const s of u.statuses) if (s.slowMove < 1) f *= s.slowMove;
   return f;
 }
 function attackFactor(u) {
   let f = u.skills ? skillPace(u, false) : 1;
-  if (!u.statuses || u.statuses.length === 0 || (u.skills && skill(u, 'chain'))) return f;
+  if (u.tempo) f *= 1 + u.tempo;   // the music of an ally (docs/24)
+  if (!u.statuses || u.statuses.length === 0 || (u.skills && skillFree(u))) return f;
   for (const s of u.statuses) if (s.slowAttack < 1) f *= s.slowAttack;
   return f;
 }
@@ -2908,12 +2915,12 @@ function applyPetrifyDir(world, u, dir) {
  *   mythique   → STATUE courte  (mêmes atomes, durMythique) ;
  *   légendaire → PARTIEL        (fort slowMove+slowAttack seul ; NI statue NI bris — pas d'immuneRanged/vulnMelee). */
 function petrifyTarget(e, source, g) {
-  const tag = 'petrify:' + source.id;
+  const tag = 'petrify:' + source.id, marble = source.skills && skill(source, 'marble'), k = marble ? 1 + marble.more : 1;   // docs/24
   if (e.rank === 'legendaire') {
-    applyStatus(e, { tag: tag, kind: 'petrifie', mode: 'fixed', dur: g.durLegendaire,
+    applyStatus(e, { tag: tag, kind: 'petrifie', mode: 'fixed', dur: g.durLegendaire * k,
       slowMove: g.slowLegendaire, slowAttack: g.slowLegendaire, source: source });
   } else {
-    const dur = (e.rank === 'mythique') ? g.durMythique : g.durMortel;
+    const dur = ((e.rank === 'mythique') ? g.durMythique : g.durMortel) * k;
     applyStatus(e, { tag: tag, kind: 'petrifie', mode: 'fixed', dur: dur,
       rooted: true, disarmed: true, immuneRanged: true, vulnMelee: true, source: source });
   }
