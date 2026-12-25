@@ -183,7 +183,7 @@ const CodexUI = (function () {
       fill(tr("Un artefact se pose sur une demeure, pour {0} or. Toute la lignée en profite."), CFG.cards.artefactCost)]) + go('entry', 'pouvoirs', tr('Voir les pouvoirs')) },
     { art: 'card-sable.jpg', title: () => tr('Modes de jeu'), body: () => `<dl>${[
       [tr("L'Arène"), tr("Un duel contre l'IA, à trois niveaux de difficulté.")],
-      [tr('Défi des dieux'), tr('Un dieu armé de son pouvoir vous affronte. Relevez son défi, et ce pouvoir est à vous.') + ' ' + tr("Après une première défaite, une quête peut s'ouvrir : elle vous aide à prendre votre revanche.")],
+      [tr('Défi des dieux'), tr('Un dieu armé de son pouvoir affronte votre deck du même ciel. Relevez son défi, et ce pouvoir est à vous.') + ' ' + tr("Après une première défaite, une quête peut s'ouvrir : elle vous aide à prendre votre revanche.")],
       [tr('Multijoueur'), tr('Un duel en ligne avec un ami, grâce à un code. Vous pouvez y mettre vos decks en jeu.')],
       [tr('Bac à sable'), fill(tr("Les deux camps à la main et l'or sans limite. Il s'ouvre après {0} victoires contre l'IA {1}."), MFProgress.HARD_WINS, AI_LEVELS[MFProgress.HARD_LEVEL].nom)],
     ].map(([t, d]) => `<dt>${esc(t)}</dt><dd>${esc(d)}</dd>`).join('')}</dl>` },

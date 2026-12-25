@@ -34,7 +34,7 @@ const ORDERS = (function () {
     manual: (w, p) => toggleRaManual(w, p),
     aim: (w, p, o) => { const x = finite(o.x), y = finite(o.y); if (x == null || y == null) return NO; p.raAim = raClampToRange(p, x, y); return { ok: true }; },
     oar: (w, p, o) => { if (!w.oar || w.oar.side !== p.side) return NO; if (o.u != null) return giveOar(w, mine(w.units, p, o.u)); return o.plant ? plantOar(w) : NO; },   // js/oar.js
-    pail: (w, p, o) => (!w.pails || w.pails.side !== p.side ? NO : o.pour ? pourPail(w, o.i | 0) : sendPail(w, o.i | 0)),   // js/pails.js
+    pail: (w, p, o) => (!w.pails || w.pails.side !== p.side || (o.i !== 0 && o.i !== 1) ? NO : o.pour ? pourPail(w, o.i) : sendPail(w, o.i, !!o.full)),   // js/pails.js
     ability: (w, p, o) => { const u = mine(w.units, p, o.u); return u ? castAbility(w, u, o.id, finite(o.x) || 0, finite(o.y) || 0) : { ok: false, why: 'Capacité indisponible' }; },
   };
 })();

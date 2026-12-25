@@ -1891,9 +1891,9 @@ const QUESTS = {
 };
 /* Players from before the trials lose the power of their starter deck ; this Sky card takes its place (js/decks.js). */
 const TRIAL_GIFT = { olympe: 'oly_limier.3' };
-/* « Les seaux » (docs/20, js/pails.js): the volunteer and his two pails. home, gap: from the Sanctuary, where the first pail stands, and between the two ; bank: from the middle of the river, where he fills them ; speed, hp, guard: his own, guard being the share of the damage he takes ;
- * work, pour: seconds to fill or empty at the river, to pour one into the other ; again: seconds before another volunteer ; sets: [smaller pail, larger pail, measures to bring]: the first for whoever has not won yet, then one of the others, all three trips long. « à équilibrer » */
-const PAILS = { home: 62, gap: 26, bank: 34, speed: 14, hp: 500, guard: 0.5, work: 2, pour: 1.5, again: 8, sets: [[3, 5, 4], [4, 7, 6], [5, 7, 4], [5, 8, 6]] };
+/* « Les jarres » (docs/20, js/pails.js): the volunteer and his two jars. who: his creature ; home, gap: from the Sanctuary, where the first pail stands, and between the two ; bank: from the middle of the river, where he fills them ; speed, hp, guard: his own, guard being the share of the damage he takes ;
+ * work, pour: seconds to fill or empty at the river, to pour one into the other ; sets: [smaller pail, larger pail, measures to bring]: the first for whoever has not won yet, then one of the others, all three trips long. « à équilibrer » */
+const PAILS = { who: 'khe_bia', home: 62, gap: 26, bank: 34, speed: 14, hp: 500, guard: 0.5, work: 2, pour: 1.5, sets: [[3, 5, 4], [4, 7, 6], [5, 7, 4], [5, 8, 6]] };
 function trialsOf(sky) { return TRIALS[sky] || []; }
 function trialOf(sky, power) { return trialsOf(sky).find((t) => t.power === power) || null; }
 /* Portrait d'une carte de rang (assets/ui/cards/<lignée ou tour>-<n>.webp) : rang → n. Une lignée absente suit son panthéon, sinon `base` ; une tour a un modèle par palier. */

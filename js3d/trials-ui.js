@@ -14,7 +14,7 @@ const Trials3D = (function () {
     eris: { god: () => tr('Éris'), hit: () => tr('Pomme'), short: () => tr('Sa pomme fait se battre vos troupes entre elles'),
       text: () => [tr("Vous avez une belle armée. Voyons combien de temps elle reste unie."), tr("Une seule de mes pommes a suffi à perdre Troie.")] },
     hapy: { god: () => tr('Hâpy'), hit: () => tr('La crue'), short: () => tr('Sa crue ralentit vos troupes et soigne les siennes'),
-      text: () => [tr("Mon fleuve nourrit l'Égypte depuis le premier jour. Je sais ce qu'il contient, à la goutte près."), tr('Beaucoup sont venus avec leurs seaux. Aucun ne m\'a rapporté la juste mesure.')] },
+      text: () => [tr("Mon fleuve nourrit l'Égypte depuis le premier jour. Je sais ce qu'il contient, à la goutte près."), tr('Beaucoup sont venus avec leurs jarres. Aucun ne m\'a rapporté la juste mesure.')] },
   };
   /* The quest that helps against Zeus: name of each piece, and what it asks. */
   const PIECE = {
@@ -114,7 +114,7 @@ const Trials3D = (function () {
       if (waiting) {
         const pw = FACTIONS[t.sky].powers[D.power];
         els.say.innerHTML = Tutorial.sheet({ who: W.god(), face: powerArt(pw), sub: tr('Défi des dieux'), title: pw.nom, board: t.judged ? `<p class="mft-ally"><b>${esc(fill(tr('{0} combat avec vous'), Judgement3D.who(t.judged.pick).name()))}</b> ${esc(Judgement3D.who(t.judged.pick).gives())}</p>` : '', next: tr('Commencer'), links: [['leave', tr('Revenir plus tard')]], text: W.text(),
-          goals: D.pails ? [[fill(tr('Rapportez exactement {0} mesures de son fleuve, avec un seau de {1} et un seau de {2}.'), world.pails.want, world.pails.caps[0], world.pails.caps[1])], [tr('Un volontaire porte un seau à la rivière : il le remplit s\'il est vide, le vide s\'il est plein.')], [tr('De retour, il peut verser un seau dans l\'autre. S\'il meurt en route, son seau se renverse.')]] : [[D.touch ? tr('Portez un seul coup à son Sanctuaire, avec une de vos créatures.') : fill(tr('Tenez {0} minutes sans perdre votre Sanctuaire.'), D.hold / 60)]] });
+          goals: D.pails ? [[fill(tr('Rapportez exactement {0} mesures de son fleuve, avec une jarre de {1} et une jarre de {2}.'), world.pails.want, world.pails.caps[0], world.pails.caps[1])], [tr('Un volontaire sans armes porte une jarre à la rivière, sur sa tête, pour la remplir ou la vider.')], [tr('De retour, il peut verser une jarre dans l\'autre. S\'il meurt, le défi est perdu.')]] : [[D.touch ? tr('Portez un seul coup à son Sanctuaire, avec une de vos créatures.') : fill(tr('Tenez {0} minutes sans perdre votre Sanctuaire.'), D.hold / 60)]] });
       }
     }
     if (waiting) return;
@@ -136,7 +136,7 @@ const Trials3D = (function () {
       return `<button type="button" data-act="trial-sky" data-id="${sky}" aria-pressed="${sky === skyNow()}">${esc(FACTIONS[sky].nom)}${all.length ? `<small>${won} / ${all.length}</small>` : ''}</button>`; }).join('')}</nav>`;
   }
   function page() {
-    const img = (src) => `<img src="${src}" alt="" draggable="false">`, back = 'assets/ui/menus/card-dos.jpg', d = MFDecks.cur(), sky = skyNow(), all = trialsOf(sky);
+    const img = (src) => `<img src="${src}" alt="" draggable="false">`, back = 'assets/ui/menus/card-dos.jpg', sky = skyNow(), all = trialsOf(sky), d = all.length && MFCollection.open(sky) ? MFDecks.of(sky) : null;   // a trial is faced with a deck of its own sky
     const shut = (name, why, cls) => `<button type="button" class="mfm-big${cls}" disabled><span class="mfm-card is-back">${img(back)}<span class="mfm-label"><b>${esc(name)}</b><small>${esc(why)}</small></span></span></button>`;
     const cards = all.map((D, i) => {
       const W = SAY[D.id], pw = FACTIONS[sky].powers[D.power], won = MFCollection.hasPower(sky, D.power);
@@ -144,8 +144,8 @@ const Trials3D = (function () {
       return `<button type="button" class="mfm-big${won ? ' is-won' : ''}" data-act="trial" data-id="${sky}.${i}"><span class="mfm-card"><span class="mfm-pic">${img(powerArt(pw))}</span><b>${esc(W.god())}</b><small>${esc(won ? fill(tr('{0} : gagné'), pw.nom) : W.short())}</small></span></button>`;
     }).join('');
     const later = FACTIONS[sky].powers.filter((pw, i) => !pw.reqLvl && !trialOf(sky, i)), left = all.some((D) => !MFCollection.hasPower(sky, D.power)), help = quests() && skyOf(QUESTS[quests()].trial) === sky;
-    const word = left ? tr('Affrontez un dieu avec votre deck. Relevez son défi, et son pouvoir est à vous.') : all.length ? tr('Vous avez relevé tous les défis de ce ciel.') : tr('Les dieux de ce ciel ne vous défient pas encore.');
-    return `<div class="mfm-bg"><img src="assets/ui/menus/bg-${sky}.jpg" alt="" draggable="false"></div><div class="mfm-fade"></div><div class="mfm-page"><header class="mfm-head">${MFMenu.nav()}<h1>${esc(tr('Défi des dieux'))}</h1>${MFProgress.decksHidden() ? '' : `<div class="mfm-with">${MFDeckUI.skies()}<button type="button" data-act="decks">${esc(fill(tr('Deck : {0}'), MFDecks.lines(d.faction) ? MFDecks.title(d) : tr('deck de départ')))}</button></div>`}</header>${tabs()}`
+    const word = left ? fill(tr('Affrontez un dieu de ce ciel avec votre deck {0}. Relevez son défi, et son pouvoir est à vous.'), FACTIONS[sky].nom) : all.length ? tr('Vous avez relevé tous les défis de ce ciel.') : tr('Les dieux de ce ciel ne vous défient pas encore.');
+    return `<div class="mfm-bg"><img src="assets/ui/menus/bg-${sky}.jpg" alt="" draggable="false"></div><div class="mfm-fade"></div><div class="mfm-page"><header class="mfm-head">${MFMenu.nav()}<h1>${esc(tr('Défi des dieux'))}</h1>${MFProgress.decksHidden() || !d ? '' : `<div class="mfm-with"><button type="button" data-act="decks" data-id="${sky}">${esc(fill(tr('Deck : {0}'), MFDecks.lines(d.faction) ? MFDecks.title(d) : tr('deck de départ')))}</button></div>`}</header>${tabs()}`
       + `<main class="mfm-trio">${cards}${later.map((pw) => shut(pw.nom, tr('Épreuve à venir'), ' is-later')).join('')}</main><footer class="mfm-trials">${help ? quest() : ''}<p>${esc(word)}</p>${later.length ? `<small>${esc(tr('Les pouvoirs sans épreuve sont offerts en attendant, mais ils ne servent pas face à un dieu.'))}</small>` : ''}</footer></div>`;
   }
   return {

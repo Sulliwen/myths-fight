@@ -70,12 +70,12 @@ function startDuel(D) { MFUI.controlledSide = D.side; newGame(D.left, 'debutant'
 // Relance la partie en cours avec les mêmes panthéons (et le même niveau d'IA).
 function restartGame() {
   const l = world.players.left, r = world.players.right;
-  if (world.trial) startTrialGame(world.trial.sky, world.trial.index, l.faction); else if (world.tutorial) startTutorial(); else if (world.sandbox) startSandbox(l.faction, r.faction); else startGame(l.faction, r.aiLevel, r.faction);
+  if (world.trial) startTrialGame(world.trial.sky, world.trial.index); else if (world.tutorial) startTutorial(); else if (world.sandbox) startSandbox(l.faction, r.faction); else startGame(l.faction, r.aiLevel, r.faction);
 }
 // L'introduction : une vraie partie, expliquée pas à pas (js3d/tutorial.js, docs/06).
 function startTutorial() { MFUI.controlledSide = 'left'; newGame('olympe', 'debutant', { rightFaction: 'khemet', tutorial: true }); MFUI.mode = 'play'; }
-// Une épreuve du Défi des dieux (js/trials.js, docs/20).
-function startTrialGame(sky, index, faction) { MFUI.controlledSide = 'left'; newGame(faction || MFDecks.cur().faction, trialsOf(sky)[index].ai, { rightFaction: sky, trial: { index: index } }); MFUI.mode = 'play'; }
+// Une épreuve du Défi des dieux (js/trials.js, docs/20) : toujours avec un deck du même ciel que le dieu.
+function startTrialGame(sky, index) { MFUI.controlledSide = 'left'; newGame(sky, trialsOf(sky)[index].ai, { rightFaction: sky, trial: { index: index } }); MFUI.mode = 'play'; }
 // Bac à sable : deux factions choisies, or illimité, aucune IA. Le joueur contrôle J1 (gauche) au départ.
 function startSandbox(leftFaction, rightFaction) {
   MFUI.controlledSide = 'left';
@@ -1413,7 +1413,10 @@ function draw(now) {
     if (MFUI.duskIn !== world && !world.trial && twilight(world) > 0) { MFUI.duskIn = world; toast(tr('Crépuscule des dieux : pouvoirs et tours faiblissent, les Sanctuaires se fissurent.')); MFUI.toastT = 6; }   // told once per game
     if (DEMO) DEMO.tick(sdt); else if (!Tutorial.holdsCamera()) cameraScroll(dt);
     updateRaAim(sdt);   // mode manuel de Rê : la cible rattrape le curseur avec inertie (raAimRate)
-    if (world.state === 'over') { MFUI.mode = 'over'; MFResume.drop(); recordWin(); world.xp = MFProfile.over(world, player().side); (world.winner === player().side ? Sound.win : Sound.lose)(); }
+    if (world.state === 'over') {
+      if (!world.closed) { world.closed = true; MFResume.drop(); recordWin(); world.xp = MFProfile.over(world, player().side); }   // once, and at once: closing the page during the scene below loses nothing
+      if (!Pails3D.finale(dt)) { MFUI.mode = 'over'; (world.winner === player().side ? Sound.win : Sound.lose)(); }
+    }
   }
   // Boucle SOUTENUE du rayon de Rê pilotée par l'état (joueur humain) : suit raFiring tant qu'on est en jeu,
   // coupée (fondu) hors 'play' (pause/menu/fin) — l'API est idempotente.

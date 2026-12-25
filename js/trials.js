@@ -1,7 +1,7 @@
 /* =====================================================================
  * Myths Fight — trials.js
  * « Défi des dieux » (docs/20): to win a divine power, one faces the god who holds it. A real game with the player's own deck, against a god
- * who plays his pantheon and strikes with his power, for free and at his own rhythm. Lasting until the end of the count wins the power (`hold`) ; against Poseidon, one blow on his Sanctuary (`touch`) ; against Hapy, the right measure of his river (`pails`).
+ * who plays his pantheon and strikes with his power, for free and at his own rhythm. Lasting until the end of the count wins the power (`hold`) ; against Poseidon, one blow on his Sanctuary (`touch`) ; against Hapy, the right measure of his river (`pails`), brought by a volunteer who must live.
  * Deterministic simulation only: no drawing, no input. Screens and texts: js3d/trials-ui.js. Powers won: js/decks.js (MFCollection).
  *
  * The trials themselves are numbers: TRIALS, in js/data.js.
@@ -75,7 +75,7 @@ function updateTrial(world, dt) {
     else if (at) { god.powerCd[idx] = 0; god.faveur = divineCost(god, idx); if (castDivine(world, god, idx, at.x, at.y).ok) { T.strike = D.every; T.casts++; T.seeks = false; } }
   }
   if (!D.last) god.faveur = 0;   // the AI never casts by itself
-  if (D.pails) { if (updatePails(world, dt)) { world.state = 'over'; world.winner = 'left'; } }
+  if (D.pails) { const end = updatePails(world, dt); if (end) { world.state = 'over'; world.winner = end === 'won' ? 'left' : 'right'; T.fallen = end === 'lost'; } }
   else if (D.touch) {   // the challenge of Poseidon: one blow of a creature on his Sanctuary
     const a = world.players.left.sanctuaire.x, b = god.sanctuaire.x; T.near = 0;
     for (const u of world.units) if (!u.dead && u.side === 'left' && u.creatureId) T.near = Math.max(T.near, Math.min(1, (u.x - a) / (b - a)));
