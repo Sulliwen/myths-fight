@@ -274,7 +274,7 @@ const HUD3D = (function () {
   const statCells = (e, buy) => `<div class="mfh-stats">${statKeys(e).map((k) => (buy ? `<button type="button" data-act="stat" data-id="${k}" data-b="s${k}">${svg(STAT[k])}<b data-b="v${k}"></b>${cost(`<span data-b="c${k}"></span>`)}</button>`
     : `<span tabindex="-1" data-b="s${k}">${svg(STAT[k])}<b data-b="v${k}"></b>${e.type && e.statUp && levels(e, k) ? `<small class="mfh-plus">+${plus(e, k)}\u00a0%</small>` : ''}</span>`)).join('')}</div>`;
   // With cards, a building is raised by the card laid on it (docs/18): the sheet only tells which one.
-  const evolveBtn = () => (player().cards ? '<p class="mfh-need" data-b="need"><b data-b="needTitle"></b><small data-b="needCard"></small></p>' : `<button type="button" class="mfh-evolve" data-act="evolve" data-b="evolve"><b data-b="evTitle"></b><small data-b="evCost"></small></button>`);
+  const evolveBtn = () => (player().cards ? '<p class="mfh-need" data-b="need"><b data-b="needTitle"></b><small data-b="needGold"></small><small data-b="needCard"></small></p>' : `<button type="button" class="mfh-evolve" data-act="evolve" data-b="evolve"><b data-b="evTitle"></b><small data-b="evCost"></small></button>`);
   // Artefacts of a lineage, on its dwellings and on the creatures that got them (docs/18). What they do is in the tip.
   const relicsOf = (e) => (e.type === 'recruit' ? artefactsOf(world, e.side, e.creatureId) : e.artefacts || []);
   const relicNote = (ids) => `<p class="mfh-note mfh-relic" tabindex="-1" data-tip="${esc(ids.map((id) => ARTEFACTS[id].nom + '\n' + artefactText(id).slice(1).join('\n')).join('\n\n'))}">${esc(ids.map((id) => ARTEFACTS[id].nom).join(', '))}</p>`;
@@ -314,6 +314,7 @@ const HUD3D = (function () {
     if (b.need) {
       const e = selectedBuildings(MFUI)[0], c = e && nextRankCard(world, player(), e); if (!e) return;
       put(b.needTitle, 'text', c ? rankLabel(c.rank) + '  ·  ' + fill(tr('{0} or'), num(c.cost)) : tr('Rang maximal atteint'));
+      put(b.needGold, 'text', c && e.type === 'recruit' ? fill(tr('Revenu : +{0} → +{1} or'), num(e.income), num(demeureParams(e.defId, c.rank).income)) : '');
       put(b.needCard, 'text', !c ? '' : c.card ? tr('Sa carte est dans votre main : posez-la ici') : tr('Posez ici la carte de ce rang'));
       b.need.classList.toggle('is-ready', !!(c && c.card));
     }
@@ -326,7 +327,7 @@ const HUD3D = (function () {
       sub = v.count ? fill(tr('{0} or'), num(v.cost)) + (v.why ? ' · ' + tr(v.why) : '') : v.why ? tr(v.why) : tr('Rang maximal atteint');
     } else {
       const c = canEvolve(world, player(), list[0]);
-      if (c && c.ok) { off = player().gold < c.cost; title = fill(tr('Évoluer au rang {0}'), c.rankNum); sub = fill(tr('{0} or'), num(c.cost)) + (keyboard.matches ? ' · ' + tr('touche') + ' ' + key : ''); }
+      if (c && c.ok) { off = player().gold < c.cost; title = fill(tr('Évoluer au rang {0}'), c.rankNum); sub = fill(tr('{0} or'), num(c.cost)) + (list[0].type === 'recruit' ? ' · ' + fill(tr('Revenu : +{0} → +{1} or'), num(list[0].income), num(demeureParams(list[0].defId, c.rankNum).income)) : '') + (keyboard.matches ? ' · ' + tr('touche') + ' ' + key : ''); }
       else { off = true; title = c ? fill(tr('Évoluer au rang {0}'), list[0].rankNum + 1) : tr('Rang maximal atteint'); sub = c ? tr(c.why) : ''; }
     }
     put(b.evTitle, 'text', title); put(b.evCost, 'text', sub); put(b.evolve, 'aria-disabled', off ? 'true' : null);

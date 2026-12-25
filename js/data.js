@@ -273,6 +273,7 @@ const CFG = {
   sandboxGold: 999999,    // or « illimité » en mode Bac à sable (maintenu chaque frame, voir updateWorld)
   incomeBase: 10,         // or de base par tick (rythme Castle Fight, 2026-12-17 : était 12/5 s)
   incomeTick: 10,         // secondes par tick d'income (Castle Fight : 10 s ; était 5)
+  incomeRank: 1,          // or de plus par tick, pour une demeure, à chaque rang au-dessus du premier (docs/02) « à équilibrer »
   faveurMax: 120,         // capacité de Faveur de base (améliorable au Sanctuaire)
   // Régénération de Faveur = POURCENTAGE de la Faveur MAX du joueur (voir docs/02 + faveurRegenVal dans sim.js).
   // Améliorer la Faveur max (faveurLvl au Sanctuaire) augmente donc AUSSI la vitesse de régén (x/s).
@@ -1574,7 +1575,7 @@ function computeStats(cid, rank) {
 }
 
 /* Économie de la DEMEURE (bâtiment de recrutement) résolue PAR RANG (docs/04) : production (`interval`, s),
- * revenu (`income`) et `cost`. Le `cost` change de sens selon le rang :
+ * revenu (`income`, + CFG.incomeRank par rang) et `cost`. Le `cost` change de sens selon le rang :
  *   - rang 1   : prix de CONSTRUCTION (BUILDING_DEFS[cid].cost) ;
  *   - rang 2-7 : coût d'ÉVOLUTION PAR DEMEURE pour atteindre ce rang (défaut CFG.evolve[rang]).
  * Overrides dans BUILDING_DEFS[cid].rankBuild[palier] (partagés par les rangs du palier) ; sinon valeurs de base/défaut. */
@@ -1585,7 +1586,7 @@ function demeureParams(cid, rank) {
   const defCost = n === 1 ? bd.cost : CFG.evolve[n];
   return {
     interval: ov.interval != null ? ov.interval : bd.interval,
-    income:   ov.income   != null ? ov.income   : bd.income,
+    income:   ov.income   != null ? ov.income   : bd.income + CFG.incomeRank * (n - 1),
     cost:     ov.cost     != null ? ov.cost     : defCost,
   };
 }

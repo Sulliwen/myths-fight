@@ -96,7 +96,7 @@
     if (EXTRAS[ref]) return title(EXTRAS[ref].name, [tr('Atelier')]);
     if (kind === 'batiments' && !isTower(ref)) {
       if (ref.startsWith('sanc_')) return title(FACTIONS[sky].sanctuaire, [tr('Sanctuaire'), FACTIONS[sky].nom]) + `<p class="mfx-lore">${esc(getInfo({ kind: 'sanctuaire', faction: sky, hp: 1, maxHp: 1, armor: 'batiment' }).lore)}</p>`;
-      const P = demeureParams(ref, 1); return title(BUILDING_DEFS[ref].nom, [tr('Demeure'), lineOf(ref).lignee]) + `<p class="mfx-lore">${esc(tale(lineOf(ref)))}</p>` + stat([[tr('Prix, en or'), P.cost], [tr('Revenu'), '+' + P.income], [tr('Vague'), P.interval.toLocaleString(MFI18N.getLang()) + ' s']]);
+      const P = demeureParams(ref, 1); return title(BUILDING_DEFS[ref].nom, [tr('Demeure'), lineOf(ref).lignee]) + `<p class="mfx-lore">${esc(tale(lineOf(ref)))}</p>` + stat([[tr('Prix, en or'), P.cost], [tr('Revenu'), '+' + P.income + ' → +' + demeureParams(ref, RANK_MAX).income], [tr('Vague'), P.interval.toLocaleString(MFI18N.getLang()) + ' s']]);
     }
     const tower = isTower(ref), st = tower ? towerStats(ref, rank) : computeStats(ref, rank), who = tower ? towerIdentity(ref, rank) : null, L = tower ? null : lineOf(ref);
     if (line) return title(L.lignee, [tr('Toute la lignée'), FACTIONS[sky].nom]) + `<p class="mfx-lore">${esc(tale(L))}</p><p class="is-hint">${esc(tr('Chaque rang garde ici sa taille de la partie. Touchez un chiffre pour le voir seul.'))}</p>`;

@@ -38,7 +38,7 @@ const CodexUI = (function () {
       fill(tr('Après {0} minutes vient le Crépuscule des dieux : les pouvoirs et les tours faiblissent, les Sanctuaires se fissurent.'), CFG.twilight.start / 60)]) },
     { art: 'bg-khemet.jpg', title: () => tr('Or et Faveur'), body: () => list([
       fill(tr('Vous commencez avec {0} or, et en recevez {1} toutes les {2} secondes.'), CFG.startGold, CFG.incomeBase, CFG.incomeTick),
-      tr("Chaque demeure ajoute son revenu : construire, c'est investir."),
+      fill(tr("Chaque demeure ajoute son revenu, et {0} or de plus à chaque rang : construire et évoluer, c'est investir."), CFG.incomeRank),
       fill(tr('Une créature vaincue rapporte {0} or aux rangs I et II, {1} du rang III au rang VI, {2} au rang VII.'), CFG.bounty.mortel, CFG.bounty.mythique, CFG.bounty.legendaire),
       fill(tr("Détruire un de vos bâtiments rend {0} % de l'or investi."), pct(CFG.demolishRefund)),
       fill(tr('La Faveur remonte seule, jusqu\'à {0} au départ. Elle paie les pouvoirs divins.'), CFG.faveurMax)]) },
