@@ -95,7 +95,7 @@ const MFMenu = (function () {
   const MAGIC_AT = 0.8, MAGIC_LATE = 1.3, MAGIC_IN = 0.9;   // s: the Codex appears, this long after the page or after the last card that turns over ; the lights gather, then the word shows (mfm-wisp)
 
   // Pantheons to come, face down: nothing to choose yet.
-  const soon = () => `<ul class="mfm-soon" aria-label="${esc(tr('À venir'))}">${UPCOMING_SKIES.map((u) => `<li>${img('card-dos.jpg')}<span><b>${esc(u.nom)}</b><small>${esc(u.lieu)}</small><small>${esc(tr('À venir'))}</small></span></li>`).join('')}</ul>`;
+  const soon = (from) => `<ul class="mfm-soon" aria-label="${esc(tr('À venir'))}">${UPCOMING_SKIES.slice(from || 0).map((u) => `<li>${img('card-dos.jpg')}<span><b>${esc(u.nom)}</b><small>${esc(u.lieu)}</small><small>${esc(tr('À venir'))}</small></span></li>`).join('')}</ul>`;
 
   /* Top left of every page of the menu: one step back, and straight to the main menu. The house has the roof of a temple. `home`: false where leaving would drop a match. */
   const SIGNS = { back: '<path d="M11 4.5L3.5 12L11 19.5M4.5 12H20.5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>',
@@ -116,16 +116,22 @@ const MFMenu = (function () {
       + `<nav class="mfm-links" aria-label="${esc(tr('Menu'))}">${adminLink()}${profileLink()}${codexLink()}<button type="button" data-act="options">${esc(tr('Options'))}</button>${langWidget()}</nav>`
       + `<button type="button" class="mfm-switch" data-act="style" data-id="fresque" aria-label="${esc(tr('Passer au menu Fresque'))}"><svg aria-hidden="true" viewBox="0 0 46 36"><path d="M0 0H20L16 36H0Z" fill="#3C6FB4"/><path d="M22 0H29L25 36H18Z" fill="#E0A048"/><path d="M31 0H38L34 36H27Z" fill="#8C6A66"/><path d="M40 0H46V36H36Z" fill="#4A2338"/></svg>${esc(tr('Fresque'))}</button>` + (game ? AccountUI.button() : '');
   }
+  /* « Sous quel ciel ? » is a wheel: the chosen sky at the centre, as many cards on each side. An even number of skies is completed by the first one to come. */
+  const FILL = FACTION_MENU_IDS.length % 2 ? 0 : 1;
+  function turnWheel() {
+    const n = FACTION_MENU_IDS.length, at = FACTION_MENU_IDS.indexOf(god);
+    root.querySelectorAll('.mfm-heavens > *').forEach((c, i) => { const k = (i - at + n) % n; c.dataset.slot = i >= n ? -n / 2 : k > n / 2 ? k - n : k; });   // the one to come stays at the edge
+  }
   function cardsChoice() {
     const gods = FACTION_MENU_IDS.map((id) => {
       const F = FACTIONS[id];
       if (factionLocked(id) || !GOD_ART[id]) return `<button type="button" class="mfm-god" disabled><span class="mfm-card is-back">${img('card-dos.jpg')}<span class="mfm-label"><b>${esc(F.nom)}</b><small>${esc(tr('Encore derrière le voile'))}</small></span></span></button>`;
       if (shut(id)) return `<button type="button" class="mfm-god" data-act="lot-sky" data-id="${id}"><span class="mfm-card is-back">${img('card-dos.jpg')}<span class="mfm-label"><b>${esc(F.nom)}</b><small>${esc(tr('Chez la Cartomancienne'))}<br>${esc(price())}</small></span></span></button>`;
       return `<button type="button" class="mfm-god" data-act="god" data-id="${id}"><span class="mfm-card"><span class="mfm-pic">${img(GOD_ART[id])}</span><b>${esc(F.nom)}</b><small>${esc(fill(tr('{0}, {1} lignées'), F.divine.nom, F.lineages.length))}</small></span></button>`;
-    }).join('');
+    }).join('') + UPCOMING_SKIES.slice(0, FILL).map((u) => `<div class="mfm-god is-soon"><span class="mfm-card is-back">${img('card-dos.jpg')}<span class="mfm-label"><b>${esc(u.nom)}</b><small>${esc(u.lieu)}<br>${esc(tr('À venir'))}</small></span></span></div>`).join('');
     return `<div class="mfm-bg">${Object.keys(SKY_ART).map((id) => `<img data-sky="${id}" src="${ART + SKY_ART[id]}" alt="" draggable="false">`).join('')}</div><div class="mfm-fade"></div>`
       + `<div class="mfm-choice"><header>${nav()}<h1>${esc(tr('Sous quel ciel ?'))}</h1></header>`
-      + `<div class="mfm-heavens" role="group" aria-label="${esc(tr('Panthéon'))}">${gods}</div>${soon()}`
+      + `<div class="mfm-heavens" role="group" aria-label="${esc(tr('Panthéon'))}">${gods}</div>${soon(FILL)}`
       + `<footer>${levels()}<div class="mfm-set">${fog()}${deckChip()}</div><button type="button" class="mfm-play" data-act="play">${esc(tr('Jouer ce lot'))}</button></footer></div>`;
   }
 
@@ -392,6 +398,7 @@ const MFMenu = (function () {
   function paint() {   // selection only: keeps the nodes, so the transitions can play
     const F = FACTIONS[god], locked = factionLocked(god);
     root.querySelectorAll('[data-act="god"]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === god));
+    turnWheel();
     root.querySelectorAll('[data-act="level"]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === ui.difficulty));
     root.querySelectorAll('[data-sky]').forEach((i) => i.classList.toggle('is-on', i.dataset.sky === (i.dataset.side ? ui[i.dataset.side === 'left' ? 'sandboxLeft' : 'sandboxRight'] : god)));
     if (game) { paintInner(); preload(); }

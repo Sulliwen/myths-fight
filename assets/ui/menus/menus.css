@@ -106,13 +106,16 @@
 .mfm-choice header, .mfm-choice footer { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 14); }
 .mfm-choice h1 { font: 400 calc(var(--u) * 56)/1.1 var(--title); }
 .mfm-choice header button { min-height: 44px; min-width: 44px; font-size: max(16px, calc(var(--u) * 23)); font-weight: 700; }
-.mfm-heavens { display: flex; gap: calc(var(--u) * 32); }   /* not mfm-gods: the tabs of the trials and of the gallery */
-.mfm-god { width: calc(var(--u) * 340); height: calc(var(--u) * 474); }
+.mfm-heavens { position: relative; height: calc(var(--u) * 474); }   /* not mfm-gods: the tabs of the trials and of the gallery */
+/* A wheel (js/menu-ui.js, turnWheel): slot 0 is the chosen sky, at the centre ; the others go round it */
+.mfm-god { position: absolute; left: calc(50% - var(--u) * 170); top: 0; width: calc(var(--u) * 340); height: calc(var(--u) * 474); transform: translate(calc(var(--u) * var(--x, 0)), calc(var(--u) * var(--y, 0))) scale(var(--s, 1)); transition: transform .45s cubic-bezier(.2, .8, .2, 1); }
+.mfm-god[data-slot="0"] { z-index: 3; } .mfm-god:is([data-slot="1"], [data-slot="-1"]) { z-index: 2; --s: .84; --x: 341; } .mfm-god:is([data-slot="2"], [data-slot="-2"]) { z-index: 1; --s: .7; --x: 622; } .mfm-god[data-slot="-1"] { --x: -341; } .mfm-god[data-slot="-2"] { --x: -622; }
 .mfm-god b { font-size: calc(var(--u) * 44); } .mfm-god small { font-size: max(12px, calc(var(--u) * 20)); }
 .mfm-god .mfm-label b { font-size: calc(var(--u) * 36); }
 .mfm-god[aria-pressed="true"] .mfm-card { transform: translateY(calc(var(--u) * -18)) rotate(-1.5deg); box-shadow: 0 0 0 calc(var(--u) * 5) var(--fire), 0 calc(var(--u) * 30) calc(var(--u) * 50) rgba(10, 4, 8, .6); }
-.mfm-god:not([aria-pressed="true"]) .mfm-card { transform: scale(.84); } .mfm-god:not([aria-pressed="true"]) small { font-size: max(14px, calc(var(--u) * 20)); }   /* the others stand back: the chosen sky is the large one */
-@media (hover: hover) { .mfm-god:not(:disabled):not([aria-pressed="true"]):hover .mfm-card { transform: translateY(calc(var(--u) * -10)) scale(.88); } }
+.mfm-god:not([aria-pressed="true"]) small { font-size: max(14px, calc(var(--u) * 21)); } .mfm-god:is([data-slot="2"], [data-slot="-2"]) small { font-size: max(16px, calc(var(--u) * 24)); }
+.is-choix .mfm-soon { grid-template-columns: repeat(3, auto); justify-content: center; column-gap: calc(var(--u) * 90); }
+@media (hover: hover) { .mfm-god:not(:disabled):not([aria-pressed="true"]):hover .mfm-card { transform: translateY(calc(var(--u) * -14)) scale(1.04); } }
 /* Pantheons to come: small cards, face down */
 .mfm-soon { display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(var(--u) * 12) calc(var(--u) * 32); list-style: none; margin: 0; padding: 0; }
 .mfm-soon li { display: flex; align-items: center; gap: calc(var(--u) * 16); min-width: 0; text-shadow: 0 0 3px var(--night), 0 2px 10px var(--night); }
@@ -320,7 +323,7 @@
   .is-choix .mfm-play { flex: none; width: auto; min-width: 124px; padding: 0 14px; } .is-choix .mfm-levels { flex: 0 1 auto; min-width: 0; } .is-choix .mfm-levels button { flex: 0 1 auto; padding: 0 10px; }
   .mfm-mode small, .mfm-god small, .mfm-note, .is-choix .mfm-levels small { display: none; }
   .mfm-mode .mfm-label small { display: block; font-size: 11px; }
-  .mfm-soon small { display: none; } .mfm .mfm-soon { margin-bottom: 0; } .mfm .mfm-soon img { width: calc(var(--u) * 42); height: calc(var(--u) * 63); } .mfm-god { height: calc(var(--u) * 430); } .is-choix .mfm-choice { padding-bottom: 8px; }
+  .mfm-soon small { display: none; } .mfm .mfm-soon { margin-bottom: 0; } .mfm .mfm-soon img { width: calc(var(--u) * 42); height: calc(var(--u) * 63); } :is(.mfm-god, .mfm-heavens) { height: calc(var(--u) * 430); } .is-choix .mfm-choice { padding-bottom: 8px; }
   .mfm-tabs button:disabled { display: none; }
   .mfm-arena { width: 270px; gap: 6px; } .mfm-open { gap: 6px; }
   .mfm-big small { display: none; } .is-pause .mfm-page, .is-codex .mfm-page { padding-top: 8px; padding-bottom: 10px; }
@@ -340,8 +343,10 @@
   .mfm .mfm-mode:nth-child(n) { transform: rotate(-1.5deg); } .mfm .mfm-mode:nth-child(even) { transform: rotate(1.5deg); }
   .is-accueil .mfm-links { flex-direction: row; gap: 14px; left: calc(var(--u) * 36); } .is-accueil .mfm-switch { right: calc(var(--u) * 30); bottom: calc(var(--u) * 36); }
   .mfm-choice { width: calc(var(--u) * 550); padding: calc(var(--u) * 24) 0 calc(var(--u) * 30); }
-  .mfm-heavens { flex-wrap: wrap; gap: calc(var(--u) * 20); } .mfm-god[aria-pressed="true"] .mfm-card { transform: rotate(-1.5deg); } .mfm-god { width: calc(var(--u) * 265); height: calc(var(--u) * 316); }
-  .mfm-god .mfm-label b { font-size: calc(var(--u) * 32); }
+  .mfm-heavens { height: calc(var(--u) * 580); } .mfm-god[aria-pressed="true"] .mfm-card { transform: rotate(-1.5deg); }   /* the chosen sky above, the others in a row below */
+  .mfm-god { left: calc(50% - var(--u) * 150); width: calc(var(--u) * 300); height: calc(var(--u) * 390); transform-origin: 50% 0; } .mfm-god:is([data-slot="1"], [data-slot="-1"], [data-slot="2"], [data-slot="-2"]) { --s: .435; --y: 408; }
+  .mfm-god[data-slot="-2"] { --x: -210; } .mfm-god[data-slot="-1"] { --x: -70; } .mfm-god[data-slot="1"] { --x: 70; } .mfm-god[data-slot="2"] { --x: 210; } .mfm-god[data-slot]:not([data-slot="0"]) small { font-size: calc(var(--u) * 38); line-height: 1; } .mfm-god[data-slot]:not([data-slot="0"]) b { font-size: calc(var(--u) * 54); } .mfm-god[data-act="god"][data-slot]:not([data-slot="0"]) small { display: none; } .mfm-god[data-slot]:not([data-slot="0"]) .mfm-label { left: 4%; right: 4%; bottom: 4%; }
+  .is-choix .mfm-soon { column-gap: calc(var(--u) * 24); justify-content: space-between; } .is-choix .mfm-soon small { display: none; } .is-choix .mfm-soon small + small { display: block; }
   .mfm-choice footer { flex-direction: column; } .is-choix .mfm-levels, .is-choix .mfm-play { width: 100%; }
   .is-choix .mfm-levels button { flex: 1; width: auto; height: calc(var(--u) * 100); padding: 0 calc(var(--u) * 12); } .is-choix .mfm-levels small { font-size: max(11px, calc(var(--u) * 17)); }
   .mfm-top { flex-wrap: wrap; } .mfm-tabs { order: 3; width: 100%; } .mfm-tabs button { flex: 1; } .mfm-tabs button:disabled { display: none; }
