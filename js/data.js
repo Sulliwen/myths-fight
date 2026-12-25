@@ -1957,24 +1957,24 @@ const TRIALS = {
   ],
 };
 /* What each challenge is made of (docs/20, js/feats.js). Distances along the road (MAP_W), times in seconds. « à équilibrer »
- * barque: off, from each Sanctuary to the ends of its way ; crew, haulers for full speed ; speed, back: with them, and pushed back ; near: how close one must be ; stronger: gates for one more level of the sunbeam.
- * morceaux: want: pieces to bring ; first, every, out: when a bearer appears, how many pieces outside at once ; from: he must still be on this side ; wait: before Isis takes it back ; skin: share of the blows his army refuses at first.
+ * barque: off, from each Sanctuary to the ends of its way ; crew, haulers for full speed ; speed, back: with them, and pushed back ; near: how close one must be ; stronger: gates for one more level of the sunbeam ; the river swallowed: first, every: before the first time, between two ; reach: how far ahead of the boat ; drag: seconds one hauler alone needs to drag it over.
+ * morceaux: want: pieces to bring ; first, every, out: when a bearer appears, how many pieces outside at once ; from: he must still be on this side ; wait: before Isis takes it back ; skin: share of the blows his army refuses at first ; moon, last, light: between two moons, how long, how wide on each side ; bare, prey: blows taken in its light, by anyone and by a bearer.
  * biere: want: jars to be drunk ; rise, calm: her anger per second, in % of damage, and what one jar takes off ; dead, r: creatures that must die within r ; last, drink, every, max: life of a jar, time she drinks, delay between two, jars at once.
  * serments: n among list ; rank, lines, homes, gold: the limits sworn. retenir: need: ranks that must hold on, goal: seconds, for each of the three times ; reach, hand: who comes, who holds ; guard: share of the blows they take meanwhile.
  * joute: want: right answers ; time: to answer ; back: dead sent back after a wrong one. liens: need: ranks that snap the first bonds, snap: seconds of it ; long: how long the last one waits before it tightens.
- * pluies: want: rains ; r, need: size of the hill, creatures that carry it ; crush: share of life lost under it. feux: want: fires ; starve: seconds without a death ; min: deaths it must have eaten ; front: gap between the armies at most.
+ * pluies: want: rains ; r, need: size of the hill, creatures that carry it ; crush: share of life lost under it. feux: fires, in order ; starve: seconds each lasts when given nothing ; grow: radius won with each meal ; hearth: of the first, from the Sanctuary ; gorge, digest: helpings of butter that make it ill, and what it digests per second ; price, pour: gold for one, seconds between two.
  * danses: lead: silence before the count ; beats: seconds between the beats of each dance ; veil: the one without the ring ; count: drum strokes that give the pace before the first beat ; r, step, least, most: the flames ; dps. promesse: lo, hi: where ground may be given ; time: to choose ; stand: to last afterwards.
  * formes: forms: their armour ; weapons: [name, type of attack], in the order of the Devi Mahatmya ; at, hp, guard: the champion ; faster: seconds less after each one held ; wound, heal: share of life. voeu: vows: [place, hour] ; hours: day, dusk, night, dawn ; river, bank: from its middle ; every: between two provocations. */
 const FEATS = {
-  barque: { off: 50, gates: 12, crew: 4, speed: 3.1, back: 2.6, near: 60, rope: 24, stronger: 3 },
-  morceaux: { want: 13, all: 14, first: 15, every: 8, out: 4, from: 400, wait: 25, reach: 24, skin: 0.25 },
+  barque: { off: 50, gates: 12, crew: 4, speed: 3.7, back: 2.6, near: 60, rope: 24, stronger: 3, first: 25, every: 16, reach: 140, drag: 26 },
+  morceaux: { want: 13, all: 14, first: 15, every: 8, out: 4, from: 400, wait: 25, reach: 24, skin: 0.45, light: 48, last: 9, moon: 15, bare: 1.35, prey: 2 },
   biere: { want: 7, rise: 0.2, calm: 10, dead: 3, r: 42, last: 45, drink: 2.5, every: 8, max: 2 },
   serments: { n: 3, list: ['tour', 'rang', 'lignees', 'demeures', 'or', 'achat'], rank: 3, lines: 2, homes: 4, gold: 300 },
   retenir: { need: [2, 3, 5], goal: [3, 4, 5], reach: 90, hand: 36, guard: 0.2 },
   joute: { first: 40, every: 28, time: 14, want: 5, back: 6 },
   liens: { need: [4, 8], snap: 1.5, long: 14 },
   pluies: { want: 7, r: 36, need: 3, crush: 0.3 },
-  feux: { want: 3, first: 25, every: 14, starve: 26, min: 3, front: 160 },
+  feux: { fires: ['foyer', 'offrandes', 'ancetres'], first: 25, every: 14, starve: [24, 24, 20], grow: 3, hearth: 110, gorge: 6, digest: 0.08, price: 20, pour: 0.6 },
   danses: { first: 25, every: 9, lead: 0.5, r: 58, step: 11, least: 14, most: 95, dps: 9, veil: 3, count: 2, beats: [[1.2, 1.2, 1.2, 1.2], [1.3, 1.3, 1.3, 1.3, 1.3, 1.3], [0.8, 0.8, 0.8, 0.8, 0.8, 0.8], [1.2, 1.2, 1.2, 1.2], [1.4, 1.25, 1.1, 1, 0.9, 0.8]] },
   promesse: { first: 25, every: 25, time: 20, lo: 70, hi: 455, stand: 120 },
   formes: { who: 'sva_rakshasa', rank: 5, at: 200, hp: 1400, guard: 0.12, first: 20, every: 9, faster: 0.4, wound: 0.3, heal: 0.06, forms: { homme: 'sansArmure', buffle: 'plaque', lion: 'ecaille', elephant: 'rembourre' },

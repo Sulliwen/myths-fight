@@ -670,7 +670,7 @@ const Powers3D = (() => {
     () => { L('rod', '#8a5a2c', 0, 0, 0, 0.055, 1.8, 0.055); L('oct', '#ff8a3a', 0, 1.15, 0, 0.17, 0.45, 0.06); },   // spear of Agni
     () => { for (let i = 0; i < 6; i++) { const a = -1.25 + i * 0.417, b = a + 0.417; seg(Math.cos(a) * 0.75 - 0.4, 0.3 + Math.sin(a), 0, Math.cos(b) * 0.75 - 0.4, 0.3 + Math.sin(b), 0, 0.06, '#b5702c', 1, 'lit'); } seg(-0.16, -0.65, 0, -0.16, 1.25, 0, 0.022, '#fff0c0', 1); },   // bow of Vayu
     () => { enter(0, 0.35, 0, 0, T, 0, 0.42); vajra(); leave(); },   // thunderbolt of Indra
-    () => { L('rod', '#8a5a2c', 0, 0, 0, 0.06, 1.7, 0.06); L('ball', '#d9a22f', 0, 0.95, 0, 0.33, 0.33, 0.33); L('cone', '#ffe9a0', 0, 1.35, 0, 0.12, 0.25, 0.12); },   // mace of Kubera
+    () => { L('rod', '#8a5a2c', 0, 0, 0, 0.06, 1.7, 0.06); for (const y of [-0.85, 0.85]) L('cyl', '#d9a22f', 0, y, 0, 0.13, 0.3, 0.13); L('ball', '#d9a22f', 0, 1.1, 0, 0.17, 0.17, 0.17); },   // rod of Yama (Devi Mahatmya, 2 ; Kubera gives a cup, not a weapon)
     () => { L('rod', '#8a5a2c', 0, 0, 0, 0.06, 1.7, 0.06); L('box', '#e8edf2', 0.24, 0.72, 0, 0.42, 0.5, 0.07, 0, 0, 0.12); L('box', '#ffd25a', 0, 0.72, 0, 0.18, 0.3, 0.14); },   // axe of Vishvakarman
   ];
   FX3.durga = { fade: 0.7,
@@ -803,7 +803,7 @@ const Powers3D = (() => {
     flushTints(dt); flush();
   }
   /* The same shapes for the challenges of the gods (js3d/feats3d.js), which draw their own things every frame through `scenery`. */
-  const shapes = { T: 0, put, disc, ring, seg, facing, sparks, lamp, enter, leave, where, tint, cl, out, rnd, arms: ARMS };
+  const shapes = { T: 0, put, disc, ring, seg, facing, sparks, lamp, shaft, enter, leave, where, tint, cl, out, rnd, arms: ARMS };
   const api = { scenery: null, aim: null, sync: sync, strike: strike, stats: () => { let n = 0, calls = 0; for (const k in batches) { const c = batches[k].mesh.count; n += c; if (c) calls++; } return { shapes: n, calls: calls, views: views.size }; } };
   return api;
 })();

@@ -1447,7 +1447,7 @@ function lightPyre(world, p, idx, x) {
   return addPower(world, p, idx, clamp(x, CATAPULT_X_MIN, CATAPULT_X_MAX), LANE_Y, 'burn', { r: powerDef(p, idx).radius, left: CFG.agni.left, life: CFG.agni.life, dps: divineDmgVal(p, idx), t: 0 });
 }
 function feedPyres(world, u) {
-  for (const o of world.powers) if (o.kind === 'agni' && groundDist(u, o.x, o.y) <= o.r) {
+  for (const o of world.powers) if (o.kind === 'agni' && !o.fasts && groundDist(u, o.x, o.y) <= o.r) {
     o.r = Math.min(CFG.agni.max, o.r + CFG.agni.grow); o.left = CFG.agni.left; o.log.push({ k: 'feed', x: u.x, y: u.y });
   }
 }

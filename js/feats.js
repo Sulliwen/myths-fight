@@ -29,34 +29,49 @@ function featGround(F) { const K = FEATS.promesse, cuts = F.steps.map((s) => [s.
 function featFits(F, x, r) { return featGround(F).some((g) => x - r >= g[0] - 0.5 && x + r <= g[1] + 0.5); }
 
 const FEAT_RULES = {
-  /* RA. His boat crosses the twelve gates of the night towards the player's Sanctuary. It only moves while creatures of his haul it, and drifts back when the player's stand around it. */
+  /* RA. His boat crosses the twelve gates of the night towards the player's Sanctuary. It only moves while creatures of his haul it, and drifts back when the player's stand around it.
+   * The player does what Apophis does in the seventh hour of the Amduat: swallows the river in front of it. The boat runs aground there, and its haulers must drag it over: the fewer they are, the longer it lasts. */
   barque: {
-    start(world, F) { const god = world.players.right, K = FEATS.barque; Object.assign(F, { x: god.sanctuaire.x - K.off, x0: god.sanctuaire.x - K.off, x1: world.players.left.sanctuaire.x + K.off, y: LANE_Y, gate: 0, crew: [], move: 0 }); god.raAt = { x: F.x, y: LANE_Y }; },
+    start(world, F) { const god = world.players.right, K = FEATS.barque; Object.assign(F, { x: god.sanctuaire.x - K.off, x0: god.sanctuaire.x - K.off, x1: world.players.left.sanctuaire.x + K.off, y: LANE_Y, gate: 0, crew: [], move: 0, bank: null, wait: K.first }); god.raAt = { x: F.x, y: LANE_Y }; },
     step(world, F, dt) {
-      const K = FEATS.barque, god = world.players.right;
+      const K = FEATS.barque, god = world.players.right, B = F.bank;
       F.crew = F.crew.filter((u) => !u.dead && world.units.includes(u));
       if (F.crew.length < K.crew) { const free = featNear(featUnits(world, 'right'), F.x - 10, K.near).filter((u) => !F.crew.includes(u) && !u.spectral && canMove(u)).sort((a, b) => Math.abs(a.x - F.x) - Math.abs(b.x - F.x) || a.id - b.id)[0]; if (free) { F.crew.push(free); free.bears = 1; } }
       F.crew.forEach((u, i) => { u.errand = { x: F.x - K.rope - 11 * (i >> 1), y: LANE_Y + (i % 2 ? 9 : -9) }; });
-      const pull = featNear(F.crew, F.x, K.rope + 30).length, stop = featNear(featUnits(world, 'left'), F.x, K.near).length;
-      F.move = pull ? -K.speed * pull / K.crew : stop ? K.back : 0; F.x = clamp(F.x + F.move * dt, F.x1, F.x0); god.raAt.x = F.x;
+      const pull = featNear(F.crew, F.x, K.rope + 30).length, stop = featNear(featUnits(world, 'left'), F.x, K.near).length; F.pull = pull; if (!B) F.wait = Math.max(0, F.wait - dt);
+      F.move = pull ? -K.speed * pull / K.crew : stop ? K.back : 0;
+      if (B && F.move < 0 && F.x + F.move * dt <= B.x) {
+        F.move = 0; F.x = B.x; if (!B.held) { B.held = true; featNews(F, 'aground'); }
+        B.left -= pull * dt; if (B.left <= 0) { F.bank = null; F.wait = K.every; featNews(F, 'afloat'); }
+      } else F.x = clamp(F.x + F.move * dt, F.x1, F.x0);
+      god.raAt.x = F.x;
       F.way = (F.x0 - F.x) / (F.x0 - F.x1); const gate = Math.min(K.gates, Math.floor(F.way * K.gates)); if (gate > F.gate) { F.gate = gate; featNews(F, 'gate'); } F.more = Math.floor(F.gate / K.stronger);
       return F.x <= F.x1 ? 'lost' : world.trial.t >= world.trial.def.hold ? 'won' : '';
     },
+    act(world, F, o) {
+      const K = FEATS.barque, x = +o.x; if (o.a !== 'dry' || !isFinite(x)) return FEAT_NO(); if (F.bank) return FEAT_NO('Le fleuve est déjà à sec devant elle'); if (F.wait > 0) return FEAT_NO('Le fleuve n\'est pas encore remonté');
+      if (x > F.x + 6) return FEAT_NO('Asséchez le fleuve devant sa barque, pas derrière'); F.bank = { x: clamp(x, Math.max(F.x1 + 4, F.x - K.reach), F.x), left: K.drag, held: false }; featNews(F, 'dry', { x: F.bank.x }); return FEAT_OK;
+    },
   },
-  /* OSIRIS. Fourteen pieces: some of his creatures carry one. Kill the bearer, then walk over the piece before Isis takes it back. Each piece kept thins the skin of his army. */
+  /* OSIRIS. Fourteen pieces: some of his creatures carry one, and hide it. Kill the bearer, then walk over the piece before Isis takes it back. Each piece kept thins the skin of his army.
+   * The player hunts as Set did, by the light of the moon (Plutarch, De Iside 18): it shows who bears a piece, and nothing protects those it falls on. */
   morceaux: {
-    start(world, F) { Object.assign(F, { got: 0, next: FEATS.morceaux.first, bearers: [], drops: [] }); },
+    start(world, F) { Object.assign(F, { got: 0, next: FEATS.morceaux.first, bearers: [], drops: [], moon: null, wait: 0, known: [] }); },
     step(world, F, dt) {
-      const K = FEATS.morceaux; F.next -= dt;
+      const K = FEATS.morceaux; F.next -= dt; F.wait = Math.max(0, F.wait - dt);
       if (F.next <= 0 && F.bearers.length + F.drops.length < K.out && F.got + F.bearers.length + F.drops.length < K.want) {
         const u = featUnits(world, 'right').filter((q) => !F.bearers.includes(q) && q.x > K.from).sort((a, b) => b.id - a.id)[0]; if (u) { F.bearers.push(u); F.next = K.every; }
       }
       F.bearers = F.bearers.filter((u) => { if (!u.dead && world.units.includes(u)) return true; F.drops.push({ x: clamp(u.x, 40, MAP_W - 40), y: u.y, left: K.wait }); return false; });
+      F.known = F.known.filter((u) => F.bearers.includes(u));
+      if (F.moon) { if ((F.moon.left -= dt) <= 0) F.moon = null; else for (const u of F.bearers) if (!F.known.includes(u) && this.lit(F, u)) { F.known.push(u); featNews(F, 'seen', { x: u.x, y: u.y }); } }
       const mine = featUnits(world, 'left');
       F.drops = F.drops.filter((d) => { d.left -= dt; if (mine.some((u) => groundDist(u, d.x, d.y) <= K.reach)) { F.got++; featNews(F, 'got', { x: d.x, y: d.y }); return false; } if (d.left <= 0) { featNews(F, 'isis', { x: d.x, y: d.y }); return false; } return true; });
       return F.got >= K.want ? 'won' : '';
     },
-    hurt(world, F, target) { return target.side === 'right' && target.creatureId ? 1 - FEATS.morceaux.skin * (1 - F.got / FEATS.morceaux.want) : 1; },
+    lit: (F, u) => !!F.moon && Math.abs(u.x - F.moon.x) <= FEATS.morceaux.light,
+    act(world, F, o) { const K = FEATS.morceaux, x = +o.x; if (o.a !== 'moon' || !isFinite(x)) return FEAT_NO(); if (F.wait > 0) return FEAT_NO('La lune est encore voilée'); F.moon = { x: clamp(x, 40, MAP_W - 40), left: K.last }; F.wait = K.moon; return FEAT_OK; },
+    hurt(world, F, target) { const K = FEATS.morceaux; if (target.side !== 'right' || !target.creatureId) return 1; return this.lit(F, target) ? (F.bearers.includes(target) ? K.prey : K.bare) : 1 - K.skin * (1 - F.got / K.want); },
   },
   /* SEKHMET. Her anger grows without end. A jar of beer on the road only looks like blood once creatures have died beside it ; then she drinks it. */
   biere: {
@@ -163,19 +178,30 @@ const FEAT_RULES = {
     },
     act(world, F, o) { const x = +o.x; if (o.a !== 'hill' || !isFinite(x)) return FEAT_NO(); if (!F.mark) return FEAT_NO('Aucun nuage : attendez qu\'Indra désigne une créature'); if (F.hill) return FEAT_NO('La colline est déjà levée'); F.hill = { x: clamp(x, 40, MAP_W - 40), id: featPower(world, 'vajra').id, n: 0, ok: false }; return FEAT_OK; },
   },
-  /* AGNI. Every death in his fire feeds it. It goes out when nobody dies there for a while ; a fire that has eaten nothing does not count. */
+  /* AGNI. The three fires of the Vedic rite, one after the other, each with its own hunger. That of the hearth eats what leaves the player's dwellings, that of the ancestors his dead: they go out when they are given nothing.
+   * That of the offerings cannot be starved: it has to be gorged with butter, as king Shvetaki did for twelve years until Agni fell ill (Mahabharata, Adi Parva). Butter poured on the two others only feeds them. */
   feux: {
-    start(world, F) { Object.assign(F, { out: 0, fire: null, eaten: 0, rest: FEATS.feux.first }); },
+    start(world, F) { Object.assign(F, { out: 0, fire: null, left: 0, full: 0, wait: 0, rest: FEATS.feux.first, last: 0 }); },
+    name: (F) => FEATS.feux.fires[F.out],
     step(world, F, dt) {
-      const K = FEATS.feux, god = world.players.right, i = world.trial.def.power;
+      const K = FEATS.feux, god = world.players.right, i = world.trial.def.power, kind = this.name(F); F.wait = Math.max(0, F.wait - dt);
+      let newest = F.last; for (const u of world.units) if (u.side === 'left' && u.creatureId && u.id > F.last) { newest = Math.max(newest, u.id); if (F.fire && kind === 'foyer') this.feed(F, u, 'wave'); } F.last = newest;
       if (F.fire) {
-        if (world.powers.includes(F.fire)) return ''; F.fire = null; F.rest = K.every; if (F.eaten >= K.min) F.out++; featNews(F, F.eaten >= K.min ? 'out' : 'thin'); return F.out >= K.want ? 'won' : '';
+        if (kind === 'offrandes') { F.full = Math.max(0, F.full - K.digest * dt); F.left = K.starve[F.out]; if (F.full >= K.gorge) F.left = 0; } else F.left -= dt;
+        F.fire.left = 1e6; if (F.left > 0) return '';
+        featDrop(world, F.fire); F.fire = null; F.full = 0; F.out++; F.rest = K.every; featNews(F, kind === 'offrandes' ? 'sick' : 'out'); return F.out >= K.fires.length ? 'won' : '';
       }
       if ((F.rest -= dt) > 0) return '';
-      const mine = featUnits(world, 'left').sort((a, b) => b.x - a.x)[0], his = featUnits(world, 'right').sort((a, b) => a.x - b.x)[0]; if (!mine || !his || Math.abs(his.x - mine.x) > K.front) { F.rest = 1; return ''; }   // where the armies meet
-      addPower(world, god, i, clamp((mine.x + his.x) / 2, 60, MAP_W - 60), LANE_Y, 'burn', { r: powerDef(god, i).radius, left: K.starve, life: 1e6, dps: divineDmgVal(god, i), t: 0 }); F.fire = world.powers[world.powers.length - 1]; F.eaten = 0; featNews(F, 'lit'); return '';
+      const mine = featUnits(world, 'left').sort((a, b) => b.x - a.x)[0], his = featUnits(world, 'right').sort((a, b) => a.x - b.x)[0], home = world.players.left.sanctuaire.x; let x = home + K.hearth;
+      if (kind !== 'foyer') { if (!mine || !his) { F.rest = 1; return ''; } x = clamp((mine.x + his.x) / 2, home + K.hearth, MAP_W / 2 + 60); }
+      addPower(world, god, i, x, LANE_Y, 'burn', { r: powerDef(god, i).radius, left: 1e6, life: 1e6, dps: divineDmgVal(god, i), t: 0, fasts: true }); F.fire = world.powers[world.powers.length - 1]; F.left = K.starve[F.out]; F.full = 0; featNews(F, 'lit'); return '';
     },
-    died(world, F, u) { if (F.fire && groundDist(u, F.fire.x, F.fire.y) <= F.fire.r) { F.eaten++; F.fire.left = FEATS.feux.starve; } },
+    feed(F, from, how) { const K = FEATS.feux; F.left = K.starve[F.out]; F.fire.r = Math.min(CFG.agni.max, F.fire.r + K.grow); F.fire.log.push({ k: 'feed', x: from.x, y: from.y }); featNews(F, how); },
+    act(world, F, o) {
+      const K = FEATS.feux, p = world.players.left; if (o.a !== 'butter') return FEAT_NO(); if (!F.fire) return FEAT_NO('Aucun feu ne brûle'); if (F.wait > 0) return FEAT_NO(); if (p.gold < K.price) return FEAT_NO('Pas assez d\'or');
+      p.gold -= K.price; F.wait = K.pour; const from = { x: p.sanctuaire.x + 20, y: LANE_Y }; if (this.name(F) === 'offrandes') { F.full++; this.feed(F, from, 'butter'); } else this.feed(F, from, 'fat'); return FEAT_OK;
+    },
+    died(world, F, u) { if (F.fire && this.name(F) === 'ancetres' && u.side === 'left') this.feed(F, u, 'dead'); },
   },
   /* SHIVA. Five dances, one for each of his acts. A beat struck in time draws the flames in, a mistake lets them out ; a dance is held if they end up smaller than they began. */
   danses: {
