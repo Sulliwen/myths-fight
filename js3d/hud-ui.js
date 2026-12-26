@@ -95,17 +95,20 @@ const HUD3D = (function () {
     },
   };
 
-  /* --- Corner buttons --- */
+  /* --- Corner buttons, after the time of the game --- */
+  const clock = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+  const timed = () => !world.trial && !world.tutorial;   // a challenge has its own countdown, the introduction its lessons
   const tools = {
-    key: () => (world.duel ? 'd' : 'x') + (LineageUI.trees().length ? 't' : ''),
+    key: () => (world.duel ? 'd' : 'x') + (timed() ? 'h' : '') + (LineageUI.trees().length ? 't' : ''),
     html: () => {
       const cards = style() === 'cartes', other = cards ? tr('Bandeau') : tr('Cartes');
-      return (LineageUI.trees().length ? `<button type="button" class="mfh-leaf" data-act="tree" data-id="" data-b="tree" aria-label="${esc(tr('Arbres de compétences'))}" data-tip="${esc(tr('Arbres de compétences') + '\n' + tr('Voir vos arbres en entier. Le combat continue.'))}">${LineageUI.tree}</button>` : '')
+      return (timed() ? `<p class="mfh-time" role="timer" data-b="time" aria-label="${esc(tr('Temps de partie'))}" data-tip="${esc(tr('Temps de partie') + (world.duel ? '' : '\n' + tr('Il suit la vitesse de jeu et s’arrête en pause.')))}"></p>` : '')
+        + (LineageUI.trees().length ? `<button type="button" class="mfh-leaf" data-act="tree" data-id="" data-b="tree" aria-label="${esc(tr('Arbres de compétences'))}" data-tip="${esc(tr('Arbres de compétences') + '\n' + tr('Voir vos arbres en entier. Le combat continue.'))}">${LineageUI.tree}</button>` : '')
         + `<button type="button" class="mfh-swap" data-act="style" aria-label="${esc(tr('Changer d’interface') + ' : ' + other)}" data-tip="${esc(tr('Changer d’interface') + '\n' + other)}">${cards ? TO_BANNER : TO_CARDS}</button>`
         + (world.duel ? '' : `<button type="button" data-act="speed" data-b="speed" data-tip="${esc(tr('Vitesse de jeu'))}"></button>`)
         + `<button type="button" data-act="pause" aria-label="${esc(tr('Pause'))}" data-tip="${esc(tr('Pause') + '  ·  ' + tr('Échap'))}">${svg(GLYPH.pause, 'is-bold')}</button>`;
     },
-    live: (b) => { if (b.speed) put(b.speed, 'text', '×' + num(MFSettings.get('gameSpeed') || 1, 1)); if (b.tree) put(b.tree, 'aria-pressed', String(LineageUI.reading())); },
+    live: (b) => { if (b.time) put(b.time, 'text', clock(world.t)); if (b.speed) put(b.speed, 'text', '×' + num(MFSettings.get('gameSpeed') || 1, 1)); if (b.tree) put(b.tree, 'aria-pressed', String(LineageUI.reading())); },
   };
   const canDebug = () => !world.duel && !player().lesson;   // for every player during the alpha (docs/07) ; no effect in the introduction nor against a god (spellsDebug, js/sim.js)
   const debugOn = () => canDebug() && !!MFSettings.get('debugTools');   // shows MAX, and « Sortir maintenant » in the sheet of a dwelling

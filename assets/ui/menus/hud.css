@@ -40,7 +40,7 @@
 .mfh-small, .mfh-note, .mfh h2 + p + p { color: var(--soft); }
 
 /* Duel */
-.mfh-duel { position: absolute; left: 50%; top: calc(var(--u) * 16); transform: translateX(-50%); width: calc(var(--u) * 940); height: calc(var(--u) * 88); padding: 0 calc(var(--u) * 16); display: grid; grid-template-columns: 1fr calc(var(--u) * 240) 1fr; gap: calc(var(--u) * 20); align-items: center;
+.mfh-duel { position: absolute; left: 50%; top: calc(var(--u) * 16); transform: translateX(-50%); width: calc(var(--u) * 890); height: calc(var(--u) * 88); padding: 0 calc(var(--u) * 16); display: grid; grid-template-columns: 1fr calc(var(--u) * 190) 1fr; gap: calc(var(--u) * 20); align-items: center;
   background: var(--ground); border-bottom: calc(var(--u) * 4) solid var(--gold); border-radius: var(--r); box-shadow: 0 6px 18px rgba(20, 24, 20, .35); }
 .mfh-camp { display: flex; align-items: center; gap: calc(var(--u) * 14); min-width: 0; } .mfh-camp.is-right { flex-direction: row-reverse; }
 .mfh-camp img { width: calc(var(--u) * 60); height: calc(var(--u) * 60); flex: none; }
@@ -62,6 +62,7 @@
 .mfh-tools, .mfh-aside { position: absolute; top: calc(var(--u) * 16); display: flex; gap: calc(var(--u) * 8); } .mfh-tools { right: calc(var(--u) * 20); } .mfh-aside { left: calc(var(--u) * 20); }
 .mfh-tools button, .mfh-aside button { min-width: calc(var(--u) * 52); height: calc(var(--u) * 52); display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 8); border-radius: var(--r); background: var(--ground); font-size: max(13px, calc(var(--u) * 18)); font-weight: 700; box-shadow: 0 4px 12px rgba(20, 14, 16, .3); white-space: nowrap; }
 .mfh-tools svg, .mfh-aside svg { width: calc(var(--u) * 24); height: calc(var(--u) * 24); } .mfh-tools .mfh-swap svg { width: calc(var(--u) * 36); height: calc(var(--u) * 30); }
+.mfh-time { display: grid; place-items: center; min-width: 3.3em; padding: 0 .35em; border-radius: var(--r); background: var(--ground); font-size: max(13px, calc(var(--u) * 20)); font-weight: 700; font-variant-numeric: tabular-nums; box-shadow: 0 4px 12px rgba(20, 14, 16, .3); }
 .mfh-swap { padding: 0 calc(var(--u) * 8) !important; } .mfh-aside button { padding: 0 calc(var(--u) * 14) 0 calc(var(--u) * 10) !important; } .mfh-aside [aria-pressed="true"] { background: var(--gold); color: #1C1408; }
 
 /* Treasure */
@@ -263,7 +264,7 @@
 @media (max-aspect-ratio: 4/5) {
   .mfh { --u: clamp(.92px, calc(100vw / 420), 1.5px); } .mfh-duel, .is-cartes .mfh-duel { left: 8px; right: 8px; top: 8px; transform: none; width: auto; height: calc(var(--u) * 58); padding: 0 8px; gap: 12px; grid-template-columns: 1fr 1fr; } .is-cartes .mfh-duel { padding: 0; } .mfh-front { display: none; }
   .mfh-camp, .is-cartes .mfh-camp, .is-cartes .mfh-camp.is-right { gap: 8px; height: calc(var(--u) * 58); padding: 0 8px; border-radius: 8px; } .is-bandeau .mfh-camp { padding: 0; } .mfh-camp img, .is-cartes .mfh-camp img { width: calc(var(--u) * 40); height: calc(var(--u) * 40); } .mfh-camp b, .is-cartes .mfh-camp b { font-size: calc(var(--u) * 17); } .mfh-camp strong, .is-cartes .mfh-camp strong { font-size: calc(var(--u) * 16); } .mfh-camp .mfh-bar { height: calc(var(--u) * 7); } .mfh-camp .mfh-small { font-size: calc(var(--u) * 11.5); }
-  .mfh-tools { right: 8px; top: calc(16px + var(--u) * 58); } .mfh-aside { left: 8px; top: calc(16px + var(--u) * 58); } .mfh-tools button, .mfh-aside button { min-width: 44px; height: 44px; font-size: calc(var(--u) * 15); } .mfh-tools .mfh-swap svg { width: 30px; height: 26px; }
+  .mfh-tools { right: 8px; top: calc(16px + var(--u) * 58); } .mfh-aside { left: 8px; top: calc(16px + var(--u) * 58); flex-direction: column; align-items: flex-start; } .mfh-tools button, .mfh-aside button { min-width: 44px; height: 44px; font-size: calc(var(--u) * 15); } .mfh-tools .mfh-swap svg { width: 30px; height: 26px; }
   .is-docked .mfh-dock { bottom: 8px; width: calc(100vw - 16px); height: auto; padding: 20px 10px 10px; gap: 10px 14px; grid-template-columns: calc(var(--u) * 104) minmax(0, 1fr); } .mfh-sum strong, .is-cartes .mfh-sum strong { font-size: calc(var(--u) * 34); } .mfh-sum, .is-cartes .mfh-sum { font-size: calc(var(--u) * 19); gap: 6px; } .mfh-next, .is-cartes .mfh-next { font-size: calc(var(--u) * 12.5); }
   .is-docked .mfh-build { grid-row: 2; grid-column: 1 / -1; } .mfh-homes { display: none; } .is-docked .mfh-slots { gap: 5px; } .is-docked .mfh-slot { height: calc(var(--u) * 76); max-width: none; padding-bottom: 5px; } .is-docked .mfh-slot img { width: calc(var(--u) * 46); } .is-docked .mfh-slot kbd { display: none; }
   .is-bandeau .mfh-powers { height: calc(var(--u) * 50); gap: 5px; } .mfh .mfh-power small { display: none; } .mfh-favor p { font-size: calc(var(--u) * 13); } .mfh-favor .mfh-bar { height: calc(var(--u) * 9); }
