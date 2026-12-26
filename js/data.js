@@ -823,6 +823,7 @@ const ROLE_COMP = {
 const FACTIONS = {
   olympe: {
     nom: 'Olympe', accent: '#88d6ff', banner: '#ffd54a', sanctuaire: 'Parthénon',
+    specialty: { nom: "Peuple de héros", desc: "Monter une demeure d'un rang coûte {0} % d'or en moins.", evolve: 0.1 },   // docs/05, « à équilibrer »
     powers: [
       { id: 'foudre', nom: 'Foudre de Zeus', cost: 110, cooldown: 30, radius: 34, dmg: 54, unlock: 0, behavior: 'foudre', baseCap: { sanctuary: 0.06, building: 0.25 }, up: { dmgStep: 0.35 } },
       // baseCap = most one cast may take from the Sanctuary and from each building, as a share of their maximum health (docs/04). « à équilibrer »
@@ -832,7 +833,7 @@ const FACTIONS = {
       { id: 'tempete', nom: 'Tempête de Zeus', cost: 240, cooldown: 120, radius: 150, dmg: 50, unlock: 900, wonder: 0, rank: 3, behavior: 'tempete', up: { dmgStep: 0.2 }, critChance: 0.2, baseCap: { sanctuary: 0.2, building: 0.5 } },   // radius = zone de dispersion (= réticule) ; 5× l'Orage (30)
       // Colère de Poséidon : tsunami NON ciblé (part du sanctuaire allié vers l'ennemi) → lancé immédiatement (targeted:false).
       { id: 'poseidon', nom: 'Colère de Poséidon', cost: 120, cooldown: 35, radius: 0, unlock: 700, behavior: 'tsunami', targeted: false, up: { cost: 350 }, desc: "Une vague part de votre Sanctuaire et emporte les ennemis. Le choc inflige 20 dégâts magiques. Quand elle se brise, chacun perd 10 % de sa vie maximale et reste étourdi 1 s." },
-      { id: 'discorde', nom: 'Pomme de discorde', cost: 100, cooldown: 90, radius: 45, unlock: 900, behavior: 'discorde', desc: "Un ennemi ramasse la pomme d'or. Ses voisins l'attaquent pour la lui prendre, et il se défend. S'il tombe, le plus proche s'en empare." },
+      { id: 'discorde', nom: 'Pomme de discorde', cost: 100, cooldown: 120, radius: 45, unlock: 900, behavior: 'discorde', desc: "Un ennemi ramasse la pomme d'or. Ses voisins l'attaquent pour la lui prendre, et il se défend. S'il tombe, le plus proche s'en empare." },
     ],
     tower: { nom: 'Colonne de bronze', lore: "Gardien automate de bronze, façon Talos, qui veille sur le sanctuaire.",
       shot: { kind: 'rock', c: '#8f8a80' } },   // `shot` = apparence du tir (docs/04 « Tir des tours ») : aucun effet sur les dégâts ni leur délai
@@ -857,7 +858,7 @@ const FACTIONS = {
       //     FONCE en ligne vers un point visé, PIÉTINE (Percée) + REPOUSSE + ÉTOURDIT les ennemis traversés, puis engage.
       //     behavior 'charge' (id 'charge-ares') dispatché par fireZoneAbility → applyChargeAres (sim.js). CC via le
       //     socle de statuts (§9.7). Tunables dans CFG.phalange.charge. API testable : castAbility(world,u,'charge-ares',x,y).
-      { id: 'hoplite', role: 'tank', attack: 'perce', armor: 'maille', base: { hp: 62 }, rankBase: { legendaire: { armor: 'plaque' } },
+      { id: 'hoplite', role: 'tank', attack: 'perce', armor: 'maille', base: { hp: 57 }, rankBase: { legendaire: { armor: 'plaque' } },
         rankFormation: { mythique: true, legendaire: false },   // rangs 3 à 6 (Myrmidon puis Sparte)
         //   // Synaspismos : formation au seul Mythique (Myrmidon). Le Champion (légendaire) N'agglutine PAS — Synaspismos évolue en Défense ultime (activable) ; il commande le bloc en tête. PAS au Mortel
         rankCapacites: { mythologique: [
@@ -925,7 +926,7 @@ const FACTIONS = {
       //               par rang (Nymphe 20 %, Atalante 40 %). Résolu par rang dans computeStats (st.dodge → u.dodge), tiré dans damage().
       //   rankCapacites.legendaire = TRAIT D'ATALANTE (activable, jauge Faveur) : tir INFAILLIBLE pleine carte (pas de clamp de portée)
       //               → cible mortelle/mythique = MORT instantanée, légendaire = DÉGÂT MASSIF (CFG.chasseresse.traitDmgMult). Ne cible que des créatures.
-      { id: 'chasseur', role: 'ranged', base: { hp: 28 }, b: "Bois sacré d'Artémis", lignee: 'Chasseresses d\'Artémis', projReleaseFrac: 0.62,
+      { id: 'chasseur', role: 'ranged', base: { hp: 26 }, b: "Bois sacré d'Artémis", lignee: 'Chasseresses d\'Artémis', projReleaseFrac: 0.62,
         rankDodge: { mythologique: 0.40, legendaire: 0.40 },   // esquive des TIRS par rang (0 % au Mortel : absent) — « à équilibrer »
         // FUREUR DE L'OURSE (auto, dès le rang 3) : temps mort seul, sans jauge (la Faveur reste au Trait). Chiffres : CFG.chasseresse.fury.
         rankCapacites: (function () {
@@ -956,7 +957,7 @@ const FACTIONS = {
       //   rankBite   = nb de gueules mordantes par rang → MORSURE MULTIPLE (Orthros 2, Cerbère 3 ; Molosse : simple).
       //   rankTetany = Cerbère (légendaire) TÉTANISE ses cibles mordues (rooted+disarmed, maintenu tant qu'il mord).
       //   Résolus par rang dans computeStats (st.heads / st.tetany), posés sur l'unité (u.heads / u.tetany). « à équilibrer »
-      { id: 'limier', role: 'fast', base: { hp: 39 }, b: 'Chenil de guerre', lignee: 'Nichée d\'Échidna', meleeImpactFrac: 0.525, rankBite: { mythique: 2, mythologique: 3, legendaire: 3 }, rankTetany: { legendaire: true },
+      { id: 'limier', role: 'fast', base: { hp: 36 }, b: 'Chenil de guerre', lignee: 'Nichée d\'Échidna', meleeImpactFrac: 0.525, rankBite: { mythique: 2, mythologique: 3, legendaire: 3 }, rankTetany: { legendaire: true },
         rankLore: {
           mortel: "Chien de guerre de Molossie, en Épire : une seule gueule, mais taillée pour la meute et la traque. Il fond sur les flancs, mord et ne lâche plus — le maillon mortel de la portée d'Échidna.",
           mythique: "Chien bicéphale né d'Échidna, gardien des bœufs rouges de Géryon jusqu'à ce que la massue d'Héraclès l'abatte. Deux gueules qui claquent d'un même élan : sa morsure frappe double, frère de l'Hydre et de Cerbère.",
@@ -976,7 +977,7 @@ const FACTIONS = {
       //       chokeDiv = diviseur de n/m (Python 1 ; Hydre 2 → 2× plus rapide).
       //       venom    = les morsures/constrictions appliquent le DoT de venin (Hydre seule).
       //       regrow   = têtes dynamiques 5→9 + Repousse au tranchant (Hydre seule).
-      { id: 'serpent', role: 'aoe', base: { hp: 60 }, b: 'Marais de Lerne', lignee: 'Engeance de Lerne', meleeImpactFrac: 0.475,
+      { id: 'serpent', role: 'aoe', base: { hp: 55 }, b: 'Marais de Lerne', lignee: 'Engeance de Lerne', meleeImpactFrac: 0.475,
         rankBase: { mythique: { meleeImpactFrac: 0.45 }, legendaire: { meleeImpactFrac: 0.45 } },   // rangs 3 à 7 : clip Bite de l'Hydre
         rankCapacites: (function () {
           const constriction = { id: 'constriction', nom: 'Constriction', type: 'auto', gauge: 'faveur', cost: 100, behavior: 'constrict' };
@@ -1012,7 +1013,7 @@ const FACTIONS = {
         //   lente, hp de tank. PAS de projectile. « à équilibrer ».
         // meleeImpactFrac : frame d'ÉCRASEMENT (main RightHand à l'extension max avant, apex du geste à ~50 % du clip
         //   Attack). Le dégât tombe au contact, pas au tick. S'applique aux 3 rangs (même clip/rig Mixamo, cf. models.js).
-        base: { range: 14, atkSpeed: 0.62, dmg: 16, hp: 94, vision: 76, meleeImpactFrac: 0.50 },
+        base: { range: 14, atkSpeed: 0.62, dmg: 16, hp: 86, vision: 76, meleeImpactFrac: 0.50 },
         build: { cost: 170, income: 3, interval: 29.0 },
         // CAPACITÉ DE CRÉATURE — Catapulter (docs/14 §5) : portée par Cyclope Artisan (mythique) + Cyclope Ouranien (légendaire).
         // Activable, alimentée par la FAVEUR DE CRÉATURE (jauge locale par unité, ≠ Faveur joueur — docs/14 §2) :
@@ -1105,7 +1106,7 @@ const FACTIONS = {
       //   PROJETTENT vers l'avant (apex du geste de tête/chevelure) : Gorgone & Euryale 0,58 (même rig Mixamo, geste de
       //   présentation main/serpents), Méduse 0,75 (la tête s'avance dans l'axe du regard, serpents projetés). Override
       //   PAR RANG via rankBase. projColor verdâtre = teinte de pétrification (méta projectile, repli projKind 'arrow').
-      { id: 'gorgone', role: 'ranged', base: { hp: 28 }, b: 'Antre des Gorgones', lignee: 'Sœurs Gorgones', projReleaseFrac: 0.57, projColor: '#9fe6a0',
+      { id: 'gorgone', role: 'ranged', base: { hp: 26 }, b: 'Antre des Gorgones', lignee: 'Sœurs Gorgones', projReleaseFrac: 0.57, projColor: '#9fe6a0',
         // Mortel (rangs 1-2) = Dame aux tresses : une archère, flèche ordinaire lâchée comme celle de la Chasseresse (0,62).
         rankBase: { mortel: { projReleaseFrac: 0.62, projColor: '#ffe9a0' } },
         // CAPACITÉS DE CRÉATURE (docs/14 §9.6) — jauge MANA partagée (régén passive), résolue par rang :
@@ -1143,6 +1144,7 @@ const FACTIONS = {
   },
   asgard: {
     nom: 'Asgard', accent: '#9fe0ff', banner: '#cfe8ff', sanctuaire: 'Valhalla', locked: false,
+    specialty: { nom: "Peuple sans peur de la mort", desc: "Tuée au corps à corps, une créature rend un dernier coup à celle qui l'abat.", lastBlow: true },   // docs/05, « à équilibrer »
     powers: [{ id: 'thorfall', nom: 'Marteau de Thor', cost: 60, cooldown: 12, radius: 34, dmg: 36, unlock: 0, behavior: 'thorfall', up: { dmgStep: 0.35 }, desc: "Le marteau tombe du ciel : il blesse et étourdit 1 s les ennemis touchés, reste planté 3 s en foudroyant autour de lui, puis remonte." },
       // Second and third ranks of the wonder of Mjöllnir (docs/05), like Zeus' Storm and Tempest.
       { id: 'thorchain', nom: 'Foudre de Mjöllnir', cost: 110, cooldown: 35, radius: 34, dmg: 60, unlock: 700, wonder: 0, rank: 2, behavior: 'thorchain', up: { dmgStep: 0.5 }, desc: "Le marteau tombe du ciel et étourdit. Planté 3 s, il lance une foudre plus forte, qui saute d'ennemi en ennemi, jusqu'à cinq fois." },
@@ -1155,7 +1157,7 @@ const FACTIONS = {
     //   frac × cycle via pendingHits) ; projReleaseFrac = frame où le javelot quitte la main (Valkyries).
     //   Un corps par palier, mais même durée et même image de contact. Timing seulement ; stats « à équilibrer ».
     lineages: [
-      { id: 'berserker', role: 'melee', base: { hp: 60 }, b: "Hall d'hydromel", lignee: "Guerriers-ours", meleeImpactFrac: 0.489,
+      { id: 'berserker', role: 'melee', base: { hp: 59 }, b: "Hall d'hydromel", lignee: "Guerriers-ours", meleeImpactFrac: 0.489,
         noms: { mortel: "Raider", mythique: "Berserker", mythologique: "Böðvarr Bjarki", legendaire: "Einheri" },
         rankLore: {
           mortel: "Dans la brume, le veilleur a crié à l'ours. C'était un homme sous une peau d'ours, la tête de la bête sur le crâne, la hache au poing. Le veilleur n'a pas eu le temps de rire de son erreur.",
@@ -1164,7 +1166,7 @@ const FACTIONS = {
           legendaire: "Il est mort debout, et une Valkyrie l'a vu. Au Valhalla, il tombe chaque jour sous les coups de ses frères, et chaque soir ils boivent ensemble. Il s'exerce pour la bataille qu'ils perdront.",
         },
         lore: "Le raider, que sa peau d'ours fait prendre pour la bête ; le Berserker, dont la peau ne s'enlève plus ; Böðvarr Bjarki, assis dans la salle pendant que son ours combat pour le roi ; enfin l'Einheri, élu du Valhalla, qui tombe le jour et festoie le soir en attendant le Ragnarök." },
-      { id: 'loup', role: 'fast', base: { hp: 52 }, b: 'Tanière des Úlfheðnar', lignee: "Loups du Ragnarök", meleeImpactFrac: 0.4375,
+      { id: 'loup', role: 'fast', base: { hp: 51 }, b: 'Tanière des Úlfheðnar', lignee: "Loups du Ragnarök", meleeImpactFrac: 0.4375,
         noms: { mortel: "Loup", mythique: "Vargr", mythologique: "Sköll", 6: "Hati", legendaire: "Fenrir" },
         rankLore: {
           mortel: "Gris, maigre, le museau rouge du dernier repas. Un lien rompu lui pend au cou : quelqu'un a cru pouvoir l'attacher. On n'a retrouvé ni l'autre bout, ni la main qui le tenait.",
@@ -1174,7 +1176,7 @@ const FACTIONS = {
           legendaire: "Deux chaînes de fer ont cédé. Le troisième lien était doux comme la soie ; il a coûté sa main à Týr, et il a cédé aussi. Une épée est restée plantée dans sa gueule. Odin sait qui vient.",
         },
         lore: "Le loup au museau rouge, qu'aucun lien n'a retenu ; le Vargr de la forêt de Fer, de la race de Fenrir ; Sköll, qui chasse le soleil, et Hati, qui chasse la lune ; enfin Fenrir, fils de Loki, qui rompt son lien pour dévorer Odin au Ragnarök." },
-      { id: 'geant', role: 'heavy', base: { hp: 119 }, b: 'Glacier de Niflheim', lignee: "Géant de givre", meleeImpactFrac: 0.667,
+      { id: 'geant', role: 'heavy', base: { hp: 117 }, b: 'Glacier de Niflheim', lignee: "Géant de givre", meleeImpactFrac: 0.667,
         noms: { mortel: "Colosse des hauts", mythique: "Jötunn", mythologique: "Hymir", legendaire: "Ymir" },
         rankLore: {
           mortel: "Un bûcheron des hauts, large comme deux hommes sous ses peaux de renne, la barbe prise dans la glace. Quand il neige, on le confond avec le glacier. Au dégel, on voit bien que c'est un homme. Le dégel est loin.",
@@ -1185,7 +1187,7 @@ const FACTIONS = {
         lore: "Le colosse des hauts, un bûcheron que la neige fait prendre pour un glacier ; le Jötunn, du peuple du givre, dont la barbe est de vraie glace ; Hymir, le vieux géant de la mer gelée, son chaudron sur le dos ; enfin Ymir, le premier corps, dans lequel fut taillé le monde. Lents comme la glace ; comme elle, ils broient." },
       // Valkyries : à pied au javelot aux rangs 1-2, en vol dès le rang 3 (docs/05). L'altitude est dans js3d/models.js (yOffset) ; aucune règle de sim.
       //   recruitRole = étiquette de la demeure, qui recrute au rang 1. projColor = pointe qui étincelle, absente au rang Mortel.
-      { id: 'valkyrie', role: 'flyer', base: { hp: 46, dmg: 8 }, recruitRole: 'ranged', b: 'Bosquet des corbeaux', lignee: "Aile d'Odin", projReleaseFrac: 0.476, projKind: 'javelin',
+      { id: 'valkyrie', role: 'flyer', base: { hp: 45, dmg: 8 }, recruitRole: 'ranged', b: 'Bosquet des corbeaux', lignee: "Aile d'Odin", projReleaseFrac: 0.476, projKind: 'javelin',
         rankBase: { mythique: { projColor: '#a9dcff' }, mythologique: { projColor: '#ff8a3c' }, legendaire: { projColor: '#e4ecff' } },
         noms: { mortel: "Vierge au bouclier", mythique: "Valkyrie", mythologique: "Brynhild", legendaire: "Skuld" },
         rankLore: {
@@ -1195,7 +1197,7 @@ const FACTIONS = {
           legendaire: "La plus jeune des nornes, qui va au combat avec les Valkyries. Son nom dit la dette, et ce qui doit venir. Elle grave dans le bois le jour de chacun, puis passe le réclamer elle-même.",
         },
         lore: "La vierge au bouclier, qui se bat à pied, le javelot au poing, sous une cape en plumes de corbeau ; la Valkyrie, à qui les ailes sont venues et qui choisit les morts ; Brynhild, qu'Odin endormit derrière un mur de flammes ; enfin Skuld, valkyrie et norne, qui connaît le jour de chacun." },
-      { id: 'draugr', role: 'tank', base: { hp: 90 }, b: 'Tertre funéraire', lignee: "Morts-vivants", meleeImpactFrac: 0.556,
+      { id: 'draugr', role: 'tank', base: { hp: 88 }, b: 'Tertre funéraire', lignee: "Morts-vivants", meleeImpactFrac: 0.556,
         noms: { mortel: "L'enterré vif", mythique: "Draugr", 4: "Haugbúi", mythologique: "Glámr", legendaire: "Champion de Hel" },
         rankLore: {
           mortel: "On l'a mis en terre trop tôt. Il a creusé seul, dans le sol gelé, et il est rentré au village, la peau bleue de froid, une pelle à la main. Personne ne lui a ouvert. Il s'en souvient.",
@@ -1205,7 +1207,7 @@ const FACTIONS = {
           legendaire: "Une moitié couleur de chair, l'autre bleu-noir, comme sa maîtresse. Hel ne choisit pas ses morts, elle les reçoit. À celui-ci, elle a tendu une épée. Les poèmes ne disent pas son nom.",
         },
         lore: "L'enterré vif, qu'on prend pour un revenant et qui n'a que froid ; le Draugr, bleu-noir et lourd comme un bœuf ; le Haugbúi, qui veille sur l'or de son tertre ; Glámr, le berger mort dont les yeux firent peur à Grettir ; enfin le Champion de Hel, le bras de celle qui reçoit les morts. Ils sont déjà tombés une fois : ils savent se relever." },
-      { id: 'serpent', role: 'aoe', base: { hp: 92 }, b: 'Fjord de Midgard', lignee: "Engeance de Midgard", meleeImpactFrac: 0.528,
+      { id: 'serpent', role: 'aoe', base: { hp: 90 }, b: 'Fjord de Midgard', lignee: "Engeance de Midgard", meleeImpactFrac: 0.528,
         noms: { mortel: "Vipère des tertres", mythique: "Lindorm", mythologique: "Fáfnir", legendaire: "Jörmungandr" },
         rankLore: {
           mortel: "Une vipère grise, un zigzag noir sur le dos. Elle s'est glissée dans un collier d'or, au fond d'un tertre, et n'en est plus sortie. Quand le métal brille, elle paraît deux fois plus grosse. On raconte déjà qu'elle grandit.",
@@ -1218,6 +1220,7 @@ const FACTIONS = {
   },
   khemet: {
     nom: 'Khemet', accent: '#ffd166', banner: '#7fe3d4', sanctuaire: 'Grande Pyramide', locked: false,
+    specialty: { nom: "Peuple bâtisseur", desc: "Ses demeures et ses tours ont {0} % de vie en plus.", solid: 0.2 },   // docs/05, « à équilibrer »
     // Pouvoirs à BASCULE (mode:'toggle') : auras non ciblées à drain de Faveur continu (voir docs/04).
     // Protection de Rê = analogue de la Foudre (premier pouvoir du panthéon) ;
     // Bouclier d'Osiris = analogue de la Colère de Poséidon (slot 1, débloqué à l'or).
@@ -1257,12 +1260,12 @@ const FACTIONS = {
       //   Les 7 rangs partagent l'armature et le clip Attack du Conscrit (soldat_montou.glb, bia_r2..r7.glb) : pointe à l'extension max à
       //   l'image 19/45 → 0,422 à TOUS les rangs (MESURÉ glb-check --contact SpearTip, 2026-12-21) ; plus de rankBase.
       //   Miroir du contrat khe_bia (js3d/models.js).
-      { id: 'bia', role: 'tank', base: { hp: 87 }, b: 'Caserne du Bia', lignee: 'Légion du Bia', meleeImpactFrac: 0.422,
+      { id: 'bia', role: 'tank', base: { hp: 97 }, b: 'Caserne du Bia', lignee: 'Légion du Bia', meleeImpactFrac: 0.422,
         noms: { mortel: 'Conscrit', mythique: 'Veilleur du Seuil', legendaire: "L'Impérissable" }, lore: "Au Premier Temps, quand les dieux régnaient sur la terre, le ciel était de bia, le métal ; ce qui en tombait, on l'appela l'os de Seth, et Horus le dompta. Le conscrit n'en porte qu'un reflet sous la peau : rang après rang, le métal monte des os à la chair, jusqu'à l'Impérissable, dont les membres sont des étoiles du nord qui ne se couchent jamais." },
       // 2. Serpopard — mêlée/contrôle ; signature Enlacement mortel (immobilise + dégâts).
       // Contrat de mêlée, identique aux quatre paliers (même moteur félin) : la gueule claque à l'image 16/32 du clip Attack → 0,5. Au rang 7, la tête à couronne
       //   blanche mord. Queue de serpent dès le rang 3 : licence demandée par le concepteur (docs/05). Miroir du contrat khe_serpopard (js3d/models.js).
-      { id: 'serpopard', role: 'melee', base: { hp: 64 }, b: 'Antre du Serpopard', lignee: "Félin prédynastique", meleeImpactFrac: 0.5,
+      { id: 'serpopard', role: 'melee', base: { hp: 71 }, b: 'Antre du Serpopard', lignee: "Félin prédynastique", meleeImpactFrac: 0.5,
         noms: { mortel: "Léopard du Nil", mythique: "Serpopard", mythologique: "Serpopard de Narmer", legendaire: "Serpopard des Deux Terres" },
         rankLore: {
           mortel: "Le léopard des rives du Nil. Dans les hautes herbes, on ne voit que sa tête et son dos : le guetteur jure que son cou n'a pas de fin. Le guetteur se trompe. Pour l'instant.",
@@ -1275,7 +1278,7 @@ const FACTIONS = {
       // CHACAL (morsure, mêlée) — meleeImpactFrac = image où la gueule CLAQUE, en fraction du cycle (dégât différé via pendingHits).
       //   Rangs 1 à 6 (chacals, même armature) : image 16/32 du clip Attack = extension max de l'os Jaw → 0,5. Rang 7 (Anubis debout, coup de sceptre ouas) :
       //   image 14/32, os SceptreTip → 0,4375. Miroir du contrat khe_chacal (js3d/models.js).
-      { id: 'chacal', role: 'fast', base: { hp: 47 }, b: "Sanctuaire d'Anubis", lignee: "Chacal d'Anubis", meleeImpactFrac: 0.5, rankBase: { legendaire: { meleeImpactFrac: 0.4375 } },
+      { id: 'chacal', role: 'fast', base: { hp: 52 }, b: "Sanctuaire d'Anubis", lignee: "Chacal d'Anubis", meleeImpactFrac: 0.5, rankBase: { legendaire: { meleeImpactFrac: 0.4375 } },
         noms: { mortel: "Chacal du désert", mythique: "Gardien d'Anubis", mythologique: "Haleur de la barque de Rê", legendaire: "Anubis" },
         rankLore: {
           mortel: "Il rôde au bord des nécropoles, là où le sable garde les morts. On le chasse, il revient. On a fini par croire qu'il veillait.",
@@ -1289,7 +1292,7 @@ const FACTIONS = {
       //   de la lignée : son lien avec les Sept n'est pas dans la stèle (interprétation moderne). Cf. docs/05 et docs/15 §4.
       // Contrat de mêlée, identique aux quatre paliers : le dard est planté à l'image 18/36 du clip Attack (extension max de l'os Stinger) → 0,5.
       //   Miroir du contrat khe_scorpion (js3d/models.js).
-      { id: 'scorpion', role: 'aoe', base: { hp: 93 }, b: 'Nid des Sept', lignee: "Scorpions d'Isis", meleeImpactFrac: 0.5,
+      { id: 'scorpion', role: 'aoe', base: { hp: 103 }, b: 'Nid des Sept', lignee: "Scorpions d'Isis", meleeImpactFrac: 0.5,
         noms: { mortel: "Scorpion noir", mythique: "Befen", mythologique: "Tefen, dard des Sept", legendaire: "Isis-Hededyt" },
         rankLore: {
           mortel: "Il dort sous la pierre plate, et la pierre est chaude. Celui qui la soulève n'a qu'une chose à apprendre, et il l'apprend une fois.",
@@ -1301,7 +1304,7 @@ const FACTIONS = {
       // 5. Serpent — distance ; signature Crachat de venin. Forme de serpent constante (règle 15, docs/03) : Serpent des sables → Rerek (Livre des Morts ch. 39)
       //   → Serpent de Bakhou (ch. 108) → Apophis, l'ennemi de Rê. Le venin part de l'os Mouth à l'image 14/30 → 0,467 aux quatre paliers.
       //   Licence (docs/15 §4) : Apophis ne sert personne, Khemet le lâche contre l'ennemi ; jamais « allié », jamais « Seigneur du Chaos ».
-      { id: 'serpent', role: 'ranged', base: { hp: 33 }, b: 'Marais du Nil', lignee: "Serpent du chaos", projReleaseFrac: 0.467,
+      { id: 'serpent', role: 'ranged', base: { hp: 37 }, b: 'Marais du Nil', lignee: "Serpent du chaos", projReleaseFrac: 0.467,
         noms: { mortel: "Serpent des sables", mythique: "Rerek", mythologique: "Serpent de Bakhou", legendaire: "Apophis, l'ennemi de Rê" },
         rankLore: {
           mortel: "Deux yeux au ras de la dune, et le sable qui respire. Les caravaniers disent qu'il attend. Il attend, en effet.",
@@ -1313,7 +1316,7 @@ const FACTIONS = {
       // 6. Sobek — lourd/siège ; signature Terreur (repousse à l'engagement).
       // Contrat de mêlée, identique aux quatre paliers (même armature reptile) : la gueule claque à l'image 18/36 du clip Attack → 0,5.
       //   Miroir du contrat khe_sobek (js3d/models.js).
-      { id: 'sobek', role: 'heavy', base: { hp: 124 }, b: 'Bassin de Sobek', lignee: "Crocodile de Sobek", meleeImpactFrac: 0.5,
+      { id: 'sobek', role: 'heavy', base: { hp: 138 }, b: 'Bassin de Sobek', lignee: "Crocodile de Sobek", meleeImpactFrac: 0.5,
         noms: { mortel: "Crocodile du Nil", mythique: "Crocodile de cire", mythologique: "Crocodile de Ménès", legendaire: "Sobek, fils de Neith" },
         rankLore: {
           mortel: "Un tronc qui dérive, et qui remonte le courant. Le Nil nourrit tout le monde, lui compris.",
@@ -1323,7 +1326,7 @@ const FACTIONS = {
         },
         lore: "Le crocodile du Nil ; le crocodile de cire, qu'un prêtre jeta dans l'eau et qui devint vrai ; le crocodile de Ménès, qui porta le premier roi sur son dos à travers le lac ; puis Sobek, fils de Neith, seigneur de Shedet, au visage vigilant. Terreur : effraie et repousse brièvement les mêlées légères à l'engagement." },
       // 7. Faucon de Rê — volant ; signature Éclair solaire (tir perçant, anti-aérien).
-      { id: 'aigle', role: 'flyer', base: { hp: 58, dmg: 9 }, b: 'Pic de Rê', lignee: "Faucon de Rê", projReleaseFrac: 0.476,
+      { id: 'aigle', role: 'flyer', base: { hp: 64, dmg: 9 }, b: 'Pic de Rê', lignee: "Faucon de Rê", projReleaseFrac: 0.476,
         noms: { mortel: "Faucon du désert", mythique: "Faucon solaire de Rê", mythologique: "Faucon d'or", legendaire: "Rê-Horakhty" },
         rankLore: {
           mortel: "Il tourne si haut que la chaleur le porte. À midi, on ne peut pas le regarder : il s'est mis devant le soleil.",
@@ -1336,7 +1339,8 @@ const FACTIONS = {
   },
   svarga: {
     nom: 'Svarga', accent: '#ffb066', banner: '#7f9bff', sanctuaire: 'Mont Meru', locked: false,
-    altar: 6,   // sa spécialité, peuple pieux (docs/05) : un emplacement, une pioche et une carte de pouvoir de plus
+    specialty: { nom: "Peuple des offrandes", desc: "Un pouvoir divin de plus par partie." },   // docs/05, « à équilibrer »
+    altar: 6,   // sa spécialité : un emplacement, une pioche et une carte de pouvoir de plus
     powers: [{ id: 'vajra', nom: "Vajra d'Indra", cost: 80, cooldown: 20, radius: 50, dmg: 33, unlock: 0, behavior: 'vajra', up: { dmgStep: 0.35 }, desc: "Désignez un ennemi. Pendant 5 s, chaque coup qu'il reçoit gonfle les eaux. Puis le vajra tombe : les ennemis proches subissent la moitié de ces dégâts et sont repoussés, vos créatures sont soignées." },
       { id: 'agni', nom: "Brasier d'Agni", cost: 90, cooldown: 35, radius: 22, dmg: 12, unlock: 700, behavior: 'agni', up: { dmgStep: 0.35 }, desc: "Un autel brûle les ennemis sur la route. Chaque créature qui y meurt, des deux camps, l'élargit et le ranime. Après 6 s sans offrande, il s'éteint." },
       { id: 'tandava', nom: 'Tāndava de Shiva', cost: 110, cooldown: 55, radius: 80, dmg: 15, unlock: 900, behavior: 'tandava', up: { dmgStep: 0.25 }, desc: "Un cercle de flammes s'ouvre au son du tambour. Cliquez quand le cercle clair touche les flammes : à chaque battement réussi, quatre au plus, le feu s'élargit et frappe. Une erreur arrête la danse." },
@@ -1345,7 +1349,7 @@ const FACTIONS = {
       { id: 'brahma', nom: 'Vœu de Brahma', cost: 100, cooldown: 55, radius: 12, unlock: 1100, behavior: 'brahma', desc: "Une de vos créatures devient invulnérable, sauf à un seul type d'attaque, tiré au hasard et affiché au-dessus d'elle. L'adversaire le voit aussi." }],
     tower: { nom: 'Vajra-stupa', lore: "Stûpa surmonté du vajra (foudre) d'Indra, qui frappe les intrus.", shot: { kind: 'bolt', c: '#35c8ff' } },
     lineages: [
-      { id: 'naga', role: 'ranged', base: { hp: 32 }, b: 'Patala', lignee: "Nagas", rankBase: { mortel: { projReleaseFrac: 0.619 }, mythique: { projReleaseFrac: 0.472, projKind: 'venom', projColor: '#a6e04a' }, mythologique: { projReleaseFrac: 0.5, projKind: 'venom', projColor: '#6fbf3a' }, legendaire: { projReleaseFrac: 0.5, projKind: 'breath', projColor: '#3a3440' } },
+      { id: 'naga', role: 'ranged', base: { hp: 33 }, b: 'Patala', lignee: "Nagas", rankBase: { mortel: { projReleaseFrac: 0.619 }, mythique: { projReleaseFrac: 0.472, projKind: 'venom', projColor: '#a6e04a' }, mythologique: { projReleaseFrac: 0.5, projKind: 'venom', projColor: '#6fbf3a' }, legendaire: { projReleaseFrac: 0.5, projKind: 'breath', projColor: '#3a3440' } },
         noms: { mortel: "Dévot du cobra", mythique: "Naga", mythologique: "Takshaka", legendaire: "Vasuki" },
         rankLore: {
           mortel: "À contre-jour, un cobra se dresse, plus haut qu'un homme, le capuchon ouvert. Approche : ce sont des feuilles de palmier tressées, et dessous, un archer. Sa flèche est partie pendant que tu regardais la coiffe.",
@@ -1354,7 +1358,7 @@ const FACTIONS = {
           legendaire: "Pour tirer l'ambroisie de l'océan, il fallait une corde. Ce fut Vasuki, enroulé autour d'une montagne, les dieux d'un côté, les Asuras de l'autre. Il souffla une fumée noire mêlée de flammes ; elle devint nuage, et sa pluie rafraîchit ceux qui tiraient. Sept têtes te font face. Qui tient la corde, à présent ?",
         },
         lore: "Le dévot du cobra, un archer que sa coiffe de palmes fait prendre pour un serpent ; le Naga, dont le capuchon est devenu chair ; Takshaka, qui se cacha dans un fruit pour mordre un roi ; enfin Vasuki, la corde vivante avec laquelle on baratta l'océan, et dont le souffle mêle la fumée et la flamme." },
-      { id: 'garuda', role: 'flyer', base: { dmg: 9 }, b: 'Aire de Garuda', lignee: "Oiseaux de Garuda", projReleaseFrac: 0.476, projKind: 'plume', projColor: '#8a3f20',
+      { id: 'garuda', role: 'flyer', base: { hp: 43, dmg: 9 }, b: 'Aire de Garuda', lignee: "Oiseaux de Garuda", projReleaseFrac: 0.476, projKind: 'plume', projColor: '#8a3f20',
         rankBase: { mythique: { projColor: '#c06a1c' }, mythologique: { projColor: '#5a5f68' }, legendaire: { projColor: '#d8901c' } },
         noms: { mortel: "Milan brahmane", mythique: "Suparna", mythologique: "Jatayu", legendaire: "Garuda" },
         rankLore: {
@@ -1364,7 +1368,7 @@ const FACTIONS = {
           legendaire: "Pour libérer sa mère, esclave des serpents, il traversa l'armée des dieux et un mur de feu. Il prit l'ambroisie et n'en but pas une goutte. Vishnu lui offrit un vœu : il voulut être placé plus haut que lui. Il en offrit un à son tour : Vishnu lui demanda de le porter. Tous deux ont dit oui. Lequel est au-dessus de l'autre ?",
         },
         lore: "Le milan brahmane, que le soleil du soir fait prendre pour Garuda ; le Suparna, du peuple d'oiseaux qui se nourrit de serpents ; Jatayu, le vieux vautour qui brisa le char de Ravana et y laissa ses ailes ; enfin Garuda, l'oiseau d'or qui vola l'ambroisie aux dieux et devint la monture de Vishnu." },
-      { id: 'rakshasa', role: 'melee', base: { hp: 48 }, b: 'Lanka', lignee: "Démons de Lanka", meleeImpactFrac: 0.5,
+      { id: 'rakshasa', role: 'melee', base: { hp: 49 }, b: 'Lanka', lignee: "Démons de Lanka", meleeImpactFrac: 0.5,
         noms: { mortel: "Guerrier masqué de Lanka", mythique: "Rakshasa", mythologique: "Kumbhakarna", legendaire: "Ravana" },
         rankLore: {
           mortel: "De longs crocs, des yeux exorbités, une crinière couleur de nuit. Tout cela est en bois peint, et derrière respire un soldat de l'île, trapu, le sabre à la main. Il ne retire plus son masque, même pour dormir. Ses compagnons n'osent plus lui demander pourquoi.",
@@ -1373,7 +1377,7 @@ const FACTIONS = {
           legendaire: "Tous les mille ans, il jetait au feu une de ses têtes. À la dixième, Brahma l'arrêta et lui rendit les neuf autres. Il n'eut pas l'immortalité, seulement la promesse que ni les dieux ni les démons ne le tueraient. Les hommes ? De la paille, disait-il. Dix visages, et pas un ne l'a prévenu.",
         },
         lore: "Le guerrier masqué de Lanka, dont les crocs sont en bois peint ; le Rakshasa, qui n'a plus de masque à ôter ; Kumbhakarna, le géant qu'on réveille pour une guerre dont il a blâmé la cause ; enfin Ravana, le roi aux dix têtes et aux vingt bras, que les dieux ne pouvaient tuer et qui prenait les hommes pour de la paille." },
-      { id: 'vanara', role: 'fast', b: 'Forêt de Kishkindha', lignee: "Peuple Vanara", meleeImpactFrac: 0.4444,
+      { id: 'vanara', role: 'fast', base: { hp: 43 }, b: 'Forêt de Kishkindha', lignee: "Peuple Vanara", meleeImpactFrac: 0.4444,
         noms: { mortel: "Guerrier au singe", mythique: "Vanara de Kishkindha", mythologique: "Vali", legendaire: "Hanuman" },
         rankLore: {
           mortel: "Il file sous les arbres, et une longue queue rayée fouette l'air derrière lui. C'est une bande d'étoffe, nouée à la ceinture. Un singe est peint sur son plastron, un bâton tourne dans ses mains. Au village, on jure l'avoir vu grimper avec cette queue. Il n'a pas démenti.",
@@ -1382,7 +1386,7 @@ const FACTIONS = {
           legendaire: "Devant l'océan, chaque Vanara comptait jusqu'où il saurait bondir, et Hanuman se taisait. Il fallut lui rappeler qui il était : le fils du vent. Alors il grandit, et d'un seul bond il fut à Lanka, l'anneau de Rama dans la main, pour rendre l'espoir à Sita. Il demeure tant que l'on conte cette histoire. S'il quitte le combat, c'est qu'on la conte ailleurs.",
         },
         lore: "Le guerrier au singe, un éclaireur dont la queue n'est qu'une étoffe ; le Vanara de Kishkindha, qui arrache les arbres pour se battre ; Vali, le roi que protège la guirlande d'or d'Indra ; enfin Hanuman, le fils du vent, qui franchit l'océan d'un bond pour retrouver Sita. Entre les voir et les avoir sur soi, il n'y a qu'un bond." },
-      { id: 'elephant', role: 'heavy', base: { hp: 96 }, b: "Étable d'Airavata", lignee: "Éléphants d'Indra", meleeImpactFrac: 0.5,
+      { id: 'elephant', role: 'heavy', base: { hp: 98 }, b: "Étable d'Airavata", lignee: "Éléphants d'Indra", meleeImpactFrac: 0.5,
         noms: { mortel: "Éléphant de guerre", mythique: "Gaja", mythologique: "Saumanasa", legendaire: "Airavata" },
         rankLore: {
           mortel: "Un éléphant blanc, à quatre défenses : l'ennemi recule, et c'est tout ce qu'on voulait. Deux défenses sont en bois doré, attachées au harnais. La blancheur est de la craie. Quand il pleut, il redevient gris. Il ne devient pas plus léger.",
@@ -1391,7 +1395,7 @@ const FACTIONS = {
           legendaire: "On barattait l'océan, et l'océan rendait ses merveilles : la lune, une déesse, un cheval blanc. Puis parut Airavata, immense, avec ses quatre défenses blanches, et Indra le prit pour monture. Un voile de nuages s'accroche à ses pattes. Suit-il l'orage, ou l'orage le suit-il ?",
         },
         lore: "L'éléphant de guerre, blanchi à la craie et paré de deux fausses défenses ; le Gaja, qui en a quatre vraies et la couleur des nuages ; Saumanasa, qui soutient l'ouest du monde ; enfin Airavata, l'éléphant blanc sorti de l'océan baratté, monture d'Indra. Rien ne les presse : ce qu'ils poussent finit par céder." },
-      { id: 'gandharva', role: 'ranged', base: { hp: 32 }, b: 'Cour des Gandharvas', lignee: "Gandharvas", projReleaseFrac: 0.625, rankBase: { legendaire: { projReleaseFrac: 0.5, projKind: 'note', projColor: '#ffd873' } },
+      { id: 'gandharva', role: 'ranged', base: { hp: 33 }, b: 'Cour des Gandharvas', lignee: "Gandharvas", projReleaseFrac: 0.625, rankBase: { legendaire: { projReleaseFrac: 0.5, projKind: 'note', projColor: '#ffd873' } },
         noms: { mortel: "Joueur de vina", mythique: "Gandharva", mythologique: "Chitraratha", legendaire: "Vishvavasu" },
         rankLore: {
           mortel: "De loin, il marche sans toucher terre. C'est l'écharpe : le vent la gonfle, et l'œil fait le reste. Il joue de la vina à la cour, et porte à la main un petit arc que personne ne remarque. On écoute la dernière note ; on n'entend pas la flèche.",
@@ -1610,6 +1614,9 @@ function demeureParams(cid, rank) {
     cost:     ov.cost     != null ? ov.cost     : defCost,
   };
 }
+
+/* The specialty of a people, in one sentence (docs/05). */
+function specialtyText(faction) { const s = FACTIONS[faction].specialty; return tr(s.desc).replace('{0}', Math.round(100 * (s.evolve || s.solid || 0))); }
 
 /* Stats d'une TOUR à un rang donné, améliorations comprises (docs/04 §2). */
 function towerScale(rank) { return 1 + CFG.tower.scaleStep * (rankNum(rank) - 1); }

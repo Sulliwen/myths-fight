@@ -98,7 +98,7 @@ function makePlayer(side, isAI, faction, aiLevel) {
   const sx = side === 'left' ? 20 : MAP_W - 20;
   faction = FACTIONS[faction] ? faction : 'olympe';
   const p = {
-    side: side, isAI: !!isAI, faction: faction,
+    side: side, isAI: !!isAI, faction: faction, evolveCut: FACTIONS[faction].specialty.evolve || 0,   // see evolveCost
     aiLevel: isAiLevel(aiLevel) ? aiLevel : 'mythique',   // niveau d'IA (docs/06) — ignoré si humain
     gold: CFG.startGold, income: CFG.incomeBase, faveur: 20,
     incomeTimer: CFG.incomeTick,
@@ -201,9 +201,10 @@ function buyBuilding(world, p, type, x, y, facing, byCard) {
   const blocked = buildBlocked(world, p, type);
   if (blocked) return blocked;
   p.gold -= def.cost;
+  const solid = 1 + (fullGame(world) && FACTIONS[p.faction].specialty.solid || 0), hp = fullGame(world) ? Math.round(CFG.dwelling.hp * solid) : CFG.dwelling.short;   // Khemet, people of builders (docs/05)
   const b = {
     id: _uid++, side: p.side, type: def.type, defId: type,
-    x: x, y: y, hp: fullGame(world) ? CFG.dwelling.hp : CFG.dwelling.short, maxHp: fullGame(world) ? CFG.dwelling.hp : CFG.dwelling.short,   // a tower takes its own below
+    x: x, y: y, hp: hp, maxHp: hp, solid: solid,   // a tower takes its own below
     armor: CFG.buildingArmor, flash: 0, invested: def.cost, rankNum: 1, rank: tierOfRank(1),
   };
   if (def.type === 'recruit') {
@@ -230,19 +231,21 @@ function buyBuilding(world, p, type, x, y, facing, byCard) {
 
 /* Recalcule les stats d'une tour depuis son rang et ses améliorations ; les PV gagnés s'ajoutent aux PV actuels. */
 function applyTowerStats(b) {
-  const st = towerStats(b.defId, b.rankNum, b.statUp);
+  const st = towerStats(b.defId, b.rankNum, b.statUp); st.hp = Math.round(st.hp * (b.solid || 1));
   b.hp = Math.max(1, b.hp + st.hp - b.maxHp); b.maxHp = st.hp;
   b.dmg = st.dmg; b.range = st.range; b.atkSpeed = st.atkSpeed;
 }
 
 /* --- Évolution (docs/03, docs/04 §2) : seul le bâtiment visé (demeure ou tour) monte d'un rang ; pour une demeure, refusée si le quota du rang visé est plein --- */
+/* Gold to raise a building to this rank. The dwellings of Olympus, people of heroes, pay less (docs/05) ; in a challenge of the gods and in the introduction, evolveCut is 0. */
+function evolveCost(p, defId, rank) { return Math.round(demeureParams(defId, rank).cost * (BUILDING_DEFS[defId].type === 'recruit' && rank > 1 ? 1 - ((p && p.evolveCut) || 0) : 1)); }
 function canEvolve(world, p, b, byCard) {
   if (!b || (b.type !== 'recruit' && b.type !== 'tower')) return null;
   const nr = b.rankNum + 1;
   if (nr > RANK_MAX) return null;
   if (b.type === 'recruit' && demeuresAtRank(world, p, nr) >= rankQuota(nr)) return { ok: false, why: 'Quota du rang visé atteint' };
   if (p.cards && !byCard) return { ok: false, why: 'Il faut la carte de ce rang' };   // docs/18 : une carte par montée, demeures et tours
-  return { ok: true, rank: tierOfRank(nr), rankNum: nr, cost: demeureParams(b.defId, nr).cost };
+  return { ok: true, rank: tierOfRank(nr), rankNum: nr, cost: evolveCost(p, b.defId, nr) };
 }
 
 function evolveBuilding(world, p, b, byCard) {
@@ -259,7 +262,7 @@ function evolveBuilding(world, p, b, byCard) {
     // Économie de demeure PAR RANG : la production et le revenu suivent le nouveau rang (rétro-compatible si défauts).
     const ep = demeureParams(b.defId, c.rankNum);
     b.interval = ep.interval; if (b.spawnTimer > b.interval) b.spawnTimer = b.interval; b.income = ep.income;
-    b.maxHp += CFG.dwelling.perRank; b.hp += CFG.dwelling.perRank;
+    const more = Math.round(CFG.dwelling.perRank * (b.solid || 1)); b.maxHp += more; b.hp += more;
   }
   fxRing(b.x, b.y - 10, RANK_AURA[c.rank], 26);
   fxBurst(b.x, b.y - 10, RANK_AURA[c.rank], 14, 50);
@@ -281,7 +284,7 @@ function evolvePlan(world, p, list, gold) {
     if (nr > RANK_MAX) why = 'Déjà au rang max';
     else if (home && count[nr] >= rankQuota(nr)) why = 'Quota du rang visé atteint';
     else if (p.cards) why = 'Il faut la carte de ce rang';
-    else { cost = demeureParams(b.defId, nr).cost; if (plan.cost + cost > gold) why = "Pas assez d'or"; }
+    else { cost = evolveCost(p, b.defId, nr); if (plan.cost + cost > gold) why = "Pas assez d'or"; }
     if (why) { if (!plan.why) plan.why = why; continue; }
     if (home) { count[nr]++; count[b.rankNum]--; }
     plan.list.push(b); plan.cost += cost;
@@ -2461,6 +2464,7 @@ function damage(world, target, amount, attack, attacker) {
   if (target.creatureId) onWound(world, target, lost, attacker);   // Gleipnir, vajra
   if (target.dead && target.creatureId && attacker && attacker.creatureId) drinkBlood(world, attacker, target);
   if (attacker && world.skilled) skillStruck(world, attacker, target, lost, !attacker.projectile && attack !== 'magie');
+  if (target.dead && target.creatureId && attacker && attacker.creatureId) lastBlow(world, target, attacker, attack);
   target.flash = 0.12;
   const isUnit = !!target.creatureId, isSanc = target.kind === 'sanctuaire';
   const fy = isSanc ? target.y - 30 : (isUnit ? target.y - 16 : target.y - 28);
@@ -2485,6 +2489,15 @@ function damage(world, target, amount, attack, attacker) {
  * aucun état de sim et n'utilise jamais world.rng. Garde typeof : Sound absent/inerte en headless/serveur. */
 let simQuiet = false;   // online, while a cut is made up for (js3d/duel.js): no sound
 function sfxCombat(fn, a, b) { if (!simQuiet && typeof Sound !== 'undefined' && Sound && Sound[fn]) Sound[fn](a, b); }
+
+/* Asgard, people without fear of death (docs/05): a creature killed hand to hand strikes its killer once more. Neither a shot, a spell, a tower
+ * nor a power is answered ; a last blow never calls for another, since the one who gives it is dead. */
+function lastBlow(world, fallen, killer, attack) {
+  if (!FACTIONS[world.players[fallen.side].faction].specialty.lastBlow || !fullGame(world) || killer.dead || killer.side === fallen.side || isRangedHit(attack, killer)) return;
+  if (SimMath.hypot(fallen.x - killer.x, fallen.y - killer.y) > killer.range + (killer.spearWall ? CFG.phalange.spearRangeBonus : 0) + 10) return;   // same reach as a blow that lands
+  fxFloat(fallen.x, fallen.y - 22, tr('Dernier coup'), '#cfe8ff'); sfxCombat('unitHit', fallen, killer);
+  damage(world, killer, fallen.dmg, fallen.attack, fallen);
+}
 
 function handleDeath(world, target) {
   if (target.kind === 'sanctuaire') {

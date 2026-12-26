@@ -29,7 +29,8 @@ const MFDeckUI = (function () {
     sva_naga: tr('Nagas'), sva_garuda: tr('Oiseaux'), sva_rakshasa: tr('Rakshasas'), sva_vanara: tr('Vanaras'), sva_elephant: tr('Éléphants'), sva_gandharva: tr('Gandharvas'),
   }[ref] || BUILDING_DEFS[ref].nom);
   /* Choice of the pantheon, in the header of the three screens, once there are two. */
-  const skies = () => { const l = MFCollection.skies(); return l.length < 2 ? '' : `<div class="mfd-skies" role="group" aria-label="${esc(tr('Panthéon'))}">${l.map((id) => `<button type="button" data-act="deck-sky" data-id="${id}" aria-pressed="${id === sky()}" aria-label="${esc(FACTIONS[id].nom)}" title="${esc(FACTIONS[id].nom)}">${img(ART + 'card-' + id + '.jpg')}</button>`).join('')}</div>`; };
+  const people = (id) => fill(tr('{0}. {1}'), tr(FACTIONS[id].specialty.nom), specialtyText(id));   // its specialty (docs/05)
+  const skies = () => { const l = MFCollection.skies(); return l.length < 2 ? '' : `<div class="mfd-skies" role="group" aria-label="${esc(tr('Panthéon'))}">${l.map((id) => `<button type="button" data-act="deck-sky" data-id="${id}" aria-pressed="${id === sky()}" aria-label="${esc(FACTIONS[id].nom)}" title="${esc(FACTIONS[id].nom + ' · ' + people(id))}">${img(ART + 'card-' + id + '.jpg')}</button>`).join('')}</div>`; };
   const lineages = (d) => FACTIONS[d.faction].lineages.map((l) => l.creatureId).concat(towersOf(d.faction));   // one tab, one row: the tower too
   const total = (d) => { const t = MFDecks.count(d); return t.terre + t.ciel; };
   const btn = (act, id, label, cls, off) => `<button type="button"${cls ? ` class="${cls}"` : ''} data-act="${act}" data-id="${id}"${off ? ' aria-disabled="true"' : ''}>${esc(label)}</button>`;
@@ -309,7 +310,7 @@ const MFDeckUI = (function () {
       return `<button type="button" class="${id === going ? 'is-going' : id === ask ? 'is-asked' : ''}" style="--i:${i}" data-act="lot-table" data-id="${id}" aria-pressed="${id === (going || ask)}">${id === going ? MFMenu.burst() : ''}${inner}</button>`;
     };
     return `<div class="mfd-skycards" role="group" aria-label="${esc(tr('Choisissez un ciel'))}">${ids.map(card).join('')}</div>`
-      + (ask ? `<div class="mfd-open"><p><b>${esc(FACTIONS[ask].nom)}</b> ${esc(tr('Un panthéon, avec son deck de départ.'))}</p>${pay('faction', LOTS.faction, tr('Ouvrir ce ciel'))}</div>`
+      + (ask ? `<div class="mfd-open"><p><b>${esc(FACTIONS[ask].nom)}</b> ${esc(tr('Un panthéon, avec son deck de départ.'))}<br>${esc(people(ask))}</p>${pay('faction', LOTS.faction, tr('Ouvrir ce ciel'))}</div>`
         : `<ul class="mfd-later" aria-label="${esc(tr('À venir'))}">${UPCOMING_SKIES.map((u) => `<li>${img(ART + 'card-dos.jpg')}<span><b>${esc(u.nom)}</b><small>${esc(tr('À venir'))}</small></span></li>`).join('')}</ul>`);   // the purchase takes the place of the pantheons to come
   }
   // Lineages known to the player ; those of a lot not shown yet stay a secret.
@@ -351,7 +352,7 @@ const MFDeckUI = (function () {
   function boon() {
     const total = DECK_RULES.pile * 2, F = first && FACTIONS[first.sky], box = (title, body) => `<section class="mfd-boon"><h2>${esc(title)}</h2>${body}</section>`, p = (s) => `<p>${esc(s)}</p>`;
     if (!first) return box(tr('Votre premier deck'), p(fill(tr("Choisissez un ciel. Vous recevrez {0} de ses cartes, tirées au hasard. C'est offert, une seule fois."), total)) + p(fill(tr("Les autres ciels s'ouvriront plus tard, pour {0} Braises chacun."), num(LOTS.faction))));
-    if (!first.n) return box(F.nom, `<div class="mfd-kin">${F.lineages.map((L) => `<figure><img src="${portrait(L.creatureId, 1)}" alt="" draggable="false"><figcaption>${esc(lineage(L.creatureId))}</figcaption></figure>`).join('')}</div>` + p(fill(tr('Le hasard choisira {0} de ces lignées pour votre deck.'), FIRST_DECK.tops.length)) + btn('lot-gift', '', fill(tr('Choisir ce ciel et recevoir {0} cartes'), total), 'mfd-pay'));
+    if (!first.n) return box(F.nom, p(people(first.sky)) + `<div class="mfd-kin">${F.lineages.map((L) => `<figure><img src="${portrait(L.creatureId, 1)}" alt="" draggable="false"><figcaption>${esc(lineage(L.creatureId))}</figcaption></figure>`).join('')}</div>` + p(fill(tr('Le hasard choisira {0} de ces lignées pour votre deck.'), FIRST_DECK.tops.length)) + btn('lot-gift', '', fill(tr('Choisir ce ciel et recevoir {0} cartes'), total), 'mfd-pay'));
     if (!first.shown) return box(F.nom, p(tr('Votre premier deck')));
     return box(tr('Votre deck est prêt'), p(fill(tr('{0} cartes de niveau 1 : {1}, et des tours.'), total, kin().map(lineage).join(', '))) + p(tr('Vous pourrez le modifier quand vous voulez, dans « Decks ».')) + btn('lot-deck', '', tr('Voir mon deck'), 'mfd-pay'));
   }

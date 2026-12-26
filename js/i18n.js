@@ -3651,7 +3651,19 @@
     "Une pesée toutes les {0} s": "One weighing every {0} s",
     "Visée à la main possible": "Can be aimed by hand",
     "Les pouvoirs divins forment une pioche à part, de {0} cartes au plus, {1} pour Svarga, une seule de chaque.": "Divine powers form a pile of their own, of {0} cards at most, {1} for Svarga, one of each.",
-    "Svarga, peuple pieux, a un emplacement et une pioche de plus, à {0} minutes.": "Svarga, a devout people, has one more place and one more draw, at {0} minutes.",
+    "Svarga, peuple des offrandes, a un emplacement et une pioche de plus, à {0} minutes.": "Svarga, people of offerings, has one more place and one more draw, at {0} minutes.",
+    "Peuple de héros": "People of heroes",
+    "Peuple bâtisseur": "People of builders",
+    "Peuple sans peur de la mort": "People without fear of death",
+    "Peuple des offrandes": "People of offerings",
+    "Monter une demeure d'un rang coûte {0} % d'or en moins.": "Raising a dwelling by one rank costs {0}% less gold.",
+    "Ses demeures et ses tours ont {0} % de vie en plus.": "Its dwellings and towers have {0}% more health.",
+    "Tuée au corps à corps, une créature rend un dernier coup à celle qui l'abat.": "Killed hand to hand, a creature strikes its killer one last time.",
+    "Un pouvoir divin de plus par partie.": "One more divine power per game.",
+    "Dernier coup": "Last blow",
+    "Un deck ne sert qu'un ciel, et chaque peuple a sa spécialité.": "A deck serves a single sky, and each people has its specialty.",
+    "Olympe, peuple de héros, paie {0} % de moins pour ses demeures.": "Olympus, a people of heroes, pays {0}% less for its dwellings.",
+    "{0}. {1}": "{0}. {1}",
     /* DICT_EN_END */
   });
 
@@ -7213,7 +7225,19 @@
     "Une pesée toutes les {0} s": "每 {0} 秒称量一次",
     "Visée à la main possible": "可手动瞄准",
     "Les pouvoirs divins forment une pioche à part, de {0} cartes au plus, {1} pour Svarga, une seule de chaque.": "神力自成一个牌堆，最多 {0} 张，斯瓦尔加为 {1} 张，每种仅一张。",
-    "Svarga, peuple pieux, a un emplacement et une pioche de plus, à {0} minutes.": "斯瓦尔加是虔诚的民族，多一个位置，并在第 {0} 分钟多抽取一次。",
+    "Svarga, peuple des offrandes, a un emplacement et une pioche de plus, à {0} minutes.": "斯瓦尔加是献祭之民，多一个位置，并在第 {0} 分钟多抽取一次。",
+    "Peuple de héros": "英雄之民",
+    "Peuple bâtisseur": "建造之民",
+    "Peuple sans peur de la mort": "无惧死亡之民",
+    "Peuple des offrandes": "献祭之民",
+    "Monter une demeure d'un rang coûte {0} % d'or en moins.": "兵舍每升一阶，所需金币减少 {0}%。",
+    "Ses demeures et ses tours ont {0} % de vie en plus.": "兵舍和塔的生命值提高 {0}%。",
+    "Tuée au corps à corps, une créature rend un dernier coup à celle qui l'abat.": "在近战中被杀的生物，会对击杀者还以最后一击。",
+    "Un pouvoir divin de plus par partie.": "每局多一个神力。",
+    "Dernier coup": "最后一击",
+    "Un deck ne sert qu'un ciel, et chaque peuple a sa spécialité.": "一副卡组只侍奉一片天空，每个民族都有自己的专长。",
+    "Olympe, peuple de héros, paie {0} % de moins pour ses demeures.": "奥林匹斯是英雄之民，其兵舍升阶费用减少 {0}%。",
+    "{0}. {1}": "{0}。{1}",
     /* DICT_ZH_END */
   });
 

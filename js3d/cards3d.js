@@ -194,7 +194,7 @@ const Cards3D = (function () {
   function burn(card) {
     if (Tutorial.refuses('burn')) return;
     const q = pos.get(card.uid); if (q) gone = { card: card, q: Object.assign({}, q), t: 0 };
-    sendCard({ k: 'burn', uid: card.uid }, (r) => { if (!r.ok) { gone = null; return; } Sound.upgrade(); toast(tr('Carte rendue au destin') + '  +' + burnGain(card) + '◆'); pos.delete(card.uid); });
+    sendCard({ k: 'burn', uid: card.uid }, (r) => { if (!r.ok) { gone = null; return; } Sound.upgrade(); toast(tr('Carte rendue au destin') + '  +' + burnGain(card, player()) + '◆'); pos.delete(card.uid); });
   }
   function drop() {
     const card = grabbed(), g = grab; grab = null; hideGhost();
@@ -428,7 +428,7 @@ const Cards3D = (function () {
     if (shown < 0.02) { shown = 0; if (!gone) return; }
     if (gone && (gone.t += dt / GONE_T) >= 1) gone = null;
     const k = gone ? gone.t : 0, card = gone ? gone.card : grabbed();
-    if (card) gain = burnGain(card);   // kept while the wheel fades out
+    if (card) gain = burnGain(card, player());   // kept while the wheel fades out
     FateWheel.draw(g, L.burn, dt, heat, Math.sin(Math.PI * k), shown, tr('Rendre au destin'), '+' + gain + ' ◆');
     if (!gone) return;
     const q = gone.q; q.x += (at.x - q.x) * ease(14, dt); q.y += (at.y - q.y) * ease(14, dt); q.s += (0.02 - q.s) * ease(5, dt); q.a = 1 - Math.pow(k, 4);

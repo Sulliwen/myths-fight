@@ -142,11 +142,11 @@ function handCard(p, uid) { return p.cards.hand.find(card => card.uid === uid) |
 function takeFromHand(p, card) { p.cards.hand.splice(p.cards.hand.indexOf(card), 1); }
 
 /* Gold given back for a card returned to fate: a share of what it costs to play. */
-function burnGain(card) { return Math.round(cardCost(null, card) * CFG.cards.burnRefund); }
+function burnGain(card, p) { return Math.round(cardCost(p, card) * CFG.cards.burnRefund); }
 function burnCard(p, uid) {
   const card = handCard(p, uid);
   if (!card) return { ok: false };
-  const gold = burnGain(card);
+  const gold = burnGain(card, p);
   takeFromHand(p, card); discardCard(p, card); p.gold += gold;
   return { ok: true, gold: gold };
 }
@@ -155,7 +155,7 @@ function cardCost(p, card) {
   const K = CARD_KINDS[card.kind];
   if (card.kind === 'artefact') return CFG.cards.artefactCost;
   if (K.target === 'sol') return BUILDING_DEFS[card.ref].cost;
-  return K.target === 'batiment' ? demeureParams(card.ref, card.rank).cost : 0;
+  return K.target === 'batiment' ? evolveCost(p, card.ref, card.rank) : 0;
 }
 
 /* Buildings that can receive this card. A rank: same lineage, or same tower, exactly one rank below. An artefact: a dwelling whose creature can carry it, without one yet, and whose lineage does not have this one. */
@@ -211,7 +211,7 @@ function playCard(world, p, uid, target) {
 function nextRankCard(world, p, b) {
   const rank = b.rankNum + 1;
   if (rank > RANK_MAX) return null;
-  return { rank: rank, cost: demeureParams(b.defId, rank).cost, card: p.cards.hand.find(c => c.kind === 'rang' && c.rank === rank && c.ref === b.defId) || null };
+  return { rank: rank, cost: evolveCost(p, b.defId, rank), card: p.cards.hand.find(c => c.kind === 'rang' && c.rank === rank && c.ref === b.defId) || null };
 }
 
 /* Magnet: the valid spot closest to (x, y), within `reach` (world units), or null. Tries the point itself, then flush
