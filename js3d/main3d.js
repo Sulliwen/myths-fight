@@ -79,7 +79,7 @@ function startWarGame(W) { newGame(W.players[W.you].faction, 'debutant', { right
 // Relance la partie en cours avec les mêmes panthéons (et le même niveau d'IA).
 function restartGame() {
   const l = world.players.left, r = world.players.right;
-  if (world.trial) startTrialGame(world.trial.sky, world.trial.index); else if (world.tutorial) startTutorial(); else if (world.sandbox) startSandbox(l.faction, r.faction); else startGame(l.faction, r.aiLevel, r.faction);
+  if (world.trial) startTrialGame(world.trial.sky, world.trial.index); else if (world.tutorial) startTutorial(); else if (world.sandbox) startSandbox(l.faction, r.faction); else startGame(l.faction, r.aiLevel, AI_LEVELS[r.aiLevel].randomFoe && world.state === 'over' ? '' : r.faction);   // a new game against the Divine AI is a new draw (docs/06)
 }
 // L'introduction : une vraie partie, expliquée pas à pas (js3d/tutorial.js, docs/06).
 function startTutorial() {
@@ -1382,6 +1382,7 @@ function recordWin() {
     world.spoils = MFCollection.duelOver(won, foe.aiLevel, world.t);
     if (won) world.spoils.conquest = MFCollection.conquer(foe.faction, foe.aiLevel);   // may open its pantheon: this victory then has its loot
     if (won && !MFCollection.open(foe.faction)) world.spoils.shut = foe.faction;   // nothing can be taken from a people whose pantheon is closed
+    else if (won && MFCollection.mine().length > (AI_LEVELS[foe.aiLevel].lootSkies || Infinity)) world.spoils.weaned = true;   // the easiest AI only helps a beginner (docs/17 « Butin »)
     else if (won && foe.cards) { world.spoils.tier = lootTier(world, player().side); MFCollection.addLoot(foe.faction, foe.cards.deck, LOTS.loot[world.spoils.tier]); }
   }
   if (world.sandbox || world.winner !== player().side) return;

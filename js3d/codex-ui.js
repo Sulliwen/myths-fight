@@ -70,11 +70,12 @@ const CodexUI = (function () {
       tr("Chaque lignée a son arbre : quinze compétences sur trois branches. À gauche on attaque, au milieu on gêne l'ennemi, à droite on tient.")]) + go('decks', '', tr('Decks'), 'decks') },
     { art: 'sortelle.jpg', at: 40, title: () => tr('Obtenir des cartes'), body: () => list([
       fill(tr("Battre l'IA : vous piochez {0} à {1} cartes de rang I ou II dans son deck, selon l'ampleur de la victoire, si vous avez ouvert son ciel."), LOTS.loot[0], LOTS.loot[2]),
+      fill(tr("L'IA {0} ne laisse prendre ses cartes que tant que vous n'avez ouvert qu'un ciel."), AI_LEVELS.debutant.nom),
       fill(tr('Battre un joueur : si vos deux decks sont en jeu, le gagnant pioche dans celui du perdant. Pour miser, il faut {0} cartes du ciel joué, et avoir ouvert le ciel adverse.'), STAKE_MIN),
       fill(tr('La Cartomancienne : {0} cartes pour {1} Braises au hasard, ou pour {2} dans la lignée de votre choix.'), LOTS.cards, LOTS.any, LOTS.chosen),
       fill(tr('{0} cartes identiques et libres en font une du rang suivant, ou la même, un niveau plus haut.'), LOTS.fuse),
       fill(tr('Un nouveau panthéon coûte {0} Braises et arrive avec son deck. Chaque niveau de votre profil offre {1} Braises.'), LOTS.faction, XP.embers),
-      tr("Dans L'Arène, l'adversaire est tiré au hasard parmi les autres peuples. Vous pouvez aussi le choisir, votre propre peuple compris."),
+      fill(tr("Dans L'Arène, l'adversaire est tiré au hasard parmi les autres peuples. Vous pouvez aussi le choisir, votre propre peuple compris, sauf contre l'IA {0}."), AI_LEVELS[LOTS.conquest.level].nom),
       fill(tr("Battre un peuple {0} fois contre l'IA {1} ouvre aussi son ciel, sans rien payer."), LOTS.conquest.wins, AI_LEVELS[LOTS.conquest.level].nom)])
       + table(tr('Rang'), [1, 2, 3, 4, 5, 6].map((r) => NUMERALS[r]), [[tr('Lot du hasard'), LOTS.odds.any.map((v) => cell(v + ' %'))], [tr('Lot par lignée'), LOTS.odds.chosen.map((v) => cell(v + ' %'))]]) + go('codex-lots', '', tr('Cartomancienne'), 'decks') },
     { art: 'card-duel.jpg', title: () => tr('Attaques et armures'), body: () => `<p>${esc(tr("Une attaque blesse plus ou moins selon l'armure qu'elle rencontre."))}</p>`

@@ -570,6 +570,8 @@ const CFG = {
  * Niveaux d'IA (docs/06) — noms thématiques calqués sur les rangs (docs/03).
  * Ces réglages FONT FOI pour le comportement de l'IA ; ai.js les consomme.
  * « à équilibrer ».
+ *   lootSkies  : elle ne laisse piocher dans son deck que tant que le joueur n'a pas ouvert plus de ciels que cela (docs/17 « Butin »).
+ *   randomFoe  : son peuple est toujours tiré au sort, le joueur ne peut pas le choisir (docs/06).
  *   difficulty : 1 = 100 % (Mythique, référence). La cadence de construction
  *                est inversement proportionnelle : 50 % → ×2 plus lent, 25 % → ×4.
  *   cardPace   : la même cadence dans une partie avec cartes, si elle diffère. Une carte arrive toutes les 20 s : à 25 % (une action toutes les 10 à 17 s), l'IA jouait tout
@@ -591,7 +593,7 @@ const AI_POWER_FROM = 3, AI_POWER_SHARE = 0.4, AI_POWER_MAX = 2;   // rang de de
 const AI_LEVELS = {
   debutant: {
     nom: 'Mortelle', desc: 'Apprentissage (10 %) : très lent, reste au rang Mortel, pas de pouvoir divin.',
-    difficulty: 0.25, cardPace: 0.1, evolve: 2, sanctuary: false, cast: false, points: 0.5,
+    lootSkies: 1, difficulty: 0.25, cardPace: 0.1, evolve: 2, sanctuary: false, cast: false, points: 0.5,
     deck: { lines: [[5, 2, 4, 3], [4, 2, 3, 3], [3, 1, 3, 3]], tower: [2, 1, 1] },   // she stays at ranks 1 and 2: more dwellings
   },
   mortelle: {
@@ -602,7 +604,7 @@ const AI_LEVELS = {
   },
   mythique: {
     nom: 'Divine', desc: 'Difficulté maximale (100 %) : build soutenu, 1 Légendaire, sorts agressifs.',
-    difficulty: 1.0, evolve: 7, sanctuary: true, points: 1,
+    randomFoe: true, difficulty: 1.0, evolve: 7, sanctuary: true, points: 1,
     cast: true, castMin: 4, castWait: 1.5, castPad: 4.0, rhythm: 0.85,
     deck: { lines: [[4, 3, 4, 2, 2, 1, 1], [3, 2, 2, 2, 1], [2, 1, 2, 2], [1, 1]], tower: [3], ranks: 3, powers: 6, artefacts: 1 },
   },
