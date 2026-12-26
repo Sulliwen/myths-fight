@@ -329,7 +329,8 @@ function updateAI(p, world, dt) {
   p.ai.buildT -= dt;
   if (p.ai.buildT <= 0) {
     const aside = p.ai.wish == null ? 0 : p.ai.purse; p.gold -= aside;
-    p.ai.buildT = rr(world.rng, AI_BUILD_BASE[0] / lvl.difficulty, AI_BUILD_BASE[1] / lvl.difficulty);
+    const pace = (p.cards && lvl.cardPace) || lvl.difficulty;
+    p.ai.buildT = rr(world.rng, AI_BUILD_BASE[0] / pace, AI_BUILD_BASE[1] / pace);
     if (p.cards) aiPlayCards(world, p, lvl);
     else if (!aiTryEvolve(world, p, lvl)) {
       const type = aiPickBuild(world, p);

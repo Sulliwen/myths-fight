@@ -563,6 +563,8 @@ const CFG = {
  * « à équilibrer ».
  *   difficulty : 1 = 100 % (Mythique, référence). La cadence de construction
  *                est inversement proportionnelle : 50 % → ×2 plus lent, 25 % → ×4.
+ *   cardPace   : la même cadence dans une partie avec cartes, si elle diffère. Une carte arrive toutes les 20 s : à 25 % (une action toutes les 10 à 17 s), l'IA jouait tout
+ *                ce qu'elle piochait, aussi vite qu'à 100 %. Sans cartes (introduction), difficulty seul compte.
  *   evolve     : rang maximal (1..7) jusqu'où l'IA fait évoluer ses demeures
  *   sanctuary  : améliore-t-elle son Sanctuaire (puissance/cooldown/faveur) ?
  *   cast       : lance-t-elle des pouvoirs divins ? (false → jamais, ex. Débutant)
@@ -578,8 +580,8 @@ const AI_BUILD_BASE = [2.4, 4.2];   // cadence de construction à 100 % (Mythiqu
 const AI_POWER_FROM = 3, AI_KHEMET_POWER_FROM = 2, AI_POWER_SHARE = 0.4, AI_POWER_MAX = 2;   // rang de demeure à partir duquel l'IA met de côté pour un pouvoir divin ou en pose la carte (dès le rang 2 pour la carte de Khemet), part de son revenu, achats au plus par partie. « à équilibrer »
 const AI_LEVELS = {
   debutant: {
-    nom: 'Débutant', desc: 'Apprentissage (25 %) : très lent, reste au rang Mortel, pas de pouvoir divin.',
-    difficulty: 0.25, evolve: 2, sanctuary: false, cast: false, points: 0.5,
+    nom: 'Débutant', desc: 'Apprentissage (10 %) : très lent, reste au rang Mortel, pas de pouvoir divin.',
+    difficulty: 0.25, cardPace: 0.1, evolve: 2, sanctuary: false, cast: false, points: 0.5,
     deck: { lines: [[5, 2, 4, 3], [4, 2, 3, 3], [3, 1, 3, 2]], tower: [2, 1, 1], powers: 1 },   // she stays at ranks 1 and 2: more dwellings
   },
   mortelle: {
