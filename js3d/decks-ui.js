@@ -222,7 +222,7 @@ const MFDeckUI = (function () {
 
   /* --- Fortune teller --- */
   // She is mute (docs/15): these lines tell what she does, never what she says.
-  const gesture = () => (giving() ? (first && first.shown ? tr('Elle retourne vos quarante cartes, et les pousse vers vous.') : first ? tr('Elle glisse cette carte vers vous, et attend un signe.') : tr('Elle pose ses ciels devant vous, face visible. Lequel sera le vôtre ?')) : said === 1 ? tr('Elle retourne vos cartes, et les pousse vers vous.') : said === 5 ? tr('Vos cartes ont rejoint votre collection.') : said === 2 ? tr('Elle étale cinq paquets, et attend votre main.') : said === 3 ? tr("Elle tend la paume : les Braises d'abord.")
+  const gesture = () => (giving() ? (first && first.shown ? tr('Elle retourne vos quarante cartes, et les pousse vers vous.') : first ? tr('Elle glisse ces cartes vers vous, et attend un signe.') : tr('Elle pose ses ciels devant vous, face visible. Lequel sera le vôtre ?')) : said === 1 ? tr('Elle retourne vos cartes, et les pousse vers vous.') : said === 5 ? tr('Vos cartes ont rejoint votre collection.') : said === 2 ? tr('Elle étale cinq paquets, et attend votre main.') : said === 3 ? tr("Elle tend la paume : les Braises d'abord.")
     : said === 4 ? fill(tr('Elle recompte, et secoue la tête : il vous manque {0} Braises. Chaque combat en rapporte.'), num(lack))
       : step === 'skies' ? (ask ? tr('Elle tapote la carte restée de dos : ce ciel est encore fermé.') : tr('Elle pose une carte par ciel, et attend votre choix.'))
         : step === 'lineages' ? tr('Elle étale les lignées de ce ciel. Laquelle voulez-vous ?') : tr('La Cartomancienne ne dit pas un mot. Ses cartes parlent pour elle.'));
