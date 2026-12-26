@@ -4,6 +4,8 @@
  * The lesson on decks (js3d/deck-lesson.js) borrows her sheet from here.
  * The rules are those of sim.js. This file only stops time while she speaks, stages the enemy, hands out the gold a
  * step needs, and refuses the orders that would skip a lesson.
+ * One sheet, one idea: its title, its text and its goals say the same thing. What can wait is not a lesson: it is a piece of advice of the
+ * last battle (tip), given when it is of use.
  *
  * A step: { part, title, text, … } — see STEPS. With goals it ends when they are all met ; without, on « Continuer ».
  *   live   time runs (otherwise the world is still)      cam    where the view goes : { x, y, zoom = share of the usual width }
@@ -23,7 +25,7 @@ const Tutorial = (function () {
   const GIFT = 300;             // gold given for the last lesson
   const OPENING = [HOME + '.1', ARCHERS + '.1', TOWER + '.1', HOME + '.2', HOME + '.3'], LAST_HAND = ['oly_limier.1', HOME + '.1', ARCHERS + '.2'];   // cards the lessons ask for, in this order ; cards added for the last one
   const FIRST_DRAW = 2.5;       // s: the card of the lesson on piles comes sooner
-  const PARTS = 7, CHECK_T = 0.9, FLY_T = 1.5, TIP_T = 7, SLOW_FIGHT = 40;
+  const PARTS = 7, CHECK_T = 0.9, FLY_T = 1.5, TIP_T = 7, READ_T = 5, SLOW_FIGHT = 40;   // READ_T: s left to read a sheet whose goal may be met at once
   const WIDEST = 80;           // step « Parcourir la route »: widest view (world units). Beyond 86 the whole road fits the screen and nothing scrolls any more
   const ROAD_VIEW = 58;        // same step, view at the start: room to come closer and to move away, on a phone too
   const AIM_ROOM = 90;         // Lightning: a click this close to the group (sim units), the arrow above it included, strikes its middle
@@ -87,23 +89,9 @@ const Tutorial = (function () {
   }
 
   /* --- Large sheets --- */
-  const ROLE_NOTE = {
-    oly_hoplite: () => tr("Première ligne. Solide, il tient la route."),
-    oly_chasseur: () => tr("Tireuses. Elles frappent de loin, mais tombent vite."),
-    oly_limier: () => tr("Bêtes rapides, bon marché. Elles sont les premières au combat."),
-    oly_serpent: () => tr("Magie. Leur venin traverse les armures lourdes."),
-    oly_geant: () => tr("Colosses. Lents et chers, très durs à abattre."),
-    oly_gorgone: () => tr("Tireuses. Leurs pouvoirs ralentissent, puis pétrifient."),
-    oly_tour: () => tr("Tour de défense. Aucune créature, aucun revenu : elle tire."),
-  };
-  function cardsBoard() {
-    return `<ul class="mft-cards">${FACTIONS.olympe.buildOrder.map((id) => { const d = BUILDING_DEFS[id];
-      return `<li${d.type === 'tower' ? ' class="is-tower"' : ''}><img src="assets/ui/build-icons/${id}.png" alt=""><b>${esc(d.nom)}</b><i>${fill(esc(tr('{0} or')), d.cost)}</i><span>${esc(ROLE_NOTE[id]())}</span></li>`; }).join('')}</ul>`;
-  }
   function ranksBoard() {
     const tiers = [[1, 2, tr('Mortel'), tr("Un homme, rien de plus.")], [3, 4, tr('Surnaturel'), tr("Le mythe devient vrai.")], [5, 6, tr('Mythologique'), tr("Un héros des grands récits.")], [7, 7, tr('Divin'), tr("Un dieu descend dans l'Arène.")]];
-    return `<ol class="mft-ranks">${tiers.map(([a, b, name, note], i) => `<li><img src="assets/ui/menus/tier-${i + 1}.jpg" alt=""><b>${esc(name)}</b><i>${esc(a === b ? fill(tr('Rang {0}'), a) : fill(tr('Rangs {0} et {1}'), a, b))}</i><strong>${esc(creatureName(HOME, a))}</strong><span>${esc(note)}</span></li>`).join('')}</ol>`
-      + `<p class="mft-quota"><span>${esc(tr('Places par rang'))}</span>${[1, 2, 3, 4, 5, 6, 7].map((r) => `<i><small>${r}</small>${CFG.rankQuota[r]}</i>`).join('')}</p>`;
+    return `<ol class="mft-ranks">${tiers.map(([a, b, name, note], i) => `<li><img src="assets/ui/menus/tier-${i + 1}.jpg" alt=""><b>${esc(name)}</b><i>${esc(a === b ? fill(tr('Rang {0}'), a) : fill(tr('Rangs {0} et {1}'), a, b))}</i><strong>${esc(creatureName(HOME, a))}</strong><span>${esc(note)}</span></li>`).join('')}</ol>`;
   }
 
   /* --- The lessons --- */
@@ -118,10 +106,8 @@ const Tutorial = (function () {
     { part: 1, wide: true, title: () => tr("Bienvenue dans l'Arène"), next: () => tr('Commencer'),
       text: () => [tr("Je suis Athéna. Khemet veut régner sur cet âge, et l'Olympe vous a choisi pour champion. Sept leçons, et la dernière est une bataille : je reste à vos côtés."),
         ['note', tr("Myths Fight est en cours de développement. Des parties importantes du jeu manquent encore ; je vous les dirai à la fin.")]] },
-    { part: 1, title: () => tr('Votre Sanctuaire'), right: true, cam: () => ({ x: 60, zoom: 0.8 }), pin: (w) => above(w.players.left.sanctuaire, 6), spot: () => '.mfh-camp.is-left',
-      text: () => [tr("Le Parthénon est le cœur de votre camp. S'il tombe, vous perdez."), tr("Sa vie s'affiche en haut de l'écran.")] },
     { part: 1, title: () => tr('Le but du jeu'), cam: () => ({ x: MAP_W - 60, zoom: 0.8 }), pin: (w) => above(w.players.right.sanctuaire, 6), spot: () => '.mfh-camp.is-right',
-      text: () => [tr("Au bout de la route se dresse la Grande Pyramide, le Sanctuaire de Khemet."), tr("Détruisez-la, et la victoire est à vous. Il n'y a pas d'autre moyen de gagner.")] },
+      text: () => [tr("Au bout de la route se dresse la Grande Pyramide, le Sanctuaire de Khemet."), tr("Détruisez-la, et la victoire est à vous. Mais si le Parthénon, votre Sanctuaire, tombe le premier, vous perdez.")] },
     { part: 1, title: () => tr('Parcourir la route'), free: true, allow: {}, cam: () => ({ x: MAP_W / 2, zoom: Math.min(1.3, ROAD_VIEW / defaultZoom(window.innerWidth)) }),
       text: () => [touch() ? tr("Glissez un doigt pour déplacer la vue. Écartez deux doigts pour l'approcher.") : tr("Poussez la souris contre un bord de l'écran, ou tenez une flèche du clavier. La molette approche et éloigne la vue.")],
       enter: (w, S) => { S.moved = 0; S.zoomed = 0; S.px = panX; S.pz = panZ; S.z = zoom; },
@@ -129,25 +115,21 @@ const Tutorial = (function () {
       goals: () => [[tr('Déplacer la vue'), (w, S) => S.moved > 8], [tr('Approcher ou éloigner la vue'), (w, S) => S.zoomed > 0.06]] },
 
     /* 2. Gold and dwellings */
-    { part: 2, title: () => tr("L'or"), spot: () => '.mfh-gold', cam: () => ({ x: 130, zoom: 0.8 }),
-      text: () => [fill(tr("Tout se construit avec de l'or. Vous en recevez {0} toutes les {1} secondes, sans rien faire."), CFG.incomeBase, CFG.incomeTick), tr("C'est peu. À vous d'augmenter ce revenu.")] },
-    { part: 2, title: () => tr('Votre main'), spot: () => '#hand',
+    { part: 2, title: () => tr('Votre main'), spot: () => '#hand', cam: () => ({ x: 130, zoom: 0.8 }),
       text: () => [tr("Voici vos premières cartes. Le prix en or est écrit sur chacune."), tr("Une carte de rang I construit un bâtiment, le plus souvent une demeure. Une demeure produit toujours la même lignée de créatures, sans s'arrêter.")] },
     buildStep(HOME, { part: 2, title: () => tr('Votre première demeure'), at: (w) => freeSpot(w, HOME, 170, 132),
       text: () => [touch() ? tr("Glissez la carte du Gymnase vers votre camp, sur l'herbe, puis lâchez-la.") : tr("Cliquez sur la carte du Gymnase, puis sur l'herbe de votre camp. Vous pouvez aussi l'y glisser.")] }),
     { part: 2, title: () => tr("Construire, c'est investir"), pin: (w) => above(mine(w, HOME), 4), cam: (w) => ({ x: mine(w, HOME).x, y: mine(w, HOME).y, zoom: 0.7 }), spot: () => '.mfh-gold',
-      text: () => { const d = BUILDING_DEFS[HOME]; return [fill(tr("Le Gymnase forme un Hoplite toutes les {0} secondes."), num(d.interval)), fill(tr("Il ajoute aussi {0} or à chacun de vos versements. Plus vous avez de demeures, plus vite vous en bâtissez d'autres."), d.income)]; } },
+      text: () => [fill(tr("Vous recevez de l'or toutes les {0} secondes. Le Gymnase ajoute {1} or à chaque versement."), CFG.incomeTick, BUILDING_DEFS[HOME].income), tr("Plus vous avez de demeures, plus vite vous en bâtissez d'autres.")] },
     { part: 2, title: () => tr('Le premier Hoplite'), live: true, allow: {}, pin: (w) => above(mine(w, HOME), 4),
       text: () => [tr("L'anneau du Gymnase se remplit. Quand il est plein, un Hoplite en sort.")],
       enter: (w) => { mine(w, HOME).spawnTimer = 4; }, goals: () => [[tr('Attendre un Hoplite'), (w, S) => { if (!units(w, 'left').length) return false; S.seen = S.seen || w.t; return w.t - S.seen > 1.6; }]] },
     { part: 2, title: () => tr('Ils se battent seuls'), pin: (w) => above(units(w, 'left')[0], 3), cam: (w) => ({ x: units(w, 'left')[0].x + 40, zoom: 0.55 }),
       text: () => [tr("Vos créatures marchent vers le Sanctuaire ennemi et combattent sans vous."), tr("Vous ne les dirigez pas. Votre art est de choisir qui sort de vos demeures, et quand.")] },
 
-    /* 3. The kinds of cards */
-    { part: 3, wide: true, title: () => tr('Les types de cartes'), board: cardsBoard, enter: camp,
-      text: () => [tr("Aucune ne gagne seule. Chaque attaque est forte contre certaines armures et faible contre d'autres : mélangez vos lignées.")] },
+    /* 3. Defence */
     { part: 3, title: () => tr('Khemet attaque'), cam: () => ({ x: TROOP_X - 60, zoom: 0.8 }), pin: (w) => above(mid(units(w, 'right')), 4),
-      enter: (w) => { troop(w, 'khe_bia', 3, TROOP_X, 50); }, text: () => [tr("Des Conscrits avancent sur la route. Un seul Hoplite ne suffira pas."), tr("Je retiens le temps. Préparez votre défense.")] },
+      enter: (w) => { camp(w); troop(w, 'khe_bia', 3, TROOP_X, 50); }, text: () => [tr("Des Conscrits avancent sur la route. Un seul Hoplite ne suffira pas."), tr("Je retiens le temps. Préparez votre défense.")] },
     buildStep(ARCHERS, { part: 3, title: () => tr('Tirer de loin'), cam: () => ({ x: 170, y: 132, zoom: 0.8 }), at: (w) => freeSpot(w, ARCHERS, 200, 132),
       text: () => [tr("Construisez un Bois sacré. Ses chasseresses tirent par-dessus vos Hoplites, qui les protègent."), tr("L'or de cette leçon vous est offert.")] }),
     buildStep(TOWER, { part: 3, title: () => tr('Une tour'), cam: () => ({ x: 170, y: ROADSIDE, zoom: 0.8 }), at: (w) => freeSpot(w, TOWER, 236, ROADSIDE),
@@ -158,54 +140,39 @@ const Tutorial = (function () {
       text: () => [fill(tr("Regardez-les se battre. Chaque ennemi abattu vous rapporte {0} or."), CFG.bounty[1])], goals: () => [[tr("Repousser l'attaque"), (w) => !units(w, 'right').length]] },
 
     /* 4. Evolution */
-    { part: 4, title: () => tr('Choisir une demeure'), allow: {}, cam: (w) => ({ x: mine(w, HOME).x + 30, y: mine(w, HOME).y, zoom: 0.7 }), pin: (w) => above(mine(w, HOME), 4),
-      enter: () => { MFUI.selected = null; },
-      text: () => [touch() ? tr("Touchez votre Gymnase pour ouvrir sa fiche.") : tr("Cliquez sur votre Gymnase pour ouvrir sa fiche.")], goals: () => [[tr('Ouvrir la fiche du Gymnase'), (w) => MFUI.selected === mine(w, HOME)]] },
-    { part: 4, title: () => tr('La fiche du Gymnase'), spot: () => '.mfh-sheet', tick: (w) => { MFUI.selected = mine(w, HOME); },   // the sheet the player just opened stays: Athena explains it, and « Continuer » closes it
-      text: () => [tr("Elle dit quelle créature naît ici, et à quel rythme. Les points placés dans votre deck augmentent ses valeurs."), tr("La barre se remplit jusqu'à la prochaine naissance. Dessous, la fiche annonce la carte et l'or qu'il faut pour le rang suivant.")] },
-    evolveStep(2, { title: () => tr('Évoluer'), enter: () => { MFUI.selected = null; }, text: () => [fill(tr("Le rang II demande sa carte, et {0} or."), rankCost(2)), tr('Glissez la carte de rang II sur le Gymnase.'), fill(tr("Seule cette demeure change : elle rapporte {0} or de plus par versement, et ses prochaines créatures naîtront plus fortes. Celles qui marchent déjà restent comme elles sont."), CFG.incomeRank)] }),
+    evolveStep(2, { title: () => tr('Évoluer'), cam: (w) => ({ x: mine(w, HOME).x + 30, y: mine(w, HOME).y, zoom: 0.7 }), enter: () => { MFUI.selected = null; },
+      text: () => [tr('Glissez la carte de rang II sur le Gymnase.'), fill(tr("Ses prochaines créatures naîtront plus fortes, et il rapportera {0} or de plus par versement."), CFG.incomeRank)] }),
     { part: 4, wide: true, title: () => tr('Sept rangs, quatre paliers'), board: ranksBoard,
-      text: () => [tr("Changer de palier change la créature et peut lui donner un pouvoir. Les places sont comptées, toutes lignées confondues : une seule demeure peut atteindre le rang 7.")] },
+      text: () => [tr("Il faut une carte pour chaque rang. Changer de palier change la créature, et peut lui donner un pouvoir.")] },
     evolveStep(3, { title: () => tr('Franchir un palier'), text: () => [tr("Zeus vous offre l'or du rang III. Glissez la carte sur le Gymnase.")] }),
     { part: 4, title: () => tr('Le Myrmidon'), live: true, allow: {}, pin: (w) => above(elite(w) || mine(w, HOME), 4),
       enter: (w) => { mine(w, HOME).spawnTimer = 3; MFUI.selected = null; }, text: () => [tr("Regardez qui sort du Gymnase.")],
       goals: () => [[tr('Attendre un Myrmidon'), (w, S) => { if (!elite(w)) return false; S.seen = S.seen || w.t; return w.t - S.seen > 1.6; }]] },
-    { part: 4, title: () => tr('Une autre créature'), pin: (w) => above(elite(w), 3), cam: (w) => ({ x: elite(w).x + 30, zoom: 0.5 }),
-      text: () => [tr("Les Myrmidons d'Achille serrent leurs boucliers : côte à côte, ils encaissent mieux."), tr("En partie, cliquez sur n'importe quelle créature pour lire sa vie, son attaque, son armure et ses pouvoirs.")] },
 
     /* 5. Draw piles */
     { part: 5, title: () => tr('Vos deux pioches'), spot: () => '#piles', enter: () => { MFUI.selected = null; },
-      text: () => [fill(tr("Votre main est vide. Une carte gratuite arrive toutes les {0} secondes, tant que vous en tenez moins de {1}."), CFG.cards.drawEvery, CFG.cards.handMax), tr("La Terre donne les rangs I et II, pour bâtir. Le Ciel donne les rangs suivants et les artefacts.")] },
+      text: () => [tr("La Terre donne les rangs I et II, pour bâtir. Le Ciel donne les suivants, pour évoluer."), fill(tr("Une carte gratuite arrive toutes les {0} secondes."), CFG.cards.drawEvery)] },
     { part: 5, title: () => tr('Choisir sa pioche'), live: true, draws: true, allow: { pile: 'ciel' }, spot: (w) => (hand(w).next === 'ciel' ? null : '#ciel'),
       enter: (w, S) => { hand(w).next = 'terre'; S.had = hand(w).hand.length; },
       tick: (w, S) => { const c = hand(w); if (S.chosen) return; S.chosen = c.next === 'ciel'; c.drawT = S.chosen ? FIRST_DRAW : CFG.cards.drawEvery; },
       text: () => [tr("Le cadre doré montre d'où viendra la prochaine carte."), touch() ? tr('Touchez le Ciel pour y piocher.') : tr('Cliquez sur le Ciel pour y piocher.')],
       goals: () => [[tr('Choisir le Ciel'), (w, S) => !!S.chosen], [tr('Recevoir une carte'), (w, S) => hand(w).hand.length > S.had]] },
     { part: 5, title: () => tr('Acheter une carte'), allow: { draw: true }, spot: () => '#piles', gold: () => cardBuyCost(world.players.left), enter: (w, S) => { S.had = hand(w).bought; },
-      text: () => [tr("Pressé ? Le bouton sous chaque pioche vend une carte tout de suite. Son prix monte à chaque achat."), fill(tr("Prenez une carte inutile et posez-la sur « Rendre au destin » : vous récupérez {0} % de son prix en or, et elle reviendra plus tard dans la pioche."), Math.round(CFG.cards.burnRefund * 100))],
+      text: () => [tr("Pressé ? Le bouton sous chaque pioche vend une carte tout de suite. Son prix monte à chaque achat.")],
       goals: () => [[tr('Acheter une carte'), (w, S) => hand(w).bought > S.had]] },
 
-    /* 6. The divine draw, Favour and powers */
+    /* 6. The divine draw and the Lightning */
     { part: 6, title: () => tr('La pioche divine'), allow: { divine: true, lay: 0 }, spot: () => (DivineUI.holding() ? '.mfh-powers' : DivineUI.isOpen() ? '.mfh-offer' : laidFirst(world) ? null : '.mfh-draw'),
       enter: (w) => { MFUI.selected = null; hand(w).divine.t = Math.max(hand(w).divine.t, CFG.cards.divine.at[0]); },
-      text: () => [fill(tr("Les pouvoirs divins ont leur propre pioche, à droite. Elle s'ouvre {0} fois par partie, aux minutes {1}."), divineTimes('olympe').length, divineTimes('olympe').map((t) => t / 60).join(', ')), touch() ? tr("Vous choisissez une carte, face visible. Touchez la pioche, puis la Foudre, puis un emplacement de l'autel.") : tr("Vous choisissez une carte, face visible. Ouvrez la pioche, prenez la Foudre, et posez-la sur un emplacement de l'autel.")],
+      text: () => [fill(tr("Les pouvoirs divins ont leur propre pioche, à droite. Elle s'ouvre {0} fois par partie, et vous choisissez votre carte."), divineTimes('olympe').length), touch() ? tr("Touchez la pioche, puis la Foudre, puis un emplacement de l'autel.") : tr("Ouvrez la pioche, prenez la Foudre, et posez-la sur un emplacement de l'autel.")],
       goals: () => [[tr('Ouvrir la pioche divine'), (w) => DivineUI.isOpen() || laidFirst(w)], [tr('Poser la Foudre'), (w) => laidFirst(w)]] },
-    { part: 6, title: () => tr('La Faveur'), spot: () => '.mfh-favor', enter: (w) => { MFUI.selected = null; const p = w.players.left; p.faveur = faveurMax(p); },
-      text: () => [tr("Votre seconde ressource. Elle remonte toute seule, et ne sert qu'aux pouvoirs divins."), tr("Un pouvoir coûte de la Faveur, puis se recharge. Gardez-le pour le bon moment.")] },
     { part: 6, title: () => tr('La Foudre de Zeus'), allow: { power: 0, cast: aimHelp }, no: () => tr('Visez les ennemis'),
       cam: () => ({ x: TROOP_X, zoom: 0.7 }), spot: () => (MFUI.divineMode === 0 ? null : '.mfh-power[data-id="0"]'), pin: (w, S) => above(mid(S.foes), 4),
-      enter: (w, S) => { S.foes = troop(w, 'khe_bia', 6, TROOP_X, 30); w.players.left.powerCd[0] = 0; }, tick: (w, S) => { const p = w.players.left; if (!S.struck) p.faveur = faveurMax(p); S.struck = p.powerCd[0] > 0; },
-      text: () => [tr("Des ennemis se serrent sur la route : c'est le moment."), touch() ? tr("Touchez la Foudre, puis le milieu du groupe.") : fill(tr("Choisissez la Foudre, ou la touche {0}, puis cliquez au milieu du groupe."), keyLabel(Keybinds.get('power' + (slotOf(world.players.left, 0) + 1))))],
+      enter: (w, S) => { MFUI.selected = null; S.foes = troop(w, 'khe_bia', 6, TROOP_X, 30); w.players.left.powerCd[0] = 0; }, tick: (w, S) => { const p = w.players.left; if (!S.struck) p.faveur = faveurMax(p); S.struck = p.powerCd[0] > 0; },
+      text: () => [touch() ? tr("Touchez la Foudre, puis le milieu du groupe.") : fill(tr("Choisissez la Foudre, ou la touche {0}, puis cliquez au milieu du groupe."), keyLabel(Keybinds.get('power' + (slotOf(world.players.left, 0) + 1)))), tr("Elle coûte de la Faveur, une réserve qui remonte toute seule.")],
       goals: () => [[tr('Foudroyer le groupe'), (w, S) => !!S.struck]] },
-    { part: 6, title: () => tr('Le ciel répond'), live: true, allow: {}, text: () => [tr("Bien visée, la Foudre renverse un combat perdu.")],
-      tick: (w, S) => { if (S.t > 3) hurry(units(w, 'right'), S.t + SLOW_FIGHT * 0.7); }, goals: () => [[tr('Achever les survivants'), (w, S) => S.t > 2.5 && !units(w, 'right').length]] },
-    { part: 6, title: () => tr('Le trône des dieux'), right: true, allow: {}, cam: () => ({ x: 60, zoom: 0.8 }), pin: (w) => above(w.players.left.sanctuaire, 6),
-      text: () => [touch() ? tr("Touchez votre Sanctuaire : c'est là que grandissent vos pouvoirs.") : tr("Cliquez sur votre Sanctuaire : c'est là que grandissent vos pouvoirs.")],
-      goals: () => [[tr('Ouvrir la fiche du Sanctuaire'), (w) => MFUI.selected === w.players.left.sanctuaire]] },
-    { part: 6, title: () => tr('Renforcer vos pouvoirs'), spot: () => '.mfh-sheet',
-      text: () => [fill(tr("Ici, l'or monte chaque pouvoir posé jusqu'au niveau {0}, réduit la recharge de tous et agrandit votre réserve de Faveur."), CFG.powerUp.maxLvl), tr("L'Orage et la Tempête sont les rangs II et III de la Foudre. Leurs cartes se posent par-dessus, à une pioche suivante.")] },
-    { part: 6, title: () => tr('Un pouvoir se mérite'), right: true, cam: () => ({ x: 60, zoom: 0.8 }), pin: (w) => above(w.players.left.sanctuaire, 6), enter: () => { MFUI.selected = null; },   // the Lightning is only lent here (docs/20)
-      text: () => [tr("Zeus vous prête sa Foudre pour cette bataille. Ensuite, il faudra la gagner."), tr("Les pouvoirs divins font partie des cartes les plus puissantes. Un seul moyen de les obtenir : remporter l'épreuve de leur dieu, dans le Défi des dieux.")] },
+    { part: 6, title: () => tr('Le ciel répond'), live: true, allow: {}, text: () => [tr("Zeus vous prête sa Foudre pour cette bataille. Ensuite, il faudra la gagner.")],   // docs/20 ; the lesson on decks says how
+      tick: (w, S) => { if (S.t > 3) hurry(units(w, 'right'), S.t + SLOW_FIGHT * 0.7); }, goals: () => [[tr('Achever les survivants'), (w, S) => S.t > READ_T && !units(w, 'right').length]] },
 
     /* 7. The battle */
     { part: 7, title: () => tr('À vous de jouer'), next: () => tr("À l'assaut"), cam: () => ({ x: MAP_W - 60, zoom: 0.8 }), pin: (w) => above(w.players.right.sanctuaire, 6),
@@ -236,12 +203,15 @@ const Tutorial = (function () {
     const ready = p.cards.hand.filter((k) => !cardBlocked(w, p, k)), canBuild = ready.some((k) => k.kind === 'lignee'), canRaise = ready.some((k) => k.kind === 'rang');
     const crowd = p.powerCd[0] <= 0 && p.faveur >= divineCost(p, 0) && foes.some((u) => foes.filter((o) => groundDist(o, u.x, u.y) <= powerDef(p, 0).radius).length >= 3);
     const list = [crowd && tr("La Foudre est prête, et des ennemis se serrent. Visez-les."),
+      !ready.length && p.cards.hand.length >= CFG.cards.handMax && fill(tr("Main pleine : plus aucune carte n'arrive. Posez une carte inutile sur « Rendre au destin », vous récupérez {0} % de son prix."), Math.round(CFG.cards.burnRefund * 100)),
       canBuild && homes.length < 5 && tr("Vous avez de l'or : jouez une carte. Chaque demeure augmente aussi votre revenu."),
       canRaise && tr("Une de vos cartes peut élever un bâtiment. Glissez-la dessus."),
       canBuild && tr("Il vous reste de l'or. Ajoutez une lignée différente."),
       !ready.length && p.gold >= cardBuyCost(p) && p.cards.hand.length < CFG.cards.handMax && tr("Aucune carte à jouer ? Achetez-en une, sous une pioche."),
-      tr("Vos créatures avancent. Suivez-les le long de la route.")].filter(Boolean);
-    S.tip = list.find((t) => t !== S.tip) || list[0]; S.tipT = S.t;
+      !ready.length && p.gold >= CFG.powerUp.baseCost[1] && (touch() ? tr("De l'or en trop ? Touchez votre Sanctuaire : il renforce vos pouvoirs.") : tr("De l'or en trop ? Cliquez sur votre Sanctuaire : il renforce vos pouvoirs.")),
+      tr("Vos créatures avancent. Suivez-les le long de la route."),
+      touch() ? tr("Touchez une créature ou un bâtiment pour lire sa fiche.") : tr("Cliquez sur une créature ou un bâtiment pour lire sa fiche.")].filter(Boolean);
+    const next = list.find((t) => t !== S.tip && t !== S.was) || list[0]; S.was = S.tip; S.tip = next; S.tipT = S.t;   // `was`: the last two are not repeated
     return S.tip;
   }
 

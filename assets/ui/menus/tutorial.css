@@ -43,14 +43,9 @@
 /* Large sheets */
 .is-wide .mft-say { left: 50%; top: 50%; width: min(calc(var(--u) * 1180), 94vw); max-height: 94vh; overflow-y: auto; transform: translate(-50%, -50%); padding: calc(var(--u) * 30); animation-name: mft-fade; } @keyframes mft-fade { from { opacity: 0; } }
 .is-wide .mft-say:not(:has(ul, ol)) { width: min(calc(var(--u) * 720), 94vw); } .is-wide .mft-say:not(:has(ul, ol)) header img { width: calc(var(--u) * 132); height: calc(var(--u) * 132); } .is-wide h2 { font-size: max(24px, calc(var(--u) * 44)); }
-.mft-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(var(--u) * 14); }
-.mft-cards li { display: grid; grid-template-columns: calc(var(--u) * 74) 1fr; column-gap: calc(var(--u) * 12); align-content: start; padding: calc(var(--u) * 12); border-radius: calc(var(--u) * 10); background: #F6EEDD; }
-.mft-cards img { grid-row: 1 / 3; width: 100%; } .mft-cards b { align-self: end; font: 400 max(15px, calc(var(--u) * 22))/1.05 var(--title); } .mft-cards i { color: #6E4300; font-size: max(13px, calc(var(--u) * 18)); font-weight: 700; } .mft-cards span { grid-column: 1 / -1; margin-top: calc(var(--u) * 6); font-size: max(13px, calc(var(--u) * 19)); line-height: 1.25; }
-.mft-cards .is-tower { background: #D6C7A8; }
 .mft-ranks { display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(var(--u) * 16); }
 .mft-ranks li { display: flex; flex-direction: column; padding: calc(var(--u) * 10); border-radius: calc(var(--u) * 10); background: #F6EEDD; text-align: center; } .mft-ranks li:nth-child(2) { background: #E7C39E; } .mft-ranks li:nth-child(3) { background: #C5D8EC; } .mft-ranks li:nth-child(4) { background: #F5D585; }
 .mft-ranks img { width: 100%; height: calc(var(--u) * 210); object-fit: cover; object-position: 50% 12%; border-radius: calc(var(--u) * 6); } .mft-ranks b { margin-top: calc(var(--u) * 8); font: 400 max(17px, calc(var(--u) * 28))/1.05 var(--title); } .mft-ranks i { font-size: max(12px, calc(var(--u) * 17)); color: var(--soft); } .mft-ranks strong { margin-top: calc(var(--u) * 6); font-weight: 800; } .mft-ranks span { font-size: max(13px, calc(var(--u) * 19)); line-height: 1.22; }
-.mft-quota { display: flex; align-items: center; gap: calc(var(--u) * 10); font-weight: 700; } .mft-quota span { margin-right: calc(var(--u) * 8); } .mft-quota i { min-width: calc(var(--u) * 58); padding: 2px 8px; border-radius: 8px; background: var(--ink); color: #FFD98A; text-align: center; font-size: max(15px, calc(var(--u) * 23)); line-height: 1.1; } .mft-quota small { display: block; font-size: max(10px, calc(var(--u) * 13)); font-weight: 400; color: #D9C7B4; }
 
 .is-lesson .mfh-aside { display: none; } /* MAX button of the debug mode */
 
@@ -76,7 +71,7 @@
 /* Phone on its side */
 @media (max-height: 540px) and (min-aspect-ratio: 4/5) {
   .mft-say { left: 8px; top: 60px; width: min(290px, 36vw); padding: 10px 12px; gap: 7px; font-size: 14px; line-height: 1.24; } .mft-say header { gap: 8px; } .mft-say header img { width: 38px; height: 38px; } .mft-say h2 { font-size: 18px; } .mft-goals { padding-top: 7px !important; gap: 4px; } .mft-goals li { padding-left: 28px; } .mft-goals li::before { width: 18px; height: 18px; } .mft-goals .is-done::after { left: 6px; top: 3px; width: 5px; height: 9px; }
-  .is-wide .mft-say { width: 94vw; padding: 12px 16px; } .is-wide h2 { font-size: 22px; } .is-wide .mft-say:not(:has(ul, ol)) { width: min(560px, 94vw); } .mft-cards li { grid-template-columns: 40px 1fr; padding: 7px; } .mft-cards span { font-size: 12px; } .mft-ranks img { height: 50px; object-position: 50% 32%; } .mft-ranks b, .mft-ranks strong { margin-top: 2px; } .mft-ranks span { font-size: 12px; } .is-wide .mft-say { gap: 5px; } .mft-leave { min-height: 28px; font-size: 12px !important; } .mft-say footer { margin: -2px 0 -4px; } .mft-ranks li { padding: 6px; }
+  .is-wide .mft-say { width: 94vw; padding: 12px 16px; } .is-wide h2 { font-size: 22px; } .is-wide .mft-say:not(:has(ul, ol)) { width: min(560px, 94vw); } .mft-ranks img { height: 50px; object-position: 50% 32%; } .mft-ranks b, .mft-ranks strong { margin-top: 2px; } .mft-ranks span { font-size: 12px; } .is-wide .mft-say { gap: 5px; } .mft-leave { min-height: 28px; font-size: 12px !important; } .mft-say footer { margin: -2px 0 -4px; } .mft-ranks li { padding: 6px; }
   /* The sheet of the selection leaves her some room */
   .is-lesson .mfh.is-float .mfh-sheet { left: auto; right: 8px; transform: none; width: min(540px, calc(64vw - 32px)); }
 }
@@ -91,8 +86,8 @@
   .mft.is-flip .mft-say { top: 118px; bottom: auto; }
   body:has(.mfh.is-docked.is-picked) .mft:not(.is-wide) .mft-say { top: 118px; bottom: auto; }   /* the open sheet of this look fills the bottom */
   body:has(.mfh.is-float.is-picked) .mft:not(.is-wide) .mft-say { top: auto; bottom: 8px; }   /* the open sheet of this look is at the top */
-  .is-wide .mft-say { right: auto; bottom: auto; width: 94vw; padding: 16px; } .mft-cards { grid-template-columns: 1fr; gap: 6px; } .mft-cards li { grid-template-columns: 40px 1fr auto; column-gap: 10px; padding: 7px 10px; } .mft-cards img { grid-row: 1 / 3; } .mft-cards i { align-self: end; } .mft-cards span { grid-column: 2 / -1; margin-top: 1px; font-size: 13.5px; }
-  .mft-ranks { grid-template-columns: 1fr 1fr; gap: 8px; } .mft-ranks img { height: 72px; } .mft-ranks li { padding: 7px; } .mft-ranks b { margin-top: 3px; } .mft-ranks strong { margin-top: 2px; } .mft-quota { flex-wrap: wrap; gap: 5px; } .mft-quota span { width: 100%; } .mft-quota i { min-width: 34px; }
+  .is-wide .mft-say { right: auto; bottom: auto; width: 94vw; padding: 16px; }
+  .mft-ranks { grid-template-columns: 1fr 1fr; gap: 8px; } .mft-ranks img { height: 72px; } .mft-ranks li { padding: 7px; } .mft-ranks b { margin-top: 3px; } .mft-ranks strong { margin-top: 2px; }
 }
 @media (max-aspect-ratio: 4/5) { .mft.is-folded .mft-say { right: auto; } }
 @media (prefers-reduced-motion: reduce) { .mft * { animation: none !important; } }
