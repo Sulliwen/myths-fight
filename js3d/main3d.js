@@ -28,7 +28,7 @@ function order(o, done) {
 }
 const idsOf = (list) => list.map((e) => e.id);
 
-init3D(sceneCanvas);
+init3D(sceneCanvas); Graphics3D.apply();
 
 // `opts.sandbox` → mode Bac à sable (or illimité, deux camps humains) ; `opts.rightFaction` fige la
 // faction adverse (sinon aléatoire ≠ joueur). Nettoie les objets 3D et réinitialise l'état d'édition.
@@ -59,6 +59,7 @@ function newGame(faction, level, opts) {
   if (plain && !opts.world && !opts.sandbox && !opts.tutorial && !opts.trial && !D && MFQuests.isOpen('rame') && !MFQuests.count('rame') && MFQuests.needed('rame')) startOarQuest(world, 'left', MFQuests.tries('rame'));   // docs/20
   if (plain && !opts.world && !opts.sandbox && !opts.tutorial && !opts.trial && !D && MFQuests.needed('jugement') && MFQuests.wants('jugement')) startAppleQuest(world, 'left', MFQuests.tries('jugement'));
   Trials3D.reset(!!opts.trial); Oar3D.reset(); Pails3D.reset(); Judgement3D.reset(); Feats3D.reset();
+  if (!window.PowerDemo) Graphics3D.begin();   // the first game on this machine measures it (docs/07 « Graphismes »)
   loadGameModels(world.war ? [...new Set(world.war.seats.map((s) => s.base.faction))] : [faction, ai], opts.upTo);
   MFUI.selected = null; MFUI.divineMode = null; MFUI.abilityMode = null; MFUI.placing = null; MFUI.buildMenu = false; MFUI.toastT = 0;
   resetCamera(player().side);   // cadre la vue sur le camp du joueur au début de chaque partie
@@ -154,7 +155,7 @@ function resize() {
   const W = window.innerWidth, H = window.innerHeight;
   DPR = Math.min(2, window.devicePixelRatio || 1);
   if (typeof MFEnv !== 'undefined') { MFEnv.refresh(); MFUI.touch = MFEnv.touch; }   // (orientation/redim peut changer tactile/compact)
-  resize3D(W, H);
+  resize3D(W, H); Graphics3D.apply();
   hud.width = W * DPR; hud.height = H * DPR; hud.style.width = W + 'px'; hud.style.height = H + 'px';
   hctx.setTransform(DPR, 0, 0, DPR, 0, 0);
 }
@@ -1354,7 +1355,7 @@ function drawRaReticle(g) {
 /* --- Boucle --- */
 // Tous les écrans de menu sont en HTML au-dessus du canvas (js/menu-ui.js, docs/07).
 MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, sandbox: startSandbox, tutorial: startTutorial, trial: startTrialGame, refuses: DeckLesson.refuses, deckLesson: DeckLesson.start, news: DeckLesson.waiting, guard: DeckLesson.guard,
-  resume: resumeGame, leave: MFResume.drop, preload: (faction) => requestModels([faction], 1), loading: () => (modelsReady() ? (Duel.waiting() ? 1 : null) : modelsProgress()) } });
+  resume: resumeGame, leave: MFResume.drop, preload: (faction) => requestModels([faction], 1), loading: () => (modelsReady() ? (Duel.waiting() ? 1 : null) : modelsProgress()), graphics: Graphics3D } });
 AccountUI.init(); HUD3D.init(); Tutorial.init(); Trials3D.init(); Oar3D.init(); Pails3D.init(); Judgement3D.init(); Feats3D.init(); DeckLesson.init(); MFPanels.init();
 const TRY = (/[?&]essai=(\w+)/.exec(location.search) || [])[1];   // ?essai=asgard : straight into a duel with a pantheon still locked in the menu (docs/06)
 const DEMO = window.PowerDemo;   // ?pouvoir=asgard.thorfall : one divine power, over and over, for the 3D gallery
@@ -1396,7 +1397,7 @@ function frame(now) {
   if (MFReport.fallen()) return;
   const real = (now - drawnAt) / 1000; drawnAt = now;
   try {
-    draw(now); const busy = MFUI.mode === 'play' && modelsReady(); MFReport.good(real, busy && !document.hidden); MFVisits.tick(real, inGame(), busy && world.state !== 'over', place());
+    draw(now); const busy = MFUI.mode === 'play' && modelsReady(); MFReport.good(real, busy && !document.hidden); if (Graphics3D.pace(real, busy && !document.hidden && !modelsLoading)) toast(tr('Graphismes allégés pour garder un jeu fluide.')); MFVisits.tick(real, inGame(), busy && world.state !== 'over', place());
     if (busy && !Duel.on()) MFResume.tick(world, Math.min(real, 1));
   } catch (e) { for (let i = 0; i < 8; i++) hctx.restore(); if (MFReport.miss(e)) return; }
   requestAnimationFrame(frame);
@@ -1413,7 +1414,7 @@ function keepGame() { if (inGame() && modelsReady() && !MFReport.missing()) MFRe
 document.addEventListener('visibilitychange', () => { if (document.hidden) keepGame(); }); window.addEventListener('pagehide', keepGame);
 MFVisits.init({ server: DEMO ? '' : Duel.http() });
 MFReport.init({ server: DEMO ? '' : Duel.http(), state: () => ({ ecranDuJeu: MFUI.mode, ciels: world.players.left.faction + '/' + world.players.right.faction, niveau: world.players.right.aiLevel, genre: gameKind(),
-  temps: Math.round(world.t), vitesse: MFSettings.get('gameSpeed') || 1, creatures: world.units.length, batiments: world.buildings.length, tirs: world.projectiles.length, vue: [zoom, panX, panZ, camYaw, camPitch].map((v) => +v.toFixed(2)).join(' '), carte: gpuName() }) });
+  temps: Math.round(world.t), vitesse: MFSettings.get('gameSpeed') || 1, creatures: world.units.length, batiments: world.buildings.length, tirs: world.projectiles.length, vue: [zoom, panX, panZ, camYaw, camPitch].map((v) => +v.toFixed(2)).join(' '), carte: gpuName(), graphismes: Graphics3D.level() }) });
 sceneCanvas.addEventListener('webglcontextlost', () => MFReport.send('carte', 'La carte graphique a lâché la page', ''));   // three.js asks for it back by itself
 let drawnAt = 0, modeSeen = '';
 function draw(now) {
@@ -1468,7 +1469,7 @@ function draw(now) {
   MFReport.stage(2); if (War3D.on()) War3D.sync(gt, sdt, dt); else syncScene(world, gt, sdt); Oar3D.scene(gt); Pails3D.scene(); Judgement3D.scene(gt);
   Cards3D.sync(MFUI.mode === 'pause' && !net ? 0 : sdt);
   updatePlacement3D();
-  MFReport.stage(3); Portrait3D.draw(dt); renderScene(); MFReport.stage(4);
+  MFReport.stage(3); Portrait3D.draw(dt); renderScene(); if (MFUI.mode === 'play' && modelsHere() && !modelsLoading && Graphics3D.measure()) pumpModels(); MFReport.stage(4);
 
   const Wpx = window.innerWidth, Hpx = window.innerHeight;
   hctx.clearRect(0, 0, Wpx, Hpx);

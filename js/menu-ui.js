@@ -258,7 +258,10 @@ const MFMenu = (function () {
     // Switching the renderer reloads the page: not offered while a game is paused, it would be lost.
     const renderer = ui.optionsFrom === 'pause' ? '' : seg('renderer', tr('Rendu'), [['3d', '3D'], ['2d', '2D']]);
     return `<div class="mfm-bg">${img('bg-options.jpg')}</div><div class="mfm-page">${head(tr('Options'), ui.optionsFrom !== 'pause')}<main class="mfm-panels"><div class="mfm-panel">`
-      + `<section><h2>${esc(tr('Interface'))}</h2>${seg('menuStyle', tr('Menu'), [['cartes', tr('Cartes')], ['fresque', tr('Fresque')]])}${game ? seg('hudStyle', tr('En jeu'), [['cartes', tr('Cartes')], ['bandeau', tr('Bandeau')]]) + seg('decor', tr('Décor'), [['auto', tr('Automatique')], ['complet', tr('Complet')], ['leger', tr('Léger')]]) : ''}${renderer}${toggle('showHealthBars', tr('Barres de vie'))}</section>`
+      + `<section><h2>${esc(tr('Interface'))}</h2>${seg('menuStyle', tr('Menu'), [['cartes', tr('Cartes')], ['fresque', tr('Fresque')]])}${game ? seg('hudStyle', tr('En jeu'), [['cartes', tr('Cartes')], ['bandeau', tr('Bandeau')]]) : ''}${renderer}${toggle('showHealthBars', tr('Barres de vie'))}</section>`
+      + (game ? `<section><h2>${esc(tr('Graphismes'))}</h2>${seg('graphics', tr('Qualité'), [['auto', tr('Auto')], ['legere', tr('Légère')], ['moyenne', tr('Moyenne')], ['haute', tr('Haute')]])}`
+        + seg('resolution', tr('Netteté'), [['reduite', tr('Réduite')], ['pleine', tr('Pleine')]]) + seg('shadows', tr('Ombres'), [['sans', tr('Sans')], ['simples', tr('Simples')], ['nettes', tr('Nettes')]]) + seg('decor', tr('Décor'), [['leger', tr('Léger')], ['complet', tr('Complet')]])
+        + `<div class="mfm-row is-note mfm-tuned"><span role="status"></span>${ui.optionsFrom === 'pause' ? '' : `<button type="button" class="mfm-link" data-act="measure">${esc(tr('Mesurer à nouveau'))}</button>`}</div></section>` : '')
       + `<section><h2>${esc(tr('Sons'))}</h2>${slider()}${seg('menuTheme', tr('Musique du menu'), [[1, '1'], [2, '2'], [3, '3']])}</section>`
       + `<section><h2>${esc(tr('Jeu'))}</h2>${seg('gameSpeed', tr('Vitesse'), SPEED_STEPS.map((v) => [v, '× ' + v.toLocaleString(MFI18N.getLang())]))}${toggle('debugMode', tr('Mode debug'))}${game && MFSettings.get('debugMode') ? toggle('allCards', tr('Toutes les cartes dans les decks (test)')) : ''}</section></div>`
       + `<section class="mfm-panel"><h2>${esc(tr('Raccourcis'))}</h2><div>${KEYBIND_DEFS.map((a) => row(a.label, `<button type="button" class="mfm-key" data-act="rebind" data-id="${a.id}"></button>`)).join('')}</div>`
@@ -424,7 +427,12 @@ const MFMenu = (function () {
     if (ui.mode === 'over' && game.world().tutorial) return 'epilogue';   // the introduction cannot be lost
     return INNER[ui.mode] ? INNER[ui.mode][0] : '';
   }
-  const setting = (key) => (key === 'renderer' ? window.MF_RENDER : MFSettings.get(key));
+  const GFX = ['resolution', 'shadows', 'decor'];   // shown as they are on screen, whether the level or the player chose them
+  const setting = (key) => (key === 'renderer' ? window.MF_RENDER : game && GFX.indexOf(key) >= 0 ? game.graphics.value(key) : MFSettings.get(key));
+  function tuned() {   // what the automatic quality has chosen
+    const G = game.graphics, l = G.measured(), name = { legere: tr('légère'), moyenne: tr('moyenne'), haute: tr('haute') };
+    return !G.auto() ? '' : l ? fill(tr('Qualité choisie pour cet appareil : {0}.'), name[l]) : tr('Votre appareil sera mesuré au début de la prochaine partie.');
+  }
   const watch = () => [ui.rebinding, Sound.getVolume(), Sound.isMuted()].join();   // changed from outside: keyboard, mute key
   function paint() {   // selection only: keeps the nodes, so the transitions can play
     const F = FACTIONS[god], locked = factionLocked(god);
@@ -463,6 +471,7 @@ const MFMenu = (function () {
     const each = (sel, fn) => root.querySelectorAll(sel).forEach(fn), one = (sel, fn) => { const e = root.querySelector(sel); if (e) fn(e); };
     watched = watch();
     each('[data-act="set"]', (b) => b.setAttribute('aria-pressed', String(setting(b.dataset.id)) === b.dataset.value));
+    one('.mfm-tuned', (r) => { const s = tuned(); r.hidden = !s; r.firstElementChild.textContent = s; const b = r.querySelector('button'); if (b) b.hidden = !game.graphics.measured(); });
     each('[data-act="toggle"]', (b) => b.setAttribute('aria-checked', !!MFSettings.get(b.dataset.id)));
     each('[data-act="rebind"]', (b) => {
       const on = ui.rebinding === b.dataset.id, def = KEYBIND_DEFS.find((a) => a.id === b.dataset.id);
@@ -617,12 +626,13 @@ const MFMenu = (function () {
     else if (name === 'duel-copy') { const done = () => { el.textContent = tr('Lien copié'); }, l = Duel.link(); (navigator.clipboard ? navigator.clipboard.writeText(l) : Promise.reject()).then(done, () => window.prompt(tr('Copier le lien'), l)); }
     else if (name === 'song') { Sound.cycleFactionTheme(game.player().faction, +id); paint(); }
     else if (name === 'rebind') { ui.rebinding = ui.rebinding === id ? null : id; paint(); }
+    else if (name === 'measure') { game.graphics.forget(); paint(); }
     else if (name === 'resetkeys') { Keybinds.reset(); paint(); }
     else if (name === 'toggle') { MFSettings.toggle(id); paint(); if (id === 'debugMode') built = ''; }   // it shows or hides test options
     else if (name === 'set') {
       const v = el.dataset.value;
       if (id === 'renderer') { if (v !== window.MF_RENDER) window.MF_toggleRenderer(); return; }
-      MFSettings.set(id, isNaN(v) ? v : +v);
+      if (game && (id === 'graphics' || GFX.indexOf(id) >= 0)) game.graphics.set(id, v); else MFSettings.set(id, isNaN(v) ? v : +v);
       if (id === 'menuTheme') Sound.reloadMenu();
       paint();
     }
@@ -685,7 +695,8 @@ const MFMenu = (function () {
       if (key !== built || ((now === 'accueil' || now === 'fresque') && (codexDue() || fresh().length))) { build(); built = key; foeOpen = false; }
       if (root.hidden) { root.hidden = false; paint(); if (game) AccountUI.point(stage); }
       if (game && watched !== watch()) paint();
-      if (now === 'attente' && game.world().duel && game.loading() === 1) root.querySelector('.mfm-wait p').textContent = tr('En attente du joueur adverse…');
+      if (now === 'attente' && game.loading() === 1 && game.graphics.measuring()) root.querySelector('.mfm-wait p').textContent = tr('Réglage des graphismes pour votre appareil…');
+      else if (now === 'attente' && game.world().duel && game.loading() === 1) root.querySelector('.mfm-wait p').textContent = tr('En attente du joueur adverse…');
       if (now === 'attente') root.querySelector('.mfm-wait b').style.transform = `scaleX(${game.loading()})`;
       const msg = ui.toastT > 0 ? ui.toastMsg : '';
       if (toastEl.hidden === !!msg) toastEl.hidden = !msg;

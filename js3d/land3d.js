@@ -52,13 +52,7 @@ const Land3D = (function () {
   };
   const LOW = { meadow: 1, lavender: 1, reed: 1, lotus: 1, pebble: 1, heather: 1 };
 
-  /* 'auto': light on a small touch screen, or once the game has run under 28 images a second for 4 s (kept until the page is closed) */
-  let slow = false, last = 0, sum = 0, count = 0;
-  function pace() {
-    const t = performance.now(), d = t - last; last = t; if (slow || d > 400) { sum = count = 0; return; }   // longer: loading, or the page was hidden
-    sum += d; count++; if (sum > 4000) { slow = sum / count > 1000 / 28; sum = count = 0; }
-  }
-  const landLite = () => { const d = MFSettings.get('decor'); return d === 'leger' || (d !== 'complet' && (slow || MFEnv.compact)); };
+  const landLite = () => Graphics3D.value('decor') === 'leger';   // js3d/graphics3d.js
   function build(world) {
     const war = world.war, roads = terrainRoads(world), ids = war ? war.roads.flatMap((w) => [w.players.left.faction, w.players.right.faction]) : [world.players.left.faction, world.players.right.faction];
     const lite = landLite(), key = 'land|' + (war ? war.kind : '') + '|' + ids.map((f) => f + (kits[f] ? '' : '?')).join('|') + (lite ? '|lite' : ''); if (TERRAIN.key === key) return; disposeTerrain(); TERRAIN.key = key; const t0 = performance.now();
@@ -142,7 +136,7 @@ const Land3D = (function () {
     stage.add(grp); TERRAIN.group = grp; if (war) War3D.lay(); let tris = 0; grp.traverse((o) => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); });
     TERRAIN.stats = { ms: Math.round(performance.now() - t0), instances: n, meshes: grp.children.length, tris: Math.round(tris) };
   }
-  return { build: build, pace: pace, props: props };
+  return { build: build, props: props };
 })();
-function ensureTerrain(world) { Land3D.pace(); Land3D.build(world); }   // called at every image by syncScene ; rebuilt only when the match-up or the scenery setting changes
+function ensureTerrain(world) { Land3D.build(world); }   // called at every image by syncScene ; rebuilt only when the match-up or the scenery level changes
 document.getElementById('scene').addEventListener('webglcontextrestored', () => { TERRAIN.key = 'lost'; });   // the painted ground of the light scenery is lost with the graphics card
