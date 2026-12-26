@@ -309,7 +309,7 @@ const CFG = {
     artefactCost: 200,                            // or pour poser un artefact sur une demeure
   },
   demolishRefund: 0.5,                                          // part de l'or investi rendue au sacrifice d'un bâtiment « à équilibrer »
-  bounty: { mortel: 2, mythique: 6, legendaire: 14 },   // or gagné en tuant une créature ennemie (par rang)
+  bounty: { 1: 2, 2: 3, 3: 4, 4: 6, 5: 8, 6: 11, 7: 15 },   // or gagné en tuant une créature ennemie, par rang, pour une demeure à 100 or ; en proportion du prix de sa demeure (bountyOf, js/sim.js) « à équilibrer »
   // améliorations du Sanctuaire (payées en or) :
   // Prix fixés pour qu'un joueur ait tout au niveau 3 à la 20e minute avec un tiers de son or (docs/04).
   divineUp: { baseCost: 100, growth: 1.5, cdStep: 0.1, minCd: 8, maxCdLvl: 3 },   // recharge, de tous les pouvoirs
@@ -627,7 +627,7 @@ function tierOfRank(rank) { const n = rankNum(rank); return n >= 7 ? 'legendaire
 /* Content of a lineage at a rank (docs/03 point 4), from the most precise key to the widest: the exact rank (1..7), then its
  * tier. A lineage written for FOUR tiers (Olympe) adds the key 'mythologique' for ranks 5-6; 'mythique' then means ranks 3-4.
  * Without that key, ranks 5-6 read 'mythique', so the other pantheons keep their three tiers.
- * `u.rank` stays on three values: it is the CATEGORY that rules read on a target (bounty, parry, petrification, choke). */
+ * `u.rank` stays on three values: it is the CATEGORY that rules read on a target (parry, petrification, choke). */
 function rankContent(map, rank) {
   if (!map) return undefined;
   const n = rankNum(rank);

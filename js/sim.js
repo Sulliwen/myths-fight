@@ -2500,11 +2500,18 @@ function handleDeath(world, target) {
   fxBurst(target.x, target.y - 6, SIDE_COL[target.side].cloak, 9, 45);
   // prime de mise à mort : la créature rapporte de l'or au camp adverse (celui qui l'a tuée)
   if (!target.spectral && !target.faded && target.creatureId && !target.type) world.players[opposite(target.side)].tally.kills++;
-  const bounty = target.spectral || target.faded ? 0 : (CFG.bounty && CFG.bounty[target.rank]) || 0;
+  const bounty = bountyOf(target);
   if (bounty > 0) {
     world.players[opposite(target.side)].gold += bounty;
     fxFloat(target.x, target.y - 18, '+' + bounty + '◆', '#ffd54a');
   }
+}
+
+/* Gold a creature brings to those who kill it (docs/02): by its rank, and by the price of its dwelling, since a dearer dwelling sends fewer and stronger creatures. */
+function bountyOf(u) {
+  if (u.spectral || u.faded) return 0;
+  const home = BUILDING_DEFS[u.creatureId];
+  return Math.max(1, Math.round(CFG.bounty[rankNum(u.rankNum || u.rank)] * (home ? home.cost : 100) / 100));
 }
 
 /* Sacrifice volontaire : le joueur retire une de SES unités/bâtiments (touche Suppr).

@@ -41,7 +41,7 @@ const CodexUI = (function () {
       fill(tr('Vous commencez avec {0} or, et en recevez {1} toutes les {2} secondes.'), CFG.startGold, CFG.incomeBase, CFG.incomeTick),
       fill(tr('Ce revenu de base gagne {0} or à chaque minute de la partie.'), CFG.incomeGrow),
       fill(tr("Chaque demeure ajoute son revenu, et {0} or de plus à chaque rang : construire et évoluer, c'est investir."), CFG.incomeRank),
-      fill(tr('Une créature vaincue rapporte {0} or aux rangs I et II, {1} du rang III au rang VI, {2} au rang VII.'), CFG.bounty.mortel, CFG.bounty.mythique, CFG.bounty.legendaire),
+      fill(tr("Une créature vaincue rapporte de l'or selon sa valeur : de {0} au rang I à {1} au rang VII pour une demeure à 100 or, davantage si sa demeure coûte plus cher."), CFG.bounty[1], CFG.bounty[7]),
       fill(tr("Détruire un de vos bâtiments rend {0} % de l'or investi."), pct(CFG.demolishRefund)),
       fill(tr('La Faveur remonte seule, jusqu\'à {0} au départ. Elle paie les pouvoirs divins.'), CFG.faveurMax)]) },
     { art: 'card-decks.jpg', title: () => tr('Jouer ses cartes'), body: () => list([

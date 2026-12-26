@@ -155,7 +155,7 @@ const Tutorial = (function () {
     { part: 3, title: () => tr('Tenir la route'), live: true, allow: {}, cam: () => ({ x: 300, zoom: 0.8 }),
       enter: (w) => { mine(w, ARCHERS).spawnTimer = 1; mine(w, HOME).spawnTimer = Math.min(3, mine(w, HOME).spawnTimer); },
       tick: (w, S) => hurry(units(w, 'right'), S.t),
-      text: () => [fill(tr("Regardez-les se battre. Chaque ennemi abattu vous rapporte {0} or."), CFG.bounty.mortel)], goals: () => [[tr("Repousser l'attaque"), (w) => !units(w, 'right').length]] },
+      text: () => [fill(tr("Regardez-les se battre. Chaque ennemi abattu vous rapporte {0} or."), CFG.bounty[1])], goals: () => [[tr("Repousser l'attaque"), (w) => !units(w, 'right').length]] },
 
     /* 4. Evolution */
     { part: 4, title: () => tr('Choisir une demeure'), allow: {}, cam: (w) => ({ x: mine(w, HOME).x + 30, y: mine(w, HOME).y, zoom: 0.7 }), pin: (w) => above(mine(w, HOME), 4),
