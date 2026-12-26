@@ -379,9 +379,10 @@ const makePowers3D = (from) => {
       (e.links || []).forEach(([a, b], i) => { if (e.t < 0.035 * i) return; bolt(a ? a.x : X, a ? a.mid : 2.4, a ? a.z : Z, b.x, b.mid, b.z, e.n * 7 + i, 0.12 * k + 0.02, '#8fe0ff', 0.6, 6); ring(b.x, b.z, b.r + 0.3, 0.1, '#d9f4ff', k); struck(b, i + 40); });
     }
   }
+  function struckBy(v, e) { e.b = (e.to || []).map(where).filter(Boolean); e.links = (e.chain || []).map(([a, b]) => [a == null ? null : where(a), where(b)]).filter(l => l[1]); }   // chain: the jumps of the lightning
   FX3.thorfall = FX3.thorchain = { fade: 1.2,   // falls from the sky, stays planted, goes back up
     phase(v) { if (v.phase === 'stuck') v.land = 0; if (v.phase === 'rise') { addShake(3); v.left = 0; } },
-    event(v, e) { e.b = (e.to || []).map(where).filter(Boolean); e.links = (e.chain || []).map(([a, b]) => [a == null ? null : where(a), where(b)]).filter(l => l[1]); },
+    event: struckBy,
     draw(v, p, dt) {
       const X = wx(p.x), Z = wz(p.y), R = p.r * MAP.sx, g = v.gone, F = CFG.thorfall, sky = 24;
       if (v.land != null) v.land += dt; if (v.left != null) v.left += dt;
@@ -404,7 +405,7 @@ const makePowers3D = (from) => {
     } };
   FX3.mjolnir = { fade: 1.4,
     phase(v) { if (v.phase === 'stuck') v.land = 0; if (v.phase === 'back') { addShake(3); v.left = 0; } },
-    event(v, e) { e.a = where(e.id); e.b = (e.to || []).map(where).filter(Boolean); },
+    event(v, e) { e.a = where(e.id); struckBy(v, e); },
     draw(v, p, dt) {
       const d = v.d, X0 = wx(p.x0), TX = wx(p.tx), Z = wz(p.y), span = Math.abs(TX - X0) || 1, g = v.gone;
       if (v.land != null) v.land += dt; if (v.left != null) v.left += dt;

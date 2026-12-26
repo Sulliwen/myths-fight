@@ -216,7 +216,8 @@ const HUD3D = (function () {
       out.push(dmg + ' ' + tr('contondant') + ' + ' + Math.round(dmg * M.arcFrac) + ' ' + tr('magique') + '  ·  ' + tr('recharge') + wait,
         tr('Coût') + ' : ' + favour + ' ' + tr('à') + ' ' + (favour + M.farCost) + ' ' + tr('Faveur'),
         tr('Étirez la souris à l’opposé de la cible, puis relâchez'), tr('Un second clic le rappelle. Il frappe à l’aller et au retour.'),
-        tr('Planté, il foudroie autour de lui') + ' : ' + Math.max(1, Math.round(dmg * M.sparkFrac)) + ' ' + tr('magique') + ' ' + tr('toutes les 0,2 à 1 s'));
+        tr('Planté, il foudroie autour de lui') + ' : ' + Math.max(1, Math.round(dmg * CFG.thorchain.sparkFrac)) + ' ' + tr('magique') + ' ' + tr('toutes les 0,2 à 1 s'),
+        fill(tr('Cette foudre saute d’ennemi en ennemi, jusqu’à {0} fois'), CFG.thorchain.jumps));
     } else out.push(...strikeText(pw, lvl), ...does, toggle ? tr('Drain') + ' : ' + powerDrain(p, i) + ' ' + tr('Faveur') + '/s' : tr('Recharge') + wait + '  ·  ' + tr('Coût') + ' : ' + favour + ' ' + tr('Faveur'));
     if (plain) return out.join('\n');
     if (!powerUnlocked(p, i)) out.push(tr('Verrouillé') + ' : ' + fill(tr('{0} or'), pw.unlock));

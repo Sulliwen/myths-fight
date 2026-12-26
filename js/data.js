@@ -349,10 +349,10 @@ const CFG = {
   // px/s · demi-épaisseur · dégâts magiques du choc · part de la vie maximale perdue à l'arrivée · étourdissement à l'arrivée (s) · distance d'arrêt devant le Sanctuaire ennemi · écart entre deux rangs emportés · dégâts au Sanctuaire
   tsunami: { reach: [0.2, 0.6, 1], speed: 280, thickness: 16, hit: 20, hurt: 0.1, stun: 1, gate: 30, row: 7, sancDmg: 40 },
   // Thor's hammer (docs/05, Asgard): power cost = price of the shortest throw, + farCost at the longest. `radius` of the power = electric arc.
-  // Planted: a discharge every sparkMin to sparkMax seconds (random), sparkFrac of its damage as magic, within sparkR.
-  mjolnir: { farCost: 110, minDist: 120, maxDist: 840, halfW: 10, laneReach: 26, arcFrac: 0.5, flyMin: 0.6, flyMax: 1.2, stay: 8, sparkMin: 0.2, sparkMax: 1, sparkFrac: 0.15, sparkR: 45 },
-  // Thor's hammer falling from the sky: seconds of fall, of stun, planted, to rise. thorchain: share of the damage per discharge, jumps, reach of a jump.
-  thorfall: { fall: 0.5, stun: 1, stay: 3, rise: 0.6 },
+  // Planted: a discharge every sparkMin to sparkMax seconds (random), within sparkR ; its lightning is that of thorchain.
+  mjolnir: { farCost: 110, minDist: 120, maxDist: 840, halfW: 10, laneReach: 26, arcFrac: 0.5, flyMin: 0.6, flyMax: 1.2, stay: 8, sparkMin: 0.2, sparkMax: 1, sparkR: 45 },
+  // Thor's hammer falling from the sky: seconds of fall, of stun, planted, to rise ; share of its damage per discharge, as magic. thorchain: the same share, jumps, reach of a jump, for the second spell and for the throw.
+  thorfall: { fall: 0.5, stun: 1, stay: 3, rise: 0.6, sparkFrac: 0.15 },
   thorchain: { sparkFrac: 0.25, jumps: 5, reach: 90 },
   // Odin's chosen: seconds the Valhalla stays open, places, first rank refused, seconds of fight (from the first enemy met) and at most, speed until then.
   elus: { open: 12, cap: [8, 11, 14], rankOut: 7, fight: 10, life: 25, dash: 2.2, gate: 18 },

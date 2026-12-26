@@ -1321,8 +1321,8 @@ function hammerCrackle(world, h, dt) {
 }
 function hammerSpark(world, h) {
   const foes = foesOf(world, h.side), near = foes.filter(u => groundDist(u, h.x, h.y) <= CFG.mjolnir.sparkR), e = { k: 'spark', to: near.map(u => u.id) };
-  const links = h.kind === 'thorchain' ? chainFrom(h, near, foes) : [], frac = h.kind === 'thorchain' ? CFG.thorchain.sparkFrac : CFG.mjolnir.sparkFrac;
-  if (h.kind === 'thorchain') e.chain = links.map(l => [l.from && l.from.id, l.to.id]);
+  const chained = h.kind !== 'thorfall', links = chained ? chainFrom(h, near, foes) : [], frac = CFG[chained ? 'thorchain' : 'thorfall'].sparkFrac;   // the second spell and the throw: same lightning
+  if (chained) e.chain = links.map(l => [l.from && l.from.id, l.to.id]);
   for (const u of near.concat(links.map(l => l.to))) damage(world, u, h.dmg * frac, 'magie');
   h.log.push(e);
 }

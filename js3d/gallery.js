@@ -83,7 +83,7 @@
     foudre: () => tr("Un éclair frappe l'endroit visé et blesse les ennemis autour."),
     orage: () => tr("Trois éclairs tombent autour de l'endroit visé, puis un dernier, critique, en plein centre."),
     tempete: () => tr('Douze éclairs balaient une zone immense, puis treize autres, tous critiques, tombent ensemble.'),
-    mjolnir: () => tr("Vous lancez le marteau au loin : il frappe à l'aller, reste planté en foudroyant autour de lui, puis frappe encore en revenant."),
+    mjolnir: () => tr("Vous lancez le marteau au loin : il frappe à l'aller, reste planté en lançant une foudre qui saute d'ennemi en ennemi, puis frappe encore en revenant."),
     ra_burn: () => tr("Un rayon de soleil part du Sanctuaire et brûle l'ennemi qui s'approche. Il ne coûte de la Faveur que lorsqu'il tire."),
   };
 
