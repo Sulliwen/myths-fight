@@ -136,7 +136,7 @@ const Harmony3D = (function () {
         const s = spotOf(side, i); if (f.spent || !s || Fog3D.hides(place(p, f)) || (!f.b && i && p.fragments[0].b === 0 && !p.fragments[0].spent)) return;   // whole: a single note
         const v = _v.set(s.x, s.y, s.z).project(camera); if (v.z >= 1) return; const R = reachPx() + 4, whole = !f.b && !i && !p.fragments[1].spent && !p.fragments[1].b;
         const lines = [whole ? K.name() : K.parts[i]()]; if (f.wake > 0) lines.push(nap(f));
-        lines.push(f.b ? tr('Si ce bâtiment est détruit, une sphère de son balaie les envahisseurs.') : fill(tr('Un fragment gardé ici résonne à {0} % des PV du Sanctuaire.'), Math.round(H.at[0] * 100)));
+        lines.push(f.b ? tr('Si ce bâtiment est détruit, une vibration divine balaie les envahisseurs.') : fill(tr('Un fragment gardé ici résonne à {0} % des PV du Sanctuaire.'), Math.round(H.at[0] * 100)));
         if (mine) lines.push(tr('À poser sur une demeure ou une tour')); 
         registerButton({ x: ((v.x + 1) / 2 * VW) / us - R, y: ((1 - v.y) / 2 * VH) / us - R, w: 2 * R, h: 2 * R, tooltip: lines.join('\n') });
       });
@@ -170,7 +170,7 @@ const Harmony3D = (function () {
     asked = true; stands = 0;
     Tutorial.brief({ sub: () => tr('Nouveauté'), skip: () => tr('Passer cette leçon'), done: () => MFProgress.tell(LESSON), steps: [
       { title: () => tr("L'Harmonie des sphères"), right: true, aloft: true, cam: () => look(0), pin: item,
-        text: () => [fill(tr('{0} : un dieu a laissé tomber cet objet sur votre Sanctuaire, en deux fragments.'), skyOf(player()).name()), tr("Posez un fragment sur un de vos bâtiments. Si l'ennemi détruit ce bâtiment, une sphère de son balaie ses créatures alentour, même les plus fortes.")] },
+        text: () => [fill(tr("{0} : cet objet appartient à un dieu, qui l'a laissé tomber sur votre Sanctuaire, en deux fragments."), skyOf(player()).name()), tr("Percuté assez fort, il émet une vibration divine. Posez un fragment sur un de vos bâtiments : si l'ennemi détruit ce bâtiment, la vibration balaie ses créatures alentour, même les plus fortes.")] },
       { title: () => tr('Poser un fragment'), right: true, aloft: true, allow: {}, cam: () => look(first().x - temple().x), pin: () => (grab && first() ? over(grab.target || first()) : item()),
         text: () => [Tutorial.touch() ? tr("Touchez l'objet, puis le bâtiment à protéger. Vous pouvez aussi l'y glisser.") : tr("Cliquez sur l'objet, puis sur le bâtiment à protéger. Vous pouvez aussi l'y glisser."), fill(tr("L'autre fragment peut rester au Sanctuaire : il résonnera quand celui-ci tombera à {0} % de ses PV."), Math.round(CFG.harmony.at[0] * 100))],
         goals: () => [[tr('Poser un fragment sur un bâtiment'), laid]] }] });

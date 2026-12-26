@@ -35,7 +35,7 @@ const CodexUI = (function () {
     { art: 'card-menu.jpg', title: () => tr('Gagner'), body: () => list([
       tr("Détruisez le Sanctuaire adverse, à l'autre bout du couloir. Si le vôtre tombe, vous perdez."),
       tr('Vos créatures avancent et combattent seules. À vous de choisir lesquelles, où, et quand.'),
-      fill(tr("Harmonie des sphères : un objet sonore, en deux fragments, attend dans votre Sanctuaire. Posez-les sur vos demeures ou vos tours. Quand l'ennemi détruit un bâtiment qui en porte un, une sphère balaie ses créatures alentour. Un fragment gardé au Sanctuaire résonne à {0} % de ses PV, le second à {1} %. Déplacé, il s'éveille en {2} s."), pct(CFG.harmony.at[0]), pct(CFG.harmony.at[1]), CFG.harmony.wake),
+      fill(tr("Harmonie des sphères : un objet divin, en deux fragments, attend dans votre Sanctuaire. Percuté assez fort, il émet une vibration divine. Posez les fragments sur vos demeures ou vos tours. Quand l'ennemi détruit un bâtiment qui en porte un, la vibration balaie ses créatures alentour. Un fragment gardé au Sanctuaire résonne à {0} % de ses PV, le second à {1} %. Déplacé, il s'éveille en {2} s."), pct(CFG.harmony.at[0]), pct(CFG.harmony.at[1]), CFG.harmony.wake),
       fill(tr('Après {0} minutes vient le Crépuscule des dieux : les pouvoirs et les tours faiblissent, les Sanctuaires se fissurent.'), CFG.twilight.start / 60)]) },
     { art: 'bg-khemet.jpg', title: () => tr('Or et Faveur'), body: () => list([
       fill(tr('Vous commencez avec {0} or, et en recevez {1} toutes les {2} secondes.'), CFG.startGold, CFG.incomeBase, CFG.incomeTick),
