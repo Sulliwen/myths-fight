@@ -371,8 +371,6 @@ let tStart = null;              // { x, y, t } du 1er doigt (détection tap vs g
 let tMoved = false;             // le contact a-t-il dépassé le seuil de glissé ?
 let tPanLast = 0;               // dernière position X (px) pour le pan à un doigt
 let tPanLastY = 0;              // dernière position Y (px) pour le pan vertical à un doigt
-let tPinchDist = 0;             // écartement initial du pinch (px)
-let tPinchZoom = 0;            // zoom au début du pinch
 let tHoldTimer = 0;            // id du minuteur d'appui maintenu (0 = aucun)
 let tHeld = false;             // l'appui maintenu a-t-il déclenché un tooltip ? (alors le relâcher ≠ tap)
 // Sur tactile : le doigt n'a pas de « survol ». Un appui maintenu ~450 ms (sans bouger) pose le curseur
@@ -392,7 +390,6 @@ function startTouchHold(t) {
 // Fin d'un appui maintenu : efface le survol (le tooltip disparaît, n'y ayant plus de doigt).
 function endTouchHold() { cancelTouchHold(); if (tHeld) { MFUI.hover = null; MFUI.touchHold = false; MFUI.mx = -9999; MFUI.my = -9999; } tHeld = false; }
 let tCard = false;             // le doigt tient une carte (docs/18)
-let tOrbLast = null;           // dernier centre (px) du geste à 2 doigts (orbite)
 function touchPt(t) {   // place le curseur logique au point d'un Touch (coords écran) AVANT hitButtons
   const W = window.innerWidth, H = window.innerHeight, s = hudScale();
   MFUI.mx = t.clientX / s; MFUI.my = t.clientY / s;
@@ -405,31 +402,15 @@ hud.addEventListener('touchstart', e => {
   if (e.touches.length === 1) {
     const t = e.touches[0]; touchPt(t);
     tStart = { x: t.clientX, y: t.clientY, time: performance.now() }; tMoved = false;
-    tPanLast = t.clientX; tPanLastY = t.clientY; tOrbLast = null; tPinchDist = 0;
+    tPanLast = t.clientX; tPanLastY = t.clientY;
     if (Cards3D.down() || Harmony3D.down()) { tCard = true; tStart = null; e.preventDefault(); return; }   // le doigt tient une carte
     if (startPull() || drumTap()) { tStart = null; e.preventDefault(); return; }
     startTouchHold({ clientX: t.clientX, clientY: t.clientY });   // amorce l'appui maintenu (tooltip)
-  } else if (e.touches.length === 2) {
-    if (tCard) { Cards3D.cancel(); Harmony3D.cancel(); tCard = false; }
-    endTouchHold(); MFUI.aim = null; MFUI.pull = null;   // un 2e doigt annule l'appui maintenu (tooltip ou orientation)
-    tPinchDist = dist2(e.touches[0], e.touches[1]); tPinchZoom = zoom;
-    tOrbLast = { x: (e.touches[0].clientX + e.touches[1].clientX) / 2, y: (e.touches[0].clientY + e.touches[1].clientY) / 2 };
-    tStart = null; tMoved = true;   // 2 doigts = jamais un tap
   }
   e.preventDefault();
 }, { passive: false });
 hud.addEventListener('touchmove', e => {
   if (bestiaireOpen()) return;
-  if (e.touches.length === 2) {
-    cancelTouchHold();   // 2 doigts = geste caméra → jamais un appui maintenu
-    // pinch = zoom (3D) ; centre des 2 doigts glissé = orbite (équivaut au clic molette glissé)
-    const d = dist2(e.touches[0], e.touches[1]);
-    if (tPinchDist > 0) setZoom(tPinchZoom * (tPinchDist / Math.max(1, d)));   // écarter = zoomer (zoom = largeur visible → ratio inversé)
-    const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2, cy = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-    if (tOrbLast && MFUI.mode === 'play') orbitCamera((cx - tOrbLast.x) * 0.005, -(cy - tOrbLast.y) * 0.005);
-    tOrbLast = { x: cx, y: cy };
-    e.preventDefault(); return;
-  }
   if (tCard) { touchPt(e.touches[0]); Cards3D.move(); Harmony3D.move(); e.preventDefault(); return; }
   if (e.touches.length === 1) {
     const t = e.touches[0];
@@ -456,14 +437,34 @@ hud.addEventListener('touchend', e => {
     if (tStart && !tMoved && !tHeld) { touchPt({ clientX: tStart.x, clientY: tStart.y }); handlePrimaryTap(doubleTapNow3D()); }
     commitPlacement();   // tap ou appui maintenu : le relâchement construit
     endTouchHold(); MFUI.mx = MFUI.my = -9999;   // doigt levé près d'un bord : la vue ne défile pas toute seule
-    tStart = null; tMoved = false; tOrbLast = null; tPinchDist = 0;
-  } else if (e.touches.length === 1) {
-    // on repasse d'un pinch à un doigt : réamorcer le pan sans déclencher de tap
-    cancelTouchHold();
-    tPanLast = e.touches[0].clientX; tPanLastY = e.touches[0].clientY; tOrbLast = null; tPinchDist = 0; tMoved = true; tStart = null;
+    tStart = null; tMoved = false;
   }
   e.preventDefault();
 }, { passive: false });
+/* Two fingers: spreading or closing them zooms, sliding them together turns the view. Read on the whole window, before anyone else: on a phone the panels
+ * cover much of the screen, and a finger resting on one of them must not stop the gesture (docs/07 « Contrôles tactiles »). */
+let tPinch = null;             // { dist, zoom, x, y }: gap and zoom at the start, last middle of the two fingers
+const pinchable = (t) => { const el = t.target; return el === hud || !!(el.closest && el.closest('.mfh, .mft') && !el.closest('.mfh-book, .mfh-lore')); };   // the book and the story scroll
+const middle = (a, b) => ({ x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 });
+function fingers(e) {   // their number has changed
+  const T = e.touches, was = !!tPinch; tPinch = null;
+  if (T.length > 1) {
+    if (tCard) { Cards3D.cancel(); Harmony3D.cancel(); tCard = false; }
+    endTouchHold(); MFUI.aim = null; MFUI.pull = null;   // un 2e doigt annule l'appui maintenu (tooltip ou orientation)
+    tStart = null; tMoved = true;                        // 2 doigts = jamais un tap
+    if (T.length === 2 && MFUI.mode === 'play' && !bestiaireOpen() && !Tutorial.holdsCamera() && pinchable(T[0]) && pinchable(T[1])) tPinch = Object.assign({ dist: Math.max(1, dist2(T[0], T[1])), zoom: zoom }, middle(T[0], T[1]));
+  } else if (was && T.length) { tPanLast = T[0].clientX; tPanLastY = T[0].clientY; }   // the finger left goes on sliding from where it is
+  if ((was || tPinch) && e.cancelable) e.preventDefault();   // no click on the panel under a finger
+}
+for (const k of ['touchstart', 'touchend', 'touchcancel']) window.addEventListener(k, fingers, { capture: true, passive: false });
+window.addEventListener('touchmove', e => {
+  if (!tPinch || e.touches.length !== 2) return;
+  const a = e.touches[0], b = e.touches[1], c = middle(a, b);
+  setZoom(tPinch.zoom * tPinch.dist / Math.max(1, dist2(a, b)));   // écarter = zoomer (zoom = largeur visible → ratio inversé)
+  orbitCamera((c.x - tPinch.x) * 0.005, -(c.y - tPinch.y) * 0.005);
+  tPinch.x = c.x; tPinch.y = c.y;
+  if (e.cancelable) e.preventDefault();
+}, { capture: true, passive: false });
 window.addEventListener('keydown', e => {
   Sound.resume();   // 1er geste clavier → autorise l'audio (politique autoplay navigateur)
   // Saisie dans un champ éditable (ex. inputs du panneau d'équilibrage Tweakpane) : laisser Backspace/

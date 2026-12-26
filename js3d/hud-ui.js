@@ -626,6 +626,8 @@ const HUD3D = (function () {
       if (!finger.drag && finger.y - t.clientY > 12) { finger.drag = true; held = false; clearTimeout(holdTimer); hideTip(); touchPt({ clientX: finger.x, clientY: finger.y }); Cards3D.take(finger.id); }
       if (finger.drag) { MFUI.overHud = false; touchPt(t); Cards3D.move(); }
     }, { passive: false });
+    // A second finger moves the view (main3d.js): the first one no longer holds a card, nor waits for a tooltip.
+    window.addEventListener('touchstart', (e) => { if (e.touches.length < 2) return; clearTimeout(holdTimer); held = false; hideTip(); if (finger && finger.drag) { Cards3D.cancel(); MFUI.mx = MFUI.my = -9999; } finger = null; }, { capture: true, passive: true });
     const lift = (e) => { if (!finger) return; const drag = finger.drag; finger = null; if (!drag) return; e.preventDefault(); if (e.type === 'touchend') Cards3D.up(); else Cards3D.cancel(); MFUI.mx = MFUI.my = -9999; };
     root.addEventListener('touchend', lift, { passive: false }); root.addEventListener('touchcancel', lift, { passive: false });
     root.addEventListener('contextmenu', (e) => { e.preventDefault(); if (canCancel()) backOrCancel(); });

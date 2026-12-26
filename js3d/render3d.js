@@ -33,15 +33,14 @@ let _visD = 0;                               // PROFONDEUR sol réellement visib
 /* --- Cadrage adaptatif au ratio d'écran (paysage + portrait) — voir docs/07 « Échelle & cadrage mobile »
  * Deux leviers indépendants gardent les unités/bâtiments à une taille LISIBLE quel que soit le ratio :
  *  1. ZOOM PAR DÉFAUT ∝ largeur d'écran (`defaultZoom`) → px/unité ≈ constant (cible CAM_TARGET_PXU).
- *     Sur écran très étroit (portrait), borné par ZOOM_MIN → on ne montre qu'un tronçon du couloir
- *     et le PAN horizontal parcourt la longueur (comportement type RTS, cohérent avec le 2D).
- *  2. PLAFOND DE HAUTEUR VISIBLE (`CAM_LANE_VIEW_H`) → en portrait, le « fit largeur » montrerait une
- *     immense bande verticale vide (le couloir est mince) ; on borne donc la hauteur visible pour
- *     resserrer sur le couloir. La valeur est calée AU-DESSUS de la hauteur visible du desktop 16:9
- *     au zoom par défaut → le desktop reste STRICTEMENT inchangé (le plafond ne mord jamais là). */
+ *  2. HAUTEUR VISIBLE AU DÉPART (`CAM_LANE_VIEW_H`) → en portrait, le « fit largeur » montrerait une
+ *     immense bande verticale (le couloir est mince) ; la vue par défaut est donc resserrée sur le couloir
+ *     (`laneWidth`). On ne montre qu'un tronçon, et le PAN horizontal parcourt la longueur.
+ *  Ces leviers ne règlent que la vue PAR DÉFAUT : le joueur zoome et dézoome librement autour (zoomMin, zoomMax). */
 const CAM_TARGET_PXU = 20;        // pixels-écran par unité monde visés (réf. desktop 1440px @ zoom 72)
-const CAM_LANE_VIEW_H = 42;       // hauteur visible max (unités monde) ; > visH desktop 16:9 → no-op desktop
-let _visW = ZOOM_MAX;             // largeur réellement visible après plafonnement (lue par clampPan/pan tactile)
+const CAM_LANE_VIEW_H = 42;       // hauteur visible au départ, en portrait (unités monde)
+const PORTRAIT_NEAR = 0.5;        // portrait : vue la plus rapprochée, en part de la vue par défaut
+let _visW = ZOOM_MAX;             // largeur visible (= zoom), lue par clampPan/pan tactile
 let _zoomAuto = true;             // vrai tant que le joueur n'a pas zoomé à la main → le resize re-cale le défaut
 const CAM_DEFAULT_ZOOM = 72;      // zoom desktop historique (largeur visible) — préservé tel quel sur grand écran
 /* Zoom par défaut adapté au ratio. Sur desktop (non compact) → zoom historique inchangé (aucune
@@ -52,9 +51,11 @@ function defaultZoom(w) {
   // Adapté sur appareil TACTILE (mobile/tablette, paysage compris) ; la formule s'auto-limite (≤ défaut)
   // donc sur grand écran tactile elle retombe sur le zoom historique → aucune régression desktop/tablette large.
   const touch = (typeof MFEnv !== 'undefined' && MFEnv.touch);
-  if (!touch) return CAM_DEFAULT_ZOOM;                          // desktop souris : strictement inchangé
-  return clamp(Math.min(CAM_DEFAULT_ZOOM, w / CAM_TARGET_PXU), ZOOM_MIN, ZOOM_MAX);
+  if (!touch) return Math.min(CAM_DEFAULT_ZOOM, laneWidth());   // desktop souris : strictement inchangé
+  return Math.min(clamp(w / CAM_TARGET_PXU, ZOOM_MIN, CAM_DEFAULT_ZOOM), laneWidth());
 }
+/* Width of a view CAM_LANE_VIEW_H high, on a screen taller than wide (no limit otherwise). */
+function laneWidth() { return camera.aspect < 1 ? CAM_LANE_VIEW_H * camera.aspect : Infinity; }
 // Orbite (clic molette glissé). Lacet (yaw) LIBRE 360° (l'anneau d'horizon masque le tour) ;
 // tangage (pitch) borné (jamais à plat ni à la verticale). Défaut = vue RTS d'origine.
 const CAM_PITCH_DEF = 51 * Math.PI / 180, CAM_PITCH_MIN = 30 * Math.PI / 180, CAM_PITCH_MAX = 72 * Math.PI / 180;
@@ -124,7 +125,7 @@ function init3D(canvas) {
   scene.background = null;                                            // ciel : dégradé posé par ensureTerrain (biomes)
   scene.fog = new THREE.Fog(new THREE.Color('#c9d7e3'), 70, 210);    // couleur/portée recalées par ensureTerrain
 
-  camera = new THREE.PerspectiveCamera(44, VW / VH, 0.5, 400);
+  camera = new THREE.PerspectiveCamera(44, VW / VH, 0.5, CAM_FAR);
 
   // lumières
   hemiLight = new THREE.HemisphereLight(0xbcd2ff, 0x5a5a3a, 0.85);
@@ -265,12 +266,14 @@ function instBuildingModel(entry) {
 let _gpu = null;
 function gpuName() { if (_gpu == null) try { const g = renderer.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'); _gpu = String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)).slice(0, 120); } catch (e) { _gpu = ''; } return _gpu; }
 function resize3D(w, h) {
+  const usual = defaultZoom(VW);
   VW = w; VH = h;
   renderer.setSize(w, h, false);
   camera.aspect = w / h; camera.updateProjectionMatrix();
   // Sur changement d'orientation/de taille, re-cale le zoom par défaut adapté au nouveau ratio tant que
   // le joueur n'a pas zoomé à la main → l'ouverture reste bien cadrée en portrait comme en paysage.
-  if (_zoomAuto) zoom = defaultZoom(w);
+  // Sinon son zoom suit la nouvelle vue par défaut (téléphone tourné : ni trop près, ni trop loin).
+  zoom = _zoomAuto ? defaultZoom(w) : clamp(zoom * defaultZoom(w) / usual, zoomMin(), zoomMax());
   applyInsets(); fitCamera(); clampPan(); fitCamera();
 }
 /* Screen edges covered by the HUD (CSS px): the view is centred in what is left between them. It is a shift of the
@@ -286,19 +289,11 @@ function freeDepth() { return _visD * Math.max(0.3, 1 - (_insTop + _insBottom) /
 function fitCamera() {
   const vfov = camera.fov * Math.PI / 180;
   const hfov = 2 * Math.atan(Math.tan(vfov / 2) * camera.aspect);
-  // Cadrage « contain » : on respecte la largeur demandée (zoom) et, EN PORTRAIT SEULEMENT, un plafond de
-  // hauteur visible (CAM_LANE_VIEW_H) ; on prend alors la distance la PLUS PROCHE des deux → le plafond
-  // resserre sur le couloir (visW < zoom) au lieu de montrer une bande verticale vide. En paysage/desktop,
-  // seule la largeur contraint à toute échelle (zoom comme dézoom) → cadrage historique strictement préservé.
-  const distW = (zoom / 2) / Math.tan(hfov / 2);            // distance pour fitter la largeur = zoom
-  // Plafond de hauteur visible : UNIQUEMENT en portrait (écran plus haut que large). En paysage/desktop le
-  // « fit largeur » ne crée jamais de bande verticale vide → le plafond ne doit JAMAIS mordre (cf. docs/07),
-  // sinon le dézoom est bridé : la caméra ne recule plus assez pour cadrer toute la carte (les deux bases
-  // sortent du champ) et le pan latéral reste coincé sur un tronçon. Hors portrait → distH = ∞ (sans effet).
-  const portrait = camera.aspect < 1;
-  const distH = portrait ? (CAM_LANE_VIEW_H / 2) / Math.tan(vfov / 2) : Infinity; // distance pour fitter la hauteur de couloir
-  const dist = Math.min(distW, distH);
-  _visW = 2 * dist * Math.tan(hfov / 2);               // largeur réellement visible (≤ zoom) → pan horizontal
+  // The width asked for is the width shown, whatever the shape of the screen: a cap on the height here once froze the
+  // zoom of every phone held upright (docs/07). What suits a tall screen belongs to defaultZoom.
+  const dist = (zoom / 2) / Math.tan(hfov / 2);
+  _visW = zoom;
+  setHaze(dist);
   // PROFONDEUR sol visible (axe Z) : la caméra plonge au pitch → le champ vertical (vfov) couvre, projeté au
   // sol, une bande [near, far] d'autant plus PROFONDE que la plongée est rasante. Sert au clamp du pan vertical.
   // Le sommet de l'image regarde plus à l'horizontale (élévation pitch−vfov/2) → si quasi-horizon, on borne.
@@ -317,6 +312,14 @@ function fitCamera() {
     _camTarget.z + Math.cos(camYaw) * horiz
   );
 }
+/* The haze of the horizon. A tall screen sees the same width from much further away: past HAZE_FROM, haze and far plane step back with the camera. */
+const HAZE_FROM = 90, CAM_FAR = 400, _haze = { near: 70, far: 210, back: 0 };
+function setHaze(dist, near, far) {
+  if (near) { _haze.near = near; _haze.far = far; }
+  if (dist != null) _haze.back = camera.aspect < 1 ? Math.max(0, dist - HAZE_FROM) : 0;
+  stage.fog.near = _haze.near + _haze.back; stage.fog.far = _haze.far + _haze.back;
+  if (Math.abs(camera.far - CAM_FAR - _haze.back) > 0.01) { camera.far = CAM_FAR + _haze.back; camera.updateProjectionMatrix(); }
+}
 // fait pivoter la caméra (radians) autour de la cible ; angles bornés pour garder le couloir lisible
 function orbitCamera(dYaw, dPitch) {
   camYaw += dYaw;   // rotation est-ouest LIBRE (360°) — sin/cos gèrent n'importe quel angle
@@ -328,11 +331,11 @@ function orbitCamera(dYaw, dPitch) {
 const SANCTUARY_PAN = wx(MAP_W - 20);
 function maxPanX() { return clamp((ZOOM_MAX - _visW) * 2, 0, SANCTUARY_PAN); }
 const zoomMax = () => ZOOM_MAX * (War3D.on() ? 1.35 : 1);   // several roads: a wider view
+const zoomMin = () => Math.min(ZOOM_MIN, laneWidth() * PORTRAIT_NEAR);
 // Where a view of width `z` stops when it is framed FOR the player (start of a match, lessons): it looks at `x` but shows
 // no more than 5 units past the end of the map. The player may then scroll further, up to maxPanX().
 function framedPanX(x, z) {
-  const visW = camera.aspect < 1 ? Math.min(z, CAM_LANE_VIEW_H * camera.aspect) : z;   // same height cap as fitCamera
-  const max = Math.max(0, MAP_WORLD_W / 2 - visW / 2 + 5);
+  const max = Math.max(0, MAP_WORLD_W / 2 - z / 2 + 5);
   return clamp(x, -max, max);
 }
 // borne le pan : au Sanctuaire centré (X, maxPanX) et aux zones de construction (Z). Le pan vertical n'a d'effet que
@@ -345,7 +348,7 @@ function clampPan() {
   const maxPanZ = Math.max(0, MAP_WORLD_D_HALF - visDHalf + marginZ);
   panZ = clamp(panZ, -maxPanZ, maxPanZ);
 }
-function setZoom(z) { zoom = clamp(z, ZOOM_MIN, zoomMax()); _zoomAuto = false; fitCamera(); clampPan(); fitCamera(); }   // refit: the clamp may have moved the view
+function setZoom(z) { zoom = clamp(z, zoomMin(), zoomMax()); _zoomAuto = false; fitCamera(); clampPan(); fitCamera(); }   // refit: the clamp may have moved the view
 // pan caméra : dxWorld le long du couloir (X), dzWorld en profondeur (Z, +Z = vers la caméra / bas d'écran)
 function panCamera(dxWorld, dzWorld) { War3D.halt(); if (War3D.on() && camYaw) { const c = Math.cos(camYaw), s = Math.sin(camYaw), x = dxWorld, z = dzWorld || 0; dxWorld = x * c + z * s; dzWorld = z * c - x * s; }
   panX += dxWorld; if (dzWorld) panZ += dzWorld; clampPan(); fitCamera(); }
@@ -356,7 +359,7 @@ function resetCamera(side) { zoom = defaultZoom(VW); _zoomAuto = true; camYaw = 
 function canPan() { return maxPanX() > 1 || War3D.on(); }
 // vrai quand la profondeur visible ne montre pas tout le contenu (→ le pan vertical a un effet, surtout zoomé)
 function canPanV() { return War3D.on() || freeDepth() / 2 < MAP_WORLD_D_HALF - 1; }
-// largeur monde réellement visible (≤ zoom à cause du plafond de hauteur en portrait) — pour le pan tactile
+// largeur monde visible — pour le pan tactile
 function visibleWorldW() { return _visW; }
 // profondeur sol réellement visible (axe Z) — pour la vitesse du pan vertical tactile
 function visibleWorldD() { return _visD; }

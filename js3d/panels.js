@@ -41,7 +41,8 @@ const MFPanels = (function () {
   const all = () => seen.forEach(settle);
 
   function down(e) {
-    if (e.button || hold || !e.target.closest) return; const el = e.target.closest(ALL); if (!el || e.target.closest(IDLE)) return;
+    if (!e.isPrimary && hold && !hold.on) hold = null;   // two fingers move the view, not a panel
+    if (e.button || !e.isPrimary || hold || !e.target.closest) return; const el = e.target.closest(ALL); if (!el || e.target.closest(IDLE)) return;
     if ((el.matches('.mfh-book') || (e.pointerType === 'touch' && scrolls(el))) && !e.target.closest('header')) return;   // the rest of it scrolls
     const r = el.getBoundingClientRect(); hold = { el: el, id: e.pointerId, x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, on: false };
   }

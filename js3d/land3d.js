@@ -133,7 +133,7 @@ const Land3D = (function () {
     /* sky, haze, light: warm sun, cool shadows */
     { const lf = ids[0], rf = ids[1], raw = (h) => new THREE.Color(h), BL = TERRAIN_BIOMES[lf], BR = TERRAIN_BIOMES[rf], cv = document.createElement('canvas'); cv.width = 8; cv.height = 256; const q = cv.getContext('2d'), gr = q.createLinearGradient(0, 0, 0, 256), st = (o, c) => gr.addColorStop(o, '#' + c.getHexString()); const m = (i) => _mix(raw(BL.sky[i]), raw(BR.sky[i]), 0.5);
       st(0, m(0)); st(0.4, m(1)); st(0.72, _mix(m(2), raw('#ffe9cc'), 0.35)); st(1, m(2)); q.fillStyle = gr; q.fillRect(0, 0, 8, 256); if (stage.background && stage.background.dispose) stage.background.dispose(); stage.background = new THREE.CanvasTexture(cv);
-      stage.fog.color.copy(_mix(raw(BL.fog), raw(BR.fog), 0.5)); stage.fog.near = 78 + ez; stage.fog.far = 230 + ez + ex; hemiLight.groundColor.copy(_mix(raw(LAND_PAL[lf][0]), raw(LAND_PAL[rf][0]), 0.5).multiplyScalar(0.62)); }
+      stage.fog.color.copy(_mix(raw(BL.fog), raw(BR.fog), 0.5)); setHaze(null, 78 + ez, 230 + ez + ex); hemiLight.groundColor.copy(_mix(raw(LAND_PAL[lf][0]), raw(LAND_PAL[rf][0]), 0.5).multiplyScalar(0.62)); }
     stage.add(grp); TERRAIN.group = grp; if (war) War3D.lay(); let tris = 0; grp.traverse((o) => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); });
     TERRAIN.stats = { ms: Math.round(performance.now() - t0), instances: n, meshes: grp.children.length, tris: Math.round(tris) };
   }

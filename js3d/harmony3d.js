@@ -155,7 +155,7 @@ const Harmony3D = (function () {
   const LESSON = 'harmonie', LOOK_T = 2;   // LOOK_T: s to see the building stand before she speaks
   /* The view: the object on the left, clear of the HUD, her sheet on the right (below on a phone held upright), and room for a building `far` from the Sanctuary. */
   function look(far) {
-    const W = window.innerWidth, H = window.innerHeight, x = player().sanctuaire.x, w = Math.min(ZOOM_MAX, Math.max(defaultZoom(W) * (H < 540 ? 1.35 : far ? 0.8 : 0.6), far * MAP.sx / 0.36));
+    const W = window.innerWidth, H = window.innerHeight, x = player().sanctuaire.x, w = H > W ? defaultZoom(W) : Math.min(ZOOM_MAX, Math.max(defaultZoom(W) * (H < 540 ? 1.35 : far ? 0.8 : 0.6), far * MAP.sx / 0.36));
     return { x: x + (W / H < 0.8 ? Math.min(far, 150) / 2 - (far ? 8 : 0) : 0.28 * w / MAP.sx), y: LANE_Y - 40, width: w };
   }
   let stands = 0;

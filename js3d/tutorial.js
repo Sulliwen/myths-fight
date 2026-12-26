@@ -232,7 +232,7 @@ const Tutorial = (function () {
     const s = list[at = i]; S = { t: 0, check: 0, done: [], flip: !!s.right && !tall(), folded: false };   // folded: her sheet is a small bar, until the next step
     cancelPlacing(); if (Cards3D.busy()) Cards3D.cancel(); while (DivineUI.back()); MFUI.divineMode = null; MFUI.buildMenu = false; MFUI.toastT = 0;
     if (s.enter) s.enter(w, S);
-    if (s.cam) { const c = s.cam(w); const low = window.innerHeight < 540, z = c.width || defaultZoom(window.innerWidth) * Math.max(c.zoom || 1, low ? LOW_SCREEN : 0); fly = { x: c.width ? wx(c.x) : framedPanX(wx(c.x), z), z: low && c.y !== undefined ? wz(c.y) : 0, zoom: z, t: 0 }; }   // y: depth to look at on a low screen, where the dwellings slide under the top bar
+    if (s.cam) { const c = s.cam(w); const low = window.innerHeight < 540, z = c.width || defaultZoom(window.innerWidth) * Math.max(c.zoom || 1, low ? LOW_SCREEN : window.innerHeight > window.innerWidth ? 1 : 0); fly = { x: c.width ? wx(c.x) : framedPanX(wx(c.x), z), z: low && c.y !== undefined ? wz(c.y) : 0, zoom: z, t: 0 }; }   // y: depth to look at on a low screen, where the dwellings slide under the top bar
   }
   function next() { if (on && at < list.length - 1) { Sound.select(); go(at + 1, world); } }
   function teach(o) { on = true; brief = o; list = o.steps; go(0, world); }
