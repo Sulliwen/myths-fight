@@ -13,6 +13,9 @@
 .is-veiled .mft-spot { box-shadow: 0 0 0 3px var(--fire), 0 0 0 200vmax rgba(18, 10, 20, .5); }
 @keyframes mft-pulse { to { opacity: .55; } }
 .mft-pin { position: absolute; left: 0; top: 0; } .mft-pin svg { position: absolute; left: calc(var(--u) * -23); bottom: 0; width: calc(var(--u) * 46); height: calc(var(--u) * 55); fill: var(--fire); stroke: #FFF3DC; stroke-width: 3; stroke-linejoin: round; filter: drop-shadow(0 4px 8px rgba(18, 10, 20, .6)); animation: mft-bob .6s ease-in-out infinite alternate; }
+.mft-taps { position: absolute; inset: 0; } .mft-tap { position: absolute; left: 0; top: 0; }   /* the button to press; sizes in TAP, js3d/tutorial.js */
+.mft-tap svg { position: absolute; left: -18px; bottom: 0; width: 36px; height: 43px; fill: var(--fire); stroke: #FFF3DC; stroke-width: 3.5; stroke-linejoin: round; filter: drop-shadow(0 2px 5px rgba(18, 10, 20, .7)); animation: mft-tap .5s ease-in-out infinite alternate; }
+@keyframes mft-tap { to { transform: translateY(-10px); } }
 @keyframes mft-bob { to { transform: translateY(calc(var(--u) * -14)); } }
 
 .mft-say { position: absolute; left: calc(var(--u) * 28); top: calc(var(--u) * 122); width: calc(var(--u) * 420); padding: calc(var(--u) * 20); display: flex; flex-direction: column; gap: calc(var(--u) * 14); border-radius: calc(var(--u) * 16);

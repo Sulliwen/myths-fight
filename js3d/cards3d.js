@@ -347,11 +347,12 @@ const Cards3D = (function () {
   /* --- HUD --- */
   function choosePile(pile) { if (Tutorial.refuses('pile', pile)) return; order({ k: 'pile', pile: pile }); Sound.select(); }
   const otherPile = () => (cards().next === 'terre' ? 'ciel' : 'terre');
-  /* Where a part of the cards is on the screen, for the introduction: 'hand', 'piles', one pile, or the key of a card (js/decks.js), only the part its neighbour leaves in sight. { l, t, r, b } in px, or null. */
+  /* Where a part of the cards is on the screen, for the introduction: 'hand', 'piles', one pile, the button that sells a card under it ('buy-terre', 'buy-ciel'), or the key of a card (js/decks.js), only the part its neighbour leaves in sight. { l, t, r, b } in px, or null. */
   function rect(what) {
     if (!active() || !layout) return null;
     const L = layout, us = hudScale(), px = (l, t, r, b) => ({ l: l * us, t: t * us, r: r * us, b: b * us }), i = CARD_PILES.indexOf(what);
     if (what === 'piles' || i >= 0) { const next = L.pw + (L.narrow ? 8 : 14); return px(14 + Math.max(0, i) * next, L.tucked ? L.H - 46 : L.H - L.pw * RATIO - 44, 14 + (i < 0 ? 1 : i) * next + L.pw, L.H - 8); }
+    if (/^buy-/.test(what)) { const x = 14 + CARD_PILES.indexOf(what.slice(4)) * (L.pw + (L.narrow ? 8 : 14)); return L.tucked ? null : px(x - 3, L.H - 34, x + L.pw + 3, L.H - 8); }   // as in drawPile
     if (what === 'burn') return L.burn && px(L.burn.x, L.burn.y, L.burn.x + L.burn.w, L.burn.y + L.burn.h);
     const list = cards().hand.filter((card) => what === 'hand' || cardKey(card) === what).slice(0, what === 'hand' ? 99 : 1).map((card) => pos.get(card.uid)).filter(Boolean);
     if (!list.length) return null;

@@ -8,6 +8,7 @@
  *   mode   screen shown ('decks' by default)      to     screen where the action asked for leads
  *   arrive what comes in, see arrive()            clear  element the sheet keeps clear of, when none is lit up
  *   spot   selector of the element lit up         allow  (action, id) → true for the clicks the lesson accepts (data-act of the menu)
+ *   tap    what the small arrows show, the button to press: as in js3d/tutorial.js. By default, the spot of a step with goals
  *   wide   large sheet in the middle                part   how much of the deck screen is shown (MFDeckUI.reveal): it is built piece by piece, one idea at a time
  * What the first deck does not need (points, trees, fusion, loot, lots, powers, artefacts) is not told here: see NEWS. Each is left out of the screens (MFProgress.told) until it first serves,
  * then presented on one sheet, on the real deck and cards, one per visit.
@@ -49,7 +50,7 @@ const DeckLesson = (function () {
       goals: () => [[fill(tr('Retirer une carte de rang {0}'), NUMERALS[rank]), () => card(key1()) < S.had], [tr('La remettre'), () => S.done[0] && card(key1()) === S.had]] },
     { title: () => tr('Quarante cartes'), part: 4, spot: () => '.mfd-piles', arrive: [['.mfd-book', 0, 'translateX(-60px)'], ['.mfd-group > h3', 0, 'none']],
       text: () => [fill(tr('Un deck a toujours 40 cartes, en deux pioches de {0}.'), DECK_RULES.pile), tr("La Terre bâtit votre camp : rangs I et II. Le Ciel l'élève : rangs III à VII.")] },
-    { title: () => tr('Toutes vos lignées'), part: 5, spot: () => `.mfd-table > button:not([data-id="${line}"])`, arrive: [['.mfd-table > *', 80, 'translateX(-50px)']],
+    { title: () => tr('Toutes vos lignées'), part: 5, from: 'right', spot: () => `.mfd-table > button:not([data-id="${line}"])`, arrive: [['.mfd-table > *', 80, 'translateX(-50px)']],
       allow: (name, id) => name === 'deck-tab' && !!BUILDING_DEFS[id] && id !== line,
       text: () => [tr('Une ligne par lignée, une case par rang. Le chiffre compte vos cartes.')],
       goals: () => [[tr('Ouvrir une autre lignée'), () => MFDeckUI.tab() !== line]] },
@@ -68,7 +69,7 @@ const DeckLesson = (function () {
       title: () => tr('Votre premier pouvoir'), text: () => [fill(tr('« {0} » est à vous. Les pouvoirs ont leur propre pioche, à part des 40 cartes.'), MFDeckUI.playedName(own('pouvoir')[0].key, deck().faction)), tr("En partie, vous en choisissez un quand cette pioche s'ouvre, et vous le posez sur l'autel.")] },
     lots: { at: ['decks', 'lots'], due: () => MFUI.mode === 'lots' || MFCollection.embers() >= LOTS.any, spot: () => (MFUI.mode === 'lots' ? '.mfd-asks' : '.mfd-head [data-act="deck-lots"]'), arrive: [['[data-act="deck-lots"], .mfd-ask', 80, 'translateY(-50px)']],
       title: () => tr('Chez la Cartomancienne'), text: () => [fill(tr('Contre des Braises, elle vous donne des lots de {0} cartes. Un lot coûte {1} Braises, et vous en avez {2}.'), LOTS.cards, LOTS.any, MFCollection.embers()), tr('Chaque combat en rapporte.')] },
-    points: { at: ['decks'], due: () => MFProfile.level().level > 1 && MFDecks.unplaced(deck()) > 0 && !!MFDeckUI.pointable(), enter: () => { S.had = MFDecks.unplaced(deck()); const key = MFDeckUI.pointable(); MFDeckUI.show(RANK_KEY.exec(key)[1]); MFDeckUI.act('deck-spot', key, MFUI); }, spot: () => '.mfd-points', arrive: [['.mfd-points, .mfd-pile.is-points', 0, 'translateY(40px)']],
+    points: { at: ['decks'], due: () => MFProfile.level().level > 1 && MFDecks.unplaced(deck()) > 0 && !!MFDeckUI.pointable(), enter: () => { S.had = MFDecks.unplaced(deck()); const key = MFDeckUI.pointable(); MFDeckUI.show(RANK_KEY.exec(key)[1]); MFDeckUI.act('deck-spot', key, MFUI); }, spot: () => '.mfd-points', tap: () => '.mfd-points [data-act="deck-point"][data-id$="/1"]:not([aria-disabled])', arrive: [['.mfd-points, .mfd-pile.is-points', 0, 'translateY(40px)']],
       allow: (name, id) => name === 'deck-point' && /\/1$/.test(id),
       title: () => tr('Des points à placer'), text: () => [fill(tr('Un deck a autant de points que le niveau de votre profil. Le vôtre : {0}.'), MFDecks.budget()), tr("Chaque point renforce une carte. Une carte en reçoit au plus autant que son niveau.")],
       goals: () => [[tr("Placer un point avec l'un des boutons +"), () => MFDecks.unplaced(deck()) < S.had]] },
@@ -155,8 +156,8 @@ const DeckLesson = (function () {
   let root = null, els = {}, shown = '', aim = '';
   function init() {
     root = document.createElement('div'); root.className = 'mft is-menu'; root.hidden = true;
-    root.innerHTML = '<div class="mft-veil"></div><i class="mft-spot" aria-hidden="true"></i><section class="mft-say" role="dialog" aria-live="polite"></section>';
-    els = { spot: root.querySelector('.mft-spot'), say: root.querySelector('.mft-say') };
+    root.innerHTML = '<div class="mft-veil"></div><i class="mft-spot" aria-hidden="true"></i><div class="mft-taps" aria-hidden="true"></div><section class="mft-say" role="dialog" aria-live="polite"></section>';
+    els = { spot: root.querySelector('.mft-spot'), taps: root.querySelector('.mft-taps'), say: root.querySelector('.mft-say') };
     root.addEventListener('mousedown', (e) => e.preventDefault());   // the keyboard stays with the lesson
     root.addEventListener('contextmenu', (e) => e.preventDefault());
     root.addEventListener('pointerdown', () => Sound.resume());
@@ -199,6 +200,7 @@ const DeckLesson = (function () {
     const near = sel || (S.check ? '' : s.clear || ''); if (near && near !== aim) { aim = near; place(near); }
     els.say.querySelectorAll('.mft-goals li').forEach((li, i) => li.classList.toggle('is-done', !!S.done[i]));
     const r = sel ? Tutorial.box(sel, '.mfm ') : null; els.spot.hidden = !r;
+    Tutorial.point(els.taps, S.check ? null : Tutorial.tapOf(s, sel), '.mfm ', els.say, s.from);
     if (r) els.spot.style.cssText = `left:${r.l}px;top:${r.t}px;width:${r.w}px;height:${r.h}px`;
   }
 

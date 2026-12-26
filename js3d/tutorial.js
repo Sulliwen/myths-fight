@@ -10,8 +10,10 @@
  * A step: { part, title, text, … } — see STEPS. With goals it ends when they are all met ; without, on « Continuer ».
  *   live   time runs (otherwise the world is still)      cam    where the view goes : { x, y, zoom = share of the usual width }, or { x, y, width } as is
  *   spot   selector of the HUD element lit up, or '#' and a part of the cards (Cards3D.rect)            pin    place of the world under the arrow : { x, y, h }
+ *   tap    what the small arrows show, the button to press now: a selector as in spot (its first match), or a list, one arrow each. By default, the spot of a step with goals. `from`: the side they prefer, or a function that gives it
  *   allow  orders accepted : true, or { card (its key, js/decks.js), pile, draw, power, cast }      gold   gold the player is sure to have
  *   aloft  what the arrow shows floats: her sheet keeps clear of its tip, not of the ground below
+ *   One thing to do at a time: with a card or a power to take first, the arrow over the world waits until it is in hand.
  *   right  her sheet starts on the right; it changes side by itself when it hides the target (`at`, else `pin`)
  *   board  large sheet in the middle                     enter / tick   what happens in the world      draws  the free draw runs
  * The player has the starter deck (docs/18). The lesson chooses the opening hand, OPENING, and holds the draws until it explains them.
@@ -158,17 +160,18 @@ const Tutorial = (function () {
       tick: (w, S) => { const c = hand(w); if (S.chosen) return; S.chosen = c.next === 'ciel'; c.drawT = S.chosen ? FIRST_DRAW : CFG.cards.drawEvery; },
       text: () => [tr("Le cadre doré montre d'où viendra la prochaine carte."), touch() ? tr('Touchez le Ciel pour y piocher.') : tr('Cliquez sur le Ciel pour y piocher.')],
       goals: () => [[tr('Choisir le Ciel'), (w, S) => !!S.chosen], [tr('Recevoir une carte'), (w, S) => hand(w).hand.length > S.had]] },
-    { part: 5, title: () => tr('Acheter une carte'), allow: { draw: true }, spot: () => '#piles', gold: () => cardBuyCost(world.players.left), enter: (w, S) => { S.had = hand(w).bought; },
+    { part: 5, title: () => tr('Acheter une carte'), allow: { draw: true }, spot: () => '#piles', tap: () => ['#buy-terre', '#buy-ciel'], gold: () => cardBuyCost(world.players.left), enter: (w, S) => { S.had = hand(w).bought; },
       text: () => [tr("Pressé ? Le bouton sous chaque pioche vend une carte tout de suite. Son prix monte à chaque achat.")],
       goals: () => [[tr('Acheter une carte'), (w, S) => hand(w).bought > S.had]] },
 
     /* 6. The divine draw and the Lightning */
     { part: 6, title: () => tr('La pioche divine'), allow: { divine: true, lay: 0 }, spot: () => (DivineUI.holding() ? '.mfh-powers' : DivineUI.isOpen() ? '.mfh-offer' : laidFirst(world) ? null : '.mfh-draw'),
+      from: () => (DivineUI.holding() ? 'left' : ''), tap: (w) => (DivineUI.holding() ? '.mfh-powers .is-empty' : DivineUI.isOpen() ? boltCard(w) : laidFirst(w) ? null : '.mfh-draw'),
       enter: (w) => { MFUI.selected = null; hand(w).divine.t = Math.max(hand(w).divine.t, CFG.cards.divine.at[0]); },
       text: () => [fill(tr("Les pouvoirs divins ont leur propre pioche, à droite. Elle s'ouvre {0} fois par partie, et vous choisissez votre carte."), divineTimes('olympe').length), touch() ? tr("Touchez la pioche, puis la Foudre, puis un emplacement de l'autel.") : tr("Ouvrez la pioche, prenez la Foudre, et posez-la sur un emplacement de l'autel.")],
       goals: () => [[tr('Ouvrir la pioche divine'), (w) => DivineUI.isOpen() || laidFirst(w)], [tr('Poser la Foudre'), (w) => laidFirst(w)]] },
     { part: 6, title: () => tr('La Foudre de Zeus'), allow: { power: 0, cast: aimHelp }, no: () => tr('Visez les ennemis'),
-      cam: () => ({ x: TROOP_X, zoom: 0.7 }), spot: () => (MFUI.divineMode === 0 ? null : '.mfh-power[data-id="0"]'), pin: (w, S) => above(mid(S.foes), 4),
+      cam: () => ({ x: TROOP_X, zoom: 0.7 }), spot: () => (MFUI.divineMode === 0 ? null : '.mfh-power[data-id="0"]'), at: (w, S) => above(mid(S.foes), 4), pin: (w, S) => (MFUI.divineMode === 0 ? above(mid(S.foes), 4) : null),
       enter: (w, S) => { MFUI.selected = null; S.foes = troop(w, 'khe_bia', 6, TROOP_X, 30); w.players.left.powerCd[0] = 0; }, tick: (w, S) => { const p = w.players.left; if (!S.struck) p.faveur = faveurMax(p); S.struck = p.powerCd[0] > 0; },
       text: () => [touch() ? tr("Touchez la Foudre, puis le milieu du groupe.") : fill(tr("Choisissez la Foudre, ou la touche {0}, puis cliquez au milieu du groupe."), keyLabel(Keybinds.get('power' + (slotOf(world.players.left, 0) + 1)))), tr("Elle coûte de la Faveur, une réserve qui remonte toute seule.")],
       goals: () => [[tr('Foudroyer le groupe'), (w, S) => !!S.struck]] },
@@ -183,11 +186,13 @@ const Tutorial = (function () {
   ];
   /* The Lightning is on the altar. */
   function laidFirst(w) { return w.players.left.unlocked[0]; }
+  /* The Lightning, among the cards the divine pile offers. */
+  function boltCard(w) { const k = hand(w).piles.divin.find((c) => c.ref === 0); return k ? `.mfh-offer [data-id="${k.uid}"]` : null; }
   /* Lightning of the lesson: near the group, the bolt goes to its middle (`g`, the point aimed at, is moved there). */
   function aimHelp(g, S) { const m = mid(S.foes); if (groundDist(m, g.x, g.y) > AIM_ROOM) return false; g.x = m.x; g.y = m.y; return true; }
   function evolveStep(rank, o) {
     const key = HOME + '.' + rank;
-    return Object.assign({ part: 4, allow: { card: key }, gold: () => rankCost(rank), spot: () => (carrying() ? null : '#' + key), pin: (w) => above(mine(w, HOME), 4),
+    return Object.assign({ part: 4, allow: { card: key }, gold: () => rankCost(rank), spot: () => (carrying() ? null : '#' + key), at: (w) => above(mine(w, HOME), 4), pin: (w) => (carrying() ? above(mine(w, HOME), 4) : null),
       goals: () => [[fill(tr('Monter le Gymnase au rang {0}'), rank), (w) => mine(w, HOME).rankNum >= rank]] }, o);
   }
   /* The place shown for a building: the nearest to x on this row that is free, with some room around it. The first dwelling may stand anywhere. */
@@ -280,21 +285,22 @@ const Tutorial = (function () {
 
   /* --- On screen --- */
   const tall = () => window.innerWidth / window.innerHeight < 0.8, CLEAR = 30, COVERED = 0.15;   // CLEAR: px kept free around the target ; COVERED: part of a lit element her sheet may hide
-  function uncover(s) {   // once per step: her sheet goes to the other side of the screen when it hides what the player must see
-    if (fly || S.check || S.swapped || S.folded) return;
-    const r = els.say.getBoundingClientRect(), t = s.spot && box(s.spot(world, S) || 'x-none');
-    if (t && Math.max(0, Math.min(r.right, t.l + t.w) - Math.max(r.left, t.l)) * Math.max(0, Math.min(r.bottom, t.t + t.h) - Math.max(r.top, t.t)) > t.w * t.h * COVERED) { if (MFPanels.moved(els.say)) { MFPanels.home(els.say); return; } S.flip = !S.flip; S.swapped = true; return; }
-    const a = s.at ? s.at(world) : s.pin && s.pin(world, S); if (!a) return;
+  function uncover(s) {   // once per target: her sheet goes to the other side of the screen when it hides what the player must see
+    const sel = (s.spot && s.spot(world, S)) || ''; if (fly || S.check || S.swapped === sel || S.folded) return;
+    const r = els.say.getBoundingClientRect(), t = sel && box(sel);
+    if (t && Math.max(0, Math.min(r.right, t.l + t.w) - Math.max(r.left, t.l)) * Math.max(0, Math.min(r.bottom, t.t + t.h) - Math.max(r.top, t.t)) > t.w * t.h * COVERED) { if (MFPanels.moved(els.say)) { MFPanels.home(els.say); return; } S.flip = !S.flip; S.swapped = sel; return; }
+    const a = s.at ? s.at(world, S) : s.pin && s.pin(world, S); if (!a) return;
     const q = project(a.x, a.y, s.aloft ? a.h : 0);
-    if (q.vis && q.x > r.left - CLEAR && q.x < r.right + CLEAR && q.y > r.top - CLEAR && q.y < r.bottom + CLEAR) { if (MFPanels.moved(els.say)) { MFPanels.home(els.say); return; } S.flip = !S.flip; S.swapped = true; }
+    if (q.vis && q.x > r.left - CLEAR && q.x < r.right + CLEAR && q.y > r.top - CLEAR && q.y < r.bottom + CLEAR) { if (MFPanels.moved(els.say)) { MFPanels.home(els.say); return; } S.flip = !S.flip; S.swapped = sel; }
   }
+  const ARROW = '<svg viewBox="0 0 40 48"><path d="M20 46L4 26H13V3H27V26H36Z"/></svg>';
   let root = null, els = {}, shown = '';
   function init() {
     root = document.createElement('div'); root.className = 'mft'; root.hidden = true;
-    root.innerHTML = '<div class="mft-veil"></div><i class="mft-spot" aria-hidden="true"></i><i class="mft-pin" aria-hidden="true"><svg viewBox="0 0 40 48"><path d="M20 46L4 26H13V3H27V26H36Z"/></svg></i>'
+    root.innerHTML = '<div class="mft-veil"></div><i class="mft-spot" aria-hidden="true"></i><i class="mft-pin" aria-hidden="true">' + ARROW + '</i><div class="mft-taps" aria-hidden="true"></div>'
       + '<section class="mft-say" role="dialog" aria-live="polite"></section>';
     const one = (c) => root.querySelector(c);
-    els = { veil: one('.mft-veil'), spot: one('.mft-spot'), pin: one('.mft-pin'), say: one('.mft-say') };
+    els = { veil: one('.mft-veil'), spot: one('.mft-spot'), pin: one('.mft-pin'), taps: one('.mft-taps'), say: one('.mft-say') };
     root.addEventListener('mousedown', (e) => e.preventDefault());   // the keyboard stays with the game
     root.addEventListener('contextmenu', (e) => e.preventDefault());
     root.addEventListener('pointerdown', () => Sound.resume());
@@ -328,13 +334,38 @@ const Tutorial = (function () {
     syncFold();
     els.say.style.animation = 'none'; void els.say.offsetWidth; els.say.style.animation = '';
   }
-  function box(sel, within) {   // the elements found, as one rectangle kept on the screen
+  function box(sel, within, first) {   // the elements found (or only the first in sight), as one rectangle kept on the screen
     let r = sel[0] === '#' ? Cards3D.rect(sel.slice(1)) : null;
-    if (sel[0] !== '#') document.querySelectorAll(sel.split(',').map((one) => (within || '.mfh ') + one).join()).forEach((e) => { const b = e.getBoundingClientRect(); if (!b.width) return; r = r ? { l: Math.min(r.l, b.left), t: Math.min(r.t, b.top), r: Math.max(r.r, b.right), b: Math.max(r.b, b.bottom) } : { l: b.left, t: b.top, r: b.right, b: b.bottom }; });
+    if (sel[0] !== '#') document.querySelectorAll(sel.split(',').map((one) => (within || '.mfh ') + one).join()).forEach((e) => { const b = e.getBoundingClientRect(); if (!b.width || (r && first)) return; r = r ? { l: Math.min(r.l, b.left), t: Math.min(r.t, b.top), r: Math.max(r.r, b.right), b: Math.max(r.b, b.bottom) } : { l: b.left, t: b.top, r: b.right, b: b.bottom }; });
     if (!r) return null;
     const m = 8, l = Math.max(4, r.l - m), t = Math.max(4, r.t - m);
     return { l: l, t: t, w: Math.min(window.innerWidth - 4, r.r + m) - l, h: Math.min(window.innerHeight - 4, r.b + m) - t };
   }
+  /* The small arrows on the buttons to press, also those of the lesson on decks. Each stands on the side of its button where it fits, clear of her sheet; its tip touches the ring of light. */
+  const TAP = { w: 36, len: 54 }, SIDES = { top: 0, bottom: 180, right: 90, left: -90 };   // px, as in tutorial.css, bounce included ; degrees
+  function tapSpot(t, side) {   // the tip, and the room the arrow takes
+    const cx = t.l + t.w / 2, cy = t.t + t.h / 2, h = TAP.w / 2, L = TAP.len, r = t.l + t.w, b = t.t + t.h;
+    if (side === 'top') return { x: cx, y: t.t, l: cx - h, t: t.t - L, r: cx + h, b: t.t };
+    if (side === 'bottom') return { x: cx, y: b, l: cx - h, t: b, r: cx + h, b: b + L };
+    if (side === 'left') return { x: t.l, y: cy, l: t.l - L, t: cy - h, r: t.l, b: cy + h };
+    return { x: r, y: cy, l: r, t: cy - h, r: r + L, b: cy + h };
+  }
+  function tapSide(t, sheet, from) {
+    const order = [typeof from === 'function' ? from() : from, 'top', 'bottom', 'right', 'left'].filter(Boolean);
+    const fits = (s) => { const a = tapSpot(t, s); return a.l >= 0 && a.t >= 0 && a.r <= window.innerWidth && a.b <= window.innerHeight; };
+    const clear = (s) => { const a = tapSpot(t, s); return !sheet || a.r <= sheet.left || a.l >= sheet.right || a.b <= sheet.top || a.t >= sheet.bottom; };
+    return order.find((s) => fits(s) && clear(s)) || order.find(fits) || order[0];
+  }
+  function point(layer, sel, within, say, from) {
+    const targets = (Array.isArray(sel) ? sel : [sel]).map((one) => one && box(one, within, true)).filter((t) => t && t.w > 0 && t.h > 0), sheet = targets.length ? say.getBoundingClientRect() : null;
+    while (layer.childElementCount < targets.length) layer.insertAdjacentHTML('beforeend', '<i class="mft-tap">' + ARROW + '</i>');
+    for (let i = 0; i < layer.childElementCount; i++) {
+      const el = layer.children[i], t = targets[i]; if (el.hidden === !!t) el.hidden = !t; if (!t) continue;
+      const side = tapSide(t, sheet, from), a = tapSpot(t, side); el.style.transform = `translate(${a.x.toFixed(1)}px,${a.y.toFixed(1)}px) rotate(${SIDES[side]}deg)`;
+    }
+  }
+  /* What the arrows of a step show: nothing when she only speaks. */
+  const tapOf = (s, spot, ...a) => (!s.goals ? null : s.tap ? s.tap(...a) : spot);
   function sync() {   // after the HUD, every frame
     const s = MFUI.mode === 'play' && modelsReady() ? step() : null;
     document.body.classList.toggle('is-lesson', !!s);
@@ -345,8 +376,8 @@ const Tutorial = (function () {
     if (s.last) { const t = tip(world, S), p = els.say.querySelector('.mft-text p'); if (p.textContent !== glue(t)) p.textContent = glue(t); }
     root.classList.toggle('is-flip', S.flip); uncover(s); root.classList.toggle('is-flip', S.flip);   // measured on this step's side
     els.say.querySelectorAll('.mft-goals li').forEach((li, i) => li.classList.toggle('is-done', !!S.done[i]));
-    const r = s.spot && !S.check ? box(s.spot(world, S) || 'x-none') : null;
-    els.spot.hidden = !r;
+    const lit = s.spot && !S.check ? s.spot(world, S) : null, r = lit ? box(lit) : null;
+    els.spot.hidden = !r; point(els.taps, S.check ? null : tapOf(s, lit, world, S), '', els.say, s.from);
     if (r) els.spot.style.cssText = `left:${r.l}px;top:${r.t}px;width:${r.w}px;height:${r.h}px`;
     const a = s.pin && !S.check ? s.pin(world, S) : null, q = a && project(a.x, a.y, a.h);
     els.pin.hidden = !(q && q.vis);
@@ -355,11 +386,11 @@ const Tutorial = (function () {
 
   return {
     init: init, reset: reset, tick: tick, sync: sync, refuses: refuses, key: key,
-    active: () => on, sheet: sheet, box: box, touch: touch,
+    active: () => on, sheet: sheet, box: box, point: point, tapOf: tapOf, touch: touch,
     leave: leave, brief: teach,
     holdsCamera: () => on && veiled(list[Math.max(0, at)]),
     aiSleeps: () => on && !brief && !(at >= 0 && list[at].last),
     // For the tests and the capture tools
-    STEPS: STEPS, camp: camp, troop: troop, awake: awake, guard: guard, step: () => at, jump: (i) => go(i, world),
+    tapSpot: tapSpot, tapSide: tapSide, STEPS: STEPS, camp: camp, troop: troop, awake: awake, guard: guard, step: () => at, jump: (i) => go(i, world),
   };
 })();
