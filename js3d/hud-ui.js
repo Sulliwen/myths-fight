@@ -415,7 +415,7 @@ const HUD3D = (function () {
       liveEvolve(b); if (world.war) WarUI.liveSend(b, put);
       if (b.prod) { const ds = selectedDemeures(MFUI), off = ds.length && ds.every((d) => d.paused); put(b.prod, 'aria-label', off ? tr('Reprendre la production') : tr('Mettre en pause')); put(b.prod, '.is-on', off); put(b.prod, 'data-tip', (off ? tr('Reprendre la production') : tr('Mettre en pause')) + '  ·  ' + keyLabel(Keybinds.get('pauseProd'))); }
       if (b.hush) { const on = MFSettings.get('gorgonHush'), name = on ? tr('Rendre leur voix aux Gorgones') : tr('Couper le cri des Gorgones'); put(b.hush, '.is-on', on); put(b.hush, 'aria-label', name);
-        put(b.hush, 'data-tip', name + '\n' + (on ? tr("Pour l'instant, elles miment. Elles sont très vexées, et leur cri fait toujours autant d'effet.") : tr("Persée avait un bouclier, vous avez ce bouton. Elles crieront toujours aussi fort, mais dans leur tête : l'effet reste le même."))); }
+        put(b.hush, 'data-tip', name + '\n' + (on ? tr("Pour l'instant, elles miment. Elles sont très vexées, et leur cri fait toujours autant d'effet.") : tr("Elles crieront toujours aussi fort, mais dans leur tête : l'effet reste le même."))); }
       if (b.muster) { const n = e.musterSize | 0; put(b.muster, 'text', n ? String(n) : ''); put(b.band, 'data-tip', tr('Grouper') + (n ? '  ·  ' + fill(tr('Par {0}'), n) : '') + '\n' + tr('retient les unités produites puis libère le bloc')); put(b.less, 'aria-disabled', n <= 0 ? 'true' : null); put(b.more, 'aria-disabled', n >= CFG.muster.maxSize ? 'true' : null); }
       if (k === 'group') groupInfo(shown()).slice(0, 6).forEach((r, i) => put(b['g' + i], 'text', (r.rang || '') + '  ·  ' + tr('PV') + ' ' + num(r.hp) + '/' + num(r.maxHp)));
       if (k === 'temple') {
