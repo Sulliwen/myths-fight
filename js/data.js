@@ -2865,7 +2865,7 @@ function openBestiaireOverlay(target, from) {
   const back = document.getElementById('mf-bestiaire-back');
   if (back) back.innerHTML = MFMenu.nav();
   // (re)charge le viewer à chaque ouverture (état frais)
-  frame.src = 'viewer.html?t=' + Date.now() + (target ? '#' + target : '');   // a new address each time: a change of target alone would not reload the page
+  frame.src = 'viewer.html?t=' + Date.now() + (window.MF_V || '').replace('?', '&') + (target ? '#' + target : '');   // a new address each time: a change of target alone would not reload the page
   ov.style.display = 'block';
 }
 function bestiaireOpen() {

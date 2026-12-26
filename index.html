@@ -5,13 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
 <link rel="icon" type="image/svg+xml" href="favicon.svg" />
 <title>Myths Fight</title>
-<link rel="stylesheet" href="assets/ui/menus/menus.css" />
-<link rel="stylesheet" href="assets/ui/menus/decks.css" />
-<link rel="stylesheet" href="assets/ui/menus/codex.css" />
-<link rel="stylesheet" href="assets/ui/menus/hud.css" />
-<link rel="stylesheet" href="assets/ui/menus/divine.css" />
-<link rel="stylesheet" href="assets/ui/menus/lineage.css" />
-<link rel="stylesheet" href="assets/ui/menus/tutorial.css" />
+<script>window.MF_BUILD = '31a69f5';</script>   <!-- replaced by tools/deploy-pages.sh: the version a report or a saved game comes from -->
+<script>
+  /* The browser may keep a file for 10 minutes without asking (GitHub Pages): once published, each address carries the version, so that a new page never runs old code or old styles (docs/08 « Publication »). */
+  window.MF_V = MF_BUILD === 'dev' ? '' : '?v=' + encodeURIComponent(MF_BUILD);
+  ['menus.css', 'decks.css', 'codex.css', 'hud.css', 'divine.css', 'lineage.css', 'tutorial.css'].forEach(function (f) { document.write('<link rel="stylesheet" href="assets/ui/menus/' + f + MF_V + '" />'); });
+</script>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
   html,body { width:100%; height:100%; overflow:hidden; background:#0c1020; }
@@ -23,7 +22,6 @@
 </style>
 </head>
 <body>
-<script>window.MF_BUILD = 'd2af365';</script>   <!-- replaced by tools/deploy-pages.sh: the version a report or a saved game comes from -->
 <script>
 /* =====================================================================
  * Chargeur unifié : un seul endpoint pour les deux rendus (2D / 3D).
@@ -50,7 +48,7 @@
   // scripts téléchargés ensemble, exécutés dans l'ordre de la liste (async = false préserve l'ordre des globals)
   SETS[cur].scripts.forEach(function (src) {
     var s = document.createElement('script');
-    s.src = src; s.async = false;
+    s.src = src + MF_V; s.async = false;
     s.onerror = function () { console.error('Myths Fight: échec de chargement', src); };
     document.body.appendChild(s);
   });

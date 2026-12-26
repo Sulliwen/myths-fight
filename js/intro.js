@@ -19,6 +19,7 @@ const MFIntro = (function () {
   const started = () => startedAt > 0;
   function level() { video.volume = Sound.getVolume(); video.muted = Sound.isMuted(); }
   function hint() {   // the reminder shows up at the start, then whenever the pointer moves
+    if (!root) return;   // skipped, still fading
     root.classList.add('is-hinting'); clearTimeout(hintT);
     const el = root; hintT = setTimeout(() => el.classList.remove('is-hinting'), 5000);
   }
@@ -32,6 +33,7 @@ const MFIntro = (function () {
     });
   }
   function press() {
+    if (!root) return;
     Sound.resume();
     if (!started()) play();
     else if (performance.now() - startedAt > 400) close();   // the second half of a double click must not skip the film it just started
@@ -56,7 +58,7 @@ const MFIntro = (function () {
     video.src = FILM(lang);
   }
   function onLang(e) {   // a click here, even beside a button, must not start the film
-    e.stopPropagation();
+    e.stopPropagation(); if (!root) return;
     const b = e.target.closest('button');
     if (b && !started() && b.lang !== MFI18N.getLang()) { MFI18N.setLang(b.lang); speak(); }
   }

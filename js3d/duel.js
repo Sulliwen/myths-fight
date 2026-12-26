@@ -30,7 +30,7 @@ const Duel = (function () {
   async function fingerprint() {
     if (rules) return rules;
     const numbers = JSON.stringify([CFG, BUILDING_DEFS, CREATURES, CARD_DECKS, DECK_RULES, STAT_POINTS, LOTS.loot], (k, v) => (typeof v === 'string' ? undefined : v));
-    const code = await Promise.all(['js/sim.js', 'js/cards.js', 'js/orders.js', 'js/decks.js', 'js/ai.js', 'js/war.js', 'js/skills.js'].map((f) => fetch(f).then((r) => r.text())));
+    const code = await Promise.all(['js/sim.js', 'js/cards.js', 'js/orders.js', 'js/decks.js', 'js/ai.js', 'js/war.js', 'js/skills.js'].map((f) => fetch(f + (window.MF_V || '')).then((r) => r.text())));
     let h = 2166136261; const all = numbers + code.join('').replace(/\r/g, ''); for (let i = 0; i < all.length; i++) h = Math.imul(h ^ all.charCodeAt(i), 16777619);
     return (rules = (h >>> 0).toString(36) + '.' + all.length);
   }
