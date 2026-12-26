@@ -93,7 +93,7 @@ const AccountUI = (function () {
     /* Beside the button, or under it when it is at the top of the screen. The fresco of a small screen leaves the button out: the profile then leads to the account. */
     point: function (stage) {
       const box = stage.querySelector('.mfm-invite'); if (!box) return;
-      const to = ['.mfm-join[data-act="account"]', '.mfm-tojoin', '[data-act="profile"]'].map((q) => stage.querySelector(q)).find((e) => e && e.offsetWidth); if (!to) { box.hidden = true; return; }
+      const to = ['.mfm-join[data-act="account"]', '.mfm-tojoin', '[data-act="profile"]'].map((q) => stage.querySelector(q)).find((e) => e && e.offsetWidth); box.hidden = !to; if (!to) return;   // the menu is built before it is shown: called again then
       const W = stage.clientWidth, H = stage.clientHeight, o = stage.getBoundingClientRect(), r = to.getBoundingClientRect(), x = r.left - o.left, y = r.top - o.top, w = box.offsetWidth, h = box.offsetHeight, fit = (v, size, room) => Math.max(EDGE, Math.min(room - size - EDGE, v));
       const beside = x - w - GAP >= EDGE && y > H * 0.2, left = beside ? x - w - GAP : fit(x + r.width / 2 - w / 2, w, W), tip = y + r.height * 0.3, top = beside ? fit(tip + 34 - h, h, H) : y + r.height + GAP;   // beside: upwards, over the painting rather than the cards
       box.classList.toggle('is-under', !beside); box.style.left = left + 'px'; box.style.top = top + 'px';
