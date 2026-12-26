@@ -598,13 +598,13 @@ const AI_POWER_FROM = 3, AI_POWER_SHARE = 0.4, AI_POWER_MAX = 2;   // rang de de
 /* The names shown (decided 2026-12-26) are one step above the ids, which are written in the saves of the players: 'debutant' is « Mortelle », 'mortelle' is « Mythique », 'mythique' is « Divine ». */
 const AI_LEVELS = {
   debutant: {
-    nom: 'Mortelle', desc: 'Apprentissage (10 %) : très lent, reste au rang Mortel, pas de pouvoir divin.',
-    lootSkies: 1, difficulty: 0.25, cardPace: 0.1, evolve: 2, sanctuary: false, cast: false, points: 0.5,
+    nom: 'Mortelle', desc: 'Apprentissage (4 %) : très lent, reste au rang Mortel, pas de pouvoir divin.',
+    lootSkies: 1, difficulty: 0.25, cardPace: 0.04, evolve: 2, sanctuary: false, cast: false, points: 0.5,
     deck: { lines: [[5, 2, 4, 3], [4, 2, 3, 3], [3, 1, 3, 3]], tower: [2, 1, 1] },   // she stays at ranks 1 and 2: more dwellings
   },
   mortelle: {
-    nom: 'Mythique', desc: "Difficulté moyenne (35 %) : s'arrête au premier rang Mythique, lance des pouvoirs divins.",
-    difficulty: 0.35, evolve: 3, sanctuary: false, points: 0.75,
+    nom: 'Mythique', desc: "Difficulté moyenne (8 %) : s'arrête au premier rang Mythique, lance des pouvoirs divins.",
+    difficulty: 0.35, cardPace: 0.08, evolve: 3, sanctuary: false, points: 0.75,
     cast: true, castMin: 8, castWait: 2.0, castPad: 4.0, rhythm: 0.6,   // a big crowd only: her powers are what makes her hard (docs/18)
     deck: { lines: [[5, 2, 4, 3], [4, 2, 3, 3], [3, 1, 3, 3]], tower: [2, 1, 1], ranks: 1, powers: 1 },
   },
@@ -624,8 +624,11 @@ const AI_GOD = {
   cast: true, castMin: 5, castWait: 2.0, castPad: 4.0, rhythm: 0.6,
   deck: { lines: [[4, 3, 4, 3], [3, 2, 3, 3], [3, 1, 2, 2], [2, 1, 2]], tower: [1] },
 };
-function isAiLevel(id) { return id === 'dieu' || !!AI_LEVELS[id]; }
-function aiLevelDef(id) { return id === 'dieu' ? AI_GOD : AI_LEVELS[id] || AI_LEVELS.mythique; }
+/* Who takes the seat of a player who left an online match (js/war.js): the middle level as it was before it was made easier, or a lost connection would lose the match for the whole team. */
+const AI_STAND_IN = Object.assign({}, AI_LEVELS.mortelle, { cardPace: 0.35 });
+const AI_HIDDEN = { dieu: AI_GOD, relais: AI_STAND_IN };
+function isAiLevel(id) { return !!(AI_HIDDEN[id] || AI_LEVELS[id]); }
+function aiLevelDef(id) { return AI_HIDDEN[id] || AI_LEVELS[id] || AI_LEVELS.mythique; }
 
 /* --- Rangs & niveaux cachés (docs/03 : mécanique signature) --- */
 const RANK_ORDER = ['mortel', 'mythique', 'legendaire'];

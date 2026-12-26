@@ -167,7 +167,7 @@ const HAND_ORDERS = ['lay', 'burn', 'pile', 'skill', 'draw'];   // that touch no
 /* Orders (js/orders.js) carry the road they are given on, o.r. `road` sends dwellings elsewhere ; `bot` comes from the server only: the AI takes the seat of a player who left, or gives it back. */
 function runWarOrder(war, seat, o) {
   const s = war.seats[seat]; if (!s || s.out || war.state !== 'playing' || !o) return { ok: false };
-  if (o.k === 'bot') { s.base.isAI = !!o.on; if (o.on) { s.base.aiLevel = 'mortelle'; for (const v of s.views) if (v) v.ai = v.ai || { buildT: 2.5, castT: 6, idx: 0 }; } return { ok: true }; }
+  if (o.k === 'bot') { s.base.isAI = !!o.on; if (o.on) { s.base.aiLevel = 'relais'; for (const v of s.views) if (v) v.ai = v.ai || { buildT: 2.5, castT: 6, idx: 0 }; } return { ok: true }; }
   let r = Number.isInteger(o.r) && war.roads[o.r] ? o.r : s.held[0]; if (!s.views[r]) { if (!HAND_ORDERS.includes(o.k)) return { ok: false }; r = s.held[0]; }   // watching the road of others
   const w = war.roads[r], p = s.views[r];
   if (w.shut && o.k !== 'road' && p.guest) return { ok: false };
