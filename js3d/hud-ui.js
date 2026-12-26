@@ -45,7 +45,7 @@ const HUD3D = (function () {
   const free = (p) => world.sandbox || spellsDebug(p);          // unlimited gold
   const powerImg = (pw) => `<img src="${powerArt(pw)}" alt="" draggable="false" style="--at:${POWER_AT[pw.id] || 50}%">`;
   const keyboard = matchMedia('(hover: hover)');   // a mouse, so a keyboard: shortcuts are worth showing
-  const powerKey = (i) => (i < 6 && keyboard.matches ? keyLabel(Keybinds.get('power' + (i + 1))) : '');
+  const powerKey = (i) => { const n = keyboard.matches ? cellsOf(player()).indexOf(i) : -1; return n >= 0 && n < 6 ? keyLabel(Keybinds.get('power' + (n + 1))) : ''; };   // the keys follow the places of the altar
   const cost = (v) => `<span class="mfh-cost">${COIN}<span>${v}</span></span>`;
   // Creature abilities already have a glyph on the canvas: the same drawing, as a picture.
   const glyphs = {};
@@ -169,84 +169,108 @@ const HUD3D = (function () {
     },
   };
 
-  /* --- Favour and divine powers --- */
+  /* --- Favour and divine powers: the altar --- */
   const powersOf = (p) => FACTIONS[p.faction].powers;
-  function powerNeed(p, i) {
-    const pw = powersOf(p)[i];
-    return pw.reqLvl ? fill((powersOf(p)[0].behavior === 'thorfall' ? tr('niv') + ' {0}' : tr('Foudre {0}')), pw.reqLvl) : p.cards ? tr('par carte') : fill(tr('{0} or'), pw.unlock);
-  }
+  /* What each place holds, a power or -1. With the cards of docs/18: the six slots of the divine draw. Without: every power the player may have. */
+  const cellsOf = (p) => (DivineUI.on(p) ? p.cards.divine.slots.map((s) => (s ? s.cards[s.cards.length - 1].ref : -1)) : powersOf(p).map((_, i) => i).filter((i) => !powerBarred(p, i)));
+  const heldPowers = (p) => cellsOf(p).filter((i) => i >= 0 && powerUnlocked(p, i));
   function powerDrain(p, i) { return Math.round(toggleDrain(p, i)); }
-  function osirisText(lvl) {   // what the shield does at a given level
-    const pct = (k) => Math.round(k * 100), out = [fill(tr('Bâtiments et Sanctuaire : −{0} % de dégâts'), pct(osirisStoneAt(lvl)))];
-    if (osirisAlliesAt(lvl)) out.push(fill(tr('Créatures alliées : −{0} % de dégâts'), pct(osirisAlliesAt(lvl))));
+  /* What a power does at a given level, one line per effect: its tip, and the ladder on the sheet of the Sanctuary. */
+  const whole = (k) => Math.round(k * 100);
+  function osirisText(lvl) {
+    const out = [fill(tr('Bâtiments et Sanctuaire : −{0} % de dégâts'), whole(osirisStoneAt(lvl)))];
+    if (osirisAlliesAt(lvl)) out.push(fill(tr('Créatures alliées : −{0} % de dégâts'), whole(osirisAlliesAt(lvl))));
     if (lvl >= CFG.osiris.fire.lvl) out.push(fill(tr('Feu de Rê : {0} dégâts par seconde aux ennemis au contact de vos créatures'), CFG.osiris.fire.dps));
     return out;
   }
-  function waveText(lvl) {   // how far Poseidon's wave goes at a given level
-    const r = waveReach(lvl); return [r < 1 ? fill(tr('Elle parcourt {0} % de la route'), Math.round(r * 100)) : fill(tr('Elle parcourt toute la route et inflige {0} dégâts au Sanctuaire ennemi'), CFG.tsunami.sancDmg)];
+  function waveText(lvl) {
+    const r = waveReach(lvl); return [r < 1 ? fill(tr('Elle parcourt {0} % de la route'), whole(r)) : fill(tr('Elle parcourt toute la route et inflige {0} dégâts au Sanctuaire ennemi'), CFG.tsunami.sancDmg)];
   }
-  function levelText(pw, lvl) { return pw.behavior === 'tsunami' ? waveText(lvl) : osirisText(lvl); }
-  function powerTip(p, i, plain) {   // plain: without how to use it, for the 3D gallery
-    const pw = powersOf(p)[i], key = powerKey(i), out = [divineName(p, i) + (pw.leveled ? ' (' + tr('niv') + ' ' + divinePowerLvl(p, i) + '/' + pw.maxLvl + ')' : '')];
-    const dmg = divineDmgVal(p, i), favour = divineCost(p, i), wait = ' ' + divineCooldownVal(p, i).toFixed(0) + ' s', toggle = pw.mode === 'toggle';
-    const hit = pw.dmg || pw.behavior === 'thorchain' ? dmg + ' ' + (pw.behavior === 'agni' ? tr('dég. par s') : tr('dég.')) + '  ·  ' : '';
-    const drain = toggle && tr('Drain') + ' : ' + powerDrain(p, i) + ' ' + tr('Faveur') + '/s', price = tr('Coût') + ' : ' + favour + ' ' + tr('Faveur');
-    if (pw.desc) out.push(pw.desc, ...(pw.behavior === 'tsunami' ? waveText(divinePowerLvl(p, i)) : []), hit + (toggle ? drain : tr('Recharge') + wait + '  ·  ' + price));
-    else if (pw.behavior === 'osiris_ward') out.push(...osirisText(divinePowerLvl(p, i)), drain);
-    else if (toggle) out.push(hit + drain);
-    else if (pw.behavior === 'mjolnir') {
+  const LEVEL_SAYS = {
+    tsunami: waveText, osiris_ward: osirisText,
+    foudre: (l) => (l >= 3 ? [tr('Coup critique : dégâts doublés, zone plus large')] : []),
+    ra_burn: (l) => [fill(tr('Portée : {0}'), CFG.raProtection.baseRange + (l - 1) * CFG.raProtection.rangePerLvl)].concat(l >= CFG.raProtection.manualReqLvl ? [tr('Visée à la main possible')] : []),
+    elus: (l) => [fill(tr('Recueille jusqu’à {0} morts'), atLevel(CFG.elus.cap, l))],
+    gleipnir: (l) => [fill(tr('Lie jusqu’à {0} ennemis ; chacun ressent {1} % des coups portés aux autres'), atLevel(CFG.gleipnir.max, l), whole(atLevel(CFG.gleipnir.share, l)))],
+    pesee: (l) => [fill(tr('Une pesée toutes les {0} s'), num(atLevel(CFG.pesee.every, l), 1))],
+    crue: (l) => [fill(tr('Soigne {0} % de la vie par seconde'), whole(atLevel(CFG.crue.heal, l)))],
+    discorde: (l) => [fill(tr('La discorde dure {0} s'), num(atLevel(CFG.discorde.last, l), 1))],
+    sekhmet: (l) => [fill(tr('Tuer rend {0} % de la vie'), whole(atLevel(CFG.sekhmet.drink, l)))],
+    vishnou: (l) => [fill(tr('Les empreintes restent {0} s'), atLevel(CFG.vishnou.last, l))],
+    durga: (l) => [fill(tr('Son don dure {0} s'), atLevel(CFG.durga.last, l))],
+    brahma: (l) => [fill(tr('Son vœu dure {0} s'), atLevel(CFG.brahma.last, l))],
+  };
+  const strikeAt = (pw, l) => Math.round(pw.dmg * (1 + ((pw.up && pw.up.dmgStep) || 0) * (l - 1)));
+  const strikeText = (pw, l) => (pw.dmg ? [fill(pw.behavior === 'agni' || pw.behavior === 'ra_burn' ? tr('{0} dégâts par seconde') : tr('{0} dégâts'), strikeAt(pw, l))] : []);
+  function levelText(pw, l) { return strikeText(pw, l).concat(LEVEL_SAYS[pw.behavior] ? LEVEL_SAYS[pw.behavior](l) : []); }
+  function ladderText(pw, now) {   // the three levels, the present one marked (now: 0 = none)
+    return Array.from({ length: CFG.powerUp.maxLvl }, (_, k) => (!now ? '' : k + 1 === now ? '● ' : k + 1 < now ? '✓ ' : '○ ') + fill(tr('Niveau {0}'), k + 1) + ' : ' + levelText(pw, k + 1).join('. ')).join('\n');
+  }
+  function powerTip(p, i, plain) {   // plain: without how to use it, for the 3D gallery and the cards of the divine draw
+    const pw = powersOf(p)[i], lvl = divinePowerLvl(p, i), key = powerKey(i), out = [divineName(p, i) + (plain ? '' : ' (' + tr('niv') + ' ' + lvl + '/' + CFG.powerUp.maxLvl + ')')], toggle = pw.mode === 'toggle';
+    const dmg = divineDmgVal(p, i), favour = divineCost(p, i), wait = ' ' + divineCooldownVal(p, i).toFixed(0) + ' s';
+    const does = LEVEL_SAYS[pw.behavior] ? LEVEL_SAYS[pw.behavior](lvl) : [];
+    if (pw.desc) out.push(pw.desc);
+    if (pw.behavior === 'mjolnir') {
       const M = CFG.mjolnir;
       out.push(dmg + ' ' + tr('contondant') + ' + ' + Math.round(dmg * M.arcFrac) + ' ' + tr('magique') + '  ·  ' + tr('recharge') + wait,
         tr('Coût') + ' : ' + favour + ' ' + tr('à') + ' ' + (favour + M.farCost) + ' ' + tr('Faveur'),
         tr('Étirez la souris à l’opposé de la cible, puis relâchez'), tr('Un second clic le rappelle. Il frappe à l’aller et au retour.'),
         tr('Planté, il foudroie autour de lui') + ' : ' + Math.max(1, Math.round(dmg * M.sparkFrac)) + ' ' + tr('magique') + ' ' + tr('toutes les 0,2 à 1 s'));
-    } else out.push(dmg + ' ' + tr('dég.') + '  ·  ' + tr('recharge') + wait, price);
+    } else out.push(...strikeText(pw, lvl), ...does, toggle ? tr('Drain') + ' : ' + powerDrain(p, i) + ' ' + tr('Faveur') + '/s' : tr('Recharge') + wait + '  ·  ' + tr('Coût') + ' : ' + favour + ' ' + tr('Faveur'));
     if (plain) return out.join('\n');
-    if (!powerUnlocked(p, i)) out.push(tr('Verrouillé') + ' : ' + (pw.reqLvl ? divineName(p, 0) + ', ' + tr('niv') + ' ' + pw.reqLvl : powerNeed(p, i)));
+    if (!powerUnlocked(p, i)) out.push(tr('Verrouillé') + ' : ' + fill(tr('{0} or'), pw.unlock));
     else {
       if (pw.behavior === 'ra_burn') out.push(tr('Draine la Faveur seulement en tirant'));
-      if (pw.mode === 'toggle') out.push(p.toggles[i] ? tr('Actif — cliquer pour éteindre') : tr('Cliquer pour activer'));
+      if (toggle) out.push(p.toggles[i] ? tr('Actif — cliquer pour éteindre') : tr('Cliquer pour activer'));
       if (key) out.push(tr('Touche') + ' ' + key);
     }
     return out.join('\n');
   }
-  const hasManualRa = (p) => powerIdx(p, 'ra_burn') >= 0 && raManualUnlocked(p);
+  const pips = (n, label) => `<small class="mfh-pips" role="img" aria-label="${esc(label + ' : ' + n)}">${[1, 2, 3].map((k) => `<i${k <= n ? ' class="is-on"' : ''}></i>`).join('')}</small>`;
+  const manualRa = (p, i) => i >= 0 && powersOf(p)[i].behavior === 'ra_burn' && powerUnlocked(p, i) && raManualUnlocked(p);
+  function cellHtml(p, i, n) {
+    if (i < 0) return `<div class="mfh-niche"><button type="button" class="mfh-power is-empty" data-act="divine" data-slot="${n}" data-b="e${n}" aria-label="${esc(tr('Emplacement libre'))}"></button></div>`;
+    const pw = powersOf(p)[i], open = powerUnlocked(p, i), rank = powerRank(pw), ranked = wonderRanks(p.faction, wonderOf(p.faction, i)).length > 1;
+    return `<div class="mfh-niche${DivineUI.on(p) ? ' is-stack' + rank : ''}"><button type="button" class="mfh-power${open ? '' : ' is-locked'}" data-act="power" data-id="${i}" data-slot="${n}" data-b="p${i}" data-art="${powerArt(pw)}" style="--at:${POWER_AT[pw.id] || 50}%">${powerImg(pw)}<i class="mfh-wait"></i><b data-b="n${i}"></b><kbd data-b="k${i}"></kbd>${ranked ? `<u class="mfh-rk">${CardFace.NUMERALS[rank]}</u>` : ''}${open ? pips(divinePowerLvl(p, i), tr('niv')) : ''}<em data-b="w${i}"></em><span class="mfh-name" data-b="m${i}">${esc(divineName(p, i))}</span></button>`
+      + (manualRa(p, i) ? `<button type="button" class="mfh-raaim" data-act="raaim" data-b="aim">${svg(GLYPH.aim)}</button>` : '') + '</div>';
+  }
   const faith = {
-    key: () => { const p = player(); const l = powersOf(p).map((_, i) => (powerBarred(p, i) ? '-' : +powerUnlocked(p, i))).join(''); return /\d/.test(l) ? p.faction + l + hasManualRa(p) + !!p.cards : ''; },   // a power not won yet is not shown ; without any, no Favour either
+    key: () => {   // a power not won yet is not shown ; without any, no Favour either
+      const p = player(), cells = cellsOf(p); if (DivineUI.on(p) ? !DivineUI.size(p) : !cells.length) return '';
+      return p.faction + DivineUI.on(p) + cells.map((i) => i + (i < 0 ? '' : ':' + divinePowerLvl(p, i) + powerUnlocked(p, i) + manualRa(p, i))).join();
+    },
     html: () => {
-      const p = player(), list = powersOf(p);
-      const cells = list.filter((_, i) => !powerBarred(p, i)).length + hasManualRa(p);
-      return `<div class="mfh-powers" style="--cols:${cells === 4 ? 2 : Math.min(3, cells)}">` + list.map((pw, i) => {
-        if (powerBarred(p, i)) return '';
-        const open = powerUnlocked(p, i);
-        return `<button type="button" class="mfh-power${open ? '' : ' is-locked'}" data-act="power" data-id="${i}" data-b="p${i}" data-art="${powerArt(pw)}" style="--at:${POWER_AT[pw.id] || 50}%">${powerImg(pw)}<i class="mfh-wait"></i><b data-b="n${i}"></b><kbd data-b="k${i}"></kbd>${open && pw.leveled ? `<small data-b="l${i}"></small>` : ''}<em data-b="w${i}"></em><span class="mfh-name" data-b="m${i}">${esc(divineName(p, i))}</span></button>`;
-      }).join('') + (hasManualRa(p) ? `<button type="button" class="mfh-power is-aim" data-act="raaim" data-b="aim">${svg(GLYPH.aim)}<kbd>${esc(keyLabel(Keybinds.get('raAim')))}</kbd></button>` : '')
-        + `</div><div class="mfh-favor"><p><span>${esc(tr('Faveur'))} <b data-b="fav"></b></span><span data-b="regen"></span></p><i class="mfh-bar" data-b="bar"><i></i><u></u></i></div>`;
+      const p = player(), cells = cellsOf(p), slots = DivineUI.on(p);
+      return `<div class="mfh-altar">${slots ? DivineUI.pileHtml(p) : ''}<div class="mfh-powers${slots && cells.length === 5 ? ' is-five' : ''}" style="--cols:${slots || cells.length > 4 ? 3 : cells.length === 4 ? 2 : cells.length}">${cells.map((i, n) => cellHtml(p, i, n)).join('')}</div></div>`
+        + `<div class="mfh-favor"><p><span>${esc(tr('Faveur'))} <b data-b="fav"></b></span><span data-b="regen"></span></p><i class="mfh-bar" data-b="bar"><i></i><u></u></i></div>`;
     },
     live: (b) => {
-      const p = player(), max = faveurMax(p), list = powersOf(p), first = divineCost(p, 0);
+      const p = player(), max = faveurMax(p), cells = cellsOf(p), fits = DivineUI.fits(), costs = heldPowers(p).filter((i) => powersOf(p)[i].mode !== 'toggle').map((i) => divineCost(p, i)), first = costs.length ? Math.min(...costs) : 0;
       put(b.fav, 'text', num(Math.floor(p.faveur)) + ' / ' + num(max));
       put(b.regen, 'text', fill(tr('+{0} par s'), num(faveurRegenVal(p), 1)));
       put(b.bar, '--k', Math.min(1, p.faveur / max).toFixed(3));
-      put(b.bar, '--tick', first > 0 && first < max ? (first / max).toFixed(3) : '-1');
-      list.forEach((pw, i) => {
-        const el = b['p' + i]; if (!el) return;
-        const open = powerUnlocked(p, i), toggle = pw.mode === 'toggle', on = toggle && !!p.toggles[i], armed = MFUI.divineMode === i, cd = toggle ? 0 : p.powerCd[i], key = powerKey(i);
+      put(b.bar, '--tick', first > 0 && first < max ? (first / max).toFixed(3) : '-1');   // the cheapest power
+      if (DivineUI.on(p)) DivineUI.pileLive(b, p);
+      cells.forEach((i, n) => {
+        const cell = b['p' + i] || b['e' + n]; if (!cell) return;
+        put(cell, '.is-target', !!fits && fits.indexOf(n) >= 0); put(cell, '.is-aside', !!fits && fits.indexOf(n) < 0);
+        if (i < 0) { put(cell, 'data-tip', tr('Emplacement libre') + '\n' + tr('Une carte de la pioche divine se pose ici')); return; }
+        const pw = powersOf(p)[i], el = cell, open = powerUnlocked(p, i), toggle = pw.mode === 'toggle', on = toggle && !!p.toggles[i], armed = MFUI.divineMode === i, cd = toggle ? 0 : p.powerCd[i], key = powerKey(i);
         const next = secondStep(world, p, i);   // running: the button plays its second step
         const ready = next ? !next.busy : open && (on || (p.faveur >= divineCost(p, i) && cd <= 0));
         put(el, '.is-ready', ready && !toggle); put(el, '.is-poor', open && !toggle && !next && cd <= 0 && !ready); put(el, '.is-wait', open && cd > 0 && !next && !armed); put(el, '.is-on', on || armed); put(el, 'aria-disabled', open && !ready && !armed ? 'true' : null);
         if (toggle) put(el, 'aria-pressed', String(on));
         put(el, '--k', open && cd > 0 ? Math.min(1, cd / divineCooldownVal(p, i)).toFixed(3) : '0');
         const price = toggle ? powerDrain(p, i) + '/s' : '' + divineCost(p, i);
-        const mid = !open ? powerNeed(p, i) : next ? (next.busy ? next.note || '…' : b['m' + i].offsetParent ? tr('gratuit') : tr(next.label)) : armed ? tr('Annuler') : cd > 0 ? '' + Math.ceil(cd) : '';   // across the card
+        const mid = !open ? fill(tr('{0} or'), pw.unlock) : next ? (next.busy ? next.note || '…' : b['m' + i].offsetParent ? tr('gratuit') : tr(next.label)) : armed ? tr('Annuler') : cd > 0 ? '' + Math.ceil(cd) : '';   // across the card
         const what = mid ? mid + (cd > 0 && open && !next && !armed ? ' s' : '') : price + ' ' + tr('Faveur') + (toggle ? ', ' + (on ? tr('Actif') : tr('Inactif')) : '');
         put(b['n' + i], 'text', mid ? '' : (on ? '−' : '') + price); put(b['w' + i], 'text', mid); put(b['k' + i], 'text', open && key ? key : '');
-        put(b['l' + i], 'text', tr('niv') + ' ' + divinePowerLvl(p, i));
         put(el, 'data-tip', armed ? null : powerTip(p, i));
         const label = next && next.label ? tr(next.label) : divineName(p, i);
         put(b['m' + i], 'text', label); put(el, 'aria-label', label + ', ' + what);
       });
-      if (b.aim) { put(b.aim, 'aria-pressed', String(!!p.raManual)); put(b.aim, '.is-on', !!p.raManual); put(b.aim, 'aria-label', tr('Contrôle manuel')); put(b.aim, 'data-tip', tr('Contrôle manuel') + '\n' + (p.raManual ? tr('Actif — cliquer pour repasser en auto') : tr('Cliquer pour viser manuellement'))); }
+      if (b.aim) { put(b.aim, 'aria-pressed', String(!!p.raManual)); put(b.aim, '.is-on', !!p.raManual); put(b.aim, 'aria-label', tr('Contrôle manuel')); put(b.aim, 'data-tip', tr('Contrôle manuel') + '  ·  ' + keyLabel(Keybinds.get('raAim')) + '\n' + (p.raManual ? tr('Actif — cliquer pour repasser en auto') : tr('Cliquer pour viser manuellement'))); }
     },
   };
 
@@ -289,7 +313,7 @@ const HUD3D = (function () {
   const relicNote = (ids) => `<p class="mfh-note mfh-relic" tabindex="-1" data-tip="${esc(ids.map((id) => ARTEFACTS[id].nom + '\n' + artefactText(id).slice(1).join('\n')).join('\n\n'))}">${esc(ids.map((id) => ARTEFACTS[id].nom).join(', '))}</p>`;
   const pauseBtn = () => `<button type="button" data-act="prod" data-b="prod"><span class="mfh-off">${svg(GLYPH.pause, 'is-bold')}</span><span class="mfh-on">${svg(GLYPH.play)}</span></button>`;   // icons, their name in the tip (docs/07 « Icônes d'abord »)
   const muster = () => `<div class="mfh-step" role="group" aria-label="${esc(tr('Grouper'))}" data-b="band"><button type="button" data-act="muster" data-id="-1" data-b="less" aria-label="${esc(tr('Réduire la taille du bloc'))}">${svg(GLYPH.minus)}</button><span>${svg(GLYPH.band)}<b data-b="muster" aria-live="polite"></b></span><button type="button" data-act="muster" data-id="1" data-b="more" aria-label="${esc(tr('Agrandir le bloc'))}">${svg(GLYPH.plus)}</button></div>`;
-  const TRACKS = [['power', 'foudre'], ['cooldown', ''], ['faveur', '']];
+  const TRACKS = ['cooldown', 'faveur'];
 
   const VIEW = {
     home: (e) => heading(BUILDING_DEFS[e.defId].nom, [`<span data-b="makes"></span>`, `<span data-b="life"></span>`], picture(e)) + birthBar()
@@ -306,11 +330,11 @@ const HUD3D = (function () {
         + (caps.length ? `<div class="mfh-caps">${caps.map((c, i) => `<button type="button" data-act="cap" data-id="${i}" data-b="cap${i}"${c.type === 'activable' && e.side === player().side ? '' : ' class="is-info"'}><img src="${glyph(c.icon)}" alt="" draggable="false"></button>`).join('')}</div>` : '') + LineageUI.note(e)
         + `<p class="mfh-text">${esc((relicsOf(e).length ? tr('Artefact') + ' : ' + relicsOf(e).map((id) => ARTEFACTS[id].nom).join(', ') + '\n' : '') + info.lore)}</p>`;
     },
-    temple: (e) => {
-      const p = player(), list = powersOf(p), locked = list.map((pw, i) => i).filter((i) => !p.unlocked[i] && !powerBarred(p, i)), grown = list.map((pw, i) => i).filter((i) => i > 0 && list[i].leveled && p.unlocked[i]);
+    temple: (e) => {   // what serves every power, then the powers laid, each with its three levels
+      const p = player(), list = powersOf(p), mine = heldPowers(p), shut = p.cards ? [] : cellsOf(p).filter((i) => !p.unlocked[i]), none = p.cards ? !DivineUI.size(p) : !cellsOf(p).length;
       return heading(FACTIONS[p.faction].sanctuaire, [esc(FACTIONS[p.faction].nom), `<span data-b="life"></span>`], picture(e))
-        + `<div class="mfh-ups">${TRACKS.filter((t) => (powerBarred(p, 0) ? t[0] === 'faveur' && list.some((_, i) => !powerBarred(p, i)) : true)).map((t) => `<button type="button" data-act="divup" data-id="${t[0]}" data-b="up${t[0]}"><b data-b="ut${t[0]}"></b><span data-b="uc${t[0]}"></span></button>`).join('')}</div>`
-        + `<div class="mfh-unlocks">${grown.map((i) => `<button type="button" data-act="powup" data-id="${i}" data-b="gr${i}">${powerImg(list[i])}<b data-b="gt${i}"></b><span data-b="gc${i}"></span></button>`).join('')}${locked.length ? locked.map((i) => `<button type="button" data-act="unlock" data-id="${i}" data-b="un${i}">${powerImg(list[i])}<b>${esc(list[i].nom)}</b><span>${p.cards || list[i].reqLvl ? esc(powerNeed(p, i)) : cost(num(list[i].unlock))}</span></button>`).join('') : grown.length ? '' : `<p class="mfh-note">${esc(list.every((_, i) => powerBarred(p, i)) ? tr('Aucun dieu ne vous a encore donné son pouvoir. Ils se gagnent dans le Défi des dieux.') : tr('Tous les pouvoirs sont débloqués.'))}</p>`}</div>`;
+        + (none ? '' : `<div class="mfh-ups">${TRACKS.map((t) => `<button type="button" data-act="divup" data-id="${t}" data-b="up${t}"><b data-b="ut${t}"></b><span data-b="uc${t}"></span></button>`).join('')}</div>`)
+        + `<div class="mfh-unlocks">${mine.map((i) => `<button type="button" data-act="powup" data-id="${i}" data-b="gr${i}">${powerImg(list[i])}<b>${esc(list[i].nom)}${pips(divinePowerLvl(p, i), tr('niv'))}</b><span data-b="gc${i}"></span></button>`).join('')}${shut.map((i) => `<button type="button" data-act="unlock" data-id="${i}" data-b="un${i}">${powerImg(list[i])}<b>${esc(list[i].nom)}</b><span>${cost(num(list[i].unlock))}</span></button>`).join('')}${mine.length || shut.length ? '' : `<p class="mfh-note">${esc(none ? tr('Aucun dieu ne vous a encore donné son pouvoir. Ils se gagnent dans le Défi des dieux.') : tr('Posez un pouvoir de la pioche divine : vous l’améliorerez ici.'))}</p>`}</div>`;
     },
     group: () => {
       const rows = groupInfo(shown()), max = 6, more = rows.length - max;
@@ -355,7 +379,7 @@ const HUD3D = (function () {
     key: () => {
       const k = kindOf(); if (!k) return '';
       const e = MFUI.selected, p = player();
-      return [k, k === 'group' ? shown().map(uid).join('.') : uid(e), e.rankNum, k === 'temple' ? p.unlocked.join() : '', k === 'home' ? relicsOf(e).join() : '', k === 'home' || k === 'unit' ? LineageUI.skillsFor(e).join() : '', k === 'unit' ? creatureCaps(e).map((c) => c.def.id).join() : '', debugOn()].join('|');
+      return [k, k === 'group' ? shown().map(uid).join('.') : uid(e), e.rankNum, k === 'temple' ? p.unlocked.join() + p.powerLvls.join() : '', k === 'home' ? relicsOf(e).join() : '', k === 'home' || k === 'unit' ? LineageUI.skillsFor(e).join() : '', k === 'unit' ? creatureCaps(e).map((c) => c.def.id).join() : '', debugOn()].join('|');
     },
     html: () => { const k = kindOf(), e = MFUI.selected; return (k !== 'group' && e.type ? '<div class="mfh-card" data-b="card" aria-hidden="true"></div>' : '') + `<div class="mfh-in is-${k}" data-b="in">` + VIEW[k](e) + '</div>' + corner(hasStory(k), FOLDS.indexOf(k) >= 0); },
     live: (b) => {
@@ -390,21 +414,21 @@ const HUD3D = (function () {
       if (b.muster) { const n = e.musterSize | 0; put(b.muster, 'text', n ? String(n) : ''); put(b.band, 'data-tip', tr('Grouper') + (n ? '  ·  ' + fill(tr('Par {0}'), n) : '') + '\n' + tr('retient les unités produites puis libère le bloc')); put(b.less, 'aria-disabled', n <= 0 ? 'true' : null); put(b.more, 'aria-disabled', n >= CFG.muster.maxSize ? 'true' : null); }
       if (k === 'group') groupInfo(shown()).slice(0, 6).forEach((r, i) => put(b['g' + i], 'text', (r.rang || '') + '  ·  ' + tr('PV') + ' ' + num(r.hp) + '/' + num(r.maxHp)));
       if (k === 'temple') {
-        const label = { power: fill(tr('Puissance niv. {0}'), divinePowerLvl(p, 0) + 1), cooldown: tr('Recharge') + ' −' + Math.round(CFG.divineUp.cdStep * 100) + '\u00a0%', faveur: tr('Faveur max') + ' +' + CFG.faveurUp.step };
-        const regen = CFG.faveurRegenPct * (faveurMax(p) + CFG.faveurUp.step);
-        const tip = { power: divineName(p, 0) + '\n' + divineDmgVal(p, 0) + ' ' + tr('dég.'), cooldown: divineName(p, 0) + '\n' + tr('recharge') + ' ' + num(divineCooldownVal(p, 0), 1) + ' s', faveur: tr('Faveur max') + ' ' + faveurMax(p) + ' → ' + (faveurMax(p) + CFG.faveurUp.step) + '\n' + tr('régén') + ' ' + num(faveurRegenVal(p), 1) + '/s → ' + num(regen, 1) + '/s' };
-        for (const t of ['power', 'cooldown', 'faveur']) {
+        const label = { cooldown: tr('Recharge') + ' −' + Math.round(CFG.divineUp.cdStep * 100) + '\u00a0%', faveur: tr('Faveur max') + ' +' + CFG.faveurUp.step }, regen = CFG.faveurRegenPct * (faveurMax(p) + CFG.faveurUp.step), now = Math.round(CFG.divineUp.cdStep * 100 * p.divineCdLvl);
+        const tip = { cooldown: tr('Recharge de tous vos pouvoirs') + '\n−' + now + ' %' + (divineUpMaxed(p, 'cooldown') ? '' : ' → −' + (now + Math.round(CFG.divineUp.cdStep * 100)) + ' %'), faveur: tr('Faveur max') + ' ' + faveurMax(p) + (divineUpMaxed(p, 'faveur') ? '' : ' → ' + (faveurMax(p) + CFG.faveurUp.step) + '\n' + tr('régén') + ' ' + num(faveurRegenVal(p), 1) + '/s → ' + num(regen, 1) + '/s') };
+        const lvl = { cooldown: p.divineCdLvl, faveur: p.faveurLvl };
+        for (const t of TRACKS) {
           if (!b['up' + t]) continue;
           const max = divineUpMaxed(p, t), c = divineUpCost(p, t);
-          put(b['ut' + t], 'text', max && t === 'power' ? tr('Puissance') : label[t]); put(b['uc' + t], 'text', max ? tr('MAX') : fill(tr('{0} or'), num(c)));
-          put(b['up' + t], 'aria-disabled', max || p.gold < c ? 'true' : null); put(b['up' + t], 'data-tip', tip[t]);
+          put(b['ut' + t], 'text', label[t]); put(b['uc' + t], 'text', max ? tr('MAX') : fill(tr('{0} or'), num(c)));
+          put(b['up' + t], 'aria-disabled', max || p.gold < c ? 'true' : null); put(b['up' + t], 'data-tip', tip[t] + '\n' + fill(tr('Achats : {0} sur {1}'), lvl[t], t === 'cooldown' ? CFG.divineUp.maxCdLvl : CFG.faveurUp.maxLvl));
         }
-        powersOf(p).forEach((pw, i) => {
-          const el = b['gr' + i]; if (!el) return; const max = powerUpMaxed(p, i), c = powerUpCost(p, i), lvl = divinePowerLvl(p, i);
-          put(b['gt' + i], 'text', pw.nom + ' ' + fill(tr('niv. {0}'), max ? lvl : lvl + 1)); put(b['gc' + i], 'text', max ? tr('MAX') : fill(tr('{0} or'), num(c)));
-          put(el, 'aria-disabled', max || p.gold < c ? 'true' : null); put(el, 'data-tip', [fill(tr('niv. {0}'), max ? lvl : lvl + 1)].concat(levelText(pw, max ? lvl : lvl + 1)).join('\n'));
-        });
-        powersOf(p).forEach((pw, i) => { const el = b['un' + i]; if (el) { put(el, 'aria-disabled', p.cards || pw.reqLvl || p.gold < pw.unlock ? 'true' : null); put(el, 'data-tip', powerTip(p, i)); } });
+        for (const i of heldPowers(p)) {
+          const el = b['gr' + i]; if (!el) continue; const max = powerUpMaxed(p, i), c = powerUpCost(p, i);
+          put(b['gc' + i], 'text', max ? tr('MAX') : fill(tr('{0} or'), num(c)));
+          put(el, 'aria-disabled', max || p.gold < c ? 'true' : null); put(el, 'data-tip', powersOf(p)[i].nom + '\n' + ladderText(powersOf(p)[i], divinePowerLvl(p, i)));
+        }
+        powersOf(p).forEach((pw, i) => { const el = b['un' + i]; if (el) { put(el, 'aria-disabled', p.gold < pw.unlock ? 'true' : null); put(el, 'data-tip', powerTip(p, i)); } });
       }
       if (k === 'unit') {
         const fb = formationBadge(e);
@@ -426,7 +450,7 @@ const HUD3D = (function () {
   };
 
   /* --- Parts and frame loop --- */
-  const parts = { duel, tools, aside, gold, homes, slots, faith, sheet, lore, tree: LineageUI.hud, book: LineageUI.book };
+  const parts = { duel, tools, aside, gold, homes, slots, faith, choice: DivineUI.fan, sheet, lore, tree: LineageUI.hud, book: LineageUI.book };
   function refresh() {
     Cards3D.preload(); pickSide(); put(root, '.is-folded', isFolded(kindOf()));
     for (const n in parts) {
@@ -440,7 +464,7 @@ const HUD3D = (function () {
       if (k !== '') p.live(p.b);
     }
   }
-  const canCancel = () => !!(MFUI.placing || MFUI.divineMode !== null || MFUI.abilityMode || Cards3D.busy());
+  const canCancel = () => !!(DivineUI.holding() || MFUI.placing || MFUI.divineMode !== null || MFUI.abilityMode || Cards3D.busy());
   function sync() {
     const on = MFUI.mode === 'play';
     if (root.hidden === on) { root.hidden = !on; if (on) lastRefresh = 0; else { hideTip(); MFUI.overHud = false; } }
@@ -455,13 +479,13 @@ const HUD3D = (function () {
     const g = Cards3D.state(), card = !!g && (g.mode === 'drag' || g.mode === 'press');
     put(root, '.is-through', !!(MFUI.aim || MFUI.pull || Marquee3D.pending || orbiting || card));
     put(root, '.is-carrying', (card && g.mode === 'drag') || Cards3D.holds());   // the wheel of the stars takes the place of the powers
-    put(root, '.is-aiming', canCancel());
+    DivineUI.sync(p); put(root, '.is-aiming', canCancel()); put(root, '.is-choosing', DivineUI.isOpen());
     put(root, '.is-picked', !!MFUI.selected); put(root, '.has-picks', !!parts.tree.box.querySelector('.mfh-picks')); put(root, '.has-book', !parts.book.box.hidden); put(root, '.is-up', MFUI.buildMenu);
     if (now - lastRefresh >= REFRESH_MS || lastSel !== MFUI.selected) { lastRefresh = now; lastSel = MFUI.selected; refresh(); layout(p); }
     const hint = MFUI.placing && !card && !(g && g.over) ? (!keyboard.matches ? tr('Toucher = placer') + '  ·  ' + tr('maintenir et glisser = orienter') : tr('Clic = placer') + '  ·  ' + tr('maintenir et glisser = orienter') + '  ·  ' + tr('clic droit / Échap = annuler')) : '';
     const msg = MFUI.toastT > 0 ? MFUI.toastMsg : '';
     put(els.toast, 'text', msg || hint); put(els.toast, '.is-alert', !!msg); put(els.toast, 'hidden', msg || hint ? null : '');
-    put(els.back, 'hidden', MFUI.touch && canCancel() ? null : '');   // a selection has its own close button
+    put(els.back, 'hidden', MFUI.touch && canCancel() && !DivineUI.holding() ? null : '');   // a selection has its own close button
     if (tipOwner && !els.tip.hidden) { if (tipOwner.isConnected) fillTip(); else hideTip(); }
   }
   // Tells the camera which edges are covered, and the panels how much room the hand of cards takes (docs/18).
@@ -522,6 +546,7 @@ const HUD3D = (function () {
     else if (name === 'power') {   // locked: the Sanctuary's sheet says how to open it
       if (powerUnlocked(p, +id)) tryDivineMode(+id); else { cancelPlacing(); MFUI.divineMode = null; MFUI.abilityMode = null; setSelection(MFUI, [p.sanctuaire]); Sound.select(); }
     }
+    else if (name === 'divine') DivineUI.toggle();
     else if (name === 'skill') LineageUI.pick(id);
     else if (name === 'skills') LineageUI.fold(id);
     else if (name === 'tree') LineageUI.consult(id);
@@ -549,7 +574,7 @@ const HUD3D = (function () {
   function init() {
     root = document.createElement('div'); root.hidden = true;
     root.innerHTML = '<section class="mfh-duel" data-part="duel"></section><div class="mfh-tools" data-part="tools"></div><div class="mfh-aside" data-part="aside"></div>'
-      + '<div class="mfh-dock"><i class="mfh-frieze" aria-hidden="true"></i><section class="mfh-gold" data-part="gold"></section><section class="mfh-build"><div class="mfh-homes" data-part="homes"></div><div class="mfh-slots" data-part="slots"></div></section><section class="mfh-sheet" data-part="sheet"></section><section class="mfh-faith" data-part="faith"></section></div>'
+      + '<div class="mfh-dock"><i class="mfh-frieze" aria-hidden="true"></i><section class="mfh-gold" data-part="gold"></section><section class="mfh-build"><div class="mfh-homes" data-part="homes"></div><div class="mfh-slots" data-part="slots"></div></section><section class="mfh-sheet" data-part="sheet"></section><section class="mfh-faith" data-part="faith"></section></div><section class="mfh-choice" data-part="choice"></section>'
       + `<aside class="mfh-lore" data-part="lore"></aside><section class="mfh-tree" data-part="tree"></section><section class="mfh-book" data-part="book" aria-label="${esc(tr('Arbres de compétences'))}"></section><button type="button" class="mfh-back" data-act="back" aria-label="${esc(tr('Retour / Annuler'))}" hidden>${svg(GLYPH.back)}</button><p class="mfh-toast" role="status" hidden></p><div class="mfh-tip" role="tooltip" hidden><img alt=""><b></b><p></p></div>`;
     root.querySelectorAll('[data-part]').forEach((box) => { parts[box.dataset.part].box = box; });
     const one = (s) => root.querySelector(s);
@@ -589,13 +614,20 @@ const HUD3D = (function () {
     root.addEventListener('wheel', (e) => { if (e.target.closest('.mfh-text, .mfh-lore, .mfh-book, .mfh-slots.is-scroll')) return; e.preventDefault(); setZoom(zoom * (e.deltaY > 0 ? 1.08 : 0.92)); }, { passive: false });
     root.addEventListener('click', (e) => {
       if (held) { held = false; return; }   // that was a long press: it showed the tooltip
+      if (DivineUI.click(e)) { lastRefresh = 0; return; }
       if (e.detail && cardOf(e)) return;   // pointer: already handled on press and release (keyboard clicks have no detail)
-      const b = e.target.closest('[data-act]'); if (b) act(b.dataset.act, b.dataset.id);
+      const b = e.target.closest('[data-act]'); if (b) { if (b.dataset.act === 'take') { DivineUI.take(+b.dataset.id, e.detail && e.pointerType !== 'touch' ? e : null); lastRefresh = 0; } else act(b.dataset.act, b.dataset.id); }
     });
     document.body.appendChild(root);
+    DivineUI.init({ root: () => root, put, esc, fill, pips, close: svg(GLYPH.close), tip: (p, i) => powerTip(p, i, true), dirty: () => { lastRefresh = 0; }, laid: flash });
   }
+  /* A power has just been laid: its place shines once. */
+  function flash(slot) { lastRefresh = 0; setTimeout(() => { const el = root.querySelector(`.mfh-altar [data-slot="${slot}"]`); if (el) { el.classList.add('is-new'); setTimeout(() => el.classList.remove('is-new'), 900); } }, REFRESH_MS * 2); }
   return {
     init, sync, style, STAT,
+    powerAt: (n) => { const i = cellsOf(player())[n]; return i >= 0 ? i : -1; },   // the power of a place of the altar, for its key
+    altarWidth: () => (parts.faith.box && !parts.faith.box.hidden ? parts.faith.box.offsetWidth : 0),
+    ladderOf: (sky, i) => ladderText(FACTIONS[sky].powers[i], 0),
     powerText: (i) => powerTip(player(), i, true),
     powerOf: (sky, i) => powerTip(makePlayer('left', false, sky), i, true),   // outside a match: the deck screen
     cardSize: () => { const c = root && root.querySelector('.mfh-slot'); return { w: c ? c.offsetWidth : 158, h: c ? c.offsetHeight : 236 }; },

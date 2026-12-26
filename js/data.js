@@ -302,15 +302,21 @@ const CFG = {
     drawEvery: 20,                                // secondes entre deux pioches gratuites
     buy: { baseCost: 50, growth: 1.35 },          // pioche payante : prix × growth à chaque achat, sans plafond
     burnRefund: 0.1,                              // carte rendue au destin : part de son prix en or rendue « à équilibrer »
-    powerCopy: 0.2,                               // un exemplaire de plus d'un pouvoir déjà posé : part de Faveur et de recharge en moins
-    powerCost: 200,                               // or pour installer un pouvoir divin
+    // Pioche divine : une carte de pouvoir au choix, face visible, à chacune de ces secondes de partie ; posée sur l'un des `slots` emplacements, sans or.
+    // Autant de pioches que d'emplacements. Un peuple peut en avoir plus : `altar` dans FACTIONS (Svarga).
+    divine: { at: [60, 240, 420, 600, 780, 960], slots: 5 },
+    powerLevel: 0.2,                              // par niveau de la carte d'un pouvoir au-dessus du premier : part de Faveur et de recharge en moins
     artefactCost: 200,                            // or pour poser un artefact sur une demeure
   },
   demolishRefund: 0.5,                                          // part de l'or investi rendue au sacrifice d'un bâtiment « à équilibrer »
   bounty: { mortel: 2, mythique: 6, legendaire: 14 },   // or gagné en tuant une créature ennemie (par rang)
   // améliorations du Sanctuaire (payées en or) :
-  divineUp: { baseCost: 130, growth: 1.5, cdStep: 0.1, minCd: 8, maxCdLvl: 6 },   // puissance/cooldown
-  faveurUp: { baseCost: 150, growth: 1.6, step: 40, maxLvl: 6 },                   // +capacité de Faveur
+  // Prix fixés pour qu'un joueur ait tout au niveau 3 à la 20e minute avec un tiers de son or (docs/04).
+  divineUp: { baseCost: 100, growth: 1.5, cdStep: 0.1, minCd: 8, maxCdLvl: 3 },   // recharge, de tous les pouvoirs
+  faveurUp: { baseCost: 100, growth: 1.5, step: 40, maxLvl: 3 },                   // +capacité de Faveur
+  powerUp: { baseCost: { 1: 100, 2: 150, 3: 200 }, growth: 1.5, maxLvl: 3 },       // niveaux d'un pouvoir, selon son rang dans son prodige (ou son propre prix, `up.cost`)
+  // A god in his own challenge (docs/20) has levels without a ceiling, apart from those of the players: damage added by each, reach of the sunbeam, levels at which he strikes with rank 1, 2, 3.
+  god: { dmgStep: { foudre: 0.35, thorfall: 0.35, ra_burn: 0.35, vajra: 0.4 }, raRange: 14, ranks: { olympe: [1, 6, 13], asgard: [1, 3, 6] } },
   // Améliorations de caractéristiques par bâtiment — payées en or, par stat. Avec des cartes, elles ne s'achètent pas : ce sont les points placés sur ses cartes (STAT_POINTS).
   // Coût du prochain achat = baseCost × growth^(niveau actuel) ; chaque niveau ajoute step×100 % à la stat. « à équilibrer »
   statUpgrade: {
@@ -330,18 +336,19 @@ const CFG = {
   // Divine relief (docs/01), so that one lost battle does not end the game: a light leaves the Sanctuary and sweeps the invaders out of its half of the road.
   // home, sanctuary: times per side and per game, for a dwelling brought down and for a Sanctuary at `at` of its health ; reach, speed: sim units, per second. « à équilibrer »
   sursaut: { home: 1, sanctuary: 1, at: 0.5, reach: 460, speed: 380 },
+  // Pouvoirs divins : une liste de trois nombres donne la valeur aux niveaux 1, 2 et 3 (atLevel, js/sim.js).
   // Tsunami (Colère de Poséidon) — vague balayant le couloir. « à équilibrer »
   // reach : part de la route parcourue, par niveau ; seule la vague du dernier niveau touche le Sanctuaire ennemi
   // px/s · demi-épaisseur · dégâts magiques du choc · part de la vie maximale perdue à l'arrivée · étourdissement à l'arrivée (s) · distance d'arrêt devant le Sanctuaire ennemi · écart entre deux rangs emportés · dégâts au Sanctuaire
-  tsunami: { reach: [0.2, 0.4, 0.6, 0.8, 1], speed: 280, thickness: 16, hit: 20, hurt: 0.1, stun: 1, gate: 30, row: 7, sancDmg: 40 },
+  tsunami: { reach: [0.2, 0.6, 1], speed: 280, thickness: 16, hit: 20, hurt: 0.1, stun: 1, gate: 30, row: 7, sancDmg: 40 },
   // Thor's hammer (docs/05, Asgard): power cost = price of the shortest throw, + farCost at the longest. `radius` of the power = electric arc.
   // Planted: a discharge every sparkMin to sparkMax seconds (random), sparkFrac of its damage as magic, within sparkR.
-  mjolnir: { farCost: 80, minDist: 120, maxDist: 840, halfW: 10, laneReach: 26, arcFrac: 0.5, flyMin: 0.6, flyMax: 1.2, stay: 8, sparkMin: 0.2, sparkMax: 1, sparkFrac: 0.15, sparkR: 45 },
+  mjolnir: { farCost: 110, minDist: 120, maxDist: 840, halfW: 10, laneReach: 26, arcFrac: 0.5, flyMin: 0.6, flyMax: 1.2, stay: 8, sparkMin: 0.2, sparkMax: 1, sparkFrac: 0.15, sparkR: 45 },
   // Thor's hammer falling from the sky: seconds of fall, of stun, planted, to rise. thorchain: share of the damage per discharge, jumps, reach of a jump.
   thorfall: { fall: 0.5, stun: 1, stay: 3, rise: 0.6 },
   thorchain: { sparkFrac: 0.25, jumps: 5, reach: 90 },
   // Odin's chosen: seconds the Valhalla stays open, places, first rank refused, seconds of fight (from the first enemy met) and at most, speed until then.
-  elus: { open: 12, cap: 8, rankOut: 7, fight: 10, life: 25, dash: 2.2, gate: 18 },
+  elus: { open: 12, cap: [8, 11, 14], rankOut: 7, fight: 10, life: 25, dash: 2.2, gate: 18 },
   // Indra's vajra: seconds coiled, seconds of fall, share of the wounds given back, health given to allies, push, reach of the click, wounds that half fill the waters.
   vajra: { coil: 5, fall: 0.33, share: 0.5, heal: 0.25, push: 26, slide: 0.3, pick: 45, half: 80 },
   // Agni's pyre: seconds without an offering, growth per offering, widest (width of the road), seconds between two burns, longest life.
@@ -350,22 +357,22 @@ const CFG = {
   tandava: { radii: [24, 38, 52, 66, 80], lead: 1.6, period: 1.1, tol: 0.25, rest: 0.3, dps: 10, tick: 0.25, tail: 1 },
   agni: { left: 6, grow: 3, max: 40, tick: 0.25, life: 45 },
   // Weighing of the heart: seconds of weighing, seconds before the bite, first rank that is only bitten, share of life it loses, seconds a survivor is shaken in her jaws (no move, no attack), least time between two hearts drawn.
-  pesee: { every: 8, rise: 0.58, rankBite: 7, bite: 0.5, shake: 1.45, beat: 0.15 },
+  pesee: { every: [8, 6.5, 5], rise: 0.58, rankBite: 7, bite: 0.5, shake: 1.45, beat: 0.15 },
   // Flood of the Nile: speed forward and back, furthest reach, distance of the source, health per second (water, black earth), seconds of black earth, seconds between two heals, speed kept by enemies.
-  crue: { speed: 16, back: 200, reach: 700, gate: 18, heal: 0.03, siltHeal: 0.01, silt: 15, tick: 0.5, slow: 0.65 },
+  crue: { speed: 16, back: 200, reach: 700, gate: 18, heal: [0.03, 0.045, 0.06], siltHeal: 0.01, silt: 15, tick: 0.5, slow: 0.65 },
   // Apple of discord: seconds of flight, of quarrel, reach of the click. The radius of the power = who fights for it.
-  discorde: { fly: 0.5, last: 6, pick: 45 },
+  discorde: { fly: 0.5, last: [6, 7.5, 9], pick: 45 },
   // Fury of Sekhmet: Favour per second added each second, damage added at first, per second of fury and at most, life given back per kill,
   // then her anger when the Favour is gone: seconds, seconds between two bites, share of the life per bite.
-  sekhmet: { rise: 1.5, might: 0.2, mightStep: 0.02, mightMax: 0.5, drink: 0.15, wrath: 1.5, tick: 0.5, bite: 0.08 },
+  sekhmet: { rise: 1.5, might: 0.2, mightStep: 0.02, mightMax: 0.5, drink: [0.15, 0.22, 0.3], wrath: 1.5, tick: 0.5, bite: 0.08 },
   // Vishnu's three strides: radius of each step, seconds of fall, to place the next one, of holy ground, longest stride, distance kept from the enemy Sanctuary, seconds to push out, speed of the push at the edge.
-  vishnou: { radii: [40, 55, 70], fall: 0.35, wait: 6, last: 10, call: 3, stride: 230, gate: 70, slide: 0.4, push: 200 },
+  vishnou: { radii: [40, 55, 70], fall: 0.35, wait: 6, last: [10, 11, 12], call: 3, stride: 230, gate: 70, slide: 0.4, push: 200 },
   // Weapons of Durga: seconds, givers, reach of the click, strength passed on, damage refused per giver.
-  durga: { last: 10, givers: 8, pick: 45, gift: 1.75, guard: 0.08 },
+  durga: { last: [10, 11, 12], givers: 8, pick: 45, gift: 1.75, guard: 0.08 },
   // Boon of Brahma: seconds, reach of the click, possible flaws (attack types), least time between two blows shown as refused.
-  brahma: { last: 10, pick: 45, flaws: ['tranchant', 'perce', 'contondant', 'magie', 'siege'], beat: 0.15 },
+  brahma: { last: [10, 11, 12], pick: 45, flaws: ['tranchant', 'perce', 'contondant', 'magie', 'siege'], beat: 0.15 },
   // Gleipnir: seconds bound, creatures bound, share of a wound passed on, pull and hold in seconds, spread once pulled, share of the way for giants.
-  gleipnir: { bound: 6, max: 6, share: 1 / 3, pull: 0.5, hold: 2, spread: 7, giant: 0.5 },
+  gleipnir: { bound: 6, max: [6, 8, 10], share: [1 / 3, 0.4, 0.5], pull: 0.5, hold: 2, spread: 7, giant: 0.5 },
   // --- Pouvoirs à BASCULE de Khemet (auras à drain de Faveur continu, voir docs/04). « à équilibrer » ---
   // Protection de Rê : rayon solaire AUTO-CIBLANT tiré depuis le centre du Sanctuaire. Tant qu'actif,
   // se TÉLÉGRAPHIE une fois (charge) puis tire un FLUX CONTINU sur l'ennemi le plus proche du Sanctuaire
@@ -390,11 +397,11 @@ const CFG = {
   // Visée manuelle (niv ≥ manualReqLvl) : le point visé RATTRAPE le curseur avec de la « lourdeur » — on
   // simule l'inertie d'orientation du pyramidion. Taux de rattrapage (1/s) interpolé du déblocage (aimRateBase,
   // lourd) au niveau juste avant l'ultime (aimRateTop, quasi instantané), puis INSTANTANÉ au niveau ultime (maxLvl).
-  raProtection: { drainBase: 20, drainPerLvl: 2, chargeDur: 0.5, dmgTick: 0.1, aoeRadius: 34, baseRange: 210, rangePerLvl: 14, manualReqLvl: 6, aimRateBase: 3.5, aimRateTop: 18 },
+  raProtection: { drainBase: 20, drainPerLvl: 2, chargeDur: 0.5, dmgTick: 0.1, aoeRadius: 34, baseRange: 210, rangePerLvl: 56, manualReqLvl: 2, aimRateBase: 3.5, aimRateTop: 18 },
   // Bouclier d'Osiris : résistance globale des bâtiments + Sanctuaire (tous types d'attaque). drain 12/s → ~40 s d'autonomie.
   // resist : part retirée aux dégâts des bâtiments et du Sanctuaire au niveau 1, + resistStep par niveau. allies : part retirée aux créatures alliées, par niveau.
   // fire : feu de Rê autour des alliés à partir du niveau `lvl` ; un ennemi au contact de plusieurs alliés ne brûle qu'une fois.
-  osiris: { drain: 12, resist: 0.5, resistStep: 0.05, allies: [0, 0, 0.2, 0.25, 0.3], fire: { lvl: 5, radius: 16, dps: 8, tick: 0.5 } },
+  osiris: { drain: 12, resist: 0.5, resistStep: 0.1, allies: [0, 0.2, 0.3], fire: { lvl: 3, radius: 16, dps: 8, tick: 0.5 } },
   // séparation douce des unités (anti-empilement) — voir docs/01. « à équilibrer »
   // radius < portée de mêlée (≈12) : ne pousse que les unités réellement superposées.
   separation: { radius: 7, strength: 0.5, laneHalf: 16,
@@ -574,27 +581,27 @@ const CFG = {
  *   castPad    : délai imposé après un lancer de pouvoir (s)
  *   points     : points de caractéristique de ses lignées, en part de ceux du joueur (docs/17)
  *   deck       : son deck, dans une partie avec cartes (docs/18) : copies des cartes de rang 1 à 7 pour chacune de ses lignées,
- *                tirées au sort à chaque partie, puis pour sa tour, et nombre de pouvoirs et d'artefacts. Mêmes règles que le joueur (DECK_RULES).
+ *                tirées au sort à chaque partie, puis pour sa tour, rangs de son premier prodige, autres pouvoirs (divineRoom cartes au plus) et artefacts. Mêmes règles que le joueur (DECK_RULES).
  * ===================================================================== */
 const AI_BUILD_BASE = [2.4, 4.2];   // cadence de construction à 100 % (Mythique) — ai.js la divise par difficulty
-const AI_POWER_FROM = 3, AI_KHEMET_POWER_FROM = 2, AI_POWER_SHARE = 0.4, AI_POWER_MAX = 2;   // rang de demeure à partir duquel l'IA met de côté pour un pouvoir divin ou en pose la carte (dès le rang 2 pour la carte de Khemet), part de son revenu, achats au plus par partie. « à équilibrer »
+const AI_POWER_FROM = 3, AI_POWER_SHARE = 0.4, AI_POWER_MAX = 2;   // rang de demeure à partir duquel l'IA met de côté pour un pouvoir divin, part de son revenu, achats au plus par partie. « à équilibrer »
 const AI_LEVELS = {
   debutant: {
     nom: 'Débutant', desc: 'Apprentissage (10 %) : très lent, reste au rang Mortel, pas de pouvoir divin.',
     difficulty: 0.25, cardPace: 0.1, evolve: 2, sanctuary: false, cast: false, points: 0.5,
-    deck: { lines: [[5, 2, 4, 3], [4, 2, 3, 3], [3, 1, 3, 2]], tower: [2, 1, 1], powers: 1 },   // she stays at ranks 1 and 2: more dwellings
+    deck: { lines: [[5, 2, 4, 3], [4, 2, 3, 3], [3, 1, 3, 3]], tower: [2, 1, 1] },   // she stays at ranks 1 and 2: more dwellings
   },
   mortelle: {
     nom: 'Mortelle', desc: "Difficulté moyenne (35 %) : s'arrête au premier rang Mythique, lance des pouvoirs divins.",
     difficulty: 0.35, evolve: 3, sanctuary: false, points: 0.75,
     cast: true, castMin: 8, castWait: 2.0, castPad: 4.0, rhythm: 0.6,   // a big crowd only: her powers are what makes her hard (docs/18)
-    deck: { lines: [[5, 2, 4, 3], [4, 2, 3, 3], [3, 1, 3, 2]], tower: [2, 1, 1], powers: 1 },
+    deck: { lines: [[5, 2, 4, 3], [4, 2, 3, 3], [3, 1, 3, 3]], tower: [2, 1, 1], ranks: 1, powers: 1 },
   },
   mythique: {
     nom: 'Mythique', desc: 'Difficulté maximale (100 %) : build soutenu, 1 Légendaire, sorts agressifs.',
     difficulty: 1.0, evolve: 7, sanctuary: true, points: 1,
     cast: true, castMin: 4, castWait: 1.5, castPad: 4.0, rhythm: 0.85,
-    deck: { lines: [[4, 3, 3, 2, 2, 1, 1], [3, 2, 2, 2, 1], [2, 1, 2, 1], [1, 1]], tower: [3], powers: 2, artefacts: 1 },
+    deck: { lines: [[4, 3, 4, 2, 2, 1, 1], [3, 2, 2, 2, 1], [2, 1, 2, 2], [1, 1]], tower: [3], ranks: 3, powers: 5, artefacts: 1 },
   },
 };
 const AI_TOWERS_PRESSED = 2;   // tours qu'une IA débordée pose avant toute autre carte. « à équilibrer »
@@ -604,7 +611,7 @@ const AI_LEVEL_IDS = Object.keys(AI_LEVELS);
 const AI_GOD = {
   difficulty: 0.5, evolve: 4, sanctuary: true, points: 0.75,
   cast: true, castMin: 5, castWait: 2.0, castPad: 4.0, rhythm: 0.6,
-  deck: { lines: [[4, 3, 4, 3], [3, 2, 3, 3], [3, 1, 2, 2], [2, 1, 2]], tower: [1], powers: 1 },
+  deck: { lines: [[4, 3, 4, 3], [3, 2, 3, 3], [3, 1, 2, 2], [2, 1, 2]], tower: [1] },
 };
 function isAiLevel(id) { return id === 'dieu' || !!AI_LEVELS[id]; }
 function aiLevelDef(id) { return id === 'dieu' ? AI_GOD : AI_LEVELS[id] || AI_LEVELS.mythique; }
@@ -815,15 +822,15 @@ const FACTIONS = {
   olympe: {
     nom: 'Olympe', accent: '#88d6ff', banner: '#ffd54a', sanctuaire: 'Parthénon',
     powers: [
-      { id: 'foudre', nom: 'Foudre de Zeus', cost: 110, cooldown: 30, radius: 34, dmg: 54, unlock: 0, leveled: true, maxLvl: 13, behavior: 'foudre', baseCap: { sanctuary: 0.06, building: 0.25 }, up: { baseCost: 130, growth: 1.28, faveurStep: 8, dmgStep: 0.35 } },
+      { id: 'foudre', nom: 'Foudre de Zeus', cost: 110, cooldown: 30, radius: 34, dmg: 54, unlock: 0, behavior: 'foudre', baseCap: { sanctuary: 0.06, building: 0.25 }, up: { dmgStep: 0.35 } },
       // baseCap = most one cast may take from the Sanctuary and from each building, as a share of their maximum health (docs/04). « à équilibrer »
-      // Orage/Tempête : débloqués par le NIVEAU de la Foudre (reqLvl), non-nivelables ; leurs dégâts PAR ÉCLAIR
-      // dérivent de la Foudre au niveau courant (voir divineDmgVal). Cooldowns proportionnellement plus longs.
-      { id: 'orage', nom: 'Orage de Zeus', cost: 150, cooldown: 52, radius: 30, unlock: 0, leveled: false, behavior: 'orage', reqLvl: 6, baseCap: { sanctuary: 0.12, building: 0.35 } },
-      { id: 'tempete', nom: 'Tempête de Zeus', cost: 240, cooldown: 90, radius: 150, unlock: 0, leveled: false, behavior: 'tempete', reqLvl: 13, critChance: 0.2, baseCap: { sanctuary: 0.2, building: 0.5 } },   // radius = zone de dispersion (= réticule) ; 5× l'Orage (30)
+      // Prodige de la Foudre (docs/04) : `wonder` = indice du premier rang, `rank` = rang dans le prodige. La carte se pose sur celle du rang précédent, et le remplace.
+      // `dmg` = dégâts PAR ÉCLAIR.
+      { id: 'orage', nom: 'Orage de Zeus', cost: 150, cooldown: 60, radius: 30, dmg: 75, unlock: 700, wonder: 0, rank: 2, behavior: 'orage', up: { dmgStep: 0.35 }, baseCap: { sanctuary: 0.12, building: 0.35 } },
+      { id: 'tempete', nom: 'Tempête de Zeus', cost: 240, cooldown: 120, radius: 150, dmg: 50, unlock: 900, wonder: 0, rank: 3, behavior: 'tempete', up: { dmgStep: 0.2 }, critChance: 0.2, baseCap: { sanctuary: 0.2, building: 0.5 } },   // radius = zone de dispersion (= réticule) ; 5× l'Orage (30)
       // Colère de Poséidon : tsunami NON ciblé (part du sanctuaire allié vers l'ennemi) → lancé immédiatement (targeted:false).
-      { id: 'poseidon', nom: 'Colère de Poséidon', cost: 120, cooldown: 35, radius: 0, unlock: 700, leveled: true, maxLvl: 5, behavior: 'tsunami', targeted: false, up: { baseCost: 200, growth: 1.4, faveurStep: 0, dmgStep: 0 }, desc: "Une vague part de votre Sanctuaire et emporte les ennemis. Le choc inflige 20 dégâts magiques. Quand elle se brise, chacun perd 10 % de sa vie maximale et reste étourdi 1 s." },
-      { id: 'discorde', nom: 'Pomme de discorde', cost: 100, cooldown: 60, radius: 45, unlock: 900, leveled: false, behavior: 'discorde', desc: "Un ennemi ramasse la pomme d'or. Pendant 6 s, ses voisins l'attaquent pour la lui prendre, et il se défend. S'il tombe, le plus proche s'en empare." },
+      { id: 'poseidon', nom: 'Colère de Poséidon', cost: 120, cooldown: 35, radius: 0, unlock: 700, behavior: 'tsunami', targeted: false, up: { cost: 350 }, desc: "Une vague part de votre Sanctuaire et emporte les ennemis. Le choc inflige 20 dégâts magiques. Quand elle se brise, chacun perd 10 % de sa vie maximale et reste étourdi 1 s." },
+      { id: 'discorde', nom: 'Pomme de discorde', cost: 100, cooldown: 90, radius: 45, unlock: 900, behavior: 'discorde', desc: "Un ennemi ramasse la pomme d'or. Ses voisins l'attaquent pour la lui prendre, et il se défend. S'il tombe, le plus proche s'en empare." },
     ],
     tower: { nom: 'Colonne de bronze', lore: "Gardien automate de bronze, façon Talos, qui veille sur le sanctuaire.",
       shot: { kind: 'rock', c: '#8f8a80' } },   // `shot` = apparence du tir (docs/04 « Tir des tours ») : aucun effet sur les dégâts ni leur délai
@@ -1134,19 +1141,19 @@ const FACTIONS = {
   },
   asgard: {
     nom: 'Asgard', accent: '#9fe0ff', banner: '#cfe8ff', sanctuaire: 'Valhalla', locked: false,
-    powers: [{ id: 'thorfall', nom: 'Marteau de Thor', cost: 60, cooldown: 12, radius: 34, dmg: 36, unlock: 0, leveled: true, maxLvl: 6, behavior: 'thorfall', up: { baseCost: 130, growth: 1.5, faveurStep: 6, dmgStep: 0.35 }, desc: "Le marteau tombe du ciel : il blesse et étourdit 1 s les ennemis touchés, reste planté 3 s en foudroyant autour de lui, puis remonte." },
-      // Opened by the levels of the first one, and struck with its power (docs/05), like Zeus' Storm and Tempest.
-      { id: 'thorchain', nom: 'Foudre de Mjöllnir', cost: 110, cooldown: 35, radius: 34, unlock: 0, leveled: false, behavior: 'thorchain', reqLvl: 3, desc: "Le marteau tombe du ciel et étourdit. Planté 3 s, il lance une foudre plus forte, qui saute d'ennemi en ennemi, jusqu'à cinq fois." },
-      { id: 'thor', nom: 'Lancer de Mjöllnir', cost: 120, cooldown: 60, radius: 34, unlock: 0, leveled: false, behavior: 'mjolnir', reqLvl: 6 },
-      { id: 'elus', nom: "Élus d'Odin", cost: 90, cooldown: 45, radius: 0, unlock: 700, leveled: false, behavior: 'elus', targeted: false, desc: "Pendant 12 s, le Valhalla recueille vos morts, huit au plus. Un second clic les renvoie se battre, à pleine vie, pour 10 s." },
-      { id: 'gleipnir', nom: 'Gleipnir', cost: 80, cooldown: 30, radius: 60, unlock: 900, leveled: false, behavior: 'gleipnir', desc: "Lie jusqu'à six ennemis pendant 6 s : quand l'un est blessé, les autres le sont aussi, pour un tiers. Un second clic les traîne ensemble et les immobilise." }],
+    powers: [{ id: 'thorfall', nom: 'Marteau de Thor', cost: 60, cooldown: 12, radius: 34, dmg: 36, unlock: 0, behavior: 'thorfall', up: { dmgStep: 0.35 }, desc: "Le marteau tombe du ciel : il blesse et étourdit 1 s les ennemis touchés, reste planté 3 s en foudroyant autour de lui, puis remonte." },
+      // Second and third ranks of the wonder of Mjöllnir (docs/05), like Zeus' Storm and Tempest.
+      { id: 'thorchain', nom: 'Foudre de Mjöllnir', cost: 110, cooldown: 35, radius: 34, dmg: 60, unlock: 700, wonder: 0, rank: 2, behavior: 'thorchain', up: { dmgStep: 0.5 }, desc: "Le marteau tombe du ciel et étourdit. Planté 3 s, il lance une foudre plus forte, qui saute d'ennemi en ennemi, jusqu'à cinq fois." },
+      { id: 'thor', nom: 'Lancer de Mjöllnir', cost: 90, cooldown: 60, radius: 34, dmg: 90, unlock: 900, wonder: 0, rank: 3, behavior: 'mjolnir', up: { dmgStep: 0.5 } },
+      { id: 'elus', nom: "Élus d'Odin", cost: 90, cooldown: 45, radius: 0, unlock: 700, behavior: 'elus', targeted: false, desc: "Pendant 12 s, le Valhalla recueille vos morts. Un second clic les renvoie se battre, à pleine vie, pour 10 s." },
+      { id: 'gleipnir', nom: 'Gleipnir', cost: 80, cooldown: 30, radius: 60, unlock: 900, behavior: 'gleipnir', desc: "Lie des ennemis pendant 6 s : quand l'un est blessé, les autres le sont aussi. Un second clic les traîne ensemble et les immobilise." }],
     tower: { nom: 'Veille de Heimdall', lore: "Tour de guet du gardien du Bifröst, qui voit et entend tout.", shot: { kind: 'wave', c: '#ffd24a' } },   // onde du Gjallarhorn
     // CONTRAT DE TIMING (combat-sync, docs/10) — fractions du clip Attack, communes aux sept rangs de chaque lignée
     //   (cf. asg_* dans js3d/models.js et docs/12 « Cas des … »). meleeImpactFrac = frame de CONTACT (dégât différé à
     //   frac × cycle via pendingHits) ; projReleaseFrac = frame où le javelot quitte la main (Valkyries).
     //   Un corps par palier, mais même durée et même image de contact. Timing seulement ; stats « à équilibrer ».
     lineages: [
-      { id: 'berserker', role: 'melee', base: { hp: 57 }, b: "Hall d'hydromel", lignee: "Guerriers-ours", meleeImpactFrac: 0.489,
+      { id: 'berserker', role: 'melee', base: { hp: 60 }, b: "Hall d'hydromel", lignee: "Guerriers-ours", meleeImpactFrac: 0.489,
         noms: { mortel: "Raider", mythique: "Berserker", mythologique: "Böðvarr Bjarki", legendaire: "Einheri" },
         rankLore: {
           mortel: "Dans la brume, le veilleur a crié à l'ours. C'était un homme sous une peau d'ours, la tête de la bête sur le crâne, la hache au poing. Le veilleur n'a pas eu le temps de rire de son erreur.",
@@ -1155,7 +1162,7 @@ const FACTIONS = {
           legendaire: "Il est mort debout, et une Valkyrie l'a vu. Au Valhalla, il tombe chaque jour sous les coups de ses frères, et chaque soir ils boivent ensemble. Il s'exerce pour la bataille qu'ils perdront.",
         },
         lore: "Le raider, que sa peau d'ours fait prendre pour la bête ; le Berserker, dont la peau ne s'enlève plus ; Böðvarr Bjarki, assis dans la salle pendant que son ours combat pour le roi ; enfin l'Einheri, élu du Valhalla, qui tombe le jour et festoie le soir en attendant le Ragnarök." },
-      { id: 'loup', role: 'fast', base: { hp: 49 }, b: 'Tanière des Úlfheðnar', lignee: "Loups du Ragnarök", meleeImpactFrac: 0.4375,
+      { id: 'loup', role: 'fast', base: { hp: 52 }, b: 'Tanière des Úlfheðnar', lignee: "Loups du Ragnarök", meleeImpactFrac: 0.4375,
         noms: { mortel: "Loup", mythique: "Vargr", mythologique: "Sköll", 6: "Hati", legendaire: "Fenrir" },
         rankLore: {
           mortel: "Gris, maigre, le museau rouge du dernier repas. Un lien rompu lui pend au cou : quelqu'un a cru pouvoir l'attacher. On n'a retrouvé ni l'autre bout, ni la main qui le tenait.",
@@ -1165,7 +1172,7 @@ const FACTIONS = {
           legendaire: "Deux chaînes de fer ont cédé. Le troisième lien était doux comme la soie ; il a coûté sa main à Týr, et il a cédé aussi. Une épée est restée plantée dans sa gueule. Odin sait qui vient.",
         },
         lore: "Le loup au museau rouge, qu'aucun lien n'a retenu ; le Vargr de la forêt de Fer, de la race de Fenrir ; Sköll, qui chasse le soleil, et Hati, qui chasse la lune ; enfin Fenrir, fils de Loki, qui rompt son lien pour dévorer Odin au Ragnarök." },
-      { id: 'geant', role: 'heavy', base: { hp: 112 }, b: 'Glacier de Niflheim', lignee: "Géant de givre", meleeImpactFrac: 0.667,
+      { id: 'geant', role: 'heavy', base: { hp: 119 }, b: 'Glacier de Niflheim', lignee: "Géant de givre", meleeImpactFrac: 0.667,
         noms: { mortel: "Colosse des hauts", mythique: "Jötunn", mythologique: "Hymir", legendaire: "Ymir" },
         rankLore: {
           mortel: "Un bûcheron des hauts, large comme deux hommes sous ses peaux de renne, la barbe prise dans la glace. Quand il neige, on le confond avec le glacier. Au dégel, on voit bien que c'est un homme. Le dégel est loin.",
@@ -1176,7 +1183,7 @@ const FACTIONS = {
         lore: "Le colosse des hauts, un bûcheron que la neige fait prendre pour un glacier ; le Jötunn, du peuple du givre, dont la barbe est de vraie glace ; Hymir, le vieux géant de la mer gelée, son chaudron sur le dos ; enfin Ymir, le premier corps, dans lequel fut taillé le monde. Lents comme la glace ; comme elle, ils broient." },
       // Valkyries : à pied au javelot aux rangs 1-2, en vol dès le rang 3 (docs/05). L'altitude est dans js3d/models.js (yOffset) ; aucune règle de sim.
       //   recruitRole = étiquette de la demeure, qui recrute au rang 1. projColor = pointe qui étincelle, absente au rang Mortel.
-      { id: 'valkyrie', role: 'flyer', base: { hp: 43, dmg: 8 }, recruitRole: 'ranged', b: 'Bosquet des corbeaux', lignee: "Aile d'Odin", projReleaseFrac: 0.476, projKind: 'javelin',
+      { id: 'valkyrie', role: 'flyer', base: { hp: 46, dmg: 8 }, recruitRole: 'ranged', b: 'Bosquet des corbeaux', lignee: "Aile d'Odin", projReleaseFrac: 0.476, projKind: 'javelin',
         rankBase: { mythique: { projColor: '#a9dcff' }, mythologique: { projColor: '#ff8a3c' }, legendaire: { projColor: '#e4ecff' } },
         noms: { mortel: "Vierge au bouclier", mythique: "Valkyrie", mythologique: "Brynhild", legendaire: "Skuld" },
         rankLore: {
@@ -1186,7 +1193,7 @@ const FACTIONS = {
           legendaire: "La plus jeune des nornes, qui va au combat avec les Valkyries. Son nom dit la dette, et ce qui doit venir. Elle grave dans le bois le jour de chacun, puis passe le réclamer elle-même.",
         },
         lore: "La vierge au bouclier, qui se bat à pied, le javelot au poing, sous une cape en plumes de corbeau ; la Valkyrie, à qui les ailes sont venues et qui choisit les morts ; Brynhild, qu'Odin endormit derrière un mur de flammes ; enfin Skuld, valkyrie et norne, qui connaît le jour de chacun." },
-      { id: 'draugr', role: 'tank', base: { hp: 85 }, b: 'Tertre funéraire', lignee: "Morts-vivants", meleeImpactFrac: 0.556,
+      { id: 'draugr', role: 'tank', base: { hp: 90 }, b: 'Tertre funéraire', lignee: "Morts-vivants", meleeImpactFrac: 0.556,
         noms: { mortel: "L'enterré vif", mythique: "Draugr", 4: "Haugbúi", mythologique: "Glámr", legendaire: "Champion de Hel" },
         rankLore: {
           mortel: "On l'a mis en terre trop tôt. Il a creusé seul, dans le sol gelé, et il est rentré au village, la peau bleue de froid, une pelle à la main. Personne ne lui a ouvert. Il s'en souvient.",
@@ -1196,7 +1203,7 @@ const FACTIONS = {
           legendaire: "Une moitié couleur de chair, l'autre bleu-noir, comme sa maîtresse. Hel ne choisit pas ses morts, elle les reçoit. À celui-ci, elle a tendu une épée. Les poèmes ne disent pas son nom.",
         },
         lore: "L'enterré vif, qu'on prend pour un revenant et qui n'a que froid ; le Draugr, bleu-noir et lourd comme un bœuf ; le Haugbúi, qui veille sur l'or de son tertre ; Glámr, le berger mort dont les yeux firent peur à Grettir ; enfin le Champion de Hel, le bras de celle qui reçoit les morts. Ils sont déjà tombés une fois : ils savent se relever." },
-      { id: 'serpent', role: 'aoe', base: { hp: 87 }, b: 'Fjord de Midgard', lignee: "Engeance de Midgard", meleeImpactFrac: 0.528,
+      { id: 'serpent', role: 'aoe', base: { hp: 92 }, b: 'Fjord de Midgard', lignee: "Engeance de Midgard", meleeImpactFrac: 0.528,
         noms: { mortel: "Vipère des tertres", mythique: "Lindorm", mythologique: "Fáfnir", legendaire: "Jörmungandr" },
         rankLore: {
           mortel: "Une vipère grise, un zigzag noir sur le dos. Elle s'est glissée dans un collier d'or, au fond d'un tertre, et n'en est plus sortie. Quand le métal brille, elle paraît deux fois plus grosse. On raconte déjà qu'elle grandit.",
@@ -1210,20 +1217,20 @@ const FACTIONS = {
   khemet: {
     nom: 'Khemet', accent: '#ffd166', banner: '#7fe3d4', sanctuaire: 'Grande Pyramide', locked: false,
     // Pouvoirs à BASCULE (mode:'toggle') : auras non ciblées à drain de Faveur continu (voir docs/04).
-    // Protection de Rê = analogue de la Foudre (slot 0, leveled → profite de l'amélioration « puissance » du Sanctuaire) ;
+    // Protection de Rê = analogue de la Foudre (premier pouvoir du panthéon) ;
     // Bouclier d'Osiris = analogue de la Colère de Poséidon (slot 1, débloqué à l'or).
     powers: [
       // Protection de Rê (rayon solaire auto-ciblant) : `dmg` = DÉGÂTS PAR SECONDE du flux au niveau 1 — volontairement FAIBLE (chip défensif),
       //   qui monte sur les 13 niveaux via up.dmgStep (niv 1 = 18/s ; niv 13 = round(18×5.2) = 94/s). divineDmgVal(p,0) = dps du flux continu ;
       //   le DoT applique dps par petits pas de raProtection.dmgTick via accumulateur (cf. raProtection). « à équilibrer »
       // `drain` statique = seuil d'allumage (garde de toggleDivine) ; aligné sur raProtection.drainBase. La source de vérité du drain réel reste raDrain() (drainBase + drainPerLvl×niveau).
-      { id: 're', nom: 'Protection de Rê', cost: 0, cooldown: 0, radius: 0, dmg: 12, unlock: 0, leveled: true, maxLvl: 13, mode: 'toggle', behavior: 'ra_burn', drain: CFG.raProtection.drainBase, up: { baseCost: 130, growth: 1.28, faveurStep: 0, dmgStep: 0.35 } },
+      { id: 're', nom: 'Protection de Rê', cost: 0, cooldown: 0, radius: 0, dmg: 12, unlock: 0, mode: 'toggle', behavior: 'ra_burn', drain: CFG.raProtection.drainBase, up: { dmgStep: 2 } },
       // Bouclier d'Osiris : réduit tous les dégâts subis par les bâtiments + Sanctuaire du joueur (tous types).
       // resist : la valeur qui fait foi vit dans CFG.osiris.resist (lue par damage()).
-      { id: 'osiris', nom: "Bouclier d'Osiris", cost: 0, cooldown: 0, radius: 0, unlock: 700, leveled: true, maxLvl: 5, mode: 'toggle', behavior: 'osiris_ward', drain: CFG.osiris.drain, up: { baseCost: 300, growth: 1.4, drainStep: 1 } },
-      { id: 'pesee', nom: 'Pesée du cœur', cost: 0, cooldown: 0, radius: 70, unlock: 900, leveled: false, mode: 'toggle', targeted: true, behavior: 'pesee', drain: 14, desc: "Dans la zone choisie, la balance pèse les dégâts de chaque ennemi. Au bout de 8 s, Ammit dévore le plus meurtrier, puis la pesée recommence. Un rang 7 survit : elle le secoue sans qu'il puisse attaquer, et il perd la moitié de sa vie." },
-      { id: 'crue', nom: 'Crue du Nil', cost: 0, cooldown: 0, radius: 0, unlock: 900, leveled: false, mode: 'toggle', behavior: 'crue', drain: 12, desc: "L'eau sort de la Pyramide et avance tant que la Faveur est payée. Elle soigne vos créatures et ralentit les ennemis. Éteinte, elle laisse une terre noire qui soigne encore un peu pendant 15 s." },
-      { id: 'sekhmet', nom: 'Fureur de Sekhmet', cost: 0, cooldown: 0, radius: 0, unlock: 900, leveled: false, mode: 'toggle', behavior: 'sekhmet', drain: 8, desc: "Vos créatures frappent plus fort et se soignent en tuant. Mais la fureur monte, et son coût avec elle. Éteignez-la à temps : si votre Faveur tombe à zéro, Sekhmet se retourne contre les vôtres." },
+      { id: 'osiris', nom: "Bouclier d'Osiris", cost: 0, cooldown: 0, radius: 0, unlock: 700, mode: 'toggle', behavior: 'osiris_ward', drain: CFG.osiris.drain, up: { drainStep: 2 } },
+      { id: 'pesee', nom: 'Pesée du cœur', cost: 0, cooldown: 0, radius: 70, unlock: 900, mode: 'toggle', targeted: true, behavior: 'pesee', drain: 14, desc: "Dans la zone choisie, la balance pèse les dégâts de chaque ennemi. Puis Ammit dévore le plus meurtrier, et la pesée recommence. Un rang 7 survit : elle le secoue sans qu'il puisse attaquer, et il perd la moitié de sa vie." },
+      { id: 'crue', nom: 'Crue du Nil', cost: 0, cooldown: 0, radius: 0, unlock: 900, mode: 'toggle', behavior: 'crue', drain: 12, desc: "L'eau sort de la Pyramide et avance tant que la Faveur est payée. Elle soigne vos créatures et ralentit les ennemis. Éteinte, elle laisse une terre noire qui soigne encore un peu pendant 15 s." },
+      { id: 'sekhmet', nom: 'Fureur de Sekhmet', cost: 0, cooldown: 0, radius: 0, unlock: 900, mode: 'toggle', behavior: 'sekhmet', drain: 8, desc: "Vos créatures frappent plus fort et se soignent en tuant. Mais la fureur monte, et son coût avec elle. Éteignez-la à temps : si votre Faveur tombe à zéro, Sekhmet se retourne contre les vôtres." },
     ],
     // Tour : le SPHINX (remplace l'Obélisque). 3 stades à corps de lion, fidèles à Karnak.
     // `stages` = nom et fiche par PALIER de rang (1-2, 3-6, 7), cf. towerIdentity ; les stats suivent CFG.tower comme toute tour.
@@ -1327,12 +1334,13 @@ const FACTIONS = {
   },
   svarga: {
     nom: 'Svarga', accent: '#ffb066', banner: '#7f9bff', sanctuaire: 'Mont Meru', locked: false,
-    powers: [{ id: 'vajra', nom: "Vajra d'Indra", cost: 80, cooldown: 20, radius: 50, dmg: 33, unlock: 0, leveled: true, maxLvl: 6, behavior: 'vajra', up: { baseCost: 130, growth: 1.5, faveurStep: 6, dmgStep: 0.4 }, desc: "Désignez un ennemi. Pendant 5 s, chaque coup qu'il reçoit gonfle les eaux. Puis le vajra tombe : les ennemis proches subissent la moitié de ces dégâts et sont repoussés, vos créatures sont soignées." },
-      { id: 'agni', nom: "Brasier d'Agni", cost: 90, cooldown: 35, radius: 22, dmg: 12, unlock: 700, leveled: false, behavior: 'agni', desc: "Un autel brûle les ennemis sur la route. Chaque créature qui y meurt, des deux camps, l'élargit et le ranime. Après 6 s sans offrande, il s'éteint." },
-      { id: 'tandava', nom: 'Tāndava de Shiva', cost: 110, cooldown: 45, radius: 80, dmg: 15, unlock: 900, leveled: false, behavior: 'tandava', desc: "Un cercle de flammes s'ouvre au son du tambour. Cliquez quand le cercle clair touche les flammes : à chaque battement réussi, quatre au plus, le feu s'élargit et frappe. Une erreur arrête la danse." },
-      { id: 'vishnou', nom: 'Trois Pas de Vishnou', cost: 120, cooldown: 50, radius: 40, unlock: 900, leveled: false, behavior: 'vishnou', desc: "Placez trois pas, chacun plus grand et plus loin : pendant 10 s, les ennemis en sont repoussés. Cliquez ensuite sur une empreinte : chaque demeure y envoie aussitôt sa vague, et les suivantes y arrivent." },
-      { id: 'durga', nom: 'Armes de Durga', cost: 90, cooldown: 40, radius: 60, unlock: 900, leveled: false, behavior: 'durga', desc: "Désignez une de vos créatures. Jusqu'à huit alliées proches s'arrêtent pour prier et lui donnent leur force pendant 10 s. Si l'une d'elles meurt, son don est perdu." },
-      { id: 'brahma', nom: 'Vœu de Brahma', cost: 100, cooldown: 45, radius: 12, unlock: 1100, leveled: false, behavior: 'brahma', desc: "Une de vos créatures devient invulnérable pendant 10 s, sauf à un seul type d'attaque, tiré au hasard et affiché au-dessus d'elle. L'adversaire le voit aussi." }],
+    altar: 6,   // sa spécialité, peuple pieux (docs/05) : un emplacement, une pioche et une carte de pouvoir de plus
+    powers: [{ id: 'vajra', nom: "Vajra d'Indra", cost: 80, cooldown: 20, radius: 50, dmg: 33, unlock: 0, behavior: 'vajra', up: { dmgStep: 0.35 }, desc: "Désignez un ennemi. Pendant 5 s, chaque coup qu'il reçoit gonfle les eaux. Puis le vajra tombe : les ennemis proches subissent la moitié de ces dégâts et sont repoussés, vos créatures sont soignées." },
+      { id: 'agni', nom: "Brasier d'Agni", cost: 90, cooldown: 35, radius: 22, dmg: 12, unlock: 700, behavior: 'agni', up: { dmgStep: 0.35 }, desc: "Un autel brûle les ennemis sur la route. Chaque créature qui y meurt, des deux camps, l'élargit et le ranime. Après 6 s sans offrande, il s'éteint." },
+      { id: 'tandava', nom: 'Tāndava de Shiva', cost: 110, cooldown: 55, radius: 80, dmg: 15, unlock: 900, behavior: 'tandava', up: { dmgStep: 0.25 }, desc: "Un cercle de flammes s'ouvre au son du tambour. Cliquez quand le cercle clair touche les flammes : à chaque battement réussi, quatre au plus, le feu s'élargit et frappe. Une erreur arrête la danse." },
+      { id: 'vishnou', nom: 'Trois Pas de Vishnou', cost: 120, cooldown: 60, radius: 40, unlock: 900, behavior: 'vishnou', desc: "Placez trois pas, chacun plus grand et plus loin : les ennemis en sont repoussés. Cliquez ensuite sur une empreinte : chaque demeure y envoie aussitôt sa vague, et les suivantes y arrivent." },
+      { id: 'durga', nom: 'Armes de Durga', cost: 90, cooldown: 50, radius: 60, unlock: 900, behavior: 'durga', desc: "Désignez une de vos créatures. Jusqu'à huit alliées proches s'arrêtent pour prier et lui donnent leur force. Si l'une d'elles meurt, son don est perdu." },
+      { id: 'brahma', nom: 'Vœu de Brahma', cost: 100, cooldown: 55, radius: 12, unlock: 1100, behavior: 'brahma', desc: "Une de vos créatures devient invulnérable, sauf à un seul type d'attaque, tiré au hasard et affiché au-dessus d'elle. L'adversaire le voit aussi." }],
     tower: { nom: 'Vajra-stupa', lore: "Stûpa surmonté du vajra (foudre) d'Indra, qui frappe les intrus.", shot: { kind: 'bolt', c: '#35c8ff' } },
     lineages: [
       { id: 'naga', role: 'ranged', base: { hp: 32 }, b: 'Patala', lignee: "Nagas", rankBase: { mortel: { projReleaseFrac: 0.619 }, mythique: { projReleaseFrac: 0.472, projKind: 'venom', projColor: '#a6e04a' }, mythologique: { projReleaseFrac: 0.5, projKind: 'venom', projColor: '#6fbf3a' }, legendaire: { projReleaseFrac: 0.5, projKind: 'breath', projColor: '#3a3440' } },
@@ -1819,7 +1827,7 @@ const CARD_DECKS = {
     ...rankCards('oly_limier',   [2, 2, 2, 2, 0, 0, 0]),
     ...rankCards('oly_tour',     [3, 1, 1, 0, 0, 0, 0], 'tour'),
     { kind: 'artefact', ref: 'lion', n: 1 }, { kind: 'artefact', ref: 'hydre', n: 1 },
-    // Aucun pouvoir, dans aucun des quatre : ils se gagnent tous (TRIALS), et leur carte rejoint alors le deck (js/decks.js).
+    // Aucun pouvoir, dans aucun des quatre : ils se gagnent tous (TRIALS), et leurs cartes rejoignent alors le deck, en plus des 40 (js/decks.js).
   ],
   // Même structure pour les quatre : 3 lignées (aux rangs 6, 4 et 4), 5 cartes de tour, 2 artefacts, sans pouvoir.
   khemet: [
@@ -1873,7 +1881,7 @@ function artefactText(id) {
   ];
 }
 /* Règles d'un deck composé par le joueur (docs/18, js/decks.js) : cartes par pioche, copies par carte, cartes de rang 7, copies d'un pouvoir ou d'un artefact à son plus haut niveau (PLAYED_CARD), et decks par panthéon. « à équilibrer » */
-const DECK_RULES = { pile: 20, copies: 5, divine: 1, power: 3, artefact: 3, maxDecks: 4, nameMax: 18, starterName: { olympe: 'Première phalange', khemet: 'Première crue', asgard: 'Premier hiver', svarga: 'Première aube' } };
+const DECK_RULES = { pile: 20, copies: 5, divine: 1, artefact: 3, maxDecks: 4, nameMax: 18, starterName: { olympe: 'Première phalange', khemet: 'Première crue', asgard: 'Premier hiver', svarga: 'Première aube' } };
 /* Characteristic points (docs/17 « Les points de caractéristique »): a point is one level (CFG.statUpgrade.step) of a characteristic, for free, on the buildings that stand at the rank of the card it is placed on, towers included.
  * A deck has as many points as the level of the player's profile (js/profile.js) ; a card takes as many as its own level, 1 at first, one more each time identical cards are united.
  * levelMax: of a card ; each: points in one characteristic ; base: levels every building has in a match with cards, on both sides, on top of the points.
@@ -1992,7 +2000,7 @@ const LINEAGE_SKILLS = (function () {
 const TRIALS = {
   olympe: [
     { id: 'zeus', power: 0, hold: 300, ai: 'dieu', gold: 3, first: 30, every: 15, min: 2, level: 3, grow: 45 },
-    { id: 'poseidon', power: 3, touch: true, ai: 'dieu', gold: 2, first: 25, every: 18, min: 2, level: 5 },
+    { id: 'poseidon', power: 3, touch: true, ai: 'dieu', gold: 2, first: 25, every: 18, min: 2, level: 3 },
     { id: 'eris', power: 4, hold: 300, ai: 'dieu', gold: 8, first: 20, every: 12, min: 2, level: 1 },
   ],
   /* pails: the challenge of the two pails (js/pails.js) ; last: seconds a power that stays lit does stay lit. */
@@ -2001,7 +2009,7 @@ const TRIALS = {
     { id: 'hapy', power: 3, pails: true, ai: 'dieu', gold: 1, first: 25, every: 45, last: 25, level: 1 },
     { id: 'anubis', power: 2, feat: 'serments', hold: 300, ai: 'dieu', gold: 0, first: 25, every: 40, last: 22, level: 1, min: 2 },
     { id: 'sekhmet', power: 4, feat: 'biere', ai: 'dieu', gold: 0, lit: true, level: 1 },
-    { id: 'osiris', power: 1, feat: 'morceaux', ai: 'dieu', gold: 0, lit: true, level: 3 },
+    { id: 'osiris', power: 1, feat: 'morceaux', ai: 'dieu', gold: 0, lit: true, level: 2 },
     { id: 're', power: 0, feat: 'barque', hold: 300, ai: 'dieu', gold: 0, first: 20, every: 26, last: 14, level: 1 },
   ],
   asgard: [

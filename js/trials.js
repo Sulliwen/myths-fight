@@ -16,7 +16,7 @@ function startTrial(world, def, pieces, won, again, pick) {
   world.trial = { def: def, t: 0, strike: def.first, casts: 0, aegis: 0 };
   me.lesson = true;   // the MAX button of the debug mode has no effect here (spellsDebug, sim.js)
   if (god.cards) { initCards(god, 1 + Math.floor(world.rng() * 1e9), god.cards.deck.filter((l) => l.kind !== 'pouvoir')); aiFirstHand(god); }   // no other power in his deck
-  barPowers(god, (i) => i === def.power); god.unlocked[def.power] = true;
+  barPowers(god, (i) => i === def.power); god.unlocked[def.power] = true;   // the ranks above his first one: godLevel
   if (me.statMax) aiPoints(god, me, 1);   // a god has as many points as his challenger placed
   if (me.trees) aiTrees(god, me, 1, 1 + god.cards.deck.length);   // and his lineage cards are as high
   const help = Object.values(QUESTS).find((q) => q.trial === def.id);
@@ -33,12 +33,13 @@ function startTrial(world, def, pieces, won, again, pick) {
 /* His power grows with time. */
 function godLevel(world) {
   const T = world.trial, D = T.def, god = world.players.right, lvl = D.level + (D.grow ? Math.floor(T.t / D.grow) : 0) + ((world.feat && world.feat.more) || 0);
-  if (D.power === 0) god.divineDmgLvl = lvl - 1; else god.powerLvls[D.power] = Math.min(powerDef(god, D.power).maxLvl || 1, lvl) - 1;
+  if (D.power !== 0) { god.powerLvls[D.power] = Math.min(CFG.powerUp.maxLvl, lvl) - 1; return; }
+  god.godLvl = lvl; const at = CFG.god.ranks[god.faction]; if (at) for (const i of wonderRanks(god.faction, 0)) god.unlocked[i] = lvl >= at[powerRank(powerDef(god, i)) - 1];
 }
 /* The power he strikes with next: the Storm replaces the Lightning as soon as his level opens it. */
 function godPower(world) {
   const D = world.trial.def, god = world.players.right, list = FACTIONS[god.faction].powers;
-  let best = D.power; list.forEach((pw, i) => { if (D.power === 0 && pw.reqLvl && powerUnlocked(god, i)) best = i; });
+  let best = D.power; list.forEach((pw, i) => { if (D.power === 0 && wonderOf(god.faction, i) === 0 && powerUnlocked(god, i)) best = i; });
   return best;
 }
 /* Where he strikes: the thickest crowd, the strongest creature with neighbours for the apple, anywhere for the wave if it reaches enough of them. Null: nobody worth it. */

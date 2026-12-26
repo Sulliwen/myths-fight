@@ -84,9 +84,9 @@ const Cards3D = (function () {
     const n = cards().hand.length, narrow = W < 700, side = narrow ? 104 : 176;
     const cw = narrow ? 62 : Math.max(82, Math.min(112, W * 0.075)), ch = cw * RATIO;
     const lying = window.innerHeight <= 540 && window.innerWidth >= window.innerHeight * 0.8;   // phone on its side: the powers sit right of the hand (hud.css, same test)
-    const right = Math.max(narrow ? 14 : side, lying ? 178 / hudScale() : 0), room = W - side - right, step = n > 1 ? Math.min(cw * 0.9, (room - cw) / (n - 1)) : 0;
-    const tucked = !!MFUI.selected || (grab && grab.mode !== 'press') || MFUI.divineMode !== null || MFUI.abilityMode !== null;
-    const cx = side + room / 2, top = H - (tucked ? 46 : ch * 0.99);
+    const right = Math.max(narrow ? 14 : side, lying ? 178 / hudScale() : 0, narrow || lying || !HUD3D.altarWidth() ? 0 : HUD3D.altarWidth() / hudScale() + 40), room = W - side - right, step = n > 1 ? Math.min(cw * 0.9, (room - cw) / (n - 1)) : 0;
+    const tucked = !!MFUI.selected || DivineUI.isOpen() || (grab && grab.mode !== 'press') || MFUI.divineMode !== null || MFUI.abilityMode !== null;
+    const cx = narrow || lying ? side + room / 2 : Math.max(side + (cw + (n - 1) * step) / 2, Math.min(W / 2, W - right - (cw + (n - 1) * step) / 2)), top = H - (tucked ? 46 : ch * 0.99);
     layout = { W: W, H: H, cw: cw, ch: ch, top: top, tucked: tucked, narrow: narrow, pw: narrow ? 40 : 66, slots: [] };
     for (let i = 0; i < n; i++) { const k = i - (n - 1) / 2; layout.slots.push({ x: cx + k * step, y: top + ch / 2 + k * k * 1.2, r: k * 0.028 }); }
     const w = narrow ? 100 : 148, h = w * FateWheel.ratio;
@@ -373,7 +373,7 @@ const Cards3D = (function () {
     T(g, name, x + w / 2, y + 15, on ? '#ffd24a' : '#E9DEC8', 'center', L.narrow ? 10 : 13);
     if (!L.tucked) T(g, on ? (full ? tr('pleine') : Math.ceil(c.drawT) + ' s') : '×' + left, x + w / 2, y + h - 9, '#FFF3DC', 'center', on && full ? 12 : 15);
     registerButton({ x: x, y: y, w: w, h: L.tucked ? 40 : h, action: () => choosePile(pile),
-      tooltip: tr('Pioche') + ' ' + name + '  ·  ' + left + ' ' + tr('cartes') + '\n' + (pile === 'terre' ? tr('Lignées et tours') : tr('Rangs, pouvoirs et artefacts')) + '\n' + (on ? tr('La prochaine carte gratuite vient d’ici') : tr('Cliquer pour y prendre la prochaine carte')) + '  ·  [' + keyLabel(Keybinds.get('build')) + ']' });
+      tooltip: tr('Pioche') + ' ' + name + '  ·  ' + left + ' ' + tr('cartes') + '\n' + (pile === 'terre' ? tr('Lignées et tours') : tr('Rangs et artefacts')) + '\n' + (on ? tr('La prochaine carte gratuite vient d’ici') : tr('Cliquer pour y prendre la prochaine carte')) + '  ·  [' + keyLabel(Keybinds.get('build')) + ']' });
     if (L.tucked) return;
     const cost = cardBuyCost(p), dis = full || !left || p.gold < cost;
     winBtn(g, x - 3, L.H - 34, w + 6, 26, '+1 ◆' + cost, { center: true, size: L.narrow ? 9 : 12, disabled: dis, color: dis ? '#cc9' : '#ffd54a', border: '#7a5cff',

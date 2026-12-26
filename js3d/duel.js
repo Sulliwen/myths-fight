@@ -155,7 +155,7 @@ const Duel = (function () {
     history.replaceState(null, '', location.pathname); MFUI.mode = 'multi'; join(m[1]); return true;
   }
   function pick(ok) {
-    const mine = MFDecks.lines(room.faction), lines = mine ? withPoints(mine, MFDecks.limits(room.faction), MFCollection.lineLevels(room.faction), MFCollection.reserve(room.faction)) : CARD_DECKS[room.faction]; room.ok = !!ok;
+    const mine = MFDecks.lines(room.faction), lines = mine ? withPoints(mine, MFDecks.limits(room.faction), MFCollection.lineLevels(room.faction), MFCollection.reserve(room.faction)) : MFDecks.starterLines(room.faction); room.ok = !!ok;
     room.stake = room.stake && canStake(room.faction);
     tell({ t: 'pick', faction: room.faction, deck: lines, ok: room.ok, fog: room.fog, stake: room.stake }); changed();
   }
@@ -172,13 +172,13 @@ const Duel = (function () {
   }
 
   /* --- Match --- */
-  /* A deck received from the other computer: only cards of its pantheon, two full piles. */
+  /* A deck received from the other computer: only cards of its pantheon, two full piles, and its divine pile. Everyone is lent the first wonder of their pantheon. */
   function lines(p) {
     if (!p || !Object.prototype.hasOwnProperty.call(CARD_DECKS, p.faction) || !Array.isArray(p.deck)) return null;
     const n = {}, size = { terre: 0, ciel: 0 }; for (const l of p.deck) { if (!l) return null; const k = cardKey(l); n[k] = (n[k] || 0) + (l.n | 0); }
-    const out = cardsOf(p.faction).filter((c) => n[c.key] > 0).map((c) => ({ kind: c.kind, ref: c.ref, rank: c.rank, n: Math.min(c.max, n[c.key]) }));
+    const out = cardsOf(p.faction).filter((c) => c.kind !== 'pouvoir' && n[c.key] > 0).map((c) => ({ kind: c.kind, ref: c.ref, rank: c.rank, n: Math.min(c.max, n[c.key]) }));
     for (const l of out) size[cardPile(l)] += l.n;
-    return size.terre === DECK_RULES.pile && size.ciel === DECK_RULES.pile ? out : null;
+    return size.terre === DECK_RULES.pile && size.ciel === DECK_RULES.pile ? out.concat(divineLines(p.faction, p.deck, divineRoom(p.faction))) : null;
   }
   function begin(m) {
     if (match && m.again && !match.ended) { match.ready = false; match.live = false; return; }   // back after a cut: the match goes on from where it is

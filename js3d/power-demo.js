@@ -67,8 +67,8 @@ window.PowerDemo = (() => {
     const def = FACTIONS[faction].powers[idx]; return { faction: faction, foe: faction === 'olympe' ? 'khemet' : 'olympe', idx: idx, def: def, scene: SCENES[def.behavior] || DEFAULT };
   }
   function stage(D, w, level) {   // sets the players and creatures ; returns the state of this run
-    const p = w.players.left, top = FACTIONS[D.faction].powers[0].maxLvl || 1, lvl = level || D.def.maxLvl || 1;
-    w.fog = false; p.unlocked = p.unlocked.map(() => true); p.faveurLvl = 9; p.divineDmgLvl = D.idx === 0 && level ? level - 1 : top - 1; p.powerLvls[D.idx] = lvl - 1;
+    const p = w.players.left, lvl = level || CFG.powerUp.maxLvl;
+    w.fog = false; p.unlocked = p.unlocked.map(() => true); p.faveurLvl = 9; p.powerLvls[D.idx] = lvl - 1;
     D.scene.set(w); return { clock: 0, t: 0, cast: false, ended: 0 };
   }
   function step(D, w, S, dt) {   // after updateWorld ; true when the run is over

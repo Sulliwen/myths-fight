@@ -55,8 +55,8 @@ const CodexUI = (function () {
       + table(tr('Rang'), RANKS.map((r) => NUMERALS[r]), [[tr('Demeures au plus'), RANKS.map((r) => cell(CFG.rankQuota[r]))], [tr("Prix de l'évolution, en or"), RANKS.map((r) => cell(CFG.evolve[r] || '—'))]]) },
     { art: 'card-multi.jpg', title: () => tr('Composer un deck'), body: () => list([
       fill(tr('Un deck compte {0} cartes : {1} de Terre et {1} de Ciel.'), DECK_RULES.pile * 2, DECK_RULES.pile),
-      fill(tr("Une carte y figure {0} fois au plus. Un deck n'a qu'une carte de rang VII. Un pouvoir ou un artefact y figure une fois par niveau de sa carte."), DECK_RULES.copies),
-      tr('Les cartes de pouvoir et d\'artefact comptent dans les cartes de Ciel : tous les decks ont la même taille.'),
+      fill(tr("Une carte y figure {0} fois au plus. Un deck n'a qu'une carte de rang VII. Un artefact y figure une fois par niveau de sa carte."), DECK_RULES.copies),
+      fill(tr('Les pouvoirs divins forment une pioche à part, de {0} cartes au plus, {1} pour Svarga, une seule de chaque.'), CFG.cards.divine.slots, divineRoom('svarga')),
       tr('Un rang manquant bloque la lignée : sans carte de rang IV, celle de rang V ne servira jamais.'),
       tr('Le deck a autant de points que le niveau de votre profil. Une carte en reçoit au plus autant que son propre niveau.'),
       fill(tr('Un point ajoute {0} % à une caractéristique, {1} points au plus dans chacune.'), pct(CFG.statUpgrade.step), STAT_POINTS.each)]) + go('decks', '', tr('Decks'), 'decks') },
@@ -78,11 +78,14 @@ const CodexUI = (function () {
       + table(tr('Attaque ↓ Armure →'), Object.values(ARM_LABELS), Object.keys(ATK_LABELS).map((a) => [ATK_LABELS[a], Object.keys(ARM_LABELS).map((r) => { const m = typeMult(a, r); return `<td class="${m > 1 ? 'is-good' : m < 1 ? 'is-bad' : ''}">${pct(m)} %</td>`; })]), 'is-types') },
     { art: 'card-olympe.jpg', title: () => tr('Dieux et artefacts'), body: () => list([
       tr("Un pouvoir divin se gagne dans le Défi des dieux, en remportant l'épreuve de son dieu."),
-      fill(tr('Sa carte se pose sur votre Sanctuaire, pour {0} or. Ensuite, chaque lancer coûte de la Faveur.'), CFG.cards.powerCost),
+      fill(tr('La pioche divine, à droite, s\'ouvre {0} fois par partie : à {1} minutes. Vous y choisissez une carte, face visible, et vous la posez sur l\'autel, sans payer d\'or.'), CFG.cards.divine.slots, divineTimes('olympe').map((t) => t / 60).join(', ')),
+      fill(tr('Svarga, peuple pieux, a un emplacement et une pioche de plus, à {0} minutes.'), divineTimes('svarga').pop() / 60),
+      tr('Un prodige est un pouvoir et ses rangs. L\'Orage puis la Tempête se posent sur la Foudre, et prennent sa place.'),
+      fill(tr('Au Sanctuaire, l\'or monte chaque pouvoir posé jusqu\'au niveau {0}, réduit la recharge de tous et agrandit la réserve de Faveur.'), CFG.powerUp.maxLvl),
       tr("Certains pouvoirs restent actifs, et boivent la Faveur tant que vous ne les éteignez pas."),
       fill(tr("Un artefact se pose sur une demeure, pour {0} or. Toute la lignée en profite."), CFG.cards.artefactCost),
-      fill(tr("Posées en partie, ces cartes montent de niveau, jusqu'au niveau {0}. Au niveau 2, votre deck peut en contenir deux exemplaires."), PLAYED_CARD.levels.length),
-      fill(tr('Un pouvoir posé une deuxième fois coûte {0} % de Faveur en moins et revient plus vite. Un deuxième artefact équipe une autre lignée.'), pct(CFG.cards.powerCopy))]) + go('codex-powers', '', tr('Voir les pouvoirs')) },
+      fill(tr("Posées en partie, les cartes de pouvoir et d'artefact montent de niveau, jusqu'au niveau {0}."), PLAYED_CARD.levels.length),
+      fill(tr('Chaque niveau de sa carte rend un pouvoir {0} % moins cher en Faveur et plus rapide à revenir. Chaque niveau d\'un artefact permet un exemplaire de plus, pour une autre lignée.'), pct(CFG.cards.powerLevel))]) + go('codex-powers', '', tr('Voir les pouvoirs')) },
     { art: 'card-sable.jpg', title: () => tr('Modes de jeu'), body: () => `<dl>${[
       [tr("L'Arène"), tr("Un duel contre l'IA, à trois niveaux de difficulté.")],
       [tr('Défi des dieux'), tr('Un dieu armé de son pouvoir affronte votre deck du même ciel. Relevez son défi, et ce pouvoir est à vous.') + ' ' + tr("Après une première défaite, une quête peut s'ouvrir : elle vous aide à prendre votre revanche.")],

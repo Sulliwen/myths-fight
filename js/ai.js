@@ -58,7 +58,8 @@ function aiDeck(faction, level, rng) {
   const main = pick(pool.filter(aiFrontline)); pool.splice(pool.indexOf(main), 1);   // her main lineage holds the line
   D.lines.forEach((copies, i) => homes.push(...rankCards(i ? pick(pool) : main, copies)));
   const powers = FACTIONS[faction].powers.map((d, i) => i).filter(i => AI_BUYS.includes(FACTIONS[faction].powers[i].behavior));
-  const gods = []; for (let i = 0; i < D.powers && powers.length; i++) gods.push({ kind: 'pouvoir', ref: pick(powers), n: 1 });
+  const gods = D.ranks ? wonderRanks(faction, 0).slice(0, D.ranks).map((i) => ({ kind: 'pouvoir', ref: i, n: 1 })) : [];   // her first wonder, as far as her level goes, then others
+  for (let i = 0; i < D.powers && powers.length && gods.length < divineRoom(faction); i++) gods.push({ kind: 'pouvoir', ref: pick(powers), n: 1 });
   const relics = Object.keys(ARTEFACTS).filter(id => canCarry(id, homes[0].ref)); for (let i = 0; i < (D.artefacts || 0) && relics.length; i++) gods.push({ kind: 'artefact', ref: pick(relics), n: 1 });
   return homes.concat(rankCards(order.find(id => BUILDING_DEFS[id].type === 'tower'), D.tower, 'tour'), gods);
 }
@@ -94,7 +95,6 @@ function aiFirstHand(p) {
 
 /* How far a card is from being playable: 0 now (gold aside), 1 or more = ranks still missing below it, Infinity = never. */
 function aiCardGap(world, p, lvl, card, mine) {
-  if (card.kind === 'pouvoir') return lvl.cast ? 0 : Infinity;
   if (card.kind === 'artefact') return cardTargets(world, p, card).length ? 0 : 1;
   if (card.kind !== 'rang') return 0;
   if (card.rank > lvl.evolve) return Infinity;
@@ -111,7 +111,13 @@ function aiCardTarget(world, p, card, homes) {
   const strength = (b) => homes.reduce((n, h) => n + (h.defId === b.defId ? h.rankNum : 0), 0), list = cardTargets(world, p, card);
   return card.kind === 'artefact' ? list.reduce((best, b) => (strength(b) > strength(best) ? b : best)) : list[0];
 }
-/* One decision with cards: raise the most advanced building, install a power, build, or else pay for one more card. Cards that serve no purpose are burnt. */
+/* The divine draw: her first wonder, then one card at random. */
+function aiDivine(world, p) {
+  if (divineDraws(p) <= 0) return;
+  const list = p.cards.piles.divin.filter((k) => !divineBlocked(p, k)); if (!list.length) return;
+  layPower(world, p, (list.find((k) => k.ref === 0) || list[Math.floor(p.cards.rng() * list.length)]).uid);
+}
+/* One decision with cards: raise the most advanced building, build, or else pay for one more card. Cards that serve no purpose are burnt. */
 function aiPlayCards(world, p, lvl) {
   const c = p.cards, mine = world.buildings.filter(b => !b.dead && b.side === p.side), homes = mine.filter(b => b.type === 'recruit');
   const top = Math.max(0, ...homes.map(b => b.rankNum)), gap = new Map(c.hand.map(card => [card, aiCardGap(world, p, lvl, card, mine)]));
@@ -125,7 +131,6 @@ function aiPlayCards(world, p, lvl) {
   const towerMax = Math.max(1, Math.floor(homes.length / aiLevelDef(p.aiLevel).deck.lines.length)), wanted = (card) => {   // 0: not now, whatever the gold
     if (gap.get(card) > 0 || !onlyGold(card)) return 0;
     if (card.kind === 'rang') return isTowerCard(card) && card.rank >= top ? 0 : 10 + card.rank;
-    if (card.kind === 'pouvoir') return top >= (p.faction === 'khemet' ? AI_KHEMET_POWER_FROM : AI_POWER_FROM) ? 12 : 0;   // the first power of Khemet only serves near the Pyramid: the second one comes sooner
     if (card.kind === 'artefact') return homes.length > 2 ? 11 : 0;   // after the ranks
     if (isTowerCard(card) && pressed && towers < AI_TOWERS_PRESSED) return 20;
     return isTowerCard(card) ? (homes.length > 2 && towers < towerMax ? 1 : 0) : 2;
@@ -137,7 +142,7 @@ function aiPlayCards(world, p, lvl) {
   for (const card of c.hand.filter(k => wanted(k)).sort((a, b) => wanted(b) - wanted(a) || exposed(a) - exposed(b) || same(a) - same(b) || cardCost(p, a) - cardCost(p, b) || a.uid - b.uid)) {
     if (card.kind === 'artefact' && p.gold < cardCost(p, card)) return false;   // she saves for it, otherwise a cheaper card always comes first
     if (cardBlocked(world, p, card) || (card.kind === 'rang' && p.gold < cardCost(p, card) + spare)) continue;
-    const K = CARD_KINDS[card.kind].target, at = K === 'sol' ? findFreeSpot(world, p, card.ref) : K === 'batiment' ? { b: aiCardTarget(world, p, card, homes) } : {};
+    const K = CARD_KINDS[card.kind].target, at = K === 'sol' ? findFreeSpot(world, p, card.ref) : { b: aiCardTarget(world, p, card, homes) };
     if (at && playCard(world, p, card.uid, at).ok) return true;
   }
   const saving = c.hand.some(k => wanted(k));   // a card only waits for its gold
@@ -220,7 +225,7 @@ function aiDance(world, p, lvl) {
 
 /* The powers sold for gold that she knows how to use. Once a dwelling reaches AI_POWER_FROM she puts a share of her income aside (p.ai.purse, which
  * building and evolving never touch) for one of them, drawn at random so that games differ. */
-const AI_BUYS = ['tsunami', 'elus', 'gleipnir', 'discorde', 'pesee', 'crue', 'sekhmet', 'tandava', 'vishnou', 'durga', 'brahma'];
+const AI_BUYS = ['tsunami', 'elus', 'gleipnir', 'discorde', 'osiris_ward', 'pesee', 'crue', 'sekhmet', 'tandava', 'vishnou', 'durga', 'brahma'];
 function aiSave(world, p, dt) {
   if (p.cards || p.ai.bought >= AI_POWER_MAX) return;
   if (p.ai.wish == null) {
@@ -231,10 +236,12 @@ function aiSave(world, p, dt) {
   p.ai.purse = Math.min(p.gold, p.ai.purse + p.income * AI_POWER_SHARE * dt / CFG.incomeTick);
   if (p.ai.purse >= powerDef(p, p.ai.wish).unlock && unlockPower(world, p, p.ai.wish).ok) { p.ai.wish = null; p.ai.purse = 0; p.ai.bought = (p.ai.bought || 0) + 1; }
 }
-/* A power she uses and that grows with gold (Poseidon's wave): one more level as soon as she can spare the price. */
+/* The Sanctuary (docs/04): the cheapest improvement first, a level of a power she has or one of the two tracks, as soon as she can spare the price. */
 function aiDeepen(world, p) {
-  const i = FACTIONS[p.faction].powers.findIndex((d, k) => k > 0 && d.leveled && AI_BUYS.includes(d.behavior) && p.unlocked[k] && !powerUpMaxed(p, k));
-  if (i > 0 && p.gold >= powerUpCost(p, i) + AI_CARD_RESERVE) upgradePower(world, p, i);
+  const list = FACTIONS[p.faction].powers.map((d, i) => i).filter(i => p.unlocked[i] && !powerUpMaxed(p, i)).map(i => ({ cost: powerUpCost(p, i), buy: () => upgradePower(world, p, i) }));
+  if (p.unlocked.some(Boolean)) for (const track of ['faveur', 'cooldown']) if (!divineUpMaxed(p, track)) list.push({ cost: divineUpCost(p, track), buy: () => upgradeDivine(world, p, track) });
+  const best = list.sort((a, b) => a.cost - b.cost)[0];
+  if (best && p.gold >= best.cost + AI_CARD_RESERVE) best.buy();
 }
 /* Is this power open and affordable now? */
 function aiReady(world, p, idx) {
@@ -291,28 +298,33 @@ function aiChampion(world, p, lvl) {
 }
 
 /* Khemet lights and holds. Ra burns whatever comes near the Pyramid (his Favour is only spent while he fires). Further away, with the powers she has bought: the scales on
- * the thickest crowd, the flood under wounded creatures, or the fury of Sekhmet in a large fight ; one at a time, and never while Ra has a target. */
+ * the thickest crowd, the flood under wounded creatures, or the fury of Sekhmet in a large fight ; a second one only with Favour to spare (AI_KHEMET_SPARE), and Ra comes first. */
+const AI_KHEMET_SPARE = 0.7;   // share of her reserve from which she holds one power more
 function aiKhemet(world, p, lvl) {
   if (world.trial) return;   // a god lights his own power (js/trials.js)
   const home = raCenter(p.side), foes = visibleFoes(world, p), max = faveurMax(p), near = foes.some(u => SimMath.hypot(u.x - home.x, u.y - home.y) <= raRange(p));
+  const osi = powerIdx(p, 'osiris_ward'), fighting = world.units.filter(u => !u.dead && u.side === p.side && u.faceTgt).length;
   if (near && !p.toggles[0] && p.faveur >= max * 0.4) toggleDivine(world, p, 0);
+  const spare = p.faveur >= max * AI_KHEMET_SPARE, ra = near && !spare;   // Ra needs all of it
   const pes = powerIdx(p, 'pesee'), crue = powerIdx(p, 'crue'), sek = powerIdx(p, 'sekhmet');
   const S = activePower(world, p.side, 'pesee'), inScales = o => foes.some(u => onScales(o, u));
-  if (p.toggles[pes] && (near || (S && S.phase === 'weigh' && !inScales(S)))) toggleDivine(world, p, pes);
+  if (p.toggles[pes] && (ra || (S && S.phase === 'weigh' && !inScales(S)))) toggleDivine(world, p, pes);
   const hurt = world.units.filter(u => !u.dead && u.side === p.side && u.hp < u.maxHp * 0.7).length;
-  if (p.toggles[crue] && (near || !hurt)) toggleDivine(world, p, crue);
-  const fighting = world.units.filter(u => !u.dead && u.side === p.side && u.faceTgt).length;
-  if (p.toggles[sek] && (near || !fighting || p.faveur < max * 0.25)) toggleDivine(world, p, sek);   // put out in time
-  if (near || p.toggles[pes] || p.toggles[crue] || p.toggles[sek] || p.ai.castT > 0 || p.faveur < max * 0.6) return;
+  if (p.toggles[crue] && (ra || !hurt)) toggleDivine(world, p, crue);
+  if (p.toggles[osi] && (ra || !fighting || p.faveur < max * 0.1)) toggleDivine(world, p, osi);
+  if (p.toggles[sek] && (ra || !fighting || p.faveur < max * 0.25)) toggleDivine(world, p, sek);   // put out in time
+  const lit = [pes, crue, sek, osi].filter(i => p.toggles[i]).length;
+  if (p.ai.castT > 0 || p.faveur < max * 0.6 || ((near || lit) && !spare) || lit > 1) return;
   p.ai.castT = lvl.castWait;
-  if (powerUnlocked(p, pes)) {
+  if (powerUnlocked(p, pes) && !p.toggles[pes]) {
     const R = powerDef(p, pes).radius, crowd = u => foes.filter(o => groundDist(o, u.x, LANE_Y) <= R).length;
     let best = null, n = 0; for (const u of foes) { const c = crowd(u); if (c > n) { n = c; best = u; } }
     if (n >= lvl.castMin) { toggleDivine(world, p, pes, best.x, LANE_Y); return; }
   }
-  if (powerUnlocked(p, crue) && hurt >= lvl.castMin) { toggleDivine(world, p, crue); return; }
-  if (powerUnlocked(p, sek) && !p.fury && fighting >= lvl.castMin) { toggleDivine(world, p, sek); return; }
-  if (powerUnlocked(p, crue) && hurt >= 2) toggleDivine(world, p, crue);   // nothing better to do with this Favour
+  if (powerUnlocked(p, crue) && !p.toggles[crue] && hurt >= lvl.castMin) { toggleDivine(world, p, crue); return; }
+  if (powerUnlocked(p, osi) && !p.toggles[osi] && osirisAlliesAt(divinePowerLvl(p, osi)) && fighting >= lvl.castMin) { toggleDivine(world, p, osi); return; }   // from its second level the shield also covers her creatures
+  if (powerUnlocked(p, sek) && !p.toggles[sek] && !p.fury && fighting >= lvl.castMin) { toggleDivine(world, p, sek); return; }
+  if (powerUnlocked(p, crue) && !p.toggles[crue] && hurt >= 2) toggleDivine(world, p, crue);   // nothing better to do with this Favour
 }
 
 /* What the AI does with the first powers of each faction, by behavior of the very first one. */
@@ -326,6 +338,7 @@ function updateAI(p, world, dt) {
   // Décisions de construction / évolution.
   // Cadence inversement proportionnelle à la difficulté (Mythique = 100 % ; 50 % → ×2 ; 25 % → ×4).
   if (lvl.cast) aiSave(world, p, dt);
+  if (p.cards && lvl.cast) aiDivine(world, p);
   p.ai.buildT -= dt;
   if (p.ai.buildT <= 0) {
     const aside = p.ai.wish == null ? 0 : p.ai.purse; p.gold -= aside;
@@ -337,11 +350,6 @@ function updateAI(p, world, dt) {
       if (type) buyBuilding(world, p, type);
     }
     if (lvl.sanctuary) aiDeepen(world, p);
-    // améliore parfois son Sanctuaire quand l'or est confortable (puissance / cooldown / faveur)
-    if (lvl.sanctuary && p.gold >= 400) {
-      const tracks = ['power', 'faveur', 'cooldown'], track = tracks[p.divineDmgLvl % tracks.length];
-      if (!divineUpMaxed(p, track) && p.gold >= divineUpCost(p, track) + 150) upgradeDivine(world, p, track);
-    }
     p.gold += aside;
   }
 

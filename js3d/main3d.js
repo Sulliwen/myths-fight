@@ -41,14 +41,15 @@ function newGame(faction, level, opts) {
   let ai;
   if (opts.rightFaction && FACTIONS[opts.rightFaction]) ai = opts.rightFaction;
   else { ai = FACTION_IDS[(Math.random() * FACTION_IDS.length) | 0]; if (ai === faction) ai = FACTION_IDS[(FACTION_IDS.indexOf(faction) + 1) % FACTION_IDS.length]; }
-  const cards = !opts.sandbox && !!CARD_DECKS[faction] && ((!opts.tutorial && MFDecks.lines(faction)) || true);   // docs/18 : le deck choisi, sinon celui de départ (toujours lui dans l'Introduction) ; une faction sans deck joue sans cartes
+  const mine = !opts.sandbox && !opts.tutorial && MFDecks.lines(faction);
+  const cards = !opts.sandbox && !!CARD_DECKS[faction] && (mine || (opts.tutorial ? introLines(faction) : MFDecks.starterLines(faction)));   // docs/18 : le deck choisi, sinon celui de départ (toujours lui dans l'Introduction, qui prête la Foudre) ; une faction sans deck joue sans cartes
   const D = opts.duel;   // online: everything comes from the server, the same for both
   if (D) { world = makeWorld(D.seed, D.left, D.right, level, { duel: true, cards: D.cards, rightCards: D.rightCards, points: D.points, rightPoints: D.rightPoints, trees: D.trees, rightTrees: D.rightTrees, fog: D.fog }); world.tick = 0; }
   else if (opts.world) world = opts.world;   // taken up again (js/resume.js)
-  else world = makeWorld((Math.random() * 1e9) | 0, faction, ai, level, { sandbox: !!opts.sandbox, cards: cards, points: Array.isArray(cards) ? MFDecks.limits(faction) : null, trees: opts.tutorial ? null : MFCollection.lineLevels(faction), fog: !opts.tutorial && !opts.trial && MFSettings.get('fogOfWar') });
+  else world = makeWorld((Math.random() * 1e9) | 0, faction, ai, level, { sandbox: !!opts.sandbox, cards: cards, points: mine ? MFDecks.limits(faction) : null, trees: opts.tutorial ? null : MFCollection.lineLevels(faction), fog: !opts.tutorial && !opts.trial && MFSettings.get('fogOfWar') });
   world.tutorial = !!opts.tutorial; Tutorial.reset(world.tutorial);
   if (opts.trial) { const def = trialsOf(ai)[opts.trial.index], quest = Object.keys(QUESTS).find((id) => QUESTS[id].trial === def.id); startTrial(world, def, quest ? MFQuests.count(quest) : 0, (i) => MFCollection.wonPower(faction, i), MFCollection.hasPower(ai, def.power), quest ? MFQuests.pick(quest) : ''); world.trial.sky = ai; world.trial.index = opts.trial.index; }   // docs/20
-  if (!opts.world && !opts.sandbox && !opts.tutorial && !opts.trial && !D) barPowers(world.players.left, (i) => MFCollection.hasPower(faction, i));   // powers not won yet ; the introduction lends the Lightning ; online, both computers must play the same match
+  if (!opts.world && !cards && !opts.sandbox && !opts.trial && !D) barPowers(world.players.left, (i) => MFCollection.hasPower(faction, i));   // powers not won yet ; with cards, they are simply not in the divine pile
   if (!opts.world && !opts.sandbox && !opts.tutorial && !opts.trial && !D && MFQuests.isOpen('rame') && !MFQuests.count('rame') && MFQuests.needed('rame')) startOarQuest(world, 'left', MFQuests.tries('rame'));   // docs/20
   if (!opts.world && !opts.sandbox && !opts.tutorial && !opts.trial && !D && MFQuests.needed('jugement') && MFQuests.wants('jugement')) startAppleQuest(world, 'left', MFQuests.tries('jugement'));
   Trials3D.reset(!!opts.trial); Oar3D.reset(); Pails3D.reset(); Judgement3D.reset(); Feats3D.reset();
@@ -155,6 +156,7 @@ function resize() {
 function backOrCancel() {
   if (typeof Marquee3D !== 'undefined' && Marquee3D.pending) { cancelMarquee3D(); return true; }   // marquee en cours → annule le rectangle
   if (!MFUI.aim && Cards3D.cancel()) return true;   // carte saisie → retour en main
+  if (MFUI.mode === 'play' && DivineUI.back()) return true;   // pouvoir en main, puis pioche divine ouverte
   if (MFUI.aim) { MFUI.aim = null; return true; }   // orientation en cours → on relâche l'emplacement, la pose continue
   if (Oar3D.stop() || Feats3D.stop()) return true;
   if (MFUI.placing) { cancelPlacing(); return true; }
@@ -530,7 +532,7 @@ window.addEventListener('keydown', e => {
   if (dg) { const i = +dg[1] - 1; if (homes[i]) startPlacing(homes[i]); return; }
   // pouvoirs divins : raccourcis personnalisables (défaut A/Z/E/R = Q/W/E/R par position), ordre des sorts
   const act = Keybinds.actionForCode(e.code);
-  if (act && act.indexOf('power') === 0) { if (e.repeat) return; const i = +act.slice(5) - 1; if (FACTIONS[player().faction].powers[i]) tryDivineMode(i); return; }
+  if (act && act.indexOf('power') === 0) { if (e.repeat) return; const i = HUD3D.powerAt(+act.slice(5) - 1); if (i >= 0) tryDivineMode(i); return; }
 });
 window.addEventListener('keyup', e => { panKeys.delete(e.code); });
 window.addEventListener('blur', () => { panKeys.clear(); orbiting = false; });   // fenêtre quittée touche enfoncée : le keyup n'arrive jamais

@@ -1,0 +1,77 @@
+/* The altar of a match (js3d/hud-ui.js, js3d/divine-ui.js): six places for the divine powers, the pile of the divine draw at their right,
+ * and the cards this pile offers face up. Loaded after hud.css, whose --u, --r, --ground and --title it uses. Spec: docs/07, docs/18. */
+.mfh-altar { display: flex; justify-content: flex-end; align-items: stretch; gap: calc(var(--u) * 14); min-width: 0; }
+.mfh-niche { position: relative; isolation: isolate; display: flex; min-width: 0; } .mfh-niche > .mfh-power { flex: 1; } .is-docked .mfh-altar { flex: 1; } .is-docked .mfh-powers { flex: 1; } .is-docked .mfh-niche { flex: 1 1 0; max-width: calc(var(--u) * 260); }
+
+/* Rank of the power and its three levels */
+.mfh-power .mfh-rk { position: absolute; right: calc(var(--u) * 6); bottom: calc(var(--u) * 40); font: 400 calc(var(--u) * 24)/1 var(--title); color: #FFE9B8; text-decoration: none; text-shadow: 0 0 3px #1F1244, 0 0 3px #1F1244, 0 2px 4px #1F1244; }
+.mfh .mfh-pips { display: inline-flex; gap: calc(var(--u) * 4); position: static; } .mfh-pips i { width: calc(var(--u) * 9); height: calc(var(--u) * 9); transform: rotate(45deg); border-radius: 1px; background: rgba(20, 10, 30, .75); box-shadow: 0 0 0 1.5px #B79CF2; } .mfh-pips .is-on { background: #FFD98A; box-shadow: 0 0 0 1.5px #7A4B08; }
+.mfh .mfh-power .mfh-pips { position: absolute; left: calc(var(--u) * 7); right: auto; top: auto; bottom: calc(var(--u) * 44); flex-direction: column-reverse; gap: calc(var(--u) * 5); }
+.mfh-unlocks b .mfh-pips { margin-left: calc(var(--u) * 8); vertical-align: .08em; }
+.mfh-unlocks .mfh-pips i { background: rgba(60, 40, 80, .16); box-shadow: 0 0 0 1.5px #8A6AD6; } .mfh-unlocks .mfh-pips .is-on { background: #8A6AD6; box-shadow: 0 0 0 1.5px #4D3592; }
+.mfh .mfh-raaim { position: absolute; z-index: 2; right: calc(var(--u) * -7); top: calc(var(--u) * 28); width: max(26px, calc(var(--u) * 36)); height: max(26px, calc(var(--u) * 36)); display: grid; place-items: center; border-radius: 50%; background: #2A1822; color: #FFE9B8; box-shadow: 0 0 0 calc(var(--u) * 2.5) #8A6AD6, 0 3px 8px rgba(10, 5, 12, .5); } .mfh-raaim svg { width: 68%; height: 68%; } .mfh .mfh-raaim.is-on { background: #E0A526; color: #2A1822; }
+
+/* With the cards of docs/18: carved places, and the ranks piled up in one place */
+.mfh.has-cards .mfh-faith { width: auto; }
+.mfh.has-cards .mfh-powers { --pw: calc(var(--u) * 87); --ph: calc(var(--u) * 117); display: grid; flex: none; grid-template-columns: repeat(3, var(--pw)); grid-auto-rows: var(--ph); gap: calc(var(--u) * 8); height: auto; }
+.has-cards .mfh-niche { border-radius: calc(var(--u) * 11); background: radial-gradient(90% 70% at 50% 40%, #4A3478, #241447); box-shadow: inset 0 calc(var(--u) * 6) calc(var(--u) * 14) rgba(8, 3, 20, .8), 0 0 0 calc(var(--u) * 1.5) #8A6AD6; }
+.mfh.has-cards .mfh-power { max-width: none; border: calc(var(--u) * 3) solid #8A6AD6; border-radius: calc(var(--u) * 9); box-shadow: 0 calc(var(--u) * 4) calc(var(--u) * 10) rgba(10, 5, 12, .5); }
+.mfh.has-cards .mfh-power.is-ready { border-color: #CDBDFF; box-shadow: 0 0 0 calc(var(--u) * 2) #A993FF, 0 0 calc(var(--u) * 16) rgba(169, 147, 255, .7); } .mfh.has-cards .mfh-power.is-on { border-color: #FFD98A; box-shadow: 0 0 0 calc(var(--u) * 3) #E0A526, 0 0 calc(var(--u) * 16) rgba(255, 200, 90, .8); }
+.mfh.has-cards .is-stack2 .mfh-power, .mfh.has-cards .is-stack3 .mfh-power { border-color: #F2C14E; } .is-stack2::before, .is-stack3::before, .is-stack3::after { content: ''; position: absolute; inset: 0; border-radius: calc(var(--u) * 9); border: calc(var(--u) * 2) solid #8A6AD6; background: #2A1650; transform: translate(calc(var(--u) * 3), calc(var(--u) * -4)); } .is-stack3::after { z-index: -1; transform: translate(calc(var(--u) * 6), calc(var(--u) * -8)); }
+.mfh.has-cards .mfh-power.is-empty::after { content: ''; position: absolute; inset: 0; margin: auto; width: calc(var(--u) * 26); height: calc(var(--u) * 26); transform: rotate(45deg); border: calc(var(--u) * 2) solid rgba(205, 189, 255, .42); }
+.mfh.has-cards .mfh-power.is-empty { border: 0; background: none; box-shadow: none; transform: none; }
+.mfh.has-cards .mfh-power.is-target { border: calc(var(--u) * 3) solid #FFE39A; box-shadow: 0 0 0 calc(var(--u) * 2) #E0A526, 0 0 calc(var(--u) * 20) rgba(255, 205, 100, .85); animation: mfh-call 1.1s ease-in-out infinite; } .mfh-power.is-empty.is-target { background: rgba(255, 217, 138, .2); } .mfh-power.is-aside { opacity: .42; }
+.mfh-power.is-new { animation: mfh-lit .9s ease-out; }
+.is-bandeau.has-cards .mfh-power .mfh-name { display: block; } .is-bandeau.has-cards .mfh-power b { top: calc(var(--u) * 3); bottom: auto; } .is-bandeau.has-cards .mfh-power em { font-size: max(12px, calc(var(--u) * 19)); } .is-bandeau.has-cards .mfh-power.is-wait em { font-size: max(13px, calc(var(--u) * 27)); }
+@keyframes mfh-call { 50% { filter: brightness(1.35); } }
+@keyframes mfh-lit { 0% { transform: scale(1.35); filter: brightness(2.4); } 60% { transform: scale(.97); } 100% { transform: none; filter: none; } }
+
+.mfh.has-cards .mfh-powers { --gap: calc(var(--u) * 8); gap: var(--gap); } .mfh-powers.is-five > :nth-child(n + 4) { translate: calc(50% + var(--gap) / 2); }   /* three places, then two centred below ; Svarga fills the row */
+
+/* The pile, at the far right: it answers the two piles of the left */
+.mfh .mfh-draw { order: 1; position: relative; flex: none; width: calc(var(--u) * 92); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: calc(var(--u) * 9); color: #FFF4E2; }
+.mfh-draw em { order: -1; font-style: normal; font-size: max(13px, calc(var(--u) * 25)); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; text-shadow: 0 1px 4px rgba(20, 10, 14, .9), 0 0 12px rgba(20, 10, 14, .7); } .mfh-draw em:empty { display: none; }
+.mfh-back-card { position: relative; width: 100%; height: calc(var(--u) * 138); border-radius: calc(var(--u) * 9); box-shadow: 0 0 0 calc(var(--u) * 3) #8A6AD6, calc(var(--u) * 3) calc(var(--u) * 4) 0 calc(var(--u) * 3) #36217A, 0 calc(var(--u) * 8) calc(var(--u) * 16) rgba(10, 5, 12, .55); overflow: hidden; }
+.mfh-back-card img { width: 100%; height: 100%; object-fit: cover; filter: hue-rotate(-28deg) saturate(1.25) brightness(.72); } .mfh-back-card i { position: absolute; inset: auto 0 0; height: calc(var(--k, 0) * 100%); background: linear-gradient(rgba(205, 189, 255, .62), rgba(138, 106, 214, .34)); }
+.mfh-draw b { position: absolute; right: calc(var(--u) * -6); bottom: calc(var(--u) * 142); z-index: 1; min-width: calc(var(--u) * 32); padding: calc(var(--u) * 4); border-radius: 99px; background: #E0A526; color: #2A1822; font-size: max(12px, calc(var(--u) * 19)); font-weight: 800; line-height: 1.1; } .mfh-draw b:empty { display: none; }
+.mfh-beads { display: flex; gap: calc(var(--u) * 7); } .mfh-beads i { width: calc(var(--u) * 9); height: calc(var(--u) * 9); transform: rotate(45deg); background: rgba(24, 12, 30, .7); box-shadow: 0 0 0 1.5px #CDBDFF; } .mfh-beads .is-done { background: #A993FF; } .mfh-beads .is-open { background: #FFD98A; box-shadow: 0 0 0 1.5px #E0A526, 0 0 calc(var(--u) * 10) #FFD98A; }
+.mfh-draw.is-ready .mfh-back-card { box-shadow: 0 0 0 calc(var(--u) * 3) #FFE39A, 0 0 calc(var(--u) * 26) calc(var(--u) * 4) rgba(255, 205, 100, .8); animation: mfh-call 1.4s ease-in-out infinite; } .mfh-draw.is-ready .mfh-back-card img { filter: hue-rotate(-28deg) saturate(1.25); } .mfh-draw.is-ready .mfh-back-card i { display: none; }
+.mfh-draw.is-spent .mfh-back-card { visibility: hidden; } .is-bandeau .mfh-draw em, .is-bandeau .mfh-draw { color: var(--ink); } .is-bandeau .mfh-draw em { text-shadow: none; }
+@media (hover: hover) { .mfh-draw:hover .mfh-back-card { transform: translateY(calc(var(--u) * -5)); } } .mfh-back-card { transition: transform .15s; }
+
+/* The cards it offers, in the place of the hand, which sinks */
+.mfh-choice { --cw: calc(var(--u) * 132); position: absolute; z-index: 4; left: 50%; bottom: calc(54px + var(--u) * 6); transform: translateX(-50%); pointer-events: auto; padding: calc(var(--u) * 14) calc(var(--u) * 20) calc(var(--u) * 20); border-radius: calc(var(--u) * 18); background: radial-gradient(120% 130% at 50% 0, #43248C, #1F1244 72%); color: #FFF4E2; box-shadow: 0 0 0 calc(var(--u) * 2) #8A6AD6, 0 calc(var(--u) * 14) calc(var(--u) * 34) rgba(10, 4, 20, .6); animation: mfh-rise .24s cubic-bezier(.2, .8, .2, 1); }
+.mfh-choice > p { display: flex; align-items: baseline; gap: calc(var(--u) * 14); margin: 0 calc(var(--u) * 44) calc(var(--u) * 12) 0; font-size: max(13px, calc(var(--u) * 19)); } .mfh-choice > p b { font: 400 max(17px, calc(var(--u) * 27))/1 var(--title); color: #FFE39A; }
+.mfh-choice > .mfh-icon { position: absolute; right: calc(var(--u) * 10); top: calc(var(--u) * 8); color: #FFE39A; background: none !important; box-shadow: none; border: 0; }
+.mfh-offer { display: flex; justify-content: center; gap: calc(var(--u) * 12); }
+.mfh .mfd-card { flex: none; width: var(--cw); height: calc(var(--cw) * 1.5); padding: calc(var(--cw) * .08) calc(var(--cw) * .08) calc(var(--cw) * .11); gap: calc(var(--cw) * .03); border-radius: calc(var(--cw) * .08); touch-action: none; transition: transform .15s, box-shadow .15s; }
+.mfh .mfd-card > b.is-long { font-size: max(11px, calc(var(--cw) * .125)); line-height: 1; min-height: 2em; display: flex; align-items: center; justify-content: center; white-space: normal; text-wrap: balance; } .mfh .mfd-pic i { left: 8%; top: 8%; font-size: calc(var(--cw) * .22); }
+.mfh .mfd-card .mfh-pips { position: absolute; z-index: 2; right: 12%; top: 9%; } .mfh .mfd-card.is-shut { filter: saturate(.45) brightness(.62); }
+.mfh-offer .mfd-card:active { cursor: grabbing; }
+@media (hover: hover) { .mfh-offer .mfd-card:not(.is-shut):hover { transform: translateY(calc(var(--u) * -12)); box-shadow: 0 0 0 calc(var(--u) * 3) #FFE39A, 0 calc(var(--u) * 20) calc(var(--u) * 28) rgba(10, 4, 20, .6); } }
+.mfh .mfh-ghost { position: fixed; z-index: 6; left: 0; top: 0; pointer-events: none; transition: none; box-shadow: 0 18px 34px rgba(10, 4, 20, .7); }
+@keyframes mfh-rise { from { opacity: 0; transform: translate(-50%, 24px); } }
+
+/* What cancels, on a touch screen: clear of the altar */
+.is-float.has-cards .mfh-back { right: calc(var(--u) * 424); }
+
+/* Phones: the pile lies above the places */
+@media (max-height: 540px) and (min-aspect-ratio: 4/5), (max-aspect-ratio: 4/5) {
+  .has-cards .mfh-altar { flex-direction: column; gap: 5px; } .mfh.has-cards .mfh-powers { grid-template-columns: repeat(3, minmax(0, 1fr)); --gap: 5px; }
+  .mfh .mfh-draw { order: 0; width: 100%; height: 34px; flex-direction: row; justify-content: flex-start; gap: 8px; padding: 0 9px 0 4px; border-radius: 9px; background: #2A1650; box-shadow: 0 0 0 1.5px #8A6AD6; color: #FFF4E2 !important; } .mfh-draw em { order: 0; font-size: 14px; color: inherit !important; text-shadow: none; } .mfh-draw .mfh-back-card { width: 19px; height: 28px; border-radius: 4px; box-shadow: 0 0 0 1px #CDBDFF; } .mfh-draw b { position: static; min-width: 0; padding: 2px 6px; font-size: 12px; }
+  .mfh-beads { margin-left: auto; gap: 6px; } .mfh-beads i { width: 7px; height: 7px; } .mfh .mfh-draw.is-ready { background: #7A5310; box-shadow: 0 0 0 2px #FFE39A, 0 0 14px rgba(255, 205, 100, .8); } .mfh-draw.is-spent { display: none !important; }
+  .mfh.has-cards .mfh-power { border-width: 2px; } .mfh.has-cards .mfh-power .mfh-name { display: none; } .mfh.has-cards .mfh-power b { top: auto; bottom: 2px; left: 2px; } .mfh-power .mfh-rk { font-size: 14px; right: 4px; bottom: 3px; } .mfh .mfh-power .mfh-pips { display: inline-flex; flex-direction: row; left: 5px; top: 5px; bottom: auto; gap: 4px; } .mfh .mfh-power .mfh-pips i { width: 5px; height: 5px; } .mfh-power kbd { display: none; }
+  .mfh .mfh-raaim { width: 30px; height: 30px; right: -4px; top: -6px; }
+  .mfh-choice > .mfh-icon { right: 4px; top: 2px; }
+}
+@media (max-height: 540px) and (min-aspect-ratio: 4/5) {
+  .is-float.has-cards .mfh-back { right: 178px; bottom: 56px; }
+  .mfh.has-cards .mfh-faith { width: 162px !important; } .mfh.has-cards .mfh-powers { --ph: 44px; }
+  .mfh-choice { --cw: min(84px, calc((100vw - 260px) / var(--n, 6) - 8px)); left: calc(50% - 89px); bottom: 50px; padding: 8px 12px 12px; } .mfh-offer { gap: 8px; } .mfh-choice > p { margin-bottom: 7px; }
+}
+@media (max-aspect-ratio: 4/5) {
+  .is-float.has-cards .mfh-back { right: 10px; bottom: calc(var(--rest) + var(--u) * 202); } .has-cards .mfh-toast { bottom: calc(var(--rest) + var(--u) * 204); }
+  .mfh.has-cards .mfh-faith { width: calc(var(--u) * 232); } .mfh.has-cards .mfh-powers { --ph: calc(var(--u) * 50); }
+  .mfh-choice { --cw: calc(var(--u) * 104); width: calc(100vw - 16px); bottom: calc(var(--rest) + var(--u) * 196); padding: 10px 10px 14px; } .mfh-offer { flex-wrap: wrap; gap: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .mfh-choice, .mfh .mfh-power, .mfh-draw .mfh-back-card { animation: none !important; } }

@@ -14,7 +14,7 @@
     neu_cheval: { sky: 'olympe', name: tr('Cheval'), def: UNIT_MODELS.neu_cheval },
   };
   const hash = () => location.hash.slice(1), workshop = /[?&]atelier=1/.test(location.search) || !!EXTRAS[hash()];
-  const POWER_LEVELS = { foudre: [1, 3], osiris_ward: [1, 3, 5] };   // levels at which a power changes its look
+  const POWER_LEVELS = { foudre: [1, 3], osiris_ward: [1, 2, 3] };   // levels at which a power changes its look
   const KINDS = [['creatures', () => tr('Créatures')], ['batiments', () => tr('Bâtiments')], ['pouvoirs', () => tr('Pouvoirs')]];
   const GESTURES = { idle: () => tr('Repos'), walk: () => tr('Marche'), attack: () => tr('Attaque'), throw: () => tr('Lancer'), brace: () => tr('Garde'), braceWalkF: () => tr('Marche en garde'), shieldWalk: () => tr('Bouclier levé'), rally: () => tr('Appel aux armes'), death: () => tr('Mort') };
   let sky = 'olympe', kind = 'creatures', ref = '', rank = 1, line = false, gesture = 'idle', level = 0, power = null, note = '', shown = '';

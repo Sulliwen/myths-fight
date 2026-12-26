@@ -1,11 +1,11 @@
 /* =====================================================================
  * Myths Fight — cards.js
- * Cards during a match (docs/18): deck, two draw piles, hand, discard, and what playing a card does.
+ * Cards during a match (docs/18): deck, two draw piles, hand, discard, and what playing a card does ; the divine draw, apart.
  * Deterministic simulation only: no drawing, no input. The 3D interface lives in js3d/cards3d.js.
  *
  * A player only has cards when `p.cards` exists (makeWorld with opts.cards). Without it, every rule of
  * sim.js is unchanged. Every card of the deck is always in exactly one place: a pile, a discard, the
- * hand, under a building (`b.cards`, or `b.artefact`) or at the Sanctuary (`p.cards.installed`).
+ * hand, under a building (`b.cards`, or `b.artefact`), in the divine pile or in a divine slot (`p.cards.divine`).
  *
  * card = { uid, kind, ref, rank } ; ref = building id (js/data.js BUILDING_DEFS), a dwelling or a tower, power index for a 'pouvoir', or key of ARTEFACTS ; rank for a 'rang'.
  * ===================================================================== */
@@ -16,11 +16,11 @@ const CARD_KINDS = {
   lignee:   { pile: 'terre', target: 'sol' },
   tour:     { pile: 'terre', target: 'sol' },
   rang:     { pile: 'ciel',  target: 'batiment' },
-  pouvoir:  { pile: 'ciel',  target: 'sanctuaire' },
+  pouvoir:  { pile: 'divin', target: 'support' },   // never in the hand: see the divine draw
   artefact: { pile: 'ciel',  target: 'batiment' },
 };
 const CARD_PILES = ['terre', 'ciel'];
-/* The Earth holds the Mortal ranks (1 and 2), the Sky everything above, the powers and the artefacts. */
+/* The Earth holds the Mortal ranks (1 and 2), the Sky everything above and the artefacts. The powers have a pile of their own. */
 function cardPile(card) { return card.rank === 2 ? 'terre' : CARD_KINDS[card.kind].pile; }
 
 function shuffleCards(list, rng) {
@@ -32,9 +32,10 @@ function shuffleCards(list, rng) {
 function initCards(p, seed, lines) {
   const deck = lines || CARD_DECKS[p.faction];
   if (!deck) return false;
-  const c = { deck: deck, rng: makeRNG(((seed || 1) ^ 0x5CA7D) >>> 0), piles: { terre: [], ciel: [] }, discard: { terre: [], ciel: [] }, hand: [], installed: [], placed: [], next: 'terre', drawT: CFG.cards.drawEvery, bought: 0 };
+  const c = { deck: deck, rng: makeRNG(((seed || 1) ^ 0x5CA7D) >>> 0), piles: { terre: [], ciel: [], divin: [] }, discard: { terre: [], ciel: [] }, hand: [], divine: { t: 0, drawn: 0, slots: Array(divineRoom(p.faction)).fill(null) }, placed: [], next: 'terre', drawT: CFG.cards.drawEvery, bought: 0 };
   let uid = 0;
-  for (const line of deck) for (let i = 0; i < line.n; i++) c.piles[cardPile(line)].push({ uid: ++uid, kind: line.kind, ref: line.ref, rank: line.rank });
+  for (const line of deck) for (let i = 0; i < line.n; i++) c.piles[cardPile(line)].push(Object.assign({ uid: ++uid, kind: line.kind, ref: line.ref, rank: line.rank }, line.kind === 'pouvoir' ? { lv: line.lv || 1 } : {}));
+  p.unlocked = p.unlocked.map(() => false);   // with cards, no power is open before its card is laid
   for (const pile of CARD_PILES) shuffleCards(c.piles[pile], c.rng);
   p.cards = c;
   const S = CFG.cards.start;   // opening hand: a guaranteed number of lineages, different ones as long as the deck has some, then the top of each pile
@@ -66,12 +67,63 @@ function updateCards(p, dt) {
     for (const card of b.cards.concat(b.artefact || [])) discardCard(p, card);
     c.placed.splice(i, 1);
   }
+  c.divine.t += dt;
   c.drawT = Math.max(0, c.drawT - dt);
   if (c.drawT > 0) return;
   const other = c.next === 'terre' ? 'ciel' : 'terre';
   if (drawCard(p, c.next) || drawCard(p, cardsLeft(p, c.next) ? c.next : other)) c.drawT = CFG.cards.drawEvery;
 }
 function discardCard(p, card) { p.cards.discard[cardPile(card)].push(card); }
+
+/* Places on the altar of a people: also its number of draws, and of power cards in a deck. One more for Svarga. */
+function divineRoom(faction) { return FACTIONS[faction].altar || CFG.cards.divine.slots; }
+function divineTimes(faction) { return CFG.cards.divine.at.slice(0, divineRoom(faction)); }
+/* The powers of a deck as a match takes them: known ones, once each, no rank of a wonder without the one before, with a level that exists. `lend`: ranks of the first wonder everyone has, online and in the introduction. */
+function divineLines(faction, lines, lend) {
+  const lv = {}; for (const l of lines || []) if (l.kind === 'pouvoir') lv[l.ref] = Math.max(1, Math.min(PLAYED_CARD.levels.length, l.lv | 0));
+  for (const i of wonderRanks(faction, 0).slice(0, lend || 0)) lv[i] = lv[i] || 1;
+  const out = [];
+  FACTIONS[faction].powers.forEach((d, i) => { const l = wonderRanks(faction, wonderOf(faction, i)), at = l.indexOf(i); if (lv[i] && out.length < divineRoom(faction) && (!at || out.some((o) => o.ref === l[at - 1]))) out.push({ kind: 'pouvoir', ref: i, rank: undefined, n: 1, lv: lv[i] }); });
+  return out;
+}
+/* The deck of the introduction (js3d/tutorial.js): the starter one, and the Lightning, only lent. */
+function introLines(faction) { return CARD_DECKS[faction].concat(divineLines(faction, [], 1)); }
+
+/* --- The divine draw (docs/18) ---
+ * At each time of divineTimes, the player may take one power card of their choice, face up, and lay it at once in a slot of the divine board: no gold.
+ * A draw not used waits. A slot holds one wonder (wonderOf, js/sim.js): its next rank goes on top of the one before, and takes its place. slot = { base: index of the first rank, cards: [rank 1, rank 2...] }. */
+function divineDraws(p) { const c = p.cards; return Math.min(c.piles.divin.length, divineTimes(p.faction).filter((t) => c.divine.t >= t).length - c.divine.drawn); }
+/* Seconds before the next draw opens, or null when there is none left to come. */
+function divineWait(p) {
+  const c = p.cards, at = divineTimes(p.faction), open = at.filter((t) => c.divine.t >= t).length;
+  return open >= at.length || c.piles.divin.length <= open - c.divine.drawn ? null : at[open] - c.divine.t;
+}
+const slotOf = (p, idx) => p.cards.divine.slots.findIndex((s) => s && s.base === wonderOf(p.faction, idx));
+/* The rank of this wonder that is laid on top, as an index of powers ; idx itself when none is. */
+function laidRank(p, idx) { const s = p.cards.divine.slots[slotOf(p, idx)]; return s ? s.cards[s.cards.length - 1].ref : idx; }
+/* Slots that can receive this card: an empty one for a first rank, that of its wonder for the next ones. */
+function divineSlots(p, card) {
+  const rank = powerRank(powerDef(p, card.ref)), at = slotOf(p, card.ref), slots = p.cards.divine.slots;
+  if (at >= 0) return slots[at].cards.length === rank - 1 ? [at] : [];
+  return rank === 1 ? slots.map((s, i) => (s ? -1 : i)).filter((i) => i >= 0) : [];
+}
+/* Why this power card cannot be laid now, or null. */
+function divineBlocked(p, card) {
+  if (!divineSlots(p, card).length) return powerRank(powerDef(p, card.ref)) > 1 ? 'Posez d’abord le rang précédent' : 'Aucun emplacement libre';
+  return divineDraws(p) > 0 ? null : 'La pioche divine est fermée';
+}
+/* Draws a power card and lays it in this slot, or in the first that fits. */
+function layPower(world, p, uid, slot) {
+  const c = p.cards, card = c.piles.divin.find((k) => k.uid === uid); if (!card) return { ok: false };
+  const why = divineBlocked(p, card), fits = why ? [] : divineSlots(p, card); if (why) return { ok: false, why: why };
+  const at = slot == null ? fits[0] : slot; if (fits.indexOf(at) < 0) return { ok: false, why: 'Cet emplacement ne convient pas' };
+  const under = c.divine.slots[at], was = under ? under.cards[under.cards.length - 1].ref : -1;
+  c.piles.divin.splice(c.piles.divin.indexOf(card), 1); c.divine.drawn++;
+  if (under) { under.cards.push(card); p.unlocked[was] = false; p.powerCd[card.ref] = Math.min(p.powerCd[was], divineCooldownVal(p, card.ref)); }
+  else c.divine.slots[at] = { base: card.ref, cards: [card] };
+  p.unlocked[card.ref] = true; p.powerCards[card.ref] = card.lv || 1; laid(p, card);
+  return { ok: true, slot: at, ref: card.ref, rank: powerRank(powerDef(p, card.ref)) };
+}
 
 function chooseCardPile(p, pile) { if (CARD_PILES.indexOf(pile) >= 0) p.cards.next = pile; }
 
@@ -103,7 +155,7 @@ function cardCost(p, card) {
   const K = CARD_KINDS[card.kind];
   if (card.kind === 'artefact') return CFG.cards.artefactCost;
   if (K.target === 'sol') return BUILDING_DEFS[card.ref].cost;
-  return K.target === 'batiment' ? demeureParams(card.ref, card.rank).cost : CFG.cards.powerCost;
+  return K.target === 'batiment' ? demeureParams(card.ref, card.rank).cost : 0;
 }
 
 /* Buildings that can receive this card. A rank: same lineage, or same tower, exactly one rank below. An artefact: a dwelling whose creature can carry it, without one yet, and whose lineage does not have this one. */
@@ -133,7 +185,7 @@ function cardBlocked(world, p, card) {
 /* A power or an artefact has served in this game: its card gains mastery at the end (js/decks.js). */
 function laid(p, card) { p.tally.laid[card.kind + '.' + card.ref] = 1; }
 
-/* Plays a card of the hand. target = { x, y, facing } (ground), { b } (building) or nothing (Sanctuary).
+/* Plays a card of the hand. target = { x, y, facing } (ground) or { b } (building).
  * On refusal the card stays in hand and nothing is paid. */
 function playCard(world, p, uid, target) {
   const card = handCard(p, uid); target = target || {};
@@ -147,18 +199,12 @@ function playCard(world, p, uid, target) {
     r.b.cards = [card]; p.cards.placed.push(r.b); takeFromHand(p, card);
     return r;
   }
-  if (K.target === 'batiment') {
-    if (cardTargets(world, p, card).indexOf(target.b) < 0) return { ok: false, why: noTarget(card) };
-    if (card.kind === 'artefact') { p.gold -= cardCost(p, card); target.b.artefact = card; laid(p, card); takeFromHand(p, card); return { ok: true, b: target.b }; }
-    const r = evolveBuilding(world, p, target.b, true);
-    if (!r.ok) return r;
-    target.b.cards.push(card); takeFromHand(p, card);
-    return { ok: true, b: target.b };
-  }
-  p.gold -= cardCost(p, card); p.unlocked[card.ref] = true; laid(p, card);
-  p.powerCards[card.ref] = (p.powerCards[card.ref] || 0) + 1;   // the first one opens the power, the next ones make it cheaper and quicker (thrift, js/sim.js)
-  p.cards.installed.push(card); takeFromHand(p, card);
-  return { ok: true };
+  if (cardTargets(world, p, card).indexOf(target.b) < 0) return { ok: false, why: noTarget(card) };
+  if (card.kind === 'artefact') { p.gold -= cardCost(p, card); target.b.artefact = card; laid(p, card); takeFromHand(p, card); return { ok: true, b: target.b }; }
+  const r = evolveBuilding(world, p, target.b, true);
+  if (!r.ok) return r;
+  target.b.cards.push(card); takeFromHand(p, card);
+  return { ok: true, b: target.b };
 }
 
 /* What the next rank of a building asks for: { rank, cost, card } (card: the one of the hand that would raise it now, or null) ; null at rank 7. */

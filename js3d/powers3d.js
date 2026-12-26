@@ -846,7 +846,7 @@ const Powers3D = (() => {
       p.steps.forEach((s, n) => {
         const X = wx(s.x), R = s.r * MAP.sx;
         if (s.fall > 0) { const k = 1 - s.fall / V.fall; ring(X, Z, R, 0.14, '#8fc4ff', 0.8); disc(X, Z, R * (0.5 + 0.5 * k), '#1b3f78', 0.3 * k); footprint(X, Z, R, v.d, n % 2, 1.35 - 0.35 * k, 0.35 * k); return; }
-        const t = V.last - s.left, o = f(s.left, 0, 1.2), h = out(t / 0.4) * (1 - 0.4 * (1 - o)), glow = 1 - f(t, 0, 0.8); if (o <= 0) return;
+        const t = s.last - s.left, o = f(s.left, 0, 1.2), h = out(t / 0.4) * (1 - 0.4 * (1 - o)), glow = 1 - f(t, 0, 0.8); if (o <= 0) return;
         disc(X, Z, R, '#ffcf6a', 0.13 * o + 0.3 * glow, 'add'); footprint(X, Z, R * 0.92, v.d, n % 2, 1, o); ring(X, Z, R, 0.16, '#ffe08a', 0.95 * o);
         for (let i = 1; i < 6; i++) ring(X, Z, R, 0.1, '#5aa0ff', (0.42 - i * 0.065) * o, 'add', i * 0.34 * h);
         for (let i = 0; i < 10 + n * 4; i++) { const q = (T * 0.35 + rnd(i + n * 20)) % 1, a = rnd(i * 3 + n) * PI2, S = 0.11 * (1 - q) * o; put('oct', i % 3 ? '#ffe08a' : '#8fc4ff', 1, 'glow', X + Math.cos(a) * R, 0.1 + q * 1.9 * h, Z + Math.sin(a) * R, S, S * 1.8, S); }

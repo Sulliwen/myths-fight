@@ -102,11 +102,11 @@ function makePlayer(side, isAI, faction, aiLevel) {
     aiLevel: isAiLevel(aiLevel) ? aiLevel : 'mythique',   // niveau d'IA (docs/06) — ignoré si humain
     gold: CFG.startGold, income: CFG.incomeBase, faveur: 20,
     incomeTimer: CFG.incomeTick,
-    powerLvls: [], fury: 0, osirisT: 0,   // levels bought for the powers other than the first, by index ; clock of the fire of Ra (Osiris)
-    divineDmgLvl: 0, divineCdLvl: 0, faveurLvl: 0,   // améliorations du Sanctuaire (puissance / cooldown / faveur)
+    powerLvls: [], fury: 0, osirisT: 0,   // levels bought for each power, by index ; clock of the fire of Ra (Osiris)
+    divineCdLvl: 0, faveurLvl: 0,   // améliorations du Sanctuaire (recharge / Faveur)
     unlocked: FACTIONS[faction].powers.map(function (pw) { return pw.unlock === 0; }),
     powerCd: FACTIONS[faction].powers.map(function () { return 0; }),
-    powerCards: [],    // cards laid for each power, by index (js/cards.js) : see thrift
+    powerCards: [],    // level of the card laid for each power, by index (js/cards.js) : see thrift
     // État actif des pouvoirs à BASCULE (mode:'toggle'), indexé comme powers[] (cf. contrat UI section pouvoirs).
     toggles: FACTIONS[faction].powers.map(function () { return false; }),
     raPhase: 'idle',   // machine à états du rayon de Protection de Rê (slot 0) : 'idle' | 'charge' | 'fire'
@@ -378,18 +378,26 @@ function faveurRegenVal(p) { return CFG.faveurRegenPct * faveurMax(p); }
 /* Index of the player's power with this behavior, -1 if the faction has none ; litPower: only while that toggle is on. */
 function powerIdx(p, behavior) { return FACTIONS[p.faction].powers.findIndex(d => d.behavior === behavior); }
 function litPower(p, behavior) { const i = powerIdx(p, behavior); return i >= 0 && p.toggles[i] ? i : -1; }
+/* Wonders (« prodiges », docs/04): powers that follow one another, each rank laid on the one before. wonderOf: index of its first rank ; powerRank: 1 to 3. */
+function wonderOf(faction, idx) { const w = FACTIONS[faction].powers[idx].wonder; return w == null ? idx : w; }
+function powerRank(d) { return d.rank || 1; }
+/* The ranks of a wonder, in order: indexes of powers. */
+function wonderRanks(faction, base) { return FACTIONS[faction].powers.map((d, i) => i).filter(i => wonderOf(faction, i) === base).sort((a, b) => powerRank(FACTIONS[faction].powers[a]) - powerRank(FACTIONS[faction].powers[b])); }
+const atLevel = (list, lvl) => list[Math.max(0, Math.min(list.length, lvl) - 1)];
+/* Level of a god in his own challenge, where he strikes with the wonder his power belongs to (js/trials.js), or 0. */
+function godLvl(p, idx) { return p.godLvl && wonderOf(p.faction, idx) === 0 ? p.godLvl : 0; }
 function divinePowerLvl(p, idx) {
-  if (!powerDef(p, idx).leveled) return 1;
-  if (spellsDebug(p)) return powerDef(p, idx).maxLvl || 1;   // debug : Foudre niveau max
-  return 1 + (idx === 0 ? p.divineDmgLvl : p.powerLvls[idx] || 0);   // slot 0 follows the Power of the Sanctuary, the others have their own levels
+  if (godLvl(p, idx)) return p.godLvl;
+  if (spellsDebug(p)) return CFG.powerUp.maxLvl;   // debug : niveau max
+  return 1 + (p.powerLvls[idx] || 0);
 }
 /* Share of the road that Poseidon's wave covers at a given level (docs/04). */
-function waveReach(lvl) { const R = CFG.tsunami.reach; return R[Math.min(R.length, lvl) - 1]; }
-/* Levels of a power other than the first, bought at the Sanctuary once it is unlocked. */
-function powerUpMaxed(p, idx) { const d = powerDef(p, idx); return !d.leveled || (p.powerLvls[idx] || 0) >= d.maxLvl - 1; }
-function powerUpCost(p, idx) { const u = powerDef(p, idx).up; return Math.round(u.baseCost * SimMath.pow(u.growth, p.powerLvls[idx] || 0)); }
+function waveReach(lvl) { return atLevel(CFG.tsunami.reach, lvl); }
+/* Levels of a power, bought at the Sanctuary once it is unlocked. */
+function powerUpMaxed(p, idx) { return (p.powerLvls[idx] || 0) >= CFG.powerUp.maxLvl - 1; }
+function powerUpCost(p, idx) { const U = CFG.powerUp, d = powerDef(p, idx); return Math.round(((d.up && d.up.cost) || U.baseCost[powerRank(d)]) * SimMath.pow(U.growth, p.powerLvls[idx] || 0)); }
 function upgradePower(world, p, idx) {
-  if (idx <= 0 || !powerDef(p, idx) || !p.unlocked[idx]) return { ok: false, why: 'Pouvoir verrouillé' };
+  if (!powerDef(p, idx) || !p.unlocked[idx]) return { ok: false, why: 'Pouvoir verrouillé' };
   if (powerUpMaxed(p, idx)) return { ok: false, why: 'Niveau maximal' };
   const cost = powerUpCost(p, idx);
   if (p.gold < cost) return { ok: false, why: "Pas assez d'or" };
@@ -398,22 +406,20 @@ function upgradePower(world, p, idx) {
 }
 /* Favour per second of a toggle, at its current level. */
 function toggleDrain(p, idx) { const d = powerDef(p, idx); return d.behavior === 'ra_burn' ? raDrain(p) : thrift(p, idx) * (d.behavior === 'sekhmet' ? d.drain + (p.fury || 0) * CFG.sekhmet.rise : d.drain + (divinePowerLvl(p, idx) - 1) * ((d.up && d.up.drainStep) || 0)); }
-/* Share of the Favour and of the recharge that is left when several cards of this power have been laid (docs/18). */
-function thrift(p, idx) { return 1 - CFG.cards.powerCopy * Math.max(0, (p.powerCards[idx] || 0) - 1); }
+/* Share of the Favour and of the recharge that is left, by the level of the card laid (docs/18). */
+function thrift(p, idx) { return 1 - CFG.cards.powerLevel * Math.max(0, (p.powerCards[idx] || 0) - 1); }
 /* Favour it takes to light a toggle: about one second of it. */
 function toggleFloor(p, idx) { return powerDef(p, idx).drain * thrift(p, idx); }
-/* Pouvoir castable ? `reqLvl` → débloqué par le NIVEAU de la Foudre (idx 0) ; sinon état statique (d'emblée / acheté à l'or). */
-/* Powers this player cannot have in this game: not won yet (docs/20). `has(i)`: may they have the power i? One that comes with a level follows the first. */
+/* Powers this player cannot have in this game: not won yet (docs/20). `has(i)`: may they have the power i? Every rank of a wonder follows the first. */
 function barPowers(p, has) {
-  p.barred = FACTIONS[p.faction].powers.map((pw, i) => !has(pw.reqLvl ? 0 : i));
+  p.barred = FACTIONS[p.faction].powers.map((pw, i) => !has(wonderOf(p.faction, i)));
   p.unlocked = p.unlocked.map((u, i) => u && !p.barred[i]);
 }
 function powerBarred(p, idx) { return !!p.barred && p.barred[idx] && !spellsDebug(p); }
+/* Can it be cast? Open from the start, bought with gold, or, with cards, laid on the Sanctuary and not covered by the next rank. */
 function powerUnlocked(p, idx) {
   if (spellsDebug(p)) return true;                           // debug : tout débloqué
   if (powerBarred(p, idx)) return false;
-  const d = powerDef(p, idx);
-  if (d.reqLvl) return divinePowerLvl(p, 0) >= d.reqLvl;
   return !!p.unlocked[idx];
 }
 /* Nom affiché du pouvoir : gère d'éventuels paliers nommés (champ `tiers`), sinon le nom de base */
@@ -425,39 +431,37 @@ function divineName(p, idx) {
   for (const t of d.tiers) if (lvl >= t.lvl) nom = t.nom;   // tiers en ordre croissant
   return nom;
 }
-function divineCost(p, idx) { if (spellsDebug(p)) return 0; const d = powerDef(p, idx); return Math.round((d.cost + (divinePowerLvl(p, idx) - 1) * ((d.up && d.up.faveurStep) || 0)) * thrift(p, idx)); }
+/* Never more than a full reserve, so that no rank is out of reach. */
+function divineCost(p, idx) { return spellsDebug(p) ? 0 : Math.min(faveurMax(p), Math.round(powerDef(p, idx).cost * thrift(p, idx))); }
 function divineDmgVal(p, idx) {
   const d = powerDef(p, idx);
-  // Orage/Tempête : dégâts PAR ÉCLAIR (non-crit) = ceux de la Foudre (idx 0) au niveau courant.
-  if (['orage', 'tempete', 'thorchain', 'mjolnir'].includes(d.behavior)) return divineDmgVal(p, 0);   // same for the two spells opened by Thor's hammer
-  return Math.round(d.dmg * (1 + ((d.up && d.up.dmgStep) || 0) * (divinePowerLvl(p, idx) - 1)));
+  if (godLvl(p, idx)) { const f = powerDef(p, 0); return Math.round(f.dmg * (1 + CFG.god.dmgStep[f.behavior] * (p.godLvl - 1))); }   // a god strikes as hard whatever the rank
+  return Math.round((d.dmg || 0) * (1 + ((d.up && d.up.dmgStep) || 0) * (divinePowerLvl(p, idx) - 1)));
 }
-function divineCooldownVal(p, idx) { const d = powerDef(p, idx); return Math.max(CFG.divineUp.minCd, d.cooldown * thrift(p, idx) * (1 - (idx === 0 ? CFG.divineUp.cdStep * p.divineCdLvl : 0))); }
+function divineCooldownVal(p, idx) { const d = powerDef(p, idx); return Math.max(CFG.divineUp.minCd, d.cooldown * thrift(p, idx) * (1 - CFG.divineUp.cdStep * p.divineCdLvl)); }
 
-/* Améliorations du Sanctuaire (or) : 'power' | 'cooldown' | 'faveur' */
+/* Améliorations du Sanctuaire (or) : 'cooldown' (tous les pouvoirs) | 'faveur' */
 function divineUpMaxed(p, track) {
-  if (track === 'power') return p.divineDmgLvl >= (powerDef(p, 0).maxLvl || 1) - 1;
-  if (track === 'cooldown') return p.divineCdLvl >= CFG.divineUp.maxCdLvl || divineCooldownVal(p, 0) <= CFG.divineUp.minCd + 0.01;
+  if (track === 'cooldown') return p.divineCdLvl >= CFG.divineUp.maxCdLvl;
   return p.faveurLvl >= CFG.faveurUp.maxLvl;
 }
 function divineUpCost(p, track) {
-  if (track === 'power') { const u = powerDef(p, 0).up; return Math.round(u.baseCost * SimMath.pow(u.growth, p.divineDmgLvl)); }
   if (track === 'cooldown') return Math.round(CFG.divineUp.baseCost * SimMath.pow(CFG.divineUp.growth, p.divineCdLvl));
   return Math.round(CFG.faveurUp.baseCost * SimMath.pow(CFG.faveurUp.growth, p.faveurLvl));
 }
 function upgradeDivine(world, p, track) {
-  if (track !== 'faveur' && powerBarred(p, 0)) return { ok: false, why: 'Pouvoir verrouillé' };
   if (divineUpMaxed(p, track)) return { ok: false, why: 'Niveau maximal' };
   const cost = divineUpCost(p, track);
   if (p.gold < cost) return { ok: false, why: "Pas assez d'or" };
   p.gold -= cost;
-  if (track === 'power') p.divineDmgLvl++; else if (track === 'cooldown') p.divineCdLvl++; else p.faveurLvl++;
+  if (track === 'cooldown') p.divineCdLvl++; else p.faveurLvl++;
   return { ok: true };
 }
 function unlockPower(world, p, idx) {
   const d = powerDef(p, idx); if (!d) return { ok: false };
   if (p.unlocked[idx]) return { ok: false, why: 'Déjà débloqué' };
   if (p.cards) return { ok: false, why: 'Il faut une carte' };   // docs/18
+  if (powerRank(d) > 1 && !wonderRanks(p.faction, wonderOf(p.faction, idx)).filter(i => powerRank(powerDef(p, i)) < powerRank(d)).every(i => p.unlocked[i])) return { ok: false, why: 'Il faut d’abord le rang précédent' };
   if (p.gold < d.unlock) return { ok: false, why: "Pas assez d'or" };
   p.gold -= d.unlock; p.unlocked[idx] = true; return { ok: true };
 }
@@ -1340,7 +1344,7 @@ function updateHammer(world, h, dt) {
 function openValhalla(world, p, idx) {
   if (!payPower(p, idx)) return { ok: false, why: 'Pas assez de Faveur' };
   const E = CFG.elus, dir = p.side === 'left' ? 1 : -1;
-  return addPower(world, p, idx, p.sanctuaire.x + dir * E.gate, LANE_Y, 'open', { cap: E.cap, souls: 0, left: E.open, roster: [] });
+  return addPower(world, p, idx, p.sanctuaire.x + dir * E.gate, LANE_Y, 'open', { cap: atLevel(E.cap, divinePowerLvl(p, idx)), souls: 0, left: E.open, roster: [] });
 }
 function gatherSoul(world, u) {
   const o = activePower(world, u.side, 'elus');
@@ -1378,19 +1382,19 @@ function updateSpectral(world, u, dt) {
 /* GLEIPNIR (docs/05, Asgard). First step: binds the enemies nearest to the point ; a wound of one is felt by the others
  * (shareWound, called by every loss of hp). Second step, or the end of the delay: they are dragged together and held. */
 function bindFoes(world, p, idx, x, y) {
-  const G = CFG.gleipnir, R = powerDef(p, idx).radius, far = u => groundDist(u, x, y);
-  const near = foesOf(world, p.side).filter(u => far(u) <= R).sort((a, b) => far(a) - far(b) || a.id - b.id).slice(0, G.max);
+  const G = CFG.gleipnir, lvl = divinePowerLvl(p, idx), R = powerDef(p, idx).radius, far = u => groundDist(u, x, y);
+  const near = foesOf(world, p.side).filter(u => far(u) <= R).sort((a, b) => far(a) - far(b) || a.id - b.id).slice(0, atLevel(G.max, lvl));
   if (!near.length) return { ok: false, why: 'Aucun ennemi dans la zone' };
   if (!payPower(p, idx)) return { ok: false, why: 'Pas assez de Faveur' };
   near.sort((a, b) => (a.x - b.x) * (p.side === 'left' ? 1 : -1) || a.id - b.id);   // the ribbon goes away from the caster
   const mean = k => near.reduce((s, u) => s + u[k], 0) / near.length;
-  return addPower(world, p, idx, mean('x'), mean('y'), 'bound', { ids: near.map(u => u.id), left: G.bound, from: null });
+  return addPower(world, p, idx, mean('x'), mean('y'), 'bound', { ids: near.map(u => u.id), left: G.bound, from: null, share: atLevel(G.share, lvl) });
 }
 function boundFoes(world, o) { return world.units.filter(u => !u.dead && o.ids.includes(u.id)); }
 function shareWound(world, target, lost) {
   for (const o of world.powers) {
     if (o.kind !== 'gleipnir' || o.phase !== 'bound' || !o.ids.includes(target.id)) continue;
-    const felt = Math.round(lost * CFG.gleipnir.share);
+    const felt = Math.round(lost * o.share);
     if (felt < 1) continue;
     o.log.push({ k: 'echo', id: target.id });
     for (const u of boundFoes(world, o)) {
@@ -1494,7 +1498,7 @@ function weighHeart(world, attacker, target, lost) {
 }
 function onScales(o, u) { return !u.dead && groundDist(u, o.x, o.y) <= o.r; }
 function updateScales(world, o, dt) {
-  const K = CFG.pesee, off = powerOff(world, o);
+  const K = CFG.pesee, off = powerOff(world, o), every = atLevel(K.every, divinePowerLvl(world.players[o.side], o.idx));
   o.beat -= dt;
   if (o.phase === 'weigh') {
     if (off) return true;
@@ -1502,8 +1506,8 @@ function updateScales(world, o, dt) {
     for (const u of world.units) if (o.harm[u.id] && onScales(o, u) && (!worst || o.harm[u.id] > o.harm[worst.id])) worst = u;   // a tie goes to the first in the list
     o.target = worst ? worst.id : null;
     if (worst) o.clock += dt;
-    o.weight = worst ? Math.min(1, o.clock / K.every) : 0;
-    if (o.clock >= K.every && worst) { o.phase = 'rise'; o.left = K.rise; o.prey = worst; applyStatus(worst, { tag: 'pesee', rooted: true, dur: K.rise }); }
+    o.weight = worst ? Math.min(1, o.clock / every) : 0;
+    if (o.clock >= every && worst) { o.phase = 'rise'; o.left = K.rise; o.prey = worst; applyStatus(worst, { tag: 'pesee', rooted: true, dur: K.rise }); }
     return false;
   }
   o.left -= dt;
@@ -1537,13 +1541,13 @@ function updateFlood(world, o, dt) {
   return o.left <= 0;
 }
 function soak(world, floods, dir, dt) {
-  const N = CFG.crue, lead = floods[0], from = lead.x0, under = (u, k) => floods.some(q => (u.x - from) * dir <= (q[k] - from) * dir);
+  const N = CFG.crue, lead = floods[0], cure = atLevel(N.heal, divinePowerLvl(world.players[lead.side], lead.idx)), from = lead.x0, under = (u, k) => floods.some(q => (u.x - from) * dir <= (q[k] - from) * dir);
   lead.t += dt; const heal = lead.t >= N.tick; if (heal) lead.t -= N.tick;
   for (const u of world.units) {
     if (u.dead || (u.x - from) * dir < 0) continue;
     const wet = under(u, 'front');
     if (u.side !== lead.side) { if (wet && (CREATURES[u.creatureId] || {}).role !== 'flyer') applyStatus(u, { tag: 'crue', slowMove: N.slow, dur: 0.2 }); continue; }
-    if (heal && u.hp < u.maxHp && platoonLeader(u) == null && (wet || under(u, 'far'))) u.hp = Math.min(u.maxHp, u.hp + Math.max(1, Math.round(u.maxHp * (wet ? N.heal : N.siltHeal) * N.tick)));
+    if (heal && u.hp < u.maxHp && platoonLeader(u) == null && (wet || under(u, 'far'))) u.hp = Math.min(u.maxHp, u.hp + Math.max(1, Math.round(u.maxHp * (wet ? cure : N.siltHeal) * N.tick)));
   }
 }
 /* A toggle that lives in world.powers has been switched off (by the player, or for lack of Favour), or lit again since. */
@@ -1591,14 +1595,14 @@ function throwApple(world, p, idx, x, y) {
   if (!u) return { ok: false, why: 'Aucun ennemi à cet endroit' };
   if (!rivalsOf(world, p.side, u, R).length) return { ok: false, why: 'Cet ennemi est seul' };
   if (!payPower(p, idx)) return { ok: false, why: 'Pas assez de Faveur' };
-  return addPower(world, p, idx, u.x, u.y, 'fly', { holder: u.id, prey: u, r: R, left: CFG.discorde.fly });
+  return addPower(world, p, idx, u.x, u.y, 'fly', { holder: u.id, prey: u, r: R, left: CFG.discorde.fly, last: atLevel(CFG.discorde.last, divinePowerLvl(p, idx)) });
 }
 function updateQuarrel(world, o, dt) {
   for (const u of world.units) if (u.side !== o.side) u.grudge = null;
   o.left -= dt;
   if (!o.prey.dead) { o.x = o.prey.x; o.y = o.prey.y; }
   let taken = false;
-  if (o.phase === 'fly') { if (o.left > 0) return false; o.phase = 'quarrel'; o.left = CFG.discorde.last + (o.side === 'right' ? quarrelMore(world) : 0); taken = true; }
+  if (o.phase === 'fly') { if (o.left > 0) return false; o.phase = 'quarrel'; o.left = o.last + (o.side === 'right' ? quarrelMore(world) : 0); taken = true; }
   if (o.left <= 0) return true;
   if (o.prey.dead) {
     const next = nearestTo(foesOf(world, o.side), o.x, o.y, o.r); if (!next) return true;
@@ -1620,7 +1624,7 @@ function furyMight(world, side) {
 }
 function drinkBlood(world, u, prey) {   // u has just killed prey
   if (u.dead || u.side === prey.side || furyMight(world, u.side) === 1) return;
-  if (platoonLeader(u) == null) u.hp = Math.min(u.maxHp, u.hp + Math.round(u.maxHp * CFG.sekhmet.drink));
+  if (platoonLeader(u) == null) u.hp = Math.min(u.maxHp, u.hp + Math.round(u.maxHp * atLevel(CFG.sekhmet.drink, divinePowerLvl(world.players[u.side], powerIdx(world.players[u.side], 'sekhmet')))));
   const o = world.powers.find(q => q.kind === 'sekhmet' && q.side === u.side && q.phase === 'rage' && !q.closed);
   if (o) o.log.push({ k: 'drink', id: u.id, x: prey.x, y: prey.y });
 }
@@ -1651,14 +1655,14 @@ function strideSpot(p, o, x) {   // where the next step falls, for a click at x 
 function firstStride(world, p, idx, x) {
   if (!payPower(p, idx)) return { ok: false, why: 'Pas assez de Faveur' };
   const s = strideSpot(p, null, x);
-  return addPower(world, p, idx, s.x, LANE_Y, 'stride', { steps: [newStep(s)], wait: CFG.vishnou.wait, gate: null });
+  return addPower(world, p, idx, s.x, LANE_Y, 'stride', { steps: [newStep(s, atLevel(CFG.vishnou.last, divinePowerLvl(p, idx)))], wait: CFG.vishnou.wait, gate: null });
 }
-function newStep(s) { return { x: s.x, r: s.r, fall: CFG.vishnou.fall, left: CFG.vishnou.last, carried: [], t: 0 }; }
+function newStep(s, last) { return { x: s.x, r: s.r, fall: CFG.vishnou.fall, left: last, last: last, carried: [], t: 0 }; }
 function nextStride(world, p, x) {
   const o = activePower(world, p.side, 'vishnou'), on = stepAt(o, x); if (on) { o.gate = o.steps.indexOf(on); return { ok: true, behavior: 'vishnou', next: true, gate: true }; }
   const s = o.phase === 'stride' && strideSpot(p, o, x);
   if (!s) return { ok: false, why: 'Les trois pas sont faits' };
-  o.steps.push(newStep(s)); o.x = s.x; o.wait = CFG.vishnou.wait;
+  o.steps.push(newStep(s, o.steps[0].last)); o.x = s.x; o.wait = CFG.vishnou.wait;
   return { ok: true, behavior: 'vishnou', next: true };
 }
 /* The waves of the dwellings arrive on one of the steps, for as long as its ground is holy: the one the player points at (o.gate), else the furthest. */
@@ -1718,7 +1722,7 @@ function armChampion(world, p, idx, x, y) {
   const list = giversFor(world, p, u, powerDef(p, idx).radius);
   if (!list.length) return { ok: false, why: 'Aucun allié proche pour prier' };
   if (!payPower(p, idx)) return { ok: false, why: 'Pas assez de Faveur' };
-  return addPower(world, p, idx, u.x, u.y, 'pray', { champion: u.id, body: u, givers: list, ids: list.map(o => o.id), left: CFG.durga.last, might: 1, guard: 0 });
+  return addPower(world, p, idx, u.x, u.y, 'pray', { champion: u.id, body: u, givers: list, ids: list.map(o => o.id), left: atLevel(CFG.durga.last, divinePowerLvl(p, idx)), might: 1, guard: 0 });
 }
 function updateArms(world, o, dt) {
   const D = CFG.durga, u = o.body;
@@ -1738,7 +1742,7 @@ function grantBoon(world, p, idx, x, y) {
   if (!payPower(p, idx)) return { ok: false, why: 'Pas assez de Faveur' };
   const flaw = B.flaws[Math.floor(world.rng() * B.flaws.length)];
   fxFloat(u.x, u.y - 30, tr('Faille') + ' : ' + ATK_LABELS[flaw], '#ff9a7a');
-  return addPower(world, p, idx, u.x, u.y, 'boon', { ward: u.id, body: u, flaw: flaw, left: B.last, beat: 0 });
+  return addPower(world, p, idx, u.x, u.y, 'boon', { ward: u.id, body: u, flaw: flaw, left: atLevel(B.last, divinePowerLvl(p, idx)), beat: 0 });
 }
 function updateBoon(world, o, dt) { o.left -= dt; o.beat -= dt; o.x = o.body.x; o.y = o.body.y; return o.left <= 0 || o.body.dead; }
 function boonOf(world, u) {
@@ -1831,7 +1835,7 @@ function updatePowers(world, dt) {
   for (const o of world.powers.slice()) {
     if (o.held || !TWO_STEP[o.kind].step(world, o, dt)) continue;   // held: a dance led by the challenge of Shiva (js/feats.js)
     world.powers.splice(world.powers.indexOf(o), 1);
-    const p = world.players[o.side]; if (!TWO_STEP[o.kind].light && !spellsDebug(p)) p.powerCd[o.idx] = divineCooldownVal(p, o.idx);   // recharge starts once it is over
+    const p = world.players[o.side]; if (!TWO_STEP[o.kind].light && !spellsDebug(p)) { const i = p.cards ? laidRank(p, o.idx) : o.idx; p.powerCd[i] = divineCooldownVal(p, i); }   // recharge starts once it is over ; the next rank may have been laid meanwhile
   }
 }
 
@@ -1865,7 +1869,7 @@ function castDivine(world, p, idx, x, y) {
       queueStrike(world, side, bx, by, last ? dmg * 2 : dmg, last ? R * 1.5 : R, last, t, cast);
     }
   } else if (d.behavior === 'tempete') {              // Tempête de Zeus : 12 éclairs étalés sur le quadrillage, puis 13e COUP = salve finale de 13 éclairs critiques sur tout le quadrillage
-    const boltR = powerDef(p, 0).radius, pc = d.critChance || 0.2, G = TEMPEST_GRID;   // chaque éclair = une mini-Foudre ; dmg = Foudre niveau max (Tempête débloquée à niv 13)
+    const boltR = powerDef(p, 0).radius, pc = d.critChance || 0.2, G = TEMPEST_GRID;   // chaque éclair = une mini-Foudre ; dmg = celui de la Tempête
     let t = 0;                                        // intervalle aléatoire 0,12–0,32 s entre éclairs (barrage)
     for (let i = 0; i < G.length - 1; i++) {          // coups 1 à 12 : éclairs individuels, jamais voisins, crit aléatoire (critChance)
       if (i > 0) t += rr(world.rng, 0.12, 0.32);
@@ -1890,15 +1894,15 @@ function castDivine(world, p, idx, x, y) {
  * centre = centre du Sanctuaire (y = LANE_Y ; l'apex de la pyramide est un détail de rendu 3D),
  * portée = disque (sol+air) de rayon raRange autour de ce centre, croissant avec le niveau. */
 function raCenter(side, p) { if (p && p.raAt) return p.raAt; const sx = side === 'left' ? 20 : MAP_W - 20; return { x: sx, y: LANE_Y }; }   // raAt: his boat, in his challenge (js/feats.js)
-function raRange(p) { const R = CFG.raProtection; return R.baseRange + (divinePowerLvl(p, 0) - 1) * R.rangePerLvl; }
-function raDrain(p) { const R = CFG.raProtection; return R.drainBase + (divinePowerLvl(p, 0) - 1) * R.drainPerLvl; }
+function raRange(p) { const R = CFG.raProtection; return R.baseRange + (divinePowerLvl(p, 0) - 1) * (p.godLvl ? CFG.god.raRange : R.rangePerLvl); }
+function raDrain(p) { const R = CFG.raProtection; return thrift(p, 0) * (R.drainBase + (divinePowerLvl(p, 0) - 1) * R.drainPerLvl); }
 function raManualUnlocked(p) { return divinePowerLvl(p, 0) >= CFG.raProtection.manualReqLvl; }
 /* « Lourdeur » de la visée manuelle : taux de rattrapage (1/s) du point visé vers le curseur.
  * Faible au déblocage (manualReqLvl) → le pyramidion pivote lentement ; croît avec le niveau et devient
  * INSTANTANÉ au niveau ultime (maxLvl). Utilisé par l'UI en lerp framerate-indépendant k = 1 − e^(−rate·dt).
  * Renvoie Infinity = contrôle instantané. */
 function raAimRate(p) {
-  const R = CFG.raProtection, lvl = divinePowerLvl(p, 0), maxLvl = powerDef(p, 0).maxLvl || lvl;
+  const R = CFG.raProtection, lvl = divinePowerLvl(p, 0), maxLvl = CFG.powerUp.maxLvl;
   if (lvl >= maxLvl) return Infinity;                        // niveau ultime : le curseur est suivi à l'instant
   const span = Math.max(1, (maxLvl - 1) - R.manualReqLvl);   // manualReqLvl (lourd) → maxLvl-1 (quasi instant)
   const t = clamp((lvl - R.manualReqLvl) / span, 0, 1);

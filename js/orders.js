@@ -14,6 +14,7 @@ const ORDERS = (function () {
   return {
     /* Cards (docs/18) */
     card: (w, p, o) => (p.cards ? playCard(w, p, o.uid, o.b == null ? { x: finite(o.x), y: finite(o.y), facing: finite(o.facing) } : { b: building(w, p, o.b) }) : NO),
+    lay: (w, p, o) => (p.cards ? layPower(w, p, o.uid, Number.isInteger(o.slot) ? o.slot : null) : NO),   // the divine draw
     burn: (w, p, o) => (p.cards ? burnCard(p, o.uid) : NO),
     pile: (w, p, o) => { if (!p.cards) return NO; chooseCardPile(p, o.pile); return { ok: true }; },
     skill: (w, p, o) => (p.trees ? chooseSkill(w, p, String(o.ref), String(o.id)) : NO),   // docs/24, js/skills.js
@@ -29,9 +30,9 @@ const ORDERS = (function () {
     /* Powers of the gods and of the creatures */
     cast: (w, p, o) => { const i = power(p, o.i); return i < 0 ? NO : castDivine(w, p, i, finite(o.x) || 0, finite(o.y) || 0); },
     toggle: (w, p, o) => { const i = power(p, o.i); return i < 0 ? NO : toggleDivine(w, p, i); },
-    unlock: (w, p, o) => { const i = power(p, o.i); return i < 0 || powerDef(p, i).reqLvl ? { ok: false, why: 'Pouvoir verrouillé' } : unlockPower(w, p, i); },
+    unlock: (w, p, o) => { const i = power(p, o.i); return i < 0 ? { ok: false, why: 'Pouvoir verrouillé' } : unlockPower(w, p, i); },
     deepen: (w, p, o) => { const i = power(p, o.i); return i < 0 ? NO : upgradePower(w, p, i); },
-    divine: (w, p, o) => (['power', 'cooldown', 'faveur'].indexOf(o.track) >= 0 ? upgradeDivine(w, p, o.track) : NO),
+    divine: (w, p, o) => (['cooldown', 'faveur'].indexOf(o.track) >= 0 ? upgradeDivine(w, p, o.track) : NO),
     manual: (w, p) => toggleRaManual(w, p),
     aim: (w, p, o) => { const x = finite(o.x), y = finite(o.y); if (x == null || y == null) return NO; p.raAim = raClampToRange(p, x, y); return { ok: true }; },
     oar: (w, p, o) => { if (!w.oar || w.oar.side !== p.side) return NO; if (o.u != null) return giveOar(w, mine(w.units, p, o.u)); return o.plant ? plantOar(w) : NO; },   // js/oar.js
@@ -57,6 +58,6 @@ function worldSum(world) {
   const add = (v) => { f[0] = +v || 0; for (let i = 0; i < 2; i++) h = Math.imul(h ^ bits[i], 16777619); h ^= h >>> 15; };
   for (const u of world.units) { add(u.id); add(u.x); add(u.y); add(u.hp); add(u.atkTimer); }
   for (const b of world.buildings) { add(b.id); add(b.x); add(b.y); add(b.hp); add(b.rankNum); add(b.spawnTimer); add(b.artefact ? b.artefact.uid : 0); }
-  for (const s of ['left', 'right']) { const p = world.players[s]; add(p.gold); add(p.faveur); add(p.sanctuaire.hp); if (p.cards) { add(p.cards.drawT); for (const c of p.cards.hand) add(c.uid); } if (p.trees) for (const ref in p.trees) for (const id of p.trees[ref].chosen) add(Object.keys(SKILL_TREE).indexOf(id)); }
+  for (const s of ['left', 'right']) { const p = world.players[s]; add(p.gold); add(p.faveur); add(p.sanctuaire.hp); if (p.cards) { add(p.cards.drawT); for (const c of p.cards.hand) add(c.uid); for (const s of p.cards.divine.slots) add(s ? s.cards[s.cards.length - 1].uid : 0); } for (let i = 0; i < p.powerCd.length; i++) add(p.powerLvls[i]); if (p.trees) for (const ref in p.trees) for (const id of p.trees[ref].chosen) add(Object.keys(SKILL_TREE).indexOf(id)); }
   add(world.t); return h >>> 0;
 }

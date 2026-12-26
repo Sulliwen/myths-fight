@@ -175,7 +175,7 @@ const Tutorial = (function () {
 
     /* 5. Draw piles */
     { part: 5, title: () => tr('Vos deux pioches'), spot: () => '#piles', enter: () => { MFUI.selected = null; },
-      text: () => [fill(tr("Votre main est vide. Une carte gratuite arrive toutes les {0} secondes, tant que vous en tenez moins de {1}."), CFG.cards.drawEvery, CFG.cards.handMax), tr("La Terre donne les rangs I et II, pour bâtir. Le Ciel donne les rangs suivants et les pouvoirs divins.")] },
+      text: () => [fill(tr("Votre main est vide. Une carte gratuite arrive toutes les {0} secondes, tant que vous en tenez moins de {1}."), CFG.cards.drawEvery, CFG.cards.handMax), tr("La Terre donne les rangs I et II, pour bâtir. Le Ciel donne les rangs suivants et les artefacts.")] },
     { part: 5, title: () => tr('Choisir sa pioche'), live: true, draws: true, allow: { pile: 'ciel' }, spot: (w) => (hand(w).next === 'ciel' ? null : '#ciel'),
       enter: (w, S) => { hand(w).next = 'terre'; S.had = hand(w).hand.length; },
       tick: (w, S) => { const c = hand(w); if (S.chosen) return; S.chosen = c.next === 'ciel'; c.drawT = S.chosen ? FIRST_DRAW : CFG.cards.drawEvery; },
@@ -185,13 +185,17 @@ const Tutorial = (function () {
       text: () => [tr("Pressé ? Le bouton sous chaque pioche vend une carte tout de suite. Son prix monte à chaque achat."), fill(tr("Prenez une carte inutile et posez-la sur « Rendre au destin » : vous récupérez {0} % de son prix en or, et elle reviendra plus tard dans la pioche."), Math.round(CFG.cards.burnRefund * 100))],
       goals: () => [[tr('Acheter une carte'), (w, S) => hand(w).bought > S.had]] },
 
-    /* 6. Favour and divine powers */
-    { part: 6, title: () => tr('La Faveur'), spot: () => '.mfh-faith', enter: (w) => { MFUI.selected = null; const p = w.players.left; p.faveur = faveurMax(p); },
+    /* 6. The divine draw, Favour and powers */
+    { part: 6, title: () => tr('La pioche divine'), allow: { divine: true, lay: 0 }, spot: () => (DivineUI.holding() ? '.mfh-powers' : DivineUI.isOpen() ? '.mfh-offer' : laidFirst(world) ? null : '.mfh-draw'),
+      enter: (w) => { MFUI.selected = null; hand(w).divine.t = Math.max(hand(w).divine.t, CFG.cards.divine.at[0]); },
+      text: () => [fill(tr("Les pouvoirs divins ont leur propre pioche, à droite. Elle s'ouvre {0} fois par partie, aux minutes {1}."), divineTimes('olympe').length, divineTimes('olympe').map((t) => t / 60).join(', ')), touch() ? tr("Vous choisissez une carte, face visible. Touchez la pioche, puis la Foudre, puis un emplacement de l'autel.") : tr("Vous choisissez une carte, face visible. Ouvrez la pioche, prenez la Foudre, et posez-la sur un emplacement de l'autel.")],
+      goals: () => [[tr('Ouvrir la pioche divine'), (w) => DivineUI.isOpen() || laidFirst(w)], [tr('Poser la Foudre'), (w) => laidFirst(w)]] },
+    { part: 6, title: () => tr('La Faveur'), spot: () => '.mfh-favor', enter: (w) => { MFUI.selected = null; const p = w.players.left; p.faveur = faveurMax(p); },
       text: () => [tr("Votre seconde ressource. Elle remonte toute seule, et ne sert qu'aux pouvoirs divins."), tr("Un pouvoir coûte de la Faveur, puis se recharge. Gardez-le pour le bon moment.")] },
     { part: 6, title: () => tr('La Foudre de Zeus'), allow: { power: 0, cast: aimHelp }, no: () => tr('Visez les ennemis'),
       cam: () => ({ x: TROOP_X, zoom: 0.7 }), spot: () => (MFUI.divineMode === 0 ? null : '.mfh-power[data-id="0"]'), pin: (w, S) => above(mid(S.foes), 4),
       enter: (w, S) => { S.foes = troop(w, 'khe_bia', 6, TROOP_X, 30); w.players.left.powerCd[0] = 0; }, tick: (w, S) => { const p = w.players.left; if (!S.struck) p.faveur = faveurMax(p); S.struck = p.powerCd[0] > 0; },
-      text: () => [tr("Des ennemis se serrent sur la route : c'est le moment."), touch() ? tr("Touchez la Foudre, puis le milieu du groupe.") : fill(tr("Choisissez la Foudre, ou la touche {0}, puis cliquez au milieu du groupe."), keyLabel(Keybinds.get('power1')))],
+      text: () => [tr("Des ennemis se serrent sur la route : c'est le moment."), touch() ? tr("Touchez la Foudre, puis le milieu du groupe.") : fill(tr("Choisissez la Foudre, ou la touche {0}, puis cliquez au milieu du groupe."), keyLabel(Keybinds.get('power' + (slotOf(world.players.left, 0) + 1))))],
       goals: () => [[tr('Foudroyer le groupe'), (w, S) => !!S.struck]] },
     { part: 6, title: () => tr('Le ciel répond'), live: true, allow: {}, text: () => [tr("Bien visée, la Foudre renverse un combat perdu.")],
       tick: (w, S) => { if (S.t > 3) hurry(units(w, 'right'), S.t + SLOW_FIGHT * 0.7); }, goals: () => [[tr('Achever les survivants'), (w, S) => S.t > 2.5 && !units(w, 'right').length]] },
@@ -199,7 +203,7 @@ const Tutorial = (function () {
       text: () => [touch() ? tr("Touchez votre Sanctuaire : c'est là que grandissent vos pouvoirs.") : tr("Cliquez sur votre Sanctuaire : c'est là que grandissent vos pouvoirs.")],
       goals: () => [[tr('Ouvrir la fiche du Sanctuaire'), (w) => MFUI.selected === w.players.left.sanctuaire]] },
     { part: 6, title: () => tr('Renforcer vos pouvoirs'), spot: () => '.mfh-sheet',
-      text: () => { const P = FACTIONS.olympe.powers; return [tr("Ici, l'or rend la Foudre plus forte et plus fréquente, et agrandit votre réserve de Faveur."), fill(tr("Au niveau {0}, la Foudre ouvre l'Orage ; au niveau {1}, la Tempête. Un autre pouvoir s'installe en posant sa carte ici."), P[1].reqLvl, P[2].reqLvl)]; } },
+      text: () => [fill(tr("Ici, l'or monte chaque pouvoir posé jusqu'au niveau {0}, réduit la recharge de tous et agrandit votre réserve de Faveur."), CFG.powerUp.maxLvl), tr("L'Orage et la Tempête sont les rangs II et III de la Foudre. Leurs cartes se posent par-dessus, à une pioche suivante.")] },
     { part: 6, title: () => tr('Un pouvoir se mérite'), right: true, cam: () => ({ x: 60, zoom: 0.8 }), pin: (w) => above(w.players.left.sanctuaire, 6), enter: () => { MFUI.selected = null; },   // the Lightning is only lent here (docs/20)
       text: () => [tr("Zeus vous prête sa Foudre pour cette bataille. Ensuite, il faudra la gagner."), tr("Les pouvoirs divins font partie des cartes les plus puissantes. Un seul moyen de les obtenir : remporter l'épreuve de leur dieu, dans le Défi des dieux.")] },
 
@@ -209,6 +213,8 @@ const Tutorial = (function () {
     { part: 7, title: () => tr('Abattre la Grande Pyramide'), live: true, last: true, allow: true, enter: awake, cam: () => ({ x: 130, zoom: 1 }),
       text: (w, S) => [tip(w, S)], goals: () => [[tr('Détruire le Sanctuaire de Khemet'), (w) => w.state === 'over']] },
   ];
+  /* The Lightning is on the altar. */
+  function laidFirst(w) { return w.players.left.unlocked[0]; }
   /* Lightning of the lesson: near the group, the bolt goes to its middle (`g`, the point aimed at, is moved there). */
   function aimHelp(g, S) { const m = mid(S.foes); if (groundDist(m, g.x, g.y) > AIM_ROOM) return false; g.x = m.x; g.y = m.y; return true; }
   function evolveStep(rank, o) {
@@ -247,7 +253,7 @@ const Tutorial = (function () {
   const goalsOf = (s) => (s.goals ? s.goals() : []);
   function go(i, w) {
     const s = STEPS[at = i]; S = { t: 0, check: 0, done: [], flip: !!s.right && !tall(), folded: false };   // folded: her sheet is a small bar, until the next step
-    cancelPlacing(); if (Cards3D.busy()) Cards3D.cancel(); MFUI.divineMode = null; MFUI.buildMenu = false; MFUI.toastT = 0;
+    cancelPlacing(); if (Cards3D.busy()) Cards3D.cancel(); while (DivineUI.back()); MFUI.divineMode = null; MFUI.buildMenu = false; MFUI.toastT = 0;
     if (s.enter) s.enter(w, S);
     if (s.cam) { const c = s.cam(w); const low = window.innerHeight < 540, z = defaultZoom(window.innerWidth) * Math.max(c.zoom || 1, low ? LOW_SCREEN : 0); fly = { x: framedPanX(wx(c.x), z), z: low && c.y !== undefined ? wz(c.y) : 0, zoom: z, t: 0 }; }   // y: depth to look at on a low screen, where the dwellings slide under the top bar
   }
@@ -270,6 +276,7 @@ const Tutorial = (function () {
     flyOn(dt); S.t += dt;
     if (s.gold && !S.check) p.gold = Math.max(p.gold, s.gold());
     if (!s.draws && !s.last) p.cards.drawT = CFG.cards.drawEvery;
+    if (s.part < 6) p.cards.divine.t = 0;   // the divine pile waits for its lesson
     if (s.tick) s.tick(w, S, dt);
     guard(w, !!s.last);
     if (s.goals && !s.last) {
