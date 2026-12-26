@@ -1,98 +1,152 @@
 /* =====================================================================
  * Myths Fight 3D — deck-lesson.js
  * Lesson on decks (docs/06 « Leçon des decks »): Athena explains them on the real screens (js3d/decks-ui.js). It starts by itself the first
- * time the player enters the decks, and again from a button of that screen.
- * The cards are for practice: js/decks.js puts those of the player aside, and saves nothing until the end.
+ * time the player sees the decks with a deck of their own, just given by the fortune teller, and again from a button of that screen.
+ * It is played on a copy of their deck and cards: js/decks.js saves nothing until the end, and gives them back untouched.
  *
  * A step: { title, text, … } — see STEPS. With goals it ends when they are all met ; without, on « Continuer ».
- *   mode   screen shown ('decks' by default)      show   [tab, card chosen in the collection] when the step begins
+ *   mode   screen shown ('decks' by default)      to     screen where the action asked for leads
+ *   arrive what comes in, see arrive()            clear  element the sheet keeps clear of, when none is lit up
  *   spot   selector of the element lit up         allow  (action, id) → true for the clicks the lesson accepts (data-act of the menu)
- *   wide   large sheet in the middle
+ *   wide   large sheet in the middle                part   how much of the deck screen is shown (MFDeckUI.reveal): it is built piece by piece, one idea at a time
+ * What the first deck does not need (points, trees, fusion, loot, lots, powers, artefacts) is not told here: see NEWS. Each is left out of the screens (MFProgress.told) until it first serves,
+ * then presented on one sheet, on the real deck and cards, one per visit.
  * main3d.js calls: init, start (from js/menu-ui.js), sync (after the menu), refuses (from js/menu-ui.js), key.
  * Look: assets/ui/menus/tutorial.css.
  * ===================================================================== */
 const DeckLesson = (function () {
-  const LINE = 'oly_hoplite', OTHER = 'oly_chasseur', HOUND = 'oly_limier', GAP = LINE + '.5', SPARE = LINE + '.4', FOE = 'khemet';   // practice deck: rank 5 is missing, and its places went to rank 4
+  let line = '', rank = 1, fresh = false;   // lineage shown, the one that climbs highest ; rank of the card taken out then put back ; fresh: the Arena is not open yet, this is the first deck
   const CHECK_T = 0.9, LEAVE_MS = 500;   // LEAVE_MS: real time, a click meant for the step before must not leave the lesson
   const fill = (s, ...v) => MFMenu.fill(s, ...v), card = (key) => MFDecks.copies(MFDecks.cur(), key);
   let on = false, at = -1, S = null;
 
-  const mine = () => MFCollection.skiesOpen() > 0;   // a deck of their own already, behind the cards of the lesson
+  const NUMERALS = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII'], deck = () => MFDecks.cur(), key1 = () => line + '.' + rank;
   function practice() {
-    MFDecks.practice((n) => { n[SPARE] += n[GAP]; delete n[GAP]; });
-    MFCollection.practice(MFDecks.cur().n);
+    MFDecks.practice(true); MFCollection.practice(deck().n);
+    const refs = FACTIONS[deck().faction].lineages.map((l) => l.creatureId), top = (ref) => MFDecks.chain(deck(), ref).top; line = refs.reduce((a, b) => (top(b) > top(a) ? b : a));
+    // A single copy, with a rank above: without it, the screen says at once that the dwellings stop there.
+    const n = MFDecks.ranks(deck(), line), t = Math.max(1, top(line)); rank = t; for (let r = t - 1; r > 1; r--) if (n[r - 1] === 1) { rank = r; break; }
+  }
+  /* What the player has under this sky: cards, creature lineages met out of all. `all`: every card is in the deck. */
+  function owned() {
+    const F = deck().faction, l = cardsOf(F).filter(hasRank), refs = FACTIONS[F].lineages.map((x) => x.creatureId);
+    return { n: l.reduce((t, c) => t + MFCollection.copies(c.key), 0), met: refs.filter((ref) => MFCollection.discovered(ref)).length, of: refs.length, all: l.every((c) => MFCollection.copies(c.key) === card(c.key)) };
   }
   const STEPS = [
-    { wide: true, title: () => tr('Bienvenue parmi vos cartes'), next: () => tr('Commencer'),
-      text: () => [tr("Pendant l'introduction, j'avais choisi vos cartes. Les prochaines viendront de votre deck, et c'est vous qui le composez."), tr('Voyons ensemble comment faire.')] },
-    { title: () => tr('Quarante cartes'), spot: () => '.mfd-piles',
-      text: () => [fill(tr('Un deck compte 40 cartes, en deux pioches de {0}.'), DECK_RULES.pile), tr("La Terre bâtit votre camp : ce sont les rangs I et II. Le Ciel l'élève : ce sont les rangs III à VII et les artefacts."), fill(tr('En partie, une carte gratuite arrive toutes les {0} secondes. Vous choisissez dans quelle pioche la tirer.'), CFG.cards.drawEvery)] },
-    { title: () => tr('Une carte par rang'), show: [OTHER], spot: () => '.mfd-group.is-terre',
-      text: () => [tr("La carte de rang I construit un bâtiment. Ici, le Bois sacré, d'où sortent les Chasseresses."), tr("La carte de rang II se pose dessus et l'élève au rang II, et ainsi de suite jusqu'au rang VII."), tr("Il faut toujours la carte exacte. Et la jouer coûte de l'or.")] },
-    { title: () => tr('Un rang manque'), spot: () => `.mfd-table [data-id="${LINE}"]`, allow: (name, id) => name === 'deck-tab' && id === LINE,
-      text: () => [tr('Ce tableau résume le deck : une ligne par lignée, une case par rang.'), tr('Le « ! » montre un trou dans la Phalange. Sans carte de rang V, celle de rang VI ne servira jamais.'), Tutorial.touch() ? tr('Touchez la ligne de la Phalange.') : tr('Cliquez sur la ligne de la Phalange.')],
-      goals: () => [[tr('Ouvrir la Phalange'), () => MFDeckUI.tab() === LINE]] },
-    { title: () => tr('Combler le trou'), show: [LINE], spot: () => `.mfd-step [data-id="${S.done[0] ? GAP + '/1' : SPARE + '/-1'}"]`,
-      enter: () => { S.had = card(SPARE); }, allow: (name, id) => name === 'deck-step' && ((id === SPARE + '/-1' && card(SPARE) === S.had) || (id === GAP + '/1' && !card(GAP))),
-      text: () => [tr('Vos pioches sont pleines : pour ajouter une carte, retirez-en une autre.'), tr('Les boutons − et + sont sous chaque carte.')],
-      goals: () => [[tr('Retirer une carte de rang IV'), () => card(SPARE) < S.had], [tr('Ajouter une carte de rang V'), () => card(GAP) > 0]] },
-    { title: () => tr('Un deck prêt à jouer'), show: [LINE], spot: () => '.mfd-piles, .mfd-advice',
-      text: () => [tr('Vingt cartes de Terre, vingt de Ciel, aucun trou : la Phalange peut monter jusqu\'au rang VI.'), fill(tr('Vous pouvez garder {0} decks et choisir celui que vous jouez.'), DECK_RULES.maxDecks), Tutorial.touch() ? tr('Touchez deux fois le nom d\'un deck pour le changer.') : tr('Double-cliquez sur le nom d\'un deck pour le changer.')] },
-    { title: () => tr('Des points à placer'), show: [LINE], spot: () => '.mfd-points',
-      enter: () => { S.had = MFDecks.unplaced(MFDecks.cur()); }, allow: (name, id) => name === 'deck-spot' || (name === 'deck-point' && /\/1$/.test(id)),
-      text: () => [fill(tr('Un deck a autant de points que le niveau de votre profil. Le vôtre : {0}.'), MFDecks.budget()), tr("Distribuez vos points sur vos cartes pour augmenter leur puissance. Le niveau d'une carte est le nombre maximal de points qu'elle peut recevoir.")],
-      goals: () => [[tr("Placer un point avec l'un des boutons +"), () => MFDecks.unplaced(MFDecks.cur()) < S.had]] },
-    { title: () => tr('Votre collection'), mode: 'collection', show: [LINE, LINE + '.1'], spot: () => '.mfd-detail',
-      text: () => [tr("Chaque carte obtenue est un exemplaire. Un deck n'utilise que ceux que vous possédez."), fill(tr('{0} cartes identiques, hors de vos decks, donnent au choix une carte du rang suivant, ou la même, un niveau plus haut : elle recevra un point de plus.'), LOTS.fuse)] },
-    { title: () => tr('La carte de lignée'), mode: 'lignee', spot: () => '.mfl-scene', enter: () => LineageUI.show(HOUND),
-      text: () => [tr("Chaque lignée a la sienne, qui porte son arbre de compétences. Elle monte de niveau quand vous jouez la lignée."), tr("En partie, à chaque nouveau rang, vous choisissez une compétence : une par niveau de la carte, au plus."), tr('Ici, vous préparez votre voie à l\'avance. Vos decks y mènent aussi, par « Arbre de compétences ».')] },
-    { title: () => tr('Trois façons d\'obtenir des cartes'), mode: 'ways', spot: () => '.mfd-ways main',
-      text: () => [tr("Battre l'IA, battre un joueur, ou aller chez la Cartomancienne."), tr('Entre joueurs, si les deux mettent leur deck en jeu, le gagnant pioche dans celui du perdant.')] },
-    { title: () => tr("Battre l'IA"), mode: 'loot', spot: () => '.mfd-loot-spread',
-      enter: () => { if (!MFCollection.loot()) { MFCollection.addLoot(FOE, CARD_DECKS[FOE], LOTS.loot[2]); MFCollection.lootDraw(4); } },   // the real screen, with one card already turned over
-      text: () => [tr("Une victoire étale devant vous la pioche de Terre de l'adversaire, face cachée."), fill(tr("Vous y prenez des cartes de rang I ou II : une seule, ou jusqu'à {0} si la victoire est large."), LOTS.loot[2]), tr('Vos parties rapportent aussi des Braises.')] },
-    { title: () => tr('Chez la Cartomancienne'), mode: 'lots', spot: () => (window.innerWidth / window.innerHeight < 0.8 ? '.mfd-asks' : '.mfd-trade'),   // upright, the sheet covers her table rather than the lots
-      text: () => [fill(tr("Elle est muette : elle répond avec ses cartes. Contre vos Braises, elle donne des lots de {0} cartes, du rang I au rang VI."), LOTS.cards), tr("Le lot du hasard puise dans tous vos ciels et donne plus de hauts rangs. Le lot par lignée n'en donne qu'une, et plus de cartes Mortelles."), tr('Les cartes se retournent aussitôt. Recueillez-les : elles rejoignent votre collection.')] },
-    { title: () => tr('Les pouvoirs divins'), show: ['autres'], spot: () => '.mfd-fan',
-      text: () => [tr("Ils font partie des cartes les plus puissantes, comme les créatures de rang Divin (VII). La Cartomancienne ne vend ni les uns ni les autres, et l'IA vaincue n'en laisse pas."), tr("Un pouvoir ne se gagne qu'en remportant l'épreuve de son dieu, dans le Défi des dieux. Il rejoint alors la pioche divine de votre deck, à part des 40 cartes."), fill(tr('En partie, cette pioche s\'ouvre {0} fois. Vous choisissez un pouvoir et le posez sur l\'autel. Le rang suivant, comme l\'Orage sur la Foudre, se pose par-dessus.'), CFG.cards.divine.slots), tr("Un pouvoir posé en partie fait monter sa carte de niveau : il coûte alors moins de Faveur et revient plus vite.")] },
-    { wide: true, title: () => tr('À vous de composer'), next: () => (mine() ? tr('Voir mes decks') : tr('Aller chez la Cartomancienne')), show: [LINE],
-      text: () => [mine() ? tr("Ce deck servait d'exercice. Les vôtres vous attendent.") : tr("Ce deck servait d'exercice. Pour avoir le vôtre, choisissez un ciel chez la Cartomancienne : elle vous donnera 40 cartes."), tr('Pour revoir cette leçon, choisissez « Leçon », en haut de cet écran.')].concat(MFProgress.unlocked('ia') ? [] : [tr("« L'Arène » s'ouvrira ensuite au menu, puis « Défi des dieux » après votre première partie, gagnée ou perdue.")]) },
+    { title: () => tr('Votre deck'), part: 1, spot: () => '.mfd-list [aria-pressed="true"]', arrive: [['.mfd-list > button', 0, 'translateY(-50px)']],
+      allow: (name, id) => name === 'deck-pick' && +id === MFDecks.index() && !S.did,
+      text: () => [fill(fresh ? tr("Votre nouveau deck est arrivé ici, en haut de l'écran : « {0} ».") : tr("Vos decks sont rangés ici, en haut de l'écran. Vous jouez « {0} »."), MFDecks.title(deck()))],
+      goals: () => [[tr('Ouvrir le deck'), () => S.did]] },
+    { title: () => tr('Ses cartes'), part: 2, spot: () => '.mfd-head [data-act="col-open"]', arrive: [['.mfd-slot', 70, 'translateY(40px)'], ['.mfd-bench > header', 0, 'none'], ['.mfd-head > button', 0, 'translateY(-50px)']],
+      to: 'collection', allow: (name) => name === 'col-open',
+      text: () => [fill(tr("Voici l'une de ses lignées : {0}. Toutes ses cartes viennent de votre collection."), MFDeckUI.lineage(line))],
+      goals: () => [[tr('Ouvrir la Collection'), () => MFUI.mode === 'collection']] },
+    { title: () => tr('Votre collection'), mode: 'collection', part: 2, clear: '.mfd-grid', arrive: [['.mfd-grid section', 80, 'translateX(-50px)']],
+      text: () => { const o = owned(); return [fill(o.all ? tr('Vous avez {0} cartes, toutes dans votre deck, et {1} lignées sur {2}.') : tr('Vous avez {0} cartes, et {1} lignées sur {2}.'), o.n, o.met, o.of), tr('Les cases vides sont les cartes à obtenir.')]; } },
+    { title: () => tr('Une carte par rang'), part: 3, spot: () => `.mfd-step [data-id="${key1()}/${S.done[0] ? 1 : -1}"]`, arrive: [['.mfd-slot .mfd-step', 60, 'translateY(-14px)']],
+      enter: () => { S.had = card(key1()); }, allow: (name, id) => name === 'deck-step' && id === key1() + (card(key1()) === S.had ? '/-1' : '/1') && !S.done[1],
+      text: () => [tr("Chaque carte élève la demeure d'un rang. S'il en manque une, la demeure s'arrête là.")],
+      goals: () => [[fill(tr('Retirer une carte de rang {0}'), NUMERALS[rank]), () => card(key1()) < S.had], [tr('La remettre'), () => S.done[0] && card(key1()) === S.had]] },
+    { title: () => tr('Quarante cartes'), part: 4, spot: () => '.mfd-piles', arrive: [['.mfd-book', 0, 'translateX(-60px)'], ['.mfd-group > h3', 0, 'none']],
+      text: () => [fill(tr('Un deck a toujours 40 cartes, en deux pioches de {0}.'), DECK_RULES.pile), tr("La Terre bâtit votre camp : rangs I et II. Le Ciel l'élève : rangs III à VII.")] },
+    { title: () => tr('Toutes vos lignées'), part: 5, spot: () => `.mfd-table > button:not([data-id="${line}"])`, arrive: [['.mfd-table > *', 80, 'translateX(-50px)']],
+      allow: (name, id) => name === 'deck-tab' && !!BUILDING_DEFS[id] && id !== line,
+      text: () => [tr('Une ligne par lignée, une case par rang. Le chiffre compte vos cartes.')],
+      goals: () => [[tr('Ouvrir une autre lignée'), () => MFDeckUI.tab() !== line]] },
+    { wide: true, title: () => tr('Votre deck est prêt'), part: 5, next: () => (fresh ? tr('Aller au menu') : tr('Voir mes decks')),
+      text: () => [fresh ? tr("L'Arène s'ouvre au menu : votre première partie vous y attend.") : tr('Vous pouvez le modifier quand vous voulez.')] },
   ];
+
+  /* --- What comes later (docs/06 « Une nouveauté à la fois »), in order of priority. at: screens where it is presented ; due: it serves now ; enter: shows it. The rest is as in a step. --- */
+  const own = (kind) => { const F = deck().faction; return cardsOf(F).filter((c) => c.kind === kind && MFCollection.copies(c.key, F) > 0); };
+  const lineUp = () => FACTIONS[deck().faction].lineages.map((l) => l.creatureId).find((ref) => { const l = MFCollection.line(ref); return l && l.level > 1; });
+  const looting = () => { const l = MFCollection.loot(); return !!l && !l.due && !!document.querySelector('.mfm:not([hidden]) .mfd-loot-spread'); };
+  const NEWS = {
+    butin: { at: looting, due: () => true, title: () => tr('Votre butin'), spot: () => '.mfd-loot-spread',
+      text: () => [tr("Après une victoire, vous piochez dans le deck adverse, face cachée. Plus la victoire est large, plus vous prenez de cartes."), tr('Elles rejoignent aussitôt votre collection.')] },
+    pouvoirs: { at: ['decks'], due: () => own('pouvoir').length > 0, enter: () => MFDeckUI.show('autres'), spot: () => '.mfd-table [data-id="autres"]', arrive: [['.mfd-table [data-id="autres"]', 0, 'translateX(-50px)'], ['.mfd-pile.is-divin', 0, 'none'], ['.mfd-slot', 70, 'translateY(40px)']],
+      title: () => tr('Votre premier pouvoir'), text: () => [fill(tr('« {0} » est à vous. Les pouvoirs ont leur propre pioche, à part des 40 cartes.'), MFDeckUI.playedName(own('pouvoir')[0].key, deck().faction)), tr("En partie, vous en choisissez un quand cette pioche s'ouvre, et vous le posez sur l'autel.")] },
+    lots: { at: ['decks', 'lots'], due: () => MFUI.mode === 'lots' || MFCollection.embers() >= LOTS.any, spot: () => (MFUI.mode === 'lots' ? '.mfd-asks' : '.mfd-head [data-act="deck-lots"]'), arrive: [['[data-act="deck-lots"], .mfd-ask', 80, 'translateY(-50px)']],
+      title: () => tr('Chez la Cartomancienne'), text: () => [fill(tr('Contre des Braises, elle vous donne des lots de {0} cartes. Un lot coûte {1} Braises, et vous en avez {2}.'), LOTS.cards, LOTS.any, MFCollection.embers()), tr('Chaque combat en rapporte.')] },
+    points: { at: ['decks'], due: () => MFProfile.level().level > 1 && MFDecks.unplaced(deck()) > 0 && !!MFDeckUI.pointable(), enter: () => { S.had = MFDecks.unplaced(deck()); const key = MFDeckUI.pointable(); MFDeckUI.show(RANK_KEY.exec(key)[1]); MFDeckUI.act('deck-spot', key, MFUI); }, spot: () => '.mfd-points', arrive: [['.mfd-points, .mfd-pile.is-points', 0, 'translateY(40px)']],
+      allow: (name, id) => name === 'deck-point' && /\/1$/.test(id),
+      title: () => tr('Des points à placer'), text: () => [fill(tr('Un deck a autant de points que le niveau de votre profil. Le vôtre : {0}.'), MFDecks.budget()), tr("Chaque point renforce une carte. Une carte en reçoit au plus autant que son niveau.")],
+      goals: () => [[tr("Placer un point avec l'un des boutons +"), () => MFDecks.unplaced(deck()) < S.had]] },
+    arbre: { at: ['decks'], due: () => !!lineUp(), enter: () => MFDeckUI.show(lineUp()), spot: () => '.mfl-link', arrive: [['.mfl-link', 0, 'translateX(50px)']],
+      title: () => tr("L'arbre de compétences"), text: () => [fill(tr('Votre lignée « {0} » a atteint le niveau {1}. Une lignée monte de niveau quand vous la jouez.'), MFDeckUI.lineage(lineUp()), MFCollection.line(lineUp()).level), tr("En partie, à chaque nouveau rang, vous choisissez une compétence. Ici, vous préparez vos choix à l'avance.")] },
+    artefacts: { at: ['decks'], due: () => MFProgress.told('lots') && MFDecks.waiting(deck()).some((k) => /^artefact/.test(k)), enter: () => MFDeckUI.show('artefacts'), spot: () => '.mfd-table [data-id="artefacts"]', arrive: [['.mfd-table [data-id="artefacts"]', 0, 'translateX(-50px)'], ['.mfd-slot', 70, 'translateY(40px)']],
+      title: () => tr('Les artefacts'), text: () => [tr('Un artefact se pose sur une demeure, et toute sa lignée en profite.'), tr('Il prend une place dans la pioche Ciel : retirez une carte pour en ajouter un.')] },
+    reunion: { at: ['collection'], due: () => !!MFDeckUI.ripe(), enter: () => MFDeckUI.show(MFDeckUI.tab(), MFDeckUI.ripe()), spot: () => '.mfd-either', arrive: [['.mfd-either', 0, 'translateY(40px)']],
+      title: () => tr('Réunir des cartes'), text: () => [fill(tr('{0} cartes identiques, hors de vos decks, donnent au choix une carte du rang suivant, ou la même, un niveau plus haut.'), LOTS.fuse), tr('Vous pouvez aussi les brûler contre des Braises.')] },
+  };
+  const ORDER = Object.keys(NEWS); let steps = STEPS, topic = '', used = false, last = '', clock = 0;   // steps: of the lesson, or the only one of a topic ; used: this visit has had its novelty ; clock: time since the last look
+  const here = (id, mode) => { const at = NEWS[id].at; return typeof at === 'function' ? at() : at.indexOf(mode) >= 0; };
+  /* What has just become useful on this screen, or ''. Nothing before a first game in the Arena, nor over something else to see first. The loot comes at the end of that game. */
+  function due(mode) {
+    if (MFProgress.lessonDue() || MFCollection.firstDue() || MFDeckUI.busy()) return '';
+    return ORDER.find((id) => { const n = NEWS[id]; return !MFProgress.told(id) && (id === 'butin' || MFProgress.unlocked('defi')) && here(id, mode) && n.due(); }) || '';
+  }
+  /* For the dots of the menu and of the deck screen: something new waits there. */
+  const waiting = (mode) => !on && !!(mode ? due(mode) : due('decks') || due('collection'));
+  function present(id) { on = used = true; topic = id; steps = [NEWS[id]]; MFProgress.tell(id); go(0); }
+  function watch(dt) {
+    if (MFUI.mode === 'play' || (MFUI.mode === 'menu' && !MFCollection.loot())) used = false;
+    if (MFUI.mode === 'lignee') MFProgress.tell('arbre');   // found by another way
+    clock += dt; if (used || (MFUI.mode === last && clock < 0.4)) return; last = MFUI.mode; clock = 0;
+    if (MFCollection.reward() || MFCollection.arrival()) return;
+    const id = due(MFUI.mode); if (id) present(id);
+  }
+
+  /* What a step adds to the screen comes in once, card by card or row by row: [selector, ms between two, from]. The screen may be drawn again meanwhile: it is then simply there. */
+  function arrive(s) {
+    if (!s.arrive) return true;
+    const page = document.querySelector(topic ? '.mfm:not([hidden]) .mfm-page' : `.mfm ${s.mode === 'collection' ? '.mfd-coll' : '.mfd'}.at-${s.part}`); if (!page || (topic && !page.querySelector(s.arrive[0][0]))) return false;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return true;
+    const soft = { duration: 420, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'backwards' }; let n = 1;
+    for (const [sel, gap, from] of s.arrive) [...page.querySelectorAll(sel)].filter((e) => e.offsetWidth).forEach((e, i) => { n = Math.max(n, gap ? i + 1 : 0); e.animate([{ opacity: 0, transform: from, filter: 'brightness(1.9)' }, { opacity: 1, transform: 'none', filter: 'none' }], { ...soft, delay: i * gap }); });
+    if (s.part === 4) page.querySelectorAll('.mfd-pile > i').forEach((e) => e.animate([{ transform: 'scaleX(0)' }, {}], { duration: 900, delay: 300, easing: 'ease-out', fill: 'backwards', pseudoElement: '::after' }));
+    if (s.part !== 3) Sound.deal(n, 0.07);
+    return true;
+  }
 
   /* --- Progress of the lesson --- */
   function go(i) {
-    const s = STEPS[at = i]; S = { born: Date.now(), check: 0, done: [] };
-    if (s.show) MFDeckUI.show(...s.show);
+    const s = steps[at = i]; S = { born: Date.now(), check: 0, done: [], did: false, came: false };
+    if (topic && s.enter) s.enter();
+    if (!topic) MFDeckUI.reveal(s.part);
     if (document.activeElement) document.activeElement.blur();   // its ring would look like the target
-    MFUI.mode = s.mode || 'decks'; MFUI.toastT = 0; MFMenu.refresh();
-    if (s.enter) s.enter();
+    if (!topic) MFUI.mode = s.mode || 'decks'; MFUI.toastT = 0; MFMenu.refresh();
+    if (!topic && s.enter) s.enter();
   }
   function start() {
-    if (on) return;
-    on = true; MFProgress.lessonSeen(); practice(); MFDeckUI.show(OTHER); go(0);
+    if (on || MFCollection.firstDue()) return;
+    on = used = true; fresh = !MFProgress.unlocked('ia'); MFProgress.lessonSeen(); practice(); MFDeckUI.show(line); go(0);
   }
-  function stop() { on = false; at = -1; MFDecks.practice(null); MFCollection.practice(null); MFDeckUI.show(''); }
-  /* Over, or left before the end: the decks of the player, or the fortune teller who gives the first one. */
-  function quit() { Sound.select(); stop(); MFUI.mode = 'decks'; guard(); MFMenu.refresh(); }
-  /* Until the player has a deck, everything that needs one leads to her (docs/17 « Le premier deck »). With one, and the lesson behind them, the Arena opens. */
+  function stop() {
+    if (topic) { on = false; at = -1; topic = ''; steps = STEPS; return; }
+    on = false; at = -1; MFDecks.practice(null); MFCollection.practice(null); MFDeckUI.show(line); MFDeckUI.reveal(0); MFMenu.refresh();
+  }
+  /* Left before the end: the whole deck screen. Over: the menu, where the Arena has just opened, the first time. */
+  function quit(over) { if (topic) { Sound.select(); stop(); return; } const home = over === true && fresh; Sound.select(); stop(); MFUI.mode = home ? 'menu' : 'decks'; guard(); MFMenu.refresh(); }
+  /* Until the player has a deck, the decks and everything that needs one lead to her (docs/17 « Le premier deck »). With one, and the lesson behind them, the Arena opens. */
   function guard() {
     if (on) return; const due = MFCollection.firstDue(), learnt = !MFProgress.lessonDue();
     if (!due) { if (learnt) MFProgress.lessonOver(); return; }
-    if ((learnt && MFUI.mode === 'decks') || ['faction', 'defis', 'collection', 'lignee'].indexOf(MFUI.mode) >= 0) { MFDeckUI.spoils(); MFUI.mode = 'lots'; }
+    if (['decks', 'faction', 'defis', 'collection', 'lignee'].indexOf(MFUI.mode) >= 0) { MFDeckUI.spoils(); MFUI.mode = 'lots'; }
   }
-  function next() { if (STEPS[at].goals) return;   // second click on a "Continuer" that a slow frame had not yet erased
-    if (at === STEPS.length - 1) { quit(); return; } Sound.select(); go(at + 1); }
+  function next() { if (steps[at].goals) return;   // second click on a "Continuer" that a slow frame had not yet erased
+    if (at === steps.length - 1) { quit(true); return; } Sound.select(); go(at + 1); }
   /* A click in the menu: true (and says why) when the lesson does not accept it. */
   function refuses(name, id) {
     if (!on) return false;
-    const s = STEPS[at]; if (!S.check && s.allow && s.allow(name, id)) return false;
-    refuse(tr("Suivez d'abord la leçon d'Athéna")); return true;
+    const s = steps[at]; if (!S.check && s.allow && s.allow(name, id)) { S.did = true; return false; }
+    refuse(topic ? tr("Écoutez d'abord Athéna") : tr("Suivez d'abord la leçon d'Athéna")); return true;
   }
   /* Keys: true when the lesson used the key. */
   function key(e) {
     if (!on) return false;
     if (e.key === 'Escape') { quit(); return true; }
-    if ((e.key !== 'Enter' && e.key !== ' ') || STEPS[at].goals || root.contains(document.activeElement)) return false;
+    if ((e.key !== 'Enter' && e.key !== ' ') || steps[at].goals || root.contains(document.activeElement)) return false;
     if (!e.repeat) next();
     return true;
   }
@@ -108,20 +162,20 @@ const DeckLesson = (function () {
     root.addEventListener('pointerdown', () => Sound.resume());
     root.addEventListener('click', (e) => {
       const b = e.target.closest('[data-do]'), d = b && b.dataset.do; if (!d) return;
-      if (d === 'next') next(); else if (Date.now() - S.born > LEAVE_MS) quit();
+      if (d === 'next') next(); else if (d === 'all') { MFProgress.tell(); quit(); MFMenu.refresh(); } else if (Date.now() - S.born > LEAVE_MS) quit();
     });
     window.addEventListener('resize', () => { aim = ''; });
     document.body.append(root);
   }
   function render(s) {
-    els.say.innerHTML = Tutorial.sheet({ sub: fill(tr('Les decks, {0} sur {1}'), at + 1, STEPS.length), title: s.title(), text: s.text(), goals: s.goals && s.goals(), next: s.goals ? '' : s.next ? s.next() : tr('Continuer'),
-      links: at < STEPS.length - 1 ? [['quit', tr('Passer cette leçon')]] : [], close: true });
-    root.classList.toggle('is-wide', !!s.wide); root.classList.toggle('is-veiled', !s.goals);
+    els.say.innerHTML = Tutorial.sheet({ sub: topic ? tr('Nouveauté') : fill(tr('Les decks, {0} sur {1}'), at + 1, STEPS.length), title: s.title(), text: s.text(), goals: s.goals && s.goals(), next: s.goals ? '' : s.next ? s.next() : tr('Continuer'),
+      links: topic ? [['all', tr('Tout afficher')]] : at < STEPS.length - 1 ? [['quit', tr('Passer cette leçon')]] : [], close: true });
+    root.classList.toggle('is-wide', !!s.wide); root.classList.toggle('is-veiled', !s.goals); if (s.wide) root.classList.remove('is-flip');
     els.say.style.animation = 'none'; void els.say.offsetWidth; els.say.style.animation = '';
   }
   /* Brings the target into view (the screens scroll on a phone), then puts the sheet on the side where it hides less of it. */
   function place(sel) {
-    const e = document.querySelector('.mfm ' + sel); if (e) (e.closest('.mfd-card, .mfd-slot') || e).scrollIntoView({ block: window.innerWidth / window.innerHeight < 0.8 ? 'start' : 'center', inline: 'nearest' });
+    const e = document.querySelector('.mfm ' + sel), tall = window.innerWidth / window.innerHeight < 0.8; if (e) ((!topic || tall) && e.closest('.mfd-card, .mfd-slot, .mfd-book') || e).scrollIntoView({ block: tall ? 'start' : 'center', inline: 'nearest' });
     const r = Tutorial.box(sel, '.mfm '); if (!r) return;
     const hidden = (flip) => {
       root.classList.toggle('is-flip', flip); const b = els.say.getBoundingClientRect();
@@ -130,26 +184,27 @@ const DeckLesson = (function () {
     root.classList.toggle('is-flip', hidden(true) < hidden(false));   // its usual side when both hide as much
   }
   function sync(dt) {   // after the menu, every frame
-    if (!on && MFUI.mode === 'decks' && MFProgress.lessonDue() && !MFCollection.reward() && !MFCollection.arrival()) start();   // first visit
-    if (on && MFUI.mode !== (STEPS[at].mode || 'decks')) stop();   // the player left
+    if (!on && MFUI.mode === 'decks' && MFProgress.lessonDue() && !MFCollection.firstDue() && !MFCollection.reward() && !MFCollection.arrival()) start();   // first visit with a deck
+    if (!on) { watch(dt); if (on) return; }   // the screen is drawn again first, with its new part
+    if (on && (topic ? !here(topic, MFUI.mode) : MFUI.mode !== (STEPS[at].mode || 'decks') && MFUI.mode !== STEPS[at].to)) stop();   // the player left
     if (root.hidden === on) root.hidden = !on;
     if (!on) { shown = ''; return; }
-    const s = STEPS[at];
+    const s = steps[at]; if (!S.came) S.came = arrive(s);
     if (s.goals) {
       S.done = s.goals().map(([, met], i) => S.done[i] || !!met());
-      if (S.done.every(Boolean)) { if (!S.check) Sound.upgrade(); S.check += dt; if (S.check > CHECK_T) { go(at + 1); return; } }
+      if (S.done.every(Boolean)) { if (!S.check) Sound.upgrade(); S.check += dt; if (s.to || S.check > CHECK_T) { if (topic) stop(); else go(at + 1); return; } }
     }
-    const sig = at + '|' + MFI18N.getLang() + '|' + Tutorial.touch(), sel = s.spot && !S.check ? s.spot() : '';
+    const sig = topic + at + '|' + MFI18N.getLang() + '|' + Tutorial.touch(), sel = s.spot && !S.check ? s.spot() : '';
     if (sig !== shown) { shown = sig; aim = ''; render(s); }
-    if (sel && sel !== aim) { aim = sel; place(sel); }
+    const near = sel || (S.check ? '' : s.clear || ''); if (near && near !== aim) { aim = near; place(near); }
     els.say.querySelectorAll('.mft-goals li').forEach((li, i) => li.classList.toggle('is-done', !!S.done[i]));
     const r = sel ? Tutorial.box(sel, '.mfm ') : null; els.spot.hidden = !r;
     if (r) els.spot.style.cssText = `left:${r.l}px;top:${r.t}px;width:${r.w}px;height:${r.h}px`;
   }
 
   return {
-    init: init, start: start, sync: sync, refuses: refuses, key: key, active: () => on, guard: guard,
+    init: init, start: start, sync: sync, refuses: refuses, key: key, active: () => on, learning: () => on && !topic, waiting: waiting, guard: guard,   // learning: the lesson itself, on a copy of the cards
     // For the tests and the capture tools
-    STEPS: STEPS, step: () => at, next: next, quit: quit, state: () => S,
+    STEPS: STEPS, NEWS: NEWS, topic: () => topic, step: () => at, next: next, quit: quit, state: () => S,
   };
 })();

@@ -112,7 +112,7 @@ const LineageUI = (function () {
     const a = MFCollection.arrival(), F = FACTIONS[skyOf(a.ref)].nom;
     return `<div class="mfm-bg">${img(ART + 'bg-' + skyOf(a.ref) + '.jpg')}</div><div class="mfm-fade"></div><i class="mfm-shade"></i><div class="mfm-page"><main class="mfm-reward mfl-new"><div class="mfm-prize is-new">${MFMenu.burst()}<div class="mfm-card ${CardFace.cssOf({ kind: 'lignee', ref: a.ref, rank: 1 })}"><span class="mfm-pic">${img(CardFace.portrait(a.ref, 1))}</span><b>${esc(creatureName(a.ref, 1))}</b><small>${esc(tr('Carte de lignée'))}</small>${img(ART + 'card-dos.jpg', 'mfm-veil')}</div></div>`
       + `<section><p class="mfm-gain">${esc(fill(tr('Nouvelle lignée : {0}'), F))}</p><h1>${esc(nameOf(a.ref))}</h1><p>${esc(tr('Sa carte de lignée est à vous pour toujours. Elle porte son arbre de compétences et monte de niveau quand vous jouez la lignée.') + (a.gift ? ' ' + tr('Elle apporte aussi une carte de rang I.') : ''))}</p>`
-      + `<div class="mfm-next"><button type="button" class="mfm-play" data-act="line-met" data-id="">${esc(tr('Continuer'))}</button><button type="button" class="mfm-second" data-act="line-met" data-id="${a.ref}">${esc(tr('Voir la carte'))}</button></div></section></main></div>`;
+      + `<div class="mfm-next"><button type="button" class="mfm-play" data-act="line-met" data-id="">${esc(tr('Continuer'))}</button>${MFProgress.told('arbre') ? `<button type="button" class="mfm-second" data-act="line-met" data-id="${a.ref}">${esc(tr('Voir la carte'))}</button>` : ''}</div></section></main></div>`;
   }
   /* True: the page must be drawn again. */
   function act(name, id, ui) {

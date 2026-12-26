@@ -48,7 +48,7 @@ const MFMenu = (function () {
     if (m.id === 'multi' && !m.available) return tr('Un duel en ligne');
     if (!MFProgress.unlocked(m.id) && MFProgress.goal(m.id)) return fill(tr("{0} victoires contre l'IA {1} ({2} / {0})"), MFProgress.goal(m.id), AI_LEVELS[MFProgress.HARD_LEVEL].nom, MFProgress.wins(m.id));
     if (!m.available) return tr('Gagné');
-    return MFProgress.inMenu('intro') ? tr("Terminez l'introduction") : MFProgress.unlocked('ia') ? tr("Terminez une partie dans L'Arène") : !MFProgress.lessonDue() && unarmed() ? tr('Recevez votre premier deck') : tr('Suivez la leçon des decks');
+    return MFProgress.inMenu('intro') ? tr("Terminez l'introduction") : MFProgress.unlocked('ia') ? tr("Terminez une partie dans L'Arène") : unarmed() ? tr('Recevez votre premier deck') : tr('Suivez la leçon des decks');
   }
 
   function levelNote(id) {
@@ -112,11 +112,13 @@ const MFMenu = (function () {
   const sign = (act, label) => `<button type="button" data-act="${act}" title="${esc(label)}" aria-label="${esc(label)}"><svg aria-hidden="true" viewBox="0 0 24 24">${SIGNS[act]}</svg></button>`;
   const nav = (home) => `<div class="mfm-nav">${sign('back', tr('Retour'))}${home === false ? '' : sign('home', tr('Menu principal'))}</div>`;
 
+  const toDiscover = () => MFProgress.lessonDue() || !!(game && game.news && game.news());   // the lesson on decks, or a part of them not presented yet
+
   /* --- Cards --- */
   function cardsHome() {
     const news = fresh(), cards = modes().map((m) => {
       if (!canPlay(m)) return `<button type="button" class="mfm-mode" disabled><span class="mfm-card is-back">${img('card-dos.jpg')}<span class="mfm-label"><b>${esc(m.nom)}</b><small>${esc(lockNote(m))}${m.available ? '' : `<br>${esc(tr('À venir'))}`}</small></span></span></button>`;
-      const turn = news.indexOf(m), isNew = turn >= 0, dot = m.id === 'decks' && MFProgress.lessonDue();   // just unlocked: the card turns over
+      const turn = news.indexOf(m), isNew = turn >= 0, dot = m.id === 'decks' && toDiscover();   // just unlocked: the card turns over
       const note = m.id === 'intro' ? tr('Apprendre à jouer') : m.id === 'decks' ? tr('Composer ses 40 cartes') : m.id === 'multi' ? tr('Un duel en ligne') : m.id === 'sandbox' ? tr('Or illimité, les deux camps') : m.id === 'defi' ? tr('Gagner leurs pouvoirs') : tr("Des parties contre l'IA");
       return `<button type="button" class="mfm-mode${isNew ? ' is-new' : ''}${dot ? ' is-due' : ''}"${isNew ? ` style="--at:${TURN_AT + turn * TURN_NEXT}s"` : ''}${dot ? ` aria-label="${esc(tr('Decks, à découvrir'))}"` : ''} data-act="mode" data-id="${m.id}">${isNew ? burst() : ''}<span class="mfm-card"><span class="mfm-pic">${img(MODE_ART[m.id])}</span><b>${esc(m.nom)}</b><small>${esc(note)}</small>${isNew ? img('card-dos.jpg', 'mfm-veil') : ''}${dot ? '<i class="has-dot" aria-hidden="true"></i>' : ''}</span></button>`;
     }).join('');
@@ -152,9 +154,9 @@ const MFMenu = (function () {
         + `<button type="button" data-act="god" data-id="${b.id}"><b>${esc(F.nom)}</b><small>${esc(locked ? tr('En développement') : shut(b.id) ? tr('Chez la Cartomancienne') : tr('Jouable'))}</small></button></div>`;
     }).join('') + UPCOMING_SKIES.map((u, i) => `<div class="mfm-sky is-soon" data-band="${u.id}"><img src="${ART}card-dos.jpg" alt="" draggable="false" style="object-position:${VEILS[i].x}% ${VEILS[i].x}%"><i></i><p><b>${esc(u.nom)}</b><small><span>${esc(u.lieu)} · </span>${esc(tr('À venir'))}</small></p></div>`).join('');
     const duel = MFProgress.unlocked('ia'), learnt = !MFProgress.inMenu('intro'), here = duel ? 'ia' : learnt ? 'decks' : 'intro';
-    const nav = modes().map((m) => `<button type="button"${m.id === 'decks' && MFProgress.lessonDue() ? ` class="has-dot" aria-label="${esc(tr('Decks, à découvrir'))}"` : ''} data-act="mode" data-id="${m.id}"${canPlay(m) ? '' : ` disabled title="${esc(lockNote(m))}"`}${m.id === here ? ' aria-pressed="true"' : ''}>${esc(m.nom)}${canPlay(m) ? '' : ' · ' + esc(m.available ? tr('verrouillé') : tr('à venir'))}</button>`).join('');
+    const nav = modes().map((m) => `<button type="button"${m.id === 'decks' && toDiscover() ? ` class="has-dot" aria-label="${esc(tr('Decks, à découvrir'))}"` : ''} data-act="mode" data-id="${m.id}"${canPlay(m) ? '' : ` disabled title="${esc(lockNote(m))}"`}${m.id === here ? ' aria-pressed="true"' : ''}>${esc(m.nom)}${canPlay(m) ? '' : ' · ' + esc(m.available ? tr('verrouillé') : tr('à venir'))}</button>`).join('');
     const arena = duel ? `${levels()}<p class="mfm-note"></p>${fog()}${deckChip()}<button type="button" class="mfm-play" data-act="play">${esc(tr("Entrer dans l'Arène"))}</button>`
-      : learnt ? `<p>${esc(!MFProgress.lessonDue() && unarmed() ? tr('Recevez votre premier deck pour défier un dieu rival.') : tr('Suivez la leçon des decks pour défier un dieu rival.'))}</p><button type="button" class="mfm-play" data-act="mode" data-id="decks">${esc(tr('Voir mes decks'))}</button>`
+      : learnt ? `<p>${esc(unarmed() ? tr('Recevez votre premier deck pour défier un dieu rival.') : tr('Suivez la leçon des decks pour défier un dieu rival.'))}</p><button type="button" class="mfm-play" data-act="mode" data-id="decks">${esc(tr('Voir mes decks'))}</button>`
       : `<p>${esc(tr("Terminez l'introduction pour défier un dieu rival."))}</p><button type="button" class="mfm-play" data-act="mode" data-id="intro">${esc(tr("Commencer l'introduction"))}</button>`;
     return `${bands}<header class="mfm-top"><h1>Myths Fight</h1><nav class="mfm-tabs" aria-label="${esc(tr('Modes de jeu'))}">${nav}</nav>`
       + `<nav class="mfm-links" aria-label="${esc(tr('Menu'))}">${game ? AccountUI.button(true) : ''}${adminLink()}${profileLink()}${skyLink()}${codexLink()}<button type="button" data-act="options">${esc(tr('Options'))}</button>${langWidget()}</nav></header>`

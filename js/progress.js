@@ -11,8 +11,10 @@
  * ===================================================================== */
 const MFProgress = (function () {
   const KEY = 'mythfight_progress', HARD_LEVEL = 'mythique', HARD_WINS = 3, EDITOR_WINS = 6, CODEX_GAMES = 2, NEXT = { debutant: 'mortelle', mortelle: 'mythique' };
-  const fresh = () => ({ intro: false, arena: false, multi: false, wins: 0, opened: [], decks: 0, codex: 0, played: [], trials: 0, mortelle: false, mythique: false });   // mortelle, mythique: that level of the AI is open (ids of AI_LEVELS, js/data.js: shown as « Mythique » and « Divine ») ; arena: the Arena is open ; multi: the online duel is ; played: pantheon of each game counted for the Codex ; trials: 1 once the trials of the gods are open ; opened: modes just unlocked, whose card has not turned over yet ; decks: 0 not in the menu yet, 1 card turned over, 2 lesson seen ; codex: 0 closed, 1 earned, 2 appeared in the menu, 3 visited
-  const veteran = () => ({ intro: true, arena: true, multi: true, wins: HARD_WINS, opened: [], decks: 0, codex: 3, played: [], trials: 0, mortelle: true, mythique: true });
+  /* What the deck screens leave out until it is presented, when it first serves (docs/06 « Une nouveauté à la fois », js3d/deck-lesson.js): loot, lots, deck points, skill trees, uniting cards, powers, artefacts. */
+  const TOPICS = ['butin', 'lots', 'points', 'arbre', 'reunion', 'pouvoirs', 'artefacts'];
+  const fresh = () => ({ intro: false, arena: false, multi: false, wins: 0, opened: [], decks: 0, codex: 0, played: [], trials: 0, mortelle: false, mythique: false, told: [] });   // told: TOPICS already presented ; mortelle, mythique: that level of the AI is open (ids of AI_LEVELS, js/data.js: shown as « Mythique » and « Divine ») ; arena: the Arena is open ; multi: the online duel is ; played: pantheon of each game counted for the Codex ; trials: 1 once the trials of the gods are open ; opened: modes just unlocked, whose card has not turned over yet ; decks: 0 not in the menu yet, 1 card turned over, 2 lesson seen ; codex: 0 closed, 1 earned, 2 appeared in the menu, 3 visited
+  const veteran = () => ({ intro: true, arena: true, multi: true, wins: HARD_WINS, opened: [], decks: 0, codex: 3, played: [], trials: 0, mortelle: true, mythique: true, told: TOPICS.slice() });
   let s = null;
 
   function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
@@ -29,7 +31,8 @@ const MFProgress = (function () {
     try {
       const raw = JSON.parse(localStorage.getItem(KEY));
       if (raw) { s = { intro: !!raw.intro, wins: Math.max(0, raw.wins | 0), opened: Array.isArray(raw.opened) ? raw.opened : [], decks: raw.decks | 0, codex: raw.codex | 0, trials: raw.trials | 0,
-          arena: raw.arena === undefined ? !!raw.intro : !!raw.arena, multi: raw.multi === undefined ? raw.arena === undefined ? !!raw.intro : !!raw.arena : !!raw.multi, played: Array.isArray(raw.played) ? raw.played : [] };   // saved before these were earned one by one: what was open stays open
+          arena: raw.arena === undefined ? !!raw.intro : !!raw.arena, multi: raw.multi === undefined ? raw.arena === undefined ? !!raw.intro : !!raw.arena : !!raw.multi, played: Array.isArray(raw.played) ? raw.played : [],
+          told: Array.isArray(raw.told) ? raw.told : (raw.decks | 0) > 1 ? TOPICS.slice() : [] };   // saved before these were earned one by one: what was open stays open
         for (const level of Object.values(NEXT)) s[level] = raw[level] === undefined ? s.arena : !!raw[level];   // had the Arena when every level was open
         if (raw.arena === undefined && s.decks > 1) s.codex = Math.max(1, s.codex);   // and so does the Codex, which the lesson used to open
         if (s.arena && raw.trials === undefined) openTrials();   // had the Arena before the trials existed
@@ -72,6 +75,9 @@ const MFProgress = (function () {
     lessonDue: function () { return s.decks < 2; },
     lessonSeen: function () { s.decks = 2; save(); },
     lessonOver: openArena,   // finished, skipped or cut short, and the player has a deck of their own (js3d/deck-lesson.js)
+    /* Parts of the deck screens (TOPICS): already presented ? ; presented now, all of them without a name. */
+    TOPICS: TOPICS, told: (id) => s.told.indexOf(id) >= 0 || (typeof MFSettings !== 'undefined' && !!MFSettings.get('allCards')),
+    tell: function (id) { const l = (id ? [id] : TOPICS).filter((k) => s.told.indexOf(k) < 0); if (l.length) { s.told = s.told.concat(l); save(); } },
     /* A game of the Arena is over, won or lost. */
     arenaPlayed: function () { if (!s.arena) return; openTrials(); if (!s.multi) { s.multi = true; s.opened.push('multi'); save(); } },
     /* Codex: earned by the games played ; about to appear in the menu ; not visited yet. */

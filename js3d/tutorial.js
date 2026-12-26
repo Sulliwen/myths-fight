@@ -303,7 +303,7 @@ const Tutorial = (function () {
     b.title = S.folded ? tr('Rouvrir la fiche') : tr('Réduire la fiche'); b.setAttribute('aria-label', b.title); b.setAttribute('aria-expanded', String(!S.folded));
     if (S.folded) h.dataset.do = 'fold'; else delete h.dataset.do;   // the whole bar opens it again
   }
-  const glue = (t) => t.replace(/ ([:;!?])/g, '\u00A0$1');   // French punctuation stays on its line
+  const glue = (t) => t.replace(/ ([:;!?»])/g, '\u00A0$1').replace(/« /g, '«\u00A0');   // French punctuation stays on its line
   const paragraph = (t) => (Array.isArray(t) ? `<p class="mft-${t[0]}">${esc(glue(t[1]))}</p>` : `<p>${esc(glue(t))}</p>`);
   /* Athena's sheet, also that of the lesson on decks. o: { sub, title, text, goals, next, links: [[action, label]], fold, close, board } */
   const CROSS = 'M6 6L18 18M18 6L6 18', BARS = 'M8 5V19M16 5V19';

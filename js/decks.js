@@ -346,10 +346,10 @@ const MFCollection = (function () {
     /* What a new player has, and the cards of a starter deck: for js/unlocks.js. */
     fresh: fresh, starter: starterOf,
     reset: function () { s = fresh(); save(); },
-    /* Lesson on decks (js3d/deck-lesson.js): lent cards, those of the starter deck of Olympe and those of this deck. Nothing is saved until practice(null), which gives the player's own back. */
+    /* Lesson on decks (js3d/deck-lesson.js): a copy of the player's cards, with at least those of the deck n. Nothing is saved until practice(null), which gives their own back untouched. */
     practice: function (n) {
       if (!n) { if (kept) { s = kept; kept = null; } return; }
-      kept = kept || s; s = fresh(); s.skies = [FIRST]; s.own = starterOf(FIRST); for (const k in n) s.own[k] = Math.max(real(k), n[k]);
+      kept = kept || s; s = JSON.parse(JSON.stringify(kept)); for (const k in n) s.own[k] = Math.max(real(k), n[k]);
     },
   };
 })();
@@ -546,10 +546,11 @@ const MFDecks = (function () {
       tidyDivine(d);
       save();
     },
-    /* Lesson on decks: only the starter deck, that `change` prepares. Same rule as MFCollection.practice. */
-    practice: function (change) {
-      if (!change) { if (kept) { s = kept; kept = null; } return; }
-      const d = starter('olympe'); change(d.n); kept = kept || s; s = { decks: [d], cur: 'olympe', at: { olympe: d } };
+    /* Lesson on decks: a copy of the player's decks, to try things on. When the one on screen cannot be played, it shows the starter deck instead. Same rule as MFCollection.practice. */
+    practice: function (on) {
+      if (!on) { if (kept) { s = kept; kept = null; } return; }
+      const own = kept || s, l = JSON.parse(JSON.stringify(own.decks)), at = {}; for (const sky in own.at) at[sky] = l[own.decks.indexOf(own.at[sky])];
+      kept = own; s = { decks: l, cur: own.cur, at: at }; const d = cur(); if (!ready(d)) { d.n = starter(d.faction).n; d.p = {}; }
     },
     /* The starter deck, with the powers won: for whoever has no deck that can be played. */
     starterLines: (faction) => CARD_DECKS[faction].concat(divineLines(faction, divineCards(faction).filter((c) => MFCollection.hasPower(faction, c.ref)).map((c) => ({ kind: 'pouvoir', ref: c.ref, lv: MFCollection.grown(c.key, faction).level })))),

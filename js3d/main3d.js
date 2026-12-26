@@ -1351,7 +1351,7 @@ function drawRaReticle(g) {
 
 /* --- Boucle --- */
 // Tous les écrans de menu sont en HTML au-dessus du canvas (js/menu-ui.js, docs/07).
-MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, sandbox: startSandbox, tutorial: startTutorial, trial: startTrialGame, refuses: DeckLesson.refuses, deckLesson: DeckLesson.start, guard: DeckLesson.guard,
+MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, sandbox: startSandbox, tutorial: startTutorial, trial: startTrialGame, refuses: DeckLesson.refuses, deckLesson: DeckLesson.start, news: DeckLesson.waiting, guard: DeckLesson.guard,
   resume: resumeGame, leave: MFResume.drop, preload: (faction) => requestModels([faction], 1), loading: () => (modelsReady() ? (Duel.waiting() ? 1 : null) : modelsProgress()) } });
 AccountUI.init(); HUD3D.init(); Tutorial.init(); Trials3D.init(); Oar3D.init(); Pails3D.init(); Judgement3D.init(); Feats3D.init(); DeckLesson.init(); MFPanels.init();
 const TRY = (/[?&]essai=(\w+)/.exec(location.search) || [])[1];   // ?essai=asgard : straight into a duel with a pantheon still locked in the menu (docs/06)
@@ -1401,7 +1401,7 @@ const gameKind = () => (world.duel ? 'duel' : world.trial ? 'epreuve' : world.tu
 /* The screen the player has in front of them, for the administrators (docs/21 « Connexions »). A new screen needs its words in PLACES (js3d/admin-ui.js). */
 const DURING = { '': 'jeu', attente: 'attente', pause: 'pause', fin: 'fin', epilogue: 'fin' };   // screens that belong to a game: followed by its kind
 function place() {
-  if (MFIntro.playing()) return 'film'; if (bestiaireOpen()) return 'galerie'; if (DeckLesson.active()) return 'lecon';
+  if (MFIntro.playing()) return 'film'; if (bestiaireOpen()) return 'galerie'; if (DeckLesson.learning()) return 'lecon';
   const s = MFMenu.screen(), d = s === 'options' && inGame() ? 'pause' : MFUI.mode === 'menu' ? '' : DURING[s]; return d ? d + '-' + gameKind() : s;
 }
 function keepGame() { if (inGame() && modelsReady() && !MFReport.missing()) MFResume.save(world); }   // the page may be closing
