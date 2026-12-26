@@ -108,6 +108,8 @@ const MFMenu = (function () {
   const fresh = () => (game && MFIntro.playing() ? [] : modes().filter((m) => canPlay(m) && MFProgress.isNew(m.id)));   // cards about to turn over, one after the other
   const MAGIC_AT = 0.8, MAGIC_LATE = 1.3, MAGIC_IN = 0.9;   // s: the Codex appears, this long after the page or after the last card that turns over ; the lights gather, then the word shows (mfm-wisp)
 
+  const INVITE_AFTER = 2;   // s: the invitation to create an account lets the card turn over, or the Codex appear, first
+
   // Pantheons to come, face down: nothing to choose yet.
   const soon = (from) => `<ul class="mfm-soon" aria-label="${esc(tr('À venir'))}">${UPCOMING_SKIES.slice(from || 0).map((u) => `<li>${img('card-dos.jpg')}<span><b>${esc(u.nom)}</b><small>${esc(u.lieu)}</small><small>${esc(tr('À venir'))}</small></span></li>`).join('')}</ul>`;
 
@@ -498,8 +500,9 @@ const MFMenu = (function () {
     const home = s === 'accueil' || s === 'fresque'; news = home ? fresh() : [];
     magic = !home || !codexDue() ? 0 : s === 'accueil' && news.length ? MAGIC_LATE + (news.length - 1) * TURN_NEXT + 1.5 : MAGIC_AT;
     stage.innerHTML = VIEW_OF[s]();
+    if (home && game && !MFIntro.playing()) stage.insertAdjacentHTML('beforeend', AccountUI.invite(magic ? magic + INVITE_AFTER : s === 'accueil' && news.length ? TURN_AT + (news.length - 1) * TURN_NEXT + INVITE_AFTER : MAGIC_AT));
     if (magic) { MFProgress.codexShown(); setTimeout(() => { if (screen() === s) Sound.appear(MAGIC_IN); }, magic * 1000); }
-    paint();
+    paint(); if (game) AccountUI.point(stage);
     if (s === 'accueil') news.forEach((m, i) => chime(s, i, m.id));
     if (s === 'athena') { Sound.quest(MFQuests.waiting()); stage.querySelector('.mfm-play').focus({ preventScroll: true }); }
     if (s === 'jugement') Sound.quest('rame');
@@ -667,7 +670,8 @@ const MFMenu = (function () {
         if (Sound.isMuted()) Sound.toggleMute();
         Sound.setVolume(e.target.value / 100); paint();
       });
-      window.addEventListener('resize', () => { if (!root.hidden && stage.querySelector('.mfm-arena')) layoutFresco(); });
+      window.addEventListener('resize', () => { if (!root.hidden && stage.querySelector('.mfm-arena')) layoutFresco(); if (!root.hidden && game) AccountUI.point(stage); });
+      if (document.fonts) document.fonts.ready.then(() => { if (!root.hidden && game) AccountUI.point(stage); });   // the texts have their final size
       document.body.appendChild(root);
     },
     // Called every frame: shows the right screen, rebuilds it only when something it depends on changed.
@@ -679,7 +683,7 @@ const MFMenu = (function () {
       if (!now) { if (!root.hidden) { root.hidden = true; langOpen = false; built = ''; } return; }
       const key = now + '|' + MFI18N.getLang() + '|' + langOpen + '|' + MFProgress.stamp() + (game ? '.' + MFCollection.skiesOpen() : '') + (now === 'recompense' ? MFCollection.reward().sky + MFCollection.reward().power : now === 'arrivee' ? MFCollection.arrival().ref : now === 'butin' ? MFCollection.loot().id : now === 'guet' ? Duel.watch().got.length : '');
       if (key !== built || ((now === 'accueil' || now === 'fresque') && (codexDue() || fresh().length))) { build(); built = key; foeOpen = false; }
-      if (root.hidden) { root.hidden = false; paint(); }
+      if (root.hidden) { root.hidden = false; paint(); if (game) AccountUI.point(stage); }
       if (game && watched !== watch()) paint();
       if (now === 'attente' && game.world().duel && game.loading() === 1) root.querySelector('.mfm-wait p').textContent = tr('En attente du joueur adverse…');
       if (now === 'attente') root.querySelector('.mfm-wait b').style.transform = `scaleX(${game.loading()})`;

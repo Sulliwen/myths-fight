@@ -467,6 +467,16 @@
 @media (max-height: 540px) { .mfa { gap: 7px; padding: 12px 16px; } .mfa .is-hint { display: none; } }
 @media (max-width: 1200px) and (min-aspect-ratio: 4/5) { .mfm-tabs button:disabled { display: none; } } .is-fresque .mfm-links button { flex: none; white-space: nowrap; }   /* the link to the account makes the bar longer */
 @media (prefers-reduced-motion: reduce) { .mfm-join, .mfm-card { transition: none; } }
+/* The invitation to create an account points at that button. Its place and --tip (where the arrow is) come from AccountUI.point. */
+.mfm-invite { position: absolute; z-index: 4; width: min(max(290px, calc(var(--u) * 460)), calc(100vw - 16px)); border-radius: calc(var(--u) * 14); background: var(--paper); color: var(--ink); box-shadow: 0 14px 30px rgba(10, 4, 8, .6); animation: mfm-invite .35s var(--at, 0s) both ease-out; }
+.mfm-invite[hidden] { display: none; } @keyframes mfm-invite { from { opacity: 0; transform: translateY(10px); visibility: hidden; } }
+.mfm-invite > i { position: absolute; width: 20px; height: 20px; background: inherit; transform: rotate(45deg); right: -9px; top: calc(var(--tip) - 10px); } .mfm-invite.is-under > i { right: auto; left: calc(var(--tip) - 10px); top: -9px; }
+.mfm .mfm-invite-go { position: relative; z-index: 1; display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 44px 14px 14px; text-align: left; font-size: max(15px, calc(var(--u) * 20)); line-height: 1.3; }
+.mfm-invite-go img { flex: none; width: max(56px, calc(var(--u) * 84)); height: max(56px, calc(var(--u) * 84)); border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 3px #C9992E; } .mfm-invite-go > span > * { display: block; }
+.mfm-invite-go b { margin-bottom: 4px; font: 400 max(20px, calc(var(--u) * 30))/1.1 var(--title); color: #A3361A; } .mfm-invite-go em { margin-top: 7px; font-style: normal; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; } @media (hover: hover) { .mfm-invite-go:hover em { color: #A3361A; } }
+.mfm .mfm-invite-close { position: absolute; z-index: 2; right: 0; top: 0; width: 44px; height: 44px; } .mfm-invite-close svg { display: block; width: 18px; margin: auto; fill: none; stroke: #5E463D; stroke-width: 3; stroke-linecap: round; }
+.mfm :is(.mfm-join, .mfm-links button).is-shown { border-radius: calc(var(--u) * 12); outline: 3px solid var(--fire); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .mfm-invite { animation-duration: .01s; } }
 
 /* « Profil » (js3d/profile-ui.js), and the experience at the end of a game */
 .is-profil .mfm-bg img { height: 100%; object-position: 50% 30%; }

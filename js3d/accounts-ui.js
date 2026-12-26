@@ -15,6 +15,9 @@ const AccountUI = (function () {
   const why = (r) => ({ name: tr('Le nom doit avoir 3 à 16 lettres ou chiffres.'), taken: tr('Ce nom est déjà pris.'), bad: page === 'oubli' ? tr('Ce nom et ce code ne vont pas ensemble.') : page === 'creer' || page === 'connexion' ? tr('Ce nom et ce mot de passe ne vont pas ensemble.') : tr("Ce n'est pas le bon mot de passe."),
     locked: fill(tr("Trop d'essais. Réessayez dans {0} min."), r.wait), busy: tr("Trop d'essais. Réessayez dans {0} min.").replace('{0}', 1), auth: tr('Reconnectez-vous à votre compte.') })[r.no] || tr('Impossible de joindre le serveur. Réessayez dans un instant.');
 
+  const INVITE = 'compte', GAP = 18, EDGE = 8;   // INVITE: kept in `told` (js/progress.js) ; px between the button and the invitation, and to the edges of the screen
+  const invited = () => MFAccount.available() && !MFAccount.last() && MFProgress.unlocked('decks') && !MFProgress.told(INVITE);   // someone signed out has an account already
+
   /* --- Pages --- */
   const secret = (id, label, hint, fresh) => `<label for="${id}">${esc(label)}${hint ? ` <small>${esc(hint)}</small>` : ''}<span class="field"><input id="${id}" type="password" autocomplete="${fresh ? 'new' : 'current'}-password" maxlength="200"><button type="button" class="see" data-act="acc-see" data-id="${id}">${esc(tr('Voir'))}</button></span></label>`;
   const who = (hint) => `<label for="mfa-name">${esc(tr('Nom de joueur'))}${hint ? ` <small>${esc(hint)}</small>` : ''}<span class="field"><input id="mfa-name" autocomplete="username" autocapitalize="off" maxlength="16" spellcheck="false" value="${esc(typed)}"></span></label>`;
@@ -84,8 +87,20 @@ const AccountUI = (function () {
       if (link) return `<button type="button" class="mfm-tojoin" data-act="account">${esc(name || tr('Rejoindre les Dieux'))}</button>`;
       return `<button type="button" class="mfm-join${name ? ' is-in' : ''}" data-act="account">${LAUREL}<span><b>${esc(name || tr('Rejoindre les Dieux'))}</b><small data-acc-state>${esc(state())}</small></span></button>`;
     },
+    /* Athena points at that button once the introduction is over (docs/21): without an account, the progress is only kept here. Until it is closed, or the account opened. `at`: s before it shows. */
+    invite: (at) => (!invited() ? '' : `<aside class="mfm-invite" role="note" style="--at:${at}s"><button type="button" class="mfm-invite-go" data-act="account"><img src="assets/ui/menus/athena.jpg" alt="" draggable="false"><span><b>${esc(tr('Gardez votre progression'))}</b><span>${esc(tr("Elle n'est enregistrée que dans ce navigateur. Avec un compte, elle est sauvegardée et vous suit sur tous vos appareils."))}</span><em>${esc(tr('Créer un compte'))}</em></span></button>`
+      + `<button type="button" class="mfm-invite-close" data-act="acc-later" aria-label="${esc(tr('Fermer'))}" title="${esc(tr('Fermer'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18"/></svg></button><i aria-hidden="true"></i></aside>`),
+    /* Beside the button, or under it when it is at the top of the screen. The fresco of a small screen leaves the button out: the profile then leads to the account. */
+    point: function (stage) {
+      const box = stage.querySelector('.mfm-invite'); if (!box) return;
+      const to = ['.mfm-join[data-act="account"]', '.mfm-tojoin', '[data-act="profile"]'].map((q) => stage.querySelector(q)).find((e) => e && e.offsetWidth); if (!to) { box.hidden = true; return; }
+      const W = stage.clientWidth, H = stage.clientHeight, o = stage.getBoundingClientRect(), r = to.getBoundingClientRect(), x = r.left - o.left, y = r.top - o.top, w = box.offsetWidth, h = box.offsetHeight, fit = (v, size, room) => Math.max(EDGE, Math.min(room - size - EDGE, v));
+      const beside = x - w - GAP >= EDGE && y > H * 0.2, left = beside ? x - w - GAP : fit(x + r.width / 2 - w / 2, w, W), tip = y + r.height * 0.3, top = beside ? fit(tip + 34 - h, h, H) : y + r.height + GAP;   // beside: upwards, over the painting rather than the cards
+      box.classList.toggle('is-under', !beside); box.style.left = left + 'px'; box.style.top = top + 'px';
+      box.style.setProperty('--tip', (beside ? tip - top : x + r.width / 2 - left) + 'px'); to.classList.add('is-shown');
+    },
     laurel: LAUREL, state: state,   // for the profile (js3d/profile-ui.js)
-    open: function () { page = start(); typed = MFAccount.last(); sure = false; },
+    open: function () { if (invited()) MFProgress.tell(INVITE); page = start(); typed = MFAccount.last(); sure = false; },
     /* The two progresses come before any page of the menu. */
     urgent: () => { const t = MFAccount.two(); return !!t && !t.entering; },
     page: function () {
@@ -107,7 +122,8 @@ const AccountUI = (function () {
     },
     act: function (name, id, el) {
       if (shut && name !== 'acc-see') return;
-      if (name === 'acc-go') { const n = document.getElementById('mfa-name'); if (n) typed = n.value.trim(); if (id === 'donnees') from = page; show(id); }
+      if (name === 'acc-later') { MFProgress.tell(INVITE); document.querySelectorAll('.mfm-invite').forEach((e) => e.remove()); document.querySelectorAll('.is-shown').forEach((e) => e.classList.remove('is-shown')); }
+      else if (name === 'acc-go') { const n = document.getElementById('mfa-name'); if (n) typed = n.value.trim(); if (id === 'donnees') from = page; show(id); }
       else if (name === 'acc-see') { const i = document.getElementById(id), on = i.type === 'password'; i.type = on ? 'text' : 'password'; el.textContent = on ? tr('Cacher') : tr('Voir'); }
       else if (name === 'acc-copy') { const no = () => { el.textContent = tr('À noter à la main'); }; if (navigator.clipboard) navigator.clipboard.writeText(code).then(() => { el.textContent = tr('Copié'); }, no); else no(); }
       else if (name === 'acc-noted') { if (!document.getElementById('mfa-noted').checked) { document.querySelector('.mfa .check').classList.add('is-asked'); return; } code = ''; if (MFAccount.two()) show('choix'); else home(tr('Progression enregistrée')); }
