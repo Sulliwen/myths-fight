@@ -186,6 +186,7 @@ function requestModels(factions, upTo) {
     for (const tier in d.tiers) building(factions[i], TIER_NEED[tier] || 1, id + '@' + tier, d.tiers[tier], invalidateBuildings);   // variantes par palier (Sphinx)
   }
   for (const fac of factions) if (SANCTUARY_MODELS[fac]) building(fac, 1, 'sanc_' + fac, SANCTUARY_MODELS[fac], invalidateSanctuaires);
+  for (const fac of factions) if (LAND_MODELS[fac]) wantModel(fac, 1, 'land_' + fac, LAND_MODELS[fac], (gltf) => Land3D.props(fac, gltf.scene));
   for (const fac of factions) if (POWER_MODELS[fac]) wantModel(fac, 1, 'powers_' + fac, POWER_MODELS[fac], (gltf) => Powers3D.props(gltf.scene));
   for (const fac of factions) if ((POWER_MODELS[fac] || {}).harmony) wantModel(fac, 1, 'harmony_' + fac, POWER_MODELS[fac].harmony, (gltf) => Powers3D.props(gltf.scene));   // docs/01
   for (const fac of factions) { const L = (POWER_MODELS[fac] || {}).beasts; for (const k in L) wantModel(fac, 1, 'beast_' + k, L[k], (gltf) => { prepareUnitScene(gltf.scene); Powers3D.beast(k, gltf, L[k]); }); }

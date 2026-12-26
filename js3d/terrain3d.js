@@ -34,60 +34,11 @@ const TERRAIN_EXPOSURE = 0.7;
 function _col(hex) { return new THREE.Color(hex).multiplyScalar(TERRAIN_EXPOSURE); }
 function _mix(a, b, t) { return a.clone().lerp(b, t); }
 
-/* --- Geometry helpers: non-indexed, flat normals, per-face vertex colours --- */
-// Jitter vertices by a hash of their POSITION (shared corners move together → no cracks).
-function _jitter(geo, amt, seed, keepBottom) {
-  const p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    if (keepBottom && y <= keepBottom) continue;
-    const kx = Math.round(x * 97), ky = Math.round(y * 97), kz = Math.round(z * 97);
-    p.setXYZ(i, x + (_th(kx, ky + kz * 31, seed) - 0.5) * amt, y + (_th(ky, kz + kx * 17, seed + 1) - 0.5) * amt, z + (_th(kz, kx + ky * 13, seed + 2) - 0.5) * amt);
-  }
-  return geo;
-}
-// Colour a geometry: `colorFn(cx, cy, cz, face)` → THREE.Color, or a fixed colour (+ per-face brightness jitter).
-function _paint(geo, color, jit, seed) {
-  const g = geo.index ? geo.toNonIndexed() : geo;
-  if (g.attributes.uv) g.deleteAttribute('uv');
-  g.computeVertexNormals();
-  const p = g.attributes.position, n = p.count, c = new Float32Array(n * 3);
-  const fixed = typeof color === 'function' ? null : _col(color);
-  for (let f = 0; f < n; f += 3) {
-    const cx = (p.getX(f) + p.getX(f + 1) + p.getX(f + 2)) / 3, cy = (p.getY(f) + p.getY(f + 1) + p.getY(f + 2)) / 3, cz = (p.getZ(f) + p.getZ(f + 1) + p.getZ(f + 2)) / 3;
-    const base = fixed || color(cx, cy, cz, f / 3);
-    const k = 1 + (_th(f, 3, seed || 0) - 0.5) * (jit || 0);
-    for (let v = 0; v < 3; v++) { c[(f + v) * 3] = base.r * k; c[(f + v) * 3 + 1] = base.g * k; c[(f + v) * 3 + 2] = base.b * k; }
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-  return g;
-}
-// Merge painted geometries (each optionally transformed by a Matrix4) into one BufferGeometry.
-function _merge(parts) {
-  let n = 0; for (const pt of parts) n += pt.g.attributes.position.count;
-  const P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3);
-  let o = 0;
-  for (const pt of parts) {
-    const g = pt.m ? pt.g.clone().applyMatrix4(pt.m) : pt.g;
-    P.set(g.attributes.position.array, o * 3); N.set(g.attributes.normal.array, o * 3); C.set(g.attributes.color.array, o * 3);
-    o += g.attributes.position.count;
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(P, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(C, 3));
-  g.computeBoundingSphere();
-  return g;
-}
-const _Q = new THREE.Quaternion(), _E = new THREE.Euler(), _V = new THREE.Vector3(), _S = new THREE.Vector3();
+const _Q = new THREE.Quaternion(), _E = new THREE.Euler();
 function _tm(x, y, z, rx, ry, rz, sx, sy, sz) {
   _E.set(rx || 0, ry || 0, rz || 0); _Q.setFromEuler(_E);
   return new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), _Q, new THREE.Vector3(sx || 1, sy == null ? (sx || 1) : sy, sz == null ? (sx || 1) : sz));
 }
-const _cyl = (rt, rb, h, s, closed) => new THREE.CylinderGeometry(rt, rb, h, s || 6, 1, !closed);   // open-ended by default (caps hidden: −40 % tris)
-const _cone = (r, h, s, closed) => new THREE.ConeGeometry(r, h, s || 6, 1, !closed);
-const _ico = (r) => new THREE.IcosahedronGeometry(r, 0);
-const _box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 
 /* --- Layout derived from the SIM data (stays in sync if BUILD_ZONE / MAP_W / laneHalf change) --- */
 function terrainLayout() {

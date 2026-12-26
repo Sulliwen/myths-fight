@@ -7,22 +7,24 @@ assets/models/
   <faction>/                 # olympe, asgard, khemet, svarga (au fil des modélisations)
     creatures/   *.glb        # modèles d'unités finaux (riggés/animés) chargés par le jeu
     buildings/   *.glb        # modèles de bâtiments finaux chargés par le jeu
+    decor/       decor.glb    # plantes, pierres, pont, monuments et horizon du pays, un fichier par panthéon
     powers/      *.glb        # objets des pouvoirs divins (Olympe, Khemet, Asgard, Svarga), un fichier par panthéon
   placeholders/  *.glb        # modèles tiers temporaires pour les unités pas encore modélisées
   sources/<faction>/<id>/     # fichiers de travail (mesh T-pose, FBX, clips Mixamo) — NON chargés
   NOTICE.md
 ```
 
-Le jeu (`js3d/render3d.js`) ne charge que `*/creatures/*.glb`, `*/buildings/*.glb`, `*/powers/*.glb` et
+Le jeu (`js3d/render3d.js`) ne charge que `*/creatures/*.glb`, `*/buildings/*.glb`, `*/powers/*.glb`, `*/decor/*.glb` et
 `placeholders/*.glb`. Le dossier `sources/` est de la traçabilité (re-rig, ré-export), pas un asset.
 
 ---
 
 ## Maison (création Myths Fight)
 
-### Terrain du rendu 3D (2026-12-16)
+### Terrain du rendu 3D (2026-12-26)
 
-- Aucun fichier d’asset : le sol, la route, le dallage, la rivière, le pont, le décor (arbres, rochers, ruines…), les montagnes et les nuages sont **générés par code** à chaque partie (`js3d/terrain3d.js`, création originale Myths Fight, libre). Aucune texture ni modèle tiers.
+- Sol, route, parvis, rivière et relief : calculés par le jeu (`js3d/land-shader.js`, `js3d/land3d.js`), aucun fichier.
+- Plantes, pierres, objets du bord des routes, ponts, monuments, montagnes et nuages (`<faction>/decor/decor.glb`) : création originale Myths Fight, sculptée par script dans Blender 4.5 (`sources/decor/`). Couleurs portées par le maillage, aucune texture, aucun modèle tiers ni généré.
 
 ### Objets des pouvoirs divins des quatre panthéons (2026-12-25)
 
