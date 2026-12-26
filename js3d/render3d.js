@@ -172,7 +172,7 @@ function requestModels(factions, upTo) {
   const unit = (fac, need, id, key, def) => {
     if (need <= upTo) wantModel(fac, need, key, def, (gltf) => { prepareUnitScene(gltf.scene); loadedModels[key] = { scene: gltf.scene, animations: gltf.animations, def: def }; invalidateUnits(id); });
   };
-  const building = (fac, need, key, def, then) => { if (need <= upTo) wantModel(fac, need, 'b:' + key, def, (gltf) => { loadedBuildingModels[key] = { scene: gltf.scene, def: def }; then(key); }); };
+  const building = (fac, need, key, def, then) => { if (need <= upTo) wantModel(fac, need, 'b:' + key, def, (gltf) => { paintPlot(gltf.scene); loadedBuildingModels[key] = { scene: gltf.scene, def: def }; then(key); }); };
   for (const id in UNIT_MODELS) {
     const base = UNIT_MODELS[id], i = of(id); if (i < 0) continue;   // neu_* : animals of the gallery, never in a game
     const fac = factions[i];

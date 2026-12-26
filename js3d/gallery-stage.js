@@ -120,6 +120,7 @@ const GalleryStage = (function () {
         if (w && w.normalized) { const max = w.array instanceof Uint8Array ? 255 : 65535; o.geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(Float32Array.from({ length: w.count * 4 }, (_, k) => [w.getX, w.getY, w.getZ, w.getW][k % 4].call(w, k >> 2) / max), 4)); }
         for (const m of [].concat(o.material)) { m.side = THREE.DoubleSide; m.shadowSide = THREE.DoubleSide; m.envMapIntensity = 0.55; if (m.userData.mfDisplayTexture && m.map) m.map.encoding = THREE.LinearEncoding; }   // as in render3d.js
       });
+      paintPlot(gltf.scene);
       return gltf;
     });
     files.set(url, p); p.catch(() => files.delete(url));

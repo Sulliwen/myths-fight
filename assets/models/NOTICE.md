@@ -24,6 +24,7 @@ Le jeu (`js3d/render3d.js`) ne charge que `*/creatures/*.glb`, `*/buildings/*.gl
 ### Terrain du rendu 3D (2026-12-26)
 
 - Sol, route, parvis, rivière et relief : calculés par le jeu (`js3d/land-shader.js`, `js3d/land3d.js`), aucun fichier.
+- Plantes et pierres des socles de bâtiments (pièce `decor` de `*/buildings/*.glb`) : mêmes sculptures originales (`sources/decor/nature.py`).
 - Plantes, pierres, objets du bord des routes, ponts, monuments, montagnes et nuages (`<faction>/decor/decor.glb`) : création originale Myths Fight, sculptée par script dans Blender 4.5 (`sources/decor/`). Couleurs portées par le maillage, aucune texture, aucun modèle tiers ni généré.
 
 ### Objets des pouvoirs divins des quatre panthéons (2026-12-25)

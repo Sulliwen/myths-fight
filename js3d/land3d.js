@@ -42,8 +42,6 @@ const Land3D = (function () {
   const kits = {}, WHITE = new THREE.Color(1, 1, 1);
   function props(fac, root) { const k = kits[fac] = {}; root.traverse((o) => { if (o.isMesh) k[o.name] = o.geometry; }); }
   const model = (K, name, far) => { const k = kits[K] || {}; return (far && k[name + '_far']) || k[name]; };
-  /* leaves are single faces lit as one round crown: the same light on both sides */
-  function paint(o) { const m = new THREE.MeshLambertMaterial(Object.assign({ vertexColors: true, side: THREE.DoubleSide, shadowSide: THREE.BackSide }, o)); m.onBeforeCompile = (h) => { h.fragmentShader = h.fragmentShader.replace(/gl_FrontFacing/g, 'true'); }; return m; }
 
   /* what grows where: river edge, open ground, woods (kind, weight) */
   const FLORA = {
@@ -78,7 +76,7 @@ const Land3D = (function () {
     const uni = { uP: { value: pad(ids.flatMap((f) => LAND_PAL[f].map(V3)), 114, new THREE.Vector3()) }, uK: { value: pad(ids.map((f) => LAND_KINDS.indexOf(f)), 6, 0) }, uR: { value: pad(roads.map((R) => new THREE.Vector4(R.x, R.z, R.c, R.s)), 3, new THREE.Vector4()) }, uC: { value: pad(sides.map(court), 6, new THREE.Vector4()) },
       uN: { value: roads.length }, uM: { value: mids.length }, uMid: { value: pad(mids, 2, 0) }, uHalfW: { value: MAP_WORLD_W / 2 }, uZ: { value: pad(L.zones.map((z) => new THREE.Vector4(z.x0, z.x1, z.z0, z.z1)), 4, new THREE.Vector4(1, 0, 1, 0)) },
       uSanc: { value: new THREE.Vector2(L.sanc[0], L.sanc[1]) }, uRoad: { value: L.roadHalf }, uEnd: { value: L.roadEnd }, uTime: { value: 0 }, uL: { value: pad(L.lakes.map((q) => new THREE.Vector4(...q)), 2, new THREE.Vector4(0, 0, 1, 1)) }, uNL: { value: L.lakes.length }, uLite: { value: lite ? 1 : 0 }, uBend: { value: siege ? 1 : 0 } };
-    const land = landMaterial('land', uni), vc = paint(); TERRAIN.mats = [land, vc];
+    const land = landMaterial('land', uni), vc = sculptPaint(); TERRAIN.mats = [land, vc];
 
     /* ground (smooth, shared vertices) + flat strip carrying the road over the bridge */
     const axis = (lim, cut, mid) => { const a = [], st = lite ? 1.6 : 1.15; for (let v = 0; v < lim;) { a.push(v); v += v < cut ? st : 3.2; } a.push(lim); return a.slice(1).reverse().map((v) => mid - v).concat(a.map((v) => mid + v)); };
@@ -131,7 +129,7 @@ const Land3D = (function () {
       solid(set(model(K, 'temple'), vc, px - (K === 'khemet' ? 3 : 0), Math.max(0, Math.min(H(px, pz), 0.8)) - 0.05, pz - (K === 'khemet' ? 4 : 1), K === 'svarga' ? (e ? Math.PI + 0.35 : -0.35) : 0)); if (war) return;   // the stairs of Svarga look at the river
       const f = set(model(K, 'far'), vc, d * 50, 2, -92); if (f) f.scale.x = d;
       if (model(K, 'bifrost')) { const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false, fog: false }); set(model(K, 'bifrost'), m, d * 34, 0, -104); TERRAIN.mats.push(m); } });
-    { const r = makeRNG(seed * 7 + 3), cm = paint({ emissive: new THREE.Color('#5a6470') }), many = {}, one = (K, name, m, ...q) => { const id = K + name; (many[id] = many[id] || { geo: model(K, name), m: m, l: [] }).l.push(_tm(...q)); }; TERRAIN.mats.push(cm);
+    { const r = makeRNG(seed * 7 + 3), cm = sculptPaint({ emissive: new THREE.Color('#5a6470') }), many = {}, one = (K, name, m, ...q) => { const id = K + name; (many[id] = many[id] || { geo: model(K, name), m: m, l: [] }).l.push(_tm(...q)); }; TERRAIN.mats.push(cm);
       for (let i = 0; i < 44; i++) { const a = i / 44 * 6.2832 + (r() - 0.5) * 0.1, back = i % 2, R = (back ? 146 : 124) + r() * 10, x = mx + Math.cos(a) * (R + ex), z = mz + Math.sin(a) * (R * 0.92 + ez), l = terrainLocal(x, z, L), k = (back ? 1.05 : 0.62) + r() * 0.35; one(F(l.r * 2 + (l.x > 0 ? 1 : 0)), i % 3 ? 'mountain' : 'mountain2', vc, x, -2, z, 0, r() * 6, 0, k, k * (0.85 + r() * 0.35), k); }
       for (let i = 0; i < 26; i++) { const a = i / 26 * 6.2832 + r() * 0.2, R = 132 + r() * 26, k = 0.7 + r() * 0.8; one(F(i % 2), i % 3 ? 'cloud' : 'cloud2', cm, mx + Math.cos(a) * (R + ex), 34 + r() * 24, mz + Math.sin(a) * (R + ez), 0, -a + Math.PI / 2 + (r() - 0.5) * 0.5, 0, k * 1.2, k * 0.85, k); }
       for (const id in many) { const q = many[id]; if (!q.geo) continue; const im = new THREE.InstancedMesh(q.geo, q.m, q.l.length); q.l.forEach((m, i) => { im.setMatrixAt(i, m); im.setColorAt(i, WHITE); });   // a tint for all: three.js keeps one program for a material, with or without tints

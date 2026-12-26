@@ -587,6 +587,17 @@ const SANCTUARY_MODELS = {
   svarga: { url: 'assets/models/svarga/buildings/mont_meru.glb', height: 5.4, yaw: Math.PI / 2 },   // Mont Meru
 };
 
+/* The paint of the sculpted plants and stones, in the land and around the buildings: their colours are in the file, and a leaf is
+ * a single face lit as one round crown, with the same light on both sides. */
+function sculptPaint(o) {
+  const m = new THREE.MeshLambertMaterial(Object.assign({ vertexColors: true, side: THREE.DoubleSide, shadowSide: THREE.BackSide }, o));
+  m.onBeforeCompile = (h) => { h.fragmentShader = h.fragmentShader.replace(/gl_FrontFacing/g, 'true'); };
+  return m;
+}
+/* A building file keeps its plants and stones in one mesh whose material is named `decor` (assets/models/sources/decor/nature.py). */
+let plotPaint = null;
+function paintPlot(root) { root.traverse((o) => { if (o.isMesh && o.material.name === 'decor') o.material = plotPaint = plotPaint || sculptPaint({ name: 'decor' }); }); }
+
 /* Résolution d'un modèle d'unité : racine ← ranks[tier] ← byRank[rankNum] (fusion superficielle, cf. en-tête de UNIT_MODELS).
  *   tier    : 'mortel' | 'mythique' | 'legendaire' (palier du rang, tierOfRank de js/data.js) ; absent → racine seule.
  *             ('mythologique' est aussi accepté pour lire directement l'entrée des rangs 5-6)
