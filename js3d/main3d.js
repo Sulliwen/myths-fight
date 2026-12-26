@@ -1308,7 +1308,7 @@ function cameraScroll(dt) {
   for (const code of panKeys) { kx += PAN_KEYS[code][0]; ky += PAN_KEYS[code][1]; }   // deux flèches opposées s'annulent
   if (!panH) kx = 0;
   if (!panV) ky = 0;
-  if (!MFUI.overHud && MFUI.mx > -9999) {   // la souris posée sur un panneau du HUD ne défile pas, ni un doigt levé (-9999) ; le clavier, si
+  if (!MFUI.overHud && !Harmony3D.pressing() && MFUI.mx > -9999) {   // appuyer sur un fragment près du bord ne défile pas ; la souris posée sur un panneau du HUD ne défile pas, ni un doigt levé (-9999) ; le clavier, si
     const W = window.innerWidth, H = window.innerHeight;
     // sur un même axe, le clavier l'emporte sur la souris : les vitesses ne s'additionnent pas
     if (panH && !kx) { if (MFUI.mx <= EDGE_SCROLL_PX) panDir = -1; else if (MFUI.mx >= W - EDGE_SCROLL_PX) panDir = 1; }

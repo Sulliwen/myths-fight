@@ -1,16 +1,17 @@
 /* =====================================================================
  * Myths Fight 3D — tutorial.js
  * The introduction (docs/06 « Introduction »): a real match, Olympus against Khemet, that Athena explains step by step.
- * The lesson on decks (js3d/deck-lesson.js) borrows her sheet from here.
+ * The lesson on decks (js3d/deck-lesson.js) borrows her sheet from here. A match of the Arena may borrow the whole of it for a few steps: brief().
  * The rules are those of sim.js. This file only stops time while she speaks, stages the enemy, hands out the gold a
  * step needs, and refuses the orders that would skip a lesson.
  * One sheet, one idea: its title, its text and its goals say the same thing. What can wait is not a lesson: it is a piece of advice of the
  * last battle (tip), given when it is of use.
  *
  * A step: { part, title, text, … } — see STEPS. With goals it ends when they are all met ; without, on « Continuer ».
- *   live   time runs (otherwise the world is still)      cam    where the view goes : { x, y, zoom = share of the usual width }
+ *   live   time runs (otherwise the world is still)      cam    where the view goes : { x, y, zoom = share of the usual width }, or { x, y, width } as is
  *   spot   selector of the HUD element lit up, or '#' and a part of the cards (Cards3D.rect)            pin    place of the world under the arrow : { x, y, h }
  *   allow  orders accepted : true, or { card (its key, js/decks.js), pile, draw, power, cast }      gold   gold the player is sure to have
+ *   aloft  what the arrow shows floats: her sheet keeps clear of its tip, not of the ground below
  *   right  her sheet starts on the right; it changes side by itself when it hides the target (`at`, else `pin`)
  *   board  large sheet in the middle                     enter / tick   what happens in the world      draws  the free draw runs
  * The player has the starter deck (docs/18). The lesson chooses the opening hand, OPENING, and holds the draws until it explains them.
@@ -218,22 +219,25 @@ const Tutorial = (function () {
   /* --- Progress of the lesson --- */
   const esc = (s) => MFMenu.esc(s);
   let on = false, at = -1, S = null, fly = null;
-  const step = () => (on ? STEPS[at] : null);
+  let list = STEPS, brief = null;   // steps under way ; brief: { steps, sub, skip, done }, a short lesson in the middle of a match (js3d/harmony3d.js). It touches nothing but time, orders and the view
+  const step = () => (on ? list[at] : null);
   const veiled = (s) => !s.goals;   // she speaks: the game takes no order
   const goalsOf = (s) => (s.goals ? s.goals() : []);
   function go(i, w) {
-    const s = STEPS[at = i]; S = { t: 0, check: 0, done: [], flip: !!s.right && !tall(), folded: false };   // folded: her sheet is a small bar, until the next step
+    const s = list[at = i]; S = { t: 0, check: 0, done: [], flip: !!s.right && !tall(), folded: false };   // folded: her sheet is a small bar, until the next step
     cancelPlacing(); if (Cards3D.busy()) Cards3D.cancel(); while (DivineUI.back()); MFUI.divineMode = null; MFUI.buildMenu = false; MFUI.toastT = 0;
     if (s.enter) s.enter(w, S);
-    if (s.cam) { const c = s.cam(w); const low = window.innerHeight < 540, z = defaultZoom(window.innerWidth) * Math.max(c.zoom || 1, low ? LOW_SCREEN : 0); fly = { x: framedPanX(wx(c.x), z), z: low && c.y !== undefined ? wz(c.y) : 0, zoom: z, t: 0 }; }   // y: depth to look at on a low screen, where the dwellings slide under the top bar
+    if (s.cam) { const c = s.cam(w); const low = window.innerHeight < 540, z = c.width || defaultZoom(window.innerWidth) * Math.max(c.zoom || 1, low ? LOW_SCREEN : 0); fly = { x: c.width ? wx(c.x) : framedPanX(wx(c.x), z), z: low && c.y !== undefined ? wz(c.y) : 0, zoom: z, t: 0 }; }   // y: depth to look at on a low screen, where the dwellings slide under the top bar
   }
-  function next() { if (on && at < STEPS.length - 1) { Sound.select(); go(at + 1, world); } }
+  function next() { if (on && at < list.length - 1) { Sound.select(); go(at + 1, world); } }
+  function teach(o) { on = true; brief = o; list = o.steps; go(0, world); }
+  function endBrief() { const b = brief; reset(false); MFUI.overHud = false; b.done(); }
   /* The player has seen enough: same reward as the end of the last lesson, then the main menu. */
-  function leave() { if (!on) return; Sound.select(); MFProgress.finishIntro(); reset(false); MFUI.overHud = false; MFUI.mode = world.fromCodex ? 'codex' : 'menu'; }
-  function reset(start) { on = !!start; at = -1; S = null; fly = null; }
+  function leave() { if (!on) return; Sound.select(); if (brief) { endBrief(); return; } MFProgress.finishIntro(); reset(false); MFUI.overHud = false; MFUI.mode = world.fromCodex ? 'codex' : 'menu'; }
+  function reset(start) { on = !!start; at = -1; S = null; fly = null; brief = null; list = STEPS; shown = ''; }
   function flyOn(dt) {
     if (!fly) return;
-    if (fly.set && !veiled(STEPS[at]) && (Math.abs(panX - fly.set[0]) > 0.01 || Math.abs(zoom - fly.set[1]) > 0.01)) { fly = null; return; }   // the player took the view
+    if (fly.set && !veiled(list[at]) && (Math.abs(panX - fly.set[0]) > 0.01 || Math.abs(zoom - fly.set[1]) > 0.01)) { fly = null; return; }   // the player took the view
     const k = 1 - Math.exp(-4.5 * dt); fly.t += dt;
     setZoom(zoom + (fly.zoom - zoom) * k); panX += (fly.x - panX) * k; panZ += (fly.z - panZ) * k; clampPan(); fitCamera(); fly.set = [panX, zoom];
     if (fly.t > FLY_T) fly = null;
@@ -242,18 +246,20 @@ const Tutorial = (function () {
   function tick(w, dt) {
     if (!on) return true;
     if (at < 0) { w.players.left.lesson = true; openingHand(w); go(0, w); }   // `lesson`: the MAX button of the debug mode has no effect here (spellsDebug, sim.js)
-    const s = STEPS[at], p = w.players.left;
+    const s = list[at], p = w.players.left;
     flyOn(dt); S.t += dt;
-    if (s.gold && !S.check) p.gold = Math.max(p.gold, s.gold());
-    if (!s.draws && !s.last) p.cards.drawT = CFG.cards.drawEvery;
-    if (s.part < 6) p.cards.divine.t = 0;   // the divine pile waits for its lesson
+    if (!brief) {
+      if (s.gold && !S.check) p.gold = Math.max(p.gold, s.gold());
+      if (!s.draws && !s.last) p.cards.drawT = CFG.cards.drawEvery;
+      if (s.part < 6) p.cards.divine.t = 0;   // the divine pile waits for its lesson
+    }
     if (s.tick) s.tick(w, S, dt);
-    guard(w, !!s.last);
+    if (!brief) guard(w, !!s.last);
     if (s.goals && !s.last) {
       S.done = goalsOf(s).map(([, met], i) => S.done[i] || !!met(w, S));
-      if (S.done.every(Boolean)) { if (!S.check) Sound.upgrade(); S.check += dt; if (S.check > CHECK_T) go(at + 1, w); }
+      if (S.done.every(Boolean)) { if (!S.check) Sound.upgrade(); S.check += dt; if (S.check > CHECK_T) { if (at < list.length - 1) go(at + 1, w); else { endBrief(); return true; } } }
     }
-    return !!STEPS[at].live || !!S.struck;   // the bolt falls at once
+    return !!list[at].live || !!S.struck || (!!brief && S.check > 0);   // the bolt falls at once
   }
   /* An order of the player: true (and says why) when the lesson does not accept it now. */
   function refuses(kind, arg) {
@@ -279,7 +285,7 @@ const Tutorial = (function () {
     const r = els.say.getBoundingClientRect(), t = s.spot && box(s.spot(world, S) || 'x-none');
     if (t && Math.max(0, Math.min(r.right, t.l + t.w) - Math.max(r.left, t.l)) * Math.max(0, Math.min(r.bottom, t.t + t.h) - Math.max(r.top, t.t)) > t.w * t.h * COVERED) { if (MFPanels.moved(els.say)) { MFPanels.home(els.say); return; } S.flip = !S.flip; S.swapped = true; return; }
     const a = s.at ? s.at(world) : s.pin && s.pin(world, S); if (!a) return;
-    const q = project(a.x, a.y, 0);
+    const q = project(a.x, a.y, s.aloft ? a.h : 0);
     if (q.vis && q.x > r.left - CLEAR && q.x < r.right + CLEAR && q.y > r.top - CLEAR && q.y < r.bottom + CLEAR) { if (MFPanels.moved(els.say)) { MFPanels.home(els.say); return; } S.flip = !S.flip; S.swapped = true; }
   }
   let root = null, els = {}, shown = '';
@@ -316,8 +322,8 @@ const Tutorial = (function () {
       + `<footer><div>${o.links.map(([act, label]) => `<button type="button" class="mft-leave" data-do="${act}">${esc(label)}</button>`).join('')}</div>${o.next ? `<button type="button" class="mft-next" data-do="next">${esc(o.next)}</button>` : ''}</footer>`;
   }
   function render(s) {
-    els.say.innerHTML = sheet({ sub: fill(tr('Leçon {0} sur {1}'), s.part, PARTS), title: s.title(), text: s.text(world, S), goals: s.goals && goalsOf(s), next: !s.goals || s.free ? (s.next ? s.next() : tr('Continuer')) : '',
-      links: [['leave', tr("Terminer l'introduction")]], fold: !s.wide, board: s.board && s.board() });
+    els.say.innerHTML = sheet({ sub: brief ? brief.sub() : fill(tr('Leçon {0} sur {1}'), s.part, PARTS), title: s.title(), text: s.text(world, S), goals: s.goals && goalsOf(s), next: !s.goals || s.free ? (s.next ? s.next() : tr('Continuer')) : '',
+      links: [['leave', brief ? brief.skip() : tr("Terminer l'introduction")]], fold: !s.wide, board: s.board && s.board() });
     root.classList.toggle('is-wide', !!s.wide); root.classList.toggle('is-veiled', veiled(s));
     syncFold();
     els.say.style.animation = 'none'; void els.say.offsetWidth; els.say.style.animation = '';
@@ -350,9 +356,9 @@ const Tutorial = (function () {
   return {
     init: init, reset: reset, tick: tick, sync: sync, refuses: refuses, key: key,
     active: () => on, sheet: sheet, box: box, touch: touch,
-    leave: leave,
-    holdsCamera: () => on && veiled(STEPS[Math.max(0, at)]),
-    aiSleeps: () => on && !(at >= 0 && STEPS[at].last),
+    leave: leave, brief: teach,
+    holdsCamera: () => on && veiled(list[Math.max(0, at)]),
+    aiSleeps: () => on && !brief && !(at >= 0 && list[at].last),
     // For the tests and the capture tools
     STEPS: STEPS, camp: camp, troop: troop, awake: awake, guard: guard, step: () => at, jump: (i) => go(i, world),
   };

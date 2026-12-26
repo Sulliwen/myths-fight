@@ -1,7 +1,8 @@
 /* =====================================================================
  * Myths Fight 3D — harmony3d.js
  * Harmony of the spheres (docs/01): the sounding object of each side, in two fragments, floating over the Sanctuary or over the building that carries one ;
- * laying a fragment (drag it, or touch it then a building ; also a button of the sheet) ; the range on the ground ; the word heard when one breaks.
+ * laying a fragment (drag it, or touch it then a building ; also a button of the sheet) ; the range on the ground ; the word heard when one breaks ;
+ * the first time, in the Arena, Athena explains it (lesson).
  * Rules: js/sim.js (layFragment, fragmentFalls…) ; numbers: CFG.harmony ; the sphere itself: FX3.harmonie (js3d/powers3d.js) ; models: assets/models/sources/pouvoirs/harmonie.py.
  * ===================================================================== */
 const Harmony3D = (function () {
@@ -150,6 +151,31 @@ const Harmony3D = (function () {
       g.lineWidth = px / 7; g.strokeStyle = 'rgba(30,20,12,.72)'; g.strokeText(w.text, q.x, q.y); g.fillStyle = w.c; g.fillText(w.text, q.x, q.y); g.restore();
     }
   }
+  /* Athena explains it once per player (docs/01, docs/06), as soon as a building can carry a fragment: time stops, she shows the object, then has a fragment laid. Arena only, never online. */
+  const LESSON = 'harmonie', LOOK_T = 2;   // LOOK_T: s to see the building stand before she speaks
+  /* The view: the object on the left, clear of the HUD, her sheet on the right (below on a phone held upright), and room for a building `far` from the Sanctuary. */
+  function look(far) {
+    const W = window.innerWidth, H = window.innerHeight, x = player().sanctuaire.x, w = Math.min(ZOOM_MAX, Math.max(defaultZoom(W) * (H < 540 ? 1.35 : far ? 0.8 : 0.6), far * MAP.sx / 0.36));
+    return { x: x + (W / H < 0.8 ? Math.min(far, 150) / 2 - (far ? 8 : 0) : 0.28 * w / MAP.sx), y: LANE_Y - 40, width: w };
+  }
+  let stands = 0;
+  const first = () => world.buildings.find((b) => carriesFragment(b, player().side));
+  const taught = () => !!world.war || !!world.duel || !!world.sandbox || !!window.PowerDemo || MFProgress.told(LESSON);
+  function lesson() {   // true while it is still to come
+    if (taught() || Tutorial.active() || world.state === 'over' || !first() || !free().length) { stands = 0; return false; }
+    if (!idle()) return true;
+    if (!stands) stands = T; if (T - stands < LOOK_T) return true;
+    const temple = () => player().sanctuaire, laid = () => player().fragments.some((f) => f.b || f.spent);
+    const over = (e) => ({ x: e.x, y: e.y, h: top(e) + (e === temple() ? 1.6 : 0) }), item = () => { const f = free()[0]; return over(f ? place(player(), f) : temple()); };
+    asked = true; stands = 0;
+    Tutorial.brief({ sub: () => tr('Nouveauté'), skip: () => tr('Passer cette leçon'), done: () => MFProgress.tell(LESSON), steps: [
+      { title: () => tr("L'Harmonie des sphères"), right: true, aloft: true, cam: () => look(0), pin: item,
+        text: () => [fill(tr('{0} : un dieu a laissé tomber cet objet sur votre Sanctuaire, en deux fragments.'), skyOf(player()).name()), tr("Posez un fragment sur un de vos bâtiments. Si l'ennemi détruit ce bâtiment, une sphère de son balaie ses créatures alentour, même les plus fortes.")] },
+      { title: () => tr('Poser un fragment'), right: true, aloft: true, allow: {}, cam: () => look(first().x - temple().x), pin: () => (grab && first() ? over(grab.target || first()) : item()),
+        text: () => [Tutorial.touch() ? tr("Touchez l'objet, puis le bâtiment à protéger. Vous pouvez aussi l'y glisser.") : tr("Cliquez sur l'objet, puis sur le bâtiment à protéger. Vous pouvez aussi l'y glisser."), fill(tr("L'autre fragment peut rester au Sanctuaire : il résonnera quand celui-ci tombera à {0} % de ses PV."), Math.round(CFG.harmony.at[0] * 100))],
+        goals: () => [[tr('Poser un fragment sur un bâtiment'), laid]] }] });
+    return false;
+  }
   function news() {   // what just happened, said once
     const p = player();
     for (const o of world.powers) if (o.kind === 'harmonie' && o.phase === 'run' && !broken.has(o.id)) {
@@ -157,15 +183,15 @@ const Harmony3D = (function () {
       toast(fill(o.side === p.side ? tr("{0} ! L'harmonie des sphères balaie les envahisseurs.") : tr("{0} ! L'harmonie des sphères balaie vos créatures."), K.word())); MFUI.toastT = 5;
     }
     p.fragments.forEach((f, i) => { if (back[i] && !f.b && !f.spent && !(world.war ? warBuildings(world.war, p.seat) : world.buildings).some((b) => b.id === back[i] && !b.dead)) { toast(tr('Le fragment revient au Sanctuaire.')); MFUI.toastT = 3; } back[i] = f.b; });
-    if (home() && !MFSettings.get('harmonyTold') && !asked && world.t > 20 && MFUI.toastT <= 0 && world.buildings.some((b) => b.side === p.side && !b.dead)) { asked = true; toast(tr("Touchez l'objet qui flotte sur votre Sanctuaire, puis un bâtiment à protéger.")); MFUI.toastT = 8; }
+    if (!lesson() && home() && !MFSettings.get('harmonyTold') && !asked && world.t > 20 && MFUI.toastT <= 0 && world.buildings.some((b) => b.side === p.side && !b.dead)) { asked = true; toast(tr("Touchez l'objet qui flotte sur votre Sanctuaire, puis un bâtiment à protéger.")); MFUI.toastT = 8; }
   }
   let asked = false;
   function sync() {   // every frame, after the placement cursor
-    if ((world.war || world) !== of) { of = world.war || world; grab = null; seen.clear(); words = []; broken.clear(); back = [0, 0]; asked = false; }
+    if ((world.war || world) !== of) { of = world.war || world; grab = null; seen.clear(); words = []; broken.clear(); back = [0, 0]; asked = false; stands = 0; }
     if (!on()) { grab = null; return; }
     if (MFUI.mode === 'play') news();
     if (grab && (!idle() || player().fragments[grab.i].spent)) grab = null;
     if (grab && grab.mode !== 'press') { aim(); hud.style.cursor = 'grabbing'; } else if (grab || (idle() && MFUI.mx >= 0 && !MFUI.overHud && under() >= 0)) hud.style.cursor = 'grab';
   }
-  return { scene: scene3, height, holds, down, move, up, cancel, busy: () => !!grab, held: () => !!grab && grab.mode === 'held', button, tip, press, sign, marks, tips, sync, spot: spotOf };
+  return { scene: scene3, height, holds, down, move, up, cancel, busy: () => !!grab, pressing: () => !!grab && grab.mode === 'press', held: () => !!grab && grab.mode === 'held', button, tip, press, sign, marks, tips, sync, spot: spotOf };
 })();
