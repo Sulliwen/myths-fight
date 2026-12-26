@@ -77,15 +77,23 @@ const Duel = (function () {
     if (change) { l = change(l); try { if (l.length) localStorage.setItem(STAKES, JSON.stringify(l)); else localStorage.removeItem(STAKES); } catch (e) {} }
     return l;
   }
-  const canStake = (sky) => { const l = MFDecks.lines(sky); return !!l && MFCollection.holds(l); };
+  /* Why this deck cannot be staked, or ''. Not only must it be whole: the loser gives up as many as three cards, and must still have enough of them for a deck. */
+  function stakeBar(sky) {
+    if (MFCollection.firstDue()) return tr('Deck prêté : il ne peut pas être mis en jeu.');
+    const l = MFDecks.lines(sky); if (!l || !MFCollection.holds(l)) return tr('Deck incomplet : il ne peut pas être mis en jeu.');
+    const s = MFCollection.stakeable(sky); if (!s.short) return '';
+    return MFMenu.fill(s.short > 1 ? tr('Pour miser, il faut {0} cartes de ce ciel : il vous en manque {1}.') : tr('Pour miser, il faut {0} cartes de ce ciel : il vous en manque une.'), STAKE_MIN, s.short)
+      + (s.over ? ' ' + MFMenu.fill(tr("Au-delà de {0} exemplaires, une même carte ne compte plus."), DECK_RULES.copies) : '');
+  }
+  const canStake = (sky) => !stakeBar(sky);
   /* The cards change hands. Returns { won: how many to draw } or { lost: keys }, or null when there is nothing to settle. */
   function settle(id, token, m) {
     const p = stakes().find((e) => e.id === id && e.token === token); if (!p) return null;
     stakes((l) => l.filter((e) => e.id !== id || e.token !== token));
     if (m.winner !== 'left' && m.winner !== 'right') return null;   // cancelled: everyone keeps their cards
-    const loser = p[opposite(m.winner)], deck = lines(loser), n = LOTS.loot[m.tier] || LOTS.loot[0]; if (!deck) return null;
-    const keys = stakeDraw(deck, n, id);
-    if (m.winner === p.side) { MFCollection.addLoot(loser.faction, deck, n, stakeRnd(id), keys, id); return { won: keys.length }; }
+    const loser = p[opposite(m.winner)], deck = lines(loser); if (!deck) return null;
+    const keys = stakeDraw(deck, LOTS.loot[m.tier] || LOTS.loot[0], id, roomIn(loser.deck)); if (!keys.length) return null;
+    if (m.winner === p.side) { MFCollection.addLoot(loser.faction, deck, keys.length, stakeRnd(id), keys, id); return { won: keys.length }; }
     return { lost: MFCollection.lose(keys), sky: loser.faction, id: id, due: keys, spread: stakeSpread(deck, id) };
   }
   /* The player is no longer on the end screen: the cards taken are shown at the menu, until seen. */
@@ -127,7 +135,7 @@ const Duel = (function () {
   function open(code, hello) {
     if (ws) { const s = ws; ws = null; s.close(); }
     error = ''; tries = 0; const sky = MFDecks.cur().faction;
-    room = { code: code, side: '', token: '', peer: null, faction: MFDecks.lines(sky) ? sky : 'olympe', ok: false, fog: MFSettings.get('fogOfWar'), stake: false, busy: true };
+    room = { code: code, side: '', token: '', peer: null, faction: sky, ok: false, fog: MFSettings.get('fogOfWar'), stake: false, busy: true };
     connect(hello); changed();
   }
   function host() { let c = ''; for (const v of crypto.getRandomValues(new Uint32Array(5))) c += LETTERS[v % LETTERS.length]; open(c, { as: 'host' }); }
@@ -147,7 +155,7 @@ const Duel = (function () {
     history.replaceState(null, '', location.pathname); MFUI.mode = 'multi'; join(m[1]); return true;
   }
   function pick(ok) {
-    const mine = MFDecks.lines(room.faction), lines = mine ? withPoints(mine, MFDecks.limits(room.faction), MFCollection.lineLevels(room.faction)) : CARD_DECKS[room.faction]; room.ok = !!ok;
+    const mine = MFDecks.lines(room.faction), lines = mine ? withPoints(mine, MFDecks.limits(room.faction), MFCollection.lineLevels(room.faction), MFCollection.reserve(room.faction)) : CARD_DECKS[room.faction]; room.ok = !!ok;
     room.stake = room.stake && canStake(room.faction);
     tell({ t: 'pick', faction: room.faction, deck: lines, ok: room.ok, fog: room.fog, stake: room.stake }); changed();
   }
@@ -247,9 +255,9 @@ const Duel = (function () {
     /* The other computer has not finished loading, or has not started the clock: the match is not shown yet. */
     waiting: () => !!match && !match.live && !match.turn && !match.turns.length,
     side: () => room && room.side, ready: () => pick(!room.ok),
-    choose: (faction) => { if (room && !room.ok && MFCollection.open(faction)) { room.faction = faction; pick(false); } },
+    choose: (faction) => { if (room && !room.ok && (MFCollection.open(faction) || (MFCollection.firstDue() && CARD_DECKS[faction]))) { room.faction = faction; pick(false); } },
     toggleFog: () => { if (room && room.side === 'left' && !room.ok) { room.fog = !room.fog; pick(false); } },
-    toggleStake: () => { if (room && !room.ok && canStake(room.faction)) { room.stake = !room.stake; pick(false); } }, canStake: canStake, staked: () => !!match && match.stake,
+    toggleStake: () => { if (room && !room.ok && canStake(room.faction)) { room.stake = !room.stake; pick(false); } }, stakeBar: stakeBar, staked: () => !!match && match.stake,
     /* The match is over here, but the server has not yet said so: the other computer still has its last seconds to play. The cards at stake wait for it. */
     settling: () => !!match && match.stake && !match.ended && !!room,
     watch: () => watch, reveal: reveal, live: live, opened: () => show({ o: 1 }), drew: (i) => { look = null; show({ d: i }); }, looks: (o) => { look = o; },

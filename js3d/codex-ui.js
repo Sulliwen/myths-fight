@@ -69,7 +69,7 @@ const CodexUI = (function () {
       tr("Chaque lignée a son arbre : quinze compétences sur trois branches. À gauche on attaque, au milieu on gêne l'ennemi, à droite on tient.")]) + go('decks', '', tr('Decks'), 'decks') },
     { art: 'sortelle.jpg', at: 40, title: () => tr('Obtenir des cartes'), body: () => list([
       fill(tr("Battre l'IA : vous piochez {0} à {1} cartes de rang I ou II dans son deck, selon l'ampleur de la victoire."), LOTS.loot[0], LOTS.loot[2]),
-      tr('Battre un joueur : si vos deux decks sont en jeu, le gagnant pioche dans celui du perdant.'),
+      fill(tr('Battre un joueur : si vos deux decks sont en jeu, le gagnant pioche dans celui du perdant. Pour miser, il faut {0} cartes du ciel joué.'), STAKE_MIN),
       fill(tr('La Cartomancienne : {0} cartes pour {1} Braises au hasard, ou pour {2} dans la lignée de votre choix.'), LOTS.cards, LOTS.any, LOTS.chosen),
       fill(tr('{0} cartes identiques et libres en font une du rang suivant, ou la même, un niveau plus haut.'), LOTS.fuse),
       fill(tr('Un nouveau panthéon coûte {0} Braises et arrive avec son deck. Chaque niveau de votre profil offre {1} Braises.'), LOTS.faction, XP.embers)])

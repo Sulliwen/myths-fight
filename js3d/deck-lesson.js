@@ -17,6 +17,7 @@ const DeckLesson = (function () {
   const fill = (s, ...v) => MFMenu.fill(s, ...v), card = (key) => MFDecks.copies(MFDecks.cur(), key);
   let on = false, at = -1, S = null;
 
+  const mine = () => MFCollection.skiesOpen() > 0;   // a deck of their own already, behind the cards of the lesson
   function practice() {
     MFDecks.practice((n) => { n[SPARE] += n[GAP]; delete n[GAP]; });
     MFCollection.practice(MFDecks.cur().n);
@@ -54,8 +55,8 @@ const DeckLesson = (function () {
       text: () => [fill(tr("Elle est muette : elle répond avec ses cartes. Contre vos Braises, elle donne des lots de {0} cartes, du rang I au rang VI."), LOTS.cards), tr("Le lot du hasard puise dans tous vos ciels et donne plus de hauts rangs. Le lot par lignée n'en donne qu'une, et plus de cartes Mortelles."), tr('Les cartes se retournent aussitôt. Recueillez-les : elles rejoignent votre collection.')] },
     { title: () => tr('Les pouvoirs divins'), show: ['autres'], spot: () => '.mfd-fan',
       text: () => [tr("Ils font partie des cartes les plus puissantes, comme les créatures de rang Divin (VII). La Cartomancienne ne vend ni les uns ni les autres, et l'IA vaincue n'en laisse pas."), tr("Un pouvoir ne se gagne qu'en remportant l'épreuve de son dieu, dans le Défi des dieux. Sa carte rejoint alors votre deck, à la place d'une autre : il garde 40 cartes."), tr("Posées en partie, les cartes de pouvoir et d'artefact montent de niveau. Chaque niveau permet un exemplaire de plus dans le deck.")] },
-    { wide: true, title: () => tr('À vous de composer'), next: () => tr('Voir mes decks'), show: [LINE],
-      text: () => [tr("Ce deck servait d'exercice. Les vôtres vous attendent, et celui de départ est prêt à jouer."), tr('Pour revoir cette leçon, choisissez « Leçon », en haut de cet écran.')].concat(MFProgress.unlocked('ia') ? [] : [tr("Au menu, « L'Arène » s'ouvre à vous. « Défi des dieux » suivra après votre première partie, gagnée ou perdue.")]) },
+    { wide: true, title: () => tr('À vous de composer'), next: () => (mine() ? tr('Voir mes decks') : tr('Aller chez la Cartomancienne')), show: [LINE],
+      text: () => [mine() ? tr("Ce deck servait d'exercice. Les vôtres vous attendent.") : tr("Ce deck servait d'exercice. Pour avoir le vôtre, choisissez un ciel chez la Cartomancienne : elle vous donnera 40 cartes."), tr('Pour revoir cette leçon, choisissez « Leçon », en haut de cet écran.')].concat(MFProgress.unlocked('ia') ? [] : [tr("« L'Arène » s'ouvrira ensuite au menu, puis « Défi des dieux » après votre première partie, gagnée ou perdue.")]) },
   ];
 
   /* --- Progress of the lesson --- */
@@ -70,9 +71,15 @@ const DeckLesson = (function () {
     if (on) return;
     on = true; MFProgress.lessonSeen(); practice(); MFDeckUI.show(OTHER); go(0);
   }
-  function stop() { if (on) MFProgress.lessonOver(); on = false; at = -1; MFDecks.practice(null); MFCollection.practice(null); MFDeckUI.show(''); }
-  /* Over, or left before the end: the decks of the player. */
-  function quit() { Sound.select(); stop(); MFUI.mode = 'decks'; MFMenu.refresh(); }
+  function stop() { on = false; at = -1; MFDecks.practice(null); MFCollection.practice(null); MFDeckUI.show(''); }
+  /* Over, or left before the end: the decks of the player, or the fortune teller who gives the first one. */
+  function quit() { Sound.select(); stop(); MFUI.mode = 'decks'; guard(); MFMenu.refresh(); }
+  /* Until the player has a deck, everything that needs one leads to her (docs/17 « Le premier deck »). With one, and the lesson behind them, the Arena opens. */
+  function guard() {
+    if (on) return; const due = MFCollection.firstDue(), learnt = !MFProgress.lessonDue();
+    if (!due) { if (learnt) MFProgress.lessonOver(); return; }
+    if ((learnt && MFUI.mode === 'decks') || ['faction', 'defis', 'collection', 'lignee'].indexOf(MFUI.mode) >= 0) { MFDeckUI.spoils(); MFUI.mode = 'lots'; }
+  }
   function next() { if (STEPS[at].goals) return;   // second click on a "Continuer" that a slow frame had not yet erased
     if (at === STEPS.length - 1) { quit(); return; } Sound.select(); go(at + 1); }
   /* A click in the menu: true (and says why) when the lesson does not accept it. */
@@ -141,7 +148,7 @@ const DeckLesson = (function () {
   }
 
   return {
-    init: init, start: start, sync: sync, refuses: refuses, key: key, active: () => on,
+    init: init, start: start, sync: sync, refuses: refuses, key: key, active: () => on, guard: guard,
     // For the tests and the capture tools
     STEPS: STEPS, step: () => at, next: next, quit: quit, state: () => S,
   };

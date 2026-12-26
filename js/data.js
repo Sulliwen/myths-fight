@@ -1809,7 +1809,7 @@ const BUILD_ZONE = {
   // côté droit : miroir de la gauche autour de MAP_W
   right: [ { x0: MAP_W - 252, x1: MAP_W - 34, y0: 92, y1: 144 }, { x0: MAP_W - 252, x1: MAP_W - 34, y0: 216, y1: 268 } ],
 };
-/* Decks de départ (docs/18) : 20 cartes de Terre et 20 de Ciel, toutes données à un nouveau joueur (docs/17). `ref` = id de bâtiment, ou rang du pouvoir dans
+/* Decks de départ (docs/18) : 20 cartes de Terre et 20 de Ciel. Prêtés dans l'introduction et la leçon, donnés avec un panthéon acheté ; le tout premier deck d'un joueur est tiré au hasard (FIRST_DECK, docs/17). `ref` = id de bâtiment, ou rang du pouvoir dans
  * FACTIONS[f].powers. Une faction absente ici n'a pas encore de cartes. Deux artefacts dans chacun, que ses lignées savent porter. « à équilibrer » */
 function rankCards(ref, copies, first) { return copies.map((n, i) => (i ? { kind: 'rang', ref: ref, rank: i + 1, n: n } : { kind: first || 'lignee', ref: ref, n: n })).filter(l => l.n); }
 const CARD_DECKS = {
@@ -2059,6 +2059,9 @@ const TRIAL_GIFT = { olympe: 'oly_limier.3', khemet: 'khe_chacal.3', asgard: 'as
 /* « Les jarres » (docs/20, js/pails.js): the volunteer and his two jars. who: his creature ; home, gap: from the Sanctuary, where the first pail stands, and between the two ; bank: from the middle of the river, where he fills them ; speed, hp, guard: his own, guard being the share of the damage he takes ;
  * work, pour: seconds to fill or empty at the river, to pour one into the other ; sets: [smaller pail, larger pail, measures to bring]: the first for whoever has not won yet, then one of the others, all three trips long. « à équilibrer » */
 const PAILS = { who: 'khe_bia', home: 62, gap: 26, bank: 34, speed: 14, hp: 500, guard: 0.5, work: 2, pour: 1.5, sets: [[3, 5, 4], [4, 7, 6], [5, 7, 4], [5, 8, 6]] };
+/* The deck the fortune teller gives a new player (docs/17 « Le premier deck », randomDeck in js/decks.js). tops: highest rank of each of its lineages ; ranks: cards of each rank, towers included: 20 of Earth (I, II) and 20 of Sky ;
+ * base, tower: copies of each rank that a lineage and the tower get before chance shares out the rest. « à équilibrer » */
+const FIRST_DECK = { name: 'Premier tirage', tops: [6, 5, 4], ranks: [12, 8, 9, 7, 3, 1], base: [2, 1, 1, 1, 1, 1], tower: [2, 1, 1] };
 function trialsOf(sky) { return TRIALS[sky] || []; }
 function trialOf(sky, power) { return trialsOf(sky).find((t) => t.power === power) || null; }
 /* Portrait d'une carte de rang (assets/ui/cards/<lignée ou tour>-<n>.webp) : rang → n. Une lignée absente suit son panthéon, sinon `base` ; une tour a un modèle par palier. */
@@ -2066,10 +2069,10 @@ const CARD_PORTRAITS = { base: [1, 1, 3, 3, 5, 5, 7], tower: [1, 1, 3, 3, 3, 3, 
   oly_gorgone: [1, 1, 3, 4, 5, 5, 7], khe_bia: [1, 2, 3, 4, 5, 6, 7], asg_loup: [1, 2, 3, 3, 5, 6, 7], asg_draugr: [1, 2, 3, 4, 5, 5, 7] };
 function cardPortraits(ref) { return CARD_PORTRAITS[ref] || (BUILDING_DEFS[ref].type === 'tower' ? CARD_PORTRAITS.tower : CARD_PORTRAITS[BUILDING_DEFS[ref].faction] || CARD_PORTRAITS.base); }
 /* Collection et lots de la Cartomancienne (docs/17 « Contre l'IA », js/decks.js). « à équilibrer »
- * faction : prix d'un nouveau panthéon, avec tout son deck de départ ; introGift : celui qu'offre la fin de l'introduction ; cards : cartes par lot ; odds : chances (%) des rangs 1 à 6, plus de hauts rangs au hasard (any), plus de Mortels dans une lignée choisie (chosen) ; burn : Braises
+ * faction : prix d'un nouveau panthéon, avec tout son deck de départ ; cards : cartes par lot ; odds : chances (%) des rangs 1 à 6, plus de hauts rangs au hasard (any), plus de Mortels dans une lignée choisie (chosen) ; burn : Braises
  * rendues par carte brûlée, rang 1 à 6 (toujours moins que son prix, sinon l'autel fabriquerait des Braises) ; towers : Tours de rang 1 au départ ; fuse : cartes identiques à réunir pour une
  * carte du rang suivant, jusqu'au rang 6 ; loot : cartes piochées dans la Terre du vaincu (rangs 1 et 2), pour toute victoire, Sanctuaire intact, ou terres jamais atteintes. */
-const LOTS = { embers: 200, towers: 5, cards: 5, any: 100, chosen: 250, faction: 1100, introGift: 'khemet', odds: { any: [40, 25, 18, 10, 5, 2], chosen: [52, 33, 9, 3, 2, 1] }, burn: [5, 5, 10, 10, 20, 30], fuse: 3,
+const LOTS = { embers: 200, towers: 5, cards: 5, any: 100, chosen: 250, faction: 1100, odds: { any: [40, 25, 18, 10, 5, 2], chosen: [52, 33, 9, 3, 2, 1] }, burn: [5, 5, 10, 10, 20, 30], fuse: 3,
   win: 60, loss: 25, lossAfter: 360, ai: { debutant: 0.5, mortelle: 0.75, mythique: 1 }, loot: [1, 2, 3] };
 /* Experience of the player (docs/22, js/profile.js). ai: a game against the AI, times LOTS.ai of its level ; duel: online ; after: seconds a lost game must last to count (a duel given up too) ; trial: once its power is won, or lost after `after` s ;
  * intro, power, piece, quest: earned once ; old: per win from before profiles existed ; level: from level 1 to 2, then more for each next one ; embers: given at each level. « à équilibrer » */
