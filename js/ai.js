@@ -117,6 +117,12 @@ function aiDivine(world, p) {
   const list = p.cards.piles.divin.filter((k) => !divineBlocked(p, k)); if (!list.length) return;
   layPower(world, p, (list.find((k) => k.ref === 0) || list[Math.floor(p.cards.rng() * list.length)]).uid);
 }
+/* Harmony of the spheres (docs/01): one fragment stays in her Sanctuary, the other goes to her building nearest the enemy, as long as it is in good health. */
+function aiFragment(world, p) {
+  const kept = (p.fragments || []).filter(f => !f.spent && !f.b), far = (b) => Math.abs(b.x - p.sanctuaire.x); if (kept.length < 2) return;
+  const list = world.buildings.filter(b => carriesFragment(b, p.side) && b.hp > b.maxHp / 2).sort((a, b) => far(b) - far(a) || a.id - b.id);
+  if (list.length > 1) layFragment(world, p, p.fragments.indexOf(kept[0]), list[0]);
+}
 /* One decision with cards: raise the most advanced building, build, or else pay for one more card. Cards that serve no purpose are burnt. */
 function aiPlayCards(world, p, lvl) {
   const c = p.cards, mine = world.buildings.filter(b => !b.dead && b.side === p.side), homes = mine.filter(b => b.type === 'recruit');
@@ -350,6 +356,7 @@ function updateAI(p, world, dt) {
       if (type) buyBuilding(world, p, type);
     }
     if (lvl.sanctuary) aiDeepen(world, p);
+    if (lvl.cast) aiFragment(world, p);   // a beginner leaves both in the Sanctuary
     p.gold += aside;
   }
 

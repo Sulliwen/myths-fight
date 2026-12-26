@@ -147,6 +147,8 @@ prises par son, choix fait à l'écoute. Même traitement maison (mono, découpe
   précède le point de départ (`POWER_LOOPS` dans `js/data.js`).
 - **Remplacent les fichiers CC0 de même nom** du tableau plus haut ; `sanct_destroy`, `sanct_rubble` et les variantes `_4` de
   `hit_pierce`, `hit_bite`, `imp_arrow`, `death_human`, `death_beast`, `death_monster` sont retirés du dépôt.
+- Harmonie des sphères (2026-12-26), un par ciel : `har_tinte_<ciel>` et `har_sphere_<ciel>`. Les sphères sont compressées et limitées (RMS ≈ -12 dBFS sur la première seconde) ;
+  sous le bronze de l'Olympe et la cloche de Svarga, les graves viennent d'une autre prise générée ; celle de Khemet porte un souffle de sable, généré lui aussi. Outils et prises : `~/MythFight/resonance-sons/` (`gen2.js`, `master.js`).
 - `mj_coup` est un montage maison de quatre prises générées (un choc sourd, trois craquements).
 - Prompts, prises brutes et outils (hors dépôt) : `~/MythFight/sfx-test/comparatif/` (`set.js`, `pouvoirs-set.js`, `raw/`, `boucles.js`).
 

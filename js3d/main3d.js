@@ -155,6 +155,7 @@ function resize() {
 // elle a consommé un état de jeu (placement/visée/sélection/build), sinon bascule play↔pause.
 function backOrCancel() {
   if (typeof Marquee3D !== 'undefined' && Marquee3D.pending) { cancelMarquee3D(); return true; }   // marquee en cours → annule le rectangle
+  if (Harmony3D.cancel()) return true;   // fragment en main (docs/01)
   if (!MFUI.aim && Cards3D.cancel()) return true;   // carte saisie → retour en main
   if (MFUI.mode === 'play' && DivineUI.back()) return true;   // pouvoir en main, puis pioche divine ouverte
   if (MFUI.aim) { MFUI.aim = null; return true; }   // orientation en cours → on relâche l'emplacement, la pose continue
@@ -292,7 +293,7 @@ const Marquee3D = { pending: false, drag: false, dbl: false, x0: 0, y0: 0, x1: 0
 function marquee3DActive() { return Marquee3D.drag; }
 function cancelMarquee3D() { Marquee3D.pending = false; Marquee3D.drag = false; }
 function marqueeArmable3D() {
-  return MFUI.mode === 'play' && !Cards3D.busy() && !Oar3D.aiming() && !Feats3D.catches() && !MFUI.placing && MFUI.divineMode === null && MFUI.abilityMode === null;
+  return MFUI.mode === 'play' && !Cards3D.busy() && !Harmony3D.busy() && !Oar3D.aiming() && !Feats3D.catches() && !MFUI.placing && MFUI.divineMode === null && MFUI.abilityMode === null;
 }
 function resolveMarquee3D() {
   const r = { x0: Math.min(Marquee3D.x0, Marquee3D.x1), y0: Math.min(Marquee3D.y0, Marquee3D.y1), x1: Math.max(Marquee3D.x0, Marquee3D.x1), y1: Math.max(Marquee3D.y0, Marquee3D.y1) };
@@ -305,7 +306,7 @@ hud.addEventListener('mousemove', e => {
     orbitCamera((e.clientX - orbLastX) * 0.005, -(e.clientY - orbLastY) * 0.005);   // droite → pivote à droite ; haut → plus en plongée
     orbLastX = e.clientX; orbLastY = e.clientY; return;
   }
-  setMouse(e); trackAim(); Cards3D.move();
+  setMouse(e); trackAim(); Cards3D.move(); Harmony3D.move();
   if (Marquee3D.pending) {
     Marquee3D.x1 = e.clientX; Marquee3D.y1 = e.clientY;
     if (!Marquee3D.drag && (Math.abs(Marquee3D.x1 - Marquee3D.x0) > MARQUEE_DRAG_3D || Math.abs(Marquee3D.y1 - Marquee3D.y0) > MARQUEE_DRAG_3D)) Marquee3D.drag = true;
@@ -314,6 +315,7 @@ hud.addEventListener('mousemove', e => {
 window.addEventListener('mouseup', e => {
   if (e.button === 1) { if (orbiting) { orbiting = false; setMouse(e); } return; }
   if (e.button === 0 && Cards3D.busy() && !MFUI.aim) { setMouse(e); if (Cards3D.up()) return; }
+  if (e.button === 0 && Harmony3D.busy()) { setMouse(e); if (Harmony3D.up()) return; }
   if (e.button === 0 && MFUI.pull) { setMouse(e); endPull(); return; }
   if (e.button === 0 && MFUI.aim) { setMouse(e); trackAim(); commitPlacement(); return; }
   if (e.button === 0 && Marquee3D.pending) {
@@ -330,7 +332,7 @@ hud.addEventListener('mousedown', e => {
   }
   if (e.button !== 0) return;
   Sound.resume(); setMouse(e);
-  if (Cards3D.down()) return;   // saisie d'une carte de la main
+  if (Cards3D.down() || Harmony3D.down()) return;   // saisie d'une carte de la main, ou d'un fragment
   if (startPull() || drumTap()) return;
   // Marquee : armé seulement hors bouton HUD et hors visée/placement. Les chemins HUD/visée/placement
   // restent gérés au mousedown par handlePrimaryTap, inchangés.
@@ -342,7 +344,7 @@ hud.addEventListener('mousedown', e => {
   handlePrimaryTap();
 });
 hud.addEventListener('dragstart', e => e.preventDefault());
-hud.addEventListener('contextmenu', e => { e.preventDefault(); if (Marquee3D.pending) { cancelMarquee3D(); return; } if (MFUI.pull) MFUI.pull = null; else if (MFUI.aim) MFUI.aim = null; else if (Oar3D.stop() || Feats3D.stop() || Cards3D.cancel()) return; else if (MFUI.placing) cancelPlacing(); else if (MFUI.abilityMode !== null) MFUI.abilityMode = null; else if (MFUI.divineMode !== null) MFUI.divineMode = null; });
+hud.addEventListener('contextmenu', e => { e.preventDefault(); if (Marquee3D.pending) { cancelMarquee3D(); return; } if (MFUI.pull) MFUI.pull = null; else if (MFUI.aim) MFUI.aim = null; else if (Harmony3D.cancel() || Oar3D.stop() || Feats3D.stop() || Cards3D.cancel()) return; else if (MFUI.placing) cancelPlacing(); else if (MFUI.abilityMode !== null) MFUI.abilityMode = null; else if (MFUI.divineMode !== null) MFUI.divineMode = null; });
 hud.addEventListener('wheel', e => {
   e.preventDefault();
   if (Cards3D.wheel(e.deltaY > 0 ? 1 : -1)) return;   // carte tenue : la molette oriente la façade
@@ -394,11 +396,11 @@ hud.addEventListener('touchstart', e => {
     const t = e.touches[0]; touchPt(t);
     tStart = { x: t.clientX, y: t.clientY, time: performance.now() }; tMoved = false;
     tPanLast = t.clientX; tPanLastY = t.clientY; tOrbLast = null; tPinchDist = 0;
-    if (Cards3D.down()) { tCard = true; tStart = null; e.preventDefault(); return; }   // le doigt tient une carte
+    if (Cards3D.down() || Harmony3D.down()) { tCard = true; tStart = null; e.preventDefault(); return; }   // le doigt tient une carte
     if (startPull() || drumTap()) { tStart = null; e.preventDefault(); return; }
     startTouchHold({ clientX: t.clientX, clientY: t.clientY });   // amorce l'appui maintenu (tooltip)
   } else if (e.touches.length === 2) {
-    if (tCard) { Cards3D.cancel(); tCard = false; }
+    if (tCard) { Cards3D.cancel(); Harmony3D.cancel(); tCard = false; }
     endTouchHold(); MFUI.aim = null; MFUI.pull = null;   // un 2e doigt annule l'appui maintenu (tooltip ou orientation)
     tPinchDist = dist2(e.touches[0], e.touches[1]); tPinchZoom = zoom;
     tOrbLast = { x: (e.touches[0].clientX + e.touches[1].clientX) / 2, y: (e.touches[0].clientY + e.touches[1].clientY) / 2 };
@@ -418,7 +420,7 @@ hud.addEventListener('touchmove', e => {
     tOrbLast = { x: cx, y: cy };
     e.preventDefault(); return;
   }
-  if (tCard) { touchPt(e.touches[0]); Cards3D.move(); e.preventDefault(); return; }
+  if (tCard) { touchPt(e.touches[0]); Cards3D.move(); Harmony3D.move(); e.preventDefault(); return; }
   if (e.touches.length === 1) {
     const t = e.touches[0];
     if (tStart && (Math.abs(t.clientX - tStart.x) > TAP_MOVE || Math.abs(t.clientY - tStart.y) > TAP_MOVE)) { tMoved = true; cancelTouchHold(); }   // glissé franc → plus un appui maintenu
@@ -436,7 +438,7 @@ hud.addEventListener('touchmove', e => {
 }, { passive: false });
 hud.addEventListener('touchend', e => {
   if (bestiaireOpen()) return;
-  if (tCard) { tCard = false; Cards3D.up(); MFUI.mx = MFUI.my = -9999; e.preventDefault(); return; }   // plus de doigt = plus de survol
+  if (tCard) { tCard = false; Cards3D.up(); Harmony3D.up(); MFUI.mx = MFUI.my = -9999; e.preventDefault(); return; }   // plus de doigt = plus de survol
   if (MFUI.pull) { endPull(); MFUI.mx = MFUI.my = -9999; e.preventDefault(); return; }
   if (e.touches.length === 0) {
     // fin du dernier doigt : un contact court et quasi-immobile = TAP (= clic primaire).
@@ -1428,7 +1430,6 @@ function draw(now) {
     }
     if (spellsDebug(player())) world.debugged = true;   // partie aidée (bouton MAX) : elle ne compte pas pour ouvrir le Bac à sable
     if (MFUI.duskIn !== world && !world.trial && twilight(world) > 0) { MFUI.duskIn = world; toast(tr('Crépuscule des dieux : pouvoirs et tours faiblissent, les Sanctuaires se fissurent.')); MFUI.toastT = 6; }   // told once per game
-    for (const o of world.powers) if (o.kind === 'sursaut' && MFUI.reliefIn !== o) { MFUI.reliefIn = o; toast(o.side === player().side ? tr('Sursaut divin : vos dieux balaient les envahisseurs.') : tr('Sursaut divin : les dieux adverses balaient vos créatures.')); MFUI.toastT = 5; }   // docs/01
     if (DEMO) DEMO.tick(sdt); else if (!Tutorial.holdsCamera()) cameraScroll(dt);
     updateRaAim(sdt);   // mode manuel de Rê : la cible rattrape le curseur avec inertie (raAimRate)
     if (world.state === 'over') {
@@ -1458,13 +1459,13 @@ function draw(now) {
   hctx.clearRect(0, 0, Wpx, Hpx);
   // Les FX/overlays « monde » utilisent project() (px plein écran) → JAMAIS scalés.
   if (MFUI.mode === 'play') Judgement3D.marks(hctx);
-  if (MFUI.mode === 'play' || MFUI.mode === 'over') { drawRaReticle(hctx); drawFXOverlay(hctx); drawEntityBars(hctx, dt); drawStatusMarkers(hctx); drawSquareBadges3D(hctx); drawRecruitProgress(hctx); drawPausedBadges(hctx); drawMusterMarkers(hctx); Oar3D.marks(hctx, gt); Pails3D.marks(hctx); Feats3D.marks(hctx); }
+  if (MFUI.mode === 'play' || MFUI.mode === 'over') { drawRaReticle(hctx); drawFXOverlay(hctx); drawEntityBars(hctx, dt); drawStatusMarkers(hctx); drawSquareBadges3D(hctx); drawRecruitProgress(hctx); drawPausedBadges(hctx); drawMusterMarkers(hctx); Oar3D.marks(hctx, gt); Pails3D.marks(hctx); Feats3D.marks(hctx); Harmony3D.marks(hctx); }
   // HUD/menus agrandis sur petit écran tactile : dessinés dans un espace logique réduit, mis à l'échelle.
   const us = hudScale();
   hctx.save(); if (us !== 1) hctx.scale(us, us);
   const W = Wpx / us, H = Hpx / us;   // dimensions logiques (= px sur desktop, us=1)
   if (MFUI.mode === 'play' || MFUI.mode === 'over') {
-    drawHUD(hctx, W, H);
+    drawHUD(hctx, W, H); Harmony3D.tips();
     // Tooltip (au-dessus de tout) avec délai d'apparition anti-scintillement.
     const id = MFUI.hover ? (MFUI.hover.x + ',' + MFUI.hover.y) : null;
     if (id !== MFUI.hoverPrev) { MFUI.hoverPrev = id; MFUI.hoverT = 0; } else if (id != null) MFUI.hoverT += dt;
@@ -1474,7 +1475,7 @@ function draw(now) {
   hctx.restore();
 
   MFReport.stage(5); if (!DEMO) HUD3D.sync();
-  Tutorial.sync(); Trials3D.sync(); Oar3D.sync(); Pails3D.sync(); Judgement3D.sync(); Feats3D.sync(); MFMenu.sync(); DeckLesson.sync(dt);
+  Harmony3D.sync(); Tutorial.sync(); Trials3D.sync(); Oar3D.sync(); Pails3D.sync(); Judgement3D.sync(); Feats3D.sync(); MFMenu.sync(); DeckLesson.sync(dt);
 }
 requestAnimationFrame(frame);
 

@@ -956,15 +956,111 @@ const Powers3D = (() => {
 
   /* --- one view per power, matched by id --- */
   const views = new Map();
-  /* ---- Divine relief (docs/01): light falls on the Sanctuary, then runs along the road in the colour of its pantheon ; the swept creatures rise in sparks */
-  FX3.sursaut = { fade: 0.9,
+  /* ---- Harmony of the spheres (docs/01, docs/19): a fragment of a sounding object rings one last time, breaks, and a sphere of sound leaves its building.
+   * The wall is a thin glass: it bends the picture behind it (a copy of the frame, taken once per wave), it is dense on its outline only, and the figures of a
+   * vibrating plate run over it. Two paler echoes follow. wall, edge: colours of the pantheon. */
+  const CHIME = { olympe: ['#f2b63c', '#fff3c8'], khemet: ['#1fc7b6', '#d6fff4'], asgard: ['#e08a1e', '#e4f4ff'], svarga: ['#ff7a2a', '#ffe6b0'] };
+  const RUBBLE = { olympe: ['#c9562f', '#e9e2d0', '#b8ab92'], khemet: ['#e3c98a', '#cdae6c', '#a8854c'], asgard: ['#5f4029', '#7b5636', '#e6edf2'], svarga: ['#c98068', '#eadcc4', '#a65f4a'] };   // roof, wall, stone
+  const SOUND = { charge: 0.45, hold: 0.16, fade: 0.75, echoes: [[0.13, 0.42], [0.26, 0.2]] };
+  let frame = null, shellGeo = null;
+  function shellMaterial(glass) {
+    return new THREE.ShaderMaterial({
+      uniforms: { uFrame: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uWall: { value: new THREE.Color() }, uEdge: { value: new THREE.Color() }, uOp: { value: 0 }, uEat: { value: 0 }, uAge: { value: 0 }, uR: { value: 1 } },
+      transparent: true, depthWrite: false, side: glass ? THREE.FrontSide : THREE.DoubleSide,
+      vertexShader: `uniform float uAge, uR; varying vec3 vN, vV, vDir; varying float vY;
+        void main() {
+          vDir = position; float q = sin(acos(clamp(position.y, -1.0, 1.0)) * 26.0 - uAge * 34.0);
+          vec3 p = position * (1.0 + 0.05 * q / max(uR, 3.0)); vec4 w = modelMatrix * vec4(p, 1.0), m = viewMatrix * w;
+          vY = w.y; vN = normalize(normalMatrix * position); vV = -m.xyz; gl_Position = projectionMatrix * m;
+        }`,
+      fragmentShader: `uniform sampler2D uFrame; uniform vec2 uRes; uniform vec3 uWall, uEdge; uniform float uOp, uEat, uAge, uR; varying vec3 vN, vV, vDir; varying float vY;
+        float h3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+        float n3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+        float pole(vec3 d, vec3 a) { return sin(acos(clamp(dot(d, normalize(a)), -1.0, 1.0)) * 21.0 - uAge * 9.0); }
+        void main() {
+          if (vY < 0.02) discard;
+          vec3 d = normalize(vDir), n = normalize(vN); float ndv = abs(dot(n, normalize(vV))), out1 = 1.0 - ndv;
+          float rim = pow(out1, 2.4), thin = pow(out1, 9.0), foot = exp(-vY * 1.5);
+          float s = pole(d, vec3(0.0, 1.0, 0.0)) + pole(d, vec3(0.9, 0.25, 0.3)) + pole(d, vec3(-0.6, 0.3, 0.75)) + pole(d, vec3(-0.25, 0.3, -0.9));
+          float figure = smoothstep(0.42, 0.0, abs(s)) * (0.34 + 0.9 * rim);
+          float e = n3(d * uR * 2.6) * 0.6 + n3(d * uR * 6.0) * 0.4, eat = uEat * 1.1 - 0.08; if (e < eat) discard;   // the wall crumbles in fine grains, of the same size whatever its radius
+          float burn = uEat > 0.0 ? smoothstep(0.07, 0.0, e - eat) * (0.12 + 0.6 * rim) : 0.0;
+          float tone = clamp(rim * 0.70 + figure * 0.34 + foot * 0.45, 0.0, 0.92), light = clamp(thin * 0.95 + foot * foot * 0.55 + burn + figure * rim * 0.5, 0.0, 1.0);
+          ${glass ? `vec2 uv = gl_FragCoord.xy / uRes, bend = -n.xy * vec2(uRes.y / uRes.x, 1.0) * (0.012 + 0.055 * rim + 0.010 * s * rim) * uOp * (1.0 - uEat) * (1.0 - uEat);
+          vec3 c = vec3(texture2D(uFrame, uv + bend * 0.86).r, texture2D(uFrame, uv + bend).g, texture2D(uFrame, uv + bend * 1.14).b);
+          c = mix(c, uWall, tone * uOp); c = mix(c, uEdge, light * uOp); gl_FragColor = vec4(c, 1.0);`
+          : `gl_FragColor = vec4(mix(uWall, uEdge, light), clamp(tone * 0.75 + light * 0.6, 0.0, 1.0) * uOp);`}
+        }`,
+    });
+  }
+  function grabFrame(r) {   // what is behind the wall: everything opaque is already drawn when the first transparent shape comes
+    const w = r.domElement.width, h = r.domElement.height;
+    if (!frame || frame.image.width !== w || frame.image.height !== h) { if (frame) frame.dispose(); frame = new THREE.DataTexture(null, w, h, THREE.RGBFormat); frame.minFilter = frame.magFilter = THREE.LinearFilter; frame.generateMipmaps = false; }
+    r.copyFramebufferToTexture(_flat, frame);
+  }
+  const _flat = new THREE.Vector2(0, 0);
+  function shells(v) {   // far wall, near wall, echoes ; one set per wave
+    if (v.shells) return v.shells;
+    if (!shellGeo) { shellGeo = new THREE.SphereBufferGeometry(1, 96, 64); }
+    const make = (glass, order, side) => { const m = new THREE.Mesh(shellGeo, shellMaterial(glass)); if (side) m.material.side = side; m.renderOrder = order; m.frustumCulled = false; m.visible = false; scene.add(m); return m; };
+    const o = v.shells = { near: make(true, 5), far: make(false, 4, THREE.BackSide), echoes: SOUND.echoes.map(() => make(false, 6, THREE.FrontSide)) };
+    o.near.onBeforeRender = r => { grabFrame(r); const u = o.near.material.uniforms; u.uFrame.value = frame; u.uRes.value.set(frame.image.width, frame.image.height); };
+    return o;
+  }
+  function shell(m, x, y, z, r, op, eat, age, c) {
+    m.visible = r > 0.05 && op > 0.01; if (!m.visible) return; m.position.set(x, y, z); m.scale.setScalar(r); const u = m.material.uniforms;
+    u.uWall.value.copy(color(c[0])); u.uEdge.value.copy(color(c[1])); u.uOp.value = op; u.uEat.value = eat; u.uAge.value = age; u.uR.value = r;
+  }
+  const glow = (x, y, z, r, c, heart, o) => { for (let i = 0; i < 7; i++) { const q = i / 6; facing('disc', x, y, z, r * (1 - 0.8 * q), q > 0.6 ? heart : c, o * (0.06 + 0.24 * q * q), 'add'); } };   // light without an edge
+  /* the swept creature: lit by the wall, lifted, gone in motes carried outwards */
+  function swept(e, X, Z, c) {
+    const x = e.a ? e.a.x : e.x, z = e.a ? e.a.z : e.z, mid = e.a ? e.a.mid : 1, L = Math.hypot(x - X, z - Z) || 1, dx = (x - X) / L, dz = (z - Z) / L, k = f(e.t, 0.12, 0.75);
+    if (e.a && e.a.o.group.parent) {
+      const o = e.a.o; if (e.y0 == null) e.y0 = o.group.position.y;
+      if (k < 1) { tint(o, c[1], 0.8 - 0.3 * k); const q = tinted.get(o); if (q) for (const [, , own] of q.list) for (const m of [].concat(own)) { m.transparent = true; m.opacity = 1 - io(k); } o.group.position.set(e.a.x + dx * 1.1 * out(k), e.y0 + 1.5 * out(k), e.a.z + dz * 1.1 * out(k)); }
+      else o.group.visible = false;
+    }
+    if (e.t > 1.5) return; const n = 22, h = e.a ? e.a.h : 1.6, r = e.a ? e.a.r : 0.7;
+    for (let i = 0; i < n; i++) {
+      const s = e.n * 41 + i, t0 = 0.08 + 0.5 * rnd(s + 3), a = e.t - t0; if (a < 0 || a > 0.85) continue; const g = a / 0.85, S = 0.1 * (0.5 + rnd(s + 5)) * (1 - g);
+      put('oct', i % 3 ? c[0] : c[1], 1, 'glow', x + (rnd(s) - 0.5) * 2 * r + dx * (0.8 + 2.4 * rnd(s + 7)) * out(g), mid + (rnd(s + 1) - 0.5) * h + 0.8 * t0 + 1.6 * g, z + (rnd(s + 2) - 0.5) * 2 * r + dz * (0.8 + 2.4 * rnd(s + 7)) * out(g), S, S * 1.5, S, a * 4 + i, i, 0);
+    }
+  }
+  FX3.harmonie = { fade: SOUND.hold + SOUND.fade + 0.6,
     event(v, e) { e.a = where(e.id); if (!e.a) { e.x = wx(e.x); e.z = wz(e.y); } },
-    draw(v, p) {
-      const g = v.gone, k = g == null ? 1 : 1 - f(g, 0, 0.8), c = FACTIONS[W.players[p.side].faction].accent, X = wx(p.x), Z = wz(p.y), R = Math.max(0.1, p.front * MAP.sx + (g || 0) * 6), wide = Math.min(5, 1 + R * 0.12);
-      shaft(X, 40, Z, X, 0.1, Z, 3, c, 0.13 * k * f(v.age, 0, 0.12), 'add'); disc(X, Z, 5.5, c, 0.3 * k, 'add');
-      ring(X, Z, R, wide, c, 0.34 * k, 'add', 0.3); ring(X, Z, R, 0.35, '#ffffff', 0.85 * k, 'add', 0.34); lamp(X + v.d * R, 2.5, Z + 2, c, 1.1 * k, 14);
-      for (const e of v.ev) { const x = e.a ? e.a.x : e.x, z = e.a ? e.a.z : e.z, y = e.a ? e.a.mid : 1; if (e.a) tint(e.a.o, c, 0.9 * (1 - f(e.t, 0.1, 0.7))); sparks(x, y, z, 8, e.t, 0.9, 3.2, c, e.n * 7 + 3, 1.5, 0.15); if (e.t < 0.4) ring(x, z, 0.5 + 2.2 * out(e.t / 0.4), 0.14, '#ffffff', 0.7 * (1 - e.t / 0.4)); }
-    } };
+    draw(v, p, dt) {
+      const c = CHIME[W.players[p.side].faction] || CHIME.olympe, X = wx(p.x), Z = wz(p.y), Y = v.h || (v.h = p.h || Harmony3D.height(p)), S = shells(v), g = v.gone;
+      if (p.phase === 'charge') {   // the fragment trembles (js3d/harmony3d.js) ; dust and light run towards it
+        const k = cl(v.pt / SOUND.charge);
+        glow(X, Y + 0.5 * k, Z, 0.7 + 1.3 * k, c[0], c[1], 0.7 * k);
+        for (let i = 0; i < 3; i++) { const q = k * 1.5 - i * 0.28; if (q > 0 && q < 1) facing('ring', X, Y + 0.5 * k, Z, 0.4 + 2.6 * out(q), c[1], 0.75 * (1 - q), 'fade', 1 - 0.05 / (0.2 + q)); }   // it tinkles
+        for (let i = 0; i < 34; i++) { const t0 = 0.55 * rnd(i + 11), q = f(k, t0, t0 + 0.45); if (q <= 0 || q >= 1) continue; const a = rnd(i) * PI2, r = (3 + 4 * rnd(i + 5)) * (1 - inn(q)), y = mix(0.2 + 1.5 * rnd(i + 8), Y + 0.5, io(q)), s = 0.06 + 0.07 * rnd(i + 2); put('oct', i % 3 ? c[0] : c[1], 1, 'glow', X + Math.cos(a) * r, y, Z + Math.sin(a) * r, s, s, s, T * 5 + i, i, 0); }
+        lamp(X, Y + 1, Z, c[0], 1.4 * k, 9); return;
+      }
+      if (v.r0 == null) { v.r0 = 0; v.path = []; addShake(2.5); }
+      const R = Math.max(0.1, p.front * MAP.sx), born = f(v.pt, 0, 0.07), eat = g == null ? 0 : f(g, SOUND.hold, SOUND.hold + SOUND.fade), op = born * (1 - 0.75 * eat), age = v.pt + (g || 0);
+      v.path.push([age, R]); const at = t => { if (t <= 0) return 0; for (let i = v.path.length - 1; i > 0; i--) if (v.path[i - 1][0] <= t) { const a = v.path[i - 1], b = v.path[i]; return b[0] > a[0] ? mix(a[1], b[1], cl((t - a[0]) / (b[0] - a[0]))) : b[1]; } return v.path[0][1]; };
+      const cy = Math.min(Y, R * 0.5) * (1 - f(R, 2, 14));   // born at the height of the fragment, then centred on the ground of its building
+      shell(S.far, X, cy, Z, R, op * 0.55, eat, age, c); shell(S.near, X, cy, Z, R * 1.001, eat < 1 ? op : 0, eat, age, c);
+      S.echoes.forEach((m, i) => { const [late, o] = SOUND.echoes[i], r = at(age - late); shell(m, X, cy * 0.8, Z, r * 0.985, r < R * 0.995 || g == null ? o * (1 - f(g || 0, 0, SOUND.hold + 0.15)) : 0, 0, age - late, c); });
+      const flash = 1 - f(v.pt, 0, 0.3); if (g == null && flash > 0) { glow(X, Math.max(1, Y * flash), Z, 2.2 + 5 * (1 - flash), c[0], c[1], flash); for (let i = 0; i < 12; i++) { const a = i / 12 * PI2 + rnd(i) * 0.5, L = 2 + 5 * (1 - flash) + 2 * rnd(i + 3), y = 0.15 + 0.75 * rnd(i + 6); seg(X + Math.cos(a) * L * 0.4, 1 + y * L * 0.4, Z + Math.sin(a) * L * 0.4, X + Math.cos(a) * L, 1 + y * L, Z + Math.sin(a) * L, 0.035 * flash, c[1], 0.9 * flash, 'add'); } }
+      if (p.b || p.h) for (let i = 0; i < 34; i++) {   // the building flies apart
+        const t = age, a = rnd(i) * PI2, w = 3.5 + 7 * rnd(i + 40), up = 5 + 7 * rnd(i + 20), y = 0.4 + 2 * rnd(i + 60) + up * t - 11 * t * t, q = 1 - f(t, 0.8, 1.5); if (y < -0.2 && t > 0.3 || q <= 0) continue;
+        const b = (0.16 + 0.3 * rnd(i + 80)) * q; put('box', (RUBBLE[W.players[p.side].faction] || RUBBLE.olympe)[i % 3], 1, 'soft', X + Math.cos(a) * (0.6 + w * t), y, Z + Math.sin(a) * (0.6 + w * t), b * 1.5, b * 0.7, b, t * 9 + i, i, t * 7); }
+      const k = (1 - eat) * (1 - eat); disc(X, Z, R, c[0], 0.05 * k, 'fade', 0.09); ring(X, Z, R * 0.997, Math.min(2.6, 0.3 + R * 0.12), c[0], 0.2 * k, 'fade', 0.11); ring(X, Z, R * 0.998, 0.2, c[1], 0.85 * k, 'fade', 0.14);
+      const v0 = v.r1 == null || !(dt > 0) ? v.v1 || 0 : (R - v.r1) / dt; v.v1 = v0; v.r1 = R; const push = g == null ? cl(v0 / 14) : (1 - f(g, 0, 0.35)) * 0.35;   // dust raised by the foot of the wall
+      if (push > 0.03) for (let i = 0; i < 90; i++) {
+        const a = rnd(i) * PI2, L = 0.32 + 0.3 * rnd(i + 21), q = (age / L + rnd(i + 9)) % 1, late = q * L, r = at(age - late) + 0.6 * rnd(i + 33) - 0.2; if (r < 1.2) continue;
+        const h = (0.5 + 0.9 * rnd(i + 14)) * 4 * q * (1 - q) * push, z = (0.07 + 0.11 * rnd(i + 27)) * (1 - 0.6 * q) * Math.min(1, R / 5); put('ico', i % 5 ? (i % 2 ? '#b59a68' : '#8d7a4e') : c[1], 1, i % 5 ? 'soft' : 'glow', X + Math.cos(a) * r, 0.08 + h, Z + Math.sin(a) * r, z, z, z, q * 6 + i, i, 0); }
+      if (eat > 0) for (let i = 0; i < 220; i++) {   // the wall falls into motes
+        const y = (i + 0.5) / 220, a = i * 2.39996, q = Math.sqrt(1 - y * y), t = g - SOUND.hold - 0.5 * SOUND.fade * rnd(i + 4); if (t < 0 || t > 0.8) continue;
+        const h = t / 0.8, r = R + 0.5 * h; if (camera.position.distanceToSquared(_a.set(X + Math.cos(a) * q * r, y * r, Z + Math.sin(a) * q * r)) < 400) continue; const s = 0.17 * (0.5 + rnd(i)) * Math.sin(Math.PI * Math.min(1, h + 0.15)); put('oct', i % 2 ? c[0] : c[1], 1, 'glow', X + Math.cos(a) * q * r, y * r - 0.9 * h * h, Z + Math.sin(a) * q * r, s, s, s, h * 5 + i, i, 0);
+      }
+      lamp(X, 3, Z, c[0], 1.3 * (1 - f(v.pt, 0, 0.7)), 18);
+      for (const e of v.ev) swept(e, X, Z, c);
+    },
+    close(v) { for (const e of v.ev) if (e.a && e.a.o.group.parent) e.a.o.group.visible = false; if (v.shells) for (const m of [v.shells.near, v.shells.far, ...v.shells.echoes]) { scene.remove(m); m.material.dispose(); } v.shells = null; } };
 
   function close(v) { const F = FX3[v.kind]; if (F.drop) for (const e of v.ev) F.drop(v, e); if (F.close) F.close(v); }
   function reset() { for (const v of views.values()) close(v); views.clear(); spectral.clear(); bursts.length = strikes.length = 0; delete suns.left; delete suns.right; delete veils.left; delete veils.right; wards.clear(); api.aim = null; }
@@ -993,6 +1089,7 @@ const Powers3D = (() => {
     }
     syncSpectral(world, dt); syncZeus(world, dt); syncKhemet(dt); if (api.aim) drawAim(api.aim);
     if (api.scenery) { shapes.T = T; api.scenery(shapes, dt); }
+    if (typeof Harmony3D !== 'undefined') Harmony3D.scene(shapes, dt);
     flushTints(dt); flush();
   }
   /* The same shapes for the challenges of the gods (js3d/feats3d.js), which draw their own things every frame through `scenery`. */

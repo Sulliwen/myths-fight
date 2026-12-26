@@ -22,7 +22,7 @@ const HUD3D = (function () {
   };
   const POWER_AT = { thorfall: 62, thorchain: 78, thor: 58, elus: 38, gleipnir: 38, foudre: 45, orage: 24, tempete: 22, poseidon: 30, re: 45, osiris: 26, crue: 24, vajra: 40, agni: 34, tandava: 26, discorde: 46, sekhmet: 34, vishnou: 22, durga: 36, brahma: 26 };   // height (%) of the subject in its painting, when the card shows only a part of it
   const GLYPH = {
-    pause: 'M8 5V19M16 5V19', close: 'M6 6L18 18M18 6L6 18', back: 'M10 5L4 11L10 17M4 11H15A5 5 0 0 1 15 21H12',
+    pause: 'M8 5V19M16 5V19', chime: 'M5 17.500H19L17 14V10.500A5 5 0 0 0 7 10.500V14ZM10 20.500H14M12 2.500V5.500', close: 'M6 6L18 18M18 6L6 18', back: 'M10 5L4 11L10 17M4 11H15A5 5 0 0 1 15 21H12',
     aim: 'M12 4A8 8 0 1 0 12.010 4M12 1V7M12 17V23M1 12H7M17 12H23', book: 'M12 6C9 4 5 4 3 5V19C5 18 9 18 12 20C15 18 19 18 21 19V5C19 4 15 4 12 6ZM12 6V20',
     swap: 'M4 8H19L15 4M20 16H5L9 20', minus: 'M6 12H18', plus: 'M6 12H18M12 6V18', play: 'M8 5L19 12L8 19Z', skip: 'M4 6L11 12L4 18ZM12 6L19 12L12 18Z',
     band: 'M12 5A3 3 0 1 0 12.010 5M6.500 20C6.500 16 9 14 12 14S17.500 16 17.500 20M5.500 7.500A2.200 2.200 0 1 0 5.510 7.500M1.500 18C1.500 15.500 2.800 14.500 4.500 14.300M18.500 7.500A2.200 2.200 0 1 0 18.510 7.500M22.500 18C22.500 15.500 21.200 14.500 19.500 14.300',
@@ -300,7 +300,7 @@ const HUD3D = (function () {
   const loreBtn = () => `<button type="button" class="mfh-icon" data-act="lore" data-b="book" aria-expanded="${loreOpen}" data-tip="${esc(tr('Son histoire'))}" aria-label="${esc(tr('Son histoire'))}">${svg(GLYPH.book)}</button>`;
   const FOLDS = ['home', 'tower', 'towerlook', 'look', 'unit'];   // on a phone, these sheets open as a thin strip (hud.css, .is-folded)
   const foldBtn = () => `<button type="button" class="mfh-icon mfh-fold" data-act="fold" data-b="fold" aria-expanded="${unfolded}" aria-label="${esc(tr('Voir toute la fiche'))}">${svg('M5 9L12 16L19 9', 'is-bold')}</button>`;
-  const corner = (book, folds) => `<div class="mfh-corner">${folds ? foldBtn() : ''}${book ? loreBtn() : ''}<button type="button" class="mfh-icon" data-act="close" aria-label="${esc(tr('Fermer'))}" data-tip="${esc(tr('Fermer') + '  ·  ' + tr('Échap'))}">${svg(GLYPH.close)}</button></div>`;
+  const corner = (book, folds) => `<div class="mfh-corner">${folds ? foldBtn() : ''}${Harmony3D.button(MFUI.selected) && shown().length === 1 ? `<button type="button" class="mfh-icon" data-act="fragment" data-b="frag">${svg(GLYPH.chime)}</button>` : ''}${book ? loreBtn() : ''}<button type="button" class="mfh-icon" data-act="close" aria-label="${esc(tr('Fermer'))}" data-tip="${esc(tr('Fermer') + '  ·  ' + tr('Échap'))}">${svg(GLYPH.close)}</button></div>`;
   const buys = (k) => (k === 'home' || k === 'tower') && !player().statMax;   // with cards, the levels come from the points of the deck (docs/17)
   const levels = (e, k) => { const p = world.players[e.side]; return p.statMax ? deckPoints(p, e, k) : e.statUp[k] || 0; };   // with cards: the points of the deck, without the levels everyone has
   const plus = (e, k) => Math.round(CFG.statUpgrade.step * 100 * levels(e, k));
@@ -379,12 +379,13 @@ const HUD3D = (function () {
     key: () => {
       const k = kindOf(); if (!k) return '';
       const e = MFUI.selected, p = player();
-      return [k, k === 'group' ? shown().map(uid).join('.') : uid(e), e.rankNum, k === 'temple' ? p.unlocked.join() + p.powerLvls.join() : '', k === 'home' ? relicsOf(e).join() : '', k === 'home' || k === 'unit' ? LineageUI.skillsFor(e).join() : '', k === 'unit' ? creatureCaps(e).map((c) => c.def.id).join() : '', debugOn()].join('|');
+      return [Harmony3D.sign(e), k, k === 'group' ? shown().map(uid).join('.') : uid(e), e.rankNum, k === 'temple' ? p.unlocked.join() + p.powerLvls.join() : '', k === 'home' ? relicsOf(e).join() : '', k === 'home' || k === 'unit' ? LineageUI.skillsFor(e).join() : '', k === 'unit' ? creatureCaps(e).map((c) => c.def.id).join() : '', debugOn()].join('|');
     },
     html: () => { const k = kindOf(), e = MFUI.selected; return (k !== 'group' && e.type ? '<div class="mfh-card" data-b="card" aria-hidden="true"></div>' : '') + `<div class="mfh-in is-${k}" data-b="in">` + VIEW[k](e) + '</div>' + corner(hasStory(k), FOLDS.indexOf(k) >= 0); },
     live: (b) => {
       const k = kindOf(), e = MFUI.selected, p = player();
       const folded = isFolded(k); put(b.in, 'data-act', folded ? 'fold' : null); if (b.fold) put(b.fold, 'aria-expanded', String(!folded));
+      if (b.frag) { const t = Harmony3D.tip(e); put(b.frag, 'data-tip', t); put(b.frag, 'aria-label', t.split('\n')[0]); put(b.frag, '.is-on', Harmony3D.sign(e) === 'f' && !!e.type); }
       if (b.card) { const c = Cards3D.faceOf(e); if (b.card.firstChild !== c) b.card.replaceChildren(c); }   // drawn again once its picture is loaded
       if (b.portrait) Portrait3D.show(b.portrait, e);
       if (b.makes) { const name = creatureName(e.creatureId, e.rankNum || e.rank); put(b.makes, 'text', rankLabel(e.rankNum) + ' · ' + (b.birth ? name : fill(tr('{0}, toutes les {1} s'), name, num(e.interval, 1)))); }
@@ -558,6 +559,7 @@ const HUD3D = (function () {
     else if (name === 'fold') unfolded = !unfolded;
     else if (name === 'close') { MFUI.abilityMode = null; MFUI.selected = null; }
     else if (!e) return;
+    else if (name === 'fragment') Harmony3D.press(e);
     else if (name === 'evolve') evolveSelection();
     else if (name === 'stat') said({ k: 'stat', b: e.id, stat: id }, () => Sound.upgrade());
     else if (name === 'prod') toggleWork(selectedDemeures(MFUI));

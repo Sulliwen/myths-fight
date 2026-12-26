@@ -35,7 +35,7 @@ const CodexUI = (function () {
     { art: 'card-menu.jpg', title: () => tr('Gagner'), body: () => list([
       tr("Détruisez le Sanctuaire adverse, à l'autre bout du couloir. Si le vôtre tombe, vous perdez."),
       tr('Vos créatures avancent et combattent seules. À vous de choisir lesquelles, où, et quand.'),
-      fill(tr('Sursaut divin : à la première demeure perdue, puis quand le Sanctuaire tombe à {0} %, les dieux balaient les envahisseurs de la moitié de route. Une fois chacun par partie et par camp.'), pct(CFG.sursaut.at)),
+      fill(tr("Harmonie des sphères : un objet sonore, en deux fragments, attend dans votre Sanctuaire. Posez-les sur vos demeures ou vos tours. Quand l'ennemi détruit un bâtiment qui en porte un, une sphère balaie ses créatures alentour. Un fragment gardé au Sanctuaire résonne à {0} % de ses PV, le second à {1} %. Déplacé, il s'éveille en {2} s."), pct(CFG.harmony.at[0]), pct(CFG.harmony.at[1]), CFG.harmony.wake),
       fill(tr('Après {0} minutes vient le Crépuscule des dieux : les pouvoirs et les tours faiblissent, les Sanctuaires se fissurent.'), CFG.twilight.start / 60)]) },
     { art: 'bg-khemet.jpg', title: () => tr('Or et Faveur'), body: () => list([
       fill(tr('Vous commencez avec {0} or, et en recevez {1} toutes les {2} secondes.'), CFG.startGold, CFG.incomeBase, CFG.incomeTick),

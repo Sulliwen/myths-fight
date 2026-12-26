@@ -116,7 +116,7 @@ function makePlayer(side, isAI, faction, aiLevel) {
     raAim: null,       // {x,y} point visé par le joueur en mode manuel (fourni par l'UI, clampé à la portée au tir)
     sanctuaire: { kind: 'sanctuaire', side: side, faction: faction, x: sx, y: LANE_Y, hp: CFG.sanctuaire.hp, maxHp: CFG.sanctuaire.hp, armor: CFG.sanctuaire.armor, flash: 0 },
     ai: { buildT: 2.5, castT: 6, idx: 0 },
-    relief: { home: CFG.sursaut.home, sanctuary: CFG.sursaut.sanctuary },   // divine reliefs left (docs/01)
+    fragments: newFragments(), rung: [],   // harmony of the spheres (docs/01) ; rung: thresholds of the Sanctuary already crossed
     tally: { kills: 0, towers: 0, rank: 0, oar: 0, apple: 0, ranks: {}, born: {}, laid: {} },   // enemy creatures brought down, towers built, best rank of a dwelling (js/quests.js) ; the same by lineage, and best rank of a creature born ; powers and artefacts laid, by key (js/decks.js)
   };
   return p;
@@ -937,7 +937,7 @@ function applyHpLoss(world, target, dealt) {
     L.pool -= dealt;
     if (L.pool <= 0) collapsePlatoon(world, L);
   } else {                                        // hors carré → hp individuel + mort normale à 0
-    if (target.kind === 'sanctuaire' && reliefAtHalf(world, target, dealt)) return;
+    if (target.kind === 'sanctuaire' && fragmentAtSanctuary(world, target, dealt)) return;
     target.hp -= dealt;
     if (target.hp <= 0 && !(target.skills && skillStands(world, target))) handleDeath(world, target);
   }
@@ -1779,25 +1779,54 @@ function powerSpot(world, p, idx, x, y) {
   return u ? { x: u.x, y: u.y, r: d.radius } : { x: x, y: y, r: d.behavior === 'vajra' ? 8 : d.radius };
 }
 
-/* Divine relief (docs/01): the side that loses its first dwelling, then whose Sanctuary falls to half, sees the enemy creatures swept out of its half of the road.
- * It lives in world.powers like a power, but nobody casts it. Swept creatures bring no bounty. */
-function invaders(world, side) { const x = world.players[side].sanctuaire.x; return world.units.filter(u => !u.dead && u.side !== side && Math.abs(u.x - x) < CFG.sursaut.reach); }
-function callRelief(world, side, why) {
-  const p = world.players[side]; if (!fullGame(world) || !p.relief || !(p.relief[why] > 0)) return false;
-  p.relief[why]--;
-  world.powers.push({ id: _uid++, kind: 'sursaut', side: side, x: p.sanctuaire.x, y: p.sanctuaire.y, phase: 'run', log: [], front: 0, why: why });
-  addShake(4); return true;
+/* Harmony of the spheres (docs/01): each side starts with a sounding object in its Sanctuary, in two fragments (p.fragments). The player lays them on buildings.
+ * fragment: { b: id of the building that carries it, 0 = the Sanctuary ; wake: seconds before it can break ; spent }. A sphere under way lives in world.powers, but nobody casts it. Swept creatures bring no bounty. */
+const newFragments = () => [0, 1].map(() => ({ b: 0, wake: 0, spent: false }));
+function fragmentAt(p, id) { return (p.fragments && p.fragments.find(f => !f.spent && f.b === id)) || null; }
+const carriesFragment = (b, side) => !!b && !b.dead && b.side === side && (b.type === 'recruit' || b.type === 'tower');
+/* b = null: back to the Sanctuary. */
+function canLayFragment(world, p, i, b) {
+  const f = p.fragments && p.fragments[i];
+  if (!f || !fullGame(world) || (b && !carriesFragment(b, p.side))) return { ok: false };
+  if (f.spent) return { ok: false, why: 'Ce fragment est déjà brisé' };
+  if (f.b === (b ? b.id : 0)) return { ok: false, why: 'Ce fragment est déjà ici' };
+  if (b && fragmentAt(p, b.id)) return { ok: false, why: 'Ce bâtiment porte déjà un fragment' };
+  return { ok: true };
 }
-/* The blow that would bring a Sanctuary under the threshold stops there, the first time. */
-function reliefAtHalf(world, sanc, dealt) {
-  const floor = sanc.maxHp * CFG.sursaut.at;
-  if (sanc.hp - dealt >= floor || sanc.hp < floor || !callRelief(world, sanc.side, 'sanctuary')) return false;
-  sanc.hp = floor; return true;
+function layFragment(world, p, i, b) {
+  const r = canLayFragment(world, p, i, b); if (!r.ok) return r;
+  const f = p.fragments[i]; f.b = b ? b.id : 0; f.wake = CFG.harmony.wake; return { ok: true };
 }
-function updateRelief(world, o, dt) {
-  o.front = Math.min(CFG.sursaut.reach, o.front + CFG.sursaut.speed * dt);
-  for (const u of invaders(world, o.side)) if (Math.abs(u.x - o.x) <= o.front) { o.log.push({ k: 'hit', id: u.id, x: u.x, y: u.y }); u.faded = true; u.hp = 0; handleDeath(world, u); }
-  return o.front >= CFG.sursaut.reach;
+function sphereReach(world, side, x, y, r) { return world.units.filter(u => !u.dead && u.side !== side && groundDist(u, x, y) <= r); }
+function breakFragment(world, p, f, x, y) {
+  world.powers.push({ id: _uid++, kind: 'harmonie', side: p.side, i: p.fragments.indexOf(f), x: x, y: y, b: f.b, phase: 'charge', t: 0, front: 0, log: [] });
+  f.spent = true; addShake(4);
+}
+const fragmentHome = (f) => { f.b = 0; f.wake = CFG.harmony.wake; };
+/* A building brought down: its fragment breaks if it is awake and an enemy is within reach, else it goes back to the Sanctuary. */
+function fragmentFalls(world, b) {
+  const p = world.players[b.side], f = fragmentAt(p, b.id); if (!f) return;
+  if (fullGame(world) && f.wake <= 0 && sphereReach(world, p.side, b.x, b.y, CFG.harmony.radius).length) breakFragment(world, p, f, b.x, b.y); else fragmentHome(f);
+}
+/* The blow that would bring a Sanctuary under one of the thresholds stops there if a fragment awake is kept inside. Each threshold counts once. */
+function fragmentAtSanctuary(world, sanc, dealt) {
+  const p = world.players[sanc.side]; if (!p || !p.fragments || !fullGame(world)) return false;
+  for (const at of CFG.harmony.at) {
+    const floor = sanc.maxHp * at; if (p.rung.includes(at) || sanc.hp < floor || sanc.hp - dealt >= floor) continue;
+    p.rung.push(at); const f = p.fragments.find(k => !k.spent && !k.b && k.wake <= 0); if (!f) continue;
+    breakFragment(world, p, f, sanc.x, sanc.y); sanc.hp = floor; return true;
+  }
+  return false;
+}
+function updateHarmony(world, o, dt) {
+  const H = CFG.harmony; o.t += dt;
+  if (o.phase === 'charge') { if (o.t < H.charge) return false; o.t -= H.charge; o.phase = 'run'; }
+  const q = Math.min(1, o.t / H.spread); o.front = H.radius * (1 - (1 - q) * (1 - q));   // fast, then slower
+  for (const u of sphereReach(world, o.side, o.x, o.y, o.front)) { o.log.push({ k: 'hit', id: u.id, x: u.x, y: u.y }); u.faded = true; u.hp = 0; handleDeath(world, u); }
+  return q >= 1;
+}
+function updateFragments(world, dt) {
+  for (const side of ['left', 'right']) for (const f of world.players[side].fragments || []) if (f.wake > 0) f.wake = Math.max(0, f.wake - dt);
 }
 
 /* Table of the powers that live in world.powers, by behavior. cast = first step (pays, may refuse) ; next = second step, free, if any ;
@@ -1818,7 +1847,7 @@ const TWO_STEP = {
   vishnou:  { cast: firstStride,  next: nextStride,  step: updateStrides, label: o => o.phase === 'stride' ? 'Pas suivant' : 'Choisir le pas', aim: true, placing: o => o.phase === 'stride' || !o.called, busy: o => o.phase !== 'stride' && holySteps(o).length < 2, note: o => o.phase === 'stride' ? o.steps.length + ' / ' + CFG.vishnou.radii.length : Math.ceil(Math.max(0, ...o.steps.map(s => s.left))) + ' s' },
   durga:    { cast: armChampion,  step: updateArms,  busy: () => true, note: o => Math.ceil(o.left) + ' s' },
   brahma:   { cast: grantBoon,    step: updateBoon,  busy: () => true, note: o => Math.ceil(o.left) + ' s' },
-  sursaut:  { light: () => {},    step: updateRelief },   // sent by the gods (callRelief), it has no recharge
+  harmonie: { light: () => {},    step: updateHarmony },   // a broken fragment (breakFragment): it has no recharge
 };
 function payPower(p, idx) {
   if (spellsDebug(p)) return true;
@@ -2470,7 +2499,7 @@ function handleDeath(world, target) {
     recomputeIncome(world, world.players[target.side]);
     fxBurst(target.x, target.y - 8, '#caa', 22, 70); addShake(3);
     sfxCombat('buildingDestroy', target);
-    if (target.type === 'recruit' && invaders(world, target.side).length) callRelief(world, target.side, 'home');
+    fragmentFalls(world, target);
     return;
   }
   // unité
@@ -2522,6 +2551,7 @@ function playerDestroy(world, target) {
   if (world.feat) featGiven(world, target);   // js/feats.js
   target.hp = 0; target.dead = true;
   if (target.type === 'recruit' || target.type === 'tower') {   // bâtiment : recalcul de l'income + remboursement partiel
+    const kept = fragmentAt(world.players[target.side], target.id); if (kept) fragmentHome(kept);
     const refund = Math.round((target.invested || 0) * CFG.demolishRefund);
     world.players[target.side].gold += refund;
     if (refund > 0) fxFloat(target.x, target.y - 18, '+' + refund + '◆', '#ffd54a');
@@ -3334,6 +3364,7 @@ function updateWorld(world, dt) {
   }
 
   updatePowers(world, dt);   // two-step powers (docs/05)
+  updateFragments(world, dt);
 
   // 1d) REPOUSSE des têtes de l'Hydre (docs/14 §9.4) : après regrowDelay, +regrowCount têtes (plafond headMax) +
   //     heal healFrac × PV max. La perte (-1) a eu lieu au moment du coup tranchant (damage()) → net +1 par cycle.

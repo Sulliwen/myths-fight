@@ -567,12 +567,12 @@ const BUILDING_MODELS = {
     } },
 };
 // yaw π/2 : la porte est modélisée sur l'axe Z ; on la tourne vers l'axe de la route (X), face à l'ennemi (le camp droit est retourné de π).
-/* Props of the divine powers (docs/19): one file per pantheon, one node per prop ; drawn by js3d/powers3d.js. */
+/* Props of the divine powers (docs/19): one file per pantheon, one node per prop ; drawn by js3d/powers3d.js. harmony: the sounding object in two fragments (docs/01, js3d/harmony3d.js). */
 const POWER_MODELS = {
-  olympe: { url: 'assets/models/olympe/powers/olympe.glb' },
-  khemet: { url: 'assets/models/khemet/powers/khemet.glb', beasts: { ammit: { url: 'assets/models/khemet/powers/ammit.glb', size: 5.8 } } },   // beasts: rigged models with their clips (docs/19)
-  asgard: { url: 'assets/models/asgard/powers/asgard.glb' },
-  svarga: { url: 'assets/models/svarga/powers/svarga.glb' },
+  olympe: { url: 'assets/models/olympe/powers/olympe.glb', harmony: { url: 'assets/models/olympe/powers/harmonie.glb' } },
+  khemet: { url: 'assets/models/khemet/powers/khemet.glb', harmony: { url: 'assets/models/khemet/powers/harmonie.glb' }, beasts: { ammit: { url: 'assets/models/khemet/powers/ammit.glb', size: 5.8 } } },   // beasts: rigged models with their clips (docs/19)
+  asgard: { url: 'assets/models/asgard/powers/asgard.glb', harmony: { url: 'assets/models/asgard/powers/harmonie.glb' } },
+  svarga: { url: 'assets/models/svarga/powers/svarga.glb', harmony: { url: 'assets/models/svarga/powers/harmonie.glb' } },
 };
 const SANCTUARY_MODELS = {
   olympe: { url: 'assets/models/olympe/buildings/parthenon.glb', height: 5.58, yaw: Math.PI / 2 },   // Parthénon

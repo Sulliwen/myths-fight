@@ -185,6 +185,7 @@ function requestModels(factions, upTo) {
   }
   for (const fac of factions) if (SANCTUARY_MODELS[fac]) building(fac, 1, 'sanc_' + fac, SANCTUARY_MODELS[fac], invalidateSanctuaires);
   for (const fac of factions) if (POWER_MODELS[fac]) wantModel(fac, 1, 'powers_' + fac, POWER_MODELS[fac], (gltf) => Powers3D.props(gltf.scene));
+  for (const fac of factions) if ((POWER_MODELS[fac] || {}).harmony) wantModel(fac, 1, 'harmony_' + fac, POWER_MODELS[fac].harmony, (gltf) => Powers3D.props(gltf.scene));   // docs/01
   for (const fac of factions) { const L = (POWER_MODELS[fac] || {}).beasts; for (const k in L) wantModel(fac, 1, 'beast_' + k, L[k], (gltf) => { prepareUnitScene(gltf.scene); Powers3D.beast(k, gltf, L[k]); }); }
   pumpModels();
 }
@@ -1094,7 +1095,7 @@ function syncScene(world, t, dt) {
     o.group.visible = !Fog3D.hides(b);
     if (o.group.visible) selectables.push(o.group);
   }
-  for (const [id, o] of B3) if (!seenB.has(id)) { scene.remove(o.group); B3.delete(id); }
+  for (const [id, o] of B3) if (!seenB.has(id) && !Harmony3D.holds(id)) { scene.remove(o.group); B3.delete(id); }
   // projectiles (flèches / rochers) — arc + orientation purement RENDU (la sim vole à plat)
   syncPool(P3, world.projectiles, buildProjectile, (o, pr) => updateProjectile(o, pr, dt), o => {
     if (!o.group.visible) return;

@@ -213,6 +213,7 @@ const MFSettings = (function () {
     deckSort: 'lignee',     // cartes de l'éditeur de deck : 'lignee' ou 'rang' (js3d/decks-ui.js, docs/07)
     cardSort: 'lignee',     // cartes de la Collection : 'lignee', 'rang', 'nombre' ou 'reunir'
     menuStyle: 'cartes',    // look du menu principal : 'cartes' ou 'fresque' (js/menu-ui.js, docs/07)
+    harmonyTold: false,     // le joueur a déjà posé un fragment : plus de rappel en début de partie (docs/01)
     hudStyle: 'cartes',     // HUD de la 3D : 'cartes' ou 'bandeau' (js3d/hud-ui.js, docs/07)
   };
   let s = Object.assign({}, defaults);
@@ -333,9 +334,10 @@ const CFG = {
   // Twilight of the gods (docs/01), so that every game ends. From `start` seconds on, for each minute: the powers and the towers hurt creatures less
   // (fade, never under floor), and the creatures hurt buildings and Sanctuaries more (crack). « à équilibrer »
   twilight: { start: 1500, fade: 0.08, floor: 0.2, crack: 0.15 },
-  // Divine relief (docs/01), so that one lost battle does not end the game: a light leaves the Sanctuary and sweeps the invaders out of its half of the road.
-  // home, sanctuary: times per side and per game, for a dwelling brought down and for a Sanctuary at `at` of its health ; reach, speed: sim units, per second. « à équilibrer »
-  sursaut: { home: 1, sanctuary: 1, at: 0.5, reach: 460, speed: 380 },
+  // Harmony of the spheres (docs/01): the sounding object a god dropped, in two fragments. Where one breaks, a sphere of sound sweeps the enemy creatures away, whatever their rank.
+  // at: shares of the health of the Sanctuary at which a fragment kept there breaks ; wake: seconds before a fragment that was moved can break ; charge: it tinkles before the sphere leaves ;
+  // radius: of the sphere, sim units ; spread: seconds to reach it. « à équilibrer »
+  harmony: { at: [0.5, 0.25], wake: 10, charge: 0.45, radius: 230, spread: 1.1 },
   // Pouvoirs divins : une liste de trois nombres donne la valeur aux niveaux 1, 2 et 3 (atLevel, js/sim.js).
   // Tsunami (Colère de Poséidon) — vague balayant le couloir. « à équilibrer »
   // reach : part de la route parcourue, par niveau ; seule la vague du dernier niveau touche le Sanctuaire ennemi
@@ -2954,7 +2956,7 @@ const TOGGLE_SFX = {
 
 /* Divine powers that live in world.powers (docs/19): what is heard at each step. Read each frame by Sound.powers, for both sides ;
  * the simulation never calls it. start = the power appears ; phase = it enters this phase (a list = together) ; loop = held during
- * this phase ; log = for each event: once = only the first one of the power, last = the bank of the final beat.
+ * this phase ; bySky = one bank per faction of the caster, `<bank>_<faction>` ; hush = the music steps back for this long (s) ; log = for each event: once = only the first one of the power, last = the bank of the final beat.
  * A bank missing from SFX_BANKS stays silent. */
 const POWER_SFX = {
   thorfall:  { start: 'mj_vol', phase: { stuck: 'thor', rise: 'mj_retour' }, loop: { stuck: 'mj_plante' } },
@@ -2973,7 +2975,7 @@ const POWER_SFX = {
   vishnou:  { log: { step: { bank: 'mur' }, arrive: { bank: 'el_ame', once: true } } },
   durga:    { start: 'egide' },
   brahma:   { start: 'el_ame', log: { refuse: { bank: 'gl_echo' } } },
-  sursaut:  { start: 'egide' },   // divine relief (docs/01): borrowed too
+  harmonie: { bySky: true, hush: 2.6, start: 'har_tinte', phase: { run: 'har_sphere' } },   // harmony of the spheres (docs/01): the fragment trembles, then its sphere
 };
 /* Other powers and creature abilities with their own bank, played by the simulation when the effect lands (Sound.power). */
 const ABILITY_SFX = { tsunami: 'tsunami', shore: 'ts_arrivee', cri: 'cri_gorgones', petrify: 'petrify', aegis: 'egide', wall: 'mur' };
@@ -2988,7 +2990,7 @@ const Sound = (function () {
   const SFX_VOL = 0.9, MUSIC_VOL = 0.5;
   const COMBAT_VOL = 0.55, COMBAT_DUCK = 0.35;   // bus combat (relatif à SFX_VOL) + niveau pendant un pouvoir divin — à équilibrer
 
-  let ac = null, master = null, sfxBus = null, musBus = null, cmbBus = null, noiseBuf = null;
+  let ac = null, master = null, sfxBus = null, musBus = null, musHush = null, cmbBus = null, noiseBuf = null;
   let muted = false, lastSpawn = 0, lastThunder = 0, vol = 1;   // vol = volume maître (0..1), persisté
   let raLoop = null;   // handle de la boucle SOUTENUE du rayon de Rê (flux continu) — un seul à la fois
   /* Échantillons audio enregistrés (SFX trop crédibles pour être synthétisés).
@@ -3012,6 +3014,8 @@ const Sound = (function () {
     vj_vritra: 1, vj_coup: 1, vajra: 1, vj_eaux: 1, ta_feu: 1, ta_tambour: 1, ta_final: 1, ag_allume: 1, ag_feu: 1, ag_offrande: 1,
     pe_balance: 1, pe_coeur: 1, pe_ammit: 1, pe_machoire: 1, cr_monte: 1, cr_retrait: 1,
     tsunami: 1, ts_arrivee: 1, cri_gorgones: 1, petrify: 1, egide: 1, mur: 1,
+    har_tinte_olympe: 1, har_tinte_khemet: 1, har_tinte_asgard: 1, har_tinte_svarga: 1,
+    har_sphere_olympe: 1, har_sphere_khemet: 1, har_sphere_asgard: 1, har_sphere_svarga: 1,
     // Khemet, générés par IA (fal / ElevenLabs SFX v3, cf. NOTICE.md) : banques propres à une lignée + pouvoirs
     hit_jackal: 2, hit_croc: 2, hit_scorpion: 2, shot_cobra: 2, shot_falcon: 2, shot_sphinx: 2,
     death_jackal: 2, death_croc: 2, death_soldier: 2,
@@ -3033,6 +3037,8 @@ const Sound = (function () {
     ta_feu: 0.6, ta_tambour: 0.8, ta_final: 0.9, ag_allume: 0.75, ag_feu: 0.3, ag_offrande: 0.5,
     pe_balance: 0.7, pe_coeur: 0.7, pe_ammit: 0.6, pe_machoire: 0.9, cr_monte: 0.45, cr_retrait: 0.65,
     tsunami: 0.9, ts_arrivee: 0.9, cri_gorgones: 0.5, petrify: 0.7, egide: 0.5, mur: 0.65,
+    har_tinte_olympe: 0.6, har_tinte_khemet: 0.6, har_tinte_asgard: 0.6, har_tinte_svarga: 0.6,
+    har_sphere_olympe: 0.95, har_sphere_khemet: 0.95, har_sphere_asgard: 0.95, har_sphere_svarga: 0.95,   // mastered louder too: a shock wave
   };
   // Écart minimal (s) entre deux départs d'une même banque : un cœur ou une corde ne se double pas quand deux ennemis frappent ensemble. À équilibrer.
   const POWER_GAP = { pe_coeur: 0.7, gl_echo: 0.4, vj_coup: 0.25, other: 0.12 };
@@ -3062,7 +3068,8 @@ const Sound = (function () {
       ac = new (window.AudioContext || window.webkitAudioContext)();
       master = ac.createGain(); master.gain.value = vol; master.connect(ac.destination);
       sfxBus = ac.createGain(); sfxBus.gain.value = muted ? 0 : SFX_VOL; sfxBus.connect(master);
-      musBus = ac.createGain(); musBus.gain.value = 0; musBus.connect(master);
+      musBus = ac.createGain(); musBus.gain.value = 0;
+      musHush = ac.createGain(); musBus.connect(musHush); musHush.connect(master);   // apart from musBus: mute and pause keep their own fade
       // Bus COMBAT (sous-bus de sfxBus → mute/volume maître respectés) : nettement sous la musique et
       // les pouvoirs divins ; atténué temporairement (ducking) quand un pouvoir divin frappe.
       cmbBus = ac.createGain(); cmbBus.gain.value = COMBAT_VOL; cmbBus.connect(sfxBus);
@@ -3227,6 +3234,13 @@ const Sound = (function () {
     cmbBus.gain.cancelScheduledValues(t);
     cmbBus.gain.setTargetAtTime(COMBAT_DUCK, t, 0.03);
     cmbBus.gain.setTargetAtTime(COMBAT_VOL, duckUntil, 0.35);
+  }
+
+  /* The music steps back under a great moment, then comes back slowly. À équilibrer. */
+  const HUSH = { level: 0.45, down: 0.12, back: 0.8 };
+  function hushMusic(dur) {
+    if (!musHush) return; const t = now(), g = musHush.gain;
+    g.cancelScheduledValues(t); g.setTargetAtTime(HUSH.level, t, HUSH.down); g.setTargetAtTime(1, t + dur, HUSH.back);
   }
 
   /* --- Pouvoirs divins et capacités (POWER_SFX, ABILITY_SFX) --- un pouvoir s'entend toujours, même hors de la vue. */
@@ -3571,8 +3585,9 @@ const Sound = (function () {
       if (playing) for (const o of world.powers) {
         const S = POWER_SFX[o.kind]; alive.add(o.id); if (!S) continue;
         const x = o.kind === 'crue' ? o.front : o.x;
-        let m = pwSeen.get(o.id); if (!m) { pwSeen.set(o.id, m = { phase: o.phase, n: 0, done: {} }); if (S.start) playPower(S.start, x, 0, true); }
-        if (m.phase !== o.phase) { m.phase = o.phase; [].concat((S.phase && S.phase[o.phase]) || []).forEach(function (b, i) { playPower(b, x, i * 0.05, true); }); }
+        let m = pwSeen.get(o.id); const sky = S.bySky ? '_' + world.players[o.side].faction : '';
+        if (!m) { pwSeen.set(o.id, m = { phase: o.phase, n: 0, done: {} }); if (S.start) playPower(S.start + sky, x, 0, true); if (S.hush) hushMusic(S.hush); }
+        if (m.phase !== o.phase) { m.phase = o.phase; [].concat((S.phase && S.phase[o.phase]) || []).forEach(function (b, i) { playPower(b + sky, x, i * 0.05, true); }); }
         const heard = {};   // one start at most per kind of event and per frame
         for (; m.n < o.log.length; m.n++) {
           const e = o.log[m.n], r = S.log && S.log[e.k]; if (!r || heard[e.k] || (r.once && m.done[e.k])) continue;
