@@ -62,8 +62,13 @@ const MFMenu = (function () {
       + `<div class="mfm-lang-list"${langOpen ? '' : ' hidden'}>`
       + MFI18N.LANGS.map((l) => `<button type="button" data-act="setlang" data-id="${l.code}" lang="${l.code}" aria-pressed="${l.code === cur}">${l.label}</button>`).join('') + '</div></div>';
   }
+  const PADLOCK = '<svg class="mfm-padlock" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 11V7.5a5 5 0 0 1 10 0V11" fill="none" stroke="currentColor" stroke-width="2.6"/><rect x="4" y="11" width="16" height="11" rx="2.5" fill="currentColor"/></svg>';
+  /* Against the AI: a level is open once the one before is beaten (docs/06). */
   const levels = () => `<div class="mfm-levels" role="group" aria-label="${esc(tr('Difficulté'))}">`
-    + AI_LEVEL_IDS.map((id) => `<button type="button" data-act="level" data-id="${id}"><b>${esc(AI_LEVELS[id].nom)}</b><small>${esc(levelNote(id))}</small></button>`).join('') + '</div>';
+    + AI_LEVEL_IDS.map((id) => {
+      const shut = !MFProgress.aiOpen(id), note = shut ? fill(tr("Battez l'IA {0}"), AI_LEVELS[MFProgress.aiBefore(id)].nom) : levelNote(id);
+      return `<button type="button" data-act="level" data-id="${id}"${shut ? ` aria-disabled="true" title="${esc(note)}"` : ''}><b>${shut ? PADLOCK : ''}${esc(AI_LEVELS[id].nom)}</b><small>${esc(note)}</small></button>`;
+    }).join('') + '</div>';
 
   // Fog of war, chosen before the game (docs/01). The 2D renderer does not draw it: no switch there.
   const fog = () => (game ? `<button type="button" class="mfm-fog" role="switch" data-act="toggle" data-id="fogOfWar"><span>${esc(tr('Brouillard de guerre'))}</span><i class="mfm-toggle" aria-hidden="true"></i></button>` : '');
@@ -305,7 +310,7 @@ const MFMenu = (function () {
     const net = w.duel ? Duel.view() : null, foeHere = net && net.room && net.room.peer && net.room.peer.on;
     const recap = net ? fill(tr('{0} contre {1}, en ligne, {2}'), name(me.faction), name(foe.faction), duration(w.t)) : w.sandbox ? fill(tr('{0} contre {1}, bac à sable, {2}'), name(me.faction), name(foe.faction), duration(w.t))
       : fill(tr('{0} contre {1}, IA {2}, {3}'), name(me.faction), name(foe.faction), AI_LEVELS[foe.aiLevel] ? AI_LEVELS[foe.aiLevel].nom : '', duration(w.t));
-    const g = w.progress, gain = !g ? '' : g.mode === 'editeur' ? (g.opened ? tr('Éditeur de cartes gagné ! Il arrivera plus tard.') : fill(tr('Éditeur de cartes : {0} sur {1} victoires'), g.wins, g.goal))
+    const g = w.progress, gain = !g ? '' : g.mode === 'niveau' ? fill(tr("L'IA {0} est débloquée !"), AI_LEVELS[g.level].nom) : g.mode === 'editeur' ? (g.opened ? tr('Éditeur de cartes gagné ! Il arrivera plus tard.') : fill(tr('Éditeur de cartes : {0} sur {1} victoires'), g.wins, g.goal))
       : g.opened ? tr('Bac à sable débloqué !') : fill(tr('Bac à sable : {0} sur {1} victoires'), g.wins, g.goal);
     const lost = w.lost && w.lost.length ? w.lost : null, again = !!net && !!net.room && net.room.stake && foeHere && net.room.peer.stake;
     const loot = w.spoils && MFCollection.loot(), toDraw = loot ? loot.n - loot.got.length : 0, next = (act, label, main) => `<button type="button" class="${main ? 'mfm-play' : 'mfm-second'}" data-act="${act}">${esc(label)}</button>`;
@@ -402,6 +407,7 @@ const MFMenu = (function () {
   const watch = () => [ui.rebinding, Sound.getVolume(), Sound.isMuted()].join();   // changed from outside: keyboard, mute key
   function paint() {   // selection only: keeps the nodes, so the transitions can play
     const F = FACTIONS[god], locked = factionLocked(god);
+    if (!MFProgress.aiOpen(ui.difficulty)) ui.difficulty = AI_LEVEL_IDS[0];   // another account, a progress started afresh
     root.querySelectorAll('[data-act="god"]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === god));
     turnWheel();
     root.querySelectorAll('[data-act="level"]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === ui.difficulty));

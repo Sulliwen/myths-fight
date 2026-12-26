@@ -7,7 +7,7 @@
 const MFStages = (function () {
   const copy = (o) => JSON.parse(JSON.stringify(o)), HELD = 60;   // HELD: seconds the player is said to have lasted in the lost fight that opened a quest
   function build() {
-    const list = [], progress = { intro: false, arena: false, multi: false, wins: 0, opened: [], decks: 0, codex: 0, played: [], trials: 0 }, quests = {}, won = {};
+    const list = [], progress = { intro: false, arena: false, multi: false, wins: 0, opened: [], decks: 0, codex: 0, played: [], trials: 0, mortelle: false, mythique: false }, quests = {}, won = {};
     /* `opened`: the modes whose card has yet to turn over in the menu. `aside`: a player may go further without it. */
     const step = (id, name, opened, met, aside) => { list.push({ id: id, name: name, progress: Object.assign(copy(progress), { opened: opened }), quests: copy(quests), won: copy(won), met: met, aside: !!aside }); };
     step('nouveau', () => tr('Nouveau joueur'), [], () => true);
@@ -15,6 +15,7 @@ const MFStages = (function () {
     progress.decks = 2; progress.arena = true; step('arene', () => tr('Leçon des decks terminée'), ['ia'], (p) => p.arena);
     progress.multi = true; progress.trials = 1; step('defi', () => tr("Première partie d'Arène jouée"), ['defi', 'multi'], (p) => p.trials);
     progress.codex = 1; step('codex', () => tr('Codex ouvert'), [], (p) => p.codex, true); progress.codex = 3;
+    for (const level of ['mortelle', 'mythique']) { progress[level] = true; step('ia-' + level, () => MFMenu.fill(tr('IA {0} ouverte'), AI_LEVELS[level].nom), [], (p) => p[level], true); }
     for (const sky in TRIALS) for (const D of TRIALS[sky]) {
       const god = () => Trials3D.godOf(D.id), quest = Object.keys(QUESTS).find((q) => QUESTS[q].trial === D.id);
       if (quest) {

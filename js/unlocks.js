@@ -13,6 +13,8 @@ const MFUnlocks = (function () {
   group('modes', () => tr('Modes'));
   item('intro', () => tr('Introduction terminée'), { progress: { intro: true } });
   item('ia', mode('ia'), { progress: { arena: true } }, ['intro']);
+  item('ia-mortelle', () => MFMenu.fill(tr('IA {0} ouverte'), AI_LEVELS.mortelle.nom), { progress: { mortelle: true } }, ['ia']);
+  item('ia-mythique', () => MFMenu.fill(tr('IA {0} ouverte'), AI_LEVELS.mythique.nom), { progress: { mythique: true } }, ['ia-mortelle']);
   item('lecon', () => tr('Leçon des decks terminée'), { progress: { decks: 2 } }, ['ia']);
   item('defi', mode('defi'), { progress: { trials: 1 } }, ['intro']);
   item('multi', mode('multi'), { progress: { multi: true } }, ['intro']);

@@ -587,20 +587,21 @@ const CFG = {
  * ===================================================================== */
 const AI_BUILD_BASE = [2.4, 4.2];   // cadence de construction à 100 % (Mythique) — ai.js la divise par difficulty
 const AI_POWER_FROM = 3, AI_POWER_SHARE = 0.4, AI_POWER_MAX = 2;   // rang de demeure à partir duquel l'IA met de côté pour un pouvoir divin, part de son revenu, achats au plus par partie. « à équilibrer »
+/* The names shown (decided 2026-12-26) are one step above the ids, which are written in the saves of the players: 'debutant' is « Mortelle », 'mortelle' is « Mythique », 'mythique' is « Divine ». */
 const AI_LEVELS = {
   debutant: {
-    nom: 'Débutant', desc: 'Apprentissage (10 %) : très lent, reste au rang Mortel, pas de pouvoir divin.',
+    nom: 'Mortelle', desc: 'Apprentissage (10 %) : très lent, reste au rang Mortel, pas de pouvoir divin.',
     difficulty: 0.25, cardPace: 0.1, evolve: 2, sanctuary: false, cast: false, points: 0.5,
     deck: { lines: [[5, 2, 4, 3], [4, 2, 3, 3], [3, 1, 3, 3]], tower: [2, 1, 1] },   // she stays at ranks 1 and 2: more dwellings
   },
   mortelle: {
-    nom: 'Mortelle', desc: "Difficulté moyenne (35 %) : s'arrête au premier rang Mythique, lance des pouvoirs divins.",
+    nom: 'Mythique', desc: "Difficulté moyenne (35 %) : s'arrête au premier rang Mythique, lance des pouvoirs divins.",
     difficulty: 0.35, evolve: 3, sanctuary: false, points: 0.75,
     cast: true, castMin: 8, castWait: 2.0, castPad: 4.0, rhythm: 0.6,   // a big crowd only: her powers are what makes her hard (docs/18)
     deck: { lines: [[5, 2, 4, 3], [4, 2, 3, 3], [3, 1, 3, 3]], tower: [2, 1, 1], ranks: 1, powers: 1 },
   },
   mythique: {
-    nom: 'Mythique', desc: 'Difficulté maximale (100 %) : build soutenu, 1 Légendaire, sorts agressifs.',
+    nom: 'Divine', desc: 'Difficulté maximale (100 %) : build soutenu, 1 Légendaire, sorts agressifs.',
     difficulty: 1.0, evolve: 7, sanctuary: true, points: 1,
     cast: true, castMin: 4, castWait: 1.5, castPad: 4.0, rhythm: 0.85,
     deck: { lines: [[4, 3, 4, 2, 2, 1, 1], [3, 2, 2, 2, 1], [2, 1, 2, 2], [1, 1]], tower: [3], ranks: 3, powers: 5, artefacts: 1 },

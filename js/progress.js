@@ -5,13 +5,14 @@
  *
  * New player: only the introduction is open. Finishing it opens the decks ; their lesson leads to the fortune teller, and the deck she gives opens the Arena (duel against the AI) ; the first game finished in the Arena, won or lost, opens the trials of the gods and the online duel ; HARD_WINS wins against
  * the hardest AI open the sandbox, EDITOR_WINS win the map editor (still to come: the wins already count). Someone who already played before this file existed keeps everything open.
+ * In the Arena, the first level of the AI is open ; a win against one level opens the next (NEXT).
  * The first visit to the decks starts their lesson (js3d/deck-lesson.js). The Codex opens after CODEX_GAMES games, won or lost.
  * `?joueur=nouveau` and `?joueur=ancien` in the address set either state, to test the menu.
  * ===================================================================== */
 const MFProgress = (function () {
-  const KEY = 'mythfight_progress', HARD_LEVEL = 'mythique', HARD_WINS = 3, EDITOR_WINS = 6, CODEX_GAMES = 2;
-  const fresh = () => ({ intro: false, arena: false, multi: false, wins: 0, opened: [], decks: 0, codex: 0, played: [], trials: 0 });   // arena: the Arena is open ; multi: the online duel is ; played: pantheon of each game counted for the Codex ; trials: 1 once the trials of the gods are open ; opened: modes just unlocked, whose card has not turned over yet ; decks: 0 not in the menu yet, 1 card turned over, 2 lesson seen ; codex: 0 closed, 1 earned, 2 appeared in the menu, 3 visited
-  const veteran = () => ({ intro: true, arena: true, multi: true, wins: HARD_WINS, opened: [], decks: 0, codex: 3, played: [], trials: 0 });
+  const KEY = 'mythfight_progress', HARD_LEVEL = 'mythique', HARD_WINS = 3, EDITOR_WINS = 6, CODEX_GAMES = 2, NEXT = { debutant: 'mortelle', mortelle: 'mythique' };
+  const fresh = () => ({ intro: false, arena: false, multi: false, wins: 0, opened: [], decks: 0, codex: 0, played: [], trials: 0, mortelle: false, mythique: false });   // mortelle, mythique: that level of the AI is open (ids of AI_LEVELS, js/data.js: shown as « Mythique » and « Divine ») ; arena: the Arena is open ; multi: the online duel is ; played: pantheon of each game counted for the Codex ; trials: 1 once the trials of the gods are open ; opened: modes just unlocked, whose card has not turned over yet ; decks: 0 not in the menu yet, 1 card turned over, 2 lesson seen ; codex: 0 closed, 1 earned, 2 appeared in the menu, 3 visited
+  const veteran = () => ({ intro: true, arena: true, multi: true, wins: HARD_WINS, opened: [], decks: 0, codex: 3, played: [], trials: 0, mortelle: true, mythique: true });
   let s = null;
 
   function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
@@ -29,6 +30,7 @@ const MFProgress = (function () {
       const raw = JSON.parse(localStorage.getItem(KEY));
       if (raw) { s = { intro: !!raw.intro, wins: Math.max(0, raw.wins | 0), opened: Array.isArray(raw.opened) ? raw.opened : [], decks: raw.decks | 0, codex: raw.codex | 0, trials: raw.trials | 0,
           arena: raw.arena === undefined ? !!raw.intro : !!raw.arena, multi: raw.multi === undefined ? raw.arena === undefined ? !!raw.intro : !!raw.arena : !!raw.multi, played: Array.isArray(raw.played) ? raw.played : [] };   // saved before these were earned one by one: what was open stays open
+        for (const level of Object.values(NEXT)) s[level] = raw[level] === undefined ? s.arena : !!raw[level];   // had the Arena when every level was open
         if (raw.arena === undefined && s.decks > 1) s.codex = Math.max(1, s.codex);   // and so does the Codex, which the lesson used to open
         if (s.arena && raw.trials === undefined) openTrials();   // had the Arena before the trials existed
         return;
@@ -44,13 +46,17 @@ const MFProgress = (function () {
   return {
     HARD_LEVEL: HARD_LEVEL, HARD_WINS: HARD_WINS, EDITOR_WINS: EDITOR_WINS,
     unlocked: unlocked,
+    aiOpen: function (level) { return s[level] !== false; },
+    /* The level to beat for this one to open. */
+    aiBefore: function (level) { return Object.keys(NEXT).find((id) => NEXT[id] === level); },
     /* The introduction leaves the main menu once it is over, and the decks take its place ; the Codex keeps it (js/menu-ui.js). */
     inMenu: function (mode) { return mode === 'intro' ? !s.intro : mode !== 'decks' || s.intro; },
     goal: goal,
     wins: function (mode) { return Math.min(goal(mode || 'sandbox'), s.wins); },
     finishIntro: function () { const first = !s.intro; s.intro = true; save(); return first; },   // true the first time
-    /* A duel won against the AI. Returns null when it does not count, else { mode, wins, goal, opened }: `mode` is what the win brings closer. */
+    /* A duel won against the AI. Returns null when it does not count, else { mode, wins, goal, opened }: `mode` is what the win brings closer. A level of the AI just opened: { mode: 'niveau', level, opened }. */
     winDuel: function (level) {
+      const next = NEXT[level]; if (next && !s[next]) { s[next] = true; save(); return { mode: 'niveau', level: next, opened: true }; }
       const mode = unlocked('sandbox') ? 'editeur' : 'sandbox';
       if (level !== HARD_LEVEL || unlocked(mode)) return null;
       s.wins++;
@@ -79,7 +85,7 @@ const MFProgress = (function () {
     codexShown: function () { s.codex = Math.max(2, s.codex); save(); },
     codexNew: function () { return s.codex < 3; },
     codexVisited: function () { s.codex = 3; save(); },
-    stamp: function () { return +s.intro + '.' + +s.arena + +(s.trials > 0) + +s.multi + '.' + Math.min(EDITOR_WINS, s.wins); },
+    stamp: function () { return +s.intro + '.' + +s.arena + +(s.trials > 0) + +s.multi + +s.mortelle + +s.mythique + '.' + Math.min(EDITOR_WINS, s.wins); },
     load: load,   // reads the browser again (another account, tests)
     fresh: fresh,
     reset: function () { s = fresh(); save(); },   // a new player, whatever else the browser remembers (js/accounts.js)

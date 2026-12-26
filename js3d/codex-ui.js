@@ -88,7 +88,7 @@ const CodexUI = (function () {
       fill(tr("Posées en partie, les cartes de pouvoir et d'artefact montent de niveau, jusqu'au niveau {0}."), PLAYED_CARD.levels.length),
       fill(tr('Chaque niveau de sa carte rend un pouvoir {0} % moins cher en Faveur et plus rapide à revenir. Chaque niveau d\'un artefact permet un exemplaire de plus, pour une autre lignée.'), pct(CFG.cards.powerLevel))]) + go('codex-powers', '', tr('Voir les pouvoirs')) },
     { art: 'card-sable.jpg', title: () => tr('Modes de jeu'), body: () => `<dl>${[
-      [tr("L'Arène"), tr("Un duel contre l'IA, à trois niveaux de difficulté.")],
+      [tr("L'Arène"), tr("Un duel contre l'IA, à trois niveaux de difficulté. Battre un niveau ouvre le suivant.")],
       [tr('Défi des dieux'), tr('Un dieu armé de son pouvoir affronte votre deck du même ciel. Relevez son défi, et ce pouvoir est à vous.') + ' ' + tr("Après une première défaite, une quête peut s'ouvrir : elle vous aide à prendre votre revanche.")],
       [tr('Multijoueur'), tr('Un duel en ligne avec un ami, grâce à un code. Vous pouvez y mettre vos decks en jeu.')],
       [tr('Bac à sable'), fill(tr("Les deux camps à la main et l'or sans limite. Il s'ouvre après {0} victoires contre l'IA {1}."), MFProgress.HARD_WINS, AI_LEVELS[MFProgress.HARD_LEVEL].nom)],
