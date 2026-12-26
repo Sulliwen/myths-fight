@@ -22,7 +22,7 @@ const Cards3D = (function () {
   const BORN_T = 1.15, RANK_T = 0.7, BURN_T = 1.3, GONE_T = 0.7;
 
   let grab = null;        // { uid, fan (building card of the HUD, or null), mode: 'press'|'drag'|'held', x, y, t0, far, facing, ground, spot, target, stick, over, placed (held, through the usual placement) }
-  let hoverUid = 0, lastSnap = '', deckOf = null;
+  let hoverUid = 0, lastSnap = '', deckOf = null, gameOf = null;
   const pos = new Map();  // uid → displayed { x, y, s, a } of a hand card (eased towards its slot)
   const faces = new Map(), textures = new Map();
   const beds = new Map(); // building id → { b, mesh, glow, count, t, kind, burn }
@@ -270,7 +270,7 @@ const Cards3D = (function () {
     const m = light('#ffd98a', 0.6); m.map = beamTex;
     const mesh = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.75, 6, 24, 1, true), m); mesh.position.y = 3; mesh.renderOrder = 6; return mesh;
   }
-  function dispose(bed) { scene.remove(bed.group); bed.group.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); }
+  function dispose(bed) { bed.group.parent.remove(bed.group); bed.group.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); }
   function reset() { for (const bed of beds.values()) dispose(bed); beds.clear(); pos.clear(); sent.clear(); grab = null; gone = null; shown = 0; hoverUid = 0; hideRings(0); if (plate) plate.visible = false; }
   function hideRings(from) { for (let i = from; i < rings.length; i++) rings[i].visible = false; }
 
@@ -285,11 +285,16 @@ const Cards3D = (function () {
   const easeOutBack = (t) => { const c = 1.4, u = t - 1; return 1 + (c + 1) * u * u * u + c * u * u; };
   /* After syncScene: `dt` = simulation time step, so that the effects follow the game speed and the pause. */
   function sync(dt) {
-    const p = player(), c = p && p.cards;
-    if (c !== deckOf) { reset(); deckOf = c; }
+    const p = player(), c = p && p.cards, game = world.war || world;
+    if (c !== deckOf || game !== gameOf) { reset(); deckOf = c; gameOf = game; }
     if (!c) { if (plate || grab) syncGrab(); return; }
-    const foe = p === world.players.left ? world.players.right : world.players.left;   // the opponent plays cards too: his lie under his buildings
-    for (const b of foe.cards ? c.placed.concat(foe.cards.placed) : c.placed) {
+    War3D.each(() => syncBeds(dt));   // several roads: each one draws the cards of its own buildings, at its own place (roads3d.js)
+    burnBeds(dt); syncGrab();
+  }
+  /* The cards under the buildings of one road, whoever played them. Not from `cards.placed`: a player with two roads has a single list for both. */
+  function syncBeds(dt) {
+    for (const b of world.buildings) {
+      if (b.dead || !b.cards) continue;
       const bed = beds.get(b.id) || newBed(b), o = B3.get(b.id);
       bed.group.visible = !Fog3D.hides(b);
       const count = b.cards.length + (b.artefact ? 1 : 0), gift = !!b.artefact && !bed.relic.visible;
@@ -308,6 +313,8 @@ const Cards3D = (function () {
         o.base.scale.set(o.cardBase.x * BASE_SCALE * wide, o.cardBase.y * BASE_SCALE * Math.max(0.01, rise), o.cardBase.z * BASE_SCALE * wide);
       }
     }
+  }
+  function burnBeds(dt) {
     for (const [id, bed] of beds) {   // the card burns when its building falls
       if (!bed.b.dead) continue;
       bed.burn += dt / BURN_T; const k = Math.min(1, bed.burn), m = bed.mesh.material;
@@ -316,7 +323,6 @@ const Cards3D = (function () {
       bed.glow.material.color.set('#ff6a1a'); bed.glow.material.opacity = 0.7 * Math.sin(Math.PI * k); bed.col.visible = false;
       if (k >= 1) { dispose(bed); beds.delete(id); }
     }
-    syncGrab();
   }
   function syncGrab() {
     const card = grabbed(), at = card && (grab.spot || grab.target);

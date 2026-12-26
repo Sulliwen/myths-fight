@@ -1296,6 +1296,7 @@ function placementCursor() {
  * les zones de construction qui flanquent le couloir). Chaque axe est indépendant : il ne défile que si son
  * étendue n'est pas déjà entièrement visible (canPan / canPanV) — typiquement le vertical n'agit que zoomé. */
 const EDGE_SCROLL_PX = 46;     // largeur de la bande de bord déclenchant le défilement
+const EDGE_HUD_PX = 12;        // same, on a panel of the HUD: only when the mouse really pushes against the edge (MFUI.hudAt, hud-ui.js)
 let panDir = 0;                // défilement horizontal par la SOURIS (pilote aussi le curseur) : -1 gauche, 0 aucun, 1 droite
 let panDirV = 0;               // défilement vertical par la SOURIS : -1 haut (vers le fond), 0 aucun, 1 bas
 const PAN_KEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -1308,11 +1309,12 @@ function cameraScroll(dt) {
   for (const code of panKeys) { kx += PAN_KEYS[code][0]; ky += PAN_KEYS[code][1]; }   // deux flèches opposées s'annulent
   if (!panH) kx = 0;
   if (!panV) ky = 0;
-  if (!MFUI.overHud && !Harmony3D.pressing() && MFUI.mx > -9999) {   // appuyer sur un fragment près du bord ne défile pas ; la souris posée sur un panneau du HUD ne défile pas, ni un doigt levé (-9999) ; le clavier, si
+  const at = MFUI.overHud ? MFUI.hudAt : MFUI, E = MFUI.overHud ? EDGE_HUD_PX : EDGE_SCROLL_PX;
+  if (at && !Harmony3D.pressing() && at.mx > -9999) {   // appuyer sur un fragment près du bord ne défile pas, ni la souris posée sur un panneau du HUD (sauf tout au bord), ni un doigt levé (-9999) ; le clavier, si
     const W = window.innerWidth, H = window.innerHeight;
     // sur un même axe, le clavier l'emporte sur la souris : les vitesses ne s'additionnent pas
-    if (panH && !kx) { if (MFUI.mx <= EDGE_SCROLL_PX) panDir = -1; else if (MFUI.mx >= W - EDGE_SCROLL_PX) panDir = 1; }
-    if (panV && !ky) { if (MFUI.my <= EDGE_SCROLL_PX) panDirV = -1; else if (MFUI.my >= H - EDGE_SCROLL_PX) panDirV = 1; }
+    if (panH && !kx) { if (at.mx <= E) panDir = -1; else if (at.mx >= W - E) panDir = 1; }
+    if (panV && !ky) { if (at.my <= E) panDirV = -1; else if (at.my >= H - E) panDirV = 1; }
   }
   const dx = kx || panDir, dz = ky || panDirV;
   // vitesses ∝ étendue visible de chaque axe → ressenti cohérent quel que soit le zoom

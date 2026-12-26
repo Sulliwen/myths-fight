@@ -548,7 +548,7 @@ const HUD3D = (function () {
       if (powerUnlocked(p, +id)) tryDivineMode(+id); else { cancelPlacing(); MFUI.divineMode = null; MFUI.abilityMode = null; setSelection(MFUI, [p.sanctuaire]); Sound.select(); }
     }
     else if (name === 'divine') DivineUI.toggle();
-    else if (name === 'road') WarUI.go(+id);
+    else if (name === 'road') WarUI.go(+id); else if (name === 'camp') WarUI.goCamp(+id);
     else if (name === 'send') WarUI.send(+id);
     else if (name === 'skill') LineageUI.pick(id);
     else if (name === 'skills') LineageUI.fold(id);
@@ -590,7 +590,12 @@ const HUD3D = (function () {
       if (e.pointerType === 'touch' || el === tipOwner) return;
       hideTip(); if (el) { tipOwner = el; tipTimer = setTimeout(() => showTip(el), TIP_MS); }
     });
-    root.addEventListener('pointerout', (e) => { if (!e.relatedTarget || !root.contains(e.relatedTarget)) { MFUI.overHud = false; if (e.pointerType !== 'touch') hideTip(); } });
+    root.addEventListener('pointermove', (e) => { MFUI.hudAt = e.pointerType === 'mouse' ? { mx: e.clientX, my: e.clientY } : null; });   // against the edge of the screen, the view still scrolls (cameraScroll, main3d.js)
+    root.addEventListener('pointerout', (e) => {
+      if (e.relatedTarget && root.contains(e.relatedTarget)) return;
+      MFUI.overHud = false; MFUI.hudAt = null; if (e.pointerType === 'touch') return; hideTip();
+      if (!e.relatedTarget && (e.clientX <= 0 || e.clientY <= 0 || e.clientX >= window.innerWidth - 1 || e.clientY >= window.innerHeight - 1)) setMouse(e);   // out of the window through a panel: as through the scene
+    });
     root.addEventListener('pointerdown', (e) => {
       Sound.resume(); held = false; clearTimeout(holdTimer);
       if (e.pointerType !== 'touch') { hideTip(); return; }

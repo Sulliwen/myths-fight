@@ -1,6 +1,6 @@
 /* =====================================================================
  * Myths Fight 3D — war-ui.js
- * What a match with several roads (js/war.js, docs/06 §2bis) adds to the screens: the small map with one emblem per road, the buttons that send a dwelling
+ * What a match with several roads (js/war.js, docs/06 §2bis) adds to the screens: the small map with every Sanctuary at its place, the buttons that send a dwelling
  * to another road, the mark above it, and the room where everyone takes a seat. Styles: assets/ui/menus/hud.css and menus.css.
  * ===================================================================== */
 const WarUI = (function () {
@@ -21,29 +21,46 @@ const WarUI = (function () {
   const inDanger = (r) => { const k = ourEnd(r), w = war().roads[r]; if (k < 0 || w.shut) return false; const side = k ? 'right' : 'left', x = w.players[side].sanctuaire.x; return warPressure(w, side) >= PULSE || w.units.some((u) => !u.dead && u.side !== side && Math.abs(u.x - x) < 130); };
 
   /* --- The small map --- */
-  let box = null;   // { k, x, z, w, h }: from the map (world units) to the canvas
+  let box = null;   // { k, x, z, w, h }: scale, the spot of the map in the middle, and the size of the canvas
+  const GOLD = '#F2C14E', EDGE = 10, SIEGE = 190;   // EDGE: room for the emblems around the roads ; SIEGE: side of the canvas of the triangle, which turns
+  const colorOf = (s) => { const W = war(); if (team(s) === myTeam()) return MINE; return W.map.siege && W.seats.findIndex((q) => q.team !== myTeam()) !== s ? GOLD : FOE; };   // two rivals, two colours
   function frame() {
-    const pts = []; war().map.place.forEach((p) => { for (const e of [-1, 1]) for (const f of [-1, 1]) { const x = e * MAP_WORLD_W / 2, z = f * 7; pts.push([p.x + x * Math.cos(p.a) + z * Math.sin(p.a), p.z + z * Math.cos(p.a) - x * Math.sin(p.a)]); } });
-    const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), w = 220, k = w / (x1 - x0); box = { k: k, x: x0, z: z0, w: w, h: Math.round((z1 - z0) * k) };
+    const M = war().map; if (M.siege) { box = { k: (SIEGE / 2 - EDGE) / Math.hypot(M.place[0].z, SANCTUARY_PAN), x: 0, z: 0, w: SIEGE, h: SIEGE }; return; }
+    const xs = M.place.map((p) => p.x), zs = M.place.map((p) => p.z), x0 = Math.min(...xs) - MAP_WORLD_W / 2, x1 = Math.max(...xs) + MAP_WORLD_W / 2, z0 = Math.min(...zs) - 7, z1 = Math.max(...zs) + 7, w = 220, k = (w - 2 * EDGE) / (x1 - x0);
+    box = { k: k, x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: w, h: Math.round((z1 - z0) * k) + 2 * EDGE };
   }
-  const spot = (r, x, z) => { const p = war().map.place[r], c = Math.cos(p.a), s = Math.sin(p.a); return [(p.x + x * c + z * s - box.x) * box.k, (p.z + z * c - x * s - box.z) * box.k]; };
+  /* From a road to the canvas. The triangle turns with the camera: the top of the small map is always the top of the screen. */
+  const turned = () => (war().map.siege ? War3D.yaw() : 0);
+  function spot(r, x, z) {
+    const p = war().map.place[r], c = Math.cos(p.a), s = Math.sin(p.a), X = p.x + x * c + z * s - box.x, Z = p.z + z * c - x * s - box.z, y = turned(), C = Math.cos(y), S = Math.sin(y);
+    return [box.w / 2 + (X * C - Z * S) * box.k, box.h / 2 + (X * S + Z * C) * box.k];
+  }
+  /* The one Sanctuary of a player: at the end of his first road. */
+  const endOf = (s, r) => wx(war().roads[r].players[war().map.roads[r][0] === s ? 'left' : 'right'].sanctuaire.x), homeOf = (s) => { const r = war().seats[s].held[0]; return spot(r, endOf(s, r), 0); };
+  const campName = (s) => FACTIONS[facOf(s)].nom + ' · ' + (s === War3D.seat() ? tr('Vous') : team(s) === myTeam() ? tr('Allié') : tr('Adversaire'));
+  const pct = (el, at) => { el.style.left = (at[0] / box.w * 100).toFixed(1) + '%'; el.style.top = (at[1] / box.h * 100).toFixed(1) + '%'; };
   const map = {
     key: () => (war() ? 'w' + war().kind + war().seats.map((s) => s.base.faction).join() + War3D.seat() : ''),
     html: () => {
       frame(); return `<div class="mfh-map" style="--w:${box.w};--h:${box.h}"><div><canvas width="${box.w * 2}" height="${box.h * 2}" data-b="map" aria-hidden="true"></canvas>`
-        + war().map.roads.map((ends, r) => { const k = ourEnd(r), s = k >= 0 && War3D.me().held.length > 1 ? foeOf(r) : ends[k < 0 ? 0 : k], [x, y] = spot(r, (k < 0 ? 0 : war().map.siege || war().map.double != null ? 0 : (k ? 1 : -1) * MAP_WORLD_W * 0.36), 0); return `<button type="button" data-act="road" data-id="${r}" data-b="road${r}" aria-label="${esc(nameOf(r))}" data-tip="${esc(nameOf(r))}" style="left:${(x / box.w * 100).toFixed(1)}%;top:${(y / box.h * 100).toFixed(1)}%"><img src="${art}${facOf(s)}.png" alt="" draggable="false"></button>`; }).join('') + '</div></div>';
+        + war().map.roads.map((_, r) => `<button type="button" class="is-road" data-act="road" data-id="${r}" data-b="road${r}" aria-label="${esc(nameOf(r))}" data-tip="${esc(nameOf(r))}" style="width:${(MAP_WORLD_W * box.k / box.w * 100).toFixed(1)}%"></button>`).join('')
+        + war().seats.map((_, s) => `<button type="button" class="is-camp" data-act="camp" data-id="${s}" data-b="camp${s}" aria-label="${esc(campName(s))}" data-tip="${esc(campName(s))}" style="--c:${colorOf(s)}"><img src="${art}${facOf(s)}.png" alt="" draggable="false"></button>`).join('') + '</div></div>';
     },
     live: (b) => {
       const g = b.map.getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, box.w, box.h);
       war().roads.forEach((w, r) => {
         const el = b['road' + r]; el.setAttribute('aria-pressed', String(r === War3D.focus())); el.classList.toggle('is-danger', inDanger(r)); el.classList.toggle('is-shut', !!w.shut);
+        pct(el, spot(r, 0, 0)); el.style.transform = `translate(-50%, -50%) rotate(${(turned() - war().map.place[r].a).toFixed(3)}rad)`;
         const a = spot(r, -MAP_WORLD_W / 2, 0), z = spot(r, MAP_WORLD_W / 2, 0); g.lineCap = 'round'; g.strokeStyle = w.shut ? 'rgba(255,243,220,.12)' : r === War3D.focus() ? 'rgba(255,243,220,.42)' : 'rgba(255,243,220,.22)'; g.lineWidth = 9; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(z[0], z[1]); g.stroke();
-        const k = ourEnd(r), ours = k < 0 ? '' : k ? 'right' : 'left', dot = (e, R) => { if (e.dead || (world.fog && e.side !== ours && !(ours && seenBy(w, ours, e)))) return; const q = spot(r, wx(e.x), wz(e.y)); g.fillStyle = e.side === ours ? MINE : k < 0 && e.side === 'right' ? '#F2C14E' : FOE; g.beginPath(); g.arc(q[0], q[1], R, 0, 6.3); g.fill(); };
+        const k = ourEnd(r), ours = k < 0 ? '' : k ? 'right' : 'left', dot = (e, R) => { if (e.dead || (world.fog && e.side !== ours && !(ours && seenBy(w, ours, e)))) return; const q = spot(r, wx(e.x), wz(e.y)); g.fillStyle = colorOf(war().map.roads[r][e.side === 'left' ? 0 : 1]); g.beginPath(); g.arc(q[0], q[1], R, 0, 6.3); g.fill(); };
         for (const u of w.units) dot(u, 2);
       });
+      war().seats.forEach((s, i) => { const el = b['camp' + i]; pct(el, homeOf(i)); el.classList.toggle('is-shut', !!s.out); });
     },
   };
-  function go(r) { if (r === War3D.focus()) War3D.look(r, true); else { War3D.look(r, true); Sound.select(); } }
+  function go(r, x) { if (r !== War3D.focus()) Sound.select(); War3D.look(r, true, x); }
+  /* To the Sanctuary of a player, by the road in focus if it leads there, else by one of ours. */
+  function goCamp(s) { const l = war().seats[s].held, r = l.includes(War3D.focus()) ? War3D.focus() : l.find((q) => War3D.me().held.includes(q)); const to = r == null ? l[0] : r; go(to, endOf(s, to)); }
 
   /* --- Another road for the creatures of a dwelling --- */
   const ARROWS = { up: 'M12 20V5M5 12L12 5L19 12', down: 'M12 4V19M5 12L12 19L19 12', left: 'M20 12H5M12 5L5 12L12 19', right: 'M4 12H19M12 5L19 12L12 19' };
@@ -98,5 +115,5 @@ const WarUI = (function () {
     return { won: won, best: facOf(W.map.teams[W.winner][0]), fallen: facOf(won ? W.map.teams[(W.winner + 1) % W.teams.length][0] : War3D.seat()),
       line: won ? (W.map.siege ? tr('Vous êtes le dernier debout.') : sole || W.map.double == null ? tr('Les Sanctuaires ennemis sont tombés.') : tr('Le Sanctuaire ennemi est tombé.')) : lone ? tr('Votre Sanctuaire est tombé.') : tr('Vos Sanctuaires sont tombés.'), recap: modeName()[2]() + ' : ' + versus() };
   }
-  return { verdict, versus, modeName, who, nameOf, map, go, sendBtns, liveSend, send, badges, lobby, KINDS, READY };
+  return { verdict, versus, modeName, who, nameOf, map, go, goCamp, sendBtns, liveSend, send, badges, lobby, KINDS, READY };
 })();

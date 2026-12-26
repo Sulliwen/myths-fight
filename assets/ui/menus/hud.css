@@ -305,11 +305,13 @@
   .mfh.is-folded .is-unit > .mfh-stats { display: block; width: 150px; } .mfh.is-folded .is-unit > .mfh-caps { flex: 1; width: auto; }
 }
 
-/* Several roads (js3d/war-ui.js, docs/06): the small map, one emblem per road */
+/* Several roads (js3d/war-ui.js, docs/06): the small map: every road is a button, and every Sanctuary, ringed with the colour of its creatures */
 .mfh-roads { position: absolute; right: calc(var(--u) * 20); top: calc(var(--u) * 80); } .mfh-roads:empty { display: none; }
 .mfh-map { position: relative; width: calc(var(--u) * var(--w) * 1.1); height: calc(var(--u) * var(--h) * 1.1); box-sizing: content-box; padding: calc(var(--u) * 14); border-radius: var(--r); background: rgba(34, 20, 32, .88); box-shadow: 0 4px 12px rgba(20, 14, 16, .3); }
 .mfh-map > div { position: relative; width: 100%; height: 100%; } .mfh-map canvas { display: block; width: 100%; height: 100%; }
-.mfh-map button { position: absolute; width: max(30px, calc(var(--u) * 42)); height: max(30px, calc(var(--u) * 42)); margin: 0; padding: 2px; transform: translate(-50%, -50%); border-radius: 50%; background: rgba(24, 14, 22, .85); box-shadow: 0 0 0 1.5px rgba(255, 243, 220, .35); }
-.mfh-map button img { display: block; width: 100%; height: 100%; object-fit: contain; } .mfh-map button[aria-pressed="true"] { box-shadow: 0 0 0 2.5px var(--gold); } .mfh-map button.is-shut { opacity: .35; }
+.mfh-map button { position: absolute; margin: 0; }
+.mfh-map .is-camp { width: max(28px, calc(var(--u) * 36)); height: max(28px, calc(var(--u) * 36)); padding: 2px; transform: translate(-50%, -50%); border-radius: 50%; background: rgba(24, 14, 22, .92); box-shadow: 0 0 0 2px var(--c); }
+.mfh-map .is-road { height: calc(var(--u) * 12); padding: 0; border-radius: calc(var(--u) * 6); background: none; } .mfh-map .is-road::before { content: ''; position: absolute; inset: calc(var(--u) * -8) 0; }
+.mfh-map button img { display: block; width: 100%; height: 100%; object-fit: contain; } .mfh-map .is-road[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--gold); } .mfh-map button.is-shut { opacity: .35; }
 .mfh-map button.is-danger { animation: mfh-danger 1s ease-in-out infinite; } @keyframes mfh-danger { 50% { box-shadow: 0 0 0 5px #E5533D, 0 0 16px 6px rgba(229, 83, 61, .7); } }
 @media (prefers-reduced-motion: reduce) { .mfh-map button.is-danger { animation: none; box-shadow: 0 0 0 4px #E5533D; } }

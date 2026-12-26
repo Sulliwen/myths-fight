@@ -40,8 +40,8 @@ const War3D = (function () {
     if (TERRAIN.group) { const q = toRoad(f, 0, 0); TERRAIN.group.position.set(q.x, 0, q.z); TERRAIN.group.rotation.y = -f.a; }
   }
 
-  /* Another road in focus. The camera keeps looking at the same spot ; `go`: then it glides to the road. */
-  function look(r, go) {
+  /* Another road in focus. The camera keeps looking at the same spot ; `go`: then it glides to the road, and to `x` along it when given. */
+  function look(r, go, x) {
     if (!war || !list[r]) return;
     if (r !== focus) {
       const a = list[focus].place, b = list[r].place, t = toMap(a, panX, panZ), q = toRoad(b, t.x, t.z);
@@ -50,7 +50,7 @@ const War3D = (function () {
       MFUI.abilityMode = null; Harmony3D.cancel(); MFUI.aim = null; hideGhost(); if (raHand) raHand = null;
     }
     const v = me.views[r], turned = Math.abs(camYaw) > 0.4;
-    glide = go ? { x: war.map.siege || war.map.double != null || turned ? framedPanX(v ? wx(v.sanctuaire.x) : 0, zoom) : panX, z: 0, yaw: 0 } : null;
+    glide = go ? { x: x != null ? framedPanX(x, zoom) : war.map.siege || war.map.double != null || turned ? framedPanX(v ? wx(v.sanctuaire.x) : 0, zoom) : panX, z: 0, yaw: 0 } : null;
   }
   /* The road the camera hangs over takes the focus by itself. */
   function follow() {
@@ -99,5 +99,5 @@ const War3D = (function () {
     if (!war || (Math.abs(wz(y)) < MAP_WORLD_D_HALF + 1 && Math.abs(wx(x)) < MAP_WORLD_W / 2)) return -1;
     const t = toMap(list[focus].place, wx(x), wz(y)); return list.findIndex((c, r) => { const q = toRoad(c.place, t.x, t.z); return r !== focus && Math.abs(q.z) < MAP_WORLD_D_HALF && Math.abs(q.x) < MAP_WORLD_W / 2; });
   }
-  return { on, start, stop, look, sync, step, others, each, clampView, roadAt, lay, war: () => war, seat: () => seat, me: () => me, focus: () => focus, halt: () => { glide = null; }, home: () => { if (war) look(me.held.find((r) => !war.roads[r].shut) != null ? me.held.find((r) => !war.roads[r].shut) : me.held[0], false); } };
+  return { on, yaw: () => (war ? camYaw + list[focus].place.a : 0), start, stop, look, sync, step, others, each, clampView, roadAt, lay, war: () => war, seat: () => seat, me: () => me, focus: () => focus, halt: () => { glide = null; }, home: () => { if (war) look(me.held.find((r) => !war.roads[r].shut) != null ? me.held.find((r) => !war.roads[r].shut) : me.held[0], false); } };
 })();
