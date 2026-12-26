@@ -110,7 +110,7 @@ const MFCollection = (function () {
   function giveStarter(own, sky) { for (const line of CARD_DECKS[sky]) if (hasRank(line)) { const k = cardKey(line); own[k] = (own[k] || 0) + (line.kind === 'tour' ? L.towers : line.n); } }
   const starterOf = (sky) => { const own = {}; giveStarter(own, sky); return own; };
   function fresh() {
-    return { own: {}, met: {}, levels: {}, lines: {}, played: {}, arrivals: [], won: {}, skies: [], rewards: [], unseen: [], loots: [], losses: [], embers: L.embers, wins: 0, seq: 0, era: 3 };   // era, for older collections: 2, the gods have taken their powers back ; 3, the first pantheon is chosen, and no longer Olympe for everyone
+    return { own: {}, met: {}, levels: {}, lines: {}, played: {}, arrivals: [], won: {}, skies: [], rewards: [], unseen: [], loots: [], losses: [], beaten: {}, embers: L.embers, wins: 0, seq: 0, era: 3 };   // era, for older collections: 2, the gods have taken their powers back ; 3, the first pantheon is chosen, and no longer Olympe for everyone
   }
   /* --- Lineage cards (docs/17 « La carte de lignée »): one per lineage met, for good. Not among the cards: no deck, no draw, no stake, no burning. --- */
   const isLineage = (ref) => !!CREATURES[ref], metLine = (ref) => [1, 2, 3, 4, 5, 6, 7].some((r) => s.met[ref + '.' + r] || s.own[ref + '.' + r] > 0);
@@ -131,6 +131,7 @@ const MFCollection = (function () {
     let raw = null; try { raw = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
     s = fresh(); const isNew = !raw || !raw.own;
     for (const sky of SKIES) if (raw && raw.won && Array.isArray(raw.won[sky])) s.won[sky] = trialsOf(sky).map((t) => t.power).filter((i) => raw.won[sky].indexOf(i) >= 0);   // even without cards yet: an administrator may have placed a new player further (js/stages.js)
+    for (const sky of SKIES) { const n = Math.floor(+(raw && raw.beaten && raw.beaten[sky])); if (n > 0) s.beaten[sky] = Math.min(n, L.conquest.wins); }
     if (isNew) { save(); return; }
     const known = SKIES.reduce((a, sky) => a.concat(cardsOf(sky).filter(hasRank).map((c) => c.key)), []), old = Object.keys(raw.own).some((k) => OLD_TOWER.test(k)), own0 = starterOf(FIRST);
     raw.own = currentKeys(raw.own); s.own = {}; for (const k of known) if (raw.own[k] > 0) s.own[k] = raw.own[k] | 0;
@@ -222,6 +223,13 @@ const MFCollection = (function () {
       if (!CARD_DECKS[sky] || s.skies.indexOf(sky) >= 0 || s.embers < L.faction) return false;
       s.embers -= L.faction; grant(sky, 'lot'); return true;
     },
+    /* A victory in the Arena against a people whose pantheon is closed, at this level of the AI. Three against the strongest open it, with its starter deck (docs/17 « Conquérir un ciel »). Returns { n, of, opened }, or null when it is open already. */
+    conquer: function (sky, level) {
+      if (!CARD_DECKS[sky] || isOpen(sky)) return null; const C = L.conquest, n = Math.min(C.wins, (s.beaten[sky] || 0) + (level === C.level ? 1 : 0)), opened = n >= C.wins;
+      if (level === C.level) { s.beaten[sky] = n; if (opened) grant(sky, 'conquete'); else save(); }
+      return { n: n, of: C.wins, opened: opened };
+    },
+    beaten: (sky) => s.beaten[sky] || 0,
     /* The player has no pantheon yet: the fortune teller lets them choose one, once, and gives its deck (docs/17 « Le premier deck »). Returns { key → copies }, or null. */
     firstDue: () => !kept && !s.skies.length,
     firstDeck: function (sky, rnd) {

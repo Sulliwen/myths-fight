@@ -1380,7 +1380,9 @@ function recordWin() {
   const foe = world.players[opposite(player().side)], won = world.winner === player().side;
   if (!world.sandbox && !world.tutorial && !world.debugged) {   // docs/17 « Contre l'IA »
     world.spoils = MFCollection.duelOver(won, foe.aiLevel, world.t);
-    if (won && foe.cards) { world.spoils.tier = lootTier(world, player().side); MFCollection.addLoot(foe.faction, foe.cards.deck, LOTS.loot[world.spoils.tier]); }
+    if (won) world.spoils.conquest = MFCollection.conquer(foe.faction, foe.aiLevel);   // may open its pantheon: this victory then has its loot
+    if (won && !MFCollection.open(foe.faction)) world.spoils.shut = foe.faction;   // nothing can be taken from a people whose pantheon is closed
+    else if (won && foe.cards) { world.spoils.tier = lootTier(world, player().side); MFCollection.addLoot(foe.faction, foe.cards.deck, LOTS.loot[world.spoils.tier]); }
   }
   if (world.sandbox || world.winner !== player().side) return;
   if (world.tutorial) world.progress = { opened: MFProgress.finishIntro() };

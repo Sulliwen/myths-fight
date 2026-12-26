@@ -57,7 +57,7 @@ const Duel = (function () {
   function receive(m) {
     if (m.t === 'war') { room.table = m; room.fog = m.fog; changed(); }
     else if (m.t === 'room') { tries = 0; room.war = m.war || ''; room.side = m.war ? 'left' : m.side; room.token = m.token; room.busy = false; if (match) match.down = false; else if (m.pick) { room.faction = m.pick.faction; room.stake = !!m.pick.stake; } keep(); if (!match) pick(room.ok); changed(); }
-    else if (m.t === 'peer') { room.peer = m.peer; if (room.side === 'right') room.fog = m.fog; if (match && m.peer && m.peer.on) match.away = 0; changed(); }
+    else if (m.t === 'peer') { room.peer = m.peer; if (room.side === 'right') room.fog = m.fog; if (match && m.peer && m.peer.on) match.away = 0; if (room.stake && (!match || match.ended) && !canStake(room.faction)) pick(false); else changed(); }   // the other player has just chosen a pantheon closed to this one
     else if (m.t === 'start') begin(m);
     else if (m.t === 'log' && match) { let at = match.next; for (const [n, c] of m.c) if (n >= at) { while (at < n) { match.turns.push(null); at++; } match.turns.push(c); at++; } while (at < m.n) { match.turns.push(null); at++; } match.next = at; }
     else if (m.t === 'go' && match) { match.live = true; match.away = 0; }
@@ -84,6 +84,7 @@ const Duel = (function () {
   function stakeBar(sky) {
     if (room && room.war) return ' ';   // no stake with more than two players (docs/06 §2bis)
     if (MFCollection.firstDue()) return tr('Deck prêté : il ne peut pas être mis en jeu.');
+    const foe = room && room.peer && room.peer.faction; if (FACTIONS[foe] && !MFCollection.open(foe)) return MFMenu.fill(tr("Pour miser, il faut avoir ouvert le ciel de l'adversaire : {0}."), FACTIONS[foe].nom);   // its cards could not be taken
     const l = MFDecks.lines(sky); if (!l || !MFCollection.holds(l)) return tr('Deck incomplet : il ne peut pas être mis en jeu.');
     const s = MFCollection.stakeable(sky); if (!s.short) return '';
     return MFMenu.fill(s.short > 1 ? tr('Pour miser, il faut {0} cartes de ce ciel : il vous en manque {1}.') : tr('Pour miser, il faut {0} cartes de ce ciel : il vous en manque une.'), STAKE_MIN, s.short)

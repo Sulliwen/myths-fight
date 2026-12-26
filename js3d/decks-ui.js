@@ -312,7 +312,7 @@ const MFDeckUI = (function () {
     const card = (id, i) => {
       const F = FACTIONS[id], refs = MFCollection.lineages(id), open = all.indexOf(id) >= 0;
       const inner = open ? `<span class="mfm-card"><span class="mfm-pic">${img(ART + 'card-' + id + '.jpg')}</span><b>${esc(F.nom)}</b><small>${esc(fill(tr('{0} lignées sur {1}'), refs.filter((r) => !isTower(r) && (held ? held.known.indexOf(r) >= 0 : MFCollection.discovered(r))).length, F.lineages.length))}</small></span>`
-        : `<span class="mfm-card is-back">${img(ART + 'card-dos.jpg')}<span class="mfm-label"><b>${esc(F.nom)}</b><small>${esc(fill(tr('{0} Braises'), num(LOTS.faction)))}</small></span></span>`;
+        : `<span class="mfm-card is-back">${img(ART + 'card-dos.jpg')}<span class="mfm-label"><b>${esc(F.nom)}</b><small>${esc(fill(tr('{0} Braises'), num(LOTS.faction)))}<br>${esc(fill(tr('ou {0} / {1} victoires, IA {2}'), MFCollection.beaten(id), LOTS.conquest.wins, AI_LEVELS[LOTS.conquest.level].nom))}</small></span></span>`;
       return `<button type="button" class="${id === going ? 'is-going' : id === ask ? 'is-asked' : ''}" style="--i:${i}" data-act="lot-table" data-id="${id}" aria-pressed="${id === (going || ask)}">${id === going ? MFMenu.burst() : ''}${inner}</button>`;
     };
     return `<div class="mfd-skycards" role="group" aria-label="${esc(tr('Choisissez un ciel'))}">${ids.map(card).join('')}</div>`

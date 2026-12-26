@@ -2091,7 +2091,8 @@ function cardPortraits(ref) { return CARD_PORTRAITS[ref] || (BUILDING_DEFS[ref].
  * rendues par carte brûlée, rang 1 à 6 (toujours moins que son prix, sinon l'autel fabriquerait des Braises) ; towers : Tours de rang 1 au départ ; fuse : cartes identiques à réunir pour une
  * carte du rang suivant, jusqu'au rang 6 ; loot : cartes piochées dans la Terre du vaincu (rangs 1 et 2), pour toute victoire, Sanctuaire intact, ou terres jamais atteintes. */
 const LOTS = { embers: 200, towers: 5, cards: 5, any: 100, chosen: 250, faction: 1100, odds: { any: [40, 25, 18, 10, 5, 2], chosen: [52, 33, 9, 3, 2, 1] }, burn: [5, 5, 10, 10, 20, 30], fuse: 3,
-  win: 60, loss: 25, lossAfter: 360, ai: { debutant: 0.5, mortelle: 0.75, mythique: 1 }, loot: [1, 2, 3] };
+  win: 60, loss: 25, lossAfter: 360, ai: { debutant: 0.5, mortelle: 0.75, mythique: 1 }, loot: [1, 2, 3],
+  conquest: { level: 'mythique', wins: 3 } };   // a closed pantheon opens for free once its people has been beaten that many times at that level of the AI (docs/17)
 /* Experience of the player (docs/22, js/profile.js). ai: a game against the AI, times LOTS.ai of its level ; duel: online ; after: seconds a lost game must last to count (a duel given up too) ; trial: once its power is won, or lost after `after` s ;
  * intro, power, piece, quest: earned once ; old: per win from before profiles existed ; level: from level 1 to 2, then more for each next one ; embers: given at each level. « à équilibrer » */
 const XP = { ai: { win: 100, loss: 40 }, duel: { win: 150, loss: 75 }, after: 360, trial: { again: 60, loss: 25, after: 120 }, intro: 100, power: 300, piece: 60, quest: 100, old: 75, level: [100, 50], embers: 50 };
@@ -3316,12 +3317,13 @@ const Sound = (function () {
   const DECKS_THEME = { src: 'assets/audio/menu-theme-3.mp3' };
   // Variantes de thème par faction, choisies en jeu (menu pause). Index 0 = thème par défaut.
   // Une faction absente d'ici garde son repli procédural (TRACKS).
+  // `skip` : secondes presque muettes au début du fichier, sautées quand la partie commence (pas quand la liste reboucle).
   const FACTION_THEMES = {
     khemet: [
       // `chain` : pistes jouées À LA SUITE de `src`, puis retour à `src` (liste de lecture en boucle).
       //   `vol` (0..1, sur `src` comme sur une piste de `chain`) aligne les niveaux : Dawn est 3,3 dB plus forte (RMS) que Rising → 0.68. À équilibrer.
       //   Ordre (2026-12-21, demande du concepteur) : Dawn of Khemet d'abord, puis Khemet Rising, en boucle.
-      { src: 'assets/audio/khemet-dawn.mp3',     label: 'Khemet Rising', vol: 0.68, chain: [{ src: 'assets/audio/khemet.mp3' }] },
+      { src: 'assets/audio/khemet-dawn.mp3',     label: 'Khemet Rising', vol: 0.68, skip: 0.9, chain: [{ src: 'assets/audio/khemet.mp3' }] },
       { src: 'assets/audio/khemet-rising-2.mp3', label: 'Khemet Rising 2' },
       { src: 'assets/audio/khemet-throne.mp3',   label: 'Throne of Khemet' },
     ],
@@ -3330,13 +3332,13 @@ const Sound = (function () {
       { src: 'assets/audio/olympe.mp3', label: "L'Aube d'Olympe", chain: [{ src: 'assets/audio/olympe-phalanx.mp3', vol: 0.78 }] },
     ],
     asgard: [
-      { src: 'assets/audio/asgard-fjords.mp3', label: 'Nordic theme', vol: 0.68, chain: [
+      { src: 'assets/audio/asgard-fjords.mp3', label: 'Nordic theme', vol: 0.68, skip: 3, chain: [
         { src: 'assets/audio/asgard-shieldwall.mp3', vol: 0.62 },
         { src: 'assets/audio/asgard.mp3' },
       ] },
     ],
     svarga: [
-      { src: 'assets/audio/svarga-dawn.mp3', label: 'Svarga', vol: 0.71, chain: [{ src: 'assets/audio/svarga-storm.mp3', vol: 0.65 }] },
+      { src: 'assets/audio/svarga-dawn.mp3', label: 'Svarga', vol: 0.71, skip: 1.3, chain: [{ src: 'assets/audio/svarga-storm.mp3', vol: 0.65 }] },
     ],
   };
   // Index de variante choisi par faction (persisté). Lu/écrit via cycleFactionTheme.
@@ -3372,16 +3374,19 @@ const Sound = (function () {
     const target = muted ? 0 : (ducked ? MUSIC_VOL * 0.4 : MUSIC_VOL);
     musBus.gain.setTargetAtTime(target, now(), 0.15);
   }
-  function newTrackGain() {
+  /* The themes of a match all begin 5 to 9 dB under their own average: they are lifted at first, then brought back as they grow. À équilibrer. */
+  const LIFT = { gain: 2, fade: 0.5, over: 30 };
+  function newTrackGain(lift) {
     const g = ac.createGain(); g.gain.value = 0;
-    g.gain.linearRampToValueAtTime(1, now() + 1.2);     // fondu d'entrée
+    g.gain.linearRampToValueAtTime(lift ? LIFT.gain : 1, now() + (lift ? LIFT.fade : 1.2));     // fondu d'entrée
+    if (lift) g.gain.linearRampToValueAtTime(1, now() + LIFT.over);
     g.connect(musBus); return g;
   }
   /* Piste audio composée (fichier mp3/ogg) jouée en streaming et bouclée. Une liste de lecture de plusieurs
      pistes (musicList) s'enchaîne sur le MÊME élément audio : à la fin d'une piste, la suivante démarre, et
      la dernière renchaîne sur la première. */
   function startFileTrack(name) {
-    const g = newTrackGain(), from = left[name] || { i: 0, t: 0 };
+    const g = newTrackGain(!!FACTION_THEMES[name]), from = left[name] || { i: 0, t: musicTheme(name).skip || 0 };
     const st = { name: name, kind: 'file', gain: g, el: null, i: from.i };
     try {
       const list = musicList(name);
