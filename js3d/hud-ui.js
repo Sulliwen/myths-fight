@@ -90,6 +90,9 @@ const HUD3D = (function () {
 
   /* --- Corner buttons, after the time of the game --- */
   const clock = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+  let paceOpen = false;   // the six speeds, under the button: one click picks any of them
+  const pace = (v) => '×' + num(v, 1), paceTip = () => tr('Vitesse de jeu');
+  function closePace() { if (!paceOpen) return false; paceOpen = false; lastRefresh = 0; return true; }
   const timed = () => !world.trial && !world.tutorial;   // a challenge has its own countdown, the introduction its lessons
   const tools = {
     key: () => (world.duel ? 'd' : 'x') + (timed() ? 'h' : '') + (LineageUI.trees().length ? 't' : ''),
@@ -98,11 +101,15 @@ const HUD3D = (function () {
       return (timed() ? `<p class="mfh-time" role="timer" data-b="time" aria-label="${esc(tr('Temps de partie'))}" data-tip="${esc(tr('Temps de partie') + (world.duel ? '' : '\n' + tr('Il suit la vitesse de jeu et s’arrête en pause.')))}"></p>` : '')
         + (LineageUI.trees().length ? `<button type="button" class="mfh-leaf" data-act="tree" data-id="" data-b="tree" aria-label="${esc(tr('Arbres de compétences'))}" data-tip="${esc(tr('Arbres de compétences') + '\n' + tr('Voir vos arbres en entier. Le combat continue.'))}">${LineageUI.tree}</button>` : '')
         + `<button type="button" class="mfh-swap" data-act="style" aria-label="${esc(tr('Changer d’interface') + ' : ' + other)}" data-tip="${esc(tr('Changer d’interface') + '\n' + other)}">${cards ? TO_BANNER : TO_CARDS}</button>`
-        + (world.duel ? '' : `<button type="button" data-act="speed" data-b="speed" data-tip="${esc(tr('Vitesse de jeu'))}"></button>`)
+        + (world.duel ? '' : `<div class="mfh-pace"><button type="button" data-act="speed" data-b="speed" aria-haspopup="true"></button><div role="group" aria-label="${esc(paceTip())}" data-b="paces" hidden>${SPEED_STEPS.map((v, i) => `<button type="button" data-act="pace" data-id="${v}" data-b="pace${i}">${esc(pace(v))}</button>`).join('')}</div></div>`)
         + `<button type="button" data-act="pause" aria-label="${esc(tr('Pause'))}" data-tip="${esc(tr('Pause') + '  ·  ' + tr('Échap'))}">${svg(GLYPH.pause, 'is-bold')}</button>`;
     },
-    live: (b) => { if (b.time) put(b.time, 'text', clock(world.t)); if (b.speed) put(b.speed, 'text', '×' + num(MFSettings.get('gameSpeed') || 1, 1)); if (b.tree) put(b.tree, 'aria-pressed', String(LineageUI.reading())); },
+    live: (b) => { if (b.time) put(b.time, 'text', clock(world.t)); if (b.speed) livePace(b); if (b.tree) put(b.tree, 'aria-pressed', String(LineageUI.reading())); },
   };
+  function livePace(b) {
+    const now = MFSettings.get('gameSpeed') || 1; put(b.speed, 'text', pace(now)); put(b.speed, 'aria-label', paceTip() + ' : ' + pace(now)); put(b.speed, 'aria-expanded', String(paceOpen)); put(b.speed, 'data-tip', paceOpen ? null : paceTip());
+    put(b.paces, 'hidden', !paceOpen); SPEED_STEPS.forEach((v, i) => put(b['pace' + i], 'aria-pressed', String(v === now)));
+  }
   const canDebug = () => !world.duel && !player().lesson;   // for every player during the alpha (docs/07) ; no effect in the introduction nor against a god (spellsDebug, js/sim.js)
   const debugOn = () => canDebug() && !!MFSettings.get('debugTools');   // shows MAX, and « Sortir maintenant » in the sheet of a dwelling
   const aside = {   // sandbox side, Debug, MAX
@@ -534,9 +541,11 @@ const HUD3D = (function () {
   function act(name, id) {
     const p = player(), e = MFUI.selected;
     if (LESSON_LATER.indexOf(name) >= 0 && Tutorial.refuses(name, id)) return;
+    if (name !== 'speed') closePace();
     if (name === 'style') { MFSettings.set('hudStyle', style() === 'cartes' ? 'bandeau' : 'cartes'); MFUI.buildMenu = false; }
     else if (name === 'hush') { if (!MFSettings.toggle('gorgonHush')) Sound.power('cri'); else Sound.select(); }   // given back: they say so at once
-    else if (name === 'speed') MFSettings.cycle('gameSpeed', SPEED_STEPS);
+    else if (name === 'speed') { paceOpen = !paceOpen; hideTip(); }
+    else if (name === 'pace') MFSettings.set('gameSpeed', +id);
     else if (name === 'pause') MFUI.mode = 'pause';
     else if (name === 'back') backOrCancel();
     else if (name === 'side') toggleControlledSide();
@@ -627,12 +636,13 @@ const HUD3D = (function () {
       const b = e.target.closest('[data-act]'); if (b) { if (b.dataset.act === 'take') { DivineUI.take(+b.dataset.id, e.detail && e.pointerType !== 'touch' ? e : null); lastRefresh = 0; } else act(b.dataset.act, b.dataset.id); }
     });
     document.body.appendChild(root);
+    window.addEventListener('pointerdown', (e) => { if (paceOpen && !(e.target.closest && e.target.closest('.mfh-pace'))) closePace(); }, true);
     DivineUI.init({ root: () => root, put, esc, fill, pips, close: svg(GLYPH.close), tip: (p, i) => powerTip(p, i, true), dirty: () => { lastRefresh = 0; }, laid: flash });
   }
   /* A power has just been laid: its place shines once. */
   function flash(slot) { lastRefresh = 0; setTimeout(() => { const el = root.querySelector(`.mfh-altar [data-slot="${slot}"]`); if (el) { el.classList.add('is-new'); setTimeout(() => el.classList.remove('is-new'), 900); } }, REFRESH_MS * 2); }
   return {
-    init, sync, style,
+    init, sync, style, closePace,
     powerAt: (n) => { const i = cellsOf(player())[n]; return i >= 0 ? i : -1; },   // the power of a place of the altar, for its key
     altarWidth: () => (parts.faith.box && !parts.faith.box.hidden ? parts.faith.box.offsetWidth : 0),
     ladderOf: (sky, i) => ladderText(FACTIONS[sky].powers[i], 0),

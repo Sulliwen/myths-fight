@@ -164,6 +164,7 @@ function resize() {
 // elle a consommé un état de jeu (placement/visée/sélection/build), sinon bascule play↔pause.
 function backOrCancel() {
   if (typeof Marquee3D !== 'undefined' && Marquee3D.pending) { cancelMarquee3D(); return true; }   // marquee en cours → annule le rectangle
+  if (MFUI.mode === 'play' && HUD3D.closePace()) return true;   // the list of speeds
   if (Harmony3D.cancel()) return true;   // fragment en main (docs/01)
   if (!MFUI.aim && Cards3D.cancel()) return true;   // carte saisie → retour en main
   if (MFUI.mode === 'play' && DivineUI.back()) return true;   // pouvoir en main, puis pioche divine ouverte
