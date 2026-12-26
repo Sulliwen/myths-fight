@@ -167,7 +167,7 @@ function backOrCancel() {
   if (MFUI.mode === 'play') { MFUI.mode = 'pause'; return true; }
   if (MFUI.mode === 'pause') { MFUI.mode = 'play'; return true; }
   if (MFUI.mode === 'faction') { MFUI.mode = 'menu'; return true; }
-  if (MFUI.mode === 'compte' || MFUI.mode === 'profil' || MFUI.mode === 'admin') { MFMenu.back(); return true; }
+  if (MFUI.mode === 'compte' || MFUI.mode === 'profil' || MFUI.mode === 'empyree' || MFUI.mode === 'admin') { MFMenu.back(); return true; }
   if (MFUI.mode === 'multi') { Duel.leave(); MFUI.mode = 'menu'; return true; }
   if (MFUI.mode === 'sandbox' || MFUI.mode === 'decks' || MFUI.mode === 'defis') { MFUI.mode = 'menu'; return true; }
   if (MFUI.mode === 'lots' || MFUI.mode === 'collection') { MFUI.mode = 'decks'; return true; }

@@ -4,7 +4,7 @@
  * Kept in the browser, and by the account of the player if there is one (js/accounts.js).
  * What is earned once (introduction, powers, quests) is read from the other files and compared with what was already paid: it is never paid twice, and never lost when a game is left early.
  * Only the end of a game writes: if reading did too, two devices of one account would each write something and seem to have both been played.
- * Loaded after js/progress.js, js/decks.js and js/quests.js.
+ * Loaded after js/glory.js, js/progress.js, js/decks.js and js/quests.js.
  * ===================================================================== */
 const MFProfile = (function () {
   const KEY = 'mythfight_profile', MOST = 1e9;
@@ -33,12 +33,12 @@ const MFProfile = (function () {
     for (const k of ['ai', 'duel', 'trials']) for (const w of ['won', 'lost']) s[k][w] = whole(raw[k] && raw[k][w]);
     for (const sky in FACTIONS) { const n = whole(raw.skies && raw.skies[sky]); if (n) s.skies[sky] = n; }
     for (const id in QUESTS) { const n = whole(raw.paid.quests && raw.paid.quests[id]); if (n) s.paid.quests[id] = n; }
-    s.since = +raw.since || s.since; s.old = !!raw.old; s.paid.intro = whole(raw.paid.intro); s.paid.powers = whole(raw.paid.powers); s.paid.level = Math.max(1, whole(raw.paid.level));
+    s.glory = MFGlory.of(raw); s.since = +raw.since || s.since; s.old = !!raw.old; s.paid.intro = whole(raw.paid.intro); s.paid.powers = whole(raw.paid.powers); s.paid.level = Math.max(1, whole(raw.paid.level));
     return true;
   }
   function load() {
     if (read()) { settle(); return; }
-    s = blank(); s.ai.won = MFCollection.wins(); s.xp = s.ai.won * XP.old; settle(); s.old = s.ai.won > 0;   // the only thing known about the games played before
+    s = blank(); s.ai.won = MFCollection.wins(); s.xp = s.ai.won * XP.old; s.glory = MFGlory.of(s); settle(); s.old = s.ai.won > 0;   // the only thing known about the games played before
   }
   /* Level reached with this experience: { level, into: earned since, need: from this level to the next }. */
   function at(xp) { let level = 1, need = XP.level[0]; while (xp >= need) { xp -= need; level++; need += XP.level[1]; } return { level: level, into: xp, need: need }; }
@@ -60,7 +60,7 @@ const MFProfile = (function () {
       if (!w.tutorial) {
         s[w.trial ? 'trials' : w.duel ? 'duel' : 'ai'][won ? 'won' : 'lost']++;
         s.time += Math.round(w.t); s.kills += me.tally.kills; s.towers += me.tally.towers; s.skies[me.faction] = (s.skies[me.faction] || 0) + 1;
-        s.xp += worth(w, won, foe);
+        const n = worth(w, won, foe); s.xp += n; s.glory += n + (w.trial && won && w.trial.first ? XP.power : 0);   // the first win of a trial is paid by settle(), with the power
       }
       settle(); const to = at(s.xp), embers = Math.max(0, to.level - s.paid.level) * XP.embers;   // every level not rewarded yet, even reached before levels existed
       s.paid.level = Math.max(to.level, s.paid.level); save(); if (embers) MFCollection.gift(embers);

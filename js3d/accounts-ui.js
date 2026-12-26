@@ -43,8 +43,8 @@ const AccountUI = (function () {
     nouveaucode: () => [tr('Mon compte'), h2(tr('Nouveau code de secours')) + p(tr("L'ancien code ne marchera plus.")) + secret('mfa-pass', tr('Mot de passe')) + send(tr('Recevoir un nouveau code'))],
     supprimer: () => [tr('Mon compte'), h2(tr('Supprimer mon compte ?')) + p(tr('Votre nom et votre progression en ligne seront effacés tout de suite, sans retour possible. Vous pourrez continuer à jouer dans ce navigateur.')) + secret('mfa-pass', tr('Mot de passe'))
       + '<p class="bad" role="alert"></p>' + go('compte', tr('Garder mon compte'), 'mfm-play') + `<button class="mfm-play quiet">${esc(tr('Supprimer pour toujours'))}</button>`],
-    donnees: () => [tr('Vos données'), h2(tr('Ce que nous gardons')) + p(tr('Votre nom de joueur, votre progression, la date de création du compte, et vos visites pendant un an : début, fin et temps de jeu.')) + p(tr('Sans compte, les visites sont comptées aussi, sans rien qui dise qui vous êtes.')) + p(tr('Votre mot de passe et votre code de secours ne sont jamais gardés tels quels : personne ne peut les lire, nous non plus.'))
-      + p(tr("Pas d'e-mail, pas de publicité, rien n'est vendu ni partagé. Le jeu est hébergé par GitHub et les comptes par Cloudflare.")) + p(tr('« Supprimer mon compte » efface tout. Un compte sans visite depuis 3 ans est effacé aussi.'))],
+    donnees: () => [tr('Vos données'), h2(tr('Ce que nous gardons')) + p(tr('Votre nom de joueur, votre progression, la date de création du compte, et vos visites pendant un an : début, fin et temps de jeu.')) + p(tr("Si vous choisissez de siéger à l'Empyrée, le classement, les autres joueurs y voient votre nom, votre gloire, vos victoires et votre panthéon favori. Vous pouvez en redescendre quand vous voulez.")) + p(tr('Sans compte, les visites sont comptées aussi, sans rien qui dise qui vous êtes.')) + p(tr('Votre mot de passe et votre code de secours ne sont jamais gardés tels quels : personne ne peut les lire, nous non plus.'))
+      + p(tr("Pas d'e-mail, pas de publicité, rien n'est vendu, et rien d'autre n'est montré. Le jeu est hébergé par GitHub et les comptes par Cloudflare.")) + p(tr('« Supprimer mon compte » efface tout. Un compte sans visite depuis 3 ans est effacé aussi.'))],
   };
   const BACK = { connexion: 'creer', oubli: 'connexion', nouveau: 'compte', nouveaucode: 'compte', supprimer: 'compte' };
   const alone = () => page === 'code' || (page === 'choix' && !(MFAccount.two() || {}).entering);   // no way back: the code must be noted, the progress chosen
@@ -69,11 +69,11 @@ const AccountUI = (function () {
     nouveaucode: async () => { const r = await run(() => MFAccount.code(val('mfa-pass'))); if (!refused(r, 'mfa-pass')) { code = r.code; show('code'); } },
     supprimer: async () => { const r = await run(() => MFAccount.remove(val('mfa-pass'))); if (!refused(r, 'mfa-pass')) home(tr('Compte supprimé')); },
   };
-  function home(text) { typed = ''; code = ''; page = 'creer'; MFUI.mode = MFUI.mode === 'compte' && MFUI.accountFrom === 'profil' ? 'profil' : 'menu'; MFMenu.refresh(); if (text) toast(text); }
+  function home(text) { typed = ''; code = ''; page = 'creer'; MFUI.mode = MFUI.mode === 'compte' && ['profil', 'empyree'].indexOf(MFUI.accountFrom) >= 0 ? MFUI.accountFrom : 'menu'; MFMenu.refresh(); if (text) toast(text); }
 
   return {
     init: function () {
-      MFAccount.init({ server: Duel.http(), idle: () => ['menu', 'faction', 'compte', 'options', 'codex', 'profil', 'admin'].indexOf(MFUI.mode) >= 0, heard: function (what) {
+      MFAccount.init({ server: Duel.http(), idle: () => ['menu', 'faction', 'compte', 'options', 'codex', 'profil', 'empyree', 'admin'].indexOf(MFUI.mode) >= 0, heard: function (what) {
         if (what === 'reset') toast(tr('Votre compte a été remis à zéro par un administrateur.')); else if (what === 'given') toast(tr('Un administrateur a changé votre avancement.')); else if (what === 'gift') toast(tr('Un administrateur a débloqué du contenu pour vous.')); else if (what === 'auth') toast(tr('Reconnectez-vous à votre compte.')); else if (what === 'new' && MFUI.mode !== 'play') MFMenu.refresh();
         document.querySelectorAll('[data-acc-state]').forEach((e) => { e.textContent = state(); });   // the page is not drawn again: the player may be typing
       } });

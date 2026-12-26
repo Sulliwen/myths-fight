@@ -131,6 +131,7 @@ const MFAccount = (function () {
     /* Administration (docs/21): the server checks the right again at each request. */
     admin: () => !!(acc && acc.token && acc.admin),
     rule: (action, body) => (acc && acc.token ? call(action, Object.assign({ token: acc.token }, body)) : Promise.resolve({ no: 'auth' })),
+    ask: (action, body) => call(action, Object.assign(acc && acc.token ? { token: acc.token } : {}, body)),   // what a player without an account may ask too
     look: async function () { while (busy) await new Promise((ok) => setTimeout(ok, 100)); ask = true; await sync(); },   // sends what is new here, or fetches what changed there
     mine: () => what(collect()),
     /* Two progresses: { here, there } to compare, or null. */
