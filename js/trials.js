@@ -14,7 +14,7 @@ const TRIAL_RETRY = 1;   // s: a god who finds nobody worth his power looks agai
 function startTrial(world, def, pieces, won, again, pick) {
   const me = world.players.left, god = world.players.right;
   world.trial = { def: def, t: 0, strike: def.first, casts: 0, aegis: 0 };
-  me.evolveCut = god.evolveCut = 0;   // the challenges are tuned apart
+  me.evolveCut = god.evolveCut = me.zeal = god.zeal = 0;   // the challenges are tuned apart
   me.lesson = true;   // the MAX button of the debug mode has no effect here (spellsDebug, sim.js)
   if (god.cards) { initCards(god, 1 + Math.floor(world.rng() * 1e9), god.cards.deck.filter((l) => l.kind !== 'pouvoir')); aiFirstHand(god); }   // no other power in his deck
   barPowers(god, (i) => i === def.power); god.unlocked[def.power] = true;   // the ranks above his first one: godLevel

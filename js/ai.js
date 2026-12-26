@@ -231,7 +231,7 @@ function aiDance(world, p, lvl) {
 
 /* The powers sold for gold that she knows how to use. Once a dwelling reaches AI_POWER_FROM she puts a share of her income aside (p.ai.purse, which
  * building and evolving never touch) for one of them, drawn at random so that games differ. */
-const AI_BUYS = ['tsunami', 'elus', 'gleipnir', 'discorde', 'osiris_ward', 'pesee', 'crue', 'sekhmet', 'tandava', 'vishnou', 'durga', 'brahma'];
+const AI_BUYS = ['tsunami', 'elus', 'gleipnir', 'discorde', 'osiris_ward', 'pesee', 'crue', 'sekhmet', 'tandava', 'agni', 'vishnou', 'durga', 'brahma'];
 function aiSave(world, p, dt) {
   if (p.cards || p.ai.bought >= AI_POWER_MAX) return;
   if (p.ai.wish == null) {
@@ -294,6 +294,13 @@ function aiStrides(world, p, lvl) {
   if (!aiReady(world, p, idx)) return;
   const front = visibleFoes(world, p).filter(u => u.faceTgt).sort((a, b) => Math.abs(a.x - home) - Math.abs(b.x - home) || a.id - b.id);
   if (front.length >= lvl.castMin) aiCast(world, p, idx, lvl, front[0].x + dir * CFG.vishnou.radii[0] / 2, LANE_Y);
+}
+/* Agni's pyre: under the thickest crowd held in the fight, where creatures will die and feed it. In his own challenge the god lights it himself (js/trials.js). */
+function aiPyre(world, p, lvl) {
+  const idx = powerIdx(p, 'agni'); if (world.trial || !aiReady(world, p, idx) || activePower(world, p.side, 'agni', p.seat)) return;
+  const R = powerDef(p, idx).radius, held = visibleFoes(world, p).filter(u => u.faceTgt), crowd = u => held.filter(o => groundDist(o, u.x, LANE_Y) <= R).length;
+  let best = null, n = Math.min(3, lvl.castMin) - 1; for (const u of held) { const c = crowd(u); if (c > n) { n = c; best = u; } }
+  if (best) aiCast(world, p, idx, lvl, best.x, LANE_Y);
 }
 /* Durga and Brahma: on her strongest creature in the fight ; for Durga, only if it is worth the strength of those who will pray. */
 function aiChampion(world, p, lvl) {
@@ -364,6 +371,6 @@ function updateAI(p, world, dt) {
   // Les niveaux faibles peuvent ne jamais lancer de pouvoir (lvl.cast = false → Débutant).
   if (!lvl.cast) return;
   p.ai.castT -= dt;
-  aiDance(world, p, lvl); aiWave(world, p, lvl); aiApple(world, p, lvl); aiRibbon(world, p, lvl); aiValhalla(world, p, lvl); aiStrides(world, p, lvl); aiChampion(world, p, lvl);
+  aiDance(world, p, lvl); aiWave(world, p, lvl); aiApple(world, p, lvl); aiRibbon(world, p, lvl); aiValhalla(world, p, lvl); aiStrides(world, p, lvl); aiPyre(world, p, lvl); aiChampion(world, p, lvl);
   AI_MAIN_POWERS[powerDef(p, 0).behavior](world, p, lvl);
 }

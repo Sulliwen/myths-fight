@@ -604,7 +604,7 @@ const AI_LEVELS = {
     nom: 'Divine', desc: 'Difficulté maximale (100 %) : build soutenu, 1 Légendaire, sorts agressifs.',
     difficulty: 1.0, evolve: 7, sanctuary: true, points: 1,
     cast: true, castMin: 4, castWait: 1.5, castPad: 4.0, rhythm: 0.85,
-    deck: { lines: [[4, 3, 4, 2, 2, 1, 1], [3, 2, 2, 2, 1], [2, 1, 2, 2], [1, 1]], tower: [3], ranks: 3, powers: 5, artefacts: 1 },
+    deck: { lines: [[4, 3, 4, 2, 2, 1, 1], [3, 2, 2, 2, 1], [2, 1, 2, 2], [1, 1]], tower: [3], ranks: 3, powers: 6, artefacts: 1 },
   },
 };
 const AI_TOWERS_PRESSED = 2;   // tours qu'une IA débordée pose avant toute autre carte. « à équilibrer »
@@ -1340,7 +1340,7 @@ const FACTIONS = {
   },
   svarga: {
     nom: 'Svarga', accent: '#ffb066', banner: '#7f9bff', sanctuaire: 'Mont Meru', locked: false,
-    specialty: { nom: "Peuple des offrandes", desc: "Un pouvoir divin de plus par partie." },   // docs/05, « à équilibrer »
+    specialty: { nom: "Peuple des offrandes", desc: "Un sixième pouvoir divin, et ses pouvoirs reviennent {0} % plus vite.", zeal: 0.15 },   // zeal: shorter recharge and faster Favour (docs/05), « à équilibrer »
     altar: 6,   // sa spécialité : un emplacement, une pioche et une carte de pouvoir de plus
     powers: [{ id: 'vajra', nom: "Vajra d'Indra", cost: 80, cooldown: 20, radius: 50, dmg: 33, unlock: 0, behavior: 'vajra', up: { dmgStep: 0.35 }, desc: "Désignez un ennemi. Pendant 5 s, chaque coup qu'il reçoit gonfle les eaux. Puis le vajra tombe : les ennemis proches subissent la moitié de ces dégâts et sont repoussés, vos créatures sont soignées." },
       { id: 'agni', nom: "Brasier d'Agni", cost: 90, cooldown: 35, radius: 22, dmg: 12, unlock: 700, behavior: 'agni', up: { dmgStep: 0.35 }, desc: "Un autel brûle les ennemis sur la route. Chaque créature qui y meurt, des deux camps, l'élargit et le ranime. Après 6 s sans offrande, il s'éteint." },
@@ -1350,7 +1350,7 @@ const FACTIONS = {
       { id: 'brahma', nom: 'Vœu de Brahma', cost: 100, cooldown: 55, radius: 12, unlock: 1100, behavior: 'brahma', desc: "Une de vos créatures devient invulnérable, sauf à un seul type d'attaque, tiré au hasard et affiché au-dessus d'elle. L'adversaire le voit aussi." }],
     tower: { nom: 'Vajra-stupa', lore: "Stûpa surmonté du vajra (foudre) d'Indra, qui frappe les intrus.", shot: { kind: 'bolt', c: '#35c8ff' } },
     lineages: [
-      { id: 'naga', role: 'ranged', base: { hp: 33 }, b: 'Patala', lignee: "Nagas", rankBase: { mortel: { projReleaseFrac: 0.619 }, mythique: { projReleaseFrac: 0.472, projKind: 'venom', projColor: '#a6e04a' }, mythologique: { projReleaseFrac: 0.5, projKind: 'venom', projColor: '#6fbf3a' }, legendaire: { projReleaseFrac: 0.5, projKind: 'breath', projColor: '#3a3440' } },
+      { id: 'naga', role: 'ranged', base: { hp: 30 }, b: 'Patala', lignee: "Nagas", rankBase: { mortel: { projReleaseFrac: 0.619 }, mythique: { projReleaseFrac: 0.472, projKind: 'venom', projColor: '#a6e04a' }, mythologique: { projReleaseFrac: 0.5, projKind: 'venom', projColor: '#6fbf3a' }, legendaire: { projReleaseFrac: 0.5, projKind: 'breath', projColor: '#3a3440' } },
         noms: { mortel: "Dévot du cobra", mythique: "Naga", mythologique: "Takshaka", legendaire: "Vasuki" },
         rankLore: {
           mortel: "À contre-jour, un cobra se dresse, plus haut qu'un homme, le capuchon ouvert. Approche : ce sont des feuilles de palmier tressées, et dessous, un archer. Sa flèche est partie pendant que tu regardais la coiffe.",
@@ -1359,7 +1359,7 @@ const FACTIONS = {
           legendaire: "Pour tirer l'ambroisie de l'océan, il fallait une corde. Ce fut Vasuki, enroulé autour d'une montagne, les dieux d'un côté, les Asuras de l'autre. Il souffla une fumée noire mêlée de flammes ; elle devint nuage, et sa pluie rafraîchit ceux qui tiraient. Sept têtes te font face. Qui tient la corde, à présent ?",
         },
         lore: "Le dévot du cobra, un archer que sa coiffe de palmes fait prendre pour un serpent ; le Naga, dont le capuchon est devenu chair ; Takshaka, qui se cacha dans un fruit pour mordre un roi ; enfin Vasuki, la corde vivante avec laquelle on baratta l'océan, et dont le souffle mêle la fumée et la flamme." },
-      { id: 'garuda', role: 'flyer', base: { hp: 43, dmg: 9 }, b: 'Aire de Garuda', lignee: "Oiseaux de Garuda", projReleaseFrac: 0.476, projKind: 'plume', projColor: '#8a3f20',
+      { id: 'garuda', role: 'flyer', base: { hp: 39, dmg: 9 }, b: 'Aire de Garuda', lignee: "Oiseaux de Garuda", projReleaseFrac: 0.476, projKind: 'plume', projColor: '#8a3f20',
         rankBase: { mythique: { projColor: '#c06a1c' }, mythologique: { projColor: '#5a5f68' }, legendaire: { projColor: '#d8901c' } },
         noms: { mortel: "Milan brahmane", mythique: "Suparna", mythologique: "Jatayu", legendaire: "Garuda" },
         rankLore: {
@@ -1369,7 +1369,7 @@ const FACTIONS = {
           legendaire: "Pour libérer sa mère, esclave des serpents, il traversa l'armée des dieux et un mur de feu. Il prit l'ambroisie et n'en but pas une goutte. Vishnu lui offrit un vœu : il voulut être placé plus haut que lui. Il en offrit un à son tour : Vishnu lui demanda de le porter. Tous deux ont dit oui. Lequel est au-dessus de l'autre ?",
         },
         lore: "Le milan brahmane, que le soleil du soir fait prendre pour Garuda ; le Suparna, du peuple d'oiseaux qui se nourrit de serpents ; Jatayu, le vieux vautour qui brisa le char de Ravana et y laissa ses ailes ; enfin Garuda, l'oiseau d'or qui vola l'ambroisie aux dieux et devint la monture de Vishnu." },
-      { id: 'rakshasa', role: 'melee', base: { hp: 49 }, b: 'Lanka', lignee: "Démons de Lanka", meleeImpactFrac: 0.5,
+      { id: 'rakshasa', role: 'melee', base: { hp: 44 }, b: 'Lanka', lignee: "Démons de Lanka", meleeImpactFrac: 0.5,
         noms: { mortel: "Guerrier masqué de Lanka", mythique: "Rakshasa", mythologique: "Kumbhakarna", legendaire: "Ravana" },
         rankLore: {
           mortel: "De longs crocs, des yeux exorbités, une crinière couleur de nuit. Tout cela est en bois peint, et derrière respire un soldat de l'île, trapu, le sabre à la main. Il ne retire plus son masque, même pour dormir. Ses compagnons n'osent plus lui demander pourquoi.",
@@ -1378,7 +1378,7 @@ const FACTIONS = {
           legendaire: "Tous les mille ans, il jetait au feu une de ses têtes. À la dixième, Brahma l'arrêta et lui rendit les neuf autres. Il n'eut pas l'immortalité, seulement la promesse que ni les dieux ni les démons ne le tueraient. Les hommes ? De la paille, disait-il. Dix visages, et pas un ne l'a prévenu.",
         },
         lore: "Le guerrier masqué de Lanka, dont les crocs sont en bois peint ; le Rakshasa, qui n'a plus de masque à ôter ; Kumbhakarna, le géant qu'on réveille pour une guerre dont il a blâmé la cause ; enfin Ravana, le roi aux dix têtes et aux vingt bras, que les dieux ne pouvaient tuer et qui prenait les hommes pour de la paille." },
-      { id: 'vanara', role: 'fast', base: { hp: 43 }, b: 'Forêt de Kishkindha', lignee: "Peuple Vanara", meleeImpactFrac: 0.4444,
+      { id: 'vanara', role: 'fast', base: { hp: 39 }, b: 'Forêt de Kishkindha', lignee: "Peuple Vanara", meleeImpactFrac: 0.4444,
         noms: { mortel: "Guerrier au singe", mythique: "Vanara de Kishkindha", mythologique: "Vali", legendaire: "Hanuman" },
         rankLore: {
           mortel: "Il file sous les arbres, et une longue queue rayée fouette l'air derrière lui. C'est une bande d'étoffe, nouée à la ceinture. Un singe est peint sur son plastron, un bâton tourne dans ses mains. Au village, on jure l'avoir vu grimper avec cette queue. Il n'a pas démenti.",
@@ -1387,7 +1387,7 @@ const FACTIONS = {
           legendaire: "Devant l'océan, chaque Vanara comptait jusqu'où il saurait bondir, et Hanuman se taisait. Il fallut lui rappeler qui il était : le fils du vent. Alors il grandit, et d'un seul bond il fut à Lanka, l'anneau de Rama dans la main, pour rendre l'espoir à Sita. Il demeure tant que l'on conte cette histoire. S'il quitte le combat, c'est qu'on la conte ailleurs.",
         },
         lore: "Le guerrier au singe, un éclaireur dont la queue n'est qu'une étoffe ; le Vanara de Kishkindha, qui arrache les arbres pour se battre ; Vali, le roi que protège la guirlande d'or d'Indra ; enfin Hanuman, le fils du vent, qui franchit l'océan d'un bond pour retrouver Sita. Entre les voir et les avoir sur soi, il n'y a qu'un bond." },
-      { id: 'elephant', role: 'heavy', base: { hp: 98 }, b: "Étable d'Airavata", lignee: "Éléphants d'Indra", meleeImpactFrac: 0.5,
+      { id: 'elephant', role: 'heavy', base: { hp: 88 }, b: "Étable d'Airavata", lignee: "Éléphants d'Indra", meleeImpactFrac: 0.5,
         noms: { mortel: "Éléphant de guerre", mythique: "Gaja", mythologique: "Saumanasa", legendaire: "Airavata" },
         rankLore: {
           mortel: "Un éléphant blanc, à quatre défenses : l'ennemi recule, et c'est tout ce qu'on voulait. Deux défenses sont en bois doré, attachées au harnais. La blancheur est de la craie. Quand il pleut, il redevient gris. Il ne devient pas plus léger.",
@@ -1396,7 +1396,7 @@ const FACTIONS = {
           legendaire: "On barattait l'océan, et l'océan rendait ses merveilles : la lune, une déesse, un cheval blanc. Puis parut Airavata, immense, avec ses quatre défenses blanches, et Indra le prit pour monture. Un voile de nuages s'accroche à ses pattes. Suit-il l'orage, ou l'orage le suit-il ?",
         },
         lore: "L'éléphant de guerre, blanchi à la craie et paré de deux fausses défenses ; le Gaja, qui en a quatre vraies et la couleur des nuages ; Saumanasa, qui soutient l'ouest du monde ; enfin Airavata, l'éléphant blanc sorti de l'océan baratté, monture d'Indra. Rien ne les presse : ce qu'ils poussent finit par céder." },
-      { id: 'gandharva', role: 'ranged', base: { hp: 33 }, b: 'Cour des Gandharvas', lignee: "Gandharvas", projReleaseFrac: 0.625, rankBase: { legendaire: { projReleaseFrac: 0.5, projKind: 'note', projColor: '#ffd873' } },
+      { id: 'gandharva', role: 'ranged', base: { hp: 30 }, b: 'Cour des Gandharvas', lignee: "Gandharvas", projReleaseFrac: 0.625, rankBase: { legendaire: { projReleaseFrac: 0.5, projKind: 'note', projColor: '#ffd873' } },
         noms: { mortel: "Joueur de vina", mythique: "Gandharva", mythologique: "Chitraratha", legendaire: "Vishvavasu" },
         rankLore: {
           mortel: "De loin, il marche sans toucher terre. C'est l'écharpe : le vent la gonfle, et l'œil fait le reste. Il joue de la vina à la cour, et porte à la main un petit arc que personne ne remarque. On écoute la dernière note ; on n'entend pas la flèche.",
@@ -1617,7 +1617,7 @@ function demeureParams(cid, rank) {
 }
 
 /* The specialty of a people, in one sentence (docs/05). */
-function specialtyText(faction) { const s = FACTIONS[faction].specialty; return tr(s.desc).replace('{0}', Math.round(100 * (s.evolve || s.solid || 0))); }
+function specialtyText(faction) { const s = FACTIONS[faction].specialty; return tr(s.desc).replace('{0}', Math.round(100 * (s.evolve || s.solid || s.zeal || 0))); }
 
 /* Stats d'une TOUR à un rang donné, améliorations comprises (docs/04 §2). */
 function towerScale(rank) { return 1 + CFG.tower.scaleStep * (rankNum(rank) - 1); }

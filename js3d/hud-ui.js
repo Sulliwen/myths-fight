@@ -415,7 +415,7 @@ const HUD3D = (function () {
       if (b.muster) { const n = e.musterSize | 0; put(b.muster, 'text', n ? String(n) : ''); put(b.band, 'data-tip', tr('Grouper') + (n ? '  ·  ' + fill(tr('Par {0}'), n) : '') + '\n' + tr('retient les unités produites puis libère le bloc')); put(b.less, 'aria-disabled', n <= 0 ? 'true' : null); put(b.more, 'aria-disabled', n >= CFG.muster.maxSize ? 'true' : null); }
       if (k === 'group') groupInfo(shown()).slice(0, 6).forEach((r, i) => put(b['g' + i], 'text', (r.rang || '') + '  ·  ' + tr('PV') + ' ' + num(r.hp) + '/' + num(r.maxHp)));
       if (k === 'temple') {
-        const label = { cooldown: tr('Recharge') + ' −' + Math.round(CFG.divineUp.cdStep * 100) + '\u00a0%', faveur: tr('Faveur max') + ' +' + CFG.faveurUp.step }, regen = CFG.faveurRegenPct * (faveurMax(p) + CFG.faveurUp.step), now = Math.round(CFG.divineUp.cdStep * 100 * p.divineCdLvl);
+        const label = { cooldown: tr('Recharge') + ' −' + Math.round(CFG.divineUp.cdStep * 100) + '\u00a0%', faveur: tr('Faveur max') + ' +' + CFG.faveurUp.step }, regen = faveurRegenVal(p, CFG.faveurUp.step), now = Math.round(CFG.divineUp.cdStep * 100 * p.divineCdLvl);
         const tip = { cooldown: tr('Recharge de tous vos pouvoirs') + '\n−' + now + ' %' + (divineUpMaxed(p, 'cooldown') ? '' : ' → −' + (now + Math.round(CFG.divineUp.cdStep * 100)) + ' %'), faveur: tr('Faveur max') + ' ' + faveurMax(p) + (divineUpMaxed(p, 'faveur') ? '' : ' → ' + (faveurMax(p) + CFG.faveurUp.step) + '\n' + tr('régén') + ' ' + num(faveurRegenVal(p), 1) + '/s → ' + num(regen, 1) + '/s') };
         const lvl = { cooldown: p.divineCdLvl, faveur: p.faveurLvl };
         for (const t of TRACKS) {

@@ -106,7 +106,7 @@ function makePlayer(side, isAI, faction, aiLevel) {
   const sx = side === 'left' ? 20 : MAP_W - 20;
   faction = FACTIONS[faction] ? faction : 'olympe';
   const p = {
-    side: side, isAI: !!isAI, faction: faction, evolveCut: FACTIONS[faction].specialty.evolve || 0,   // see evolveCost
+    side: side, isAI: !!isAI, faction: faction, evolveCut: FACTIONS[faction].specialty.evolve || 0, zeal: FACTIONS[faction].specialty.zeal || 0,   // see evolveCost, faveurRegenVal, divineCooldownVal
     aiLevel: isAiLevel(aiLevel) ? aiLevel : 'mythique',   // niveau d'IA (docs/06) — ignoré si humain
     gold: CFG.startGold, income: CFG.incomeBase, faveur: 20,
     incomeTimer: CFG.incomeTick,
@@ -388,7 +388,7 @@ function faveurMax(p) { return CFG.faveurMax + p.faveurLvl * CFG.faveurUp.step; 
 /* Vitesse de régénération de Faveur courante (x/s) = pourcentage de la Faveur MAX du joueur.
  * Croît avec faveurLvl (la Faveur max monte) → un joueur évolué régénère plus vite et peut compenser
  * le coût continu des pouvoirs à bascule (Rê/Osiris). Voir docs/02. */
-function faveurRegenVal(p) { return CFG.faveurRegenPct * faveurMax(p); }
+function faveurRegenVal(p, more) { return CFG.faveurRegenPct * (faveurMax(p) + (more || 0)) * (1 + (p.zeal || 0)); }   // more: Favour added to the reserve, to show the next improvement
 /* Index of the player's power with this behavior, -1 if the faction has none ; litPower: only while that toggle is on. */
 function powerIdx(p, behavior) { return FACTIONS[p.faction].powers.findIndex(d => d.behavior === behavior); }
 function litPower(p, behavior) { const i = powerIdx(p, behavior); return i >= 0 && p.toggles[i] ? i : -1; }
@@ -452,7 +452,7 @@ function divineDmgVal(p, idx) {
   if (godLvl(p, idx)) { const f = powerDef(p, 0); return Math.round(f.dmg * (1 + CFG.god.dmgStep[f.behavior] * (p.godLvl - 1))); }   // a god strikes as hard whatever the rank
   return Math.round((d.dmg || 0) * (1 + ((d.up && d.up.dmgStep) || 0) * (divinePowerLvl(p, idx) - 1)));
 }
-function divineCooldownVal(p, idx) { const d = powerDef(p, idx); return Math.max(CFG.divineUp.minCd, d.cooldown * thrift(p, idx) * (1 - CFG.divineUp.cdStep * p.divineCdLvl)); }
+function divineCooldownVal(p, idx) { const d = powerDef(p, idx); return Math.max(CFG.divineUp.minCd, d.cooldown * thrift(p, idx) * (1 - CFG.divineUp.cdStep * p.divineCdLvl) * (1 - (p.zeal || 0))); }
 
 /* Améliorations du Sanctuaire (or) : 'cooldown' (tous les pouvoirs) | 'faveur' */
 function divineUpMaxed(p, track) {
