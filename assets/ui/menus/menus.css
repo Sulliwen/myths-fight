@@ -5,6 +5,8 @@
 @font-face { font-family: 'Alegreya Sans'; src: url(fonts/alegreya-sans-400.woff2) format('woff2'); font-weight: 400; font-display: swap; }
 @font-face { font-family: 'Alegreya Sans'; src: url(fonts/alegreya-sans-700.woff2) format('woff2'); font-weight: 700; font-display: swap; }
 @font-face { font-family: 'Alegreya Sans'; src: url(fonts/alegreya-sans-800.woff2) format('woff2'); font-weight: 800; font-display: swap; }
+/* Painted icon of a statistic, an attack or an armour (docs/07): square, sized by the line it sits in. */
+.mf-ico { width: 1.5em; height: 1.5em; flex: none; object-fit: contain; }
 
 .mfm { --u: min(calc(100vw / 1600), calc(100vh / 900)); --ink: #2A1822; --paper: #E9DEC8; --night: #18121C; --fire: #FF8A45;
   --title: Macondo, 'Noto Serif SC', 'Songti SC', SimSun, Georgia, serif;

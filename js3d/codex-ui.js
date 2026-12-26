@@ -28,7 +28,7 @@ const CodexUI = (function () {
 
   /* --- Guide: one chapter at a time --- */
   const list = (lines) => `<ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`;
-  const table = (corner, cols, rows, cls) => `<div class="mfx-table"><table${cls ? ` class="${cls}"` : ''}><thead><tr><td>${esc(corner)}</td>${cols.map((c) => `<th scope="col">${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(([t, cells]) => `<tr><th scope="row">${esc(t)}</th>${cells.join('')}</tr>`).join('')}</tbody></table></div>`;
+  const table = (corner, cols, rows, cls, pics) => `<div class="mfx-table"><table${cls ? ` class="${cls}"` : ''}><thead><tr><td>${esc(corner)}</td>${cols.map((c, i) => `<th scope="col">${pics ? statIcon(pics[0][i]) : ''}${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(([t, cells], i) => `<tr><th scope="row">${pics ? statIcon(pics[1][i]) : ''}${esc(t)}</th>${cells.join('')}</tr>`).join('')}</tbody></table></div>`;
   const cell = (v) => `<td>${esc(v)}</td>`;
   // art: picture of the chapter ; at: height of the picture kept in the banner, when its subject is not near the top
   const CHAPTERS = [
@@ -79,7 +79,7 @@ const CodexUI = (function () {
       fill(tr("Battre un peuple {0} fois contre l'IA {1} ouvre aussi son ciel, sans rien payer."), LOTS.conquest.wins, AI_LEVELS[LOTS.conquest.level].nom)])
       + table(tr('Rang'), [1, 2, 3, 4, 5, 6].map((r) => NUMERALS[r]), [[tr('Lot du hasard'), LOTS.odds.any.map((v) => cell(v + ' %'))], [tr('Lot par lignée'), LOTS.odds.chosen.map((v) => cell(v + ' %'))]]) + go('codex-lots', '', tr('Cartomancienne'), 'decks') },
     { art: 'card-duel.jpg', title: () => tr('Attaques et armures'), body: () => `<p>${esc(tr("Une attaque blesse plus ou moins selon l'armure qu'elle rencontre."))}</p>`
-      + table(tr('Attaque ↓ Armure →'), Object.values(ARM_LABELS), Object.keys(ATK_LABELS).map((a) => [ATK_LABELS[a], Object.keys(ARM_LABELS).map((r) => { const m = typeMult(a, r); return `<td class="${m > 1 ? 'is-good' : m < 1 ? 'is-bad' : ''}">${pct(m)} %</td>`; })]), 'is-types') },
+      + table(tr('Attaque ↓ Armure →'), Object.values(ARM_LABELS), Object.keys(ATK_LABELS).map((a) => [ATK_LABELS[a], Object.keys(ARM_LABELS).map((r) => { const m = typeMult(a, r); return `<td class="${m > 1 ? 'is-good' : m < 1 ? 'is-bad' : ''}">${pct(m)} %</td>`; })]), 'is-types', [Object.keys(ARM_LABELS).map(armorIcon), Object.keys(ATK_LABELS).map(attackIcon)]) },
     { art: 'card-olympe.jpg', title: () => tr('Dieux et artefacts'), body: () => list([
       tr("Un pouvoir divin se gagne dans le Défi des dieux, en remportant l'épreuve de son dieu."),
       fill(tr('La pioche divine, à droite, s\'ouvre {0} fois par partie : à {1} minutes. Vous y choisissez une carte, face visible, et vous la posez sur l\'autel, sans payer d\'or.'), CFG.cards.divine.slots, divineTimes('olympe').map((t) => t / 60).join(', ')),

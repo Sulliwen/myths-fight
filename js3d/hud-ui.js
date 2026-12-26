@@ -12,14 +12,6 @@
  * ===================================================================== */
 const HUD3D = (function () {
   const SCREENS = 'assets/ui/', REFRESH_MS = 60, TIP_MS = 250, HOLD_MS = 450;
-  const STAT = {   // drawn in a 24 × 24 box
-    hp: 'M12 20C4 14 3 9 6 6.5C8.5 4.5 11 6 12 8C13 6 15.500 4.500 18 6.500C21 9 20 14 12 20Z',
-    dmg: 'M20 4L10 14M6 12.500L11.500 18M8.500 15.500L4 20M20 4L15 5L8.500 11.500M20 4L19 9L12.500 15.500',
-    atkSpeed: 'M12 3A9 9 0 1 0 12.010 3M12 7V12L15.500 14',
-    range: 'M12 3A9 9 0 1 0 12.010 3M12 8A4 4 0 1 0 12.010 8',
-    speed: 'M5 6L11 12L5 18M12 6L18 12L12 18',
-    vision: 'M2.500 12C6 6 18 6 21.500 12C18 18 6 18 2.500 12ZM12 9.500A2.500 2.500 0 1 0 12.010 9.500',
-  };
   const POWER_AT = { thorfall: 62, thorchain: 78, thor: 58, elus: 38, gleipnir: 38, foudre: 45, orage: 24, tempete: 22, poseidon: 30, re: 45, osiris: 26, crue: 24, vajra: 40, agni: 34, tandava: 26, discorde: 46, sekhmet: 34, vishnou: 22, durga: 36, brahma: 26 };   // height (%) of the subject in its painting, when the card shows only a part of it
   const GLYPH = {
     pause: 'M8 5V19M16 5V19', chime: 'M5 17.500H19L17 14V10.500A5 5 0 0 0 7 10.500V14ZM10 20.500H14M12 2.500V5.500', close: 'M6 6L18 18M18 6L6 18', back: 'M10 5L4 11L10 17M4 11H15A5 5 0 0 1 15 21H12',
@@ -305,8 +297,10 @@ const HUD3D = (function () {
   const buys = (k) => (k === 'home' || k === 'tower') && !player().statMax;   // with cards, the levels come from the points of the deck (docs/17)
   const levels = (e, k) => { const p = ownerOf(world, e); return p.statMax ? deckPoints(p, e, k) : e.statUp[k] || 0; };   // with cards: the points of the deck, without the levels everyone has
   const plus = (e, k) => Math.round(CFG.statUpgrade.step * 100 * levels(e, k));
-  const statCells = (e, buy) => `<div class="mfh-stats">${statKeys(e).map((k) => (buy ? `<button type="button" data-act="stat" data-id="${k}" data-b="s${k}">${svg(STAT[k])}<b data-b="v${k}"></b>${cost(`<span data-b="c${k}"></span>`)}</button>`
-    : `<span tabindex="-1" data-b="s${k}">${svg(STAT[k])}<b data-b="v${k}"></b>${e.type && e.statUp && levels(e, k) ? `<small class="mfh-plus">+${plus(e, k)}\u00a0%</small>` : ''}</span>`)).join('')}</div>`;
+  const statCells = (e, buy) => `<div class="mfh-stats">${statKeys(e).map((k) => (buy ? `<button type="button" data-act="stat" data-id="${k}" data-b="s${k}">${statIcon(k)}<b data-b="v${k}"></b>${cost(`<span data-b="c${k}"></span>`)}</button>`
+    : `<span tabindex="-1" data-b="s${k}">${statIcon(k)}<b data-b="v${k}"></b>${e.type && e.statUp && levels(e, k) ? `<small class="mfh-plus">+${plus(e, k)}\u00a0%</small>` : ''}</span>`)).join('')}</div>`;
+  // Type of attack and of armour: the icon tells which, the word stays beside it.
+  const typesOf = (e) => [[ATK_LABELS[e.attack], attackAdj(e.attack)], [ARM_LABELS[e.armor], armorAdj(e.armor)]].map(([name, a]) => (name ? `<span class="mfh-type" tabindex="-1" data-tip="${esc(a.tooltip)}">${statIcon(a.icon)}${esc(name)}</span>` : '')).join('');
   // With cards, a building is raised by the card laid on it (docs/18): the sheet only tells which one.
   const evolveBtn = () => (player().cards ? '<p class="mfh-need" data-b="need"><b data-b="needTitle"></b><small data-b="needGold"></small><small data-b="needCard"></small></p>' : `<button type="button" class="mfh-evolve" data-act="evolve" data-b="evolve"><b data-b="evTitle"></b><small data-b="evCost"></small></button>`);
   // Artefacts of a lineage, on its dwellings and on the creatures that got them (docs/18). What they do is in the tip.
@@ -327,7 +321,7 @@ const HUD3D = (function () {
     look: (e) => heading(getInfo(e).titre, [e.type ? `<span data-b="makes"></span>` : esc(getInfo(e).sousTitre), `<span data-b="life"></span>`], picture(e)) + `<p class="mfh-text">${esc(loreText(e))}</p>` + (hushBtn(e) ? `<div class="mfh-row">${hushBtn(e)}</div>` : ''),
     unit: (e) => {
       const caps = creatureCaps(e), info = getInfo(e);
-      return '<canvas class="mfh-portrait" data-b="portrait" aria-hidden="true"></canvas>' + heading(info.titre, [esc(rankLabel(e.rankNum || e.rank) + ' · ' + facNom(CREATURES[e.creatureId].faction)) + ' <em data-b="wall"></em>', esc((ARM_LABELS[e.armor] ? tr('Armure') + ' : ' + ARM_LABELS[e.armor] : '') + '  ·  ' + (ATK_LABELS[e.attack] ? tr('Attaque') + ' : ' + ATK_LABELS[e.attack] : ''))])
+      return '<canvas class="mfh-portrait" data-b="portrait" aria-hidden="true"></canvas>' + heading(info.titre, [esc(rankLabel(e.rankNum || e.rank) + ' · ' + facNom(CREATURES[e.creatureId].faction)) + ' <em data-b="wall"></em>', typesOf(e)])
         + statCells(e, false) + (relicsOf(e).length ? relicNote(relicsOf(e)) : '')
         + (caps.length ? `<div class="mfh-caps">${caps.map((c, i) => `<button type="button" data-act="cap" data-id="${i}" data-b="cap${i}"${c.type === 'activable' && isMine(e) ? '' : ' class="is-info"'}><img src="${glyph(c.icon)}" alt="" draggable="false"></button>`).join('')}</div>` : '') + LineageUI.note(e)
         + `<p class="mfh-text">${esc((relicsOf(e).length ? tr('Artefact') + ' : ' + relicsOf(e).map((id) => ARTEFACTS[id].nom).join(', ') + '\n' : '') + info.lore)}</p>`;
@@ -638,7 +632,7 @@ const HUD3D = (function () {
   /* A power has just been laid: its place shines once. */
   function flash(slot) { lastRefresh = 0; setTimeout(() => { const el = root.querySelector(`.mfh-altar [data-slot="${slot}"]`); if (el) { el.classList.add('is-new'); setTimeout(() => el.classList.remove('is-new'), 900); } }, REFRESH_MS * 2); }
   return {
-    init, sync, style, STAT,
+    init, sync, style,
     powerAt: (n) => { const i = cellsOf(player())[n]; return i >= 0 ? i : -1; },   // the power of a place of the altar, for its key
     altarWidth: () => (parts.faith.box && !parts.faith.box.hidden ? parts.faith.box.offsetWidth : 0),
     ladderOf: (sky, i) => ladderText(FACTIONS[sky].powers[i], 0),

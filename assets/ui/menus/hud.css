@@ -118,7 +118,9 @@
 .mfh-birth i { display: block; height: calc(var(--u) * 9); margin-top: calc(var(--u) * 5); border-radius: 99px; background: linear-gradient(var(--accent), var(--accent)) 0 0 / calc(var(--k, 0) * 100%) 100% no-repeat var(--well); } .mfh-birth.is-off i { filter: grayscale(1); opacity: .6; }
  .mfh-stats { grid-area: stats; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(var(--u) * 8); }
 .mfh-stats > * { display: flex !important; align-items: center; justify-content: center; gap: calc(var(--u) * 7); min-width: 0; min-height: calc(var(--u) * 44); padding: 0 calc(var(--u) * 6) !important; border-radius: calc(var(--r) - 1px); background: var(--raise) !important; border: var(--edge) solid var(--line) !important; font-size: max(13px, calc(var(--u) * 18)) !important; white-space: nowrap; }
-.mfh-stats > span { border-color: transparent !important; } .mfh-stats svg:not(.mfh-coin) { width: calc(var(--u) * 23); height: calc(var(--u) * 23); } .mfh-stats .mfh-cost { margin-left: auto; font-size: .86em; }
+.mfh-stats > span { border-color: transparent !important; } .mfh-stats .mf-ico { width: calc(var(--u) * 30); height: calc(var(--u) * 30); }
+.mfh .mfh-type { display: inline-flex; align-items: center; gap: .3em; margin-right: .9em; white-space: nowrap; } .mfh .mfh-in header .mfh-type .mf-ico { display: block; width: 1.7em; height: 1.7em; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+ .mfh-stats .mfh-cost { margin-left: auto; font-size: .86em; }
 .mfh-stats button:hover { border-color: var(--accent) !important; } .mfh-stats button[aria-disabled="true"] .mfh-cost { color: var(--soft); font-weight: 400; opacity: .8; }
 .is-tower .mfh-stats, .is-towerlook .mfh-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .mfh-note { grid-area: note; text-align: center; font-size: max(12px, calc(var(--u) * 16)); }
@@ -178,7 +180,7 @@
 @keyframes mfh-deal { from { opacity: 0; transform: translateY(calc(var(--u) * 14)) rotate(-4deg); } }
 .is-float .mfh-sheet:has(.mfh-card) { width: calc(var(--u) * 692); }   /* left of it: Athena's sheet, and the story */
 .is-docked .mfh-card { width: calc(var(--u) * 93); } .is-docked .mfh-card ~ .mfh-in { column-gap: calc(var(--u) * 16); } .is-docked .mfh-card ~ .mfh-in h2 { font-size: calc(var(--u) * 25); } .is-docked .mfh-card ~ .mfh-in header > div { gap: calc(var(--u) * 3); }
-.is-docked .mfh-card ~ .mfh-in .mfh-stats > * { flex-wrap: wrap; align-content: center; row-gap: 0; } .is-docked .mfh-card ~ .mfh-in .mfh-stats .mfh-cost { margin: 0; flex-basis: 100%; justify-content: center; }
+:is(.is-docked .mfh-card ~ .mfh-in, .is-docked .is-unit) .mfh-stats > * { flex-wrap: wrap; align-content: center; row-gap: 0; } .is-docked .mfh-card ~ .mfh-in .mfh-stats .mfh-cost { margin: 0; flex-basis: 100%; justify-content: center; }
 
 /* The fan of building cards. --w: width of a card ; colours and frame: js3d/card-face.js */
 .is-cartes .mfh-slots { position: absolute; left: 50%; bottom: 0; height: calc(var(--u) * 158); width: 0; }

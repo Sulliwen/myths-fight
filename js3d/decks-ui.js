@@ -107,7 +107,6 @@ const MFDeckUI = (function () {
     return c.top ? fill(tr("Ses demeures montent jusqu'au rang {0}."), NUMERALS[c.top]) : tr('Aucune carte de cette lignée dans le deck.');
   }
   /* Same signs as on the sheet of a building (js3d/hud-ui.js). */
-  const statSign = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${HUD3D.STAT[k]}"/></svg>`;
   const statNames = () => ({ hp: tr('PV'), dmg: tr('Dégâts'), atkSpeed: tr('Cadence'), range: tr('Portée'), speed: tr('Vitesse'), vision: tr('Vision') });
   /* What a creature or a tower of this card has in a match, with its points. */
   function statsOf(d, c) {
@@ -121,9 +120,9 @@ const MFDeckUI = (function () {
     const why = !n ? tr('Ajoutez cette carte au deck pour lui donner des points.') : got >= level ? fill(tr('Cette carte est de niveau {0} : elle ne peut pas recevoir plus de points.'), level)
       : !left ? tr('Tous les points du deck sont placés. Retirez-en à une autre carte pour en donner à celle-ci.') : glue(fill(tr('Points à partager entre toutes les cartes du deck : {0}. Chacun ajoute {1} %.'), left, Math.round(CFG.statUpgrade.step * 100)));
     const step = (k, by, sign, label, off) => `<button type="button" data-act="deck-point" data-id="${c.key}/${k}/${by}" aria-label="${esc(fill(label, names[k]))}"${off ? ' aria-disabled="true"' : ''}>${sign}</button>`;
-    if (!has('points')) return `<div class="mfd-points is-idle"><ul>${statsOfRef(c.ref).map((k) => `<li>${statSign(k)}<b>${esc(names[k])}</b><strong>${esc(figure(k, st[k]))}</strong></li>`).join('')}</ul></div>`;
+    if (!has('points')) return `<div class="mfd-points is-idle"><ul>${statsOfRef(c.ref).map((k) => `<li>${statIcon(k)}<b>${esc(names[k])}</b><strong>${esc(figure(k, st[k]))}</strong></li>`).join('')}</ul></div>`;
     return `<div class="mfd-points${n ? '' : ' is-idle'}"><h4>${esc(tr('Points de cette carte'))}${n ? `<em>${esc(fill(tr('{0} sur {1}'), got, level))}</em>` : ''}</h4><ul>`
-      + statsOfRef(c.ref).map((k) => `<li>${statSign(k)}<b>${esc(names[k])}</b><strong${p[k] ? ' class="is-up"' : ''}>${esc(figure(k, st[k]))}</strong>${n ? `${step(k, -1, '−', tr('Retirer un point : {0}'), !p[k])}<i role="img" aria-label="${esc(fill(tr('{0} sur {1}'), p[k] || 0, N))}">${Array.from({ length: N }, (_, i) => `<u${i < (p[k] || 0) ? ' class="is-on"' : ''}></u>`).join('')}</i>${step(k, 1, '+', tr('Ajouter un point : {0}'), room < 1 || p[k] >= N)}` : ''}</li>`).join('')
+      + statsOfRef(c.ref).map((k) => `<li>${statIcon(k)}<b>${esc(names[k])}</b><strong${p[k] ? ' class="is-up"' : ''}>${esc(figure(k, st[k]))}</strong>${n ? `${step(k, -1, '−', tr('Retirer un point : {0}'), !p[k])}<i role="img" aria-label="${esc(fill(tr('{0} sur {1}'), p[k] || 0, N))}">${Array.from({ length: N }, (_, i) => `<u${i < (p[k] || 0) ? ' class="is-on"' : ''}></u>`).join('')}</i>${step(k, 1, '+', tr('Ajouter un point : {0}'), room < 1 || p[k] >= N)}` : ''}</li>`).join('')
       + `</ul><p>${esc(why)}</p></div>`;
   }
   // What an artefact does, and which lineages of this pantheon can carry it.

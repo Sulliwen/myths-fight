@@ -790,7 +790,7 @@ const ARM_LABELS = { sansArmure: 'Sans armure', rembourre: 'Rembourré', maille:
 /* Glyphe encodant DIRECTEMENT la valeur catégorielle (cf. docs/07 « texte → icône+tooltip »).
  * On ne dessine plus « bouclier générique + texte ŒÉcaille » : le type est lu dans le dessin
  * (shield-* / blade-*), le libellé complet ne vit que dans le tooltip (ARM_LABELS/ATK_LABELS).
- * Repli sûr : 'armor' / 'atktype' si une valeur inconnue arrive (le renderer tolère aussi meta.label). */
+ * Repli sûr : 'armor' / 'dmg' si une valeur inconnue arrive (le renderer tolère aussi meta.label). */
 const ARMOR_ICONS = {
   sansArmure: 'armBare', rembourre: 'armPadded', maille: 'armMail', plaque: 'armPlate',
   ecaille: 'armScale', batiment: 'armWall', divine: 'armDivine',
@@ -800,7 +800,9 @@ const ATTACK_ICONS = {
   magie: 'atkMagic', siege: 'atkSiege', divine: 'atkDivine',
 };
 function armorIcon(v) { return ARMOR_ICONS[v] || 'armor'; }
-function attackIcon(v) { return ATTACK_ICONS[v] || 'atktype'; }
+function attackIcon(v) { return ATTACK_ICONS[v] || 'dmg'; }
+/* Painted icon of a statistic, an attack or an armour, as HTML (docs/07 « Icônes peintes »): assets/ui/icons/<id>.webp. */
+function statIcon(id) { return '<img class="mf-ico" src="assets/ui/icons/' + id + '.webp" alt="" draggable="false">'; }
 
 /* --- Archétypes de rôle (stats de base partagées ; cf. docs/05 « factions symétriques ») --- */
 const ARCH = {

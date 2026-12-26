@@ -77,7 +77,7 @@
     const own = st.capacites.map((c) => ({ nom: tr(c.nom), desc: ABILITY[c.id] ? ABILITY[c.id](c) : tr(c.desc || ''), how: c.type === 'activable' ? tr('Vous la lancez') : tr('Se lance seule') }));
     return own.concat(creaturePassives(st).map((p) => ({ nom: p.nom, desc: p.desc, how: tr('Permanente') })));
   }
-  const duel = (title, type, rows) => `<div><h3>${esc(title)} <b>${esc(type)}</b></h3>${rows.filter((r) => r[1].length).map(([label, list]) => `<p><span>${esc(label)}</span> ${esc(list.join(', '))}</p>`).join('')}</div>`;
+  const duel = (title, type, rows, pic) => `<div><h3>${statIcon(pic)}${esc(title)} <b>${esc(type)}</b></h3>${rows.filter((r) => r[1].length).map(([label, list]) => `<p><span>${esc(label)}</span> ${esc(list.join(', '))}</p>`).join('')}</div>`;
   // For the powers whose data has no text of its own.
   const POWER = {
     foudre: () => tr("Un éclair frappe l'endroit visé et blesse les ennemis autour."),
@@ -88,7 +88,7 @@
   };
 
   /* --- The sheet, on the right --- */
-  const stat = (rows) => `<dl class="mfx-stats is-plain">${rows.map(([t, v]) => `<div><dt>${esc(t)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`, title = (name, sub) => `<header><h2>${esc(name)}</h2><p>${esc(sub.filter(Boolean).join(' · '))}</p></header>`;
+  const stat = (rows) => `<dl class="mfx-stats is-plain">${rows.map(([t, v, pic]) => `<div><dt>${pic ? statIcon(pic) : ''}${esc(t)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`, title = (name, sub) => `<header><h2>${esc(name)}</h2><p>${esc(sub.filter(Boolean).join(' · '))}</p></header>`;
   const tierName = (r) => (r === 7 ? tr('Divin') : r > 4 ? tr('Mythologique') : r > 2 ? tr('Surnaturel') : tr('Mortel'));
   function sheet() {
     if (!ref) return title(tr('Cartes à découvrir'), [FACTIONS[sky].nom]) + `<p class="mfx-lore">${esc(MFCollection.open(sky) ? tr('Un modèle se dévoile quand sa carte rejoint votre collection.') : tr('Ce ciel s\'ouvre chez la Cartomancienne. Ses cartes se dévoileront une à une.'))}</p>`;
@@ -100,10 +100,10 @@
     }
     const tower = isTower(ref), st = tower ? towerStats(ref, rank) : computeStats(ref, rank), who = tower ? towerIdentity(ref, rank) : null, L = tower ? null : lineOf(ref);
     if (line) return title(L.lignee, [tr('Toute la lignée'), FACTIONS[sky].nom]) + `<p class="mfx-lore">${esc(tale(L))}</p><p class="is-hint">${esc(tr('Chaque rang garde ici sa taille de la partie. Touchez un chiffre pour le voir seul.'))}</p>`;
-    const rows = [[tr('PV'), st.hp], [tr('Dégâts'), st.dmg], [tr('Cadence'), st.atkSpeed.toLocaleString(MFI18N.getLang(), { maximumFractionDigits: 2 }) + ' /s'], [tr('Portée'), st.range]].concat(tower ? [] : [[tr('Vitesse'), st.speed], [tr('Vision'), st.vision]]);
+    const rows = [[tr('PV'), st.hp, 'hp'], [tr('Dégâts'), st.dmg, 'dmg'], [tr('Cadence'), st.atkSpeed.toLocaleString(MFI18N.getLang(), { maximumFractionDigits: 2 }) + ' /s', 'atkSpeed'], [tr('Portée'), st.range, 'range']].concat(tower ? [] : [[tr('Vitesse'), st.speed, 'speed'], [tr('Vision'), st.vision, 'vision']]);
     const atk = tower ? BUILDING_DEFS[ref].attack : st.attack, arm = tower ? 'batiment' : st.armor, skills = tower ? [] : abilities(st);
     return title(tower ? who.nom : creatureName(ref, rank), [tower ? tr('Tour') : L.lignee, fill(tr('Rang {0}'), CardFace.NUMERALS[rank]), tierName(rank)]) + `<p class="mfx-lore">${esc(tower ? who.lore : rankContent(L.rankLore, rank) || L.lore)}</p>` + stat(rows)
-      + `<div class="mfx-duel">${duel(tr('Attaque'), ATK_LABELS[atk], [[tr('Forte contre'), against(atk, true)], [tr('Faible contre'), against(atk, false)]])}${duel(tr('Armure'), ARM_LABELS[arm], [[tr('Craint'), facing(arm, true)], [tr('Résiste à'), facing(arm, false)]])}</div>`
+      + `<div class="mfx-duel">${duel(tr('Attaque'), ATK_LABELS[atk], [[tr('Forte contre'), against(atk, true)], [tr('Faible contre'), against(atk, false)]], attackIcon(atk))}${duel(tr('Armure'), ARM_LABELS[arm], [[tr('Craint'), facing(arm, true)], [tr('Résiste à'), facing(arm, false)]], armorIcon(arm))}</div>`
       + (skills.length ? `<h3>${esc(tr('Capacités'))}</h3><dl class="mfx-abilities">${skills.map((p) => `<div><dt>${esc(p.nom)} <small>${esc(p.how)}</small></dt><dd>${esc(p.desc)}</dd></div>`).join('')}</dl>` : '');
   }
   function facts() {   // workshop only
