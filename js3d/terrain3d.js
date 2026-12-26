@@ -71,7 +71,7 @@ function terrainLocal(x, z, L) {
   });
   return best;
 }
-function riverX(z) { return 1.6 * Math.sin(z * 0.07) + 0.8 * Math.sin(z * 0.17 + 1.0) - 0.67; }   // riverX(0) ≈ 0
+function riverX(z) { return (1.6 * Math.sin(z * 0.07) + 0.8 * Math.sin(z * 0.17 + 1.0) - 0.67) * (0.45 + 0.55 * _sm(16, 32, Math.abs(z))); }   // riverX(0) ≈ 0 ; calmer between the building grounds, where towers come up to the bridge ; same in land-shader.js
 
 function _inZone(x, z, L, m) { for (const r of L.zones) if (x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && z < r.z1 + m) return true; return false; }
 

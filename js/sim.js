@@ -61,13 +61,13 @@ function crewOf(world, side) { return world.crew ? world.crew[side] : world.play
 function owns(p, e) { return e.side === p.side && (p.seat == null || e.seat === p.seat); }
 
 /* --- Zone de construction : placement libre façon RTS (voir BUILD_ZONE dans data.js) --- */
-function inBuildZone(side, x, y, type) {
-  for (const z of buildZonesFor(side, type)) if (x >= z.x0 && x <= z.x1 && y >= z.y0 && y <= z.y1) return true;
+function inBuildZone(side, x, y, type, world) {
+  for (const z of buildZonesFor(side, type, world)) if (x >= z.x0 && x <= z.x1 && y >= z.y0 && y <= z.y1) return true;
   return false;
 }
 function canPlaceBuilding(world, p, type, x, y, facing) {
   if (p.guest) return ALLY_ROAD;
-  if (!inBuildZone(p.side, x, y, type) || (world.strip && y < LANE_Y - CFG.separation.laneHalf)) return { ok: false, why: 'Hors de ta zone' };
+  if (!inBuildZone(p.side, x, y, type, world) || (world.strip && y < LANE_Y - CFG.separation.laneHalf)) return { ok: false, why: 'Hors de ta zone' };
   // une tour posée entre les deux zones (sur la route) ne doit pas entrer dans le Sanctuaire
   if (!inBuildZone(p.side, x, y) && Math.abs(x - p.sanctuaire.x) < CFG.tower.sancClearX) return { ok: false, why: 'Trop proche du Sanctuaire' };
   const span = buildingSpan(facing);

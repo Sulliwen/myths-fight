@@ -2111,12 +2111,18 @@ const UNLOCK = { level: 500, embers: 10000 };
  * = emprise des plus gros bâtiments → plus aucun chevauchement visuel (l'ancien cercle de 19 sim ne valait que
  * 2 u en X : les bâtiments de ~4 u s'interpénétraient). « à équilibrer ». */
 const BUILD_MIN_DX = 42, BUILD_MIN_DY = 24;
-/* Zones où un type de bâtiment peut se poser : les deux zones pour une demeure ; pour une TOUR, le même
- * périmètre d'un seul tenant, route comprise (docs/04 « placement »). */
-const TOWER_ZONE = {};
-for (const side in BUILD_ZONE) {
-  const zs = BUILD_ZONE[side];
-  TOWER_ZONE[side] = [{ x0: zs[0].x0, x1: zs[0].x1, y0: Math.min(zs[0].y0, zs[1].y0), y1: Math.max(zs[0].y1, zs[1].y1) }];
+/* Zones où un type de bâtiment peut se poser : les deux zones pour une demeure ; pour une TOUR, un seul tenant,
+ * route comprise, du Sanctuaire au pont (docs/04 « placement »). */
+/* Une tour s'avance jusqu'au début du pont : son emprise le touche. BRIDGE_HALF = demi-longueur du pont, en sim (4,3 u-monde).
+ * Entre deux routes parallèles, un lac borde le pont (`world.lakes`, js/war.js) : de ce côté, l'avancée se limite à la route et à ses bords. */
+const BRIDGE_HALF = 41, TOWER_ZONE = {};
+function towerZones(side, world) {
+  const up = !!(world && world.lakes && world.lakes.up), down = !!(world && world.lakes && world.lakes.down), key = side + (up ? '^' : '') + (down ? 'v' : '');
+  if (TOWER_ZONE[key]) return TOWER_ZONE[key];
+  const [a, b] = BUILD_ZONE[side], left = side === 'left', front = MAP_W / 2 - BRIDGE_HALF - BUILD_MIN_DX / 2, far = left ? front : MAP_W - front;
+  const all = { x0: left ? a.x0 : far, x1: left ? far : a.x1, y0: a.y0, y1: b.y1 };
+  if (!up && !down) return TOWER_ZONE[key] = [all];
+  return TOWER_ZONE[key] = [{ x0: a.x0, x1: a.x1, y0: a.y0, y1: b.y1 }, Object.assign({}, all, left ? { x0: a.x1 } : { x1: a.x0 }, up ? { y0: a.y1 } : {}, down ? { y1: b.y0 } : {})];
 }
 /* Orientation d'un bâtiment (docs/04 « placement ») : `facing` = direction de la façade en radians dans le plan du sol
  * (0 = vers +x, π/2 = vers le bas de la carte / la caméra) ; absent = demeure vers le chemin, tour vers l'ennemi (defaultFacing, js3d/render3d.js).
@@ -2130,7 +2136,7 @@ function aimAt(ui, x, y) {
   const dx = (x - ui.aim.x) / BUILD_MIN_DX, dy = (y - ui.aim.y) / BUILD_MIN_DY;
   if (Math.hypot(dx, dy) >= AIM_MIN) ui.facing = Math.atan2(dy, dx);
 }
-function buildZonesFor(side, defId) { return BUILDING_DEFS[defId] && BUILDING_DEFS[defId].type === 'tower' ? TOWER_ZONE[side] : BUILD_ZONE[side]; }
+function buildZonesFor(side, defId, world) { return BUILDING_DEFS[defId] && BUILDING_DEFS[defId].type === 'tower' ? towerZones(side, world) : BUILD_ZONE[side]; }
 
 /* --- Modes de jeu (docs/06). `available: false` = à venir. --- */
 const GAME_MODES = [

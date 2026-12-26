@@ -1156,7 +1156,7 @@ const ghostMatBad = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff444
 
 function ensureZonePlanes(side, defId) {
   side = BUILD_ZONE[side] ? side : 'left';   // Bac à sable : la zone affichée suit le camp contrôlé (player().side)
-  const all = buildZonesFor(side, defId), zones = all.filter((z) => !world.strip || z.y1 > LANE_Y), key = side + (all === BUILD_ZONE[side] ? '' : '+route') + (world.strip ? '+bord' : '');   // tour : route comprise
+  const all = buildZonesFor(side, defId, world), zones = all.filter((z) => !world.strip || z.y1 > LANE_Y), key = side + (all === BUILD_ZONE[side] ? '' : '+route') + (world.strip ? '+bord' : '') + (world.lakes ? '+lac' + (world.lakes.up ? 1 : 0) + (world.lakes.down ? 1 : 0) : '');   // tour : route comprise, jusqu'au pont
   if (zonePlanes && zonePlanesKey === key) return;
   if (zonePlanes) { for (const m of zonePlanes) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } }
   zonePlanes = []; zonePlanesKey = key;
@@ -1172,7 +1172,10 @@ function ensureZonePlanes(side, defId) {
     const W = (z.x1 - z.x0) * MAP.sx, D = (z.y1 - z.y0) * MAP.sz, cx = wx((z.x0 + z.x1) / 2), cz = wz((z.y0 + z.y1) / 2), e = 0.16;
     add(W, D, cx, cz, fillMat);
     add(W, e, cx, cz - D / 2, edgeMat); add(W, e, cx, cz + D / 2, edgeMat);
-    add(e, D, cx - W / 2, cz, edgeMat); add(e, D, cx + W / 2, cz, edgeMat);
+    for (const x of [z.x0, z.x1]) {   // pas de trait là où deux rectangles de la même zone se touchent
+      const o = zones.find((q) => q !== z && (q.x0 === x || q.x1 === x) && q.y0 < z.y1 && q.y1 > z.y0), side = (a, b) => { if (b > a) add(e, (b - a) * MAP.sz, wx(x), wz((a + b) / 2), edgeMat); };
+      if (o) { side(z.y0, o.y0); side(o.y1, z.y1); } else side(z.y0, z.y1);
+    }
   }
 }
 function setGhost(type) {

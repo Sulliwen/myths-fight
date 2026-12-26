@@ -68,6 +68,7 @@ function makeWar(seed, kind, players, opts) {
   map.roads.forEach((ends, r) => {
     const w = makeWorld(seed + r * 7919, players[ends[0]].faction, players[ends[1]].faction, 'mythique', { duel: true, bare: true, fog: opts.fog });
     w.war = war; w.road = r; w.duel = true; w.tick = 0; w.strip = !!map.siege;   // strip: only the outer side of the road is built on, the two others are too close inside
+    if (map.rows) w.lakes = { up: r > 0, down: r < map.roads.length - 1 };   // the lakes between parallel roads: no tower stands in them (towerZones, js/data.js)
     w.players = { left: war.seats[ends[0]].views[r], right: war.seats[ends[1]].views[r] };
     const guests = (side) => war.seats.filter((s) => s.views[r] && s.views[r].guest && s.views[r].side === side).map((s) => s.views[r]);
     w.crew = { left: [w.players.left].concat(guests('left')), right: [w.players.right].concat(guests('right')) };

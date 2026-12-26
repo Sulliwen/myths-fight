@@ -46,7 +46,7 @@ const Land3D = (function () {
   /* what grows where: river edge, open ground, woods (kind, weight) */
   const FLORA = {
     olympe: { edge: ['reed', 'reed', 'oleander'], open: ['meadow', 'meadow', 'meadow', 'lavender', 'oleander', 'boulder'], wood: ['olive', 'olive', 'olive', 'cypress', 'umbrella'], relic: 'column' },
-    khemet: { edge: ['papyrus', 'papyrus', 'reed'], open: ['meadow', 'boulder', 'pebble', 'pebble'], wood: ['datepalm', 'doum', 'datepalm', 'acacia'], relic: 'obelisk' },
+    khemet: { edge: ['papyrus', 'papyrus', 'reed'], open: ['meadow', 'boulder', 'pebble', 'pebble'], wood: ['datepalm', 'doum', 'datepalm', 'acacia'], relic: 'obelisk', wayTurn: 1 },
     asgard: { edge: ['reed', 'boulder'], open: ['meadow', 'meadow', 'heather', 'heather', 'boulder'], wood: ['pine', 'pineSnow', 'pineSnow', 'birch', 'birch'], relic: 'runestone' },
     svarga: { edge: ['reed', 'hibiscus', 'bamboo'], open: ['meadow', 'meadow', 'meadow', 'hibiscus', 'boulder'], wood: ['banyan', 'flame', 'cocopalm', 'bamboo', 'banyan'], relic: 'stupa' },
   };
@@ -112,10 +112,11 @@ const Land3D = (function () {
       const drift = _fbm(X * 0.12 + 9, Z * 0.12 + e * 12, 33), dens = (out > 14 ? 0.18 : 0.5) * _sm(0.36, 0.6, drift) * (K === 'khemet' && rd > 12 ? 0.25 : 1);
       if (r1 < tree + dens) { const k = pick(fl.open); put(s, k === 'boulder' && az < L.roadHalf + 2.6 ? 'meadow' : k, X, Z, 0.7 + r3 * 0.6, ry); } else if (r1 < tree + dens + 0.03) put(s, 'pebble', X, Z, 0.7 + r2, ry);
     }
-    sides.forEach((s) => { const e = s % 2, r = s >> 1, d = e ? -1 : 1, way = 'way'; for (let i = 0; i < 5; i++) for (const q of [-1, 1]) { const [x, z] = toMap(r, L.sanc[e] + d * (11.5 + i * 5.2), q * (L.roadHalf + 0.95)); put(s, way, x, z, 1, roads[r].a + (e ? Math.PI : 0), 0); } });   // the sacred way
-    let n = 0;
+    sides.forEach((s) => { const e = s % 2, r = s >> 1, d = e ? -1 : 1, way = 'way'; for (let i = 0; i < 5; i++) for (const q of [-1, 1]) { const turn = FLORA[F(s)].wayTurn, [x, z] = toMap(r, L.sanc[e] + d * (11.5 + i * 5.2), q * (L.roadHalf + (turn ? 1.05 : 0.95))); put(s, way, x, z, 1, roads[r].a + (turn ? q * Math.PI / 2 : e ? Math.PI : 0), 0); } });   // the sacred way ; wayTurn : its statues face those who walk on it (sphinxes, as at Karnak and Luxor)
+    let n = 0; plants = []; site = null;
     for (const id in inst) { const [s, kind, near] = id.split('|'), shape = model(F(+s), kind, lite || near === '0'), list = inst[id]; if (!shape) continue; const im = new THREE.InstancedMesh(shape, vc, list.length), tint = new THREE.Color(), way = kind === 'way';
       list.forEach((q, i) => { im.setMatrixAt(i, _tm(q[0], q[1], q[2], 0, q[4], 0, q[3])); const k = way ? 1 : 0.86 + 0.26 * _th(Math.round(q[0] * 10), Math.round(q[2] * 10), 5), h = way ? 0 : (_th(Math.round(q[2] * 10), i, 8) - 0.5) * 0.09; tint.setRGB(k + h, k, k - h); im.setColorAt(i, tint); });
+      list.forEach((q, i) => { if (near === '1') plants.push({ im, i, x: q[0], z: q[2], r: way ? 0.6 : LOW[kind.replace('2', '')] ? 0.15 : 0.9, gone: false }); });
       im.frustumCulled = false; im.castShadow = near === '1' && !LOW[kind.replace('2', '')]; im.receiveShadow = true; grp.add(im); n += list.length; }
 
     /* landmarks and horizon */
@@ -136,7 +137,17 @@ const Land3D = (function () {
     stage.add(grp); TERRAIN.group = grp; if (war) War3D.lay(); let tris = 0; grp.traverse((o) => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); });
     TERRAIN.stats = { ms: Math.round(performance.now() - t0), instances: n, meshes: grp.children.length, tris: Math.round(tris) };
   }
-  return { build: build, props: props };
+  /* Plants, stones and statues of the road make way for the buildings, for as long as the match lasts. */
+  let plants = [], site = null, known = 0; const _pm = new THREE.Matrix4(), _pp = new THREE.Vector3(), _pq = new THREE.Quaternion(), _ps = new THREE.Vector3();
+  function clear(world) {
+    const roads = world.war ? world.war.roads : [world], n = roads.reduce((a, w) => a + w.buildings.reduce((k, b) => Math.max(k, b.id), 0) * 1e3 + w.buildings.length, 0), first = world.war || world;
+    if (site === first && known === n) return; const fresh = site !== first; site = first; known = n;
+    const show = (p, on) => { p.im.getMatrixAt(p.i, _pm); if (on) p.im.setMatrixAt(p.i, p.m); else { p.m = _pm.clone(); _pm.decompose(_pp, _pq, _ps); p.im.setMatrixAt(p.i, _pm.compose(_pp, _pq, _ps.setScalar(1e-4))); } p.gone = !on; p.im.instanceMatrix.needsUpdate = true; };
+    if (fresh) for (const p of plants) if (p.gone) show(p, true);
+    terrainRoads(world).forEach((R, r) => { for (const b of roads[r].buildings) { const x = wx(b.x), z = wz(b.y), k = buildingSpan(b.facing), X = R.x + x * R.c + z * R.s, Z = R.z + z * R.c - x * R.s;
+      for (const p of plants) { if (p.gone) continue; const dx = p.x - X, dz = p.z - Z; if (Math.abs(dx * R.c - dz * R.s) < 2.1 * k + p.r && Math.abs(dz * R.c + dx * R.s) < 2.1 * k + p.r) show(p, false); } } });
+  }
+  return { build: build, props: props, clear: clear };
 })();
-function ensureTerrain(world) { Land3D.build(world); }   // called at every image by syncScene ; rebuilt only when the match-up or the scenery level changes
+function ensureTerrain(world) { Land3D.build(world); Land3D.clear(world); }   // called at every image by syncScene ; rebuilt only when the match-up or the scenery level changes
 document.getElementById('scene').addEventListener('webglcontextrestored', () => { TERRAIN.key = 'lost'; });   // the painted ground of the light scenery is lost with the graphics card

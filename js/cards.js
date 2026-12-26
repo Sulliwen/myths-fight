@@ -217,7 +217,7 @@ function nextRankCard(world, p, b) {
 /* Magnet: the valid spot closest to (x, y), within `reach` (world units), or null. Tries the point itself, then flush
  * against the edges of the zones and of the neighbouring buildings. `sx`/`sy` convert sim units to world units. */
 function snapSpot(world, p, type, x, y, facing, reach, sx, sy) {
-  const zones = buildZonesFor(p.side, type), xs = [x], ys = [y], span = buildingSpan(facing), e = 0.01;
+  const zones = buildZonesFor(p.side, type, world), xs = [x], ys = [y], span = buildingSpan(facing), e = 0.01;
   for (const z of zones) { xs.push(clamp(x, z.x0, z.x1)); ys.push(clamp(y, z.y0, z.y1)); }
   for (const b of world.buildings) {
     if (b.dead || b.side !== p.side) continue;

@@ -18,7 +18,7 @@ float hh(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hh(i),hh(i+vec2(1,0)),f.x),mix(hh(i+vec2(0,1)),hh(i+vec2(1,1)),f.x),f.y); }
 float fb(vec2 p){ return .55*vn(p)+.3*vn(p*2.1+7.)+.15*vn(p*4.3+13.); }
 uniform vec3 uP[114]; uniform float uK[6]; uniform vec4 uR[3]; uniform int uN, uM; uniform float uMid[2]; uniform float uHalfW, uTime, uLite, uBend;
-float riverX(float z){ return (1.6*sin(z*.07)+.8*sin(z*.17+1.)-.67)*(1.-uBend*smoothstep(8.,25.,-z)); }
+float riverX(float z){ return (1.6*sin(z*.07)+.8*sin(z*.17+1.)-.67)*(.45+.55*smoothstep(16.,32.,abs(z)))*(1.-uBend*smoothstep(8.,25.,-z)); }
 vec3 P(int s,int i){ return uP[s*19+i]; }
 /* map -> coordinates along the nearest road; its number in r */
 vec2 local(vec2 g,out int r){ r=0; if(uN==1) return g; vec2 best=g; float bd=1e9;

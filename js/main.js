@@ -713,7 +713,7 @@ function drawGhost2D(g) {
   const type = MFUI.placing; if (!type) return;
   const side = player().side;   // Bac à sable : la zone affichée suit le camp contrôlé
   // zones constructibles (au-dessus et en dessous du chemin ; route comprise pour une tour)
-  for (const z of buildZonesFor(side, type)) {
+  for (const z of buildZonesFor(side, type, world)) {
     g.globalAlpha = 0.1; px(g, z.x0, z.y0, z.x1 - z.x0, z.y1 - z.y0, '#7fd2ff'); g.globalAlpha = 1;
     g.strokeStyle = 'rgba(127,210,255,0.7)'; g.lineWidth = 1; g.strokeRect(z.x0 + 0.5, z.y0 + 0.5, z.x1 - z.x0, z.y1 - z.y0);
   }
