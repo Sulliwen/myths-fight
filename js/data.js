@@ -273,6 +273,7 @@ const CFG = {
   startGold: 250,
   sandboxGold: 999999,    // or « illimité » en mode Bac à sable (maintenu chaque frame, voir updateWorld)
   incomeBase: 10,         // or de base par tick (rythme Castle Fight, 2026-12-17 : était 12/5 s)
+  incomeGrow: 2,          // or de base de plus par tick à chaque minute écoulée, pour les deux camps (docs/02) « à équilibrer »
   incomeTick: 10,         // secondes par tick d'income (Castle Fight : 10 s ; était 5)
   incomeRank: 1,          // or de plus par tick, pour une demeure, à chaque rang au-dessus du premier (docs/02) « à équilibrer »
   faveurMax: 120,         // capacité de Faveur de base (améliorable au Sanctuaire)
@@ -320,9 +321,15 @@ const CFG = {
   },
   sanctuaire: { hp: 1000, armor: 'batiment' },
   buildingArmor: 'batiment',
+  // Health of a dwelling (docs/04): at rank 1, more at each rank ; short: in a challenge of the gods and in the introduction, tuned apart.
+  // stone: by how much buildings and Sanctuaries divide the blows of a creature of each rank: ×4.4 at rank 7 instead of ×20 (RANK_MULT). « à équilibrer »
+  dwelling: { hp: 800, perRank: 60, short: 320 }, stone: { 1: 1, 2: 1.3, 3: 1.6, 4: 2.1, 5: 2.7, 6: 3.5, 7: 4.5 },
   // Twilight of the gods (docs/01), so that every game ends. From `start` seconds on, for each minute: the powers and the towers hurt creatures less
   // (fade, never under floor), and the creatures hurt buildings and Sanctuaries more (crack). « à équilibrer »
-  twilight: { start: 720, fade: 0.08, floor: 0.2, crack: 0.15 },
+  twilight: { start: 1500, fade: 0.08, floor: 0.2, crack: 0.15 },
+  // Divine relief (docs/01), so that one lost battle does not end the game: a light leaves the Sanctuary and sweeps the invaders out of its half of the road.
+  // home, sanctuary: times per side and per game, for a dwelling brought down and for a Sanctuary at `at` of its health ; reach, speed: sim units, per second. « à équilibrer »
+  sursaut: { home: 1, sanctuary: 1, at: 0.5, reach: 460, speed: 380 },
   // Tsunami (Colère de Poséidon) — vague balayant le couloir. « à équilibrer »
   // reach : part de la route parcourue, par niveau ; seule la vague du dernier niveau touche le Sanctuaire ennemi
   // px/s · demi-épaisseur · dégâts magiques du choc · part de la vie maximale perdue à l'arrivée · étourdissement à l'arrivée (s) · distance d'arrêt devant le Sanctuaire ennemi · écart entre deux rangs emportés · dégâts au Sanctuaire
@@ -814,7 +821,7 @@ const FACTIONS = {
       { id: 'tempete', nom: 'Tempête de Zeus', cost: 240, cooldown: 90, radius: 150, unlock: 0, leveled: false, behavior: 'tempete', reqLvl: 13, critChance: 0.2, baseCap: { sanctuary: 0.2, building: 0.5 } },   // radius = zone de dispersion (= réticule) ; 5× l'Orage (30)
       // Colère de Poséidon : tsunami NON ciblé (part du sanctuaire allié vers l'ennemi) → lancé immédiatement (targeted:false).
       { id: 'poseidon', nom: 'Colère de Poséidon', cost: 120, cooldown: 35, radius: 0, unlock: 700, leveled: true, maxLvl: 5, behavior: 'tsunami', targeted: false, up: { baseCost: 200, growth: 1.4, faveurStep: 0, dmgStep: 0 }, desc: "Une vague part de votre Sanctuaire et emporte les ennemis. Le choc inflige 20 dégâts magiques. Quand elle se brise, chacun perd 10 % de sa vie maximale et reste étourdi 1 s." },
-      { id: 'discorde', nom: 'Pomme de discorde', cost: 100, cooldown: 40, radius: 45, unlock: 900, leveled: false, behavior: 'discorde', desc: "Un ennemi ramasse la pomme d'or. Pendant 6 s, ses voisins l'attaquent pour la lui prendre, et il se défend. S'il tombe, le plus proche s'en empare." },
+      { id: 'discorde', nom: 'Pomme de discorde', cost: 100, cooldown: 60, radius: 45, unlock: 900, leveled: false, behavior: 'discorde', desc: "Un ennemi ramasse la pomme d'or. Pendant 6 s, ses voisins l'attaquent pour la lui prendre, et il se défend. S'il tombe, le plus proche s'en empare." },
     ],
     tower: { nom: 'Colonne de bronze', lore: "Gardien automate de bronze, façon Talos, qui veille sur le sanctuaire.",
       shot: { kind: 'rock', c: '#8f8a80' } },   // `shot` = apparence du tir (docs/04 « Tir des tours ») : aucun effet sur les dégâts ni leur délai
@@ -839,7 +846,7 @@ const FACTIONS = {
       //     FONCE en ligne vers un point visé, PIÉTINE (Percée) + REPOUSSE + ÉTOURDIT les ennemis traversés, puis engage.
       //     behavior 'charge' (id 'charge-ares') dispatché par fireZoneAbility → applyChargeAres (sim.js). CC via le
       //     socle de statuts (§9.7). Tunables dans CFG.phalange.charge. API testable : castAbility(world,u,'charge-ares',x,y).
-      { id: 'hoplite', role: 'tank', attack: 'perce', armor: 'maille', base: { hp: 66 }, rankBase: { legendaire: { armor: 'plaque' } },
+      { id: 'hoplite', role: 'tank', attack: 'perce', armor: 'maille', base: { hp: 62 }, rankBase: { legendaire: { armor: 'plaque' } },
         rankFormation: { mythique: true, legendaire: false },   // rangs 3 à 6 (Myrmidon puis Sparte)
         //   // Synaspismos : formation au seul Mythique (Myrmidon). Le Champion (légendaire) N'agglutine PAS — Synaspismos évolue en Défense ultime (activable) ; il commande le bloc en tête. PAS au Mortel
         rankCapacites: { mythologique: [
@@ -907,7 +914,7 @@ const FACTIONS = {
       //               par rang (Nymphe 20 %, Atalante 40 %). Résolu par rang dans computeStats (st.dodge → u.dodge), tiré dans damage().
       //   rankCapacites.legendaire = TRAIT D'ATALANTE (activable, jauge Faveur) : tir INFAILLIBLE pleine carte (pas de clamp de portée)
       //               → cible mortelle/mythique = MORT instantanée, légendaire = DÉGÂT MASSIF (CFG.chasseresse.traitDmgMult). Ne cible que des créatures.
-      { id: 'chasseur', role: 'ranged', b: "Bois sacré d'Artémis", lignee: 'Chasseresses d\'Artémis', projReleaseFrac: 0.62,
+      { id: 'chasseur', role: 'ranged', base: { hp: 28 }, b: "Bois sacré d'Artémis", lignee: 'Chasseresses d\'Artémis', projReleaseFrac: 0.62,
         rankDodge: { mythologique: 0.40, legendaire: 0.40 },   // esquive des TIRS par rang (0 % au Mortel : absent) — « à équilibrer »
         // FUREUR DE L'OURSE (auto, dès le rang 3) : temps mort seul, sans jauge (la Faveur reste au Trait). Chiffres : CFG.chasseresse.fury.
         rankCapacites: (function () {
@@ -938,7 +945,7 @@ const FACTIONS = {
       //   rankBite   = nb de gueules mordantes par rang → MORSURE MULTIPLE (Orthros 2, Cerbère 3 ; Molosse : simple).
       //   rankTetany = Cerbère (légendaire) TÉTANISE ses cibles mordues (rooted+disarmed, maintenu tant qu'il mord).
       //   Résolus par rang dans computeStats (st.heads / st.tetany), posés sur l'unité (u.heads / u.tetany). « à équilibrer »
-      { id: 'limier', role: 'fast', b: 'Chenil de guerre', lignee: 'Nichée d\'Échidna', meleeImpactFrac: 0.525, rankBite: { mythique: 2, mythologique: 3, legendaire: 3 }, rankTetany: { legendaire: true },
+      { id: 'limier', role: 'fast', base: { hp: 39 }, b: 'Chenil de guerre', lignee: 'Nichée d\'Échidna', meleeImpactFrac: 0.525, rankBite: { mythique: 2, mythologique: 3, legendaire: 3 }, rankTetany: { legendaire: true },
         rankLore: {
           mortel: "Chien de guerre de Molossie, en Épire : une seule gueule, mais taillée pour la meute et la traque. Il fond sur les flancs, mord et ne lâche plus — le maillon mortel de la portée d'Échidna.",
           mythique: "Chien bicéphale né d'Échidna, gardien des bœufs rouges de Géryon jusqu'à ce que la massue d'Héraclès l'abatte. Deux gueules qui claquent d'un même élan : sa morsure frappe double, frère de l'Hydre et de Cerbère.",
@@ -958,7 +965,7 @@ const FACTIONS = {
       //       chokeDiv = diviseur de n/m (Python 1 ; Hydre 2 → 2× plus rapide).
       //       venom    = les morsures/constrictions appliquent le DoT de venin (Hydre seule).
       //       regrow   = têtes dynamiques 5→9 + Repousse au tranchant (Hydre seule).
-      { id: 'serpent', role: 'aoe', b: 'Marais de Lerne', lignee: 'Engeance de Lerne', meleeImpactFrac: 0.475,
+      { id: 'serpent', role: 'aoe', base: { hp: 60 }, b: 'Marais de Lerne', lignee: 'Engeance de Lerne', meleeImpactFrac: 0.475,
         rankBase: { mythique: { meleeImpactFrac: 0.45 }, legendaire: { meleeImpactFrac: 0.45 } },   // rangs 3 à 7 : clip Bite de l'Hydre
         rankCapacites: (function () {
           const constriction = { id: 'constriction', nom: 'Constriction', type: 'auto', gauge: 'faveur', cost: 100, behavior: 'constrict' };
@@ -994,7 +1001,7 @@ const FACTIONS = {
         //   lente, hp de tank. PAS de projectile. « à équilibrer ».
         // meleeImpactFrac : frame d'ÉCRASEMENT (main RightHand à l'extension max avant, apex du geste à ~50 % du clip
         //   Attack). Le dégât tombe au contact, pas au tick. S'applique aux 3 rangs (même clip/rig Mixamo, cf. models.js).
-        base: { range: 14, atkSpeed: 0.62, dmg: 16, hp: 100, vision: 76, meleeImpactFrac: 0.50 },
+        base: { range: 14, atkSpeed: 0.62, dmg: 16, hp: 94, vision: 76, meleeImpactFrac: 0.50 },
         build: { cost: 170, income: 3, interval: 29.0 },
         // CAPACITÉ DE CRÉATURE — Catapulter (docs/14 §5) : portée par Cyclope Artisan (mythique) + Cyclope Ouranien (légendaire).
         // Activable, alimentée par la FAVEUR DE CRÉATURE (jauge locale par unité, ≠ Faveur joueur — docs/14 §2) :
@@ -1087,7 +1094,7 @@ const FACTIONS = {
       //   PROJETTENT vers l'avant (apex du geste de tête/chevelure) : Gorgone & Euryale 0,58 (même rig Mixamo, geste de
       //   présentation main/serpents), Méduse 0,75 (la tête s'avance dans l'axe du regard, serpents projetés). Override
       //   PAR RANG via rankBase. projColor verdâtre = teinte de pétrification (méta projectile, repli projKind 'arrow').
-      { id: 'gorgone', role: 'ranged', b: 'Antre des Gorgones', lignee: 'Sœurs Gorgones', projReleaseFrac: 0.57, projColor: '#9fe6a0',
+      { id: 'gorgone', role: 'ranged', base: { hp: 28 }, b: 'Antre des Gorgones', lignee: 'Sœurs Gorgones', projReleaseFrac: 0.57, projColor: '#9fe6a0',
         // Mortel (rangs 1-2) = Dame aux tresses : une archère, flèche ordinaire lâchée comme celle de la Chasseresse (0,62).
         rankBase: { mortel: { projReleaseFrac: 0.62, projColor: '#ffe9a0' } },
         // CAPACITÉS DE CRÉATURE (docs/14 §9.6) — jauge MANA partagée (régén passive), résolue par rang :
@@ -1137,7 +1144,7 @@ const FACTIONS = {
     //   frac × cycle via pendingHits) ; projReleaseFrac = frame où le javelot quitte la main (Valkyries).
     //   Un corps par palier, mais même durée et même image de contact. Timing seulement ; stats « à équilibrer ».
     lineages: [
-      { id: 'berserker', role: 'melee', base: { hp: 54 }, b: "Hall d'hydromel", lignee: "Guerriers-ours", meleeImpactFrac: 0.489,
+      { id: 'berserker', role: 'melee', base: { hp: 57 }, b: "Hall d'hydromel", lignee: "Guerriers-ours", meleeImpactFrac: 0.489,
         noms: { mortel: "Raider", mythique: "Berserker", mythologique: "Böðvarr Bjarki", legendaire: "Einheri" },
         rankLore: {
           mortel: "Dans la brume, le veilleur a crié à l'ours. C'était un homme sous une peau d'ours, la tête de la bête sur le crâne, la hache au poing. Le veilleur n'a pas eu le temps de rire de son erreur.",
@@ -1146,7 +1153,7 @@ const FACTIONS = {
           legendaire: "Il est mort debout, et une Valkyrie l'a vu. Au Valhalla, il tombe chaque jour sous les coups de ses frères, et chaque soir ils boivent ensemble. Il s'exerce pour la bataille qu'ils perdront.",
         },
         lore: "Le raider, que sa peau d'ours fait prendre pour la bête ; le Berserker, dont la peau ne s'enlève plus ; Böðvarr Bjarki, assis dans la salle pendant que son ours combat pour le roi ; enfin l'Einheri, élu du Valhalla, qui tombe le jour et festoie le soir en attendant le Ragnarök." },
-      { id: 'loup', role: 'fast', base: { hp: 46 }, b: 'Tanière des Úlfheðnar', lignee: "Loups du Ragnarök", meleeImpactFrac: 0.4375,
+      { id: 'loup', role: 'fast', base: { hp: 49 }, b: 'Tanière des Úlfheðnar', lignee: "Loups du Ragnarök", meleeImpactFrac: 0.4375,
         noms: { mortel: "Loup", mythique: "Vargr", mythologique: "Sköll", 6: "Hati", legendaire: "Fenrir" },
         rankLore: {
           mortel: "Gris, maigre, le museau rouge du dernier repas. Un lien rompu lui pend au cou : quelqu'un a cru pouvoir l'attacher. On n'a retrouvé ni l'autre bout, ni la main qui le tenait.",
@@ -1156,7 +1163,7 @@ const FACTIONS = {
           legendaire: "Deux chaînes de fer ont cédé. Le troisième lien était doux comme la soie ; il a coûté sa main à Týr, et il a cédé aussi. Une épée est restée plantée dans sa gueule. Odin sait qui vient.",
         },
         lore: "Le loup au museau rouge, qu'aucun lien n'a retenu ; le Vargr de la forêt de Fer, de la race de Fenrir ; Sköll, qui chasse le soleil, et Hati, qui chasse la lune ; enfin Fenrir, fils de Loki, qui rompt son lien pour dévorer Odin au Ragnarök." },
-      { id: 'geant', role: 'heavy', base: { hp: 105 }, b: 'Glacier de Niflheim', lignee: "Géant de givre", meleeImpactFrac: 0.667,
+      { id: 'geant', role: 'heavy', base: { hp: 112 }, b: 'Glacier de Niflheim', lignee: "Géant de givre", meleeImpactFrac: 0.667,
         noms: { mortel: "Colosse des hauts", mythique: "Jötunn", mythologique: "Hymir", legendaire: "Ymir" },
         rankLore: {
           mortel: "Un bûcheron des hauts, large comme deux hommes sous ses peaux de renne, la barbe prise dans la glace. Quand il neige, on le confond avec le glacier. Au dégel, on voit bien que c'est un homme. Le dégel est loin.",
@@ -1167,7 +1174,7 @@ const FACTIONS = {
         lore: "Le colosse des hauts, un bûcheron que la neige fait prendre pour un glacier ; le Jötunn, du peuple du givre, dont la barbe est de vraie glace ; Hymir, le vieux géant de la mer gelée, son chaudron sur le dos ; enfin Ymir, le premier corps, dans lequel fut taillé le monde. Lents comme la glace ; comme elle, ils broient." },
       // Valkyries : à pied au javelot aux rangs 1-2, en vol dès le rang 3 (docs/05). L'altitude est dans js3d/models.js (yOffset) ; aucune règle de sim.
       //   recruitRole = étiquette de la demeure, qui recrute au rang 1. projColor = pointe qui étincelle, absente au rang Mortel.
-      { id: 'valkyrie', role: 'flyer', base: { hp: 40, dmg: 8 }, recruitRole: 'ranged', b: 'Bosquet des corbeaux', lignee: "Aile d'Odin", projReleaseFrac: 0.476, projKind: 'javelin',
+      { id: 'valkyrie', role: 'flyer', base: { hp: 43, dmg: 8 }, recruitRole: 'ranged', b: 'Bosquet des corbeaux', lignee: "Aile d'Odin", projReleaseFrac: 0.476, projKind: 'javelin',
         rankBase: { mythique: { projColor: '#a9dcff' }, mythologique: { projColor: '#ff8a3c' }, legendaire: { projColor: '#e4ecff' } },
         noms: { mortel: "Vierge au bouclier", mythique: "Valkyrie", mythologique: "Brynhild", legendaire: "Skuld" },
         rankLore: {
@@ -1177,7 +1184,7 @@ const FACTIONS = {
           legendaire: "La plus jeune des nornes, qui va au combat avec les Valkyries. Son nom dit la dette, et ce qui doit venir. Elle grave dans le bois le jour de chacun, puis passe le réclamer elle-même.",
         },
         lore: "La vierge au bouclier, qui se bat à pied, le javelot au poing, sous une cape en plumes de corbeau ; la Valkyrie, à qui les ailes sont venues et qui choisit les morts ; Brynhild, qu'Odin endormit derrière un mur de flammes ; enfin Skuld, valkyrie et norne, qui connaît le jour de chacun." },
-      { id: 'draugr', role: 'tank', base: { hp: 80 }, b: 'Tertre funéraire', lignee: "Morts-vivants", meleeImpactFrac: 0.556,
+      { id: 'draugr', role: 'tank', base: { hp: 85 }, b: 'Tertre funéraire', lignee: "Morts-vivants", meleeImpactFrac: 0.556,
         noms: { mortel: "L'enterré vif", mythique: "Draugr", 4: "Haugbúi", mythologique: "Glámr", legendaire: "Champion de Hel" },
         rankLore: {
           mortel: "On l'a mis en terre trop tôt. Il a creusé seul, dans le sol gelé, et il est rentré au village, la peau bleue de froid, une pelle à la main. Personne ne lui a ouvert. Il s'en souvient.",
@@ -1187,7 +1194,7 @@ const FACTIONS = {
           legendaire: "Une moitié couleur de chair, l'autre bleu-noir, comme sa maîtresse. Hel ne choisit pas ses morts, elle les reçoit. À celui-ci, elle a tendu une épée. Les poèmes ne disent pas son nom.",
         },
         lore: "L'enterré vif, qu'on prend pour un revenant et qui n'a que froid ; le Draugr, bleu-noir et lourd comme un bœuf ; le Haugbúi, qui veille sur l'or de son tertre ; Glámr, le berger mort dont les yeux firent peur à Grettir ; enfin le Champion de Hel, le bras de celle qui reçoit les morts. Ils sont déjà tombés une fois : ils savent se relever." },
-      { id: 'serpent', role: 'aoe', base: { hp: 82 }, b: 'Fjord de Midgard', lignee: "Engeance de Midgard", meleeImpactFrac: 0.528,
+      { id: 'serpent', role: 'aoe', base: { hp: 87 }, b: 'Fjord de Midgard', lignee: "Engeance de Midgard", meleeImpactFrac: 0.528,
         noms: { mortel: "Vipère des tertres", mythique: "Lindorm", mythologique: "Fáfnir", legendaire: "Jörmungandr" },
         rankLore: {
           mortel: "Une vipère grise, un zigzag noir sur le dos. Elle s'est glissée dans un collier d'or, au fond d'un tertre, et n'en est plus sortie. Quand le métal brille, elle paraît deux fois plus grosse. On raconte déjà qu'elle grandit.",
@@ -1239,12 +1246,12 @@ const FACTIONS = {
       //   Les 7 rangs partagent l'armature et le clip Attack du Conscrit (soldat_montou.glb, bia_r2..r7.glb) : pointe à l'extension max à
       //   l'image 19/45 → 0,422 à TOUS les rangs (MESURÉ glb-check --contact SpearTip, 2026-12-21) ; plus de rankBase.
       //   Miroir du contrat khe_bia (js3d/models.js).
-      { id: 'bia', role: 'tank', base: { hp: 78 }, b: 'Caserne du Bia', lignee: 'Légion du Bia', meleeImpactFrac: 0.422,
+      { id: 'bia', role: 'tank', base: { hp: 87 }, b: 'Caserne du Bia', lignee: 'Légion du Bia', meleeImpactFrac: 0.422,
         noms: { mortel: 'Conscrit', mythique: 'Veilleur du Seuil', legendaire: "L'Impérissable" }, lore: "Au Premier Temps, quand les dieux régnaient sur la terre, le ciel était de bia, le métal ; ce qui en tombait, on l'appela l'os de Seth, et Horus le dompta. Le conscrit n'en porte qu'un reflet sous la peau : rang après rang, le métal monte des os à la chair, jusqu'à l'Impérissable, dont les membres sont des étoiles du nord qui ne se couchent jamais." },
       // 2. Serpopard — mêlée/contrôle ; signature Enlacement mortel (immobilise + dégâts).
       // Contrat de mêlée, identique aux quatre paliers (même moteur félin) : la gueule claque à l'image 16/32 du clip Attack → 0,5. Au rang 7, la tête à couronne
       //   blanche mord. Queue de serpent dès le rang 3 : licence demandée par le concepteur (docs/05). Miroir du contrat khe_serpopard (js3d/models.js).
-      { id: 'serpopard', role: 'melee', base: { hp: 58 }, b: 'Antre du Serpopard', lignee: "Félin prédynastique", meleeImpactFrac: 0.5,
+      { id: 'serpopard', role: 'melee', base: { hp: 64 }, b: 'Antre du Serpopard', lignee: "Félin prédynastique", meleeImpactFrac: 0.5,
         noms: { mortel: "Léopard du Nil", mythique: "Serpopard", mythologique: "Serpopard de Narmer", legendaire: "Serpopard des Deux Terres" },
         rankLore: {
           mortel: "Le léopard des rives du Nil. Dans les hautes herbes, on ne voit que sa tête et son dos : le guetteur jure que son cou n'a pas de fin. Le guetteur se trompe. Pour l'instant.",
@@ -1257,7 +1264,7 @@ const FACTIONS = {
       // CHACAL (morsure, mêlée) — meleeImpactFrac = image où la gueule CLAQUE, en fraction du cycle (dégât différé via pendingHits).
       //   Rangs 1 à 6 (chacals, même armature) : image 16/32 du clip Attack = extension max de l'os Jaw → 0,5. Rang 7 (Anubis debout, coup de sceptre ouas) :
       //   image 14/32, os SceptreTip → 0,4375. Miroir du contrat khe_chacal (js3d/models.js).
-      { id: 'chacal', role: 'fast', b: "Sanctuaire d'Anubis", lignee: "Chacal d'Anubis", meleeImpactFrac: 0.5, rankBase: { legendaire: { meleeImpactFrac: 0.4375 } },
+      { id: 'chacal', role: 'fast', base: { hp: 47 }, b: "Sanctuaire d'Anubis", lignee: "Chacal d'Anubis", meleeImpactFrac: 0.5, rankBase: { legendaire: { meleeImpactFrac: 0.4375 } },
         noms: { mortel: "Chacal du désert", mythique: "Gardien d'Anubis", mythologique: "Haleur de la barque de Rê", legendaire: "Anubis" },
         rankLore: {
           mortel: "Il rôde au bord des nécropoles, là où le sable garde les morts. On le chasse, il revient. On a fini par croire qu'il veillait.",
@@ -1271,7 +1278,7 @@ const FACTIONS = {
       //   de la lignée : son lien avec les Sept n'est pas dans la stèle (interprétation moderne). Cf. docs/05 et docs/15 §4.
       // Contrat de mêlée, identique aux quatre paliers : le dard est planté à l'image 18/36 du clip Attack (extension max de l'os Stinger) → 0,5.
       //   Miroir du contrat khe_scorpion (js3d/models.js).
-      { id: 'scorpion', role: 'aoe', base: { hp: 84 }, b: 'Nid des Sept', lignee: "Scorpions d'Isis", meleeImpactFrac: 0.5,
+      { id: 'scorpion', role: 'aoe', base: { hp: 93 }, b: 'Nid des Sept', lignee: "Scorpions d'Isis", meleeImpactFrac: 0.5,
         noms: { mortel: "Scorpion noir", mythique: "Befen", mythologique: "Tefen, dard des Sept", legendaire: "Isis-Hededyt" },
         rankLore: {
           mortel: "Il dort sous la pierre plate, et la pierre est chaude. Celui qui la soulève n'a qu'une chose à apprendre, et il l'apprend une fois.",
@@ -1283,7 +1290,7 @@ const FACTIONS = {
       // 5. Serpent — distance ; signature Crachat de venin. Forme de serpent constante (règle 15, docs/03) : Serpent des sables → Rerek (Livre des Morts ch. 39)
       //   → Serpent de Bakhou (ch. 108) → Apophis, l'ennemi de Rê. Le venin part de l'os Mouth à l'image 14/30 → 0,467 aux quatre paliers.
       //   Licence (docs/15 §4) : Apophis ne sert personne, Khemet le lâche contre l'ennemi ; jamais « allié », jamais « Seigneur du Chaos ».
-      { id: 'serpent', role: 'ranged', b: 'Marais du Nil', lignee: "Serpent du chaos", projReleaseFrac: 0.467,
+      { id: 'serpent', role: 'ranged', base: { hp: 33 }, b: 'Marais du Nil', lignee: "Serpent du chaos", projReleaseFrac: 0.467,
         noms: { mortel: "Serpent des sables", mythique: "Rerek", mythologique: "Serpent de Bakhou", legendaire: "Apophis, l'ennemi de Rê" },
         rankLore: {
           mortel: "Deux yeux au ras de la dune, et le sable qui respire. Les caravaniers disent qu'il attend. Il attend, en effet.",
@@ -1295,7 +1302,7 @@ const FACTIONS = {
       // 6. Sobek — lourd/siège ; signature Terreur (repousse à l'engagement).
       // Contrat de mêlée, identique aux quatre paliers (même armature reptile) : la gueule claque à l'image 18/36 du clip Attack → 0,5.
       //   Miroir du contrat khe_sobek (js3d/models.js).
-      { id: 'sobek', role: 'heavy', base: { hp: 112 }, b: 'Bassin de Sobek', lignee: "Crocodile de Sobek", meleeImpactFrac: 0.5,
+      { id: 'sobek', role: 'heavy', base: { hp: 124 }, b: 'Bassin de Sobek', lignee: "Crocodile de Sobek", meleeImpactFrac: 0.5,
         noms: { mortel: "Crocodile du Nil", mythique: "Crocodile de cire", mythologique: "Crocodile de Ménès", legendaire: "Sobek, fils de Neith" },
         rankLore: {
           mortel: "Un tronc qui dérive, et qui remonte le courant. Le Nil nourrit tout le monde, lui compris.",
@@ -1305,7 +1312,7 @@ const FACTIONS = {
         },
         lore: "Le crocodile du Nil ; le crocodile de cire, qu'un prêtre jeta dans l'eau et qui devint vrai ; le crocodile de Ménès, qui porta le premier roi sur son dos à travers le lac ; puis Sobek, fils de Neith, seigneur de Shedet, au visage vigilant. Terreur : effraie et repousse brièvement les mêlées légères à l'engagement." },
       // 7. Faucon de Rê — volant ; signature Éclair solaire (tir perçant, anti-aérien).
-      { id: 'aigle', role: 'flyer', base: { hp: 52, dmg: 9 }, b: 'Pic de Rê', lignee: "Faucon de Rê", projReleaseFrac: 0.476,
+      { id: 'aigle', role: 'flyer', base: { hp: 58, dmg: 9 }, b: 'Pic de Rê', lignee: "Faucon de Rê", projReleaseFrac: 0.476,
         noms: { mortel: "Faucon du désert", mythique: "Faucon solaire de Rê", mythologique: "Faucon d'or", legendaire: "Rê-Horakhty" },
         rankLore: {
           mortel: "Il tourne si haut que la chaleur le porte. À midi, on ne peut pas le regarder : il s'est mis devant le soleil.",
@@ -2953,6 +2960,7 @@ const POWER_SFX = {
   vishnou:  { log: { step: { bank: 'mur' }, arrive: { bank: 'el_ame', once: true } } },
   durga:    { start: 'egide' },
   brahma:   { start: 'el_ame', log: { refuse: { bank: 'gl_echo' } } },
+  sursaut:  { start: 'egide' },   // divine relief (docs/01): borrowed too
 };
 /* Other powers and creature abilities with their own bank, played by the simulation when the effect lands (Sound.power). */
 const ABILITY_SFX = { tsunami: 'tsunami', shore: 'ts_arrivee', cri: 'cri_gorgones', petrify: 'petrify', aegis: 'egide', wall: 'mur' };

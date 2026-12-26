@@ -116,6 +116,7 @@ function makePlayer(side, isAI, faction, aiLevel) {
     raAim: null,       // {x,y} point visé par le joueur en mode manuel (fourni par l'UI, clampé à la portée au tir)
     sanctuaire: { kind: 'sanctuaire', side: side, faction: faction, x: sx, y: LANE_Y, hp: CFG.sanctuaire.hp, maxHp: CFG.sanctuaire.hp, armor: CFG.sanctuaire.armor, flash: 0 },
     ai: { buildT: 2.5, castT: 6, idx: 0 },
+    relief: { home: CFG.sursaut.home, sanctuary: CFG.sursaut.sanctuary },   // divine reliefs left (docs/01)
     tally: { kills: 0, towers: 0, rank: 0, oar: 0, apple: 0, ranks: {}, born: {}, laid: {} },   // enemy creatures brought down, towers built, best rank of a dwelling (js/quests.js) ; the same by lineage, and best rank of a creature born ; powers and artefacts laid, by key (js/decks.js)
   };
   return p;
@@ -165,8 +166,12 @@ function sideSees(world, side, x, y, slack) {
 }
 function seenBy(world, side, e) { return !world.fog || e.side === side || sideSees(world, side, e.x, e.y); }
 
+/* The rules of a full game, for its long pace: neither the challenges of the gods nor the introduction, which are short and tuned on their own. */
+function fullGame(world) { return !world.trial && !world.tutorial; }
+/* Base income: it grows with each minute gone (docs/02). */
+function baseIncome(world) { return CFG.incomeBase + (fullGame(world) ? CFG.incomeGrow * Math.floor((world.t || 0) / 60) : 0); }
 function recomputeIncome(world, p) {
-  let inc = CFG.incomeBase;
+  let inc = baseIncome(world);
   for (const b of world.buildings) if (!b.dead && b.side === p.side && b.type === 'recruit') inc += b.income;
   p.income = inc;
 }
@@ -198,7 +203,7 @@ function buyBuilding(world, p, type, x, y, facing, byCard) {
   p.gold -= def.cost;
   const b = {
     id: _uid++, side: p.side, type: def.type, defId: type,
-    x: x, y: y, hp: 320, maxHp: 320,
+    x: x, y: y, hp: fullGame(world) ? CFG.dwelling.hp : CFG.dwelling.short, maxHp: fullGame(world) ? CFG.dwelling.hp : CFG.dwelling.short,   // a tower takes its own below
     armor: CFG.buildingArmor, flash: 0, invested: def.cost, rankNum: 1, rank: tierOfRank(1),
   };
   if (def.type === 'recruit') {
@@ -254,7 +259,7 @@ function evolveBuilding(world, p, b, byCard) {
     // Économie de demeure PAR RANG : la production et le revenu suivent le nouveau rang (rétro-compatible si défauts).
     const ep = demeureParams(b.defId, c.rankNum);
     b.interval = ep.interval; if (b.spawnTimer > b.interval) b.spawnTimer = b.interval; b.income = ep.income;
-    b.maxHp += 60; b.hp += 60;
+    b.maxHp += CFG.dwelling.perRank; b.hp += CFG.dwelling.perRank;
   }
   fxRing(b.x, b.y - 10, RANK_AURA[c.rank], 26);
   fxBurst(b.x, b.y - 10, RANK_AURA[c.rank], 14, 50);
@@ -928,6 +933,7 @@ function applyHpLoss(world, target, dealt) {
     L.pool -= dealt;
     if (L.pool <= 0) collapsePlatoon(world, L);
   } else {                                        // hors carré → hp individuel + mort normale à 0
+    if (target.kind === 'sanctuaire' && reliefAtHalf(world, target, dealt)) return;
     target.hp -= dealt;
     if (target.hp <= 0 && !(target.skills && skillStands(world, target))) handleDeath(world, target);
   }
@@ -1769,6 +1775,27 @@ function powerSpot(world, p, idx, x, y) {
   return u ? { x: u.x, y: u.y, r: d.radius } : { x: x, y: y, r: d.behavior === 'vajra' ? 8 : d.radius };
 }
 
+/* Divine relief (docs/01): the side that loses its first dwelling, then whose Sanctuary falls to half, sees the enemy creatures swept out of its half of the road.
+ * It lives in world.powers like a power, but nobody casts it. Swept creatures bring no bounty. */
+function invaders(world, side) { const x = world.players[side].sanctuaire.x; return world.units.filter(u => !u.dead && u.side !== side && Math.abs(u.x - x) < CFG.sursaut.reach); }
+function callRelief(world, side, why) {
+  const p = world.players[side]; if (!fullGame(world) || !p.relief || !(p.relief[why] > 0)) return false;
+  p.relief[why]--;
+  world.powers.push({ id: _uid++, kind: 'sursaut', side: side, x: p.sanctuaire.x, y: p.sanctuaire.y, phase: 'run', log: [], front: 0, why: why });
+  addShake(4); return true;
+}
+/* The blow that would bring a Sanctuary under the threshold stops there, the first time. */
+function reliefAtHalf(world, sanc, dealt) {
+  const floor = sanc.maxHp * CFG.sursaut.at;
+  if (sanc.hp - dealt >= floor || sanc.hp < floor || !callRelief(world, sanc.side, 'sanctuary')) return false;
+  sanc.hp = floor; return true;
+}
+function updateRelief(world, o, dt) {
+  o.front = Math.min(CFG.sursaut.reach, o.front + CFG.sursaut.speed * dt);
+  for (const u of invaders(world, o.side)) if (Math.abs(u.x - o.x) <= o.front) { o.log.push({ k: 'hit', id: u.id, x: u.x, y: u.y }); u.faded = true; u.hp = 0; handleDeath(world, u); }
+  return o.front >= CFG.sursaut.reach;
+}
+
 /* Table of the powers that live in world.powers, by behavior. cast = first step (pays, may refuse) ; next = second step, free, if any ;
  * aim = the second step is a click on the ground too ; light = for a toggle, called by toggleDivine ; step(world, power, dt) returns true when the power is over ; busy = the second step is not available now. */
 const TWO_STEP = {
@@ -1787,6 +1814,7 @@ const TWO_STEP = {
   vishnou:  { cast: firstStride,  next: nextStride,  step: updateStrides, label: o => o.phase === 'stride' ? 'Pas suivant' : 'Choisir le pas', aim: true, placing: o => o.phase === 'stride' || !o.called, busy: o => o.phase !== 'stride' && holySteps(o).length < 2, note: o => o.phase === 'stride' ? o.steps.length + ' / ' + CFG.vishnou.radii.length : Math.ceil(Math.max(0, ...o.steps.map(s => s.left))) + ' s' },
   durga:    { cast: armChampion,  step: updateArms,  busy: () => true, note: o => Math.ceil(o.left) + ' s' },
   brahma:   { cast: grantBoon,    step: updateBoon,  busy: () => true, note: o => Math.ceil(o.left) + ' s' },
+  sursaut:  { light: () => {},    step: updateRelief },   // sent by the gods (callRelief), it has no recharge
 };
 function payPower(p, idx) {
   if (spellsDebug(p)) return true;
@@ -2351,6 +2379,7 @@ function damage(world, target, amount, attack, attacker) {
   if (target.skills) dealt = Math.max(1, Math.round(dealt * skillGuard(target, attack)));
   const praised = armedBy(world, target); if (praised) dealt = Math.max(1, Math.round(dealt * (1 - praised.guard)));
   const dusk = twilight(world), byCreature = !!(attacker && attacker.creatureId);
+  if (byCreature && (isBuilding || isSancT) && fullGame(world)) dealt = Math.max(1, Math.round(dealt / CFG.stone[attacker.rankNum || 1]));   // stone gives way less than flesh to the high ranks (docs/04)
   if (isSancT && byCreature && attacker.side !== target.side) target.touched = true;   // struck by a creature, not by a power: the challenge of Poseidon (js/trials.js)
   if (dusk > 0 && byCreature && (isBuilding || isSancT)) dealt = Math.round(dealt * (1 + CFG.twilight.crack * dusk));
   else if (dusk > 0 && !byCreature && target.creatureId) dealt = Math.max(1, Math.round(dealt * Math.max(CFG.twilight.floor, 1 - CFG.twilight.fade * dusk)));
@@ -2437,6 +2466,7 @@ function handleDeath(world, target) {
     recomputeIncome(world, world.players[target.side]);
     fxBurst(target.x, target.y - 8, '#caa', 22, 70); addShake(3);
     sfxCombat('buildingDestroy', target);
+    if (target.type === 'recruit' && invaders(world, target.side).length) callRelief(world, target.side, 'home');
     return;
   }
   // unité
@@ -2465,8 +2495,8 @@ function handleDeath(world, target) {
   }
   fxBurst(target.x, target.y - 6, SIDE_COL[target.side].cloak, 9, 45);
   // prime de mise à mort : la créature rapporte de l'or au camp adverse (celui qui l'a tuée)
-  if (!target.spectral && target.creatureId && !target.type) world.players[opposite(target.side)].tally.kills++;
-  const bounty = target.spectral ? 0 : (CFG.bounty && CFG.bounty[target.rank]) || 0;
+  if (!target.spectral && !target.faded && target.creatureId && !target.type) world.players[opposite(target.side)].tally.kills++;
+  const bounty = target.spectral || target.faded ? 0 : (CFG.bounty && CFG.bounty[target.rank]) || 0;
   if (bounty > 0) {
     world.players[opposite(target.side)].gold += bounty;
     fxFloat(target.x, target.y - 18, '+' + bounty + '◆', '#ffd54a');
@@ -3237,6 +3267,7 @@ function marchLine(world, u) {
 
 function updateWorld(world, dt) {
   world.t += dt;
+  if (Math.floor(world.t / 60) !== Math.floor((world.t - dt) / 60) && fullGame(world)) for (const side of ['left', 'right']) recomputeIncome(world, world.players[side]);
 
   // 1) économie + Faveur + recharge des pouvoirs
   for (const side of ['left', 'right']) {

@@ -956,6 +956,16 @@ const Powers3D = (() => {
 
   /* --- one view per power, matched by id --- */
   const views = new Map();
+  /* ---- Divine relief (docs/01): light falls on the Sanctuary, then runs along the road in the colour of its pantheon ; the swept creatures rise in sparks */
+  FX3.sursaut = { fade: 0.9,
+    event(v, e) { e.a = where(e.id); if (!e.a) { e.x = wx(e.x); e.z = wz(e.y); } },
+    draw(v, p) {
+      const g = v.gone, k = g == null ? 1 : 1 - f(g, 0, 0.8), c = FACTIONS[W.players[p.side].faction].accent, X = wx(p.x), Z = wz(p.y), R = Math.max(0.1, p.front * MAP.sx + (g || 0) * 6), wide = Math.min(5, 1 + R * 0.12);
+      shaft(X, 40, Z, X, 0.1, Z, 3, c, 0.13 * k * f(v.age, 0, 0.12), 'add'); disc(X, Z, 5.5, c, 0.3 * k, 'add');
+      ring(X, Z, R, wide, c, 0.34 * k, 'add', 0.3); ring(X, Z, R, 0.35, '#ffffff', 0.85 * k, 'add', 0.34); lamp(X + v.d * R, 2.5, Z + 2, c, 1.1 * k, 14);
+      for (const e of v.ev) { const x = e.a ? e.a.x : e.x, z = e.a ? e.a.z : e.z, y = e.a ? e.a.mid : 1; if (e.a) tint(e.a.o, c, 0.9 * (1 - f(e.t, 0.1, 0.7))); sparks(x, y, z, 8, e.t, 0.9, 3.2, c, e.n * 7 + 3, 1.5, 0.15); if (e.t < 0.4) ring(x, z, 0.5 + 2.2 * out(e.t / 0.4), 0.14, '#ffffff', 0.7 * (1 - e.t / 0.4)); }
+    } };
+
   function close(v) { const F = FX3[v.kind]; if (F.drop) for (const e of v.ev) F.drop(v, e); if (F.close) F.close(v); }
   function reset() { for (const v of views.values()) close(v); views.clear(); spectral.clear(); bursts.length = strikes.length = 0; delete suns.left; delete suns.right; delete veils.left; delete veils.right; wards.clear(); api.aim = null; }
   function read(v, F) {   // phase changes and new events ; also run once after the removal, for a power that ends on an event

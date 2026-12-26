@@ -1419,6 +1419,7 @@ function draw(now) {
     }
     if (spellsDebug(player())) world.debugged = true;   // partie aidée (bouton MAX) : elle ne compte pas pour ouvrir le Bac à sable
     if (MFUI.duskIn !== world && !world.trial && twilight(world) > 0) { MFUI.duskIn = world; toast(tr('Crépuscule des dieux : pouvoirs et tours faiblissent, les Sanctuaires se fissurent.')); MFUI.toastT = 6; }   // told once per game
+    for (const o of world.powers) if (o.kind === 'sursaut' && MFUI.reliefIn !== o) { MFUI.reliefIn = o; toast(o.side === player().side ? tr('Sursaut divin : vos dieux balaient les envahisseurs.') : tr('Sursaut divin : les dieux adverses balaient vos créatures.')); MFUI.toastT = 5; }   // docs/01
     if (DEMO) DEMO.tick(sdt); else if (!Tutorial.holdsCamera()) cameraScroll(dt);
     updateRaAim(sdt);   // mode manuel de Rê : la cible rattrape le curseur avec inertie (raAimRate)
     if (world.state === 'over') {

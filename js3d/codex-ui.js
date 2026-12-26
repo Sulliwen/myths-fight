@@ -35,9 +35,11 @@ const CodexUI = (function () {
     { art: 'card-menu.jpg', title: () => tr('Gagner'), body: () => list([
       tr("Détruisez le Sanctuaire adverse, à l'autre bout du couloir. Si le vôtre tombe, vous perdez."),
       tr('Vos créatures avancent et combattent seules. À vous de choisir lesquelles, où, et quand.'),
+      fill(tr('Sursaut divin : à la première demeure perdue, puis quand le Sanctuaire tombe à {0} %, les dieux balaient les envahisseurs de la moitié de route. Une fois chacun par partie et par camp.'), pct(CFG.sursaut.at)),
       fill(tr('Après {0} minutes vient le Crépuscule des dieux : les pouvoirs et les tours faiblissent, les Sanctuaires se fissurent.'), CFG.twilight.start / 60)]) },
     { art: 'bg-khemet.jpg', title: () => tr('Or et Faveur'), body: () => list([
       fill(tr('Vous commencez avec {0} or, et en recevez {1} toutes les {2} secondes.'), CFG.startGold, CFG.incomeBase, CFG.incomeTick),
+      fill(tr('Ce revenu de base gagne {0} or à chaque minute de la partie.'), CFG.incomeGrow),
       fill(tr("Chaque demeure ajoute son revenu, et {0} or de plus à chaque rang : construire et évoluer, c'est investir."), CFG.incomeRank),
       fill(tr('Une créature vaincue rapporte {0} or aux rangs I et II, {1} du rang III au rang VI, {2} au rang VII.'), CFG.bounty.mortel, CFG.bounty.mythique, CFG.bounty.legendaire),
       fill(tr("Détruire un de vos bâtiments rend {0} % de l'or investi."), pct(CFG.demolishRefund)),
