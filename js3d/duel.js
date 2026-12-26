@@ -12,13 +12,14 @@ const Duel = (function () {
   const URL_ = local ? 'ws://' + location.host : SERVER;
   const STEP = 1 / 60, STEPS = 6;          // a turn of the server (TURN_MS) = 6 steps
   const SUM_EVERY = 50;                    // turns between two checks that both matches are the same
-  const AHEAD = 2, LATE = 20, BUDGET = 24; // turns kept in hand against an uneven line ; beyond LATE, plays as fast as it can, BUDGET ms per image
+  const LATE = 20, BUDGET = 24;            // beyond LATE turns in hand, plays as fast as it can, BUDGET ms per image
+  const SPARE = 0.03, MOST = 0.45, MEMORY = 6;   // seconds of match that must always be left in hand ; that are never worth keeping ; how long, in seconds, the line is judged on
   const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', KEY = 'mythfight_duel';
   const text = (w) => ({ begun: tr('Cette partie a déjà commencé.'), unknown: tr('Aucune partie avec ce code.'), full: tr('Cette partie est déjà complète.'), version: tr("Vos deux jeux n'ont pas la même version. Rechargez la page tous les deux."), closed: tr("L'adversaire a fermé la partie."),
     late: tr("Personne n'a rejoint la partie. Créez-en une autre."), gone: tr('Cette partie est terminée.'), line: tr('Impossible de joindre le serveur de jeu.'), deck: tr("Le deck de l'adversaire n'est pas valide."), desync: tr('Les deux parties ne correspondent plus : le duel est annulé.'), long: tr('Le duel a duré trop longtemps : il est annulé.') })[w] || '';
 
   let ws = null, room = null;      // room: { code, side, token, peer, faction, ok, fog, busy }
-  let match = null;                // a war (js/war.js): { war, seat } too ; { turns, next, left, acc, live, ready, seq, waits, away, down, ended }
+  let match = null;                // a war (js/war.js): { war, seat } too ; { turns, next, left, acc, clock, ahead, lows, live, ready, seq, waits, away, down, ended }
   let error = '', typed = '', rules = '', tries = 0, retryAt = 0;
   const changed = () => MFMenu.refresh();
   /* The same two questions for a duel and for a match with several roads (js/war.js). */
@@ -190,14 +191,14 @@ const Duel = (function () {
     watch = null; early = [];
     if (m.war) { beginWar(m); return; }
     const left = lines(m.left), right = lines(m.right); if (!left || !right) { leave('deck'); return; }
-    match = { turns: [], next: 0, turn: 0, left: 0, acc: 0, live: false, ready: false, seq: 0, waits: new Map(), away: 0, down: false, ended: null, id: m.seed, stake: !!m.stake };
+    match = { turns: [], next: 0, turn: 0, left: 0, acc: 0, clock: 0, ahead: 0, lows: [], live: false, ready: false, seq: 0, waits: new Map(), away: 0, down: false, ended: null, id: m.seed, stake: !!m.stake };
     if (m.stake) stakes((l) => (l.some((e) => e.id === m.seed && e.token === room.token) ? l : l.concat({ id: m.seed, code: room.code, token: room.token, side: room.side, left: m.left, right: m.right })));
     startDuel({ side: room.side, seed: m.seed, fog: !!m.fog, left: m.left.faction, right: m.right.faction, cards: left, rightCards: right, points: pointsIn(m.left.deck), rightPoints: pointsIn(m.right.deck), trees: treesIn(m.left.deck), rightTrees: treesIn(m.right.deck) });
   }
   function beginWar(m) {
     const players = m.players.map((p, i) => { if (p.ai) return { ai: isAiLevel(p.ai) ? p.ai : 'mortelle', faction: CARD_DECKS[p.faction] ? p.faction : FACTION_IDS[(m.seed + i * 7) % FACTION_IDS.length] }; const l = lines(p); return l && { faction: p.faction, cards: l, points: pointsIn(p.deck), trees: treesIn(p.deck) }; });
     if (!WAR_MAPS[m.war] || players.length !== WAR_MAPS[m.war].seats || players.some((p) => !p)) { leave('deck'); return; }
-    match = { turns: [], next: 0, turn: 0, left: 0, acc: 0, live: false, ready: false, seq: 0, waits: new Map(), away: 0, down: false, ended: null, id: m.seed, stake: false };
+    match = { turns: [], next: 0, turn: 0, left: 0, acc: 0, clock: 0, ahead: 0, lows: [], live: false, ready: false, seq: 0, waits: new Map(), away: 0, down: false, ended: null, id: m.seed, stake: false };
     startWarGame({ kind: m.war, seed: m.seed, fog: !!m.fog, players: players, you: m.you });
   }
   function send(o, done) {
@@ -214,12 +215,24 @@ const Duel = (function () {
       if (done) { match.waits.delete(e[1].s); done(r); }
     }
   }
-  /* Plays what is due for `dt` seconds of real time. Returns the seconds of match played. */
+  /* Every turn kept in hand is time the player waits after a click: only what the line needs is kept (docs/08 « Réserve »). `lows`: the least left in hand
+   * lately, as { t, v }, rising. v counts what has been caught up since (`ahead`), so that the same delay is never made up for twice. */
+  const inHand = () => match.turns.length * STEPS * STEP + match.left * STEP - match.acc;
+  function pace() {
+    const l = match.lows; while (l.length && l[0].t < match.clock - MEMORY) l.shift();
+    return l.length ? 1 + Math.max(-0.05, Math.min(0.25, Math.max(l[0].v - match.ahead - SPARE, inHand() - MOST) * 0.6)) : 1;
+  }
+  function judge(dt, played) {
+    match.clock += dt; match.ahead += played - dt; const v = inHand() + match.ahead, l = match.lows;
+    while (l.length && l[l.length - 1].v >= v) l.pop();
+    l.push({ t: match.clock, v: v });
+  }
+  /* Plays what is due for `dt` seconds of real time, however long the image took. Returns the seconds of match played. */
   function advance(dt) {
     if (!match || match.ended) return 0;
     if (!match.ready && modelsReady()) match.ready = tell({ t: 'ready' });
     const late = match.turns.length > LATE, t0 = performance.now(); let n = 0;
-    match.acc = late ? Infinity : Math.min(isFinite(match.acc) ? match.acc : 0, 0.1) + dt * (match.turns.length > AHEAD * 2 ? 1.15 : match.turns.length < AHEAD ? 0.94 : 1);
+    const was = match.acc; match.acc = late ? Infinity : Math.min(was, 0.1) + Math.min(dt, 0.25) * pace();
     simQuiet = late;
     while (match.acc >= STEP && world.state === 'playing') {
       if (!match.left) { if (!match.turns.length) { match.acc = 0; break; } openTurn(); if (!match) break; }
@@ -228,9 +241,11 @@ const Duel = (function () {
     }
     simQuiet = false;
     if (!match) return 0;
+    if (!isFinite(match.acc)) match.acc = 0;
+    if (match.live) judge(dt, n * STEP + match.acc - was);
     if (match.verdict && (world.state === 'over' || !match.turns.length)) close(match.verdict);   // the server had already spoken: this computer was behind
     else if (world.state === 'over' && !match.told) { match.told = true; tell(world.war ? { t: 'over', w: world.war.winner } : { t: 'over', w: world.winner, k: tiers() }); }
-    return Math.min(n * STEP, 0.05);
+    return Math.min(n * STEP, 0.1);
   }
   function finish(m) {
     if (m.why === 'over' && world.state === 'playing') { match.verdict = m; return; }   // the last turns are still to be played here

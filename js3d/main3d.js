@@ -1416,7 +1416,7 @@ let drawnAt = 0, modeSeen = '';
 function draw(now) {
   if (MFUI.mode !== modeSeen) { modeSeen = MFUI.mode; MFReport.note(modeSeen); }
   MFReport.stage(0);
-  let dt = (now - last) / 1000; last = now; if (dt > 0.05) dt = 0.05; gt += dt;
+  const lap = (now - last) / 1000, dt = Math.min(lap, 0.05); last = now; gt += dt;
   const film = MFIntro.sync(MFUI.mode);
   if (!DEMO) Sound.musicFor(film ? 'film' : MFUI.mode, player().faction);   // musique pilotée par l'état du jeu (le film a la sienne)
   if (film) { MFMenu.sync(); return; }   // rien à dessiner derrière le film, sauf le menu qui l'attend
@@ -1426,7 +1426,7 @@ function draw(now) {
   if (window.MFDebugStats && !DEMO) MFDebugStats.setEnabled(MFSettings.get('debugMode') && world.sandbox && (MFUI.mode === 'play' || MFUI.mode === 'pause'));
   const sp = (MFUI.mode === 'play' && !DEMO) ? (MFSettings.get('gameSpeed') || 1) : 1;
   const still = MFUI.mode === 'play' && modelsReady() && (Trials3D.waits() || !Tutorial.tick(world, dt));   // introduction : le temps s'arrête quand Athéna parle
-  const net = Duel.on(), sdt = net ? Duel.advance(dt) : still ? 0 : dt * sp;   // tempo de la simulation (et des animations) à la vitesse choisie ; en ligne, celui du serveur, même derrière le menu Pause
+  const net = Duel.on(), sdt = net ? Duel.advance(lap) : still ? 0 : dt * sp;   // tempo de la simulation (et des animations) à la vitesse choisie ; en ligne, celui du serveur, même derrière le menu Pause
   Duel.sync();
   if (net && world.state === 'over' && (MFUI.mode === 'pause' || MFUI.mode === 'options')) MFUI.mode = 'play';
   if (MFUI.mode === 'play' && modelsReady()) {   // the game waits for its first models, behind the loading screen (js/menu-ui.js)
