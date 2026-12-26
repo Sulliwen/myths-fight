@@ -35,11 +35,26 @@ const AdminUI = (function () {
   }
   /* --- Visits --- */
   const span = (s) => { const m = Math.floor(s / 60); return m < 1 ? tr("moins d'1 min") : m < 60 ? fill(tr('{0} min'), m) : fill(tr('{0} h {1}'), number(Math.floor(m / 60)), String(m % 60).padStart(2, '0')); };
+  /* The screens, as named by place() (js3d/main3d.js). In a game: its kind, after what is going on there. */
+  const GAMES = () => ({ arene: tr("Dans l'Arène"), duel: tr('Dans un duel en ligne'), epreuve: tr('Dans un défi des dieux'), introduction: tr("Dans l'introduction"), sable: tr('Dans le Bac à sable') });
+  const DURING = () => ({ jeu: '{0}', attente: tr('{0} (chargement)'), pause: tr('{0} (en pause)'), fin: tr('{0} (écran de fin)') });
+  const PLACES = () => ({ accueil: tr('Menu principal'), fresque: tr('Menu principal'), choix: tr("Salon de l'Arène"), multi: tr('Salon multijoueur'), sable: tr('Salon du Bac à sable'), defis: tr('Page Défi des dieux'),
+    decks: tr('Dans Decks'), collection: tr('Dans la Collection'), lignee: tr('Arbre de compétences'), sortelle: tr('Chez la Cartomancienne'), facons: tr('Leçon des decks'), lecon: tr('Leçon des decks'),
+    codex: tr('Dans le Codex'), histoire: tr('Codex : Histoire'), guide: tr('Codex : Guide'), galerie: tr('Dans la Galerie 3D'), film: tr("Vidéo d'introduction"),
+    profil: tr('Page Profil'), empyree: tr("À l'Empyrée"), compte: tr('Page du compte'), options: tr('Dans les Options'), admin: tr('Administration'),
+    recompense: tr('Découvre une récompense'), arrivee: tr('Découvre une lignée'), butin: tr('Pioche son butin'), guet: tr('Voit ses cartes prises'), vol: tr('Voit ses cartes prises'),
+    athena: tr('Écoute une quête'), jugement: tr('Choisit une déesse'), reprise: tr('Partie à reprendre') });
+  /* Said by a browser we know nothing about, or by a page of another version: nothing is shown without words for it. */
+  function where(place) {
+    const own = (o, k) => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : ''), [d, kind] = String(place || '').split('-'), g = kind ? own(GAMES(), kind) : '', w = kind ? own(DURING(), d) : own(PLACES(), d);
+    return kind ? (g && w ? fill(w, g) : '') : w;
+  }
   const now = (v) => `<b class="mfa-on">${esc(v ? tr('En jeu') : tr('En ligne'))}</b>`;
+  /* names: everybody's, with who it is and what they are doing now. */
   function visits(list, names) {
-    const cols = [tr('Connexion'), tr('Déconnexion'), tr('Temps connecté'), tr('Temps en jeu')];
+    const cols = [tr('Connexion'), tr('Déconnexion')].concat(names ? [tr('Activité')] : [], [tr('Temps connecté'), tr('Temps en jeu')]);
     return `<table class="mfa-visits"><thead><tr>${(names ? [tr('Joueur')] : []).concat(cols).map((t) => `<th scope="col">${esc(t)}</th>`).join('')}</tr></thead><tbody>${list.map((v) => `<tr>${names ? `<th scope="row"${v.name ? '' : ' class="is-guest"'}>${esc(v.name || fill(tr('Anonyme {0}'), v.guest))}</th>` : ''}`
-      + [esc(when(v.start)), v.online ? now(v.game) : esc(when(v.last)), esc(span((v.last - v.start) / 1000)), esc(span(v.play))].map((t, i) => `<td data-name="${esc(cols[i])}">${t}</td>`).join('') + '</tr>').join('')}</tbody></table>`;
+      + [esc(when(v.start)), v.online ? now(v.game) : esc(when(v.last)), ...(names ? [v.online ? esc(where(v.place)) : ''] : []), esc(span((v.last - v.start) / 1000)), esc(span(v.play))].map((t, i) => `<td data-name="${esc(cols[i])}">${t}</td>`).join('') + '</tr>').join('')}</tbody></table>`;
   }
   /* Everybody's. Read again by itself as long as the page shows it. */
   async function readVisits() {

@@ -1379,16 +1379,23 @@ function frame(now) {
   if (MFReport.fallen()) return;
   const real = (now - drawnAt) / 1000; drawnAt = now;
   try {
-    draw(now); const busy = MFUI.mode === 'play' && modelsReady(); MFReport.good(real, busy && !document.hidden); MFVisits.tick(real, inGame(), busy && world.state !== 'over');
+    draw(now); const busy = MFUI.mode === 'play' && modelsReady(); MFReport.good(real, busy && !document.hidden); MFVisits.tick(real, inGame(), busy && world.state !== 'over', place());
     if (busy && !Duel.on()) MFResume.tick(world, Math.min(real, 1));
   } catch (e) { for (let i = 0; i < 8; i++) hctx.restore(); if (MFReport.miss(e)) return; }
   requestAnimationFrame(frame);
 }
 const inGame = () => MFUI.mode === 'play' || MFUI.mode === 'pause' || (MFUI.mode === 'options' && MFUI.optionsFrom === 'pause');
+const gameKind = () => (world.duel ? 'duel' : world.trial ? 'epreuve' : world.tutorial ? 'introduction' : world.sandbox ? 'sable' : 'arene');
+/* The screen the player has in front of them, for the administrators (docs/21 « Connexions »). A new screen needs its words in PLACES (js3d/admin-ui.js). */
+const DURING = { '': 'jeu', attente: 'attente', pause: 'pause', fin: 'fin', epilogue: 'fin' };   // screens that belong to a game: followed by its kind
+function place() {
+  if (MFIntro.playing()) return 'film'; if (bestiaireOpen()) return 'galerie'; if (DeckLesson.active()) return 'lecon';
+  const s = MFMenu.screen(), d = s === 'options' && inGame() ? 'pause' : MFUI.mode === 'menu' ? '' : DURING[s]; return d ? d + '-' + gameKind() : s;
+}
 function keepGame() { if (inGame() && modelsReady() && !MFReport.missing()) MFResume.save(world); }   // the page may be closing
 document.addEventListener('visibilitychange', () => { if (document.hidden) keepGame(); }); window.addEventListener('pagehide', keepGame);
 MFVisits.init({ server: DEMO ? '' : Duel.http() });
-MFReport.init({ server: DEMO ? '' : Duel.http(), state: () => ({ ecranDuJeu: MFUI.mode, ciels: world.players.left.faction + '/' + world.players.right.faction, niveau: world.players.right.aiLevel, genre: world.duel ? 'duel' : world.trial ? 'epreuve' : world.tutorial ? 'introduction' : world.sandbox ? 'sable' : 'arene',
+MFReport.init({ server: DEMO ? '' : Duel.http(), state: () => ({ ecranDuJeu: MFUI.mode, ciels: world.players.left.faction + '/' + world.players.right.faction, niveau: world.players.right.aiLevel, genre: gameKind(),
   temps: Math.round(world.t), vitesse: MFSettings.get('gameSpeed') || 1, creatures: world.units.length, batiments: world.buildings.length, tirs: world.projectiles.length, vue: [zoom, panX, panZ, camYaw, camPitch].map((v) => +v.toFixed(2)).join(' '), carte: gpuName() }) });
 sceneCanvas.addEventListener('webglcontextlost', () => MFReport.send('carte', 'La carte graphique a lâché la page', ''));   // three.js asks for it back by itself
 let drawnAt = 0, modeSeen = '';

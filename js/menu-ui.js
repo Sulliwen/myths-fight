@@ -588,6 +588,7 @@ const MFMenu = (function () {
     esc: esc, fill: fill,   // also used by the HUD (js3d/hud-ui.js)
     burst: burst, nav: nav,
     back: goBack,
+    screen: screen,
     refresh: function () { built = ''; },   // the same screen has something else to show
     redraw: function (s) { if (!root.hidden && screen() === s) redraw(); },   // the same, at once, keeping the place of the player on it
     /* Keys 1, 2, 3... choose the order of the cards, where there is a choice (js3d/decks-ui.js). Not Ctrl + digit: browsers keep it to change tab.
