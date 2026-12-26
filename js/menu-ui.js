@@ -599,7 +599,7 @@ const MFMenu = (function () {
     else if (name === 'comeback') { held = null; if (!game.resume()) { ui.toastMsg = tr('Cette partie ne peut plus être reprise.'); ui.toastT = 4; } }
     else if (name === 'forsake') { held = null; game.leave(); }
     else if (name === 'quit') { if (game && game.world().duel && Duel.on()) Duel.leave(); if (game && game.leave) game.leave(); ui.mode = afterGame(); }
-    else if (name === 'war-kind') { warKind = id; refresh(); }
+    else if (name === 'war-kind') { warKind = id; redraw(); }
     else if (name === 'war-sit') Duel.sit(+id);
     else if (name === 'war-ai') Duel.setWar({ seat: +id, level: el.dataset.value });
     else if (name === 'war-sky') { const l = [''].concat(FACTION_MENU_IDS), t = Duel.view().room.table.seats[+id]; Duel.setWar({ seat: +id, faction: l[(l.indexOf(t.faction) + 1) % l.length] }); }
