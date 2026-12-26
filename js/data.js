@@ -301,7 +301,7 @@ const CFG = {
     start: { lignee: 2, terre: 1, ciel: 2 },      // main de départ : lignées garanties, différentes si possible, puis dessus de chaque pioche
     drawEvery: 20,                                // secondes entre deux pioches gratuites
     buy: { baseCost: 50, growth: 1.35 },          // pioche payante : prix × growth à chaque achat, sans plafond
-    burnGold: 10,                                 // or rendu par une carte brûlée
+    burnRefund: 0.1,                              // carte rendue au destin : part de son prix en or rendue « à équilibrer »
     powerCopy: 0.2,                               // un exemplaire de plus d'un pouvoir déjà posé : part de Faveur et de recharge en moins
     powerCost: 200,                               // or pour installer un pouvoir divin
     artefactCost: 200,                            // or pour poser un artefact sur une demeure

@@ -182,7 +182,7 @@ const Tutorial = (function () {
       text: () => [tr("Le cadre doré montre d'où viendra la prochaine carte."), touch() ? tr('Touchez le Ciel pour y piocher.') : tr('Cliquez sur le Ciel pour y piocher.')],
       goals: () => [[tr('Choisir le Ciel'), (w, S) => !!S.chosen], [tr('Recevoir une carte'), (w, S) => hand(w).hand.length > S.had]] },
     { part: 5, title: () => tr('Acheter une carte'), allow: { draw: true }, spot: () => '#piles', gold: () => cardBuyCost(world.players.left), enter: (w, S) => { S.had = hand(w).bought; },
-      text: () => [tr("Pressé ? Le bouton sous chaque pioche vend une carte tout de suite. Son prix monte à chaque achat."), fill(tr("Prenez une carte inutile et posez-la sur « Rendre au destin » : vous gagnez {0} or, et elle reviendra plus tard dans la pioche."), CFG.cards.burnGold)],
+      text: () => [tr("Pressé ? Le bouton sous chaque pioche vend une carte tout de suite. Son prix monte à chaque achat."), fill(tr("Prenez une carte inutile et posez-la sur « Rendre au destin » : vous récupérez {0} % de son prix en or, et elle reviendra plus tard dans la pioche."), Math.round(CFG.cards.burnRefund * 100))],
       goals: () => [[tr('Acheter une carte'), (w, S) => hand(w).bought > S.had]] },
 
     /* 6. Favour and divine powers */

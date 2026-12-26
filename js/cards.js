@@ -89,11 +89,14 @@ function buyCard(p, pile) {
 function handCard(p, uid) { return p.cards.hand.find(card => card.uid === uid) || null; }
 function takeFromHand(p, card) { p.cards.hand.splice(p.cards.hand.indexOf(card), 1); }
 
+/* Gold given back for a card returned to fate: a share of what it costs to play. */
+function burnGain(card) { return Math.round(cardCost(null, card) * CFG.cards.burnRefund); }
 function burnCard(p, uid) {
   const card = handCard(p, uid);
   if (!card) return { ok: false };
-  takeFromHand(p, card); discardCard(p, card); p.gold += CFG.cards.burnGold;
-  return { ok: true };
+  const gold = burnGain(card);
+  takeFromHand(p, card); discardCard(p, card); p.gold += gold;
+  return { ok: true, gold: gold };
 }
 
 function cardCost(p, card) {

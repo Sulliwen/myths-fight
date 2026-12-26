@@ -28,7 +28,7 @@ const Cards3D = (function () {
   const beds = new Map(); // building id → { b, mesh, glow, count, t, kind, burn }
   const sent = new Set();   // online: cards played or burnt, whose order has not come back yet. Out of the hand meanwhile
   let gone = null;          // { card, q, t }: the card falling into the wheel of the stars, once returned to fate
-  let heat = 0, shown = 0;  // the wheel: a card is over it ; its opacity
+  let heat = 0, shown = 0, gain = 0;  // the wheel: a card is over it ; its opacity ; the gold it promises
   let plate = null, rings = [], back = null, layout = null, art = 0;
 
   const cards = () => { const p = player(); return p && p.cards || null; };
@@ -194,7 +194,7 @@ const Cards3D = (function () {
   function burn(card) {
     if (Tutorial.refuses('burn')) return;
     const q = pos.get(card.uid); if (q) gone = { card: card, q: Object.assign({}, q), t: 0 };
-    sendCard({ k: 'burn', uid: card.uid }, (r) => { if (!r.ok) { gone = null; return; } Sound.upgrade(); toast(tr('Carte rendue au destin') + '  +' + CFG.cards.burnGold + '◆'); pos.delete(card.uid); });
+    sendCard({ k: 'burn', uid: card.uid }, (r) => { if (!r.ok) { gone = null; return; } Sound.upgrade(); toast(tr('Carte rendue au destin') + '  +' + burnGain(card) + '◆'); pos.delete(card.uid); });
   }
   function drop() {
     const card = grabbed(), g = grab; grab = null; hideGhost();
@@ -427,8 +427,9 @@ const Cards3D = (function () {
     shown += ((on || gone ? 1 : 0) - shown) * ease(16, dt); heat += (((on && grab.over) || gone ? 1 : 0) - heat) * ease(9, dt);
     if (shown < 0.02) { shown = 0; if (!gone) return; }
     if (gone && (gone.t += dt / GONE_T) >= 1) gone = null;
-    const k = gone ? gone.t : 0;
-    FateWheel.draw(g, L.burn, dt, heat, Math.sin(Math.PI * k), shown, tr('Rendre au destin'), '+' + CFG.cards.burnGold + ' ◆');
+    const k = gone ? gone.t : 0, card = gone ? gone.card : grabbed();
+    if (card) gain = burnGain(card);   // kept while the wheel fades out
+    FateWheel.draw(g, L.burn, dt, heat, Math.sin(Math.PI * k), shown, tr('Rendre au destin'), '+' + gain + ' ◆');
     if (!gone) return;
     const q = gone.q; q.x += (at.x - q.x) * ease(14, dt); q.y += (at.y - q.y) * ease(14, dt); q.s += (0.02 - q.s) * ease(5, dt); q.a = 1 - Math.pow(k, 4);
     q.r = FateWheel.calm() ? 0 : k * k * 7;   // turns as it falls

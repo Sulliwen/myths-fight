@@ -49,7 +49,7 @@ const CodexUI = (function () {
       fill(tr('Une carte gratuite arrive toutes les {0} secondes. Vous choisissez sa pioche : la Terre pour les rangs I et II, le Ciel pour tout le reste.'), CFG.cards.drawEvery),
       fill(tr('Une carte de plus coûte {0} or, puis de plus en plus cher.'), CFG.cards.buy.baseCost),
       fill(tr("La main tient {0} cartes. Pleine, elle n'en reçoit plus."), CFG.cards.handMax),
-      fill(tr('Une carte inutile se rend au destin : elle part à la défausse et vous laisse {0} or.'), CFG.cards.burnGold)]) },
+      fill(tr('Une carte inutile se rend au destin : elle part à la défausse et vous rend {0} % de son prix en or.'), pct(CFG.cards.burnRefund))]) },
     { art: 'card-reprendre.jpg', title: () => tr('Monter en rang'), body: () => `<ol class="mfx-tiers">${[1, 3, 5, 7].map((r, i) => `<li>${img(ART + `tier-${i + 1}.jpg`)}<b>${esc(tierName(r))}</b><small>${esc(r === 7 ? fill(tr('Rang {0}'), 'VII') : fill(tr('Rangs {0} et {1}'), NUMERALS[r], NUMERALS[r + 1]))}</small></li>`).join('')}</ol>`
       + list([tr('La carte du rang suivant se pose sur la demeure. Il faut toujours la carte exacte.'), tr('Les places comptent toutes vos lignées ensemble. Les tours n\'en prennent pas.')])
       + table(tr('Rang'), RANKS.map((r) => NUMERALS[r]), [[tr('Demeures au plus'), RANKS.map((r) => cell(CFG.rankQuota[r]))], [tr("Prix de l'évolution, en or"), RANKS.map((r) => cell(CFG.evolve[r] || '—'))]]) },
