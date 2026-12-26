@@ -221,7 +221,7 @@ function buyBuilding(world, p, type, x, y, facing, byCard) {
     const ep = demeureParams(type, 1);
     b.creatureId = def.creatureId;
     b.interval = ep.interval; b.spawnTimer = ep.interval; b.income = ep.income; b.paused = false;   // 1er recrutement = intervalle PLEIN (démarre à 0 %, pas à mi-course)
-    // Recrutement groupé (« muster », docs/04) : 0 = off (une unité par cycle) ; 1..CFG.muster.maxSize
+    // Recrutement groupé (« muster », docs/04) : 0 = off (une unité par cycle) ; CFG.muster.minSize..maxSize
     // = retient la production dans b.reserve puis libère le lot d'un coup. Réglé par l'UI (ui-ux).
     b.musterSize = 0; b.reserve = 0;
     // Améliorations de caractéristiques (or, par stat) — persistent à l'évolution (docs/04).
@@ -2220,6 +2220,8 @@ function spawnUnit(world, b, offset) {
   return true;
 }
 
+/* The size of the group after one press on + (d = 1) or - (d = -1): off, then minSize to maxSize. A group of one does not exist. */
+function musterStep(n, d) { const M = CFG.muster, to = n + d; return to >= M.minSize ? Math.min(M.maxSize, to) : d > 0 ? M.minSize : 0; }
 /* Recrutement groupé (« muster », docs/04) : décalage DÉTERMINISTE de la i-ème unité d'un lot, en bloc de
  * formation (cols de large, rangs vers l'avant de la demeure). Aucun world.rng → rejouable. Le décalage X
  * d'une colonne sur deux (stagger) brise l'alignement pour éviter tout chevauchement au spawn. */

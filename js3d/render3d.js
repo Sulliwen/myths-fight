@@ -1283,6 +1283,7 @@ function drawFXOverlay(g) {
  * d'impact à la disparition. Géométries/matériaux construits UNE fois ; les
  * meshes sont poolés par pr.id (Map P3) → zéro alloc par frame en régime établi.
  * ===================================================================== */
+const SHOT_AIM = 6;                              // the simulation aims this far beside its target (the height of a chest in the 2D view): taken back here, or a shot would leave the line of the road
 const PROJ_LAUNCH_Y = 1.6;                       // hauteur de lancer (torse/main de l'unité), en unités monde Y-up
 // Trajectoire VISUELLE en Y : vraie PARABOLE BALISTIQUE paramétrée par un ANGLE DE LANCER constant θ.
 //   La main de jet est HAUTE (créature ~5 m → main ~4,5 u) et la cible BASSE (torse ~1,6 u) : une décomposition
@@ -1448,13 +1449,13 @@ function updateProjectile(o, pr, dt) {
   if (o.strike) {   // rayon / éclair : la lueur enfle sur la tour pendant le trajet sim, la frappe part à l'arrivée
     o.group.position.set(o.launchX, o.launchY, o.launchZ);
     o.group.scale.setScalar((0.25 + 0.75 * p) * o.size);
-    o.hit.set(wx(pr.tx), PROJ_LAUNCH_Y * 0.75, wz(pr.ty + 6));   // corps de la cible (la sim vise à y − 6)
+    o.hit.set(wx(pr.tx), PROJ_LAUNCH_Y * 0.75, wz(pr.ty + SHOT_AIM));
     return;
   }
   // Origine VISUELLE = la MAIN (launchBone, figée à la naissance) ; cible = position-sim courante (pr.tx/ty, homing).
   const lx = (o.launchX != null) ? o.launchX : wx(pr.x0);
   const lz = (o.launchZ != null) ? o.launchZ : wz(pr.y0);
-  const tX = wx(pr.tx), tZ = wz(pr.ty);
+  const tX = wx(pr.tx), tZ = wz(pr.ty + (pr.target ? SHOT_AIM : 0));   // no target: a point of the ground
   const Dhand = Math.hypot(tX - lx, tZ - lz) || 1;          // distance horizontale MAIN→cible = distance de vol RÉELLE
   const Dbody = Math.hypot(tX - wx(pr.x0), tZ - wz(pr.y0)) || 1;  // distance corps→cible (porte la vitesse-sim de réf.)
   // Profil horizontal EASE-OUT (rocher) : il quitte la main à PLEINE vitesse (= vitesse de la main / sim) puis
@@ -1481,8 +1482,8 @@ function updateProjectile(o, pr, dt) {
   } else {
     // Orientation = vélocité 3D (déplacement depuis la frame précédente, inclut la composante verticale de l'arc).
     let vx = nx - o.px, vy = ny - o.py, vz = nz - o.pz;
-    if (!o.hasPrev || (vx * vx + vy * vy + vz * vz) < 1e-6) { // 1ʳᵉ frame ou immobile : se rabattre sur dx/dy + pente de l'arc
-      vx = wx(pr.x0 + pr.dx) - wx(pr.x0); vz = wz(pr.y0 + pr.dy) - wz(pr.y0);
+    if (!o.hasPrev || (vx * vx + vy * vy + vz * vz) < 1e-6) { // 1ʳᵉ frame ou immobile : se rabattre sur main→cible + pente de l'arc
+      vx = tX - lx; vz = tZ - lz;
       // pente de la parabole en MONDE (dy/dxh = slope0 + 2·cQuad·xh) × pas horizontal monde → vy cohérent
       vy = (slope0 + 2 * cQuad * xh) * Math.hypot(vx, vz);
     }
@@ -1667,45 +1668,27 @@ function disposeFxGroup(o) {
  * cône) qui NAISSENT à Euryale et se PROPAGENT vers l'avant en fondant sur
  * t/life → une onde sonore visible balayant le cône. Origine ~tête/torse.
  * ===================================================================== */
-const _criUp = new THREE.Vector3(0, 1, 0);
+/* A cone of the simulation laid in the scene: inside `turn`, +X is the axis of the cone and lengths are simulation units, so what is drawn covers exactly the creatures it touches (a metre is not the same along and across the road). */
+function groundFan() { const root = new THREE.Group(), turn = new THREE.Group(); root.scale.set(MAP.sx, MAP.sx, MAP.sz); root.add(turn); return { root: root, turn: turn }; }
+const aimFan = (turn, m) => { turn.rotation.y = -Math.atan2(m.dy, m.dx); };
+const CRI_RINGS = 4, CRI_STEPS = 20;
 function buildCriWave(cm) {
-  const g = new THREE.Group();
-  const col = new THREE.Color(cm.color || '#c8a0e0');
-  const half = (cm.ang || 30) * Math.PI / 180;                 // demi-angle du cône (rad)
-  const arcs = [];
-  const N = 4;                                                  // nombre d'anneaux successifs de l'onde
-  for (let i = 0; i < N; i++) {
-    // anneau fin (tore partiel) couvrant [-half, +half] autour de l'axe, à plat au sol (rotation.x = -PI/2).
-    const tor = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 6, 20, half * 2), emat(col.getStyle(), 0.5));
-    tor.material = tor.material.clone();
-    tor.rotation.x = -Math.PI / 2;
-    g.add(tor); arcs.push(tor);
+  const g = new THREE.Group(), fan = groundFan(), arcs = [], I = [];
+  for (let k = 0; k < CRI_STEPS; k++) I.push(2 * k, 2 * k + 1, 2 * k + 2, 2 * k + 1, 2 * k + 3, 2 * k + 2);
+  for (let i = 0; i < CRI_RINGS; i++) {   // the rings of the wave, one behind the other: flat ribbons
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(6 * (CRI_STEPS + 1)), 3)); geo.setIndex(I);
+    const m = new THREE.Mesh(geo, emat(cm.color || '#c8a0e0', 0.5).clone()); m.material.side = THREE.DoubleSide; m.material.depthWrite = false; m.frustumCulled = false; fan.turn.add(m); arcs.push(m);
   }
-  return { group: g, arcs: arcs, col: col, half: half };
+  g.add(fan.root); return { group: g, root: fan.root, turn: fan.turn, arcs: arcs };
 }
 function updateCriWave(o, cm) {
-  const su = U3.get(cm.srcId);
-  // ORIGINE au niveau ~poitrine de la source (ou repli sur la position sim projetée).
-  const ox = su ? su.group.position.x : wx(cm.x);
-  const oz = su ? su.group.position.z : wz(cm.y);
-  const oy = 1.2;
-  const rangeW = (cm.range || 76) * MAP.sx;                     // portée du cône en unités monde
-  const axis = Math.atan2(cm.dx * MAP.sx, cm.dy * MAP.sz);      // yaw de l'axe du cône (monde)
-  const op = clamp(cm.t / (cm.life || CRI_FX_LIFE), 0, 1);      // 1 → 0 en fondant
-  const prog = 1 - op;                                          // 0 → 1 : avancement de l'onde
-  for (let i = 0; i < o.arcs.length; i++) {
-    const a = o.arcs[i];
-    const ph = (prog + i / o.arcs.length) % 1;                  // chaque anneau part décalé → train d'ondes
-    const rad = 0.4 + ph * rangeW;                              // rayon croît de la source vers la portée
-    a.scale.set(rad, rad, rad);
-    a.position.set(ox, oy, oz);
-    // le TorusGeometry (arc [0..half*2]) est centré sur +X local : on tourne pour centrer sur l'axe du cône.
-    a.rotation.z = 0;
-    a.quaternion.setFromAxisAngle(_criUp, axis);
-    a.rotateX(-Math.PI / 2);                                    // remettre à plat après le yaw
-    a.rotateZ(-o.half);                                         // centrer l'arc sur l'axe (torus part de 0 → décale de -half)
-    a.material.opacity = 0.55 * (1 - ph) * op;                  // s'estompe en s'éloignant ET avec la vie du marqueur
-  }
+  const su = U3.get(cm.srcId), op = clamp(cm.t / (cm.life || CRI_FX_LIFE), 0, 1), half = (cm.ang || 30) * Math.PI / 180, road = CFG.separation.laneHalf + 8;   // op: 1 → 0
+  o.root.position.set(su ? su.group.position.x : wx(cm.x), 1.2, su ? su.group.position.z : wz(cm.y)); aimFan(o.turn, cm);   // from her chest
+  o.arcs.forEach((m, i) => {   // each ring starts later and fades as it goes ; it opens like the cone, then keeps to the road, which no creature leaves
+    const ph = (1 - op + i / CRI_RINGS) % 1, r = 5 + ph * ((cm.range || 76) - 5), h = Math.min(half, Math.asin(Math.min(1, road / r))), w = 1.2 + 1.4 * ph, p = m.geometry.attributes.position;
+    for (let k = 0; k <= CRI_STEPS; k++) { const a = h * (2 * k / CRI_STEPS - 1), c = Math.cos(a), z = Math.sin(a); p.setXYZ(2 * k, (r - w) * c, 0, (r - w) * z); p.setXYZ(2 * k + 1, (r + w) * c, 0, (r + w) * z); }
+    p.needsUpdate = true; m.material.opacity = 0.7 * (1 - ph) * op;
+  });
 }
 
 /* =====================================================================
@@ -1715,42 +1698,24 @@ function updateCriWave(o, cm) {
  * launchBone) vers la direction visée, + un flash aux yeux. Fond sur t/life.
  * ===================================================================== */
 function buildGazeCone(gm) {
-  const su = (gm.srcId != null) ? U3.get(gm.srcId) : null;
-  const col = new THREE.Color(gm.color || '#9be8b0');
-  const g = new THREE.Group();
-  const half = (gm.ang || 32) * Math.PI / 180;
-  const lenW = (gm.range || 120) * MAP.sx;                      // longueur du cône (portée) en unités monde
-  const radW = Math.tan(half) * lenW;                           // rayon de la base du cône
-  // CÔNE ouvert, translucide : ConeGeometry(radius, height) — apex en +Y, base en -Y ; on l'orientera axe→dir.
-  //   Halo (teinte émeraude) + LISERÉ clair du bord (wireframe) → lisible même sur le sol vert (contraste).
-  const cone = new THREE.Mesh(new THREE.ConeGeometry(radW, lenW, 24, 1, true), emat(col.getStyle(), 0.42));
-  cone.material = cone.material.clone(); cone.material.side = THREE.DoubleSide;
-  g.add(cone);
-  const edge = new THREE.Mesh(new THREE.ConeGeometry(radW, lenW, 24, 1, true), new THREE.MeshBasicMaterial({ color: new THREE.Color('#eafff0'), transparent: true, opacity: 0.5, wireframe: true }));
-  g.add(edge);
-  // flash aux yeux (éclat de départ).
-  const flash = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 12), emat('#eafff0', 0.9));
-  flash.material = flash.material.clone(); g.add(flash);
-  return { group: g, cone: cone, edge: edge, flash: flash, len: lenW, col: col };
+  const g = new THREE.Group(), fan = groundFan(), half = (gm.ang || 32) * Math.PI / 180, R = gm.range || 120, N = 24, P = [];
+  const at = (i) => { const a = -half + 2 * half * i / N; return [Math.cos(a) * R, 0, Math.sin(a) * R]; };
+  for (let i = 0; i < N; i++) P.push(0, 1, 0, ...at(i), ...at(i + 1));   // a sheet of light: its point is at the eyes (y = 1, scaled to their height), it widens down to the edge of the zone
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  const layer = (shape, c, o) => { const m = new THREE.Mesh(shape, emat(c, o).clone()); m.material.side = THREE.DoubleSide; m.material.depthWrite = false; fan.turn.add(m); return m; };
+  const cone = layer(geo, gm.color || '#9be8b0', 0.34);
+  const edge = layer(new THREE.RingGeometry(R * 0.975, R, 32, 1, -half, 2 * half).rotateX(-Math.PI / 2), '#eafff0', 0.6);   // where it stops
+  const flash = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 12), emat('#eafff0', 0.9).clone()); g.add(fan.root, flash);
+  return { group: g, root: fan.root, turn: fan.turn, cone: cone, edge: edge, flash: flash };
 }
 function updateGazeCone(o, gm) {
   const su = (gm.srcId != null) ? U3.get(gm.srcId) : null;
-  // ORIGINE = les YEUX (os de tête launchBone échantillonné) ; repli hauteur tête sur la position sim.
-  let ox, oy, oz;
-  if (su && su.launchBone) {
-    su.launchBone.updateWorldMatrix(true, false); su.launchBone.getWorldPosition(_headWorld);
-    ox = _headWorld.x; oy = _headWorld.y; oz = _headWorld.z;
-  } else { ox = su ? su.group.position.x : wx(gm.x); oy = 1.7; oz = su ? su.group.position.z : wz(gm.y); }
-  // direction MONDE (échelles X≠Z) → yaw de l'axe du cône, légèrement plongeant.
-  const dir = new THREE.Vector3(gm.dx * MAP.sx, -0.35, gm.dy * MAP.sz).normalize();
-  // le cône a son APEX en +Y·len/2 et sa base en −Y·len/2 : positionner l'apex à l'œil, centre à mi-longueur.
-  const cx = ox + dir.x * o.len / 2, cy = oy + dir.y * o.len / 2, cz = oz + dir.z * o.len / 2;
-  for (const m of [o.cone, o.edge]) { m.quaternion.setFromUnitVectors(_projUp, dir); m.position.set(cx, cy, cz); }   // apex (+Y) → dir
-  o.flash.position.set(ox, oy, oz);
+  if (su && su.launchBone) { su.launchBone.updateWorldMatrix(true, false); su.launchBone.getWorldPosition(_headWorld); }   // her eyes
+  else _headWorld.set(su ? su.group.position.x : wx(gm.x), 1.7, su ? su.group.position.z : wz(gm.y));
+  o.root.position.set(_headWorld.x, 0.1, _headWorld.z); o.cone.scale.y = (_headWorld.y - 0.1) / MAP.sx; aimFan(o.turn, gm);
+  o.flash.position.copy(_headWorld);
   const op = clamp(gm.t / (gm.life || GAZE_FX_LIFE), 0, 1);
-  o.cone.material.opacity = 0.44 * op;
-  o.edge.material.opacity = 0.5 * op;
-  o.flash.material.opacity = 0.9 * op;
+  o.cone.material.opacity = 0.34 * op; o.edge.material.opacity = 0.6 * op; o.flash.material.opacity = 0.9 * op;
   o.flash.scale.setScalar(0.7 + 0.7 * op);
 }
 

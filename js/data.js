@@ -213,6 +213,7 @@ const MFSettings = (function () {
     deckSort: 'lignee',     // cartes de l'éditeur de deck : 'lignee' ou 'rang' (js3d/decks-ui.js, docs/07)
     cardSort: 'lignee',     // cartes de la Collection : 'lignee', 'rang', 'nombre' ou 'reunir'
     menuStyle: 'cartes',    // look du menu principal : 'cartes' ou 'fresque' (js/menu-ui.js, docs/07)
+    gorgonHush: false,      // le cri des Gorgones est coupé, des deux camps (icône dans la fiche de leur Antre, docs/07) : le son seul, jamais l'effet
     harmonyTold: false,     // le joueur a déjà posé un fragment : plus de rappel en début de partie (docs/01)
     hudStyle: 'cartes',     // HUD de la 3D : 'cartes' ou 'bandeau' (js3d/hud-ui.js, docs/07)
     decor: 'auto',          // décor du terrain 3D : 'auto' (léger sur petit écran tactile), 'complet' ou 'leger' (js3d/land3d.js, docs/07)
@@ -410,13 +411,14 @@ const CFG = {
   separation: { radius: 7, strength: 0.5, laneHalf: 16,
     overtake: { look: 20, steer: 0.6 } },   // a creature on the march goes round slower allies: how far ahead it looks (sim units) ; sideways speed, as a share of its own
   // Recrutement groupé (« muster ») par demeure — voir docs/04. « à équilibrer »
-  // b.musterSize (0 = off, une unité par cycle = comportement normal ; 1..maxSize = retient la production
+  // b.musterSize (0 = off, une unité par cycle = comportement normal ; minSize..maxSize = retient la production
   // puis LIBÈRE le lot d'un coup, étalé en formation déterministe près de la demeure). Générique à toute
   // demeure de recrutement (défaut OFF → aucune régression). maxSize 7 = un groupe de formation complet (4 avant + 3 interstices).
   //   cols     = largeur du bloc (unités par rang, aligné sur formCap de la Phalange).
   //   rowStep  = profondeur (u-sim) entre deux rangs successifs, vers l'avant de la demeure.
   //   stagger  = décalage X d'une colonne sur deux (brise l'alignement → pas de chevauchement au spawn).
-  muster: { maxSize: 7, cols: 4, rowStep: 16, stagger: 12 },
+  //   minSize  = plus petit groupe : un groupe d'une seule créature ne servirait à rien.
+  muster: { minSize: 2, maxSize: 7, cols: 4, rowStep: 16, stagger: 12 },
   // Nichée d'Échidna (docs/14 §9.3) — morsure multiple + tétanie. « à équilibrer »
   //   reach       = marge d'adjacence (u-sim) AU-DELÀ de la portée d'attaque : rayon de sélection des cibles de
   //                 morsure/tétanie autour du chien (adjacence = u.range + reach).
@@ -3589,6 +3591,7 @@ const Sound = (function () {
     cast: function (behavior) { if (!POWER_SFX[behavior] && !ABILITY_SFX[behavior]) this.divine(); },
     /* One-shot of ABILITY_SFX, called by the simulation at the instant of the effect ; generic boom until the sample is decoded. */
     power: function (behavior, x) { if (!ensure()) return;
+      if (behavior === 'cri' && MFSettings.get('gorgonHush')) return;
       const bank = ABILITY_SFX[behavior], t = now();
       if (pwLast[bank] != null && t - pwLast[bank] < powerGap(bank)) return;
       if (!playPower(bank, x, 0, true)) this.divine();
