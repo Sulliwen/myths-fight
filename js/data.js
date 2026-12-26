@@ -215,6 +215,7 @@ const MFSettings = (function () {
     menuStyle: 'cartes',    // look du menu principal : 'cartes' ou 'fresque' (js/menu-ui.js, docs/07)
     harmonyTold: false,     // le joueur a déjà posé un fragment : plus de rappel en début de partie (docs/01)
     hudStyle: 'cartes',     // HUD de la 3D : 'cartes' ou 'bandeau' (js3d/hud-ui.js, docs/07)
+    decor: 'auto',          // décor du terrain 3D : 'auto' (léger sur petit écran tactile), 'complet' ou 'leger' (js3d/land3d.js, docs/07)
   };
   let s = Object.assign({}, defaults);
   try { const raw = localStorage.getItem(KEY); if (raw) s = Object.assign(s, JSON.parse(raw)); } catch (e) {}
