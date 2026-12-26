@@ -6,7 +6,8 @@
  * draw calls whatever its number of flames, and nothing is allocated for the GPU while it plays.
  * World units ; `d` = +1 when the caster is on the left, -1 on the right.
  * ===================================================================== */
-const Powers3D = (() => {
+/* One maker, one instance: several roads (roads3d.js) need one each. `from`: the models already there, shared. */
+const makePowers3D = (from) => {
   /* --- easing --- */
   const PI2 = Math.PI * 2, cl = x => x < 0 ? 0 : x > 1 ? 1 : x, f = (t, a, b) => cl((t - a) / (b - a)), mix = (a, b, k) => a + (b - a) * k;
   const out = x => 1 - Math.pow(1 - cl(x), 3), inn = x => Math.pow(cl(x), 3), io = x => { x = cl(x); return x * x * (3 - 2 * x); };
@@ -14,7 +15,7 @@ const Powers3D = (() => {
   const rnd = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 
   /* --- instanced shapes: 'lit' (shaded facets), 'soft' (the same without a shadow), 'glow' (flat colour), 'fade' (transparent), 'add' (additive) --- */
-  const GEO = {
+  const GEO = from ? from.GEO : {
     box: () => new THREE.BoxBufferGeometry(1, 1, 1), ico: () => new THREE.IcosahedronBufferGeometry(1, 0), oct: () => new THREE.OctahedronBufferGeometry(1, 0),
     ball: () => new THREE.IcosahedronBufferGeometry(1, 1), cone: () => new THREE.ConeBufferGeometry(1, 1, 6), leaf: () => new THREE.ConeBufferGeometry(1, 1, 3),
     cyl: () => new THREE.CylinderBufferGeometry(1, 1, 1, 8), rod: () => new THREE.CylinderBufferGeometry(1, 1, 1, 5),
@@ -46,7 +47,7 @@ const Powers3D = (() => {
   }
   /* --- modelled props (assets/models/<pantheon>/powers, sources/pouvoirs): vertex colours, one pass per kind of matter ---
    * matte (lit), metal (reflections of a painted studio: gold and steel shine under any light), glow (own light), flame, water */
-  const PROPS = {}, uT = { value: 0 };
+  const PROPS = from ? from.PROPS : {}, uT = from ? from.uT : { value: 0 };
   function studio() {   // what metal reflects, seen from the camera: bright sky, dark horizon, warm ground
     const n = 64, a = new Uint8Array(n * n * 4), st = (e0, e1, x) => { x = cl((x - e0) / (e1 - e0)); return x * x * (3 - 2 * x); };
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -245,7 +246,7 @@ const Powers3D = (() => {
   const hammer = () => prop('mjolnir', 0, 0, 0, 1.12);
   const REST = 0.95, LEAN = 0.2, TIP = -0.5;   // the planted hammer: height of its head, sunk in the road, and its slant: the carved side looks up at the player
   /* --- animated models: a rigged body with its clips, driven by the time of the power (POWER_MODELS.beasts) --- */
-  const BEASTS = {};
+  const BEASTS = from ? from.BEASTS : {};
   const beast = (name, gltf, def) => { gltf.scene.traverse(m => { if (m.isMesh) { m.castShadow = true; m.frustumCulled = false; } }); BEASTS[name] = { gltf: gltf, size: def.size }; };
   function callBeast(name) {
     const B = BEASTS[name]; if (!B) return null;
@@ -1069,7 +1070,7 @@ const Powers3D = (() => {
     const log = p.log; for (; v.seen < log.length; v.seen++) { const e = Object.assign({}, log[v.seen], { t: 0, n: v.seen }); if (F.event) F.event(v, e); v.ev.push(e); }
   }
   function sync(world, dt) {
-    if (root.parent !== scene) { scene.add(root); for (const l of lamps) scene.add(l); }
+    if (root.parent !== scene) { scene.add(root); if (!from) for (const l of lamps) scene.add(l); }
     if (world !== W) { reset(); W = world; }
     if (MFUI.mode === 'pause') dt = 0;   // the game loop keeps handing time to the scene during the pause
     T += dt; uT.value = T; lit = 0; depth = 0; for (const l of lamps) l.intensity = 0;
@@ -1094,6 +1095,7 @@ const Powers3D = (() => {
   }
   /* The same shapes for the challenges of the gods (js3d/feats3d.js), which draw their own things every frame through `scenery`. */
   const shapes = { T: 0, put, prop, disc, ring, seg, facing, sparks, lamp, shaft, enter, leave, where, tint, cl, out, rnd, arms: ARMS };
-  const api = { scenery: null, aim: null, props: props, beast: beast, sync: sync, strike: strike, stats: () => { let n = 0, calls = 0; for (const k in batches) { const c = batches[k].mesh.count; n += c; if (c) calls++; } return { shapes: n, calls: calls, views: views.size }; } };
+  const api = { shared: { GEO: GEO, PROPS: PROPS, BEASTS: BEASTS, uT: uT }, scenery: null, aim: null, props: props, beast: beast, sync: sync, strike: strike, stats: () => { let n = 0, calls = 0; for (const k in batches) { const c = batches[k].mesh.count; n += c; if (c) calls++; } return { shapes: n, calls: calls, views: views.size }; } };
   return api;
-})();
+};
+let Powers3D = makePowers3D();

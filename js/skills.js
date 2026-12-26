@@ -170,7 +170,7 @@ function updateStance(world, u, dt, fights) {
     const near = foesOf(world, u.side).filter((e) => !hasStatus(e, 'immuneRanged') && groundDist(e, u.x, u.y) <= stone.radius);
     if (near.length > 1) { u.stoned = true; for (const e of near) { feudWith(e, nearestTo(near.filter((o) => o !== e), e.x, e.y, Infinity), stone.dur); skillFx(world, 'stone', u, stone.dur, { to: e.id }); } }
   }
-  if (hymn && u.choir && fights) { const p = world.players[u.side]; if (!(p.hymnT > world.t)) { p.hymnT = world.t + 1.6; skillFx(world, 'hymn', u, 0.9); } }   // one wave for the whole choir
+  if (hymn && u.choir && fights) { const p = ownerOf(world, u); if (!(p.hymnT > world.t)) { p.hymnT = world.t + 1.6; skillFx(world, 'hymn', u, 0.9); } }   // one wave for the whole choir
 }
 /* This creature has to fight that one for a while, whatever its side (read by acquireTarget, after the apple of discord). */
 function feudWith(u, foe, dur) { u.feud = foe; u.feudT = dur; }
@@ -271,7 +271,7 @@ function skillStruck(world, attacker, target, lost, melee) {
 function skillKill(world, u, prey) {
   const rush = skill(u, 'rush'); if (rush && !u.dead) { u.frenzyT = rush.dur; skillFx(world, 'rush', u, 0.6); }
   if (skill(u, 'chain')) u.bitten = null;
-  if (u.dead) return; const R = rulesOf(u), p = world.players[u.side];
+  if (u.dead) return; const R = rulesOf(u), p = ownerOf(world, u);
   if (R.feast && skillHeal(u, u.maxHp * R.feast.heal)) mark(world, u, 'feast', 0.6);
   if (R.plunder && !prey.spectral) { p.gold += R.plunder.gold; mark(world, u, 'plunder', 0.6, { to: prey.id }); }
   if (R.devotion && !prey.spectral) { p.faveur = Math.min(faveurMax(p), p.faveur + R.devotion.faveur); mark(world, u, 'devotion', 0.6, { to: prey.id }); }

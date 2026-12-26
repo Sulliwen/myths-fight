@@ -74,7 +74,7 @@ const HUD3D = (function () {
     return Math.max(0, Math.min(1, (x - a) / (b - a)));
   }
   const duel = {
-    key: () => world.players.left.faction + world.players.right.faction,
+    key: () => world.players.left.faction + world.players.right.faction + (world.war ? world.road : ''),
     html: () => {
       const side = (s) => {
         const f = world.players[s].faction;
@@ -88,7 +88,7 @@ const HUD3D = (function () {
         put(b[s], '--k', Math.max(0, hp.hp / hp.maxHp).toFixed(3));
         put(b[s + 'Hp'], 'text', pct(hp.hp / hp.maxHp));
         put(b[s + 'Inc'], 'text', world.sandbox ? '' : fill(tr('+{0} or / {1} s'), num(p.income), CFG.incomeTick));
-        put(b[s + 'Who'], 'text', world.sandbox ? (s === 'left' ? tr('Joueur 1') : tr('Joueur 2')) : world.duel ? (s === MFUI.controlledSide ? tr('Vous') : tr('Adversaire')) : lvl);
+        put(b[s + 'Who'], 'text', world.sandbox ? (s === 'left' ? tr('Joueur 1') : tr('Joueur 2')) : world.war ? WarUI.who(s) + (lvl ? ' · ' + lvl : '') : world.duel ? (s === MFUI.controlledSide ? tr('Vous') : tr('Adversaire')) : lvl);
         put(b[s], 'data-tip', FACTIONS[p.faction].sanctuaire + '\n' + tr('PV') + ' ' + Math.max(0, Math.round(hp.hp)) + ' / ' + hp.maxHp + (lvl && !world.trial ? '\n' + tr('Niveau de l’IA') + ' : ' + lvl : ''));
       }
       put(b.front, '--k', front().toFixed(3));
@@ -279,7 +279,7 @@ const HUD3D = (function () {
   function kindOf() {
     const list = shown(); if (!list.length) return '';
     if (list.length > 1) return 'group';
-    const e = list[0], mine = e.side === player().side;
+    const e = list[0], mine = isMine(e);
     if (e.kind === 'sanctuaire') return mine ? 'temple' : 'look';
     if (e.type === 'recruit') return mine ? 'home' : 'look';
     if (e.type === 'tower') return mine ? 'tower' : 'towerlook';
@@ -302,7 +302,7 @@ const HUD3D = (function () {
   const foldBtn = () => `<button type="button" class="mfh-icon mfh-fold" data-act="fold" data-b="fold" aria-expanded="${unfolded}" aria-label="${esc(tr('Voir toute la fiche'))}">${svg('M5 9L12 16L19 9', 'is-bold')}</button>`;
   const corner = (book, folds) => `<div class="mfh-corner">${folds ? foldBtn() : ''}${Harmony3D.button(MFUI.selected) && shown().length === 1 ? `<button type="button" class="mfh-icon" data-act="fragment" data-b="frag">${svg(GLYPH.chime)}</button>` : ''}${book ? loreBtn() : ''}<button type="button" class="mfh-icon" data-act="close" aria-label="${esc(tr('Fermer'))}" data-tip="${esc(tr('Fermer') + '  ·  ' + tr('Échap'))}">${svg(GLYPH.close)}</button></div>`;
   const buys = (k) => (k === 'home' || k === 'tower') && !player().statMax;   // with cards, the levels come from the points of the deck (docs/17)
-  const levels = (e, k) => { const p = world.players[e.side]; return p.statMax ? deckPoints(p, e, k) : e.statUp[k] || 0; };   // with cards: the points of the deck, without the levels everyone has
+  const levels = (e, k) => { const p = ownerOf(world, e); return p.statMax ? deckPoints(p, e, k) : e.statUp[k] || 0; };   // with cards: the points of the deck, without the levels everyone has
   const plus = (e, k) => Math.round(CFG.statUpgrade.step * 100 * levels(e, k));
   const statCells = (e, buy) => `<div class="mfh-stats">${statKeys(e).map((k) => (buy ? `<button type="button" data-act="stat" data-id="${k}" data-b="s${k}">${svg(STAT[k])}<b data-b="v${k}"></b>${cost(`<span data-b="c${k}"></span>`)}</button>`
     : `<span tabindex="-1" data-b="s${k}">${svg(STAT[k])}<b data-b="v${k}"></b>${e.type && e.statUp && levels(e, k) ? `<small class="mfh-plus">+${plus(e, k)}\u00a0%</small>` : ''}</span>`)).join('')}</div>`;
@@ -318,7 +318,7 @@ const HUD3D = (function () {
   const VIEW = {
     home: (e) => heading(BUILDING_DEFS[e.defId].nom, [`<span data-b="makes"></span>`, `<span data-b="life"></span>`], picture(e)) + birthBar()
       + statCells(e, buys('home')) + (relicsOf(e).length ? relicNote(relicsOf(e)) : buys('home') ? `<p class="mfh-note">${esc(tr('Toucher une valeur l’améliore'))}</p>` : '') + LineageUI.note(e) + evolveBtn()
-      + `<div class="mfh-row">${pauseBtn()}${muster()}${LineageUI.treeOf(e)}${debugOn() ? `<button type="button" data-act="release" data-tip="${esc(tr('Sortir maintenant') + '\n' + tr('La partie ne comptera pas'))}" aria-label="${esc(tr('Sortir maintenant'))}">${svg(GLYPH.skip)}</button>` : ''}</div>`,
+      + `<div class="mfh-row">${pauseBtn()}${WarUI.sendBtns()}${muster()}${LineageUI.treeOf(e)}${debugOn() ? `<button type="button" data-act="release" data-tip="${esc(tr('Sortir maintenant') + '\n' + tr('La partie ne comptera pas'))}" aria-label="${esc(tr('Sortir maintenant'))}">${svg(GLYPH.skip)}</button>` : ''}</div>`,
     tower: (e) => heading(towerIdentity(e.defId, e.rankNum).nom, [esc(rankLabel(e.rankNum) + ' · ' + tr('Tour de défense')), `<span data-b="life"></span>`], picture(e))
       + statCells(e, buys('home')) + (buys('home') ? `<p class="mfh-note">${esc(tr('Toucher une valeur l’améliore'))}</p>` : '') + evolveBtn(),
     towerlook: (e) => heading(towerIdentity(e.defId, e.rankNum).nom, [esc(rankLabel(e.rankNum) + ' · ' + tr('Tour de défense')), `<span data-b="life"></span>`], picture(e)) + statCells(e, false) + `<p class="mfh-text">${esc(loreText(e))}</p>`,
@@ -327,7 +327,7 @@ const HUD3D = (function () {
       const caps = creatureCaps(e), info = getInfo(e);
       return '<canvas class="mfh-portrait" data-b="portrait" aria-hidden="true"></canvas>' + heading(info.titre, [esc(rankLabel(e.rankNum || e.rank) + ' · ' + facNom(CREATURES[e.creatureId].faction)) + ' <em data-b="wall"></em>', esc((ARM_LABELS[e.armor] ? tr('Armure') + ' : ' + ARM_LABELS[e.armor] : '') + '  ·  ' + (ATK_LABELS[e.attack] ? tr('Attaque') + ' : ' + ATK_LABELS[e.attack] : ''))])
         + statCells(e, false) + (relicsOf(e).length ? relicNote(relicsOf(e)) : '')
-        + (caps.length ? `<div class="mfh-caps">${caps.map((c, i) => `<button type="button" data-act="cap" data-id="${i}" data-b="cap${i}"${c.type === 'activable' && e.side === player().side ? '' : ' class="is-info"'}><img src="${glyph(c.icon)}" alt="" draggable="false"></button>`).join('')}</div>` : '') + LineageUI.note(e)
+        + (caps.length ? `<div class="mfh-caps">${caps.map((c, i) => `<button type="button" data-act="cap" data-id="${i}" data-b="cap${i}"${c.type === 'activable' && isMine(e) ? '' : ' class="is-info"'}><img src="${glyph(c.icon)}" alt="" draggable="false"></button>`).join('')}</div>` : '') + LineageUI.note(e)
         + `<p class="mfh-text">${esc((relicsOf(e).length ? tr('Artefact') + ' : ' + relicsOf(e).map((id) => ARTEFACTS[id].nom).join(', ') + '\n' : '') + info.lore)}</p>`;
     },
     temple: (e) => {   // what serves every power, then the powers laid, each with its three levels
@@ -340,7 +340,7 @@ const HUD3D = (function () {
       const rows = groupInfo(shown()), max = 6, more = rows.length - max;
       return heading(tr('Sélection multiple'), [`×${shown().length}`])
         + `<div class="mfh-chips">${rows.slice(0, max).map((r, i) => `<p><b>${r.count}×</b> <span>${esc(r.nom)}<small data-b="g${i}"></small></span></p>`).join('')}${more > 0 ? `<p>+${more}</p>` : ''}</div>`
-        + (selectedBuildings(MFUI).length && !player().cards ? evolveBtn() : '') + (selectedDemeures(MFUI).length ? `<div class="mfh-row">${pauseBtn()}</div>` : '');
+        + (selectedBuildings(MFUI).length && !player().cards ? evolveBtn() : '') + (selectedDemeures(MFUI).length ? `<div class="mfh-row">${pauseBtn()}${WarUI.sendBtns()}</div>` : '');
     },
   };
   function liveEvolve(b) {
@@ -410,7 +410,7 @@ const HUD3D = (function () {
           else put(b['s' + key], 'data-tip', name + (key === 'range' && k === 'unit' ? (e.projectile ? tr(' (dist.)') : tr(' (mêlée)')) : ''));
         }
       }
-      liveEvolve(b);
+      liveEvolve(b); if (world.war) WarUI.liveSend(b, put);
       if (b.prod) { const ds = selectedDemeures(MFUI), off = ds.length && ds.every((d) => d.paused); put(b.prod, 'aria-label', off ? tr('Reprendre la production') : tr('Mettre en pause')); put(b.prod, '.is-on', off); put(b.prod, 'data-tip', (off ? tr('Reprendre la production') : tr('Mettre en pause')) + '  ·  ' + keyLabel(Keybinds.get('pauseProd'))); }
       if (b.muster) { const n = e.musterSize | 0; put(b.muster, 'text', n ? String(n) : ''); put(b.band, 'data-tip', tr('Grouper') + (n ? '  ·  ' + fill(tr('Par {0}'), n) : '') + '\n' + tr('retient les unités produites puis libère le bloc')); put(b.less, 'aria-disabled', n <= 0 ? 'true' : null); put(b.more, 'aria-disabled', n >= CFG.muster.maxSize ? 'true' : null); }
       if (k === 'group') groupInfo(shown()).slice(0, 6).forEach((r, i) => put(b['g' + i], 'text', (r.rang || '') + '  ·  ' + tr('PV') + ' ' + num(r.hp) + '/' + num(r.maxHp)));
@@ -451,7 +451,7 @@ const HUD3D = (function () {
   };
 
   /* --- Parts and frame loop --- */
-  const parts = { duel, tools, aside, gold, homes, slots, faith, choice: DivineUI.fan, sheet, lore, tree: LineageUI.hud, book: LineageUI.book };
+  const parts = { duel, roads: WarUI.map, tools, aside, gold, homes, slots, faith, choice: DivineUI.fan, sheet, lore, tree: LineageUI.hud, book: LineageUI.book };
   function refresh() {
     Cards3D.preload(); pickSide(); put(root, '.is-folded', isFolded(kindOf()));
     for (const n in parts) {
@@ -527,7 +527,7 @@ const HUD3D = (function () {
   const said = (o, ok) => order(o, (r) => { if (r.ok) ok(r); else refuse(tr(r.why)); });
   function castCap(i) {
     const e = MFUI.selected, c = creatureCaps(e)[i];
-    if (!c || c.type !== 'activable' || e.side !== player().side) return;
+    if (!c || c.type !== 'activable' || !isMine(e)) return;
     if (!c.ready) { refuse(c.reason || tr('En charge')); return; }
     if (c.def.cible === 'self') said({ k: 'ability', u: e.id, id: c.def.id, x: e.x, y: e.y }, () => { Sound.cast(c.def.behavior); MFUI.abilityMode = null; });
     else enterAbilityMode(e, c.def.id);
@@ -548,6 +548,8 @@ const HUD3D = (function () {
       if (powerUnlocked(p, +id)) tryDivineMode(+id); else { cancelPlacing(); MFUI.divineMode = null; MFUI.abilityMode = null; setSelection(MFUI, [p.sanctuaire]); Sound.select(); }
     }
     else if (name === 'divine') DivineUI.toggle();
+    else if (name === 'road') WarUI.go(+id);
+    else if (name === 'send') WarUI.send(+id);
     else if (name === 'skill') LineageUI.pick(id);
     else if (name === 'skills') LineageUI.fold(id);
     else if (name === 'tree') LineageUI.consult(id);
@@ -575,7 +577,7 @@ const HUD3D = (function () {
   const els = {};
   function init() {
     root = document.createElement('div'); root.hidden = true;
-    root.innerHTML = '<section class="mfh-duel" data-part="duel"></section><div class="mfh-tools" data-part="tools"></div><div class="mfh-aside" data-part="aside"></div>'
+    root.innerHTML = '<section class="mfh-duel" data-part="duel"></section><div class="mfh-tools" data-part="tools"></div><section class="mfh-roads" data-part="roads"></section><div class="mfh-aside" data-part="aside"></div>'
       + '<div class="mfh-dock"><i class="mfh-frieze" aria-hidden="true"></i><section class="mfh-gold" data-part="gold"></section><section class="mfh-build"><div class="mfh-homes" data-part="homes"></div><div class="mfh-slots" data-part="slots"></div></section><section class="mfh-sheet" data-part="sheet"></section><section class="mfh-faith" data-part="faith"></section></div><section class="mfh-choice" data-part="choice"></section>'
       + `<aside class="mfh-lore" data-part="lore"></aside><section class="mfh-tree" data-part="tree"></section><section class="mfh-book" data-part="book" aria-label="${esc(tr('Arbres de compétences'))}"></section><button type="button" class="mfh-back" data-act="back" aria-label="${esc(tr('Retour / Annuler'))}" hidden>${svg(GLYPH.back)}</button><p class="mfh-toast" role="status" hidden></p><div class="mfh-tip" role="tooltip" hidden><img alt=""><b></b><p></p></div>`;
     root.querySelectorAll('[data-part]').forEach((box) => { parts[box.dataset.part].box = box; });

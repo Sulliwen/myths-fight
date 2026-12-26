@@ -43,8 +43,12 @@ const MFProfile = (function () {
   /* Level reached with this experience: { level, into: earned since, need: from this level to the next }. */
   function at(xp) { let level = 1, need = XP.level[0]; while (xp >= need) { xp -= need; level++; need += XP.level[1]; } return { level: level, into: xp, need: need }; }
   /* What a finished game brings, besides what is earned once. */
+  /* A match with several roads (js/war.js) played by one human: worth what the easiest of the rivals is worth. */
+  const alone = (w) => !!w.war && w.war.people === 1;
+  const easiest = (w) => { const me = w.war.human, team = w.war.seats[me].team; return Math.min(...w.war.seats.filter((s) => s.team !== team).map((s) => LOTS.ai[s.base.aiLevel] || 0)); };
   function worth(w, won, foe) {
     if (w.trial) return won ? (w.trial.first ? 0 : XP.trial.again) : w.trial.t >= XP.trial.after ? XP.trial.loss : 0;
+    if (alone(w)) return Math.round((won ? XP.ai.win : w.t >= XP.after ? XP.ai.loss : 0) * easiest(w));
     if (w.duel) return w.t < XP.after && (w.forfeit || !won) ? 0 : won ? XP.duel.win : XP.duel.loss;   // a duel given up at once brings nothing to either player
     return Math.round((won ? XP.ai.win : w.t >= XP.after ? XP.ai.loss : 0) * (LOTS.ai[foe.aiLevel] || 0));
   }
@@ -58,7 +62,7 @@ const MFProfile = (function () {
       if (w.sandbox || w.debugged) return null;
       const had = s.xp; read(); const from = Math.max(had, s.xp), won = w.winner === side, me = w.players[side], foe = w.players[side === 'left' ? 'right' : 'left'];   // read again: another window may have played
       if (!w.tutorial) {
-        s[w.trial ? 'trials' : w.duel ? 'duel' : 'ai'][won ? 'won' : 'lost']++;
+        s[w.trial ? 'trials' : w.duel && !alone(w) ? 'duel' : 'ai'][won ? 'won' : 'lost']++;
         s.time += Math.round(w.t); s.kills += me.tally.kills; s.towers += me.tally.towers; s.skies[me.faction] = (s.skies[me.faction] || 0) + 1;
         const n = worth(w, won, foe); s.xp += n; s.glory += n + (w.trial && won && w.trial.first ? XP.power : 0);   // the first win of a trial is paid by settle(), with the power
       }

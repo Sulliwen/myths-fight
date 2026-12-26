@@ -1,0 +1,103 @@
+/* =====================================================================
+ * Myths Fight 3D — roads3d.js
+ * Shows a match with several roads (js/war.js, docs/06 §2bis). The rest of the display only knows one road, `world`: here is what lets it go on.
+ *   - Every road keeps its own objects (creatures, buildings, shots, effects) in a group of its own. enter(r) hands them to render3d.js, with the world they belong to.
+ *   - The road in focus always lies at the origin, straight: aiming, cards, selection and HUD work on it as in a duel. The others, and the ground, are laid out around it.
+ *   - Changing the focus moves everything at once, camera included: nothing jumps on the screen. The camera then glides, if it was asked to.
+ * Loaded after powers3d.js and skills3d.js ; `world`, `MFUI` come from main3d.js.
+ * ===================================================================== */
+const War3D = (function () {
+  let war = null, seat = 0, focus = 0, list = [], first = null, glide = null, me = null;
+  const on = () => !!war, wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
+  const turn = (x, z, a) => ({ x: x * Math.cos(a) + z * Math.sin(a), z: z * Math.cos(a) - x * Math.sin(a) });   // as rotation.y
+  const toMap = (p, x, z) => { const q = turn(x, z, p.a); return { x: q.x + p.x, z: q.z + p.z }; }, toRoad = (p, x, z) => turn(x - p.x, z - p.z, -p.a);
+
+  /* The objects of one road, under the names render3d.js gives them. */
+  function hold() { return { U3: U3, B3: B3, P3: P3, BEAM3: BEAM3, CRI3: CRI3, WALL3: WALL3, GAZE3: GAZE3, COIL3: COIL3, DEAD3: DEAD3, PFX: PFX, sanc3: sanc3, selectables: selectables, powers: Powers3D, root: stage }; }
+  function fresh(powers) { return { U3: new Map(), B3: new Map(), P3: new Map(), BEAM3: new Map(), CRI3: new Map(), WALL3: new Map(), GAZE3: new Map(), COIL3: new Map(), DEAD3: [], PFX: { ring: [], debris: [], strike: [] }, sanc3: {}, selectables: [], powers: powers, root: new THREE.Group() }; }
+  function use(c) { U3 = c.U3; B3 = c.B3; P3 = c.P3; BEAM3 = c.BEAM3; CRI3 = c.CRI3; WALL3 = c.WALL3; GAZE3 = c.GAZE3; COIL3 = c.COIL3; DEAD3 = c.DEAD3; PFX = c.PFX; sanc3 = c.sanc3; selectables = c.selectables; Powers3D = c.powers; scene = c.root; }
+  function enter(r) { const c = list[r]; use(c); world = war.roads[r]; MFUI.controlledSide = c.side; roadMatrix = r === focus ? null : c.matrix; roadAside = r !== focus; }
+  function back() { enter(focus); scene = stage; }
+
+  function start(w, mySeat) {
+    stop(); war = w; seat = mySeat; me = w.seats[seat]; MFUI.seat = seat; first = hold(); focus = me.held[0]; glide = null;
+    list = w.roads.map((_, r) => {
+      const c = fresh(r ? makePowers3D(first.powers.shared) : first.powers), v = me.views[r]; c.side = v ? v.side : 'left'; c.place = w.map.place[r]; c.matrix = new THREE.Matrix4();
+      c.root.name = 'road' + r; stage.add(c.root); return c;
+    });
+    w.hook = (r) => { enter(r); simQuiet = quiet || r !== focus; };
+    lay(); back();
+  }
+  function stop() {
+    if (!war) return; war.hook = null;
+    for (const c of list) { stage.remove(c.root); c.root.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); }
+    war = me = null; list = []; roadMatrix = null; roadAside = false; MFUI.seat = null; use(first); scene = stage;
+  }
+  /* Where everything lies, seen from the road in focus. */
+  function lay() {
+    const f = list[focus].place;
+    list.forEach((c) => { const q = toRoad(f, c.place.x, c.place.z); c.root.position.set(q.x, 0, q.z); c.root.rotation.y = c.place.a - f.a; c.root.updateMatrix(); c.matrix.copy(c.root.matrix); });
+    if (TERRAIN.group) { const q = toRoad(f, 0, 0); TERRAIN.group.position.set(q.x, 0, q.z); TERRAIN.group.rotation.y = -f.a; }
+  }
+
+  /* Another road in focus. The camera keeps looking at the same spot ; `go`: then it glides to the road. */
+  function look(r, go) {
+    if (!war || !list[r]) return;
+    if (r !== focus) {
+      const a = list[focus].place, b = list[r].place, t = toMap(a, panX, panZ), q = toRoad(b, t.x, t.z);
+      camYaw = wrap(camYaw + a.a - b.a); panX = q.x; panZ = q.z; focus = r; lay(); back(); fitCamera();
+      const s = MFUI.selected; if (s && !war.roads[r].buildings.includes(s) && !war.roads[r].units.includes(s)) { MFUI.selected = null; MFUI.group = null; }
+      MFUI.abilityMode = null; Harmony3D.cancel(); MFUI.aim = null; hideGhost(); if (raHand) raHand = null;
+    }
+    const v = me.views[r], turned = Math.abs(camYaw) > 0.4;
+    glide = go ? { x: war.map.siege || war.map.double != null || turned ? framedPanX(v ? wx(v.sanctuaire.x) : 0, zoom) : panX, z: 0, yaw: 0 } : null;
+  }
+  /* The road the camera hangs over takes the focus by itself. */
+  function follow() {
+    if (glide || Harmony3D.busy() || MFUI.aim || MFUI.pull || MFUI.placing) return;
+    const t = toMap(list[focus].place, panX, panZ), far = (c) => { const q = toRoad(c.place, t.x, t.z); return Math.hypot(Math.max(0, Math.abs(q.x) - SANCTUARY_PAN), q.z); };
+    let best = focus, bd = far(list[focus]) - 2; list.forEach((c, r) => { const d = far(c); if (d < bd) { bd = d; best = r; } });
+    if (best !== focus) look(best, false);
+  }
+  /* How far the camera may go: the whole map. */
+  function clampView(maxX, maxZ) {
+    const f = list[focus].place, t = toMap(f, panX, panZ);
+    if (war.map.siege) { const d = Math.hypot(t.x, t.z), max = 62; if (d > max) { t.x *= max / d; t.z *= max / d; } }
+    else {
+      const xs = list.map((c) => c.place.x), zs = list.map((c) => c.place.z);
+      t.x = clamp(t.x, Math.min(...xs) - maxX, Math.max(...xs) + maxX); t.z = clamp(t.z, Math.min(...zs) - maxZ, Math.max(...zs) + maxZ);
+    }
+    const q = toRoad(f, t.x, t.z); panX = q.x; panZ = q.z;
+  }
+
+  /* Every road drawn, the one in focus last: it leaves its own objects in place for the rest of the image. */
+  function sync(t, dt, rdt) {
+    if (glide) {
+      const k = 1 - Math.exp(-6 * rdt); panX += (glide.x - panX) * k; panZ += (glide.z - panZ) * k; camYaw += (glide.yaw - camYaw) * k;
+      if (Math.abs(glide.x - panX) + Math.abs(glide.z - panZ) + Math.abs(glide.yaw - camYaw) * 20 < 0.05) glide = null; fitCamera();
+    } else follow();
+    for (let r = 0; r < list.length; r++) if (r !== focus) one(r, t, dt);
+    one(focus, t, dt); back();
+  }
+  function one(r, t, dt) {
+    enter(r); const g = list[r].root, x = g.position.x, z = g.position.z, a = g.rotation.y;
+    g.position.set(0, 0, 0); g.rotation.y = 0; g.updateMatrixWorld();   // bones and hands are read where they would be on the road in focus
+    syncScene(world, t, dt); updateProjFX(dt);
+    for (const side of ['left', 'right']) sanc3[side].group.visible = !twin(r, side) && !world.players[side].out;
+    g.position.set(x, 0, z); g.rotation.y = a;
+  }
+  /* The Sanctuary of a player with two roads is drawn once. */
+  const twin = (r, side) => war.seats[war.map.roads[r][side === 'left' ? 0 : 1]].held[0] !== r;
+  /* Does something on every other road: life bars. */
+  function others(fn) { for (let r = 0; r < list.length; r++) if (r !== focus) { enter(r); fn(); } back(); }
+  function each(fn) { if (!war) { fn(); return; } for (let r = 0; r < list.length; r++) { enter(r); fn(); } back(); }
+
+  let quiet = false;
+  function step(dt, hush) { quiet = !!hush; stepWar(war, dt); back(); simQuiet = !!hush; }
+  /* The road under a point of the ground given on the road in focus (simulation units), or -1 when it is that one. */
+  function roadAt(x, y) {
+    if (!war || (Math.abs(wz(y)) < MAP_WORLD_D_HALF + 1 && Math.abs(wx(x)) < MAP_WORLD_W / 2)) return -1;
+    const t = toMap(list[focus].place, wx(x), wz(y)); return list.findIndex((c, r) => { const q = toRoad(c.place, t.x, t.z); return r !== focus && Math.abs(q.z) < MAP_WORLD_D_HALF && Math.abs(q.x) < MAP_WORLD_W / 2; });
+  }
+  return { on, start, stop, look, sync, step, others, each, clampView, roadAt, lay, war: () => war, seat: () => seat, me: () => me, focus: () => focus, halt: () => { glide = null; }, home: () => { if (war) look(me.held.find((r) => !war.roads[r].shut) != null ? me.held.find((r) => !war.roads[r].shut) : me.held[0], false); } };
+})();

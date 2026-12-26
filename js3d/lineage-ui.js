@@ -184,7 +184,7 @@ const LineageUI = (function () {
   const skillsFor = (e) => (e.type === 'recruit' ? bornSkills(world.players[e.side], e.creatureId, e.rankNum) : e.skills) || [];
   /* Opens the tree of a lineage: an icon, its name in the tip. */
   const treeBtn = (r) => `<button type="button" class="mfh-seetree" data-act="tree" data-id="${r}" aria-label="${esc(tr("Voir l'arbre"))}" data-tip="${esc(tr("Voir l'arbre"))}">${TREE}</button>`;
-  const treeOf = (e) => (e.type === 'recruit' && e.side === player().side && trees().indexOf(e.creatureId) >= 0 ? treeBtn(e.creatureId) : '');
+  const treeOf = (e) => (e.type === 'recruit' && isMine(e) && trees().indexOf(e.creatureId) >= 0 ? treeBtn(e.creatureId) : '');
   const note = (e) => { const l = skillsFor(e); return l.length ? `<div class="mfh-skills" role="group" aria-label="${esc(tr('Compétences'))}">${l.map((id) => `<span tabindex="0" data-tip="${esc(skillsOf(e.creatureId)[id].nom() + '\n' + skillText(e.creatureId, id))}">${TreeArt.medal(skillsOf(e.creatureId)[id].icon, SKILL_TREE[id].rank, 'own')}</span>`).join('')}</div>` : ''; };
   /* The end of a match: what the lineages have learnt, and the powers and artefacts laid. */
   const gained = (w) => {

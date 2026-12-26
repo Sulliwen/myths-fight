@@ -228,19 +228,37 @@ function terrainLayout() {
     plaza: { hx: 7.5, hz: 6.8 },
   };
 }
+/* Several roads (js/war.js, docs/06 §2bis): each one is laid out like that of a duel, in its own coordinates. Every spot of the map belongs to the nearest road.
+ * world.war.map.place: where each road lies (x, z) and how it is turned (a), as rotation.y. Between two parallel roads runs a second river (L.between: distance to it). */
+function terrainRoads(world) {
+  const biome = (id, or) => TERRAIN_BIOMES[id] || TERRAIN_BIOMES[or], make = (w, p) => ({ x: p.x, z: p.z, a: p.a, c: Math.cos(p.a), s: Math.sin(p.a), BL: biome(w.players.left.faction, 'olympe'), BR: biome(w.players.right.faction, 'asgard') });
+  return world.war ? world.war.roads.map((w, r) => make(w, world.war.map.place[r])) : [make(world, { x: 0, z: 0, a: 0 })];
+}
+function terrainLocal(x, z, L) {
+  if (L.roads.length === 1) return { x: x, z: z, r: 0 };
+  let best = null, bd = 1e9;
+  L.roads.forEach((R, r) => {
+    const dx = x - R.x, dz = z - R.z, lx = dx * R.c - dz * R.s, lz = dz * R.c + dx * R.s, e = Math.max(0, Math.abs(lx) - MAP_WORLD_W / 2), d = e * e + lz * lz;
+    if (d < bd) { bd = d; best = { x: lx, z: lz, r: r }; }
+  });
+  return best;
+}
 function riverX(z) { return 1.6 * Math.sin(z * 0.07) + 0.8 * Math.sin(z * 0.17 + 1.0) - 0.67; }   // riverX(0) ≈ 0
-function terrainHeight(x, z, L) {
+function terrainHeight(gx, gz, L) {
+  const at = terrainLocal(gx, gz, L), x = at.x, z = at.z, mid = L.between ? L.between(gx, gz) : 1e9;   // mid: distance to the river between two roads
   const dx = Math.max(0, Math.abs(x) - L.flatX), dz = Math.max(0, Math.abs(z) - L.flatZ);
   const d = Math.hypot(dx, dz);
   let h = 0;
   if (d > 0) {
     const t = _sm(0, 26, d);
-    h = t * (2.5 + 11 * _fbm(x * 0.028 + 3, z * 0.028 + 9, 1)) + _sm(20, 70, d) * 10 * _fbm(x * 0.012, z * 0.012, 4);
+    h = t * (2.5 + 11 * _fbm(gx * 0.028 + 3, gz * 0.028 + 9, 1)) + _sm(20, 70, d) * 10 * _fbm(gx * 0.012, gz * 0.012, 4);
   }
   // river valley (centre, along Z) — carved through the flat area too (no unit/building stands there)
   const ad = Math.abs(x - riverX(z)), vw = 4.4 + 0.35 * Math.max(0, Math.abs(z) - L.flatZ);
   const bank = 1 - _sm(1.7, vw, ad);
   if (bank > 0) h = h * (1 - bank) - 1.15 * bank;
+  const b2 = 1 - _sm(1.5, 2.9 + 0.35 * dx, mid);
+  if (b2 > 0) h = Math.min(h, h * (1 - b2) - 1.15 * b2);
   return h;
 }
 function _inZone(x, z, L, m) { for (const r of L.zones) if (x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && z < r.z1 + m) return true; return false; }
@@ -249,28 +267,33 @@ function _inPlaza(x, z, L, m) { for (const s of L.sanc) if (Math.abs(x - s) < L.
 /* --- Build / rebuild for a faction pair --- */
 function ensureTerrain(world) {
   const lf = world.players.left.faction, rf = world.players.right.faction;
-  const key = lf + '|' + rf;
+  const roads = terrainRoads(world), war = world.war, key = war ? war.kind + '|' + war.seats.map((s) => s.base.faction).join('|') : lf + '|' + rf;
   if (TERRAIN.key === key) return;
   disposeTerrain();
   TERRAIN.key = key;
   const t0 = (typeof performance !== 'undefined') ? performance.now() : 0;
-  const BL = TERRAIN_BIOMES[lf] || TERRAIN_BIOMES.olympe, BR = TERRAIN_BIOMES[rf] || TERRAIN_BIOMES.asgard;
-  const L = terrainLayout();
+  const BL = roads[0].BL, BR = roads[0].BR, L = terrainLayout(); L.roads = roads;
+  const span = (k) => { const l = roads.map((R) => R[k]); return [(Math.min(...l) + Math.max(...l)) / 2, (Math.max(...l) - Math.min(...l)) / 2]; }, [mx, ex] = span('x'), [mz, ez] = span('z');   // middle and half size of the lot of roads
+  const mids = war && war.map.rows ? roads.slice(1).map((R, i) => (R.z + roads[i].z) / 2) : [];
+  const wave = (x) => 0.7 * Math.sin(x * 0.09) + 0.4 * Math.sin(x * 0.21 + 2);
+  if (mids.length) L.between = (x, z) => Math.min(...mids.map((m) => Math.abs(z - m - wave(x))));
+  const RM = roads.map((R) => _tm(R.x, 0, R.z, 0, R.a, 0));   // from a road to the map
   const seed = (Object.keys(TERRAIN_BIOMES).indexOf(lf) + 1) * 31 + (Object.keys(TERRAIN_BIOMES).indexOf(rf) + 1) * 7;
   const grp = new THREE.Group(); grp.name = 'terrain';
   // side weight: 0 = left biome, 1 = right biome (noisy frontier following the river)
-  const sideW = (x, z) => _sm(-2.5, 2.5, x - riverX(z) + (_fbm(z * 0.06, 1.3, 21) - 0.5) * 3);
-  const pal = (key, x, z, i) => {   // blended palette colour
-    const w = sideW(x, z), a = BL[key], b = BR[key];
+  const sideR = (x, z) => _sm(-2.5, 2.5, x - riverX(z) + (_fbm(z * 0.06, 1.3, 21) - 0.5) * 3);
+  const palR = (r, key, x, z, i) => {   // blended palette colour, on road r
+    const w = sideR(x, z), a = roads[r].BL[key], b = roads[r].BR[key];
     const ca = _col(Array.isArray(a) ? a[i % a.length] : a), cb = _col(Array.isArray(b) ? b[i % b.length] : b);
     return w <= 0 ? ca : w >= 1 ? cb : ca.lerp(cb, w);
   };
+  const biomeAt = (l) => (sideR(l.x, l.z) < 0.5 ? roads[l.r].BL : roads[l.r].BR);
   const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   TERRAIN.mats = [vcMat];
 
   /* 1) Ground heightfield (non-uniform grid: fine near the playable area, coarse far away) */
-  const axis = (lim, fine, cut) => { const a = []; for (let v = -lim; v <= lim + 1e-6;) { a.push(v); v += Math.abs(v) < cut ? fine : fine * 2.2; } return a; };
-  const xs = axis(150, 1.6, L.flatX + 10), zs = axis(110, 1.6, L.flatZ + 10);
+  const axis = (lim, fine, cut, mid) => { const a = []; for (let v = -lim; v <= lim + 1e-6;) { a.push(mid ? v + mid : v); v += Math.abs(v) < cut ? fine : fine * 2.2; } return a; };
+  const xs = axis(150 + ex, 1.6, L.flatX + 10 + ex, mx), zs = axis(110 + ez, 1.6, L.flatZ + 10 + ez, mz);
   const pos = [], nx = xs.length, nz = zs.length;
   const V = (i, j) => {   // jittered vertex (deterministic), height from terrainHeight
     let x = xs[i], z = zs[j];
@@ -288,9 +311,10 @@ function ensureTerrain(world) {
     const p = gGeo.attributes.position, nrm = gGeo.attributes.normal, n = p.count, c = new Float32Array(n * 3);
     const tmp = new THREE.Color();
     for (let f = 0; f < n; f += 3) {
-      const x = (p.getX(f) + p.getX(f + 1) + p.getX(f + 2)) / 3, y = (p.getY(f) + p.getY(f + 1) + p.getY(f + 2)) / 3, z = (p.getZ(f) + p.getZ(f + 1) + p.getZ(f + 2)) / 3;
+      const gx = (p.getX(f) + p.getX(f + 1) + p.getX(f + 2)) / 3, y = (p.getY(f) + p.getY(f + 1) + p.getY(f + 2)) / 3, gz = (p.getZ(f) + p.getZ(f + 1) + p.getZ(f + 2)) / 3;
+      const l = terrainLocal(gx, gz, L), x = l.x, z = l.z, pal = (key, x, z, i) => palR(l.r, key, x, z, i);
       const ny = nrm.getY(f);
-      const patch = _fbm(x * 0.07, z * 0.07, 31);
+      const patch = _fbm(gx * 0.07, gz * 0.07, 31);
       const gi = patch < 0.42 ? 2 : patch > 0.6 ? 1 : 0;
       tmp.copy(pal('grass', x, z, gi));
       if (patch > 0.68) tmp.lerp(pal('earth', x, z, 0), 0.25);                   // dry/bare patches
@@ -300,7 +324,7 @@ function ensureTerrain(world) {
       if (_inPlaza(x, z, L, 1.2)) tmp.lerp(pal('earth', x, z, 0), 0.4);
       if (y < -0.25) tmp.lerp(pal('bed', x, z, 0), clamp(-y / 0.9, 0, 1));            // river banks / bed
       if (ny < 0.82 && y > 0.3) tmp.lerp(pal('cliff', x, z, f % 2), clamp((0.82 - ny) * 4, 0, 1));   // steep → rock
-      const snowH = (sideW(x, z) < 0.5 ? BL : BR).snowH;
+      const snowH = biomeAt(l).snowH;
       if (y > snowH + (_vn(x * 0.2, z * 0.2, 41) - 0.5) * 2.5 && ny > 0.6) tmp.lerp(pal('snow', x, z, 0), 0.9);
       const inPlay = Math.abs(x) < L.flatX && Math.abs(z) < L.flatZ;
       const k = 1 + (_th(f, 7, 3) - 0.5) * (inPlay ? 0.05 : 0.1);
@@ -312,7 +336,8 @@ function ensureTerrain(world) {
   grp.add(ground);
 
   /* 2) Lane: dirt road with ragged verges and two darker ruts (y = 0.015, above the ground) */
-  {
+  for (let R = 0; R < roads.length; R++) {
+    const pal = (key, x, z, i) => palR(R, key, x, z, i);
     const rp = [], rh = L.roadHalf, x0 = -L.roadEnd, x1 = L.roadEnd, step = 1.0;
     const rows = [-1, -0.72, -0.45, -0.2, 0, 0.2, 0.45, 0.72, 1];
     const edge = (x, s) => rh + (_fbm(x * 0.35, s * 5, 51) - 0.5) * 0.9;   // ragged verge
@@ -329,15 +354,18 @@ function ensureTerrain(world) {
       if (az > 0.86) base.lerp(pal('grass', cx, cz, 0), 0.25);                           // verge
       return base;
     }, 0.035, 62);
-    const road = new THREE.Mesh(painted, vcMat); road.receiveShadow = true; road.name = 'terrainRoad';
+    const road = new THREE.Mesh(painted, vcMat); road.receiveShadow = true; road.name = 'terrainRoad'; if (R || war) road.applyMatrix4(RM[R]);
     grp.add(road);
   }
 
   /* 3) Static decals: paved plazas + paved road ends (slabs), bridge, build-zone corner posts */
   {
-    const parts = [], rnd = makeRNG(seed * 13 + 5);
+    const all = [], rnd = makeRNG(seed * 13 + 5);
+    roads.forEach((road, R) => {
+    const parts = [], BL = road.BL, BR = road.BR, twin = (si) => war && war.seats[war.map.roads[R][si]].held[0] !== R;   // the square of a Sanctuary shared by two roads is paved once
     // slabs around each sanctuary and along the road from the base (fading out toward the front)
     L.sanc.forEach(function (sx, si) {
+      if (twin(si)) return;
       const B = si ? BR : BL, dir = si ? -1 : 1, slabCol = B.slab, sz = 1.3, gap = 0.09;
       for (let gx = -L.plaza.hx - 6; gx <= L.plaza.hx + 14; gx += sz) for (let gz = -L.plaza.hz; gz <= L.plaza.hz; gz += sz) {
         const x = sx + dir * gx, z = gz + ((Math.round(gx / sz) % 2) ? sz / 2 : 0) * 0;
@@ -366,19 +394,32 @@ function ensureTerrain(world) {
         parts.push({ g: _paint(_box(1.0, 1.6, 1.0), stone2, 0.1, 5), m: _tm(bx, -0.9, s * (rh * 0.5)) });   // piers
       }
     }
-    const deco = new THREE.Mesh(_merge(parts), vcMat); deco.receiveShadow = true; deco.castShadow = true; deco.name = 'terrainDecals';
+    for (const q of parts) all.push(war ? { g: q.g, m: RM[R].clone().multiply(q.m) } : q);
+    });
+    const deco = new THREE.Mesh(_merge(all), vcMat); deco.receiveShadow = true; deco.castShadow = true; deco.name = 'terrainDecals';
     grp.add(deco);
   }
 
   /* 4) River water (opaque, low, follows riverX) */
   {
     const wp = [], w = 1.9, y = -0.5, step = 2;
-    for (let z = -110; z < 110; z += step) {
+    const band = (A, B, C, D) => wp.push(...A, ...C, ...B, ...B, ...C, ...D);
+    if (!war) for (let z = -110; z < 110; z += step) {
       const za = z, zb = z + step, xa = riverX(za), xb = riverX(zb);
       const wa = w + 0.04 * Math.max(0, Math.abs(za) - L.flatZ), wb = w + 0.04 * Math.max(0, Math.abs(zb) - L.flatZ);
       const ha = Math.max(y, terrainHeight(xa, za, L) + 0.62), hb = Math.max(y, terrainHeight(xb, zb, L) + 0.62);
       const A = [xa - wa, ha, za], Bq = [xa + wa, ha, za], C = [xb - wb, hb, zb], D = [xb + wb, hb, zb];
       wp.push(...A, ...C, ...Bq, ...Bq, ...C, ...D);
+    }
+    else {
+      roads.forEach((R, r) => { for (let z = -110; z < 110; z += step) {   // across each road, as far as the land that belongs to it
+        const pt = (q, side) => { const x = riverX(q), k = side * (w + 0.04 * Math.max(0, Math.abs(q) - L.flatZ)), g = (u) => [R.x + u * R.c + q * R.s, R.z + q * R.c - u * R.s], c = g(x), e = g(x + k); return [e[0], Math.max(y, terrainHeight(c[0], c[1], L) + 0.62), e[1], terrainLocal(c[0], c[1], L).r === r]; };
+        const a = pt(z, -1), b = pt(z, 1), c = pt(z + step, -1), d = pt(z + step, 1); if (a[3] || c[3]) band(a.slice(0, 3), b.slice(0, 3), c.slice(0, 3), d.slice(0, 3));
+      } });
+      for (const m of mids) for (let x = mx - 140 - ex; x < mx + 140 + ex; x += step) {   // between two roads
+        const pt = (q, side) => { const z = m + wave(q), k = 1.65 + 0.04 * Math.max(0, Math.abs(q - mx) - L.flatX); return [q, Math.max(y, terrainHeight(q, z, L) + 0.62), z + side * k]; };
+        band(pt(x, -1), pt(x + step, -1), pt(x, 1), pt(x + step, 1));
+      }
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3));
     const wcol = _mix(_col('#3f88b0'), _col('#4b98b8'), 0.5);
@@ -393,50 +434,52 @@ function ensureTerrain(world) {
   const push = (side, kind, near, it) => { const k = side + '|' + kind + '|' + (near ? 1 : 0); (inst[k] = inst[k] || []).push(it); };
   {
     const rnd = makeRNG(seed * 101 + 9), cell = 2.5;
-    for (let gx = -130; gx < 130; gx += cell) for (let gz = -95; gz < 95; gz += cell) {
-      const x = gx + rnd() * cell, z = gz + rnd() * cell;
+    for (let gx = mx - ex - 130; gx < mx + ex + 130; gx += cell) for (let gz = mz - ez - 95; gz < mz + ez + 95; gz += cell) {
+      const X = gx + rnd() * cell, Z = gz + rnd() * cell, l = terrainLocal(X, Z, L), x = l.x, z = l.z, at = (y) => ({ x: X, z: Z, y: y });
       const r1 = rnd(), r2 = rnd(), r3 = rnd();
       const ax = Math.abs(x), az = Math.abs(z);
       if (az < L.roadHalf + 1.0 && ax < L.roadEnd + 3) continue;               // lane + verge
       if (_inZone(x, z, L, 1.2) || _inPlaza(x, z, L, 1.0)) continue;           // build zones + sanctuary plazas
       const rd = Math.abs(x - riverX(z));
-      const side = sideW(x, z) < 0.5 ? 0 : 1, B = side ? BR : BL;
-      const h = terrainHeight(x, z, L);
+      const side = l.r * 2 + (sideR(x, z) < 0.5 ? 0 : 1), B = biomeAt(l);
+      const h = terrainHeight(X, Z, L), mid = L.between ? L.between(X, Z) : 1e9;
       const inPlay = ax < L.flatX && az < L.flatZ;
       const out = Math.max(0, Math.max(ax - L.flatX, az - L.flatZ));         // distance outside the playable area
-      const far = Math.hypot(x, z * 1.4) > 112;   // beyond: fog + mountains do the job
+      const far = Math.hypot(Math.max(0, Math.abs(X - mx) - ex), Math.max(0, Math.abs(Z - mz) - ez) * 1.4) > 112;   // beyond: fog + mountains do the job
       if (far) continue;
       const near = ax < 64 && az < 32;
-      if (rd < 2.6) { if (r1 < 0.35 && h > -0.9) push(side, 'reed', near, { x, z, y: h, s: 0.8 + r2 * 0.5, ry: r3 * 6.28 }); continue; }
+      if (mid < 2) { if (r1 < 0.22 && mid > 1.4) push(side, 'reed', near, Object.assign(at(h), { s: 0.8 + r2 * 0.5, ry: r3 * 6.28 })); continue; }
+      if (rd < 2.6) { if (r1 < 0.35 && h > -0.9) push(side, 'reed', near, { x: X, z: Z, y: h, s: 0.8 + r2 * 0.5, ry: r3 * 6.28 }); continue; }
       if (rd < 3.6 && az < L.roadHalf + 2) continue;                          // bridge heads
       // trees: forest belt around the playable area, sparse groves in the side fields, none in front of the lane
-      let pTree = inPlay ? (az > L.flatZ - 2.5 ? 0.18 : (ax < 15 && az > 9.5 ? 0.06 : 0.0)) : (0.22 + 0.4 * _sm(0, 10, out) - 0.25 * _sm(24, 40, out)) * (0.45 + 0.9 * _fbm(x * 0.05, z * 0.05, 91));
+      let pTree = inPlay ? (az > L.flatZ - 2.5 ? 0.18 : (ax < 15 && az > 9.5 ? 0.06 : 0.0)) : (0.22 + 0.4 * _sm(0, 10, out) - 0.25 * _sm(24, 40, out)) * (0.45 + 0.9 * _fbm(X * 0.05, Z * 0.05, 91));
       if (ax > L.roadEnd - 2 && ax < L.flatX + 6 && az < L.plaza.hz + 4) pTree *= 0.3;   // keep the sanctuary backdrop airy
       if (r1 < pTree) {
         const kind = B.trees[r2 < 0.6 ? 0 : 1];
-        push(side, kind, near, { x, z, y: h - 0.05, s: 1.0 + r3 * 0.6 + (inPlay ? 0 : 0.25), ry: r2 * 40 });
+        push(side, kind, near, { x: X, z: Z, y: h - 0.05, s: 1.0 + r3 * 0.6 + (inPlay ? 0 : 0.25), ry: r2 * 40 });
         continue;
       }
       const tRock = pTree + (inPlay ? 0.04 : 0.07), tBush = tRock + (inPlay ? 0.07 : 0.12), tRuin = tBush + (inPlay ? 0.012 : 0.006);
-      if (r1 < tRock) { push(side, 'rock', near, { x, z, y: h - 0.08, s: 0.6 + r2 * 1.2, ry: r3 * 6.28 }); continue; }
-      if (r1 < tBush) { push(side, 'bush', near, { x, z, y: h - 0.05, s: 0.7 + r2 * 0.6, ry: r3 * 6.28 }); continue; }
-      if (r1 < tRuin) { push(side, B.ruin, near, { x, z, y: h - 0.05, s: 0.85 + r2 * 0.4, ry: r3 * 6.28 }); continue; }
-      if (out < 14 && r1 < tRuin + (inPlay ? 0.2 : 0.4)) push(side, 'tuft', near, { x, z, y: h, s: 0.8 + r2 * 0.8, ry: r3 * 6.28 });
+      if (r1 < tRock) { push(side, 'rock', near, { x: X, z: Z, y: h - 0.08, s: 0.6 + r2 * 1.2, ry: r3 * 6.28 }); continue; }
+      if (r1 < tBush) { push(side, 'bush', near, { x: X, z: Z, y: h - 0.05, s: 0.7 + r2 * 0.6, ry: r3 * 6.28 }); continue; }
+      if (r1 < tRuin) { push(side, B.ruin, near, { x: X, z: Z, y: h - 0.05, s: 0.85 + r2 * 0.4, ry: r3 * 6.28 }); continue; }
+      if (out < 14 && r1 < tRuin + (inPlay ? 0.2 : 0.4)) push(side, 'tuft', near, { x: X, z: Z, y: h, s: 0.8 + r2 * 0.8, ry: r3 * 6.28 });
     }
     // extra tufts / pebbles along the lane verges (life at the lane edge, all low → never hide a unit)
-    for (let x = -L.roadEnd; x < L.roadEnd; x += 1.1) for (const s of [-1, 1]) {
+    for (let R = 0; R < roads.length; R++) for (let x = -L.roadEnd; x < L.roadEnd; x += 1.1) for (const s of [-1, 1]) {
       const r1 = rnd(), r2 = rnd(); const z = s * (L.roadHalf + 0.3 + r2 * 1.4);
       if (_inZone(x, z, L, 0.6) || _inPlaza(x, z, L, 0.3) || Math.abs(x - riverX(z)) < 4.2) continue;
-      const side = sideW(x, z) < 0.5 ? 0 : 1;
-      if (r1 < 0.22) push(side, 'tuft', true, { x, z, y: 0, s: 0.7 + r2 * 0.6, ry: r1 * 20 });
-      else if (r1 < 0.4) push(side, 'rock', true, { x, z, y: -0.05, s: 0.3 + r2 * 0.35, ry: r1 * 20 });
+      const Q = roads[R], X = Q.x + x * Q.c + z * Q.s, Z = Q.z + z * Q.c - x * Q.s; if (war && terrainLocal(X, Z, L).r !== R) continue;
+      const side = R * 2 + (sideR(x, z) < 0.5 ? 0 : 1);
+      if (r1 < 0.22) push(side, 'tuft', true, { x: X, z: Z, y: 0, s: 0.7 + r2 * 0.6, ry: r1 * 20 });
+      else if (r1 < 0.4) push(side, 'rock', true, { x: X, z: Z, y: -0.05, s: 0.3 + r2 * 0.35, ry: r1 * 20 });
     }
   }
   const geoCache = {};
   let nInst = 0;
   for (const key in inst) {
-    const [sideS, kind, nearS] = key.split('|'), side = +sideS, B = side ? BR : BL, list = inst[key];
-    const gk = (side ? 'R' : 'L') + kind;
+    const [sideS, kind, nearS] = key.split('|'), side = +sideS, B = side % 2 ? roads[side >> 1].BR : roads[side >> 1].BL, list = inst[key];
+    const gk = side + kind;
     if (!geoCache[gk]) { const fn = TERRAIN_PROPS[kind]; geoCache[gk] = fn ? fn(B) : null; }
     if (!geoCache[gk]) continue;
     const im = new THREE.InstancedMesh(geoCache[gk], vcMat, list.length);
@@ -457,8 +500,8 @@ function ensureTerrain(world) {
     const parts = [], rnd = makeRNG(seed * 7 + 3), N = 46;
     for (let i = 0; i < N; i++) {
       const a = (i / N) * Math.PI * 2 + (rnd() - 0.5) * 0.08;
-      const rr = 118 + rnd() * 26, x = Math.cos(a) * rr, z = Math.sin(a) * rr * 0.92;
-      const B = x < 0 ? BL : BR;
+      const rr = 118 + rnd() * 26, x = mx + Math.cos(a) * (rr + ex), z = mz + Math.sin(a) * (rr * 0.92 + ez);
+      const B = war ? biomeAt(terrainLocal(x, z, L)) : x < 0 ? BL : BR;
       const H = 16 + rnd() * 26, R = 13 + rnd() * 10;
       const mesa = B === TERRAIN_BIOMES.khemet && rnd() < 0.55;
       const geo = mesa ? _jitter(new THREE.CylinderGeometry(R * 0.55, R, H * 0.45, 7, 2), 1.4, i) : _jitter(new THREE.ConeGeometry(R, H, 7, 3), 1.8, i);
@@ -476,7 +519,7 @@ function ensureTerrain(world) {
     for (let i = 0; i < 26; i++) {
       const a = (i / 26) * Math.PI * 2 + (i % 5) * 0.12, rr = 135 + (i * 17 % 34), puffs = 3 + (i % 3);
       for (let j = 0; j < puffs; j++) cparts.push({ g: _paint(new THREE.IcosahedronGeometry(6 + (i + j) % 5, 1), '#eef3f8', 0.05, i * 10 + j),
-        m: _tm(Math.cos(a) * rr + (j - puffs / 2) * 7, 30 + (i * 11 % 20) + ((i + j) % 3) * 2, Math.sin(a) * rr + ((i * j) % 3) * 5, 0, a, 0, 1.5, 0.5, 1.1) });
+        m: _tm(mx + Math.cos(a) * (rr + ex) + (j - puffs / 2) * 7, 30 + (i * 11 % 20) + ((i + j) % 3) * 2, mz + Math.sin(a) * (rr + ez) + ((i * j) % 3) * 5, 0, a, 0, 1.5, 0.5, 1.1) });
     }
     const cloud = new THREE.Mesh(_merge(cparts), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: new THREE.Color('#5a6470') }));
     cloud.name = 'terrainClouds'; grp.add(cloud); TERRAIN.mats.push(cloud.material);
@@ -490,21 +533,21 @@ function ensureTerrain(world) {
     const g2 = cv.getContext('2d'), grd = g2.createLinearGradient(0, 0, 0, 256);
     grd.addColorStop(0, '#' + sk[0].getHexString()); grd.addColorStop(0.55, '#' + sk[1].getHexString()); grd.addColorStop(1, '#' + sk[2].getHexString());
     g2.fillStyle = grd; g2.fillRect(0, 0, 8, 256);
-    if (scene.background && scene.background.dispose) scene.background.dispose();
-    scene.background = new THREE.CanvasTexture(cv);
+    if (stage.background && stage.background.dispose) stage.background.dispose();
+    stage.background = new THREE.CanvasTexture(cv);
     const fog = _mix(raw(BL.fog), raw(BR.fog), 0.5);
-    scene.fog.color.copy(fog); scene.fog.near = 70; scene.fog.far = 210;
+    stage.fog.color.copy(fog); stage.fog.near = 70 + ez; stage.fog.far = 210 + ez + ex;
     if (typeof hemiLight !== 'undefined' && hemiLight) hemiLight.groundColor.copy(_mix(raw(BL.grass[0]), raw(BR.grass[0]), 0.5).multiplyScalar(0.6));
   }
 
-  scene.add(grp);
-  TERRAIN.group = grp;
+  stage.add(grp);
+  TERRAIN.group = grp; if (war) War3D.lay();
   let tris = 0; grp.traverse(function (o) { if (o.isMesh) tris += (o.geometry.attributes.position.count / 3) * (o.isInstancedMesh ? o.count : 1); });
   TERRAIN.stats = { ms: Math.round(((typeof performance !== 'undefined') ? performance.now() : 0) - t0), instances: nInst, meshes: grp.children.length, tris: Math.round(tris) };
 }
 function disposeTerrain() {
   if (!TERRAIN.group) return;
-  scene.remove(TERRAIN.group);
+  stage.remove(TERRAIN.group);
   const seen = new Set();
   TERRAIN.group.traverse(function (o) { if (o.isMesh && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); } });
   for (const m of (TERRAIN.mats || [])) m.dispose();

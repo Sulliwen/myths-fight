@@ -7,7 +7,7 @@
 const ORDERS = (function () {
   const finite = (v) => (typeof v === 'number' && isFinite(v) ? v : undefined);
   const NO = { ok: false };
-  const mine = (list, p, id) => list.find((e) => e.id === id && !e.dead && e.side === p.side);
+  const mine = (list, p, id) => list.find((e) => e.id === id && !e.dead && owns(p, e));
   const building = (w, p, id) => mine(w.buildings, p, id);
   const homes = (w, p, ids) => (Array.isArray(ids) ? ids : []).map((id) => building(w, p, id)).filter(Boolean);
   const power = (p, i) => (Number.isInteger(i) && powerDef(p, i) ? i : -1);

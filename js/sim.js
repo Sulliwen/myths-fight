@@ -54,13 +54,20 @@ function spellsDebug(p) { return p && !p.isAI && !p.lesson && !p.duel && typeof 
 
 function opposite(side) { return side === 'left' ? 'right' : 'left'; }
 
+/* --- Several roads (js/war.js, docs/06 §2bis) --- Each road is a world like that of a duel, with one player at each end (world.players). In a duel, the three functions below find that player.
+ * With teams, an ally may also act on the road (world.crew: the player of the road first, then the allies) and `seat` tells whose a building, a creature or a power is. */
+function ownerOf(world, o) { return world.war && o.seat != null ? world.war.seats[o.seat].views[world.road] : world.players[o.side]; }
+function crewOf(world, side) { return world.crew ? world.crew[side] : world.players && world.players[side] ? [world.players[side]] : []; }
+function owns(p, e) { return e.side === p.side && (p.seat == null || e.seat === p.seat); }
+
 /* --- Zone de construction : placement libre façon RTS (voir BUILD_ZONE dans data.js) --- */
 function inBuildZone(side, x, y, type) {
   for (const z of buildZonesFor(side, type)) if (x >= z.x0 && x <= z.x1 && y >= z.y0 && y <= z.y1) return true;
   return false;
 }
 function canPlaceBuilding(world, p, type, x, y, facing) {
-  if (!inBuildZone(p.side, x, y, type)) return { ok: false, why: 'Hors de ta zone' };
+  if (p.guest) return ALLY_ROAD;
+  if (!inBuildZone(p.side, x, y, type) || (world.strip && y < LANE_Y - CFG.separation.laneHalf)) return { ok: false, why: 'Hors de ta zone' };
   // une tour posée entre les deux zones (sur la route) ne doit pas entrer dans le Sanctuaire
   if (!inBuildZone(p.side, x, y) && Math.abs(x - p.sanctuaire.x) < CFG.tower.sancClearX) return { ok: false, why: 'Trop proche du Sanctuaire' };
   const span = buildingSpan(facing);
@@ -72,6 +79,7 @@ function canPlaceBuilding(world, p, type, x, y, facing) {
   }
   return { ok: true };
 }
+const ALLY_ROAD = { ok: false, why: 'Cette route est celle de votre allié' };
 // Placement automatique (IA) : grille au pas d'emprise, colonne par colonne DEPUIS SA BASE vers l'avant ;
 // dans une colonne, rangées du couloir vers l'extérieur, en alternant zone haute / zone basse (camp équilibré).
 // Déterministe (ordre fixe, aucun aléa).
@@ -128,7 +136,7 @@ function makePlayer(side, isAI, faction, aiLevel) {
  * opts.trees (and opts.rightTrees online): levels of the lineage cards, by lineage (docs/24, js/skills.js). */
 function makeWorld(seed, leftFaction, rightFaction, aiLevel, opts) {
   const sandbox = !!(opts && opts.sandbox), duel = !!(opts && opts.duel);
-  if (duel) _uid = 1;   // orders name creatures and buildings by id: both computers must count alike
+  if (duel && !opts.bare) _uid = 1;   // orders name creatures and buildings by id: both computers must count alike
   const world = {
     t: 0, rng: makeRNG(seed || 1), sandbox: sandbox, fog: !!(opts && opts.fog),
     players: {
@@ -139,6 +147,7 @@ function makeWorld(seed, leftFaction, rightFaction, aiLevel, opts) {
     push: { left: 0, right: 0 },   // how far each side ever got from its own Sanctuary (docs/17 « Butin »)
     state: 'playing', winner: null,
   };
+  if (opts && opts.bare) return world;   // one road of several: its players come from js/war.js
   // Cartes en partie (docs/18, js/cards.js) : les deux camps, ou aucun. Chacun a son propre flux de tirage.
   if (duel) { world.duel = world.players.left.duel = world.players.right.duel = true; world.players.left.statMax = opts.points || {}; world.players.right.statMax = opts.rightPoints || {};   // each with the points of their own deck, not evened out
     initCards(world.players.left, seed, opts.cards); initCards(world.players.right, (seed || 1) ^ 0x3E91B, opts.rightCards);
@@ -172,19 +181,20 @@ function fullGame(world) { return !world.trial && !world.tutorial; }
 function baseIncome(world) { return CFG.incomeBase + (fullGame(world) ? CFG.incomeGrow * Math.floor((world.t || 0) / 60) : 0); }
 function recomputeIncome(world, p) {
   let inc = baseIncome(world);
-  for (const b of world.buildings) if (!b.dead && b.side === p.side && b.type === 'recruit') inc += b.income;
-  p.income = inc;
+  for (const b of world.war ? warBuildings(world.war, p.seat) : world.buildings) if (!b.dead && (world.war || b.side === p.side) && b.type === 'recruit') inc += b.income;
+  p.income = Math.round(inc * (p.double || 1));   // double: alone against two (js/war.js)
 }
 
 /* --- Rangs et quotas (docs/03) : le rang appartient à CHAQUE demeure ; les quotas sont par joueur, toutes lignées confondues --- */
 function rankQuota(rank) { return CFG.rankQuota[rank] != null ? CFG.rankQuota[rank] : Infinity; }
 /* Demeures d'un joueur à ce rang : seules elles ont un quota, les tours sont illimitées (docs/04 §2). */
 function demeuresAtRank(world, p, rank) {
-  return world.buildings.filter(b => !b.dead && b.side === p.side && b.type === 'recruit' && b.rankNum === rank).length;
+  return (world.war && !p.double ? warBuildings(world.war, p.seat) : world.buildings).filter(b => !b.dead && (world.war ? b.seat === p.seat : b.side === p.side) && b.type === 'recruit' && b.rankNum === rank).length;
 }
 /* Refus d'une nouvelle construction (hors placement), ou null si elle est permise. Un bâtiment neuf est toujours au rang 1. */
 function buildBlocked(world, p, type) {
   const def = BUILDING_DEFS[type];
+  if (p.guest) return ALLY_ROAD;
   if (def.type === 'recruit' && demeuresAtRank(world, p, 1) >= rankQuota(1)) return { ok: false, why: 'Quota de ce rang atteint' };
   return p.gold < def.cost ? { ok: false, why: "Pas assez d'or" } : null;
 }
@@ -223,6 +233,7 @@ function buyBuilding(world, p, type, x, y, facing, byCard) {
   }
   placePoints(p, b); if (b.type === 'tower') applyTowerStats(b);
   if (facing != null) b.facing = facing;   // orientation choisie par le joueur (sinon celle du camp, au rendu)
+  if (p.seat != null) b.seat = p.seat;
   world.buildings.push(b);
   if (b.type === 'tower') p.tally.towers++; else reachRank(p, b.creatureId, 1);
   recomputeIncome(world, p);
@@ -778,7 +789,7 @@ function spawnSquad(world, chief, cap) {
   //   téléportation entre l'apparition et le 1er updateSquad. Le chef reste EN AVANT (il occupera le trou central en ON).
   const cx = chief.x - (C.leadGap || 0) * fx, cy = chief.y;
   // Pseudo-demeure éphémère consommée par spawnUnit (side + creatureId + rang mythique + origine + statUp du chef).
-  const spawner = { side: chief.side, creatureId: chief.creatureId, rankNum: (cap && cap.escortRank) || C.escortRank, x: chief.x, statUp: chief.statUp || null };
+  const spawner = { side: chief.side, seat: chief.seat, creatureId: chief.creatureId, rankNum: (cap && cap.escortRank) || C.escortRank, x: chief.x, statUp: chief.statUp || null };
   const n = Math.min((cap && cap.squadCount) || C.squadCount || 0, SQUAD_SLOTS.length);   // la capacité prime (Sparte : 3 Myrmidons)
   for (let i = 0; i < n; i++) {
     const s = SQUAD_SLOTS[i];
@@ -1224,20 +1235,20 @@ const TEMPEST_GRID = (function () {
  * Two-step powers (docs/05): one object per running power in world.powers, read by the renderer (docs/19).
  * Common fields: id, kind, side, x, y, phase, log (events, append only). Removed from the list when it is over.
  * ===================================================================== */
-function activePower(world, side, kind) { return world.powers.find(o => o.side === side && o.kind === kind) || null; }
+function activePower(world, side, kind, seat) { return world.powers.find(o => o.side === side && o.kind === kind && (seat == null || o.seat === seat)) || null; }   // seat: that of this player only, not of an ally
 
 /* Puts a power in world.powers, with the common fields and its `own` ones. Returns the answer of the cast. */
 function addPower(world, p, idx, x, y, phase, own) {
   const kind = powerDef(p, idx).behavior;
-  world.powers.push(Object.assign({ id: _uid++, kind: kind, side: p.side, x: x, y: y, phase: phase, log: [], idx: idx }, own));
+  world.powers.push(Object.assign({ id: _uid++, kind: kind, side: p.side, x: x, y: y, phase: phase, log: [], idx: idx }, own, p.seat != null ? { seat: p.seat } : null));
   return { ok: true, behavior: kind };
 }
 
 /* THOR'S THREE SPELLS (docs/05, Asgard): thorfall and thorchain fall from the sky, mjolnir is thrown. There is only one hammer. */
 const HAMMERS = ['thorfall', 'thorchain', 'mjolnir'], HAMMER_AWAY = { ok: false, why: "Thor n'a qu'un marteau : attendez son retour" };
-function hammerOut(world, side) { return world.powers.find(o => o.side === side && HAMMERS.includes(o.kind)) || null; }
+function hammerOut(world, side, seat) { return world.powers.find(o => o.side === side && HAMMERS.includes(o.kind) && (seat == null || o.seat === seat)) || null; }
 function dropHammer(world, p, idx, x, y) {
-  if (hammerOut(world, p.side)) return HAMMER_AWAY;
+  if (hammerOut(world, p.side, p.seat)) return HAMMER_AWAY;
   if (!payPower(p, idx)) return { ok: false, why: 'Pas assez de Faveur' };
   const F = CFG.thorfall;
   return addPower(world, p, idx, x, y, 'fall', { t: F.fall, left: F.stay, dmg: divineDmgVal(p, idx), r: powerDef(p, idx).radius });
@@ -1273,7 +1284,7 @@ function hammerAim(p, x) {
 }
 function throwHammer(world, p, idx, x) {
   const M = CFG.mjolnir, aim = hammerAim(p, x), home = p.sanctuaire.x;
-  if (hammerOut(world, p.side)) return HAMMER_AWAY;
+  if (hammerOut(world, p.side, p.seat)) return HAMMER_AWAY;
   if (!aim.ok) return { ok: false, why: 'Pas assez de Faveur' };
   p.faveur -= aim.cost;
   const dmg = divineDmgVal(p, idx);
@@ -1284,7 +1295,7 @@ function throwHammer(world, p, idx, x) {
 }
 /* Free. During the flight out, the call is kept: the hammer leaves again as soon as it lands. */
 function recallHammer(world, p) {
-  const h = activePower(world, p.side, 'mjolnir');
+  const h = activePower(world, p.side, 'mjolnir', p.seat);
   if (!h || h.phase === 'back' || h.recall) return { ok: false, why: 'Le marteau revient déjà' };
   h.recall = true;
   return { ok: true, behavior: 'mjolnir', recall: true };
@@ -1356,12 +1367,12 @@ function gatherSoul(world, u) {
   o.log.push({ k: 'soul', id: u.id, x: u.x, y: u.y });
 }
 function sendChosen(world, p) {
-  const o = activePower(world, p.side, 'elus');
+  const o = activePower(world, p.side, 'elus', p.seat);
   if (o.phase !== 'open') return { ok: false, why: 'Les Élus sont déjà partis' };
   if (!o.souls) return { ok: false, why: 'Aucun mort à renvoyer' };
   o.phase = 'charge'; o.left = 0.4;   // long enough to be seen by the renderer
   o.roster.forEach((r, i) => {
-    const b = { side: p.side, x: o.x, creatureId: r.creatureId, rankNum: r.rankNum, statUp: r.statUp };
+    const b = { side: p.side, x: o.x, creatureId: r.creatureId, rankNum: r.rankNum, statUp: r.statUp, seat: p.seat };
     if (!spawnUnit(world, b, musterSpread(b, i))) return;   // unit cap reached
     const u = world.units[world.units.length - 1];
     u.spectral = true; u.spectralT = CFG.elus.fight; u.spectralLife = CFG.elus.life; u.speed *= CFG.elus.dash; u.dashing = true;
@@ -1371,7 +1382,7 @@ function sendChosen(world, p) {
 function updateChosen(world, o, dt) {
   o.left -= dt;
   if (o.left > 0) return false;
-  return o.phase === 'charge' || !sendChosen(world, world.players[o.side]).ok;   // nobody fell: the doors just close
+  return o.phase === 'charge' || !sendChosen(world, ownerOf(world, o)).ok;   // nobody fell: the doors just close
 }
 /* The fight is counted from the first enemy in sight. Returns true when the creature has gone. */
 function updateSpectral(world, u, dt) {
@@ -1407,7 +1418,7 @@ function shareWound(world, target, lost) {
   }
 }
 function tightenRibbon(world, p) {
-  const G = CFG.gleipnir, o = activePower(world, p.side, 'gleipnir'), list = boundFoes(world, o);
+  const G = CFG.gleipnir, o = activePower(world, p.side, 'gleipnir', p.seat), list = boundFoes(world, o);
   if (o.phase !== 'bound' || !list.length) return { ok: false, why: 'Le lien est déjà serré' };
   o.phase = 'pulled'; o.left = G.pull + G.hold; o.t = 0;
   o.x = list.reduce((s, u) => s + u.x, 0) / list.length; o.y = LANE_Y;
@@ -1422,7 +1433,7 @@ function updateRibbon(world, o, dt) {
   o.left -= dt;
   if (o.phase === 'bound') {
     if (!boundFoes(world, o).length) return true;
-    if (o.left <= 0) tightenRibbon(world, world.players[o.side]);
+    if (o.left <= 0) tightenRibbon(world, ownerOf(world, o));
     return false;
   }
   const P = CFG.gleipnir.pull, before = o.t; o.t += dt;
@@ -1501,7 +1512,7 @@ function weighHeart(world, attacker, target, lost) {
 }
 function onScales(o, u) { return !u.dead && groundDist(u, o.x, o.y) <= o.r; }
 function updateScales(world, o, dt) {
-  const K = CFG.pesee, off = powerOff(world, o), every = atLevel(K.every, divinePowerLvl(world.players[o.side], o.idx));
+  const K = CFG.pesee, off = powerOff(world, o), every = atLevel(K.every, divinePowerLvl(ownerOf(world, o), o.idx));
   o.beat -= dt;
   if (o.phase === 'weigh') {
     if (off) return true;
@@ -1544,7 +1555,7 @@ function updateFlood(world, o, dt) {
   return o.left <= 0;
 }
 function soak(world, floods, dir, dt) {
-  const N = CFG.crue, lead = floods[0], cure = atLevel(N.heal, divinePowerLvl(world.players[lead.side], lead.idx)), from = lead.x0, under = (u, k) => floods.some(q => (u.x - from) * dir <= (q[k] - from) * dir);
+  const N = CFG.crue, lead = floods[0], cure = atLevel(N.heal, divinePowerLvl(ownerOf(world, lead), lead.idx)), from = lead.x0, under = (u, k) => floods.some(q => (u.x - from) * dir <= (q[k] - from) * dir);
   lead.t += dt; const heal = lead.t >= N.tick; if (heal) lead.t -= N.tick;
   for (const u of world.units) {
     if (u.dead || (u.x - from) * dir < 0) continue;
@@ -1554,7 +1565,7 @@ function soak(world, floods, dir, dt) {
   }
 }
 /* A toggle that lives in world.powers has been switched off (by the player, or for lack of Favour), or lit again since. */
-function powerOff(world, o) { return !!o.closed || !world.players[o.side].toggles[o.idx]; }
+function powerOff(world, o) { return !!o.closed || !ownerOf(world, o).toggles[o.idx]; }
 
 /* SHIVA'S TANDAVA (docs/05, Svarga). A ring of fire and at most four drum beats. `next` counts down to the beat, and a little below zero:
  * striking around zero widens the fire (beatDrum) ; striking elsewhere, or not at all, ends the dance. The tempo never follows the player's error. */
@@ -1565,7 +1576,7 @@ function startDance(world, p, idx, x) {
 }
 function dancing(o) { return !o.over && o.next != null; }
 function beatDrum(world, p) {
-  const T = CFG.tandava, o = activePower(world, p.side, 'tandava');
+  const T = CFG.tandava, o = activePower(world, p.side, 'tandava', p.seat);
   if (o.held || !dancing(o)) return { ok: false, why: 'La danse est finie' };
   if (o.rest > 0) return { ok: true, behavior: 'tandava', next: true, idle: true };   // second hit of a double click: neither good nor bad
   const error = o.next + (world.orderLate || 0);   // where the drum was when the player struck
@@ -1622,17 +1633,19 @@ function updateQuarrel(world, o, dt) {
  * damage added (furyMight) and the drain (toggleDrain). Cut for lack of Favour (o.starved, set by updateToggles), she bites the caster's own creatures. */
 function lightFury(world, p, idx) { addPower(world, p, idx, p.sanctuaire.x, LANE_Y, 'rage', { fury: p.fury, left: 0, bites: 0, starved: false }); }
 function furyMight(world, side) {
-  const p = world.players && world.players[side], K = CFG.sekhmet;
-  return p && p.toggles && litPower(p, 'sekhmet') >= 0 ? 1 + Math.min(K.mightMax, K.might + K.mightStep * p.fury) : 1;
+  const K = CFG.sekhmet; let might = 1;
+  for (const p of crewOf(world, side)) if (p.toggles && litPower(p, 'sekhmet') >= 0) might = Math.max(might, 1 + Math.min(K.mightMax, K.might + K.mightStep * p.fury));
+  return might;
 }
 function drinkBlood(world, u, prey) {   // u has just killed prey
   if (u.dead || u.side === prey.side || furyMight(world, u.side) === 1) return;
-  if (platoonLeader(u) == null) u.hp = Math.min(u.maxHp, u.hp + Math.round(u.maxHp * atLevel(CFG.sekhmet.drink, divinePowerLvl(world.players[u.side], powerIdx(world.players[u.side], 'sekhmet')))));
+  const p = crewOf(world, u.side).find(q => litPower(q, 'sekhmet') >= 0);
+  if (platoonLeader(u) == null) u.hp = Math.min(u.maxHp, u.hp + Math.round(u.maxHp * atLevel(CFG.sekhmet.drink, divinePowerLvl(p, powerIdx(p, 'sekhmet')))));
   const o = world.powers.find(q => q.kind === 'sekhmet' && q.side === u.side && q.phase === 'rage' && !q.closed);
   if (o) o.log.push({ k: 'drink', id: u.id, x: prey.x, y: prey.y });
 }
 function updateFury(world, o, dt) {
-  const K = CFG.sekhmet, p = world.players[o.side];
+  const K = CFG.sekhmet, p = ownerOf(world, o);
   if (o.phase === 'rage') {
     if (o.starved) { o.phase = 'wrath'; o.left = K.wrath; return false; }
     if (powerOff(world, o)) return true;
@@ -1662,7 +1675,7 @@ function firstStride(world, p, idx, x) {
 }
 function newStep(s, last) { return { x: s.x, r: s.r, fall: CFG.vishnou.fall, left: last, last: last, carried: [], t: 0 }; }
 function nextStride(world, p, x) {
-  const o = activePower(world, p.side, 'vishnou'), on = stepAt(o, x); if (on) { o.gate = o.steps.indexOf(on); return { ok: true, behavior: 'vishnou', next: true, gate: true }; }
+  const o = activePower(world, p.side, 'vishnou', p.seat), on = stepAt(o, x); if (on) { o.gate = o.steps.indexOf(on); return { ok: true, behavior: 'vishnou', next: true, gate: true }; }
   const s = o.phase === 'stride' && strideSpot(p, o, x);
   if (!s) return { ok: false, why: 'Les trois pas sont faits' };
   o.steps.push(newStep(s, o.steps[0].last)); o.x = s.x; o.wait = CFG.vishnou.wait;
@@ -1707,7 +1720,7 @@ function updateStrides(world, o, dt) {
     const e = !moving.has(u) && holyEdge(holy, u); if (!e) continue;
     const out = u.x - e[0] < e[1] - u.x ? e[0] : e[1]; u.x += clamp(out - u.x, -V.push * dt, V.push * dt);
   }
-  if (o.phase === 'stride' && (o.wait <= 0 || !strideSpot(world.players[o.side], o, o.x))) { o.phase = 'hold'; o.wait = V.call; }
+  if (o.phase === 'stride' && (o.wait <= 0 || !strideSpot(ownerOf(world, o), o, o.x))) { o.phase = 'hold'; o.wait = V.call; }
   if (o.phase === 'hold' && !o.called && o.steps.every(s => s.fall <= 0) && (o.gate != null || o.wait <= 0 || o.steps.length < 2)) callWaves(world, o);
   return o.phase === 'hold' && o.steps.every(s => s.left <= 0);
 }
@@ -1771,7 +1784,7 @@ function powerSpot(world, p, idx, x, y) {
   const d = powerDef(p, idx), u = d.behavior === 'vajra' ? vajraTarget(world, p, x, y) : null;
   if (d.behavior === 'tandava') return { x: clamp(x, CATAPULT_X_MIN, CATAPULT_X_MAX), y: LANE_Y, r: d.radius, r0: CFG.tandava.radii[0] };   // widest and first fire
   if (d.behavior === 'vishnou') {
-    const o = activePower(world, p.side, 'vishnou'), on = o && stepAt(o, x);
+    const o = activePower(world, p.side, 'vishnou', p.seat), on = o && stepAt(o, x);
     return on ? { x: on.x, y: LANE_Y, r: on.r } : strideSpot(p, o, x) || { x: x, y: y, r: 8 };
   }
   if (['discorde', 'durga', 'brahma'].includes(d.behavior)) {   // laid on one creature: an enemy for the apple, else an ally
@@ -1829,7 +1842,7 @@ function updateHarmony(world, o, dt) {
   return q >= 1;
 }
 function updateFragments(world, dt) {
-  for (const side of ['left', 'right']) for (const f of world.players[side].fragments || []) if (f.wake > 0) f.wake = Math.max(0, f.wake - dt);
+  for (const side of ['left', 'right']) if (!world.players[side].away) for (const f of world.players[side].fragments || []) if (f.wake > 0) f.wake = Math.max(0, f.wake - dt);
 }
 
 /* Table of the powers that live in world.powers, by behavior. cast = first step (pays, may refuse) ; next = second step, free, if any ;
@@ -1859,15 +1872,15 @@ function payPower(p, idx) {
 }
 /* For the UI: { label, busy, note, aim } while the power is running, else null. No label = no second step, only the note. */
 function secondStep(world, p, idx) {
-  const S = TWO_STEP[powerDef(p, idx).behavior], o = S && !S.light && activePower(world, p.side, powerDef(p, idx).behavior);
-  if (!o && HAMMERS.includes(powerDef(p, idx).behavior) && powerUnlocked(p, idx) && p.powerCd[idx] <= 0 && hammerOut(world, p.side)) return { busy: true, note: '' };   // Thor has only one hammer
+  const S = TWO_STEP[powerDef(p, idx).behavior], o = S && !S.light && activePower(world, p.side, powerDef(p, idx).behavior, p.seat);
+  if (!o && HAMMERS.includes(powerDef(p, idx).behavior) && powerUnlocked(p, idx) && p.powerCd[idx] <= 0 && hammerOut(world, p.side, p.seat)) return { busy: true, note: '' };   // Thor has only one hammer
   return o ? { label: S.aim && S.busy(o) ? undefined : typeof S.label === 'function' ? S.label(o) : S.label, busy: S.busy(o), note: S.note ? S.note(o) : '', aim: !!S.aim, placing: !!S.placing && S.placing(o) } : null;
 }
 function updatePowers(world, dt) {
   for (const o of world.powers.slice()) {
     if (o.held || !TWO_STEP[o.kind].step(world, o, dt)) continue;   // held: a dance led by the challenge of Shiva (js/feats.js)
     world.powers.splice(world.powers.indexOf(o), 1);
-    const p = world.players[o.side]; if (!TWO_STEP[o.kind].light && !spellsDebug(p)) { const i = p.cards ? laidRank(p, o.idx) : o.idx; p.powerCd[i] = divineCooldownVal(p, i); }   // recharge starts once it is over ; the next rank may have been laid meanwhile
+    const p = ownerOf(world, o); if (!TWO_STEP[o.kind].light && !spellsDebug(p)) { const i = p.cards ? laidRank(p, o.idx) : o.idx; p.powerCd[i] = divineCooldownVal(p, i); }   // recharge starts once it is over ; the next rank may have been laid meanwhile
   }
 }
 
@@ -1876,7 +1889,8 @@ function castDivine(world, p, idx, x, y) {
   const d = powerDef(p, idx);
   if (d && d.mode === 'toggle' && d.targeted) return toggleDivine(world, p, idx, x, y);   // lit where the player points
   const two = d && TWO_STEP[d.behavior];
-  if (two && activePower(world, p.side, d.behavior)) return two.next ? two.next(world, p, x) : { ok: false, why: 'Pouvoir déjà en cours' };
+  if (two && world.war && castElsewhere(world, p, d.behavior)) return { ok: false, why: 'Pouvoir déjà en cours' };
+  if (two && activePower(world, p.side, d.behavior, p.seat)) return two.next ? two.next(world, p, x) : { ok: false, why: 'Pouvoir déjà en cours' };
   if (!d || !powerUnlocked(p, idx)) return { ok: false, why: 'Pouvoir verrouillé' };
   if (d.mode === 'toggle') return { ok: false, why: 'Pouvoir à bascule (utiliser toggleDivine)' };   // non ciblé, géré par toggleDivine/updateToggles
   const dbg = spellsDebug(p);                          // debug : ni cooldown ni coût en Faveur
@@ -2023,7 +2037,7 @@ function updateToggles(world, p, dt) {
       p.faveur -= toggleDrain(p, i) * dt;
       if (p.faveur <= 0) {   // auto-désactivation
         p.faveur = 0; p.toggles[i] = false;
-        for (const o of world.powers) if (o.side === p.side && o.kind === d.behavior && !o.closed) o.starved = true;
+        for (const o of world.powers) if (o.side === p.side && o.seat === p.seat && o.kind === d.behavior && !o.closed) o.starved = true;
         continue;
       }
     }
@@ -2124,7 +2138,7 @@ function boostStats(st, statUp, artefacts) {
 }
 /* Stats of the creature a dwelling sends out: its rank, the upgrades bought, the artefacts of its lineage (BEFORE hp/maxHp are fixed). Also read by the HUD. */
 function recruitStats(world, b, artefacts) {
-  const rank = rankNum(b.rankNum || b.rank), p = world.players[b.side], ids = p.trees ? bornSkills(p, b.creatureId, rank) : null, st = boostStats(computeStats(b.creatureId, rank), b.statUp, artefacts || artefactsOf(world, b.side, b.creatureId));
+  const rank = rankNum(b.rankNum || b.rank), p = ownerOf(world, b), ids = p.trees ? bornSkills(p, b.creatureId, rank) : null, st = boostStats(computeStats(b.creatureId, rank), b.statUp, artefacts || artefactsOf(world, b.side, b.creatureId));
   return ids ? skillStats(st, b.creatureId, ids) : st;
 }
 /* --- Vagues --- */
@@ -2195,7 +2209,8 @@ function spawnUnit(world, b, offset) {
   // CAPACITÉS DE CRÉATURE (docs/14 §3.3) : pose le tableau résolu + l'état de JAUGE runtime sur l'unité, mais
   // SEULEMENT les jauges réellement utilisées par ses capacités (pas de pollution sur les unités sans capacité).
   const _spawned = world.units[world.units.length - 1];
-  const owner = world.players[b.side]; owner.tally.born[b.creatureId] = Math.max(owner.tally.born[b.creatureId] || 0, rn);
+  const owner = ownerOf(world, b); if (owner.seat != null) { _spawned.seat = owner.seat; if (b.road != null && b.road !== world.road) _spawned.road = b.road; }   // road: the one it is sent to (js/war.js)
+  owner.tally.born[b.creatureId] = Math.max(owner.tally.born[b.creatureId] || 0, rn);
   if (owner.trees && (_spawned.skills = bornSkills(owner, b.creatureId, rn))) { world.skilled = true; _spawned.maw = st.maw || 0; }
   initGauges(_spawned, st);
   sfxCombat('spawn', b.side, _spawned);   // unité passée pour la banque propre à sa faction (cosmétique)
@@ -2319,9 +2334,9 @@ function recomputeLiveBuildings(world) {
 function osirisActive(world, side) { return osirisLevel(world, side) > 0; }
 /* Level of the lit shield, 0 when it is off. From its level: osirisStone (buildings, Sanctuary), osirisAllies (creatures), osirisFire (fire of Ra). */
 function osirisLevel(world, side) {
-  const p = world.players && world.players[side]; if (!p || !p.toggles) return 0;
-  const i = litPower(p, 'osiris_ward');
-  return i < 0 ? 0 : divinePowerLvl(p, i);
+  let lvl = 0;
+  for (const p of crewOf(world, side)) { const i = p.toggles ? litPower(p, 'osiris_ward') : -1; if (i >= 0) lvl = Math.max(lvl, divinePowerLvl(p, i)); }
+  return lvl;
 }
 function osirisStoneAt(lvl) { return lvl > 0 ? CFG.osiris.resist + (lvl - 1) * CFG.osiris.resistStep : 0; }
 function osirisAlliesAt(lvl) { return lvl > 0 ? CFG.osiris.allies[Math.min(lvl, CFG.osiris.allies.length) - 1] : 0; }
@@ -2330,7 +2345,7 @@ function osirisFire(world, side) { return osirisLevel(world, side) >= CFG.osiris
 /* Fire of Ra around the protected creatures: an enemy near several of them burns only once. */
 function burnAround(world, p, dt) {
   const F = CFG.osiris.fire;
-  if (!osirisFire(world, p.side)) { p.osirisT = 0; return; }
+  if (divinePowerLvl(p, powerIdx(p, 'osiris_ward')) < F.lvl) { p.osirisT = 0; return; }   // called while it is lit
   p.osirisT += dt;
   if (p.osirisT < F.tick) return;
   p.osirisT -= F.tick;
@@ -2364,6 +2379,7 @@ function damage(world, target, amount, attack, attacker) {
   if (boonHolds(world, target, attack)) return true;   // Brahma: as if parried
   if ((target.creatureId || target.kind === 'sanctuaire') && world.players && world.players[target.side].guard) amount *= world.players[target.side].guard;   // Athena, chosen in the Judgement
   if (world.feat) { amount *= featHurt(world, target, attacker); if (!(amount > 0)) return true; }   // the challenge of a god (js/feats.js)
+  if (target.ward) amount *= target.ward;   // a Sanctuary besieged by two rivals at once (js/war.js)
   if (target.bears) amount *= target.bears;   // the bearer of the oar: Hermes protects travellers (js/oar.js)
   if (attacker && attacker.creatureId) { const arms = armedBy(world, attacker); amount *= furyMight(world, attacker.side) * (arms ? arms.might : 1) * (world.players[attacker.side].might || 1); }   // Sekhmet, Durga, Athena (js/judgement.js)
   if (target.statuses) for (const s of target.statuses) if (s.frail) amount *= s.frail;   // armour cut open by a skill (docs/24)
@@ -2493,7 +2509,7 @@ function sfxCombat(fn, a, b) { if (!simQuiet && typeof Sound !== 'undefined' && 
 /* Asgard, people without fear of death (docs/05): a creature killed hand to hand strikes its killer once more. Neither a shot, a spell, a tower
  * nor a power is answered ; a last blow never calls for another, since the one who gives it is dead. */
 function lastBlow(world, fallen, killer, attack) {
-  if (!FACTIONS[world.players[fallen.side].faction].specialty.lastBlow || !fullGame(world) || killer.dead || killer.side === fallen.side || isRangedHit(attack, killer)) return;
+  if (!FACTIONS[ownerOf(world, fallen).faction].specialty.lastBlow || !fullGame(world) || killer.dead || killer.side === fallen.side || isRangedHit(attack, killer)) return;
   if (SimMath.hypot(fallen.x - killer.x, fallen.y - killer.y) > killer.range + (killer.spearWall ? CFG.phalange.spearRangeBonus : 0) + 10) return;   // same reach as a blow that lands
   fxFloat(fallen.x, fallen.y - 22, tr('Dernier coup'), '#cfe8ff'); sfxCombat('unitHit', fallen, killer);
   damage(world, killer, fallen.dmg, fallen.attack, fallen);
@@ -2509,7 +2525,7 @@ function handleDeath(world, target) {
   if (target.type === 'wall') { target.dead = true; fxBurst(target.x, target.y, '#c8b890', 22, 70); addShake(3); return; }   // mur cyclopéen : ni prime ni revenu
   if (target.type === 'recruit' || target.type === 'tower') { // bâtiment
     target.dead = true;
-    recomputeIncome(world, world.players[target.side]);
+    recomputeIncome(world, ownerOf(world, target));
     fxBurst(target.x, target.y - 8, '#caa', 22, 70); addShake(3);
     sfxCombat('buildingDestroy', target);
     fragmentFalls(world, target);
@@ -2566,9 +2582,9 @@ function playerDestroy(world, target) {
   if (target.type === 'recruit' || target.type === 'tower') {   // bâtiment : recalcul de l'income + remboursement partiel
     const kept = fragmentAt(world.players[target.side], target.id); if (kept) fragmentHome(kept);
     const refund = Math.round((target.invested || 0) * CFG.demolishRefund);
-    world.players[target.side].gold += refund;
+    ownerOf(world, target).gold += refund;
     if (refund > 0) fxFloat(target.x, target.y - 18, '+' + refund + '◆', '#ffd54a');
-    recomputeIncome(world, world.players[target.side]);
+    recomputeIncome(world, ownerOf(world, target));
     fxBurst(target.x, target.y - 8, '#caa', 22, 70); addShake(3);
   } else {                                                       // créature
     fxBurst(target.x, target.y - 6, SIDE_COL[target.side].cloak, 9, 45);
@@ -3326,17 +3342,19 @@ function updateWorld(world, dt) {
   // 1) économie + Faveur + recharge des pouvoirs
   for (const side of ['left', 'right']) {
     const p = world.players[side];
+    if (p.away) { p.sanctuaire.flash = Math.max(0, p.sanctuaire.flash - dt); updateToggles(world, p, dt); continue; }   // his gold and his Favour are counted on his first road
     p.incomeTimer -= dt;
     if (p.incomeTimer <= 0) { p.incomeTimer += CFG.incomeTick; p.gold += p.income; }
     if (world.sandbox || spellsDebug(p)) p.gold = CFG.sandboxGold;   // Bac à sable OU god‑mode (bouton MAX) : or illimité, maintenu chaque frame
 
-    p.faveur = Math.min(faveurMax(p), p.faveur + faveurRegenVal(p) * dt);
-    for (let i = 0; i < p.powerCd.length; i++) p.powerCd[i] = Math.max(0, p.powerCd[i] - dt);
+    p.faveur = Math.min(faveurMax(p), p.faveur + faveurRegenVal(p) * dt * (p.swift || 1));
+    for (let i = 0; i < p.powerCd.length; i++) p.powerCd[i] = Math.max(0, p.powerCd[i] - dt * (p.swift || 1));
     p.sanctuaire.flash = Math.max(0, p.sanctuaire.flash - dt);
     // 1a) pouvoirs à BASCULE (Khemet) : drain de Faveur continu + auto-coupure à 0 (cf. docs/04).
     updateToggles(world, p, dt);
     if (p.cards) updateCards(p, dt);   // docs/18
   }
+  if (world.crew) for (const side of ['left', 'right']) for (const g of world.crew[side]) if (g.guest) updateToggles(world, g, dt);
   // 1a-bis) SYNASPISMOS (Phalange, docs/14 §9.1) : scan de formation → u.formCount (mur de boucliers/lances). Fait
   //   AVANT les frappes/dégâts du pas pour que la réduction de dégât s'applique aussi aux AoE de ce frame. Déterministe.
   updateFormations(world);
@@ -3805,6 +3823,7 @@ function updateWorld(world, dt) {
   for (const u of world.units) world.push[u.side] = Math.max(world.push[u.side], Math.abs(u.x - world.players[u.side].sanctuaire.x));
 
   // 7) condition de victoire (docs/01)
+  if (world.war) return;   // decided by team (js/war.js)
   if (world.players.left.sanctuaire.hp <= 0) { world.state = 'over'; world.winner = 'right'; }
   else if (world.players.right.sanctuaire.hp <= 0) { world.state = 'over'; world.winner = 'left'; }
 }

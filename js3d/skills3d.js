@@ -38,7 +38,7 @@ const Skills3D = (() => {
     }
     for (const P of world.pools || []) put(P, 'disc', '#5E7F3A', P.x, P.y, P.r, 0.38 * Math.min(1, P.t / 1.2, (P.life - P.t) / 0.4 + 0.2)).visible = !Fog3D.hides(P);
     if (world.skilled) for (const u of world.units) if (u.skills && !u.dead) for (const k in RINGS) { const n = skill(u, k); if (n) { put(u, 'thin', RINGS[k], u.x, u.y, n.radius, 0.22).visible = !Fog3D.hides(u); break; } }
-    for (const [key, m] of live) if (!m.userData.seen) { scene.remove(m); m.material.dispose(); live.delete(key); }
+    for (const [key, m] of live) if (!m.userData.seen) { m.parent.remove(m); m.material.dispose(); live.delete(key); }
   }
   return { sync };
 })();

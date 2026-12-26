@@ -193,10 +193,10 @@ const Feats3D = (function () {
   let was = null; const c1 = new THREE.Color(), c2 = new THREE.Color();
   function sky() {
     const f = world.feat, on = !!f && f.kind === 'voeu' && !Trials3D.waits();
-    if (!on) { if (was) { sunLight.color.copy(was.a); sunLight.intensity = was.b; hemiLight.color.copy(was.c); hemiLight.intensity = was.d; scene.fog.color.copy(was.e); was = null; } return; }
-    if (!was) was = { a: sunLight.color.clone(), b: sunLight.intensity, c: hemiLight.color.clone(), d: hemiLight.intensity, e: scene.fog.color.clone() };
+    if (!on) { if (was) { sunLight.color.copy(was.a); sunLight.intensity = was.b; hemiLight.color.copy(was.c); hemiLight.intensity = was.d; stage.fog.color.copy(was.e); was = null; } return; }
+    if (!was) was = { a: sunLight.color.clone(), b: sunLight.intensity, c: hemiLight.color.clone(), d: hemiLight.intensity, e: stage.fog.color.clone() };
     const h = featHour(world), k = Math.min(1, h.k * 4), A = LIGHT[(h.i + 3) % 4], B = LIGHT[h.i], mix = (a, b) => a + (b - a) * k;
-    sunLight.color.copy(c1.set(A[0]).lerp(c2.set(B[0]), k)); sunLight.intensity = mix(A[1], B[1]); hemiLight.color.copy(c1.set(A[2]).lerp(c2.set(B[2]), k)); hemiLight.intensity = mix(A[3], B[3]); scene.fog.color.copy(c1.set(A[4]).lerp(c2.set(B[4]), k));
+    sunLight.color.copy(c1.set(A[0]).lerp(c2.set(B[0]), k)); sunLight.intensity = mix(A[1], B[1]); hemiLight.color.copy(c1.set(A[2]).lerp(c2.set(B[2]), k)); hemiLight.intensity = mix(A[3], B[3]); stage.fog.color.copy(c1.set(A[4]).lerp(c2.set(B[4]), k));
   }
   /* What is written over the scene. */
   function marks(g) {

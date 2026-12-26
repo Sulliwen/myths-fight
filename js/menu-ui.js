@@ -218,12 +218,15 @@ const MFMenu = (function () {
       + `</main>${soon()}<footer><p>${fill(esc(tr("Or illimité, aucune IA. Vous jouez les deux camps : {0} passe de l'un à l'autre.")), `<kbd>${esc(keyLabel(Keybinds.get('sandboxSide')))}</kbd>`)}</p>${fog()}<button type="button" class="mfm-play" data-act="sandbox">${esc(tr('Lancer la partie'))}</button></footer></div>`;
   }
 
+  let warKind = '';   // the mode of the game about to be created: a duel, or one of WarUI.KINDS
+  const kindPick = () => (typeof WarUI === 'undefined' || !WarUI.READY.length ? '' : `<div class="mfm-seg mfm-kinds" role="group" aria-label="${esc(tr('Mode'))}">${[['', '1 v 1', () => tr('Duel')]].concat(WarUI.KINDS.filter((k) => WarUI.READY.includes(k[0]))).map(([id, label, name]) => `<button type="button" data-act="war-kind" data-id="${id}" aria-pressed="${id === warKind}" title="${esc(name())}">${esc(label)}</button>`).join('')}</div>`);
   /* --- Online duel (js3d/duel.js): a room and its code, then a pantheon each --- */
   function multi() {
     const v = Duel.view(), r = v.room, bg = `<div class="mfm-bg">${Object.keys(SKY_ART).map((id) => `<img class="${id === (r ? r.faction : 'olympe') ? 'is-on' : ''}" src="${ART + SKY_ART[id]}" alt="" draggable="false">`).join('')}</div><div class="mfm-fade"></div>`, title = head(tr('Multijoueur'));
-    if (!r || !r.side) return bg + `<div class="mfm-page">${title}<main class="mfm-lobby"><section class="mfm-panel"><h2>${esc(tr('Créer une partie'))}</h2><p>${esc(tr('Vous recevez un code de 5 lettres à envoyer à votre adversaire.'))}</p><button type="button" class="mfm-play" data-act="duel-host"${r ? ' disabled' : ''}>${esc(tr('Créer'))}</button></section>`
+    if (!r || !r.side) return bg + `<div class="mfm-page">${title}<main class="mfm-lobby"><section class="mfm-panel"><h2>${esc(tr('Créer une partie'))}</h2>${kindPick()}<p>${esc(warKind ? tr('Vous recevez un code de 5 lettres à envoyer à vos amis. L’IA tient les places vides.') : tr('Vous recevez un code de 5 lettres à envoyer à votre adversaire.'))}</p><button type="button" class="mfm-play" data-act="duel-host"${r ? ' disabled' : ''}>${esc(tr('Créer'))}</button></section>`
       + `<section class="mfm-panel"><h2>${esc(tr('Rejoindre une partie'))}</h2><p>${esc(tr("Entrez le code reçu, ou ouvrez le lien de l'invitation."))}</p><div><input type="text" data-act="duel-code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="${esc(tr('Code de la partie'))}" placeholder="ABCDE" value="${esc(v.typed)}"><button type="button" class="mfm-play" data-act="duel-join"${r ? ' disabled' : ''}>${esc(tr('Rejoindre'))}</button></div></section>`
       + `<p class="mfm-news" role="status">${esc(r ? tr('Connexion…') : v.error)}</p></main></div>`;
+    if (r.war) { const own = unarmed() ? FACTION_MENU_IDS.filter((id) => CARD_DECKS[id]) : MFCollection.skies(); return r.table ? WarUI.lobby(r, bg, title, own.filter((id) => GOD_ART[id]), (id) => img(PORTRAIT[id])) : bg + title; }
     const foe = r.peer, lent = unarmed(), skies = (lent ? FACTION_MENU_IDS.filter((id) => CARD_DECKS[id]) : MFCollection.skies()).filter((id) => GOD_ART[id]), host = r.side === 'left';
     const state = !foe ? tr('En attente d\'un adversaire…') : !foe.on ? tr('Adversaire déconnecté') : foe.ok ? tr('Prêt') : tr('Choisit son panthéon…');
     const chosen = (id, back) => `<div class="mfm-card mfm-chosen${back ? ' is-back' : ''}">${back ? img('card-dos.jpg') : `<span class="mfm-pic">${img(PORTRAIT[id])}</span><b>${esc(FACTIONS[id].nom)}</b>`}</div>`;
@@ -282,7 +285,7 @@ const MFMenu = (function () {
     const duel = game.world().duel, fac = game.player().faction, many = Sound.factionThemeCount(fac) > 1;
     const arrow = (step, label, d) => (many ? `<button type="button" data-act="song" data-id="${step}" aria-label="${esc(label)}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg></button>` : '');
     return `<div class="mfm-page" role="dialog" aria-label="${esc(tr('Pause'))}"><h1>${esc(tr('Pause'))}</h1><main class="mfm-trio">`
-      + (duel ? '' : bigCard('restart', '', 'card-refaire.jpg', tr('Recommencer'), tr('Mêmes panthéons'))) + bigCard('resume', '', 'card-reprendre.jpg', tr('Reprendre'), duel ? tr('Le duel continue') : tr('Échap'), 'is-main') + bigCard('quit', '', 'card-menu.jpg', duel ? tr('Abandonner') : afterGame() === 'codex' ? tr('Retour au Codex') : tr('Menu principal'), duel ? (Duel.staked() ? tr('Votre adversaire pioche dans votre deck') : tr('Votre adversaire gagne')) : tr('Quitter la partie'))
+      + (duel ? '' : bigCard('restart', '', 'card-refaire.jpg', tr('Recommencer'), tr('Mêmes panthéons'))) + bigCard('resume', '', 'card-reprendre.jpg', tr('Reprendre'), duel ? tr('La partie continue') : tr('Échap'), 'is-main') + bigCard('quit', '', 'card-menu.jpg', duel ? tr('Abandonner') : afterGame() === 'codex' ? tr('Retour au Codex') : tr('Menu principal'), duel ? (Duel.staked() ? tr('Votre adversaire pioche dans votre deck') : tr('Votre adversaire gagne')) : tr('Quitter la partie'))
       + `</main><div class="mfm-bar">${slider()}<div class="mfm-song" role="group" aria-label="${esc(tr('Thème musical'))}">${arrow(-1, tr('Thème précédent'), 'M15 5L8 12L15 19')}<span aria-live="polite"></span>${arrow(1, tr('Thème suivant'), 'M9 5L16 12L9 19')}</div><button type="button" class="mfm-second" data-act="options">${esc(tr('Options'))}</button></div></div>`;
   }
   /* The game a crash or a closed tab has cut short (js/resume.js, docs/06). Same look as the pause. */
@@ -303,7 +306,16 @@ const MFMenu = (function () {
       + `<main class="mfm-verdict"><h1>${esc(won ? tr('Épreuve gagnée') : tr('Épreuve perdue'))}</h1><p>${esc(won ? fill(tr('{0} reconnaît votre valeur.'), god) : T.fallen ? (T.def.feat ? Feats3D.lost() : tr('Le volontaire est mort.')) : tr('Votre Sanctuaire est tombé.'))}</p>${questNote(w)}${ProfileUI.gain(w.xp)}${LineageUI.gained(w)}<p class="${w.watched ? 'mfm-watched' : 'mfm-recap'}">${esc(won ? duration(T.t) : w.watched ? tr("Quelqu'un a suivi le combat.") : tr("Rien n'est perdu : une épreuve se rejoue autant de fois que vous voulez."))}</p>`
       + `<div>${won ? `<button type="button" class="mfm-play" data-act="mode" data-id="defi">${esc(T.first ? tr('Recevoir son pouvoir') : tr('Continuer'))}</button>` : w.watched ? `<button type="button" class="mfm-play" data-act="mode" data-id="defi">${esc(tr('Continuer'))}</button>` : `<button type="button" class="mfm-play" data-act="restart">${esc(tr('Recommencer'))}</button><button type="button" class="mfm-second" data-act="mode" data-id="defi">${esc(tr('Défi des dieux'))}</button>`}</div></main></div>`;
   }
+  /* Several roads (js/war.js): no stake, no loot. */
+  function warOver(w) {
+    const v = WarUI.verdict(), net = Duel.view(), r = net && net.room;
+    return `<div class="mfm-bg">${img(SKY_ART[v.best] || 'bg-codex.jpg')}</div><div class="mfm-fade"></div><i class="mfm-shade"></i><div class="mfm-page ${v.won ? 'is-won' : 'is-lost'}">`
+      + `<div class="mfm-fall" aria-hidden="true"><div class="mfm-card is-fallen">${img(PORTRAIT[v.fallen] || 'card-dos.jpg')}</div><div class="mfm-card is-winner"><span class="mfm-pic">${img(PORTRAIT[v.best] || 'card-dos.jpg')}</span><b>${esc(FACTIONS[v.best].nom)}</b><small>${esc(tr('règne sur cet âge'))}</small></div></div>`
+      + `<main class="mfm-verdict"><h1>${esc(v.won ? tr('Victoire !') : tr('Défaite'))}</h1><p>${esc(v.line)}</p><p class="mfm-recap">${esc(v.recap + ' · ' + duration(w.t))}</p>${ProfileUI.gain(w.xp)}${LineageUI.gained(w)}<div>`
+      + (r && net.ended ? `<button type="button" class="mfm-play" data-act="duel-again">${esc(r.ok ? tr('Attente de la réponse…') : tr('Revanche'))}</button><button type="button" class="mfm-second" data-act="duel-room">${esc(tr('Changer de panthéon'))}</button>` : '') + `<button type="button" class="mfm-second" data-act="quit">${esc(tr('Menu principal'))}</button></div></main></div>`;
+  }
   function over() {
+    if (game.world().war) return warOver(game.world());
     if (game.world().trial) return trialOver(game.world());
     const w = game.world(), won = w.winner === game.player().side, winner = w.players[w.winner].faction, me = game.player(), foe = w.players[w.winner === me.side ? (me.side === 'left' ? 'right' : 'left') : w.winner];
     const loser = won ? foe.faction : me.faction, name = (id) => FACTIONS[id].nom;
@@ -368,7 +380,7 @@ const MFMenu = (function () {
   function loading() {
     const me = game.player().faction, w = game.world(), foe = w.players[w.players.left.faction === me ? 'right' : 'left'].faction;
     return `<div class="mfm-bg">${img(SKY_ART[me] || 'bg-codex.jpg')}</div><div class="mfm-fade"></div>`
-      + `<div class="mfm-wait"><h1>${esc(fill(tr('{0} contre {1}'), FACTIONS[me].nom, FACTIONS[foe].nom))}</h1><p role="status">${esc(game.world().duel && Duel.waiting() ? tr('En attente du joueur adverse…') : tr('Chargement…'))}</p><i aria-hidden="true"><b></b></i></div>`;
+      + `<div class="mfm-wait"><h1>${esc(w.war ? WarUI.versus() : fill(tr('{0} contre {1}'), FACTIONS[me].nom, FACTIONS[foe].nom))}</h1><p role="status">${esc(w.duel && Duel.waiting() ? (w.war ? tr('En attente des autres joueurs…') : tr('En attente du joueur adverse…')) : tr('Chargement…'))}</p><i aria-hidden="true"><b></b></i></div>`;
   }
 
   /* --- State → page --- */
@@ -568,7 +580,11 @@ const MFMenu = (function () {
     else if (name === 'comeback') { held = null; if (!game.resume()) { ui.toastMsg = tr('Cette partie ne peut plus être reprise.'); ui.toastT = 4; } }
     else if (name === 'forsake') { held = null; game.leave(); }
     else if (name === 'quit') { if (game && game.world().duel && Duel.on()) Duel.leave(); if (game && game.leave) game.leave(); ui.mode = afterGame(); }
-    else if (name === 'duel-host') Duel.host();
+    else if (name === 'war-kind') { warKind = id; refresh(); }
+    else if (name === 'war-sit') Duel.sit(+id);
+    else if (name === 'war-ai') Duel.setWar({ seat: +id, level: el.dataset.value });
+    else if (name === 'war-sky') { const l = [''].concat(FACTION_MENU_IDS), t = Duel.view().room.table.seats[+id]; Duel.setWar({ seat: +id, faction: l[(l.indexOf(t.faction) + 1) % l.length] }); }
+    else if (name === 'duel-host') Duel.host(warKind);
     else if (name === 'duel-join') Duel.join(Duel.view().typed);
     else if (name === 'duel-sky') Duel.choose(id);
     else if (name === 'duel-fog') Duel.toggleFog();

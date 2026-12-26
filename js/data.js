@@ -722,7 +722,7 @@ function doubleTapSelect(ui, world) {
 /* Bâtiments du camp contrôlé dans la sélection : ceux que [U] fait évoluer (demeures et tours). */
 function selectedBuildings(ui) { return selectionOf(ui).filter(e => (e.type === 'recruit' || e.type === 'tower') && !e.dead && e.side === ui.controlledSide); }
 /* Demeures du camp contrôlé dans la sélection : celles que la pause commande. */
-function selectedDemeures(ui) { return selectionOf(ui).filter(e => e.type === 'recruit' && !e.dead && e.side === ui.controlledSide); }
+function selectedDemeures(ui) { return selectionOf(ui).filter(e => e.type === 'recruit' && !e.dead && e.side === ui.controlledSide && (ui.seat == null || e.seat === ui.seat)); }   // seat: which player, when several share a side (js/war.js)
 /* Pause commune : si une demeure produit encore, toutes s'arrêtent ; sinon toutes reprennent. Renvoie l'état obtenu. */
 function togglePauseAll(demeures) {
   const pause = demeures.some(b => !b.paused);

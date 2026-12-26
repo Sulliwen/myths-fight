@@ -14,8 +14,12 @@ const Harmony3D = (function () {
   };
   const SIZE = 1.8, OVER = { sanctuary: 2.2, building: 2.3 }, SNAP_PX = 90, DRAG_PX = 7, CLICK_MS = 260, HAND_H = 2.6, SLEEP = ['#ffffff', '#dcdee2', '#b9bdc4', '#989da6', '#7b808a', '#666b75'];
   let grab = null, seen = new Map(), words = [], broken = new Set(), back = [0, 0], of = null, T = 0;
-  const on = () => (MFUI.mode === 'play' || MFUI.mode === 'pause' || MFUI.mode === 'over') && !!world && fullGame(world) && !!player().fragments && modelsReady();
+  const on = () => !world.shut && (MFUI.mode === 'play' || MFUI.mode === 'pause' || MFUI.mode === 'over') && !!world && fullGame(world) && !!player().fragments && modelsReady();
   const skyOf = (p) => SKY[p.faction] || SKY.olympe;
+  /* Several roads (js/war.js): the road drawn is not always one of the player's ; whoever holds two roads has one pair of fragments for both. */
+  const home = () => !world.war || War3D.me().held.includes(world.road);
+  const elsewhere = (p, f) => { const W = world.war; if (!W) return false; if (f.b) return !world.buildings.some((b) => b.id === f.b) && warBuildings(W, p.seat).some((b) => b.id === f.b); const l = W.seats[p.seat].held; return l.length > 1 && world.road !== (l.includes(War3D.focus()) ? War3D.focus() : l[0]); };
+  const id = (side, i) => (world.road || 0) + side + i;
   const place = (p, f) => (f.b ? world.buildings.find((b) => b.id === f.b) : null) || p.sanctuaire;
   const free = () => player().fragments.filter((f) => !f.spent);
 
@@ -30,7 +34,7 @@ const Harmony3D = (function () {
     _r.setFromCamera(_n.set(MFUI.nx, MFUI.ny), camera); const o = _r.ray.origin, d = _r.ray.direction; if (d.y > -0.05) return null;
     const t = (HAND_H - o.y) / d.y; return [o.x + d.x * t, HAND_H, o.z + d.z * t];
   }
-  const spotOf = (side, i) => seen.get(side + i);
+  const spotOf = (side, i) => seen.get(id(side, i));
   /* Height of the fragment that breaks: the sphere is born there (FX3.harmonie). */
   function height(o) { const s = spotOf(o.side, o.i); return s ? s.y : 3.2; }
   /* Its building stands until the sphere leaves (render3d.js, syncScene). */
@@ -38,11 +42,12 @@ const Harmony3D = (function () {
 
   /* Every frame, from Powers3D.sync: S = its shapes. */
   function scene3(S, dt) {
-    if (!on()) return; T += dt;
+    if (!on()) return; if (!roadAside) T += dt;
     for (const side of ['left', 'right']) {
-      const p = world.players[side], K = skyOf(p), mine = side === player().side;
+      const p = world.players[side], K = skyOf(p), mine = home() && side === player().side; if (p.out) continue;
       p.fragments.forEach((f, i) => {
-        const key = side + i, ends = f.spent && world.powers.find((o) => o.kind === 'harmonie' && o.side === side && o.i === i && o.phase === 'charge');
+        const key = id(side, i); if (elsewhere(p, f)) { seen.delete(key); return; }
+        const ends = f.spent && world.powers.find((o) => o.kind === 'harmonie' && o.side === side && o.i === i && o.phase === 'charge');
         if (f.spent && !ends) return;
         const e = place(p, f), held = mine && grab && grab.i === i && grab.mode !== 'press', to = held && grab.target, at = ends ? null : to || e, h = held && !to ? hand() : null;
         let s = seen.get(key), x, y, z, r = 0;
@@ -60,7 +65,7 @@ const Harmony3D = (function () {
         if (ring > 0 && ring < 0.4 && (i === 0 || !s.r || s.r < 0.5)) { const w = ring / 0.4; S.facing('ring', s.x, Y, s.z, 0.9 + 1.4 * w, K.light[1], 0.45 * (1 - w), 'fade', 0.95); }   // now and then, it tinkles
       });
     }
-    ground(S);
+    if (!roadAside) ground(S);
   }
   /* How far the sphere goes, and which buildings may carry the fragment in hand. */
   function reach(S, e, c, o) { const X = wx(e.x), Z = wz(e.y), R = CFG.harmony.radius * MAP.sx; S.disc(X, Z, R, c, 0.10 * o, 'fade', 0.06); S.ring(X, Z, R, 0.28, c, 0.85 * o, 'fade', 0.1); }
@@ -74,7 +79,7 @@ const Harmony3D = (function () {
 
   /* --- Input. Each function returns true when the fragment used the event. --- */
   const targets = () => { const p = player(); return world.buildings.concat([p.sanctuaire]).filter((e) => e.side === p.side && canLayFragment(world, p, grab.i, e === p.sanctuaire ? null : e).ok); };
-  const idle = () => on() && MFUI.mode === 'play' && !Cards3D.busy() && !Oar3D.aiming() && !Feats3D.catches() && !MFUI.placing && MFUI.divineMode === null && MFUI.abilityMode === null && !DivineUI.fits();
+  const idle = () => on() && home() && MFUI.mode === 'play' && !Cards3D.busy() && !Oar3D.aiming() && !Feats3D.catches() && !MFUI.placing && MFUI.divineMode === null && MFUI.abilityMode === null && !DivineUI.fits();
   const reachPx = () => (MFUI.touch ? 34 : 26);
   function under() {   // the fragment of the player under the pointer, or -1
     let best = reachPx(), i = -1; const p = player(), us = hudScale(), K = skyOf(p);
@@ -106,7 +111,7 @@ const Harmony3D = (function () {
   function cancel() { const was = !!grab; grab = null; return was; }
 
   /* --- The sheet of the selection (hud-ui.js): one icon --- */
-  const own = (e) => !!e && on() && e.side === player().side && (e.kind === 'sanctuaire' || e.type === 'recruit' || e.type === 'tower') && MFUI.controlledSide === player().side;
+  const own = (e) => !!e && on() && home() && e.side === player().side && (e.kind === 'sanctuaire' || e.type === 'recruit' || e.type === 'tower') && MFUI.controlledSide === player().side;
   const keptHere = (e) => (e.kind === 'sanctuaire' ? free().find((f) => !f.b) : fragmentAt(player(), e.id));
   function button(e) { return own(e) && free().length ? 1 : 0; }
   const nap = (f) => (f.wake > 0 ? fill(tr('Il s’éveille : {0} s'), Math.ceil(f.wake)) : tr('Éveillé'));
@@ -125,7 +130,7 @@ const Harmony3D = (function () {
   function tips() {   // after the HUD, whose list of buttons starts empty at each frame
     if (!on() || MFUI.mode !== 'play' || grab || !idle()) return; const us = hudScale(), H = CFG.harmony;
     for (const side of ['left', 'right']) {
-      const p = world.players[side], K = skyOf(p), mine = side === player().side;
+      const p = world.players[side], K = skyOf(p), mine = home() && side === player().side;
       p.fragments.forEach((f, i) => {
         const s = spotOf(side, i); if (f.spent || !s || Fog3D.hides(place(p, f)) || (!f.b && i && p.fragments[0].b === 0 && !p.fragments[0].spent)) return;   // whole: a single note
         const v = _v.set(s.x, s.y, s.z).project(camera); if (v.z >= 1) return; const R = reachPx() + 4, whole = !f.b && !i && !p.fragments[1].spent && !p.fragments[1].b;
@@ -151,12 +156,12 @@ const Harmony3D = (function () {
       broken.add(o.id); const K = skyOf(world.players[o.side]); words.push({ x: o.x, y: o.y, h: height(o), text: K.word(), c: K.light[1], t: T });
       toast(fill(o.side === p.side ? tr("{0} ! L'harmonie des sphères balaie les envahisseurs.") : tr("{0} ! L'harmonie des sphères balaie vos créatures."), K.word())); MFUI.toastT = 5;
     }
-    p.fragments.forEach((f, i) => { if (back[i] && !f.b && !f.spent && !world.buildings.some((b) => b.id === back[i] && !b.dead)) { toast(tr('Le fragment revient au Sanctuaire.')); MFUI.toastT = 3; } back[i] = f.b; });
-    if (!MFSettings.get('harmonyTold') && !asked && world.t > 20 && MFUI.toastT <= 0 && world.buildings.some((b) => b.side === p.side && !b.dead)) { asked = true; toast(tr("Touchez l'objet qui flotte sur votre Sanctuaire, puis un bâtiment à protéger.")); MFUI.toastT = 8; }
+    p.fragments.forEach((f, i) => { if (back[i] && !f.b && !f.spent && !(world.war ? warBuildings(world.war, p.seat) : world.buildings).some((b) => b.id === back[i] && !b.dead)) { toast(tr('Le fragment revient au Sanctuaire.')); MFUI.toastT = 3; } back[i] = f.b; });
+    if (home() && !MFSettings.get('harmonyTold') && !asked && world.t > 20 && MFUI.toastT <= 0 && world.buildings.some((b) => b.side === p.side && !b.dead)) { asked = true; toast(tr("Touchez l'objet qui flotte sur votre Sanctuaire, puis un bâtiment à protéger.")); MFUI.toastT = 8; }
   }
   let asked = false;
   function sync() {   // every frame, after the placement cursor
-    if (world !== of) { of = world; grab = null; seen.clear(); words = []; broken.clear(); back = [0, 0]; asked = false; }
+    if ((world.war || world) !== of) { of = world.war || world; grab = null; seen.clear(); words = []; broken.clear(); back = [0, 0]; asked = false; }
     if (!on()) { grab = null; return; }
     if (MFUI.mode === 'play') news();
     if (grab && (!idle() || player().fragments[grab.i].spent)) grab = null;

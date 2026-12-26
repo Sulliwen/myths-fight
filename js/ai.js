@@ -191,7 +191,7 @@ function aiHammer(world, p, lvl) {
 
 /* Indra's vajra: on the sturdiest enemy already fighting ours, as long as enough others stand around him. */
 function aiVajra(world, p, lvl) {
-  if (p.ai.castT > 0 || p.powerCd[0] > 0 || p.faveur < divineCost(p, 0) || activePower(world, p.side, 'vajra')) return;
+  if (p.ai.castT > 0 || p.powerCd[0] > 0 || p.faveur < divineCost(p, 0) || activePower(world, p.side, 'vajra', p.seat)) return;
   const R = powerDef(p, 0).radius, foes = visibleFoes(world, p), ours = world.units.filter(u => !u.dead && u.side === p.side);
   const near = (list, u, r) => list.filter(o => SimMath.hypot(o.x - u.x, o.y - u.y) <= r).length;
   const best = foes.filter(u => near(foes, u, R) >= lvl.castMin && near(ours, u, 40) > 0).sort((a, b) => b.hp - a.hp || a.id - b.id)[0];
@@ -215,7 +215,7 @@ function aiZeus(world, p, lvl) {
 /* Shiva's tandava: danced in the thickest crowd ; the level of the AI sets its chances of keeping each beat. */
 function aiDance(world, p, lvl) {
   const idx = powerIdx(p, 'tandava'); if (idx < 0) return;
-  const o = activePower(world, p.side, 'tandava');
+  const o = activePower(world, p.side, 'tandava', p.seat);
   if (o) {
     if (o.held || o.next == null || o.next > 0 || o.rolled) return;   // held: the challenge of Shiva
     o.rolled = true; if (world.rng() < lvl.rhythm) beatDrum(world, p);   // a missed roll: she lets the beat go by
@@ -270,7 +270,7 @@ function aiRibbon(world, p, lvl) {
   if (best) aiCast(world, p, idx, lvl, best.x, best.y);
 }
 function aiValhalla(world, p, lvl) {
-  const idx = powerIdx(p, 'elus'), o = idx >= 0 && activePower(world, p.side, 'elus');
+  const idx = powerIdx(p, 'elus'), o = idx >= 0 && activePower(world, p.side, 'elus', p.seat);
   if (o) { if (o.phase === 'open' && o.souls >= o.cap) castDivine(world, p, idx, 0, 0); return; }
   if (aiReady(world, p, idx) && alliesOf(world, p).filter(u => u.faceTgt).length >= lvl.castMin + 2) aiCast(world, p, idx, lvl, 0, 0);
 }
@@ -282,7 +282,7 @@ function aiWave(world, p, lvl) {
 }
 /* Vishnu's strides: on the front, each step against the last ; then her waves are called beside most of her army. */
 function aiStrides(world, p, lvl) {
-  const idx = powerIdx(p, 'vishnou'), o = idx >= 0 && activePower(world, p.side, 'vishnou'), home = p.sanctuaire.x, dir = p.side === 'left' ? 1 : -1;
+  const idx = powerIdx(p, 'vishnou'), o = idx >= 0 && activePower(world, p.side, 'vishnou', p.seat), home = p.sanctuaire.x, dir = p.side === 'left' ? 1 : -1;
   if (o) {
     if (o.phase === 'hold') {   // her waves arrive beside most of her army
       const own = alliesOf(world, p).map(u => u.x).sort((a, b) => a - b), at = stepAt(o, own.length ? own[own.length >> 1] : home); if (at && (o.gate == null || at !== gateStep(o))) castDivine(world, p, idx, at.x, LANE_Y);
@@ -313,7 +313,7 @@ function aiKhemet(world, p, lvl) {
   if (near && !p.toggles[0] && p.faveur >= max * 0.4) toggleDivine(world, p, 0);
   const spare = p.faveur >= max * AI_KHEMET_SPARE, ra = near && !spare;   // Ra needs all of it
   const pes = powerIdx(p, 'pesee'), crue = powerIdx(p, 'crue'), sek = powerIdx(p, 'sekhmet');
-  const S = activePower(world, p.side, 'pesee'), inScales = o => foes.some(u => onScales(o, u));
+  const S = activePower(world, p.side, 'pesee', p.seat), inScales = o => foes.some(u => onScales(o, u));
   if (p.toggles[pes] && (ra || (S && S.phase === 'weigh' && !inScales(S)))) toggleDivine(world, p, pes);
   const hurt = world.units.filter(u => !u.dead && u.side === p.side && u.hp < u.maxHp * 0.7).length;
   if (p.toggles[crue] && (ra || !hurt)) toggleDivine(world, p, crue);

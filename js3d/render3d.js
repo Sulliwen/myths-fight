@@ -93,21 +93,23 @@ function setPetrified3D(o, on) {
 
 /* --- État Three.js --- */
 let scene, camera, renderer, groundMesh, sunLight;
+let stage;                               // the whole scene ; `scene` is where things are added: the same, or the group of one road when there are several (roads3d.js)
+let roadMatrix = null, roadAside = false;   // several roads: where the road being drawn lies, and whether it is another one than the one in focus
 let VW = 960, VH = 540, zoom = 72;   // zoom = largeur visible en unités monde (voir ZOOM_MIN/MAX)
 let _camBase = new THREE.Vector3(), _camTarget = new THREE.Vector3(0, 0, 0);
-const U3 = new Map(), B3 = new Map(), P3 = new Map();   // id sim → objet 3D (unités / bâtiments / projectiles)
-const BEAM3 = new Map();                                // id sim (world.beams) → mesh du Rayon de l'œil (transitoire)
-const CRI3 = new Map();                                 // id sim (world.cries) → onde du Cri d'Euryale (anneaux dans le cône, transitoire)
-const WALL3 = new Map();                                // id sim (world.walls) → mur cyclopéen (docs/14 §9.5)
-const GAZE3 = new Map();                                // id sim (world.gazes) → faisceau du Regard pétrifiant de Méduse (cône, transitoire)
-const COIL3 = new Map();                                // clé 'constricteur:proie' → spirale d'enlacement (Python/Hydre, persistante tant que le canal dure)
+let U3 = new Map(), B3 = new Map(), P3 = new Map();   // id sim → objet 3D (unités / bâtiments / projectiles)
+let BEAM3 = new Map();                                // id sim (world.beams) → mesh du Rayon de l'œil (transitoire)
+let CRI3 = new Map();                                 // id sim (world.cries) → onde du Cri d'Euryale (anneaux dans le cône, transitoire)
+let WALL3 = new Map();                                // id sim (world.walls) → mur cyclopéen (docs/14 §9.5)
+let GAZE3 = new Map();                                // id sim (world.gazes) → faisceau du Regard pétrifiant de Méduse (cône, transitoire)
+let COIL3 = new Map();                                // clé 'constricteur:proie' → spirale d'enlacement (Python/Hydre, persistante tant que le canal dure)
 let sanc3 = {};
 /* Définitions des modèles (UNIT_MODELS / BUILDING_MODELS / SANCTUARY_MODELS) → js3d/models.js
  * (chargé avant ce fichier). Ici, uniquement les caches runtime. */
 const loadedModels = {};                // creatureId -> { scene, animations, def }
 const loadedBuildingModels = {};        // defId -> { scene, def } ; sanctuaire: clé 'sanc_<faction>'
 
-const selectables = [];                 // groupes raycastables (unités, bâtiments, sanctuaires)
+let selectables = [];                 // groupes raycastables (unités, bâtiments, sanctuaires)
 
 /* Sol, route, décor, horizon, ciel et brouillard : js3d/terrain3d.js (terrain procédural par faction, reconstruit
  * à chaque partie par ensureTerrain(world), appelé depuis syncScene). Ici : uniquement le PLAN DE PICK invisible. */
@@ -118,7 +120,7 @@ function init3D(canvas) {
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-  scene = new THREE.Scene();
+  scene = stage = new THREE.Scene();
   scene.background = null;                                            // ciel : dégradé posé par ensureTerrain (biomes)
   scene.fog = new THREE.Fog(new THREE.Color('#c9d7e3'), 70, 210);    // couleur/portée recalées par ensureTerrain
 
@@ -223,28 +225,27 @@ function prepareUnitScene(root) {
   });
 }
 /* A creature's model has just arrived: its units drawn with a stand-in (lower tier or simple shapes) are built again. */
-function invalidateUnits(creatureId) {
+function invalidateUnits(creatureId) { War3D.each(() => {
   for (const [id, o] of U3) {
     const u = o.group.userData.simRef;
     if (!u || u.creatureId !== creatureId || o.modelKey === bestModelKey(creatureId, u.rank, u.rankNum)) continue;
     scene.remove(o.group); U3.delete(id);
   }
-}
+}); }
 const bestModelKey = (creatureId, rank, rankNum) => unitModelKeys(creatureId, rank, rankNum).find((k) => loadedModels[k]);
 
 /* Modèle chargé après coup : purge les instances bâties en repli procédural
  * pour qu'elles soient reconstruites avec le vrai modèle au prochain syncScene. */
-function invalidateBuildings(key) {
-  const defId = key.split('@')[0];
+function invalidateBuildings(key) { const defId = key.split('@')[0]; War3D.each(() => {
   for (const [id, o] of B3) {
     const ref = o.base && o.base.userData && o.base.userData.simRef;
     if (ref && ref.defId === defId) { scene.remove(o.group); B3.delete(id); }
   }
-}
-function invalidateSanctuaires() {
+}); }
+function invalidateSanctuaires() { War3D.each(() => {
   for (const side of ['left', 'right']) if (sanc3[side]) scene.remove(sanc3[side].group);
-  sanc3 = {};
-}
+  for (const k in sanc3) delete sanc3[k];
+}); }
 
 /* Instancie un modèle de bâtiment : clone, mise à l'échelle (def.height), pose au sol. */
 function instBuildingModel(entry) {
@@ -324,6 +325,7 @@ function orbitCamera(dYaw, dPitch) {
 // both bases already fit, the reach shrinks steadily to 0 so that zooming out brings the whole map back without a jump.
 const SANCTUARY_PAN = wx(MAP_W - 20);
 function maxPanX() { return clamp((ZOOM_MAX - _visW) * 2, 0, SANCTUARY_PAN); }
+const zoomMax = () => ZOOM_MAX * (War3D.on() ? 1.35 : 1);   // several roads: a wider view
 // Where a view of width `z` stops when it is framed FOR the player (start of a match, lessons): it looks at `x` but shows
 // no more than 5 units past the end of the map. The player may then scroll further, up to maxPanX().
 function framedPanX(x, z) {
@@ -334,22 +336,24 @@ function framedPanX(x, z) {
 // borne le pan : au Sanctuaire centré (X, maxPanX) et aux zones de construction (Z). Le pan vertical n'a d'effet que
 // zoomé (profondeur visible < contenu) ; dézoomé, tout le couloir tient à l'écran → panZ revient à 0.
 function clampPan() {
+  if (War3D.on()) { const z = Math.max(0, MAP_WORLD_D_HALF - freeDepth() / 2 + 3); War3D.clampView(maxPanX(), z); return; }
   const maxPan = maxPanX();
   panX = clamp(panX, -maxPan, maxPan);
   const visDHalf = freeDepth() / 2, marginZ = 3;
   const maxPanZ = Math.max(0, MAP_WORLD_D_HALF - visDHalf + marginZ);
   panZ = clamp(panZ, -maxPanZ, maxPanZ);
 }
-function setZoom(z) { zoom = clamp(z, ZOOM_MIN, ZOOM_MAX); _zoomAuto = false; fitCamera(); clampPan(); fitCamera(); }   // refit: the clamp may have moved the view
+function setZoom(z) { zoom = clamp(z, ZOOM_MIN, zoomMax()); _zoomAuto = false; fitCamera(); clampPan(); fitCamera(); }   // refit: the clamp may have moved the view
 // pan caméra : dxWorld le long du couloir (X), dzWorld en profondeur (Z, +Z = vers la caméra / bas d'écran)
-function panCamera(dxWorld, dzWorld) { panX += dxWorld; if (dzWorld) panZ += dzWorld; clampPan(); fitCamera(); }
+function panCamera(dxWorld, dzWorld) { War3D.halt(); if (War3D.on() && camYaw) { const c = Math.cos(camYaw), s = Math.sin(camYaw), x = dxWorld, z = dzWorld || 0; dxWorld = x * c + z * s; dzWorld = z * c - x * s; }
+  panX += dxWorld; if (dzWorld) panZ += dzWorld; clampPan(); fitCamera(); }
 // Cadre sur le camp du joueur au démarrage (gauche pour J1, droite pour J2) ; le zoom par défaut est
 // (re)calé sur le ratio courant pour une ouverture bien cadrée en portrait comme en paysage.
 function resetCamera(side) { zoom = defaultZoom(VW); _zoomAuto = true; camYaw = 0; camPitch = CAM_PITCH_DEF; panZ = 0; fitCamera(); panX = framedPanX((side === 'right') ? wx(MAP_W - 20) : wx(20), zoom); clampPan(); fitCamera(); }
 // vrai quand la vue peut glisser le long du couloir (faux au dézoom maximum : les deux bases sont déjà cadrées)
-function canPan() { return maxPanX() > 1; }
+function canPan() { return maxPanX() > 1 || War3D.on(); }
 // vrai quand la profondeur visible ne montre pas tout le contenu (→ le pan vertical a un effet, surtout zoomé)
-function canPanV() { return freeDepth() / 2 < MAP_WORLD_D_HALF - 1; }
+function canPanV() { return War3D.on() || freeDepth() / 2 < MAP_WORLD_D_HALF - 1; }
 // largeur monde réellement visible (≤ zoom à cause du plafond de hauteur en portrait) — pour le pan tactile
 function visibleWorldW() { return _visW; }
 // profondeur sol réellement visible (axe Z) — pour la vitesse du pan vertical tactile
@@ -744,7 +748,7 @@ function buildUnit(kind, side, rank, creatureId, rankNum) {
 // ===== MORT JOUÉE EN JEU (docs/10) — purement RENDU, la sim a déjà retiré l'unité (déterminisme intact) =====
 //   Death joué UNE fois (LoopOnce + clamp), tenu DEATH_HOLD s, puis le corps s'ENFONCE dans le sol en DEATH_SINK s et
 //   est retiré (mixer arrêté + uncacheRoot ; géométries/matériaux PARTAGÉS avec le modèle chargé → non disposés).
-const DEAD3 = [];
+let DEAD3 = [];
 const DEATH_HOLD = 0.7, DEATH_SINK = 1.0, DEATH_MAX = 80;   // plafond de corps simultanés (bataille de masse)
 function startDeath(o) {
   const act = o.animated && o.actions && o.actions.death;
@@ -1063,11 +1067,11 @@ function syncPool(map, list, build, update, drop, spot) {
   for (const [id, o] of map) if (!seen.has(id)) { scene.remove(o.group); map.delete(id); if (drop) drop(o); }
 }
 function syncScene(world, t, dt) {
-  if (typeof ensureTerrain === 'function') ensureTerrain(world);   // terrain par faction (terrain3d.js), reconstruit si les factions changent
+  if (typeof ensureTerrain === 'function' && !roadAside) ensureTerrain(world);   // terrain par faction (terrain3d.js), reconstruit si les factions changent
   ensureSanctuaires(world);
   selectables.length = 0;
   selectables.push(sanc3.left.group, sanc3.right.group);
-  Fog3D.sync();
+  if (!roadAside) Fog3D.sync();
   // unités
   const seen = new Set();
   for (const u of world.units) {
@@ -1138,7 +1142,7 @@ function syncScene(world, t, dt) {
     o.core.material = emat(SIDE_COL[side].accent, 0.3 + 0.65 * ratio);
     o.group.position.y = s.flash > 0 ? (fxr() - 0.5) * 0.08 : 0;
   }
-  Skills3D.sync(world);   // marks of the skills on the ground (skills3d.js, docs/24)
+  if (!roadAside) Skills3D.sync(world);   // marks of the skills on the ground (skills3d.js, docs/24)
   Powers3D.sync(world, dt);   // divine powers in the scene (powers3d.js, docs/19)
 }
 
@@ -1150,7 +1154,7 @@ const ghostMatBad = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff444
 
 function ensureZonePlanes(side, defId) {
   side = BUILD_ZONE[side] ? side : 'left';   // Bac à sable : la zone affichée suit le camp contrôlé (player().side)
-  const zones = buildZonesFor(side, defId), key = side + (zones === BUILD_ZONE[side] ? '' : '+route');   // tour : route comprise
+  const all = buildZonesFor(side, defId), zones = all.filter((z) => !world.strip || z.y1 > LANE_Y), key = side + (all === BUILD_ZONE[side] ? '' : '+route') + (world.strip ? '+bord' : '');   // tour : route comprise
   if (zonePlanes && zonePlanesKey === key) return;
   if (zonePlanes) { for (const m of zonePlanes) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } }
   zonePlanes = []; zonePlanesKey = key;
@@ -1205,7 +1209,7 @@ function renderScene() {
   camera.position.set(_camBase.x + (fxr() - 0.5) * sh, _camBase.y + (fxr() - 0.5) * sh, _camBase.z + (fxr() - 0.5) * sh);
   camera.lookAt(_camTarget);
   sunLight.target.position.set(0, 0, 0);
-  renderer.render(scene, camera);
+  renderer.render(stage, camera);
 }
 
 /* --- Raycast (sélection bâtiment / cible du sort) --- */
@@ -1232,7 +1236,7 @@ function pickEntity(nx, ny) {   // unité, bâtiment ou sanctuaire sous le curse
  * ===================================================================== */
 const FX = { parts: [], floaters: [], rings: [], shake: 0 };
 function project(x, y, h) {
-  const v = toWorld(x, y, h || 0.5).project(camera);
+  const v = toWorld(x, y, h || 0.5); if (roadMatrix) v.applyMatrix4(roadMatrix); v.project(camera);
   return { x: (v.x + 1) / 2 * VW, y: (1 - (v.y + 1) / 2) * VH, vis: v.z < 1 };
 }
 // Position VISUELLE d'une entité en coords sim : = sa position-sim, SAUF pendant une capacité anim-driven où le
@@ -1258,7 +1262,7 @@ function updateFX(dt) {
   for (let i = FX.parts.length - 1; i >= 0; i--) { const p = FX.parts[i]; p.life -= dt; if (p.life <= 0) { FX.parts.splice(i, 1); continue; } p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 90 * dt; }
   for (let i = FX.floaters.length - 1; i >= 0; i--) { const f = FX.floaters[i]; f.life -= dt; f.y -= 22 * dt; if (f.life <= 0) FX.floaters.splice(i, 1); }
   for (let i = FX.rings.length - 1; i >= 0; i--) { const r = FX.rings[i]; r.life -= dt; r.r += (r.max - r.r) * Math.min(1, dt * 9); if (r.life <= 0) FX.rings.splice(i, 1); }
-  updateProjFX(dt);   // FX d'impact 3D des projectiles (anneaux + débris en monde, pas en overlay écran)
+  if (!War3D.on()) updateProjFX(dt);   // FX d'impact 3D des projectiles (anneaux + débris en monde, pas en overlay écran)
 }
 function drawFXOverlay(g) {
   for (const r of FX.rings) { g.globalAlpha = clamp(r.life / 0.45, 0, 1); g.strokeStyle = r.c; g.lineWidth = 2; g.beginPath(); g.arc(r.x, r.y, r.r, 0, 7); g.stroke(); }
@@ -1491,7 +1495,7 @@ function updateProjectile(o, pr, dt) {
 }
 
 /* --- FX d'impact 3D (poof flèche / éclat de poussière rocher) — meshes éphémères poolés, recyclés à mort --- */
-const PFX = { ring: [], debris: [], strike: [] };
+let PFX = { ring: [], debris: [], strike: [] };
 function ringGeo() { return sharedG('impactRing', () => new THREE.RingGeometry(0.2, 0.55, 16)); }
 function debrisGeo() { return sharedG('debris', () => new THREE.IcosahedronGeometry(0.12, 0)); }
 /* Éclat lumineux à l'impact : halo qui s'étend + gerbe d'étincelles (Trait d'Atalante, rayon et éclair des tours). */

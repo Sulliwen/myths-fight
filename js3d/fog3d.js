@@ -27,7 +27,7 @@ const Fog3D = (function () {
     });
     veil = new THREE.Mesh(new THREE.PlaneGeometry(260, 200), m);
     veil.rotation.x = -Math.PI / 2; veil.renderOrder = -1; veil.frustumCulled = false;   // before the other transparent shapes: divine powers stay bright
-    scene.add(veil);
+    stage.add(veil);
   }
   function sync() {
     if (!on()) { if (veil) veil.visible = false; return; }

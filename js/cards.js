@@ -68,7 +68,7 @@ function updateCards(p, dt) {
     c.placed.splice(i, 1);
   }
   c.divine.t += dt;
-  c.drawT = Math.max(0, c.drawT - dt);
+  c.drawT = Math.max(0, c.drawT - dt * (p.swift || 1));   // swift: alone against two (js/war.js)
   if (c.drawT > 0) return;
   const other = c.next === 'terre' ? 'ciel' : 'terre';
   if (drawCard(p, c.next) || drawCard(p, cardsLeft(p, c.next) ? c.next : other)) c.drawT = CFG.cards.drawEvery;
@@ -161,7 +161,7 @@ function cardCost(p, card) {
 /* Buildings that can receive this card. A rank: same lineage, or same tower, exactly one rank below. An artefact: a dwelling whose creature can carry it, without one yet, and whose lineage does not have this one. */
 function cardTargets(world, p, card) {
   const K = CARD_KINDS[card.kind];
-  if (K.target !== 'batiment') return [];
+  if (K.target !== 'batiment' || p.guest) return [];
   if (card.kind === 'artefact') return world.buildings.filter(b => !b.dead && b.side === p.side && b.type === 'recruit' && !b.artefact && canCarry(card.ref, b.creatureId) && artefactsOf(world, p.side, b.creatureId).indexOf(card.ref) < 0);
   return world.buildings.filter(b => !b.dead && b.side === p.side && b.defId === card.ref && b.rankNum === card.rank - 1);
 }
