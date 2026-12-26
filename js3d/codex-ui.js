@@ -74,6 +74,7 @@ const CodexUI = (function () {
       fill(tr('La Cartomancienne : {0} cartes pour {1} Braises au hasard, ou pour {2} dans la lignée de votre choix.'), LOTS.cards, LOTS.any, LOTS.chosen),
       fill(tr('{0} cartes identiques et libres en font une du rang suivant, ou la même, un niveau plus haut.'), LOTS.fuse),
       fill(tr('Un nouveau panthéon coûte {0} Braises et arrive avec son deck. Chaque niveau de votre profil offre {1} Braises.'), LOTS.faction, XP.embers),
+      tr("Dans L'Arène, l'adversaire est tiré au hasard parmi les autres peuples. Vous pouvez aussi le choisir, votre propre peuple compris."),
       fill(tr("Battre un peuple {0} fois contre l'IA {1} ouvre aussi son ciel, sans rien payer."), LOTS.conquest.wins, AI_LEVELS[LOTS.conquest.level].nom)])
       + table(tr('Rang'), [1, 2, 3, 4, 5, 6].map((r) => NUMERALS[r]), [[tr('Lot du hasard'), LOTS.odds.any.map((v) => cell(v + ' %'))], [tr('Lot par lignée'), LOTS.odds.chosen.map((v) => cell(v + ' %'))]]) + go('codex-lots', '', tr('Cartomancienne'), 'decks') },
     { art: 'card-duel.jpg', title: () => tr('Attaques et armures'), body: () => `<p>${esc(tr("Une attaque blesse plus ou moins selon l'armure qu'elle rencontre."))}</p>`
