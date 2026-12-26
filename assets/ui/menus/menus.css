@@ -46,7 +46,7 @@
 .mfm-mode { width: calc(var(--u) * 185); height: calc(var(--u) * 312); perspective: calc(var(--u) * 1100); }
 .mfm-mode:nth-child(1) { transform: rotate(-6deg); } .mfm-mode:nth-child(2) { transform: translateY(calc(var(--u) * -18)) rotate(-3.6deg); } .mfm-mode:nth-child(3) { transform: translateY(calc(var(--u) * -28)) rotate(-1.2deg); }
 .mfm-mode:nth-child(4) { transform: translateY(calc(var(--u) * -28)) rotate(1.2deg); } .mfm-mode:nth-child(5) { transform: translateY(calc(var(--u) * -18)) rotate(3.6deg); } .mfm-mode:nth-child(6) { transform: rotate(6deg); }
-.mfm:lang(en) .mfm-mode .mfm-pic + b { font-size: calc(var(--u) * 25); }
+.mfm:lang(en) .mfm-mode .mfm-pic + b { font-size: calc(var(--u) * 25); } @media (min-aspect-ratio: 4/5) { .mfm:lang(en) .mfm-mode .mfm-pic + b { font-size: calc(var(--u) * 21.5); } }   /* « Trials of the Gods » on one line */
 .mfm-mode b { font-size: calc(var(--u) * 27); } .mfm-mode .mfm-label b { font-size: calc(var(--u) * 21); line-height: 1.15; } .mfm-mode .mfm-label { left: 6%; right: 6%; }
 /* Online duel (js3d/duel.js) */
 .is-multi .mfm-bg img { opacity: 0; transition: opacity .5s; } .is-multi .mfm-bg img.is-on { opacity: .75; }
@@ -429,7 +429,8 @@
 @media (max-height: 540px) and (min-aspect-ratio: 4/5) and (max-width: 940px) { .is-defis .mfd-skies, .mfm-gods small { display: none; } .is-defis .mfm-with > button { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
 
 /* « Rejoindre les Dieux »: the button and the pages of the account (js3d/accounts-ui.js) */
-.mfm-join { position: absolute; right: calc(var(--u) * 48); bottom: calc(var(--u) * 138); z-index: 3; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 8); width: max(104px, calc(var(--u) * 180)); padding: calc(var(--u) * 14) calc(var(--u) * 8) !important; border-radius: calc(var(--u) * 12); background: var(--paper) !important; color: var(--ink) !important; text-align: center; box-shadow: 0 10px 22px rgba(10, 4, 8, .5); transition: transform .2s; }
+.mfm-plates { position: absolute; right: calc(var(--u) * 48); bottom: calc(var(--u) * 138); z-index: 3; display: flex; flex-direction: column; gap: calc(var(--u) * 22); }   /* the Empyrean, then the account */
+.mfm-join { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 8); width: max(104px, calc(var(--u) * 180)); padding: calc(var(--u) * 14) calc(var(--u) * 8) !important; border-radius: calc(var(--u) * 12); background: var(--paper) !important; color: var(--ink) !important; text-align: center; box-shadow: 0 10px 22px rgba(10, 4, 8, .5); transition: transform .2s; }
 .mfm-join svg { flex: none; width: max(28px, calc(var(--u) * 64)); color: #A3361A; } .mfm-join span { max-width: 100%; }
 .mfm-join b { font: 400 max(16px, calc(var(--u) * 29))/1.05 var(--title); } .mfm-join.is-in b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: max(14px, calc(var(--u) * 25)); } .mfm-join small { margin-top: calc(var(--u) * 6); font-size: max(12px, calc(var(--u) * 18)); }
 @media (hover: hover) { .mfm-join:hover { transform: translateY(-3px); } }
@@ -454,8 +455,8 @@
 .mfa .quiet { background: #4A2338 !important; color: #F6E6D2 !important; }
 .mfa hr { width: 100%; height: 1px; border: 0; background: #B9A78A; }
 @media (max-aspect-ratio: 4/5) {
-  .mfm-join { right: auto; left: 50%; bottom: auto; top: calc(var(--u) * 24); flex-direction: row; gap: 12px; width: max-content; padding: 6px 18px 6px 12px !important; transform: translateX(-50%); text-align: left; } .mfm-join svg { width: 34px; } .mfm-join small { margin-top: 1px; }
-  .is-accueil .mfm-title { top: calc(var(--u) * 116); font-size: calc(var(--u) * 68); } .mfa .code strong { font-size: 17px; letter-spacing: 0; } .mfm-join:hover { transform: translateX(-50%); }
+  .mfm-plates { inset: calc(var(--u) * 24) 16px auto; flex-direction: row; justify-content: center; gap: 10px; } .mfm-join { flex: 0 1 auto; min-width: 0; flex-direction: row; gap: 8px; width: max-content; padding: 6px 10px !important; text-align: left; } .mfm-join span { min-width: 0; } .mfm-join b, .mfm-join.is-in b { font-size: 15px; } .mfm-join[data-act="emp-open"] { flex: none; } .mfm-join[data-act="emp-open"] small { display: none; } .mfm-join svg { width: 28px; } .mfm-join small { margin-top: 1px; }
+  .is-accueil .mfm-title { top: calc(var(--u) * 116); font-size: calc(var(--u) * 68); } .mfa .code strong { font-size: 17px; letter-spacing: 0; }
   .is-compte .mfm-bg img { height: 46vh; object-position: 82% 40%; -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); } .is-compte .mfm-bg::after { background: linear-gradient(rgba(24, 18, 28, .6), rgba(24, 18, 28, 0) 18%); }
   .is-compte main { align-items: flex-end; } .mfa, .mfa.is-wide { width: 100%; padding: 18px; } .mfa .two { grid-template-columns: 1fr; } .mfa .two ul { font-size: 14px; }
 }
@@ -505,8 +506,7 @@
 .mff-rank .mff-star:is(.is-1, .is-2, .is-3) b { position: absolute; inset: 0; display: grid; place-items: center; padding-top: 6%; font-weight: 800; color: var(--ink); }
 .mfm .mff-go { flex: none; width: max(46px, calc(var(--u) * 66)); height: max(46px, calc(var(--u) * 66)); margin-left: auto; padding: max(9px, calc(var(--u) * 13)); border-radius: 50%; background: #3B4270; color: #F6C453; } .mfp-crest .mff-go svg > * { display: inline; } @media (hover: hover) { .mfm .mff-go:hover { background: #525B94; } }
 @media (max-width: 1400px) { .is-fresque .mfm-tosky { display: none; } }   /* no room in the bar: one step further, in the profile */
-@media (max-aspect-ratio: 4/5) { .is-accueil .mfm-switch { font-size: 0; gap: 0; padding: 0 8px !important; } .is-accueil .mfm-links { gap: 8px; } .is-accueil:has([data-act="adm-open"]) .mfm-tosky { display: none; } }   /* only the drawing of the switch, to make room for the links */
-@media (max-height: 540px) and (min-aspect-ratio: 4/5) { .is-accueil .mfm-links { left: 12px; } .is-accueil .mfm-links button { font-size: 15px; } }
+
 @media (max-aspect-ratio: 4/5) { .mff { display: flex; flex-direction: column; align-items: stretch; gap: 14px; } .mff > section { padding: 16px 18px; } .mff-me { flex: none; } .mff-gods { flex: 0 1 auto; } .mff .is-sky { display: none; } }
 @media (max-height: 540px) and (min-aspect-ratio: 4/5) { .mff { gap: 10px; } .mff > section { padding: 12px 14px; gap: 8px; } .mff-me { overflow-y: auto; } .mff-crest .mff-star { width: 56px; } }
 

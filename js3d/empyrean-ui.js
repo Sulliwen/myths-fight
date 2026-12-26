@@ -7,6 +7,7 @@ const EmpyreanUI = (function () {
   const esc = (s) => MFMenu.esc(s), fill = (s, ...v) => MFMenu.fill(s, ...v), number = (n) => n.toLocaleString(MFI18N.getLang());
   let sky = null, busy = false, error = '', whose = null, from = 'menu';   // sky: the last answer of the server ; whose: name of the player it was asked for ; from: the page to go back to
   const STAR = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="currentColor" d="M24 1l6.4 14.9 16.1 1.4-12.2 10.6 3.7 15.8L24 35.3 10 43.7l3.7-15.8L1.5 17.3l16.1-1.4z"/></svg>';
+  const SIGN = '<svg viewBox="0 0 48 48" aria-hidden="true" fill="currentColor"><path d="M24 1.5l5 11.6 12.6 1.1-9.6 8.3 2.9 12.3L24 28.300l-10.900 6.500 2.900-12.300-9.600-8.300 12.600-1.100z"/><path d="M11 45.500a7 7 0 0 1-.6-14 9 9 0 0 1 15.800-3.200 8 8 0 0 1 12.300 4.700 6.300 6.300 0 0 1-1 12.500z" stroke="#E9DEC8" stroke-width="2.600"/></svg>';   // a star above the clouds
 
   async function read() {
     if (busy) return; busy = true; error = ''; if (whose !== MFAccount.name()) sky = null; whose = MFAccount.name();
@@ -45,6 +46,8 @@ const EmpyreanUI = (function () {
   return {
     open: function (mode) { from = mode === 'profil' ? 'profil' : 'menu'; read(); },
     from: () => from,
+    /* Main menu « Cartes »: a plate like that of the account, above it. */
+    plate: () => (MFAccount.available() ? `<button type="button" class="mfm-join" data-act="emp-open">${SIGN}<span><b>${esc(tr("L'Empyrée"))}</b><small>${esc(tr('Classement des dieux'))}</small></span></button>` : ''),
     /* In the profile: a star beside the name. */
     button: () => (MFAccount.available() ? `<button type="button" class="mff-go" data-act="emp-open" title="${esc(tr("Voir l'Empyrée, le classement des dieux"))}" aria-label="${esc(tr("Voir l'Empyrée, le classement des dieux"))}">${STAR}</button>` : ''),
     act: function (name) { if (name === 'emp-seat') seat(); else if (name === 'emp-again') { read(); MFMenu.redraw('empyree'); } },
