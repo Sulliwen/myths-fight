@@ -38,7 +38,16 @@ const MFDeckUI = (function () {
   const lineages = (d) => FACTIONS[d.faction].lineages.map((l) => l.creatureId).concat(towersOf(d.faction));   // one tab, one row: the tower too
   const total = (d) => { const t = MFDecks.count(d); return t.terre + t.ciel; };
   const btn = (act, id, label, cls, off) => `<button type="button"${cls ? ` class="${cls}"` : ''} data-act="${act}" data-id="${id}"${off ? ' aria-disabled="true"' : ''}>${esc(label)}</button>`;
-  const toTrials = () => (MFProgress.unlocked('defi') ? btn('mode', 'defi', tr('Défi des dieux')) : `<small>${esc(tr("Terminez une partie dans L'Arène"))}</small>`);   // where a power is won, or how to get there
+  const toTrials = () => (MFProgress.unlocked('defi') ? btn('deck-trials', '', tr('Défi des dieux')) : `<small>${esc(tr("Terminez une partie dans L'Arène"))}</small>`);   // where a power is won, or how to get there
+  /* A pantheon without any power yet: where they are won, said on the shelf of the powers and under the table of the creatures (docs/07). */
+  const powersShown = () => has('pouvoirs') || MFProgress.unlocked('defi');
+  /* The artefacts still to come: they will be won in quests, not in the game yet (docs/17). Face down, they fill the places of a deck. */
+  const MYTHS = { olympe: () => tr("la Toison d'or, les douze travaux d'Héraclès"), khemet: () => tr("Isis et les morceaux d'Osiris, le voyage de Rê dans la nuit"), asgard: () => tr("le marteau volé de Thor, l'or du dragon Fáfnir"), svarga: () => tr('le barattage de la mer de lait, la délivrance de Sita') };
+  const questText = (F) => fill(tr('Les artefacts se gagneront dans des quêtes mythologiques : {0}. Ces quêtes arrivent prochainement.'), MYTHS[F]());
+  const toCome = (F) => Array.from({ length: Math.max(0, DECK_RULES.artefacts - artefactsFor(F).length) }, (_, i) => ({ key: 'quete.' + (i + 1), kind: 'artefact', quest: true }));
+  const noArtefact = () => !cardsOf(sky()).some((c) => c.kind === 'artefact' && MFCollection.copies(c.key, sky()) > 0);
+  const relicsShown = () => has('artefacts') || (MFProgress.unlocked('defi') && noArtefact());
+  const noPower = () => (!powersShown() || cardsOf(sky()).some((c) => c.kind === 'pouvoir' && MFCollection.copies(c.key, sky()) > 0) ? '' : `<p class="mfd-nopower"><span><b>${esc(tr("Aucun pouvoir divin pour l'instant."))}</b> ${esc(tr('Affrontez les dieux de ce ciel pour gagner les leurs.'))}</span>${toTrials()}</p>`);
 
   /* Choice of the order of the cards, kept from one visit to the next (MFSettings). Keys 1, 2, 3...: see sortKey (js/menu-ui.js). */
   const sortOf = (key) => (DeckLesson.learning() ? 'lignee' : MFSettings.get(key));   // the lesson speaks of lineages
@@ -76,7 +85,7 @@ const MFDeckUI = (function () {
   const levelOf = (key) => (RANK_KEY.test(key) ? MFCollection.level(key) : MFCollection.grown(key, sky()).level);
   const chip = (key) => (levelOf(key) > 1 ? `<em class="mfd-lvl">${esc(fill(tr('Niv. {0}'), levelOf(key)))}</em>` : '');
   /* --- The deck screen (docs/07 « Decks »). Three places, always the same: on the left the whole deck, in a table which is also the only way to move around ; then the cards of what is chosen there, on one row ; under them the sheet of the chosen card. */
-  const seen = (d, c) => MFDecks.copies(d, c.key) > 0 || MFCollection.owned(c.key, d.faction) > 0 || MFCollection.known(c.key, d.faction);   // face up, as in the Codex
+  const seen = (d, c) => !c.quest && (MFDecks.copies(d, c.key) > 0 || MFCollection.owned(c.key, d.faction) > 0 || MFCollection.known(c.key, d.faction));   // face up, as in the Codex
   const placed = (d, key) => Object.values(MFDecks.points(d, key)).reduce((a, b) => a + b, 0);
   /* One card and its − and +. Dimmed when the deck has none ; one edge of paper under it for each further copy. */
   function slot(d, c) {
@@ -85,7 +94,7 @@ const MFDeckUI = (function () {
     const step = (by, sign, label, off) => `<button type="button" data-act="deck-step" data-id="${c.key}/${by}" aria-label="${esc(fill(label, full))}"${off ? ' aria-disabled="true"' : ''}>${sign}</button>`;
     const face = up ? `<span class="mfd-pic">${img(artOf(c, d.faction))}${markOf(c, d.faction) ? `<i>${NUMERALS[markOf(c, d.faction)]}</i>` : ''}${chip(c.key)}${pts ? `<em class="mfd-pts">+${pts}</em>` : ''}</span><b class="is-long">${esc(nameOf(c, d.faction))}</b>` : img(ART + 'card-dos.jpg');
     return `<div class="mfd-slot${n ? ' is-in' : ''}" style="--more:${Math.min(4, Math.max(0, n - 1))}"><button type="button" class="mfd-card ${up ? kindOf(c) : 'is-back'}" data-act="deck-spot" data-id="${c.key}" aria-pressed="${on}" aria-label="${esc(full)}">${face}</button>`
-      + (up ? `<div class="mfd-step">${step(-1, '−', tr('Retirer une carte : {0}'), !n)}<span${n > own ? ' class="is-over"' : ''} title="${esc(why === 'divine' && !n ? tr('Une seule carte de rang VII par deck') : why === 'before' ? tr('Ajoutez d’abord le rang précédent') : why === 'powers' ? fill(tr('La pioche divine compte {0} cartes au plus'), divineRoom(d.faction)) : fill(tr('Dans ce deck : {0}. Dans votre collection : {1}.'), n, own))}"><strong>${n}</strong><small> / ${Math.min(own, c.max)}</small></span>${step(1, '+', tr('Ajouter une carte : {0}'), !!why)}</div>`
+      + (up ? `<div class="mfd-step">${step(-1, '−', tr('Retirer une carte : {0}'), !n)}<span${n > own ? ' class="is-over"' : ''} title="${esc(why === 'divine' && !n ? tr('Une seule carte de rang VII par deck') : why === 'before' ? tr('Ajoutez d’abord le rang précédent') : why === 'powers' ? fill(tr('La pioche divine compte {0} cartes au plus'), divineRoom(d.faction)) : why === 'relics' ? fill(tr('Un deck compte {0} artefacts au plus'), DECK_RULES.artefacts) : fill(tr('Dans ce deck : {0}. Dans votre collection : {1}.'), n, own))}"><strong>${n}</strong><small> / ${Math.min(own, c.max)}</small></span>${step(1, '+', tr('Ajouter une carte : {0}'), !!why)}</div>`
         : `<div class="mfd-step is-none" aria-hidden="true">${rank ? NUMERALS[rank] : ''}</div>`) + '</div>';
   }
   function reach(d, ref) {
@@ -150,6 +159,7 @@ const MFDeckUI = (function () {
     const F = d.faction;
     const c = cards.find((k) => k.key === spot), rank = rankOf(c);
     if (!seen(d, c)) {
+      if (c.kind === 'artefact') return sheetOf(tr('Carte à découvrir'), [tr('Artefact')], `<p>${esc(questText(F))}</p>`, '', 'is-hidden');
       if (!rank) return hiddenPower();
       return sheetOf(tr('Carte à découvrir'), [lineage(c.ref), fill(tr('Rang {0}'), NUMERALS[rank])], `<p>${esc(rank === 7 ? tr('Épreuve à venir') : tr('Elle se retournera en rejoignant votre collection.'))}</p>${rank === 7 ? '' : toLots('mfd-see')}`, '', 'is-hidden');
     }
@@ -166,11 +176,11 @@ const MFDeckUI = (function () {
   /* What the table has chosen: its cards, in one or two piles, their title and what to know of them. */
   function bench(d) {
     const all = cardsOf(d.faction), r = byRank() && tab !== EXTRAS && tab !== RELICS ? +tab : 0;
-    const cards = all.filter((c) => (tab === EXTRAS ? c.kind === 'pouvoir' : tab === RELICS ? c.kind === 'artefact' : r ? rankOf(c) === r : c.ref === tab));
+    const cards = all.filter((c) => (tab === EXTRAS ? c.kind === 'pouvoir' : tab === RELICS ? c.kind === 'artefact' : r ? rankOf(c) === r : c.ref === tab)).concat(tab === RELICS ? toCome(d.faction) : []);
     if (!cards.some((c) => c.key === spot)) { const same = rankOf({ kind: 'lignee', ref: tab, rank: +(RANK_KEY.exec(spot) || [])[2] || 1 }); spot = (cards.find((c) => rankOf(c) === same && seen(d, c)) || cards.find((c) => seen(d, c)) || cards[0]).key; }
     const chain = r || tab === EXTRAS || tab === RELICS ? null : MFDecks.chain(d, tab), N = cards.length;
     const title = tab === EXTRAS ? tr('Pouvoirs') : tab === RELICS ? tr('Artefacts') : r ? fill(tr('Rang {0}'), NUMERALS[r]) : lineage(tab);
-    const say = tab === EXTRAS ? fill(tr('À part des 40 cartes : {0} au plus. Dans une partie, la pioche divine s’ouvre {1} fois, et vous choisissez.'), divineRoom(d.faction), divineRoom(d.faction)) : tab === RELICS ? tr('Un artefact se pose sur une demeure, et toute sa lignée en profite.')
+    const say = tab === EXTRAS ? fill(tr('À part des 40 cartes : {0} au plus. Dans une partie, la pioche divine s’ouvre {1} fois, et vous choisissez.'), divineRoom(d.faction), divineRoom(d.faction)) : tab === RELICS ? fill(tr('Dans ce deck : {0} sur {1} au plus. Un artefact se pose sur une demeure, et toute sa lignée en profite.'), MFDecks.relics(d), DECK_RULES.artefacts)
       : r ? fill(tr('Demeures debout à ce rang : {0} au plus.'), rankQuota(r)) : reach(d, tab);
     const own = (RANK_KEY.exec(spot) || [])[1], tree = own && !isTower(own) && has('arbre') ? LineageUI.link(own, !!r) : '';   // sorted by rank, the tree is that of the chosen card
     const pile = (id, name, l) => (l.length ? `<section class="mfd-group is-${id}" style="--c:${l.length}"><h3>${esc(name)}</h3><div>${l.map((c) => slot(d, c)).join('')}</div></section>` : '');
@@ -204,7 +214,7 @@ const MFDeckUI = (function () {
       const n = MFDecks.ranks(d, ref), gap = MFDecks.chain(d, ref).gap;
       return line(ref, lineage(ref), portrait(ref, 1), lineage(ref) + ' : ' + reach(d, ref), n.map((v, i) => `<i class="${i + 1 === gap ? 'is-gap' : v ? 'is-t' + TIER[i + 1] : ''}${i + 1 === rank ? ' is-col' : ''}">${i + 1 === gap ? '!' : v || ''}</i>`).join(''), MFCollection.discovered(ref) ? '' : 'is-locked');
     };
-    const set = (id, kind, name, pic, cls, before) => { const l = all.filter((c) => c.kind === kind), n = l.reduce((s, c) => s + MFDecks.copies(d, c.key), 0); return line(id, name, pic, name + ' : ' + n, (before || '') + l.map((c) => `<i class="${MFDecks.copies(d, c.key) ? cls : ''}">${MFDecks.copies(d, c.key) || ''}</i>`).join('')); };
+    const set = (id, kind, name, pic, cls, before) => { const l = all.filter((c) => c.kind === kind), n = l.reduce((s, c) => s + MFDecks.copies(d, c.key), 0); return line(id, name, pic, name + ' : ' + n, (before || '') + (kind === 'artefact' ? Array.from({ length: DECK_RULES.artefacts }, (_, i) => `<i class="${i < n ? cls : ''}">${i < n ? 1 : ''}</i>`) : l.map((c) => `<i class="${MFDecks.copies(d, c.key) ? cls : ''}">${MFDecks.copies(d, c.key) || ''}</i>`)).join('')); };   // artefacts: one box per place in the deck
     return `<aside class="mfm-panel mfd-book" aria-label="${esc(tr('Contenu du deck'))}"><div class="mfd-piles${has('pouvoirs') ? '' : ' is-two'}">${pile('terre', tr('Terre'))}${pile('ciel', tr('Ciel'))}${has('pouvoirs') ? pile('divin', tr('Divin'), divineRoom(d.faction)) : ''}</div>${has('points') ? `<div class="mfd-pile is-points"><b>${esc(tr('Points du deck'))}</b><span>${total - left} / ${total}</span><i style="--k:${(total - left) / total}"></i></div>` : ''}`
       + `<nav class="mfd-table" aria-label="${esc(tr('Lignées'))}"><div class="mfd-ranks">${NUMERALS.slice(1).map((r, i) => `<button type="button" data-act="deck-rank" data-id="${i + 1}" aria-pressed="${i + 1 === rank}" aria-label="${esc(fill(tr('Rang {0}'), r))}">${r}</button>`).join('')}</div>${refs.map(row).join('')}${has('pouvoirs') || has('artefacts') ? '<hr>' : ''}`
       + (!has('pouvoirs') ? '' : set(EXTRAS, 'pouvoir', tr('Pouvoirs'), powerArt(FACTIONS[d.faction].powers[0]), 'is-gift')) + (!has('artefacts') ? '' : set(RELICS, 'artefact', tr('Artefacts'), artefactArt(artefactsFor(d.faction)[0]), 'is-relic'))
@@ -417,7 +427,7 @@ const MFDeckUI = (function () {
     return {
       lignees: FACTIONS[F].lineages.map((L) => { const ref = L.creatureId, l = MFCollection.line(ref), r = l ? Math.max(1, l.born) : 1; return { id: LINE + ref, ref: ref, up: !!l, cls: CardFace.cssOf({ kind: r > 1 ? 'rang' : 'lignee', ref: ref, rank: r }), pic: portrait(ref, r), name: lineage(ref), level: l ? l.level : 0, of: LINEAGE_CARD.levels.length, leaf: true }; }),
       pouvoirs: kind('pouvoir'),
-      artefacts: kind('artefact'),
+      artefacts: kind('artefact').concat(toCome(F).map((c) => ({ id: c.key, quest: true, up: false }))),
     };
   }
   function item(k) {
@@ -428,19 +438,20 @@ const MFDeckUI = (function () {
   /* The panel of the card chosen on one of them. */
   function about(k) {
     const F = sky(), head = (sub) => `<header><h2>${esc(k.name)}</h2><p>${esc(sub)}</p></header>`, coming = (sub, text, more) => `<header><h2>${esc(tr('Carte à découvrir'))}</h2><p>${esc(sub)}</p></header><p>${esc(text)}</p>${more}`;
+    if (k.quest || (!k.up && k.c && k.c.kind === 'artefact')) return coming(tr('Artefact'), questText(F), '');
     if (k.ref) return k.up ? LineageUI.brief(k.ref) : coming(tr('Carte de lignée'), tr('Elle arrivera avec votre première carte de cette lignée.'), toLots('mfd-pay'));
-    if (!k.up) return coming(tr('Pouvoir divin'), tr("Ces cartes puissantes ne s'achètent pas. Remportez l'épreuve d'un dieu, et son pouvoir est à vous."), `<p class="mfd-way">${toTrials()}</p>`);
+    if (!k.up) return coming(tr('Pouvoir divin'), tr("Ces cartes puissantes ne s'achètent pas. Remportez l'épreuve d'un dieu, et son pouvoir est à vous."), noPower() ? '' : `<p class="mfd-way">${toTrials()}</p>`);   // said once
     return k.c.kind === 'pouvoir' ? head(tr('Pouvoir divin')) + `<p>${esc(way(k.c, F))}</p>` + powerText(F, k.c.ref) + growth(k.c, F) + `<div class="mfd-more"><h4>${esc(tr('Au Sanctuaire, contre de l’or'))}</h4>${HUD3D.ladderOf(F, k.c.ref).split('\n').map((l) => `<p>${esc(glue(l))}</p>`).join('')}</div>` : head(tr('Artefact')) + does(ruleHtml(k.c, F)) + growth(k.c, F);
   }
   function collection() {
     const S = shelves(), names = { creatures: tr('Créatures et tours'), lignees: tr('Lignées'), pouvoirs: tr('Pouvoirs'), artefacts: tr('Artefacts') };
-    for (const id in S) if (!has(id === 'lignees' ? 'arbre' : id)) { delete names[id]; if (shelf === id) shelf = 'creatures'; }
-    const tabs = Object.keys(names).length < 2 ? '' : `<nav class="mfd-shelves" role="group" aria-label="${esc(tr('Collection'))}">${Object.keys(names).map((id) => `<button type="button" data-act="col-shelf" data-id="${id}" aria-pressed="${id === shelf}">${esc(names[id])}${S[id] ? `<small>${S[id].filter((k) => k.up).length} / ${S[id].length}</small>` : ''}</button>`).join('')}</nav>`;
+    for (const id in S) if (!(id === 'pouvoirs' ? powersShown() : id === 'artefacts' ? relicsShown() : has(id === 'lignees' ? 'arbre' : id))) { delete names[id]; if (shelf === id) shelf = 'creatures'; }
+    const tabs = Object.keys(names).length < 2 ? '' : `<nav class="mfd-shelves" role="group" aria-label="${esc(tr('Collection'))}">${Object.keys(names).map((id) => `<button type="button" data-act="col-shelf" data-id="${id}" aria-pressed="${id === shelf}">${esc(names[id])}${S[id] ? `<small>${S[id].filter((k) => k.up).length}${id === 'artefacts' ? '' : ' / ' + S[id].length}</small>` : ''}</button>`).join('')}</nav>`;
     const page = (sort, body, panel, cls) => `<div class="mfm-bg">${img(ART + 'bg-codex.jpg')}</div><i class="mfd-dim"></i><div class="mfm-page mfd-coll${partly()}"><header class="mfm-head mfd-head">${MFMenu.nav()}<h1>${esc(tr('Collection'))}</h1>${skies()}${sort}${purse(EMBER, MFCollection.embers(), tr('Braises'))}${btn('decks', '', tr('Decks'))}${toLots()}</header>`
       + `<main class="mfd-main">${body}<aside class="mfm-panel mfd-detail${cls || ''}" aria-label="${esc(tr('Carte choisie'))}">${panel}</aside></main></div>`;
     if (S[shelf]) {
       const l = S[shelf], k = l.find((e) => e.id === picked) || l.find((e) => e.up) || l[0]; picked = k.id;
-      return page('<div class="mfd-sort"></div>', `<div class="mfd-shelf">${tabs}<section>${l.map(item).join('')}</section></div>`, about(k), ' is-about');
+      return page('<div class="mfd-sort"></div>', `<div class="mfd-shelf">${tabs}${shelf === 'pouvoirs' ? noPower() : shelf === 'artefacts' && noArtefact() ? `<p class="mfd-nopower"><span><b>${esc(tr("Aucun artefact pour l'instant."))}</b> ${esc(questText(sky()))}</span></p>` : ''}<section>${l.map(item).join('')}</section></div>`, about(k), ' is-about');
     }
     const all = cardsOf(sky()).filter(hasRank), n = all.reduce((t, c) => t + MFCollection.copies(c.key), 0), refs = MFCollection.lineages(), order = ORDER[sortOf('cardSort')];
     if (!all.some((c) => c.key === picked && MFCollection.copies(c.key))) picked = (all.find((c) => MFCollection.copies(c.key)) || { key: '' }).key;
@@ -450,7 +461,7 @@ const MFDeckUI = (function () {
       return `<button type="button" class="${kindOf(c)}${news(c.key) ? ' is-new' : ''}${can ? ' is-ripe' : ''}" data-act="col-pick" data-id="${c.key}" aria-pressed="${picked === c.key}" aria-label="${esc(fullName(c, sky()) + ' × ' + own + (can ? ', ' + tr('à réunir') : ''))}">${img(artOf(c, sky()))}<i>${NUMERALS[rankOf(c)]}</i>${chip(c.key)}<em>×${own}</em></button>`;
     };
     return page(sortBy('cardSort', 'col-sort', [['lignee', tr('Lignée')], ['rang', tr('Rang')], ['nombre', tr('Nombre')]].concat(has('reunion') ? [['reunir', tr('À réunir')]] : [])), `<div class="mfd-grid${order ? ' is-flat' : ''}">${tabs}${order ? `<section>${all.filter((c) => MFCollection.copies(c.key)).sort(order).map(cell).join('')}</section>` : refs.map((ref) => `<section${MFCollection.discovered(ref) ? '' : ' class="is-locked"'}><h2>${MFCollection.line(ref) && has('arbre') ? `<button type="button" class="mfl-line" data-act="line-open" data-id="${ref}">${esc(lineage(ref))}<small><svg viewBox="0 0 24 32" aria-hidden="true"><path d="M12 1Q23 12 12 31Q1 12 12 1Z"/></svg>${esc(fill(tr('Niveau {0}'), MFCollection.line(ref).level))}</small></button>` : esc(lineage(ref))}</h2>${all.filter((c) => c.ref === ref).map(cell).join('')}</section>`).join('')}`
-      + `<footer><p class="mfd-total">${esc(fill(tr('{0} cartes'), n))}</p>${has('reunion') ? `<p><i class="mfd-dot"></i>${esc(fill(tr('{0} cartes libres : elles peuvent se réunir.'), LOTS.fuse))}</p>` : ''}${MFSettings.get('debugMode') ? btn('col-reset', '', tr('Remettre la collection à zéro (test)')) : ''}</footer></div>`, detail(all.find((c) => c.key === picked && MFCollection.copies(c.key))));
+      + `<footer><p class="mfd-total">${esc(fill(tr('{0} cartes'), n))}</p>${noPower()}${has('reunion') ? `<p><i class="mfd-dot"></i>${esc(fill(tr('{0} cartes libres : elles peuvent se réunir.'), LOTS.fuse))}</p>` : ''}${MFSettings.get('debugMode') ? btn('col-reset', '', tr('Remettre la collection à zéro (test)')) : ''}</footer></div>`, detail(all.find((c) => c.key === picked && MFCollection.copies(c.key))));
   }
 
   /* --- After a victory: the opponent's deck, face down (docs/17 « Butin ») --- */
@@ -541,6 +552,7 @@ const MFDeckUI = (function () {
     else if (name === 'deck-trim') MFDecks.trim();
     else if (name === 'deck-fill') { if (!MFDecks.fill()) return false; Sound.upgrade(); }
     else if (name === 'deck-lots') { enter(); ui.mode = 'lots'; return false; }
+    else if (name === 'deck-trials') { if (!MFProgress.unlocked('defi')) return false; Trials3D.view(sky()); ui.mode = 'defis'; return false; }   // on the gods of the pantheon shown here
     else if (name === 'deck-sky') { if (id === sky() || !MFDecks.sky(id)) return false; picked = ''; fresh = []; }
     else if (name === 'lot-sky') { enter(id); ui.mode = 'lots'; return false; }
     else if (name === 'lot-skies') { if (held) return false; lay('skies'); }

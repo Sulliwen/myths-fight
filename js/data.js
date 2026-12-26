@@ -1895,8 +1895,8 @@ function artefactText(id) {
       : put(tr('Chaque coup touche aussi les ennemis autour de la cible, pour {0} % de ses dégâts.'), pct(A.splash.share)),
   ];
 }
-/* Règles d'un deck composé par le joueur (docs/18, js/decks.js) : cartes par pioche, copies par carte, cartes de rang 7, copies d'un pouvoir ou d'un artefact à son plus haut niveau (PLAYED_CARD), et decks par panthéon. « à équilibrer » */
-const DECK_RULES = { pile: 20, copies: 5, divine: 1, artefact: 3, maxDecks: 4, nameMax: 18, starterName: { olympe: 'Première phalange', khemet: 'Première crue', asgard: 'Premier hiver', svarga: 'Première aube' } };
+/* Règles d'un deck composé par le joueur (docs/18, js/decks.js) : cartes par pioche, copies par carte, cartes de rang 7, copies d'un pouvoir ou d'un artefact à son plus haut niveau (PLAYED_CARD), artefacts en tout, et decks par panthéon. « à équilibrer » */
+const DECK_RULES = { pile: 20, copies: 5, divine: 1, artefact: 3, artefacts: 6, maxDecks: 4, nameMax: 18, starterName: { olympe: 'Première phalange', khemet: 'Première crue', asgard: 'Premier hiver', svarga: 'Première aube' } };
 /* Characteristic points (docs/17 « Les points de caractéristique »): a point is one level (CFG.statUpgrade.step) of a characteristic, for free, on the buildings that stand at the rank of the card it is placed on, towers included.
  * A deck has as many points as the level of the player's profile (js/profile.js) ; a card takes as many as its own level, 1 at first, one more each time identical cards are united.
  * levelMax: of a card ; each: points in one characteristic ; base: levels every building has in a match with cards, on both sides, on top of the points.

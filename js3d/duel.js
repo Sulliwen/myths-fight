@@ -184,6 +184,7 @@ const Duel = (function () {
     const n = {}, size = { terre: 0, ciel: 0 }; for (const l of p.deck) { if (!l) return null; const k = cardKey(l); n[k] = (n[k] || 0) + (l.n | 0); }
     const out = cardsOf(p.faction).filter((c) => c.kind !== 'pouvoir' && n[c.key] > 0).map((c) => ({ kind: c.kind, ref: c.ref, rank: c.rank, n: Math.min(c.max, n[c.key]) }));
     for (const l of out) size[cardPile(l)] += l.n;
+    if (out.reduce((t, l) => t + (l.kind === 'artefact' ? l.n : 0), 0) > DECK_RULES.artefacts) return null;
     return size.terre === DECK_RULES.pile && size.ciel === DECK_RULES.pile ? out.concat(divineLines(p.faction, p.deck, divineRoom(p.faction))) : null;
   }
   function begin(m) {

@@ -181,10 +181,10 @@ const MFCollection = (function () {
   /* What a deck of this pantheon could hold, pile by pile, with these changes to what is owned ({ key → copies more or fewer }): copies beyond the limit of a card are of no use, nor is a second rank 7. Artefacts, which nobody can take away, help to fill the Sky.
    * cards: those among them that can be lost ; over: copies beyond the limit. */
   function usable(sky, change) {
-    const t = { terre: 0, ciel: 0, cards: 0, over: 0 }; let divine = DECK_RULES.divine;
+    const t = { terre: 0, ciel: 0, cards: 0, over: 0 }; let divine = DECK_RULES.divine, relics = DECK_RULES.artefacts;
     for (const c of cardsOf(sky)) if (c.kind !== 'pouvoir') {   // the divine pile is apart from the 40 cards
-      const ranked = hasRank(c), have = ranked ? (s.own[c.key] || 0) + ((change && change[c.key]) || 0) : real(c.key, sky), n = Math.min(have, c.max, c.rank === 7 ? divine : Infinity);
-      if (c.rank === 7) divine -= n; t[c.pile] += n; if (ranked) { t.cards += n; t.over += have - n; }
+      const ranked = hasRank(c), have = ranked ? (s.own[c.key] || 0) + ((change && change[c.key]) || 0) : real(c.key, sky), n = Math.min(have, c.max, c.rank === 7 ? divine : c.kind === 'artefact' ? relics : Infinity);
+      if (c.rank === 7) divine -= n; if (c.kind === 'artefact') relics -= n; t[c.pile] += n; if (ranked) { t.cards += n; t.over += have - n; }
     }
     return t;
   }
@@ -386,6 +386,8 @@ const MFDecks = (function () {
     tidyDivine({ faction: d.faction, n: n });
     let divine = 0;   // a single rank 7 card in the whole deck
     for (const c of cards) if (c.rank === 7 && n[c.key]) { if (divine >= R.divine) delete n[c.key]; else divine += n[c.key]; }
+    let relics = R.artefacts;   // artefacts, all together
+    for (const c of cards) if (c.kind === 'artefact' && n[c.key]) { n[c.key] = Math.min(n[c.key], relics); relics -= n[c.key]; if (!n[c.key]) delete n[c.key]; }
     const p = {};
     for (const c of cards) if (RANK_KEY.test(c.key) && d.p && d.p[c.key]) for (const k of statsOfRef(c.ref)) { const v = Math.min(STAT_POINTS.each, d.p[c.key][k] | 0); if (v > 0) (p[c.key] = p[c.key] || {})[k] = v; }
     return { name: String(d.name || '').slice(0, R.nameMax), faction: d.faction, n: n, p: p };
@@ -438,6 +440,7 @@ const MFDecks = (function () {
     const same = sameCards(old, cards); if (same) d.n = Object.assign(now, gods);
     return same;
   }
+  const relicSize = (d) => cardsOf(d.faction).reduce((t, c) => t + (c.kind === 'artefact' ? copies(d, c.key) : 0), 0);
   /* The Sky card with the most copies, if it has more than one, or ''. */
   const spare = (d) => (cardsOf(d.faction).filter((k) => k.pile === 'ciel' && hasRank(k) && copies(d, k.key) > 1).sort((a, b) => copies(d, b.key) - copies(d, a.key) || a.rank - b.rank)[0] || { key: '' }).key;
   /* Puts a power in the divine pile, or an artefact in the Sky. A full Sky gives a place: one copy of its most repeated card, never the last one, so that no rank goes missing.
@@ -446,12 +449,13 @@ const MFDecks = (function () {
     const c = cardsOf(d.faction).find((k) => k.key === key); if (!c || copies(d, key) >= Math.min(c.max, MFCollection.owned(key, d.faction))) return null;
     let out = '';
     if (c.kind === 'pouvoir') { const b = rankBefore(d.faction, c); if (divineSize(d) >= divineRoom(d.faction) || (b && !copies(d, b))) return null; }
+    else if (relicSize(d) >= R.artefacts) return null;
     else if (count(d).ciel >= R.pile) { out = spare(d); if (!out) return null; d.n[out]--; }
     d.n[key] = copies(d, key) + 1; return { out: out };
   }
   /* Powers and artefacts the player has, which would serve in this deck, and which are not in it. An artefact needs a lineage of the deck to carry it. */
   const waiting = (d) => cardsOf(d.faction).filter((c) => !hasRank(c) && !copies(d, c.key) && MFCollection.owned(c.key, d.faction)
-    && (c.kind === 'pouvoir' ? divineSize(d) < divineRoom(d.faction) : (count(d).ciel < R.pile || spare(d)) && FACTIONS[d.faction].lineages.some((L) => copies(d, L.creatureId + '.1') && canCarry(c.ref, L.creatureId)))).map((c) => c.key);
+    && (c.kind === 'pouvoir' ? divineSize(d) < divineRoom(d.faction) : relicSize(d) < R.artefacts && (count(d).ciel < R.pile || spare(d)) && FACTIONS[d.faction].lineages.some((L) => copies(d, L.creatureId + '.1') && canCarry(c.ref, L.creatureId)))).map((c) => c.key);
 
   /* The deck chosen for a pantheon: its starter when it has none yet, only lent if this pantheon is closed. */
   function chosen(sky) { if (!s.at[sky]) { if (!MFCollection.open(sky)) return starter(sky); s.at[sky] = starter(sky); s.decks.push(s.at[sky]); } return s.at[sky]; }
@@ -495,7 +499,7 @@ const MFDecks = (function () {
   load();
 
   return {
-    count: count, waiting: waiting, ready: ready, ranks: ranks, chain: chain, copies: copies, divineIn: divineIn, lacking: lacking, load: load,
+    count: count, waiting: waiting, ready: ready, ranks: ranks, chain: chain, copies: copies, divineIn: divineIn, relics: relicSize, lacking: lacking, load: load,
     /* Everything below is about the pantheon on screen ; `sky` changes it. `of`: the deck chosen for any pantheon. */
     list: list, cur: cur, index: () => list().indexOf(cur()), full: () => list().length >= R.maxDecks, of: chosen,
     sky: function (sky) { if (!CARD_DECKS[sky] || !MFCollection.open(sky)) return false; s.cur = sky; chosen(sky); save(); return true; },
@@ -518,6 +522,7 @@ const MFDecks = (function () {
     refusal: function (key) {
       const d = cur(), c = cardsOf(d.faction).find((k) => k.key === key);
       if (c && c.kind === 'pouvoir') { const b = rankBefore(d.faction, c); if (!copies(d, key) && b && !copies(d, b)) return 'before'; if (!copies(d, key) && divineSize(d) >= divineRoom(d.faction)) return 'powers'; }
+      if (c && c.kind === 'artefact' && copies(d, key) < Math.min(c.max, MFCollection.owned(key, d.faction)) && relicSize(d) >= R.artefacts) return 'relics';
       return !c || copies(d, key) >= c.max ? 'max' : c.rank === 7 && divineIn(d) >= R.divine ? 'divine' : copies(d, key) >= MFCollection.owned(key, d.faction) ? 'owned' : '';
     },
     change: function (key, by) {
