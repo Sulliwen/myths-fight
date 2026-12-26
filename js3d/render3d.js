@@ -185,6 +185,7 @@ function requestModels(factions, upTo) {
   }
   for (const fac of factions) if (SANCTUARY_MODELS[fac]) building(fac, 1, 'sanc_' + fac, SANCTUARY_MODELS[fac], invalidateSanctuaires);
   for (const fac of factions) if (POWER_MODELS[fac]) wantModel(fac, 1, 'powers_' + fac, POWER_MODELS[fac], (gltf) => Powers3D.props(gltf.scene));
+  for (const fac of factions) { const L = (POWER_MODELS[fac] || {}).beasts; for (const k in L) wantModel(fac, 1, 'beast_' + k, L[k], (gltf) => { prepareUnitScene(gltf.scene); Powers3D.beast(k, gltf, L[k]); }); }
   pumpModels();
 }
 /* A new game: its two pantheons go to the head of the queue. */

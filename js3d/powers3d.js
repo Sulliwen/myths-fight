@@ -244,18 +244,120 @@ const Powers3D = (() => {
   const L = (g, c, x, y, z, sx, sy, sz, rx, ry, rz) => put(g, c, 1, 'lit', x, y, z, sx, sy, sz, rx, ry, rz);
   const hammer = () => prop('mjolnir', 0, 0, 0, 1.12);
   const REST = 0.95, LEAN = 0.2, TIP = -0.5;   // the planted hammer: height of its head, sunk in the road, and its slant: the carved side looks up at the player
-  /* Ammit's head and neck, jaws towards -x ; open = 0 (shut) .. 0.62 */
-  function ammit(open) {
-    const G = '#4f7d43', H = '#6a9a55'; L('cyl', '#c98a35', 0.75, -1.5, 0, 0.8, 3.2, 0.8, 0, 0, 0.28);
-    for (let i = 0; i < 13; i++) { const a = i / 13 * PI2, b = a + 0.24; L('cone', i % 2 ? '#d99a3c' : '#a8652a', 0.75, Math.sin(a) * 0.95, Math.cos(a) * 0.95, 0.42, 1.35, 0.3, Math.atan2(Math.cos(a), Math.sin(a))); L('cone', '#8a4d22', 1.1, Math.sin(b) * 1.15, Math.cos(b) * 1.15, 0.42, 1.5, 0.3, Math.atan2(Math.cos(b), Math.sin(b))); }
-    L('box', G, 0.15, 0.1, 0, 1.1, 1.15, 1.25); for (const e of [-1, 1]) { L('ball', H, -0.15, 0.72, e * 0.42, 0.3, 0.3, 0.3); put('oct', '#ffd23a', 1, 'glow', -0.26, 0.78, e * 0.62, 0.17, 0.17, 0.1); }
-    for (const s of [1, -1]) {
-      enter(-0.2, s > 0 ? 0.1 : -0.15, 0, 0, 0, -s * open * (s > 0 ? 0.75 : 0.7)); const y = s * 0.2, w = s > 0 ? H : G;
-      L('box', w, -0.7, y, 0, 1.4, 0.42, 1.02); L('box', w, -1.85, y * 0.85, 0, 1.1, 0.34, 0.8); L('box', w, -2.55, y, 0, 0.42, 0.46, 0.86); L('box', '#b2453f', -1.3, -s * 0.03, 0, 2.4, 0.1, 0.66);
-      for (let i = 0; i < 6; i++) for (const e of [-1, 1]) L('cone', '#fff6dc', -0.5 - i * 0.4, -s * 0.17, e * (0.44 - i * 0.025), 0.09, 0.38, 0.09, s > 0 ? Math.PI : 0);
-      if (s > 0) for (const e of [-1, 1]) L('ball', '#3c6233', -2.55, 0.46, e * 0.2, 0.13, 0.13, 0.13); leave();
-    }
+  /* --- animated models: a rigged body with its clips, driven by the time of the power (POWER_MODELS.beasts) --- */
+  const BEASTS = {};
+  const beast = (name, gltf, def) => { gltf.scene.traverse(m => { if (m.isMesh) { m.castShadow = true; m.frustumCulled = false; } }); BEASTS[name] = { gltf: gltf, size: def.size }; };
+  function callBeast(name) {
+    const B = BEASTS[name]; if (!B) return null;
+    const body = THREE.SkeletonUtils.clone(B.gltf.scene), mixer = new THREE.AnimationMixer(body), clips = {}, bones = {}; body.scale.setScalar(B.size); body.traverse(m => { if (m.isBone) bones[m.name] = m; });
+    for (const c of B.gltf.animations) { clips[c.name] = mixer.clipAction(c); clips[c.name].setLoop(THREE.LoopOnce, 1); clips[c.name].clampWhenFinished = true; }
+    scene.add(body); return { body: body, mixer: mixer, clips: clips, bones: bones, size: B.size };
   }
+  function pose(b, clip, t) { for (const k in b.clips) if (k !== clip) b.clips[k].stop(); const a = b.clips[clip].play(); a.paused = false; a.time = Math.min(t, a.getClip().duration - 1e-3); b.mixer.update(0); }
+  /* --- a prey carried in the jaws: its weapons fall to the ground at the bite, its limp body is laid between the jaws, which open just enough for it --- */
+  const GEAR = /^(Spear|Shield|BowGrip|Bow|String|StringCenter|NockedArrow|Arrow|Hammer|Staff|Club|Cauldron|Axe|Sword|Javelin|Shovel|Sceptre|Weapon|Banner|Pike|Vina|Relic|Vase|Snake|Ring)$/;   // bones of everything a creature carries, at every rank
+  const plain = b => b.name.replace(/^mixamorig:?/, '');
+  const GAPE = 56 * Math.PI / 180, SHUT = 14 * Math.PI / 180;   // lower jaw under the line of the snout: widest, shut
+  const palate = u => 0.052 - 0.283 * (u - 0.04);   // height of the palate at u in front of the hinge (units of the model, measured in Blender)
+  const _sm = new THREE.Matrix4(), _sv = new THREE.Vector3(), _st = new THREE.Vector3();
+  function skinPoint(k, i, out) {   // world position of a skinned point ; the weights of some models are whole numbers (0 to 255), hence the division
+    const S = k.skeleton, I = k.geometry.attributes.skinIndex, G = k.geometry.attributes.skinWeight; let sum = 0; _sv.fromBufferAttribute(k.geometry.attributes.position, i).applyMatrix4(k.bindMatrix); out.set(0, 0, 0);
+    for (const c of ['X', 'Y', 'Z', 'W']) { const w = G['get' + c](i); if (!w) continue; const j = I['get' + c](i); sum += w; out.addScaledVector(_st.copy(_sv).applyMatrix4(_sm.multiplyMatrices(S.bones[j].matrixWorld, S.boneInverses[j])), w); }
+    return out.divideScalar(sum || 1);
+  }
+  function takePrey(o, S, d) {
+    for (const x of [o.ghost && o.ghost.root].concat(o.flames || [])) if (x) x.userData.aura = true;   // its spirit and its flames go out
+    const g = o.group, m = THREE.SkeletonUtils.clone(o.model), auras = []; m.traverse(x => { if (x.userData.aura) auras.push(x); }); for (const x of auras) x.parent.remove(x);
+    const q = new THREE.Group(), bones = [], P = { body: q, bones: bones, gear: [] };
+    q.name = 'prey'; q.position.copy(g.position); q.quaternion.copy(g.quaternion); q.scale.copy(g.scale); q.add(m); scene.add(q); P.p0 = g.position.clone(); P.q0 = g.quaternion.clone(); P.s0 = g.scale.clone();
+    const skins = []; m.traverse(x => { if (x.isBone) bones.push({ b: x, p: x.position.clone(), q: x.quaternion.clone(), s: x.scale.clone() }); if (x.isMesh) { x.frustumCulled = false; if (x.isSkinnedMesh) skins.push(x); } });
+    const clip = o.actions && o.actions.death && o.actions.death.getClip();
+    if (clip) {   // limp: the last pose of its death
+      const X = new THREE.AnimationMixer(m), a = X.clipAction(clip); a.play(); a.time = clip.duration - 1e-3; X.update(0); for (const e of bones) { e.P = e.b.position.clone(); e.Q = e.b.quaternion.clone(); e.S = e.b.scale.clone(); } X.stopAllAction(); X.uncacheRoot(m);
+    }
+    const carried = new Set(); for (const e of bones) if (GEAR.test(plain(e.b))) e.b.traverse(x => carried.add(x));
+    const points = (want, max) => {   // skinned points, world ; want(bone) keeps the points led by such bones
+      const out = []; q.updateMatrixWorld(true);
+      for (const k of skins) { k.skeleton.update(); const I = k.geometry.attributes.skinIndex, G = k.geometry.attributes.skinWeight, n = I.count, step = Math.max(1, Math.floor(n * skins.length / max)); for (let i = 0; i < n; i += step) { let j = 0, w = -1; for (const c of ['X', 'Y', 'Z', 'W']) { const x = G['get' + c](i); if (x > w) { w = x; j = I['get' + c](i); } } const b = k.skeleton.bones[j]; if (want(b)) out.push([skinPoint(k, i, new THREE.Vector3()), b]); } }
+      return out;
+    };
+    const lay = k => { for (const e of bones) { if (e.free) continue; if (!e.P) continue; e.b.position.lerpVectors(e.p, e.P, k); e.b.quaternion.copy(e.q).slerp(e.Q, k); e.b.scale.lerpVectors(e.s, e.S, k); } }; P.lay = lay;
+    lay(1); const inv = P.q0.clone().invert(), pts = points(b => !carried.has(b), 900).map(x => x[0].sub(P.p0).applyQuaternion(inv).toArray()); lay(0); q.updateMatrixWorld(true);
+    P.hold = fitJaws(pts, S, d);
+    const tops = bones.filter(e => carried.has(e.b)); for (const e of tops) e.free = true;
+    const bow = tops.find(e => /^Bow/.test(plain(e.b))), lead = tops.filter(e => { for (let x = e.b.parent; x; x = x.parent) if (carried.has(x)) return false; return true; }), gp = lead.length ? points(b => carried.has(b), 2400) : [];
+    for (const e of lead) { if (bow && e !== bow && /^(String|Nocked|Arrow)/.test(plain(e.b))) bow.b.attach(e.b); else scene.attach(e.b); }
+    for (const e of lead) if (e.b.parent === scene) {   // each one: middle, thin side, size ; it will lie on its thin side
+      const b = e.b; b.updateMatrixWorld(true); const own = new Set(); b.traverse(x => own.add(x)); const M = b.matrixWorld.clone().invert(), box = new THREE.Box3(); let n = 0; for (const x of gp) if (own.has(x[1])) { box.expandByPoint(x[0].clone().applyMatrix4(M)); n++; }
+      if (!n) { P.gear.push({ b: b }); continue; }
+      const mid = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).multiply(b.scale), ax = size.x <= size.y && size.x <= size.z ? 0 : size.y <= size.z ? 1 : 2, thin = new THREE.Vector3().setComponent(ax, 1).applyQuaternion(b.quaternion);
+      const flat = new THREE.Quaternion().setFromUnitVectors(thin, new THREE.Vector3(0, thin.y < 0 ? -1 : 1, 0)).multiply(b.quaternion); const way = new THREE.Vector3().setComponent(size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2, 1).applyQuaternion(flat); P.gear.push({ b: b, mid: mid.multiply(b.scale), q0: b.quaternion.clone(), q1: flat, yaw: Math.atan2(way.z, way.x), c0: mid.clone().applyQuaternion(b.quaternion).add(b.position), half: size.getComponent(ax) / 2, wide: size.x + size.y + size.z - size.getComponent(ax) - Math.max(size.x, size.y, size.z) });
+    }
+    return P;
+  }
+  /* Lays the points (frame of the body) across the jaws: long axis from one side to the other, turned so that the jaws open the least, well in view: near the front teeth, the longer part towards the camera. S = size of the beast, d = side of the power. */
+  function fitJaws(pts, S, d) {
+    const box = [0, 1, 2].map(i => { let a = 1e9, b = -1e9; for (const p of pts) { a = Math.min(a, p[i]); b = Math.max(b, p[i]); } return [a, b]; }), L = [0, 1, 2].sort((i, j) => box[j][1] - box[j][0] - box[i][1] + box[i][0])[0], B = (L + 1) % 3, C = (L + 2) % 3; let best = null;
+    for (let k = 1; k > 0.3; k *= 0.92) {   // too thick for her jaws: crushed as she bites
+      for (let i = 0; i < 24; i++) for (const cut of [0.5, 0.42, 0.58, 0.34, 0.66]) {
+        const a = i * Math.PI / 12, co = Math.cos(a), si = Math.sin(a), at = mix(box[L][0], box[L][1], cut), sl = []; let u0 = 1e9, u1 = -1e9;   // up = co B + si C ; forward = side x up = co C - si B
+        for (const p of pts) if (Math.abs(p[L] - at) * k < 0.15 * S) { const u = (co * p[C] - si * p[B]) * k / S, w = (co * p[B] + si * p[C]) * k / S; sl.push([u, w]); u0 = Math.min(u0, u); u1 = Math.max(u1, u); }
+        if (sl.length < 4) continue;
+        for (const near of [0.03, 0.08, 0.13, 0.18]) {
+          const du = near - u0; let dw = 1e9, open = SHUT; for (const [u, w] of sl) if (u + du < 0.37) dw = Math.min(dw, palate(u + du) - w); dw += 0.008;
+          for (const [u, w] of sl) if (u + du < 0.31) open = Math.max(open, Math.atan2(-(w + dw) - 0.008, u + du));
+          let behind = 0; for (const p of pts) if ((co * p[C] - si * p[B]) * k / S + du < -0.03) behind++;
+          const cost = open + 1.6 * behind / pts.length + 0.7 * Math.abs(cut - 0.5 + 0.1 * d) + 2.5 * Math.max(0, 0.2 - near - (u1 - u0) / 2); if (open <= GAPE && (!best || cost < best.cost)) best = { cost: cost, open: open, k: k, a: a, at: at, du: du, dw: dw };
+        }
+      }
+      if (best) break;
+    }
+    if (!best) best = { open: GAPE, k: 0.3, a: 0, at: (box[L][0] + box[L][1]) / 2, du: 0.15, dw: -0.05 };
+    const e = i => new THREE.Vector3().setComponent(i, 1), co = Math.cos(best.a), si = Math.sin(best.a), up = e(B).multiplyScalar(co).addScaledVector(e(C), si), fw = e(C).multiplyScalar(co).addScaledVector(e(B), -si);
+    const R = new THREE.Matrix4().makeBasis(e(L), up, fw).transpose();   // body -> jaws (side, up, forward)
+    const off = new THREE.Vector3(-best.at * best.k, best.dw * S, best.du * S), step = Math.max(1, Math.floor(pts.length / 60)); let half = 0; for (const p of pts) half = Math.max(half, Math.abs(p[L] - best.at) * best.k);
+    return { open: best.open, k: best.k, q: new THREE.Quaternion().setFromRotationMatrix(R), off: off, half: half, pts: pts.filter((p, i) => i % step === 0).map(p => new THREE.Vector3(p[0], p[1], p[2]).applyMatrix4(R).multiplyScalar(best.k).add(off)) };
+  }
+  const _j = [0, 1, 2, 3].map(() => new THREE.Vector3()), _jq = new THREE.Quaternion(), _jp = new THREE.Quaternion();
+  function bend(j, axis, a) { j.parent.getWorldQuaternion(_jp); _jq.setFromAxisAngle(axis, a).multiply(_jp).multiply(j.quaternion); j.quaternion.copy(_jp.invert().multiply(_jq)); j.updateMatrixWorld(true); }   // turns a bone about an axis of the world
+  /* Every image: the lower jaw never closes further than the prey allows, and the body follows the head. k: 0 where it stood, 1 in the jaws. down: 0 above the ground, 1 on the way into the pit (a long body folds to go through it).
+     A thick prey would be pushed into the ground: she then holds her head higher. */
+  function carry(P, b, k, down, slip) {   // slip: 0 between the teeth, 1 out of the open jaws, by the front
+    const h = P.hold, out1 = 2.1 * (slip || 0), low1 = 0.5 * (slip || 0);
+    for (let i = 0; i < 2; i++) {
+      const H = _j[0].setFromMatrixPosition(b.bones.Maw.matrixWorld), F = _j[1].setFromMatrixPosition(b.bones.MawTip.matrixWorld).sub(H).normalize(), U = _j[2].setFromMatrixPosition(b.bones.MawTop.matrixWorld).sub(H).normalize(), X = _a.crossVectors(U, F).normalize(); let low = 1e9, far = 1;
+      for (const p of h.pts) { const y = H.y + X.y * p.x + U.y * (p.y - low1) + F.y * (p.z + out1); if (y < low) { low = y; far = p.z; } }
+      const a = Math.min(0.5, Math.max(0, 0.12 - low) / (1.9 + Math.max(0, far))) * k * (1 - down); if (a < 0.004) break; bend(b.bones.Neck, X, -a);
+    }
+    const at = (n, v) => v.setFromMatrixPosition(b.bones[n].matrixWorld), H = at('Maw', _j[0]), F = at('MawTip', _j[1]).sub(H).normalize(), U = at('MawTop', _j[2]).sub(H).normalize(), J = at('JawTip', _j[3]).sub(H), X = _a.crossVectors(U, F).normalize(), now = Math.atan2(-J.dot(U), J.dot(F)), want = mix(now, Math.max(now, P.hold.open), k);
+    if (want > now) bend(b.bones.Jaw, X, want - now);
+    const fit = mix(1, Math.min(1, 1.7 / h.half), down); _g.makeBasis(X, U, F); _q.setFromRotationMatrix(_g).multiply(h.q); _p.copy(h.off).multiplyScalar(fit).applyMatrix4(_g).add(H).addScaledVector(F, out1).addScaledVector(U, -low1);
+    P.lay(k); P.body.quaternion.copy(P.q0).slerp(_q, k); P.body.position.copy(P.p0).lerp(_p, k); P.body.scale.copy(P.s0).multiplyScalar(mix(1, h.k, k) * fit);
+  }
+  function dropGear(P, t, hx, hz, jx, jz, gone, back) {   // t: since the bite ; back: 0 on the ground, 1 in its hands again (a survivor) ; thrown to both sides of her head, along it, so that nothing crosses her ; they sink when the pit closes
+    const ahead = Math.atan2(jz - hz, jx - hx), used = {};
+    P.gear.forEach((e, i) => {
+      if (!e.mid) { e.b.scale.setScalar(1e-4); return; }
+      if (!e.to) {
+        const lat = (e.c0.z - hz) * Math.cos(ahead) - (e.c0.x - hx) * Math.sin(ahead), side = lat < 0 ? -1 : 1, n = used[side] = (used[side] || 0) + 1, a = 3.6 + 0.6 * n + 0.5 * rnd(i + 3), w = side * (1.5 + 0.8 * n + e.wide / 2);
+        e.to = [hx + Math.cos(ahead) * a - Math.sin(ahead) * w, hz + Math.sin(ahead) * a + Math.cos(ahead) * w]; e.v = 2.2 + rnd(i); e.T = (e.v + Math.sqrt(e.v * e.v + 44 * Math.max(0, e.c0.y - e.half))) / 22;
+        let y = e.yaw - ahead + 0.35 * (rnd(i + 7) - 0.5); y -= Math.PI * Math.round(y / Math.PI); e.q1.premultiply(_jq.setFromAxisAngle(_a.set(0, 1, 0), y));
+      }
+      const k = Math.min(1, t / e.T), y = k < 1 ? e.c0.y + e.v * t - 11 * t * t : e.half + 0.05 + 0.16 * Math.abs(Math.sin(Math.min(1, (t - e.T) / 0.22) * Math.PI)), b = e.b;
+      const h = 1 - Math.pow(1 - k, 5); b.quaternion.copy(e.q0).slerp(e.q1, h); b.position.set(mix(e.c0.x, e.to[0], h), Math.max(y, e.half + 0.05) - gone * (2 * e.half + 0.4), mix(e.c0.z, e.to[1], h)).sub(_a.copy(e.mid).applyQuaternion(b.quaternion));
+      if (back > 0) { b.quaternion.slerp(e.q0, back); _a.copy(e.mid).applyQuaternion(e.q0).negate().add(e.c0); b.position.lerp(_a, back); }
+      dust(e.to[0], e.to[1], 0.6, t - e.T, 0.4, '#d8cdb4', 3, 40 + i);
+    });
+  }
+  /* A survivor put down: out of her jaws, the body stands up where the creature is. k: 0 as it leaves them, 1 standing. */
+  function putDown(P, g, k) {
+    if (!P.p1) { P.p1 = P.body.position.clone(); P.q1 = P.body.quaternion.clone(); P.s1 = P.body.scale.clone(); }
+    P.lay(1 - k); P.body.position.lerpVectors(P.p1, g.position, k); P.body.quaternion.copy(P.q1).slerp(g.quaternion, k); P.body.scale.lerpVectors(P.s1, g.scale, k);
+  }
+  const showBody = (id, on) => { const o = bodyOf(id); if (o) for (const x of [o.model, o.ghost && o.ghost.root].concat(o.flames || [])) if (x) x.visible = on; };   // the creature itself, hidden while its double is in her jaws
+  const LET = 1.62, SLID = 1.8, DOOM = 1.42;   // clip Release: the jaws are open, the prey has slipped out ; until DOOM it is the clip Thrash
+  const freePrey = P => { for (const e of P.gear) scene.remove(e.b); freeSkin(P.body); };
+  const freeSkin = o => { scene.remove(o); o.traverse(m => { if (m.isSkinnedMesh) m.skeleton.dispose(); }); };
 
   /* =====================================================================
    * One entry per power. v = view: { p, d, age, phase, pt (time in phase), gone (time since removed, or null), ev (recent events, .t = age) }
@@ -476,12 +578,20 @@ const Powers3D = (() => {
     } };
 
   /* ---- Khemet */
-  FX3.pesee = { fade: 2,
-    phase(v) { if (v.phase === 'rise') { v.jaw = 0; v.bit = false; const q = where(v.p.target); v.jx = q ? q.x : wx(v.p.x); v.jz = q ? q.z : wz(v.p.y); } },
+  const REACH = 3.05, TURN = 0.42;   // Ammit: from the pit to her prey, and how much she turns to the camera
+  FX3.pesee = { fade: 2.6,
+    rest(v) { v.jaw = null; if (v.beast) { freeSkin(v.beast.body); v.beast = null; } if (v.prey) { if (v.keep) showBody(v.prey.id, true); freePrey(v.prey); v.prey = null; } },
+    close(v) { this.rest(v); },
+    phase(v) { if (v.phase === 'rise') { this.rest(v); v.jaw = 0; v.bit = false; v.keep = false; const q = where(v.p.target); v.jx = q ? q.x : wx(v.p.x); v.jz = q ? q.z : wz(v.p.y); } },
     event(v, e) {
       if (e.k === 'hit') { e.X = wx(e.x); e.Z = wz(e.y); return; }
       if (e.k !== 'devour') return; v.bit = true; v.drop = 0; addShake(6); if (v.jaw == null) { v.jaw = 0.58; v.jx = wx(e.x); v.jz = wz(e.y); }
-      if (!byId.has(e.id)) for (let i = DEAD3.length - 1; i >= 0; i--) if (DEAD3[i].o.group.userData.simRef.id === e.id) finishDeath(i);   // swallowed: no body left
+      v.keep = byId.has(e.id);   // a rank 7 lives: she shakes it, then puts it down
+      const o = bodyOf(e.id); v.shake = !!o && (o.group.userData.simRef.rankNum || 1) >= CFG.pesee.rankBite; if (o && o.model && o.group.visible && BEASTS.ammit) { v.prey = takePrey(o, BEASTS.ammit.size, v.d); v.prey.id = e.id; }
+      this.forget(e.id);
+    },
+    forget(id) {
+      for (let i = DEAD3.length - 1; i >= 0; i--) if (DEAD3[i].o.group.userData.simRef.id === id) finishDeath(i);   // the body is in her jaws, not on the road
     },
     draw(v, p, dt) {
       const bx = wx(p.x), zz = wz(p.y), bz = wz(LANE_Y) - 5, on = back(v.age / 0.6) * (v.gone == null ? 1 : 1 - f(v.gone, 1.4, 1.9)), R = p.r * MAP.sx;
@@ -500,11 +610,24 @@ const Powers3D = (() => {
       const q = v.gone == null && p.target != null && byId.has(p.target) && where(p.target);
       if (q) { ring(q.x, q.z, q.r + 0.2 + 0.1 * Math.sin(T * 6), 0.16, w > 0.75 ? '#ff4a3a' : '#ffcf5a', 0.9); disc(q.x, q.z, q.r + 0.15, '#c22f35', 0.18 + 0.4 * w); tint(q.o, '#ff2a1a', 0.45 * w); }
       for (const e of evs(v, 'hit')) { const t = e.t / 0.4; sparks(e.X, 1.3, e.Z, 5, e.t, 0.4, 4, '#ffd9a0', e.n, 9, 0.12); if (t < 1) for (let j = 0; j < 6; j++) { const g = cl(t * 1.2 - j * 0.04), s = 0.27 - j * 0.03; prop('blood', mix(e.X, bx - 2.8, g), 1.4 + Math.sin(g * Math.PI) * 1.6 + g * 1.6, mix(e.Z, bz, g), s, s, s); } }
-      if (v.jaw == null) return; v.jaw += dt; if (!v.bit) v.jaw = Math.min(v.jaw, 0.56); const t = v.jaw; if (t > 1.95) { v.jaw = null; return; }   // the jaws wait for the simulation to bite
-      const d = v.d, up = back(t / 0.35) * (1 - inn(f(t, 1.05, 1.55))), lunge = inn(f(t, 0.38, 0.58)) * (1 - 0.55 * f(t, 0.65, 1)), open = mix(0.62, 0.06, inn(f(t, 0.46, 0.59))), hx = v.jx + d * 3.3, hole = out(f(t, -0.05, 0.25)) * (1 - f(t, 1.5, 1.9));
-      if (hole > 0.02) prop('pit', hx + d * 0.2, 0.05, v.jz, 2.05 * hole, 2.2 * hole, 2.05 * hole);
-      if (up > 0.02) { enter(hx - d * 0.9 * lunge, mix(-4.6, 1.75, up) - 0.75 * lunge, v.jz, 0, d > 0 ? 0.32 : Math.PI - 0.32, 0, 1.25); enter(0, 0, 0, 0, 0, 0.1 - 0.22 * lunge); ammit(open); leave(); leave(); }
-      dust(hx, v.jz, 2.6, t - 0.02, 0.8, '#d8cdb4', 12, 3); if (v.bit) { dust(v.jx, v.jz, 2.4, t - 0.58, 0.8, '#e6cf9a', 10, 5); sparks(v.jx, 2.6, v.jz, 16, t - 0.58, 0.8, 6, '#ff6a50', 8, 10, 0.16); }
+      if (v.jaw == null) return; v.jaw += dt; if (!v.bit) v.jaw = Math.min(v.jaw, 0.56); const t = v.jaw, up = CFG.pesee.rise + CFG.pesee.shake;
+      if (v.keep && v.prey) {
+        if (byId.has(v.prey.id) ? t >= up : t >= DOOM) { showBody(v.prey.id, true); freePrey(v.prey); v.prey = null; }   // on its feet again
+        else if (byId.has(v.prey.id)) showBody(v.prey.id, false);
+        else { v.keep = false; v.shake = true; this.forget(v.prey.id); }   // killed in her jaws: she carries it off
+      }
+      const clip = v.keep ? 'Release' : v.shake ? 'Thrash' : 'Devour', end = v.keep ? 2.6 : v.shake ? 2.5 : 2.1;   // the jaws wait for the simulation to bite
+      const hole = out(f(t, -0.05, 0.2)) * (1 - f(t, end - 0.12, end + 0.25)), hx = v.jx + v.d * Math.cos(TURN) * REACH, hz = v.jz - Math.sin(TURN) * REACH;   // the pit is a little behind the prey: she turns her face to the camera
+      if (t > end + 0.3) { this.rest(v); return; }
+      if (hole > 0.02) prop('pit', hx, 0.05, hz, 2.3 * hole, 2.2 * hole, 2.3 * hole);
+      const b = v.beast || (v.beast = callBeast('ammit'));
+      if (b) {
+        b.body.visible = t < end; b.body.position.set(hx, 0.05, hz); b.body.rotation.y = -v.d * (Math.PI / 2 - TURN); pose(b, clip, t); b.body.updateMatrixWorld(true);
+        if (v.prey) { v.prey.body.visible = t < end; const back = v.keep ? io(f(t, SLID, up)) : 0; if (v.keep && t >= SLID) putDown(v.prey, bodyOf(v.prey.id).group, back); else carry(v.prey, b, f(t, 0.575, 0.59), v.keep ? 0 : f(t, end - 0.95, end - 0.55), v.keep ? f(t, LET, SLID) : 0); dropGear(v.prey, t - 0.58, hx, hz, v.jx, v.jz, v.keep ? 0 : f(t, end - 0.15, end + 0.28), back); }
+      }
+      for (const s of [-1, 1]) { const w = s < 0 ? 0.23 : 0.16, a = (Math.PI / 2 - TURN) + s * 0.5, x = hx - v.d * Math.sin(a) * 2.7, z = hz + Math.cos(a) * 2.7; dust(x, z, 0.8, t - w, 0.5, '#d8cdb4', 4, 11 + s); dust(x, z, 0.7, t - end + 0.45, 0.5, '#d8cdb4', 3, 21 + s); }   // the paws strike the edge, then let go
+      dust(hx, hz, 2.6, t - 0.02, 0.8, '#d8cdb4', 12, 3); dust(hx, hz, 2.3, t - end + 0.2, 0.7, '#d8cdb4', 8, 7);
+      if (v.bit) { dust(v.jx, v.jz, 2.2, t - 0.58, 0.8, '#e6cf9a', 9, 5); sparks(v.jx, 1.6, v.jz, 14, t - 0.58, 0.7, 6, '#ff6a50', 8, 10, 0.15); if (v.keep) dust(v.jx, v.jz, 1.6, t - up + 0.05, 0.6, '#e6cf9a', 7, 9); if (v.prey && (v.keep || v.shake)) for (let i = 0; i < 4; i++) sparks(v.jx, 1.8, v.jz, 4, t - 0.76 - i * 0.16, 0.45, 4, '#e0453f', 30 + i, 9, 0.12); }
     } };
 
   const WN = 104, WM = 12, CW = 0.9, HALF = 4.7, NILE = ['#15666b', '#20827c', '#46a898'];
@@ -864,6 +987,6 @@ const Powers3D = (() => {
   }
   /* The same shapes for the challenges of the gods (js3d/feats3d.js), which draw their own things every frame through `scenery`. */
   const shapes = { T: 0, put, prop, disc, ring, seg, facing, sparks, lamp, shaft, enter, leave, where, tint, cl, out, rnd, arms: ARMS };
-  const api = { scenery: null, aim: null, props: props, sync: sync, strike: strike, stats: () => { let n = 0, calls = 0; for (const k in batches) { const c = batches[k].mesh.count; n += c; if (c) calls++; } return { shapes: n, calls: calls, views: views.size }; } };
+  const api = { scenery: null, aim: null, props: props, beast: beast, sync: sync, strike: strike, stats: () => { let n = 0, calls = 0; for (const k in batches) { const c = batches[k].mesh.count; n += c; if (c) calls++; } return { shapes: n, calls: calls, views: views.size }; } };
   return api;
 })();

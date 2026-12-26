@@ -342,8 +342,8 @@ const CFG = {
   // seconds without a second hit after a good beat, burn per second and its step, seconds of fire after the last beat.
   tandava: { radii: [24, 38, 52, 66, 80], lead: 1.6, period: 1.1, tol: 0.25, rest: 0.3, dps: 10, tick: 0.25, tail: 1 },
   agni: { left: 6, grow: 3, max: 40, tick: 0.25, life: 45 },
-  // Weighing of the heart: seconds of weighing, seconds before the bite, first rank that is only bitten, share of life it loses, least time between two hearts drawn.
-  pesee: { every: 8, rise: 0.58, rankBite: 7, bite: 0.5, beat: 0.15 },
+  // Weighing of the heart: seconds of weighing, seconds before the bite, first rank that is only bitten, share of life it loses, seconds a survivor is shaken in her jaws (no move, no attack), least time between two hearts drawn.
+  pesee: { every: 8, rise: 0.58, rankBite: 7, bite: 0.5, shake: 1.45, beat: 0.15 },
   // Flood of the Nile: speed forward and back, furthest reach, distance of the source, health per second (water, black earth), seconds of black earth, seconds between two heals, speed kept by enemies.
   crue: { speed: 16, back: 200, reach: 700, gate: 18, heal: 0.03, siltHeal: 0.01, silt: 15, tick: 0.5, slow: 0.65 },
   // Apple of discord: seconds of flight, of quarrel, reach of the click. The radius of the power = who fights for it.
@@ -1212,7 +1212,7 @@ const FACTIONS = {
       // Bouclier d'Osiris : réduit tous les dégâts subis par les bâtiments + Sanctuaire du joueur (tous types).
       // resist : la valeur qui fait foi vit dans CFG.osiris.resist (lue par damage()).
       { id: 'osiris', nom: "Bouclier d'Osiris", cost: 0, cooldown: 0, radius: 0, unlock: 700, leveled: true, maxLvl: 5, mode: 'toggle', behavior: 'osiris_ward', drain: CFG.osiris.drain, up: { baseCost: 300, growth: 1.4, drainStep: 1 } },
-      { id: 'pesee', nom: 'Pesée du cœur', cost: 0, cooldown: 0, radius: 70, unlock: 900, leveled: false, mode: 'toggle', targeted: true, behavior: 'pesee', drain: 14, desc: "Dans la zone choisie, la balance pèse les dégâts de chaque ennemi. Au bout de 8 s, Ammit dévore le plus meurtrier, puis la pesée recommence. Un rang 7 perd seulement la moitié de sa vie." },
+      { id: 'pesee', nom: 'Pesée du cœur', cost: 0, cooldown: 0, radius: 70, unlock: 900, leveled: false, mode: 'toggle', targeted: true, behavior: 'pesee', drain: 14, desc: "Dans la zone choisie, la balance pèse les dégâts de chaque ennemi. Au bout de 8 s, Ammit dévore le plus meurtrier, puis la pesée recommence. Un rang 7 survit : elle le secoue sans qu'il puisse attaquer, et il perd la moitié de sa vie." },
       { id: 'crue', nom: 'Crue du Nil', cost: 0, cooldown: 0, radius: 0, unlock: 900, leveled: false, mode: 'toggle', behavior: 'crue', drain: 12, desc: "L'eau sort de la Pyramide et avance tant que la Faveur est payée. Elle soigne vos créatures et ralentit les ennemis. Éteinte, elle laisse une terre noire qui soigne encore un peu pendant 15 s." },
       { id: 'sekhmet', nom: 'Fureur de Sekhmet', cost: 0, cooldown: 0, radius: 0, unlock: 900, leveled: false, mode: 'toggle', behavior: 'sekhmet', drain: 8, desc: "Vos créatures frappent plus fort et se soignent en tuant. Mais la fureur monte, et son coût avec elle. Éteignez-la à temps : si votre Faveur tombe à zéro, Sekhmet se retourne contre les vôtres." },
     ],

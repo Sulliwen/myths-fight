@@ -1509,6 +1509,7 @@ function updateScales(world, o, dt) {
     if (L || (u.rankNum || 1) >= K.rankBite) { const part = Math.round((L && L.pool != null ? L.poolMax : u.maxHp) * K.bite); fxFloat(u.x, u.y - 16, '-' + part, '#ff9a7a'); applyHpLoss(world, u, part); }
     else { u.hp = 0; handleDeath(world, u); }
   }
+  applyStatus(u, { tag: 'pesee:gueule', kind: 'emporte', rooted: true, disarmed: true, dur: K.shake });   // a survivor is shaken in her jaws, then put down (nothing happens to a dead one)
   o.phase = 'weigh'; o.harm = {}; o.clock = 0; o.target = null; o.weight = 0; o.prey = null;
   return false;
 }

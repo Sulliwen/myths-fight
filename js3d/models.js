@@ -570,7 +570,7 @@ const BUILDING_MODELS = {
 /* Props of the divine powers (docs/19): one file per pantheon, one node per prop ; drawn by js3d/powers3d.js. */
 const POWER_MODELS = {
   olympe: { url: 'assets/models/olympe/powers/olympe.glb' },
-  khemet: { url: 'assets/models/khemet/powers/khemet.glb' },
+  khemet: { url: 'assets/models/khemet/powers/khemet.glb', beasts: { ammit: { url: 'assets/models/khemet/powers/ammit.glb', size: 5.8 } } },   // beasts: rigged models with their clips (docs/19)
   asgard: { url: 'assets/models/asgard/powers/asgard.glb' },
   svarga: { url: 'assets/models/svarga/powers/svarga.glb' },
 };
