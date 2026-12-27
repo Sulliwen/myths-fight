@@ -537,11 +537,11 @@ const MFMenu = (function () {
   }
   const SCROLLS = 'main, .mfd-rows, .mfd-list, .mfd-row, .mfx-rail';
   function redraw() {
-    const a = document.activeElement, d = a && root.contains(a) && a.dataset.act ? a.dataset : null, tops = [...stage.querySelectorAll(SCROLLS)].map((e) => [e.scrollTop, e.scrollLeft]);
+    const a = document.activeElement, d = a && root.contains(a) && a.dataset.act ? a.dataset : null, at = d && a.type === 'search' ? a.selectionStart : 0, tops = [...stage.querySelectorAll(SCROLLS)].map((e) => [e.scrollTop, e.scrollLeft]);
     stage.innerHTML = VIEW_OF[screen()](); paint(); if (screen() === 'lignee') LineageUI.painted(stage);
     stage.querySelectorAll(SCROLLS).forEach((e, i) => { if (tops[i]) { e.scrollTop = tops[i][0]; e.scrollLeft = tops[i][1]; } });
     showChosen();
-    const b = d && [...stage.querySelectorAll(`[data-act="${d.act}"]`)].find((e) => e.dataset.id === d.id); if (b) b.focus({ preventScroll: true });
+    const b = d && [...stage.querySelectorAll(`[data-act="${d.act}"]`)].find((e) => e.dataset.id === d.id); if (b) b.focus({ preventScroll: true }); if (b && b.type === 'search') b.setSelectionRange(at, at);
     const f = stage.querySelector('.mfd-naming input'); if (f && f !== document.activeElement) { f.focus(); f.select(); }   // within the click, or a phone would not open its keyboard
   }
   function goBack() {
@@ -674,6 +674,7 @@ const MFMenu = (function () {
       root.addEventListener('input', (e) => {
         if (/^(deck|lot)-/.test(e.target.dataset.act)) { if (MFDeckUI.input(e.target, root)) redraw(); return; }
         if (e.target.dataset.act === 'adm-find') { AdminUI.search(e.target, root); return; }
+        if (/^adm-(only|order|size)$/.test(e.target.dataset.act)) { if (AdminUI.choose(e.target)) redraw(); return; }
         if (e.target.dataset.act === 'adm-stage') { if (AdminUI.pick(e.target)) redraw(); return; }
         if (e.target.dataset.act === 'duel-code') { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, ''); Duel.typed(e.target.value); return; }
         if (e.target.dataset.act !== 'volume') return;
