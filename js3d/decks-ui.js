@@ -45,7 +45,9 @@ const MFDeckUI = (function () {
   const MYTHS = { olympe: () => tr("la Toison d'or, les douze travaux d'Héraclès"), khemet: () => tr("Isis et les morceaux d'Osiris, le voyage de Rê dans la nuit"), asgard: () => tr("le marteau volé de Thor, l'or du dragon Fáfnir"), svarga: () => tr('le barattage de la mer de lait, la délivrance de Sita') };
   const questText = (F) => fill(tr('Les artefacts se gagneront dans des quêtes mythologiques : {0}. Ces quêtes arrivent prochainement.'), MYTHS[F]());
   const toCome = (F) => Array.from({ length: Math.max(0, DECK_RULES.artefacts - artefactsFor(F).length) }, (_, i) => ({ key: 'quete.' + (i + 1), kind: 'artefact', quest: true }));
-  const swaysShown = () => has('influences') && influencesFor(sky()).length > 0;   // boons and banes: some pantheons have none yet
+  /* Boons and banes: some pantheons have none yet. In a deck, from the first one obtained ; in the collection, face down before that, so that one learns where they come from. */
+  const swaysShown = () => influencesFor(sky()).length > 0 && (has('influences') || influencesFor(sky()).some((id) => MFCollection.copies('influence.' + id, sky()) > 0));
+  const swaysShelf = () => swaysShown() || (influencesFor(sky()).length > 0 && has('lots'));
   const noArtefact = () => !cardsOf(sky()).some((c) => c.kind === 'artefact' && MFCollection.copies(c.key, sky()) > 0);
   const relicsShown = () => has('artefacts') || (MFProgress.unlocked('defi') && noArtefact());
   const noPower = () => (!powersShown() || cardsOf(sky()).some((c) => c.kind === 'pouvoir' && MFCollection.copies(c.key, sky()) > 0) ? '' : `<p class="mfd-nopower"><span><b>${esc(tr("Aucun pouvoir divin pour l'instant."))}</b> ${esc(tr('Affrontez les dieux de ce ciel pour gagner les leurs.'))}</span>${toTrials()}</p>`);
@@ -204,7 +206,7 @@ const MFDeckUI = (function () {
     if (!MFDecks.ready(d)) return say('is-bad', `<b>${esc(missing(d))}</b> ${esc(tr('Un deck compte 20 cartes de Terre et 20 de Ciel.'))}`);
     const bad = lineages(d).find((ref) => MFDecks.chain(d, ref).gap);
     if (bad) return say('is-bad', `<b>${esc(lineage(bad))}</b> ${esc(reach(d, bad))}`, btn('deck-tab', bad, tr('Voir'), 'mfd-see'));
-    const out = MFDecks.waiting(d), told = out.every((k) => has(/^pouvoir/.test(k) ? 'pouvoirs' : /^influence/.test(k) ? 'influences' : 'artefacts')) ? out.length : 0, sways = out.some((k) => /^influence/.test(k));
+    const out = MFDecks.waiting(d), told = out.every((k) => (/^influence/.test(k) ? swaysShown() : has(/^pouvoir/.test(k) ? 'pouvoirs' : 'artefacts'))) ? out.length : 0, sways = out.some((k) => /^influence/.test(k));
     if (told) return say('', esc(sways ? (told > 1 ? fill(tr('{0} cartes sans rang attendent une place dans ce deck.'), told) : tr('Un Bienfait ou un Fléau attend une place dans ce deck.')) : told > 1 ? fill(tr('{0} pouvoirs ou artefacts attendent une place dans ce deck.'), told) : tr('Un pouvoir ou un artefact attend une place dans ce deck.')), btn('deck-fill', '', tr('Ajouter'), 'mfd-see'));
     const left = has('points') ? MFDecks.unplaced(d) : 0;
     return left ? say('', `<b>${esc(tr('Prêt à jouer'))}</b> ${esc(fill(tr('Points à placer : {0}'), left))}`, btn('deck-spot', '', tr('Placer'), 'mfd-see')) : say('is-good', `<b>${esc(tr('Prêt à jouer'))}</b> ${esc(tr('Chaque carte de rang a sa place : rien ne bloque.'))}`);
@@ -458,7 +460,7 @@ const MFDeckUI = (function () {
   }
   function collection() {
     const S = shelves(), names = { creatures: tr('Créatures et tours'), lignees: tr('Lignées'), pouvoirs: tr('Pouvoirs'), artefacts: tr('Artefacts'), influences: tr('Bienfaits et Fléaux') };
-    for (const id in S) if (!(id === 'pouvoirs' ? powersShown() : id === 'artefacts' ? relicsShown() : id === 'influences' ? swaysShown() : has(id === 'lignees' ? 'arbre' : id))) { delete names[id]; if (shelf === id) shelf = 'creatures'; }
+    for (const id in S) if (!(id === 'pouvoirs' ? powersShown() : id === 'artefacts' ? relicsShown() : id === 'influences' ? swaysShelf() : has(id === 'lignees' ? 'arbre' : id))) { delete names[id]; if (shelf === id) shelf = 'creatures'; }
     const tabs = Object.keys(names).length < 2 ? '' : `<nav class="mfd-shelves" role="group" aria-label="${esc(tr('Collection'))}">${Object.keys(names).map((id) => `<button type="button" data-act="col-shelf" data-id="${id}" aria-pressed="${id === shelf}">${SIGN[id]}${esc(names[id])}${S[id] ? `<small>${S[id].filter((k) => k.up).length}${id === 'artefacts' ? '' : ' / ' + S[id].length}</small>` : ''}</button>`).join('')}</nav>`;
     const page = (sort, body, panel, cls) => `<div class="mfm-bg">${img(ART + 'bg-codex.jpg')}</div><i class="mfd-dim"></i><div class="mfm-page mfd-coll${partly()}"><header class="mfm-head mfd-head">${MFMenu.nav()}<h1>${esc(tr('Collection'))}</h1>${skies()}${sort}${purse(EMBER, MFCollection.embers(), tr('Braises'))}${btn('decks', '', tr('Decks'))}${toLots()}</header>`
       + `<main class="mfd-main">${body}<aside class="mfm-panel mfd-detail${cls || ''}" aria-label="${esc(tr('Carte choisie'))}">${panel}</aside></main></div>`;
