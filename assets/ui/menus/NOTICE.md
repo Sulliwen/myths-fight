@@ -7,4 +7,4 @@
 - **Cartes Decks et Multijoueur** (`card-decks.jpg`, `card-multi.jpg`) : peintures Nano Banana Pro via fal.ai, retouchées et réduites.
 - **Cartomancienne** (`sortelle.jpg`) : peinture Nano Banana Pro via fal.ai. **Portraits des cartes** (`../cards/{oly,asg,khe,sva}_*.webp`, tours comprises) : rendus des modèles 3D du jeu (`assets/models/NOTICE.md`).
 - **Prêtre-lecteur d'Héliopolis** (`pretre.jpg`) : image FLUX 3.1 via fal.ai, recadrée.
-- **Polices** (`fonts/`, sous-ensemble latin de Google Fonts, SIL Open Font License 1.1) : Macondo, Alegreya Sans, Marcellus, Commissioner. Texte de la licence : https://openfontlicense.org
+- **Polices** (`fonts/`, sous-ensemble latin de Google Fonts, SIL Open Font License 1.1) : Macondo, Alegreya Sans, Marcellus, Commissioner, et Noto Sans Egyptian Hieroglyphs (`noto-hiero.woff2`, les seuls signes du jeu, refaite par `tools/hiero-font.js`). Texte de la licence : https://openfontlicense.org

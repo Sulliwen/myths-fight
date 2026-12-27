@@ -27,6 +27,7 @@ Le jeu (`js3d/render3d.js`) ne charge que `*/creatures/*.glb`, `*/buildings/*.gl
 - Murs, statues, plantes et pierres des bâtiments (pièce `decor` de `*/buildings/*.glb`) : sculptures originales Myths Fight, faites par script (`sources/decor/mason.py`, `figures.py`, `nature.py`). Aucune texture, aucun modèle tiers ni généré.
 - Plantes, pierres, objets du bord des routes, ponts, monuments, montagnes et nuages (`<faction>/decor/decor.glb`) : création originale Myths Fight, sculptée par script dans Blender 4.5 (`sources/decor/`). Couleurs portées par le maillage, aucune texture, aucun modèle tiers ni généré.
 - Temple d'Héliopolis (`khemet/decor/temple.glb` : cour, chapelle, bassin, autel, plantes, offrandes) : création originale Myths Fight, sculptée par script dans Blender 4.5 (`sources/decor/temple.py`), sans texture ni modèle tiers ou généré.
+- Stèle et crosse d'Osiris (`khemet/decor/osiris.glb`) : création originale Myths Fight, sculptée par script dans Blender 4.5 (`sources/decor/osiris.py`), sans texture ni modèle tiers.
 
 ### Objets des pouvoirs divins des quatre panthéons (2026-12-25)
 

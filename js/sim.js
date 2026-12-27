@@ -251,7 +251,7 @@ function applyTowerStats(b) {
 /* Gold to raise a building to this rank. The dwellings of Olympus, people of heroes, pay less (docs/05) ; in a challenge of the gods and in the introduction, evolveCut is 0. */
 function evolveCost(p, defId, rank) { return Math.round(demeureParams(defId, rank).cost * (BUILDING_DEFS[defId].type === 'recruit' && rank > 1 ? 1 - ((p && p.evolveCut) || 0) : 1)); }
 function canEvolve(world, p, b, byCard) {
-  if (!b || (b.type !== 'recruit' && b.type !== 'tower')) return null;
+  if (!b || b.guards || (b.type !== 'recruit' && b.type !== 'tower')) return null;   // guards: the sphinxes of Osiris (js/feats.js)
   const nr = b.rankNum + 1;
   if (nr > RANK_MAX) return null;
   if (b.type === 'recruit' && demeuresAtRank(world, p, nr) >= rankQuota(nr)) return { ok: false, why: 'Quota du rang visé atteint' };
@@ -3416,7 +3416,7 @@ function updateWorld(world, dt) {
   // 2) listes d'attaquables par camp (cibles pour l'adversaire)
   const atk = { left: [world.players.left.sanctuaire], right: [world.players.right.sanctuaire] };
   for (const u of world.units) if (!u.dead) atk[u.side].push(u);
-  for (const b of world.buildings) if (!b.dead) atk[b.side].push(b);
+  for (const b of world.buildings) if (!b.dead && !b.calm) atk[b.side].push(b);   // calm: a sphinx that lets one through (js/feats.js)
   for (const w of world.walls) if (!w.dead) atk[w.side].push(w);
   const wallX0 = world.walls.length ? new Map(world.units.map(u => [u.id, u.x])) : null;   // positions avant le pas (blockByWalls)
 
@@ -3435,8 +3435,8 @@ function updateWorld(world, dt) {
       if (b.reserve > 0 && (b.musterSize === 0 || b.reserve >= b.musterSize)) releaseMuster(world, b);
     } else { // tour — n'attaque que les unités ennemies
       b.atkTimer -= dt;
-      if (b.atkTimer > 0) continue;   // recharge : aucune cible à chercher
-      const nt = nearestFoe(world, b);
+      if (b.atkTimer > 0 || b.calm) continue;   // recharge : aucune cible à chercher
+      const nt = b.hears ? nearestTarget(b, foesOf(world, b.side).filter((u) => u !== b.hears)) : nearestFoe(world, b);
       if (nt.t && nt.d <= b.range) {
         b.atkTimer = 1 / b.atkSpeed;
         const shot = BUILDING_DEFS[b.defId].shot;   // apparence du tir par faction (docs/04 « Tir des tours »)

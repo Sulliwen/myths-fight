@@ -178,6 +178,14 @@ des sorties à vérifier** (fal.ai et Mureka) avant toute diffusion commerciale.
 | `svarga-dawn.mp3` | 4 min 07 | -11,0 LUFS | 0,71 | *Majestic ancient Indian orchestral battle theme for a mythology strategy game, instrumental. Raga Bhairav colours, tanpura drone, opens with solo bansuri flute and santoor, then sitar melody, sarangi, mridangam and tabla, warm strings and noble horns. Dawn over a golden celestial palace above the clouds. Around 84 BPM, steady processional pulse, radiant and solemn, builds to a luminous climax. Cinematic, no lyrics, no chanting, no mantra, no lead singer, no modern drums, not Bollywood pop.* |
 | `svarga-storm.mp3` | 3 min 30 | -10,2 LUFS | 0,65 | *Powerful ancient Indian orchestral battle theme for a mythology strategy game, instrumental. Raga Bhairav colours, tanpura drone, thunderous dhol and nagada war drums, intricate mridangam and tabla patterns, fast sitar and sarod runs, conch shell calls, shehnai melody, epic strings and low brass. Celestial chariots charging through a thunderstorm. Around 108 BPM, energetic and heroic, a short calm break with bansuri, then a blazing finale. Cinematic, no lyrics, no chanting, no mantra, no lead singer, no modern drums, not Bollywood pop.* |
 
+### `heliopolis-1.mp3` et `heliopolis-2.mp3` — « Dawn at Heliopolis » (générés par IA, 2026-12-27)
+
+Musique du temple d'Héliopolis, **générée** par le concepteur avec **Suno**, deux prises du même prompt (3 min 00
+chacune, -15,6 et -15,3 LUFS). Son non retouché ; étiquettes et pochette retirées des fichiers. **L'usage commercial
+demande un abonnement Suno payant au moment de la génération : à vérifier.**
+
+Prompt : *Serene ancient Egyptian temple music for a mythology game, instrumental. Dawn in the courtyard of the sun temple of Heliopolis. Slow and contemplative, around 60 BPM, soft double harmonic colours. Solo arched harp playing sparse arpeggios, breathy reed flute with a simple memorable melody, gentle sistrum shimmer, small finger cymbals, very light frame drum, warm low string drone, distant wordless choir like priests humming a morning hymn. Water, incense, sunlight on limestone. Calm, sacred, luminous, steady soft volume from beginning to end, no climax, seamless loop feeling. No lyrics, no lead singer, no war drums, no brass, no modern drums, no synth lead.*
+
 ### `khemet-dawn.mp3` — « Dawn of Khemet » (généré par IA, 2026-12-21)
 
 Piste **générée**, sans source tierce : modèle **Mureka 9.5** (instrumental) appelé via **fal.ai**

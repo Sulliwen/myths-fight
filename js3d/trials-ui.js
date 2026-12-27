@@ -17,8 +17,8 @@ const Trials3D = (function () {
       text: () => [tr('Tous ceux qui viennent à moi disent : « Je n\'ai pas… »'), tr('Ma balance, elle, ne ment jamais. Ammit n\'a pas mangé ce matin.')] },
     sekhmet: { god: () => tr('Sekhmet'), hit: () => tr('Fureur'), short: () => tr('Sa fureur monte tant qu\'elle a soif'),
       text: () => [tr("Rê m'a lâchée sur les hommes. J'ai marché dans leur sang jusqu'aux chevilles."), tr("J'ai encore soif. Votre armée fera l'affaire.")] },
-    osiris: { god: () => tr('Osiris'), hit: () => tr('Bouclier'), short: () => tr('Son corps est en morceaux, son armée ne tombe pas'),
-      text: () => [tr('Mon frère m\'a coupé en quatorze. Je règne toujours.'), tr('Que comptez-vous me faire de plus ?')] },
+    osiris: { god: () => tr('Osiris'), hit: () => tr('Bouclier'), short: () => tr('Ses sphinx gardent la crosse des rois'),
+      text: () => [tr('Mon frère m\'a coupé en quatorze. Je règne toujours.'), tr('Ma crosse est là, sur l\'autel. Venez donc la chercher.')] },
     re: { god: () => tr('Rê'), hit: () => tr('Rayon'), short: () => tr('Il attend des offrandes dignes de lui'),
       text: () => [tr('Avant midi, tout ce qui vit m\'a déjà salué. Vous êtes en retard.'), tr('Des rois ont vidé leurs greniers pour moi. Et vous, qu\'avez-vous dans les mains ?')] },
     thor: { god: () => tr('Thor'), hit: () => tr('Marteau'), short: () => tr('Son marteau repart toujours dans sa main'),
@@ -54,7 +54,7 @@ const Trials3D = (function () {
   const RIDDLE = {
     anubis: () => tr('« Regardez votre main avant de jurer. On ne promet bien que ce qui ne coûte pas. »'),
     sekhmet: () => tr('« J\'ai versé sept mille jarres de bière sur la plaine, et je les ai teintes. Elle n\'aurait pas touché à de la bière blonde. »'),
-    osiris: () => tr('« Seth a retrouvé son corps en chassant au clair de lune. Ce que la lune éclaire, plus rien ne le protège. »'),
+    osiris: () => tr('« Un sphinx ne cède pas à la force. Il écoute celui qui sait lire ce qui est écrit à ses pieds. »'),
     re: () => tr('« Ce qui pousse au hasard, porté par des mains sales : il l\'a vu mille fois. Regardez ce que vous offrez, et qui l\'apporte. »'),
     thor: () => tr('« Un seul géant l\'a eu, une fois. Il aurait dû venir avec ses frères, et marcher en rangs serrés. »'),
     tyr: () => tr('« Pour nouer Gleipnir, Týr a donné ce qu\'il avait de meilleur. Pour le dénouer, c\'est le même prix. »'),
@@ -86,6 +86,11 @@ const Trials3D = (function () {
     () => tr("Cette rame vous attend près de votre Sanctuaire, dans L'Arène. Une seule créature peut la porter, et elle aura les mains prises."),
     () => tr("Si elle tombe, la rame revient chez vous. Faites-la planter à temps : une autre créature qui passe pourra la saisir, et la porter plus loin."),
     () => tr("Quand on lui demandera ce qu'elle porte, la rame sera à vous. Faites de même face à Poséidon : ses vagues se brisent sur une rame plantée."),
+  ] }, ecriture: { who: () => tr('Thot'), face: () => 'assets/ui/cards/artefact-thot.jpg', last: () => tr('Aller à la Maison de Vie'), lines: [
+    (held) => fill(tr('Je suis Thot, le scribe des dieux. J\'ai noté votre combat : {0} face à Osiris, et beaucoup de lances brisées sur ses sphinx.'), held),
+    () => tr('Regardez à leurs pieds. Il y a des stèles, et sur ces stèles, les mots qu\'ils attendent qu\'on leur dise.'),
+    () => tr('C\'est moi qui ai donné l\'écriture aux hommes. À Héliopolis, la Maison de Vie l\'enseigne encore.'),
+    () => tr('Apprenez à lire nos signes. Un volontaire apprendra avec vous, et les sphinx l\'écouteront.'),
   ] }, temple: { who: () => tr('Thot'), face: () => 'assets/ui/cards/artefact-thot.jpg', last: () => tr('Aller au temple'), lines: [
     (held) => fill(tr('Je suis Thot, le scribe des dieux. J\'ai noté votre combat : {0} face à Rê, et bien peu d\'offrandes.'), held),
     () => tr('Des fruits ramassés au bord de la route, portés par des soldats couverts de poussière. Il n\'a pas daigné y toucher.'),
@@ -122,13 +127,13 @@ const Trials3D = (function () {
       + `<ul><li><b>${esc(id ? fill(tr('{0} combat avec vous'), W.name()) : tr('Une pomme d\'or, « à la plus belle »'))}</b><span>${esc(id ? Judgement3D.others(id).map((k) => Judgement3D.who(k).spite()).join(' ') + (again ? ' ' + tr("Pour changer d'avis, regagnez la pomme dans L'Arène.") : '') : tr('Elle tombera au milieu de la route. Tenez le cercle quelques secondes sans ennemi, et elle est à vous.'))}</span></li></ul></section>`;
   }
   /* « Le temple d'Héliopolis », against Ra (js3d/temple3d.js): what is learnt there, and the way in. */
-  function templeQuest() {
-    const first = unveiled, l = QUESTS.temple.pieces, n = MFQuests.count('temple'); unveiled = false; const next = l.find((g) => !MFQuests.got('temple', g));
-    return `<section class="mfm-quest is-one is-temple${first ? ' is-new' : ''}"><img src="assets/ui/menus/pretre.jpg" alt="" draggable="false"><div><h2>${esc(tr("Le temple d'Héliopolis"))}</h2><p>${esc(next ? tr('Un prêtre y enseigne comment on sert Rê. Chaque leçon vous aide contre lui.') : tr('Vous savez servir Rê. Vos quatre leçons vous aident contre lui.'))}</p></div>`
+  function templeQuest(id) {
+    const first = unveiled, l = QUESTS[id].pieces, n = MFQuests.count(id), reads = id === 'ecriture'; unveiled = false; const next = l.find((g) => !MFQuests.got(id, g));
+    return `<section class="mfm-quest is-one is-temple${first ? ' is-new' : ''}"><img src="assets/ui/menus/pretre.jpg" alt="" draggable="false"><div><h2>${esc(reads ? tr('La Maison de Vie') : tr("Le temple d'Héliopolis"))}</h2><p>${esc(reads ? (next ? tr('Un prêtre y enseigne les hiéroglyphes. À chaque leçon, votre volontaire lit une stèle de plus face à Osiris.') : tr('Vous lisez les hiéroglyphes. Votre volontaire comprend toutes les stèles d\'Osiris.')) : next ? tr('Un prêtre y enseigne comment on sert Rê. Chaque leçon vous aide contre lui.') : tr('Vous savez servir Rê. Vos quatre leçons vous aident contre lui.'))}</p></div>`
       + `<ul><li${next ? '' : ' class="is-done"'}><b>${esc(fill(tr('Leçons apprises : {0} sur {1}'), n, l.length))}</b><span>${esc(next ? fill(tr('Prochaine leçon : {0}'), Temple3D.NAME[next.id]()) : tr('Le temple reste ouvert.'))}</span></li></ul><button type="button" class="mfm-play" data-act="temple">${esc(tr('Entrer au temple'))}</button></section>`;
   }
   function quest() {
-    if (quests() === 'temple') return templeQuest();
+    if (quests() && QUESTS[quests()].lessons) return templeQuest(quests());
     if (quests() === 'jugement') return appleQuest();
     if (quests() === 'rame') return oarQuest();
     const Q = QUESTS.egide, n = MFQuests.count('egide'), first = unveiled; unveiled = false;
@@ -138,7 +143,7 @@ const Trials3D = (function () {
   /* One line for the end screens: a piece just found, or how far the quest is. */
   function questLine(w) {
     if (!w.quest || !w.questId) return '';
-    if (w.questId === 'temple') { const n = MFQuests.count('temple'), all = QUESTS.temple.pieces.length; return n < all ? fill(tr("Temple d'Héliopolis, leçons apprises : {0} sur {1}"), n, all) : ''; }
+    if (QUESTS[w.questId].lessons) { const n = MFQuests.count(w.questId), all = QUESTS[w.questId].pieces.length; return n < all ? fill(w.questId === 'ecriture' ? tr('Maison de Vie, leçons apprises : {0} sur {1}') : tr("Temple d'Héliopolis, leçons apprises : {0} sur {1}"), n, all) : ''; }
     if (w.questId === 'jugement') { const a = w.apple; return w.quest.length ? tr("La pomme d'or est à vous. Trois déesses la réclament.") : w.trial && w.trial.judged ? tr("Regagnez la pomme d'or dans L'Arène pour choisir une autre déesse.") : a && a.far > 0 ? tr("La pomme d'or vous a échappé. Éris la relancera à votre prochaine partie.") : ''; }
     if (w.questId === 'rame') { const o = w.oar; return w.quest.length ? tr("La Rame d'Ulysse est à vous : allez défier Poséidon.") : !o || !o.quest ? '' : o.far > 0 ? fill(tr("Rame d'Ulysse : portée sur {0} % du chemin"), Math.floor(o.far * 100)) : tr("La Rame d'Ulysse attend toujours près de votre Sanctuaire."); }
     if (!helps(QUESTS.egide.trial)) return '';

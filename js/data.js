@@ -2038,7 +2038,7 @@ const TRIALS = {
     { id: 'hapy', power: 3, pails: true, ai: 'dieu', gold: 1, first: 25, every: 45, last: 25, level: 1 },
     { id: 'anubis', power: 2, feat: 'serments', hold: 300, ai: 'dieu', gold: 0, first: 25, every: 40, last: 22, level: 1, min: 2 },
     { id: 'sekhmet', power: 4, feat: 'biere', ai: 'dieu', gold: 0, lit: true, level: 1 },
-    { id: 'osiris', power: 1, feat: 'morceaux', ai: 'dieu', gold: 0, lit: true, level: 2 },
+    { id: 'osiris', power: 1, feat: 'crosse', ai: 'dieu', gold: 0, lit: true, level: 2 },
     { id: 're', power: 0, feat: 'offrandes', hold: 360, ai: 'dieu', gold: -2.5, first: 20, every: 30, last: 8, level: 1 },
   ],
   asgard: [
@@ -2059,7 +2059,8 @@ const TRIALS = {
  * offrandes: altar: from his Sanctuary ; reach: how close one lays an offering ; side: from the middle of the road, where things grow ; good: what Ra receives (Papyrus Harris I) ; scents: the incense of the morning, of noon, of the evening (Plutarch, De Iside 52 and 80) ; sun: levels more for his ray at each hour ;
  *   wild: what is found, first, every, last, max: when, how long, how many at once ; wet: by the river ; lo, hi, bank, gap: where ; grove: the sources of the temple, ripe: seconds to grow back ; basket, tray: places, tray before and after the last lesson ; soldier, pure, incense: hotep for one offering, for one of the tray, for the right incense ; guard: share of the damage a bearer takes ; meal: share of life given back to the troops ; calm: how much less his creatures strike once he is fully satisfied ; gold: more at the start for each lesson ;
  *   who: the volunteer, bank: from the middle of the river, where he washes ; bath, wait: seconds, to wash and before another one comes ; stain: share of his life lost that soils him.
- * morceaux: want: pieces to bring ; first, every, out: when a bearer appears, how many pieces outside at once ; from: he must still be on this side ; wait: before Isis takes it back ; skin: share of the blows his army refuses at first ; moon, last, light: between two moons, how long, how wide on each side ; bare, prey: blows taken in its light, by anyone and by a bearer.
+ * crosse: gates: [place, rank] of each pair ; side: from the middle of the road ; altar, great: from his Sanctuary ; stela: before a pair, where one reads ; far: further back for who cannot ; back, sulk: steps back and seconds after a wrong answer ; read, blank, joke: seconds to say the words, before the great sphinx laughs, before he gives the crook ; riddles: of each pair ;
+ *   reach: how close one takes the crook ; home: from the Sanctuary, where it is brought ; wait: seconds on the ground before it goes back to the altar ; stone: share of the blows that hurts a sphinx ; spare: share of theirs that hurts the volunteer ; gold: more at the start for each lesson ; who: the volunteer, like Ra's.
  * biere: want: jars to be drunk ; rise, calm: her anger per second, in % of damage, and what one jar takes off ; dead, r: creatures that must die within r ; last, drink, every, max: life of a jar, time she drinks, delay between two, jars at once.
  * serments: n among list ; rank, lines, homes, gold: the limits sworn. retenir: need: ranks that must hold on, goal: seconds, for each of the three times ; reach, hand: who comes, who holds ; guard: share of the blows they take meanwhile.
  * joute: want: right answers ; time: to answer ; back: dead sent back after a wrong one. liens: need: ranks that snap the first bonds, snap: seconds of it ; long: how long the last one waits before it tightens.
@@ -2070,7 +2071,7 @@ const FEATS = {
   offrandes: { altar: 140, reach: 14, side: 34, bank: 34, basket: 4, tray: [2, 3], soldier: 2, pure: 8, incense: 11, guard: 0.5, meal: 0.3, calm: 0.8, gold: 100, sun: [0, 1, 0], good: ['dattes', 'figues', 'raisin', 'lotus', 'papyrus', 'miel'], scents: ['resine', 'myrrhe', 'kyphi'],
     wild: { kinds: ['dattes', 'lotus', 'papyrus', 'laitue', 'poisson'], wet: ['lotus', 'papyrus', 'poisson'], first: 4, every: 6, last: 30, max: 5, lo: 120, hi: 400, bank: 90, gap: 26 }, grove: { kinds: ['dattes', 'figues', 'raisin', 'lotus', 'miel'], first: 3, ripe: 20, from: 44, gap: 26 },
     who: { ref: 'khe_bia', home: 50, hp: 500, speed: 22, guard: 0.12, bath: 4, stain: 0.35, wait: 12 } },
-  morceaux: { want: 13, all: 14, first: 15, every: 8, out: 4, from: 400, wait: 25, reach: 24, skin: 0.45, light: 48, last: 9, moon: 15, bare: 1.35, prey: 2 },
+  crosse: { gates: [[540, 1], [625, 3], [710, 5]], side: 38, altar: 112, great: 62, stela: 24, far: 90, back: 45, sulk: 6, read: 4, blank: 9, joke: 6, riddles: [0, 1, 2, 3], reach: 16, home: 40, wait: 20, stone: 0.5, spare: 0.5, gold: 100, who: { ref: 'khe_bia', home: 50, hp: 600, speed: 22, guard: 0.2, wait: 12 } },
   biere: { want: 7, rise: 0.2, calm: 10, dead: 3, r: 42, last: 45, drink: 2.5, every: 8, max: 2 },
   serments: { n: 3, list: ['tour', 'rang', 'lignees', 'demeures', 'or', 'achat'], rank: 3, lines: 2, homes: 4, gold: 300 },
   retenir: { need: [2, 3, 5], goal: [3, 4, 5], reach: 90, hand: 36, guard: 0.2 },
@@ -2095,6 +2096,8 @@ const QUESTS = {
    * goddesses: hera gold per second taken from Eris for the player, or tribute per second given to her ; athena might and guard: damage dealt by the player's creatures, taken by them and his Sanctuary, or wrath: damage dealt by those of Eris ; aphrodite charm: seconds during which the creatures of Eris up to `r` from each apple lay down their arms, or longer: seconds added to the quarrels. */
   jugement: { trial: 'eris', silent: true, gold: 450, first: 60, again: 30, r: 90, need: 12, easier: 3, needMin: 5, lose: 25, goddesses: { hera: { gold: 4, tribute: 1 }, athena: { might: 1.7, guard: 0.4, wrath: 1.1 }, aphrodite: { charm: 8, r: 220, longer: 2 } }, pieces: [{ id: 'pomme', stat: 'apple', n: 1, best: true }] },
   /* « Le temple d'Héliopolis » (js/lessons.js), against Ra. lessons: its pieces are learnt in the temple, one after the other, not won in games ; what they bring: FEATS.offrandes. */
+  /* « La Maison de Vie » (js/lessons.js), against Osiris: learn to read. Each lesson opens one more inscription of his guard (FEATS.crosse). */
+  ecriture: { trial: 'osiris', lessons: true, pieces: ['regard', 'sons', 'muets', 'cartouche'].map((id) => ({ id: id, stat: id, n: 1 })) },
   temple: { trial: 're', lessons: true, pieces: ['jardin', 'bassin', 'heures', 'service'].map((id) => ({ id: id, stat: id, n: 1 })) },
 };
 /* The four lessons (js/lessons.js), « à équilibrer ». jardin: good: on the list of Ra ; wrong: not on it ; read, again: s the scroll stays open, at first and after a mistake.
@@ -2105,6 +2108,11 @@ const LESSONS = {
   jardin: { good: ['raisin', 'miel', 'dattes', 'figues', 'lotus'], wrong: ['laitue', 'poisson', 'ished'], read: 9, again: 4 },
   bassin: { days: 10, late: 2, razor: 2, day: [2.4, 4] },
   heures: { scents: ['resine', 'myrrhe', 'kyphi'], sun: [[0.1, 0.3], [0.45, 0.55], [0.7, 0.9]], ember: 10, want: 5 },
+  /* The hieroglyphs. words, groups, kings: the signs themselves are in js3d/glyphs.js. regard: want: right answers, cols: from this one on, two columns. sons: read, again: s the signs stay shown. muets: each word with two wrong meanings. kings: say: the sounds in order ; keys: the buttons. */
+  regard: { want: 6, cols: 4, words: ['chat', 'chien', 'lion', 'serpent', 'ounas', 'kheops'] },
+  sons: { groups: [['r', 'n', 'm', 's'], ['ou', 'i', 't', 'p'], ['f', 'kh', 'b', 'k']], read: 12, again: 6 },
+  muets: { want: 7, words: { chat: ['barque', 'aller'], chien: ['soleil', 'biere'], soleil: ['serpent', 'sortir'], sortir: ['lion', 'biere'], barque: ['chien', 'soleil'], biere: ['aller', 'chat'], serpent: ['barque', 'soleil'], lion: ['aller', 'barque'], aller: ['serpent', 'biere'] } },
+  cartouche: { kings: [{ id: 'pepi', say: ['p', 'p', 'i'], keys: ['p', 'i', 't', 's'] }, { id: 'teti', say: ['t', 't', 'i'], keys: ['t', 'i', 'k', 'r'] }, { id: 'ounas', say: ['oun', 'i', 's'], keys: ['oun', 'i', 's', 'n'] }, { id: 'kheops', say: ['kh', 'ou', 'f', 'ou'], keys: ['kh', 'ou', 'f', 'k', 'r'] }] },
   service: { order: ['torche', 'encens', 'sceau', 'verrou', 'hymne', 'lin', 'huile', 'pas'], rounds: [3, 5, 8], show: 1.1 },
 };
 /* Players from before the trials lose the power of their starter deck ; this Sky card takes its place (js/decks.js). */
@@ -3034,7 +3042,7 @@ const POWER_SFX = {
 /* Other powers and creature abilities with their own bank, played by the simulation when the effect lands (Sound.power). */
 const ABILITY_SFX = { tsunami: 'tsunami', shore: 'ts_arrivee', cri: 'cri_gorgones', petrify: 'petrify', aegis: 'egide', wall: 'mur' };
 /* Quests (docs/20): who arrives (id of the quest), then its steps. Generated banks only, and no synthesised fallback: silence is better. */
-const QUEST_SFX = { temple: ['codex_reveal', 0.45], jugement: ['mj_vol', 0.6], egide: ['egide', 0.6], rame: ['evolve_surnaturel', 0.45], open: ['codex_reveal', 0.45], give: ['spawn', 0.5], plant: ['imp_rock', 0.55], won: ['win', 0.8], water: ['vj_eaux', 0.4] };
+const QUEST_SFX = { temple: ['codex_reveal', 0.45], ecriture: ['codex_reveal', 0.45], jugement: ['mj_vol', 0.6], egide: ['egide', 0.6], rame: ['evolve_surnaturel', 0.45], open: ['codex_reveal', 0.45], give: ['spawn', 0.5], plant: ['imp_rock', 0.55], won: ['win', 0.8], water: ['vj_eaux', 0.4] };
 
 /* Rank evolution (docs/07 §Audio): the bank follows the tier of the rank just reached (docs/03: 1-2, 3-4, 5-6, 7). */
 function evolveBank(rank) { const n = rankNum(rank || 1); return n >= 7 ? 'evolve_divin' : n >= 3 ? 'evolve_surnaturel' : 'evolve_mortel'; }
@@ -3360,6 +3368,8 @@ const Sound = (function () {
   // Salle des cartes (Decks, Collection, Cartomancienne) : sa propre musique, pour qu'on sente changer de pièce.
   // PROVISOIRE : réarrangement orchestral du thème 1, en attendant la piste composée pour elle (docs/07).
   const DECKS_THEME = { src: 'assets/audio/menu-theme-3.mp3' };
+  // The temple of Heliopolis (js3d/temple3d.js): two takes of the same theme, one after the other, in a loop.
+  const TEMPLE_THEME = { src: 'assets/audio/heliopolis-1.mp3', chain: [{ src: 'assets/audio/heliopolis-2.mp3' }] };
   // Variantes de thème par faction, choisies en jeu (menu pause). Index 0 = thème par défaut.
   // Une faction absente d'ici garde son repli procédural (TRACKS).
   // `skip` : secondes presque muettes au début du fichier, sautées quand la partie commence (pas quand la liste reboucle).
@@ -3397,6 +3407,7 @@ const Sound = (function () {
   function musicTheme(name) {
     if (name === 'menu') return MENU_THEMES[MFSettings.get('menuTheme')] || MENU_THEMES[1];
     if (name === 'decks') return DECKS_THEME;
+    if (name === 'temple') return TEMPLE_THEME;
     return FACTION_THEMES[name] ? FACTION_THEMES[name][themeIdx(name)] : null;
   }
   // Liste de lecture d'une piste : [{ src, vol }]. Une seule entrée = boucle simple ; plusieurs = enchaînement
@@ -3411,7 +3422,7 @@ const Sound = (function () {
     while (d < 0)    { d += len; o--; }
     return tk.root * SEMI(tk.scale[d] + 12 * o);
   }
-  const left = {};                    // menus and cards room: where their music was left, { i, t }, so that going from one to the other does not start it over
+  const ROOMS = ['menu', 'decks', 'temple'], left = {};   // menus, cards room and temple: where their music was left, { i, t }, so that going from one to the other does not start it over
   let mus = null, ducked = false, hushed = false;     // piste courante : { name, kind:'proc'|'file', gain, ... }
 
   function applyMusVol() {
@@ -3504,16 +3515,17 @@ const Sound = (function () {
     curFaction = faction || curFaction;
     if (!ensure() || ac.state !== 'running') return;    // attend le 1er geste utilisateur (resume)
     let want = null;
-    if (mode === 'menu' || mode === 'faction' || mode === 'multi' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext' || mode === 'defis' || mode === 'temple' || mode === 'sandbox' || mode === 'profil' || mode === 'empyree' || mode === 'compte' || mode === 'admin') want = 'menu';
+    if (mode === 'menu' || mode === 'faction' || mode === 'multi' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext' || mode === 'defis' || mode === 'sandbox' || mode === 'profil' || mode === 'empyree' || mode === 'compte' || mode === 'admin') want = 'menu';
     else if (mode === 'decks' || mode === 'collection' || mode === 'lignee' || mode === 'lots' || mode === 'ways' || mode === 'loot') want = 'decks';
+    else if (mode === 'temple') want = 'temple';
     else if (mode === 'play' || mode === 'pause') want = TRACKS[faction] ? faction : 'olympe';
     // 'over' → want = null : on coupe la musique pour laisser sonner le sting de fin.
     ducked = (mode === 'pause');
     applyMusVol();
     if (want === (mus && mus.name)) return;
     const old = mus; mus = null;
-    if (want !== 'menu' && want !== 'decks') { delete left.menu; delete left.decks; }   // after a match, the menu starts again from its first track
-    else if (old && old.el && old.name !== want && (old.name === 'menu' || old.name === 'decks')) left[old.name] = { i: old.i, t: old.el.currentTime };
+    if (!ROOMS.includes(want)) for (const r of ROOMS) delete left[r];   // after a match, the menu starts again from its first track
+    else if (old && old.el && old.name !== want && ROOMS.includes(old.name)) left[old.name] = { i: old.i, t: old.el.currentTime };
     if (old) stopTrack(old, 0.8);
     if (want) startTrack(want);
   }

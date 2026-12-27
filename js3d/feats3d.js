@@ -40,6 +40,7 @@ const Feats3D = (function () {
     resine: censer('#f3d9a0'), myrrhe: censer('#c9502f'), kyphi: censer('#a779d8'), go: '<path d="M5 12h13M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>', stay: '<path d="M8 5v14M16 5v14" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>',
   };
   const ERRAND = { home: () => tr('attend un plateau'), river: () => tr('va au fleuve'), bath: () => tr('se purifie'), altar: () => tr('pur, vers l\'autel'), return: () => tr('revient') };
+  const READER = { home: () => tr('attend votre signal'), walk: () => tr('va vers les sphinx'), stuck: () => tr('ne sait pas lire cette stèle'), read: () => tr('lit la stèle'), ask: () => tr('attend votre réponse'), back: () => tr('recule'), blank: () => tr('attend votre réponse'), joke: () => tr('reçoit la crosse') }, P1 = (k) => Math.max(0, Math.min(1, k));
   /* The basket, the incense, then the volunteer. */
   function hands(F) {
     const k = K(F), L = F.basket.map((g, i) => ({ id: 'gift' + i, label: fill(tr('Confier : {0}'), GIFT[g]()), icon: PIC[g], aim: true }));
@@ -52,7 +53,12 @@ const Feats3D = (function () {
   const LINE = {
     serments: (F) => [fill(tr('Tenez encore {0}'), clock(world.trial.def.hold - world.trial.t)), later(tr('Pesée : prête'), tr('Pesée dans {0} s')), world.trial.t / world.trial.def.hold, [], F.oaths.map((id) => [OATH[id][0](), OATH[id][1](player())])],
     biere: (F) => [fill(tr('Jarres bues : {0} sur {1}'), F.drunk, K(F).want), fill(tr('Sa fureur : +{0} % de dégâts'), Math.round(F.rage)), F.drunk / K(F).want, [{ id: 'jar', label: F.wait > 0 ? fill(tr('Jarre dans {0} s'), sec(F.wait)) : tr('Poser une jarre'), aim: true, off: F.wait > 0 || F.jars.length >= K(F).max }]],
-    morceaux: (F) => [fill(tr('Morceaux : {0} sur {1}'), F.got, K(F).want), F.drops.length ? fill(tr('Isis reprend le morceau dans {0} s'), sec(Math.min(...F.drops.map((d) => d.left)))) : F.known.length ? tr('La lune a montré un porteur') : F.bearers.length ? tr('Un des siens cache un morceau') : tr('Aucun morceau sur la route'), F.got / K(F).want, [{ id: 'moon', label: F.wait > 0 ? fill(tr('Lune dans {0} s'), sec(F.wait)) : tr('Appeler la lune'), aim: true, off: F.wait > 0 }]],
+    crosse: (F) => {
+      const C = F.crook, R = FEAT_RULES.crosse, l = R.all(F), n = l.filter((g) => g !== F.great && R.open(g)).length, home = world.players.left.sanctuaire.x + K(F).home, walk = F.who && (F.state === 'walk' || F.state === 'back');
+      return [C.at === 'held' ? tr('La crosse est en route vers votre Sanctuaire') : C.at === 'down' ? fill(tr('La crosse retourne sur l\'autel dans {0} s'), sec(C.left)) : tr('La crosse est sur l\'autel'), fill(tr('Paires de sphinx franchies : {0} sur {1}'), n, F.gates.length), C.at === 'altar' ? 0.75 * n / F.gates.length : P1((F.altar - C.x) / (F.altar - home)),
+        !F.who ? [] : F.state === 'home' ? [{ id: 'go', label: tr('Envoyer le volontaire'), icon: PIC.go, run: { a: 'go' } }] : [{ id: 'stay', label: F.stay ? tr('Repartir') : tr('L\'arrêter là'), icon: F.stay ? PIC.go : PIC.stay, run: { a: 'stay' }, off: !walk, on: F.stay }],
+        !F.help ? [] : F.who ? [[tr('Le volontaire'), F.stay && walk ? tr('attend') : READER[F.state]()]] : [[fill(tr('Un autre volontaire dans {0} s'), sec(F.left)), '']]];
+    },
     offrandes: (F) => { const T = world.trial, day = T.def.hold / 3; return [fill(tr('Hotep : {0} sur {1}'), Math.floor(F.hotep), 100), SKYHOUR[F.hour]() + ' ' + clock(day * (F.hour + 1) - T.t) + ' · ' + ray(), F.hotep / 100, hands(F), F.help < 2 ? [] : F.who ? [[tr('Le volontaire'), ERRAND[F.state]()], [tr('Son plateau'), F.tray.map((g) => GIFT[g]()).join(', ') || tr('vide')]] : [[fill(tr('Un autre volontaire dans {0} s'), sec(F.left)), '']]]; },
     retenir: (F) => [fill(tr('Marteau retenu : {0} sur {1}'), F.held, K(F).goal.length), F.stuck ? fill(tr('Rangs accrochés : {0} sur {1}'), F.weight, F.need) : later(tr('Marteau : prêt'), tr('Marteau dans {0} s')), F.stuck ? F.grip / F.goal : 0, [{ id: 'grab', label: F.on ? tr('Lâcher') : tr('Saisir le marteau'), run: { a: 'grab' }, off: !F.stuck, on: F.on, sound: 'plant' }]],
     joute: (F) => [F.q ? ASK[F.q.k]() : fill(tr('Bonnes réponses : {0} sur {1}'), F.right, K(F).want), F.q ? fill(tr('Répondez : {0} s'), sec(F.q.left)) : fill(tr('Prochaine question dans {0} s'), sec(F.next)), F.q ? F.q.left / K(F).time : F.right / K(F).want, F.q ? F.q.opts.map((v, i) => ({ id: 'say' + i, label: option(F.q, v), run: { a: 'say', i: i } })) : []],
@@ -64,12 +70,12 @@ const Feats3D = (function () {
     formes: (F) => { const W = K(F).weapons, at = (i) => W[F.list[i]] && WEAPON[W[F.list[i]][0]](); return [fill(tr('Armes repoussées : {0} sur {1}'), F.held, W.length), fill(tr('{0} dans {1} s'), at(F.i) || '', sec(F.left)) + (at(F.i + 1) ? ' · ' + fill(tr('puis : {0}'), at(F.i + 1).toLowerCase()) : ''), F.held / W.length, Object.keys(K(F).forms).map((f) => ({ id: f, label: FORM[f](), run: { a: 'form', id: f }, off: f === F.spent, on: f === F.form }))]; },
     voeu: (F) => { const h = featHour(world); return [tr('Abattez son champion'), HOUR[h.i]() + ' · ' + fill(tr('{0} dans {1} s'), HOUR[(h.i + 1) % 4]().toLowerCase(), sec(h.left)), 1 - F.who.hp / F.who.maxHp, [{ id: 'defy', label: F.wait > 0 ? fill(tr('Défier dans {0} s'), sec(F.wait)) : tr('Le défier'), aim: true, off: F.wait > 0 }], [[vow(F), '']]]; },
   };
-  const TIP = { gift: () => (F().help >= 2 ? tr('Touchez le volontaire, ou une de vos créatures') : tr('Touchez une de vos créatures')), moon: () => tr('Touchez la route à éclairer'), jar: () => tr('Touchez la route où poser la jarre'), hill: () => tr('Touchez la route sous le nuage'), give: () => tr('Touchez la route où il posera son pied'), defy: () => tr("Touchez la route où l'attendre") };
+  const TIP = { gift: () => (F().help >= 2 ? tr('Touchez le volontaire, ou une de vos créatures') : tr('Touchez une de vos créatures')), jar: () => tr('Touchez la route où poser la jarre'), hill: () => tr('Touchez la route sous le nuage'), give: () => tr('Touchez la route où il posera son pied'), defy: () => tr("Touchez la route où l'attendre") };
   /* What the sheet before the fight says of the challenge: the rule, never the solution. */
   const GOALS = {
     serments: () => [fill(tr('Prêtez {0} serments, puis tenez {1} minutes sans en trahir un seul.'), FEATS.serments.n, world.trial.def.hold / 60), tr('Sa balance pèse vos créatures, et Ammit dévore la plus meurtrière.')],
     biere: () => [fill(tr('Faites-lui boire {0} jarres de bière. Sa fureur monte tant qu\'elle a soif.'), FEATS.biere.want), tr('Elle ne boit que ce qui ressemble à du sang.')],
-    morceaux: () => [fill(tr('Rassemblez {0} des 14 morceaux de son corps. Certaines de ses créatures en cachent un.'), FEATS.morceaux.want), tr("Abattez-la, puis passez sur le morceau avant qu'Isis ne le reprenne."), tr('La lune montre les porteurs, et rien ne protège ceux qu\'elle éclaire.')],
+    crosse: () => [tr('Prenez la crosse d\'Osiris sur l\'autel, devant sa pyramide, et rapportez-la à votre Sanctuaire.'), tr('Des sphinx gardent la route, deux par deux. Le plus grand veille derrière l\'autel.'), tr('Sa pyramide ne peut pas être détruite, et son bouclier ne s\'éteint jamais.')].concat(world.feat.help ? [fill(tr('Votre volontaire sait lire : stèles comprises, {0} sur {1}. Envoyez-le devant les sphinx, puis répondez à leur énigme. Celui qui a compris laisse passer toute votre escorte.'), world.feat.help, 4)] : []),
     offrandes: () => [tr('Satisfaites Rê avant le coucher du soleil : portez-lui des offrandes sur l\'autel, devant la pyramide.'), tr('Touchez ce qui pousse près de la route pour le cueillir, puis une de vos créatures : elle le porte sans se battre.'), tr('Sa pyramide ne peut pas être détruite. Plus il est satisfait, moins ses créatures frappent fort.')].concat(world.feat.help >= 2 ? [tr('Votre volontaire se purifie dans le fleuve et porte un plateau. S\'il est blessé, il est souillé et doit y retourner.')] : []),
     retenir: () => [fill(tr('Retenez {0} fois le marteau quand il est planté, de plus en plus longtemps.'), 3), tr('Vos créatures doivent le saisir, assez nombreuses, sous sa foudre.')],
     joute: () => [fill(tr('Donnez {0} bonnes réponses. Il interroge sur la bataille en cours.'), FEATS.joute.want), tr('Une erreur, ou un silence, et ses morts reviennent se battre.')],
@@ -106,7 +112,7 @@ const Feats3D = (function () {
     const f = F(); if (!f || !catches()) return false; if (hitButtons(MFUI.mx, MFUI.my)) return true;
     if (!aiming) { const q = under(); if (q) order({ k: 'feat', a: 'pick', id: q.id }, (r) => { if (r.ok) { Sound.quest('give'); aiming = 'gift' + (f.basket.length - 1); } else if (r.why) refuse(tr(r.why)); }); else send({ a: 'beat' }); return true; }   // gathered: at once in hand
     const g = pickGround(MFUI.nx, MFUI.ny); if (!g) return true; if (aiming.startsWith('gift')) return entrust(f, g); const a = aiming, prey = a === 'hill' && world.units.find((u) => u.id === f.mark), x = prey && Math.abs(prey.x - g.x) < 14 ? prey.x : g.x;
-    order({ k: 'feat', a: a, x: x }, (r) => { if (r.ok) { aiming = ''; Sound.quest(a === 'jar' || a === 'dry' ? 'water' : a === 'moon' ? 'open' : 'plant'); } else if (r.why) refuse(tr(r.why)); }); return true;
+    order({ k: 'feat', a: a, x: x }, (r) => { if (r.ok) { aiming = ''; Sound.quest(a === 'jar' || a === 'dry' ? 'water' : 'plant'); } else if (r.why) refuse(tr(r.why)); }); return true;
   }
   /* The one who takes it: near the finger, the volunteer first. */
   function entrust(f, g) {
@@ -117,25 +123,59 @@ const Feats3D = (function () {
   }
   /* News of the rules, said once each. */
   const NEWS = {
-    red: () => tr('La bière est rouge : elle vient boire.'), spilt: () => tr('La jarre a séché.'), isis: () => tr('Isis a repris le morceau.'), left: () => tr('Le marteau vous échappe.'),
+    red: () => tr('La bière est rouge : elle vient boire.'), spilt: () => tr('La jarre a séché.'), left: () => tr('Le marteau vous échappe.'),
     right: () => tr('Bonne réponse.'), wrong: (F) => fill(tr('Non : {0}. Ses morts reviennent.'), option({ k: F.news.q }, F.news.good)), snap: (F) => fill(tr('{0} est rompu !'), BOND[F.stage - 1]), tight: () => tr('Vos créatures liées ne sont pas assez fortes.'), less: () => tr('Le ruban tient : il veut mieux.'),
     fell: () => tr('Trop peu de bras : la colline s\'écroule.'), out: () => tr('Le feu meurt de faim.'), sick: () => tr('Il a trop bu : le feu tombe malade et s\'éteint.'), lit: (F) => fill(tr('{0} : il s\'allume.'), HEARTH[FEATS.feux.fires[F.out]]()), wave: () => tr('Une vague sort de chez vous : le feu a mangé.'), dead: () => tr('Un des vôtres est mort : le feu a mangé.'), butter: () => tr('Il boit, et il grandit.'), fat: () => tr('Le beurre le nourrit, et il grandit.'),
     hour: (F) => [tr('Le soleil se lève.'), tr('Midi : son rayon est au plus fort.'), tr('Le soir vient. Le soleil va se coucher.')][F.hour], poor: () => tr('Des mains sales, une offrande de hasard : Rê y jette à peine un regard.'), dropped: () => tr('La porteuse est tombée, l\'offrande est perdue.'),
     refused: (F) => (F.news.of === 'laitue' ? tr('La laitue est à Min. Rê ne la regarde pas.') : tr('Le poisson ne figure pas parmi les offrandes de Rê.')), pure: () => tr('Il sort du fleuve, pur, en lin blanc.'), soiled: () => tr('Du sang sur le lin : il doit retourner au fleuve.'), fallen: () => tr('Le volontaire est mort. Un autre se prépare.'), another: () => tr('Un autre volontaire est prêt.'),
     served: (F) => (!F.news.n ? tr('Rien sur ce plateau n\'est pour Rê.') : fill(tr('Rê reçoit le plateau : hotep +{0}.'), F.news.n) + (F.news.scent ? ' ' + tr('C\'est l\'encens de cette heure.') : '') + (F.news.meal ? ' ' + tr('Le pain et la bière reviennent à vos troupes.') : '')),
-    seen: () => tr('La lune montre un porteur.'), again: () => tr('Les flammes ont grandi : il recommence cette danse.'), ask: () => tr('« Donnez-moi un pas de terre. »'), foot: () => tr('Son pied s\'abat sur votre Sanctuaire.'),
+    taken: () => tr('Un des vôtres a pris la crosse. Il marche sans se battre : protégez-le.'), crookfell: () => tr('La crosse est tombée ! Une de vos créatures peut la ramasser.'), returned: () => tr('La crosse est retournée sur l\'autel.'),
+    unread: () => tr('Ces signes-là, il ne les a pas encore appris. Aux armes de lui ouvrir la route.'), passed: () => tr('Bonne réponse. Les sphinx s\'écartent et laissent passer votre escorte.'), closed: () => tr('Mauvaise réponse. Les sphinx se taisent, votre volontaire recule d\'un pas.'),
+    again: () => tr('Les flammes ont grandi : il recommence cette danse.'), ask: () => tr('« Donnez-moi un pas de terre. »'), foot: () => tr('Son pied s\'abat sur votre Sanctuaire.'),
     hit: (F) => fill(tr('{0} : votre champion est blessé, tout recommence.'), WEAPON[F.news.w]()), open: () => tr('Le vœu ne dit rien de ce lieu, ni de cette heure !'), shut: () => tr('Le vœu le protège de nouveau.'),
     held: (F) => ({ retenir: tr('Le marteau est resté !'), pluies: tr('La colline a tenu.'), danses: tr('Danse tenue.'), formes: '' })[F.kind], got: () => '', drunk: () => '',
   };
-  const CHIME = { served: 'won', pure: 'water', soiled: 'water', poor: 'give', got: 'give', held: 'give', right: 'give', snap: 'plant', out: 'water', sick: 'water', drunk: 'water', free: 'won', open: 'open' };
+  const CHIME = { served: 'won', pure: 'water', soiled: 'water', poor: 'give', got: 'give', held: 'give', right: 'give', snap: 'plant', out: 'water', sick: 'water', drunk: 'water', free: 'won', open: 'open', taken: 'give', crookfell: 'plant', returned: 'open', read: 'open', riddle: 'open', passed: 'won', blank: 'open' };
   function sync() {   // every frame, after the line of the trial
-    const f = F(); if (stand && !(world.feat && world.feat.kind === 'offrandes')) clearStand(); if (el.hidden === !!f) el.hidden = !f; if (!f) { aiming = ''; return; }
+    const f = F(); if (stand && !(world.feat && ['offrandes', 'crosse'].includes(world.feat.kind))) clearStand(); speak(f && f.kind === 'crosse' ? f : null); if (el.hidden === !!f) el.hidden = !f; if (!f) { aiming = ''; return; }
     if (f.news && f.news.n !== news) { news = f.news.n; const say = NEWS[f.news.k], text = say && say(f); if (text) { toast(text); MFUI.toastT = 3; } if (CHIME[f.news.k]) Sound.quest(CHIME[f.news.k]); if (f.news.k === 'ask') aiming = 'give'; }
     if (aiming.startsWith('gift') && !f.basket[+aiming.slice(4)]) aiming = ''; const L = LINE[f.kind](f), b0 = L[3].find((b) => b.id === aiming); if (aiming && (!b0 || b0.off || !free())) aiming = '';
     const s = JSON.stringify([L[3].map((b) => [b.id, b.label, !!b.off, !!b.on]), L[4] || 0, aiming, MFI18N.getLang()]); if (s === sig) return; sig = s;
     extra.innerHTML = (L[4] || []).map(([a, b]) => `<li>${esc(a)}${b ? ` <b>${esc(b)}</b>` : ''}</li>`).join('') + (aiming ? `<li class="is-tip">${esc(TIP[aiming.replace(/\d+$/, '')]())}</li>` : ''); extra.hidden = !extra.innerHTML;
     const ids = L[3].map((b) => b.id).join(); if (btns.dataset.ids !== ids) { btns.dataset.ids = ids; btns.innerHTML = L[3].map((b) => `<button type="button" data-feat="${b.id}"></button>`).join(''); }   // the buttons stay in place under the finger
     L[3].forEach((b, i) => { const q = btns.children[i]; q.classList.toggle('is-icon', !!b.icon); if (b.icon) { q.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${b.icon}</svg>`; q.title = b.label; q.setAttribute('aria-label', b.label); } else q.textContent = aiming === b.id ? tr('Annuler') : b.label; q.disabled = !!b.off; q.setAttribute('aria-pressed', String(!!b.on || aiming === b.id)); }); btns.hidden = !L[3].length;
+  }
+  /* --- The sphinxes of Osiris speak (docs/20 « La crosse d'Osiris »): one begins the sentence, the other ends it, and the answers come out of the smoke. No clock: the pair waits. --- */
+  /* [what the left one says, what the right one says, the right answer, two others], four for each pair ; the rules only know that 0 is right. */
+  const ASKS = [[
+    [() => tr('Le maître et l\'ouvrier en ont chaque jour…'), () => tr('… l\'un se mange, l\'autre se boit, et tous deux viennent du grain.'), () => tr('Le pain et la bière'), () => tr('Le riz et le thé'), () => tr('Les dattes et le lait')],
+    [() => tr('Il pousse les pieds dans l\'eau…'), () => tr('… et il garde les paroles des hommes.'), () => tr('Le papyrus'), () => tr('Le lotus'), () => tr('Le palmier')],
+    [() => tr('Je sors du fleuve et je sèche au soleil…'), () => tr('… et j\'abrite le paysan comme le roi.'), () => tr('La brique de terre'), () => tr('Le bloc de granit'), () => tr('Le tronc de cèdre')],
+    [() => tr('Chaque nuit, il porte une tête…'), () => tr('… et lui ne dort jamais.'), () => tr('L\'appui-tête'), () => tr('Le masque du prêtre'), () => tr('Le porteur d\'eau')],
+  ], [
+    [() => tr('Bleu quand il fleurit…'), () => tr('… blanc quand on le porte.'), () => tr('Le lin'), () => tr('Le coton'), () => tr('La laine')],
+    [() => tr('Elle s\'en met, il s\'en met aussi…'), () => tr('… et leurs yeux s\'en portent mieux.'), () => tr('Le fard noir'), () => tr('Le sel de natron'), () => tr('Le jus d\'oignon')],
+    [() => tr('Notre année n\'a pas d\'automne…'), () => tr('… combien a-t-elle de saisons ?'), () => tr('Trois'), () => tr('Deux'), () => tr('Quatre')],
+    [() => tr('Sa tête est rasée, sauf une mèche sur le côté…'), () => tr('… et il la perdra en grandissant.'), () => tr('L\'enfant'), () => tr('Le prêtre'), () => tr('Le soldat')],
+  ], [
+    [() => tr('Nos ouvriers comptent les jours…'), () => tr('… combien en faut-il pour faire une semaine ?'), () => tr('Dix'), () => tr('Sept'), () => tr('Huit')],
+    [() => tr('Il creuse la tombe du roi depuis un mois…'), () => tr('… avec quoi le paie-t-on ?'), () => tr('Du blé et de l\'orge'), () => tr('Des pièces d\'or'), () => tr('Des lingots de cuivre')],
+    [() => tr('Sa femme est morte, et depuis il tombe malade…'), () => tr('… où lui écrit-il pour se plaindre ?'), () => tr('Sur un bol, dans sa tombe'), () => tr('Sur le mur du temple'), () => tr('Nulle part')],
+    [() => tr('On l\'appelle, et il répond : « Me voici ! »'), () => tr('… puis il travaille à votre place, dans l\'au-delà.'), () => tr('L\'oushebti'), () => tr('Le scarabée'), () => tr('Le chat')],
+  ]];
+  let sph = null, said = '';
+  const PUFF = '<span class="mft-puffs" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
+  function speak(f) {
+    if (!sph) {
+      if (!f) return; sph = document.createElement('section'); sph.className = 'mft-sphinx'; sph.hidden = true; sph.setAttribute('aria-live', 'polite'); el.parentNode.parentNode.appendChild(sph);
+      sph.addEventListener('click', (e) => { const b = e.target.closest('button[data-say]'); if (b && F()) send({ a: 'say', i: +b.dataset.say }); }); sph.addEventListener('submit', (e) => { e.preventDefault(); if (F()) send({ a: 'said' }); }); sph.addEventListener('keydown', (e) => e.stopPropagation());
+    }
+    const s = f && ['read', 'ask', 'blank', 'joke'].includes(f.state) ? f.state : '', key = s && [s, f.at, f.ask ? f.ask.q : '', MFI18N.getLang()].join(); if (key === said) return; said = key; sph.hidden = !s; if (!s) { sph.innerHTML = ''; return; }
+    const G = Glyphs.FORMULA[f.at];
+    if (s === 'read') { sph.innerHTML = `<div class="mft-carved">${Glyphs.html(G[0], { right: true })}${Glyphs.html(G[1])}</div><p class="is-formula"><i lang="egy">${esc(G[2])}</i>${esc(fill(tr('« {0} »'), G[3]()))}</p>`; return; }
+    if (s === 'ask') { const q = ASKS[f.ask.at][f.ask.q]; sph.innerHTML = `<p class="is-left">${esc(q[0]())}</p><p class="is-right">${esc(q[1]())}</p><div class="mft-answers">${PUFF}${f.ask.order.map((k, i) => `<button type="button" data-say="${i}">${esc(q[2 + k]())}</button>`).join('')}</div>`; return; }
+    if (s === 'blank') { sph.innerHTML = `<p class="is-great">${esc(tr('Comment la grande pyramide de Gizeh a-t-elle été construite ?'))}</p><form class="mft-answers is-free">${PUFF}<input type="text" maxlength="300" autocomplete="off" aria-label="${esc(tr('Votre réponse'))}"><button type="submit">${esc(tr('Répondre'))}</button></form>`; if (!MFUI.touch) setTimeout(() => { const q = sph.querySelector('input'); if (q) q.focus(); }, 1600); return; }
+    sph.innerHTML = `<p class="is-great">${esc(tr('Non je déconne, tu peux prendre la crosse. Qu\'Osiris te protège.'))}</p>`;
   }
   /* The sheet of Anubis: six oaths, three to choose. */
   const oaths = () => (world.feat && world.feat.kind === 'serments' ? `<div class="mft-oaths">${FEATS.serments.list.map((id) => `<button type="button" data-oath="${id}" aria-pressed="${world.feat.oaths.includes(id)}">${esc(OATH[id][0]())}</button>`).join('')}</div>` : '');
@@ -144,11 +184,12 @@ const Feats3D = (function () {
   /* --- Scene: called every frame by Powers3D, with its shapes (P) --- */
   const GOLD = '#ffd25a', RIM = 4.2;
   /* Ra: his altar, and what grows, are the sculptures of the temple (js3d/temple3d.js). k: size on the battlefield, where a creature is twice as high as in the temple. lib: 1, from the plants of the Nile. */
+  /* Osiris: the altar of the temple, the stelae and the crook (osiris.glb). lib: 2. */
   const PLANT = { dattes: ['datepalm', 1.15, 1], figues: ['figuier', 0.9], raisin: ['treille', 0.78], miel: ['ruches', 1.25], lotus: ['lotus', 1.5, 1], papyrus: ['papyrus', 1.3, 1], laitue: ['laitues', 0.95], poisson: ['poissons', 1.7] };
   let kit = null, asked = false, stand = null, grown = new Map();   // kit: the two files ; stand: what is on this battlefield, by id
   function clearStand() { if (stand && stand.parent) stand.parent.remove(stand); stand = null; grown = new Map(); }
   function plant(id, name, x, z, k, lib, turn) {
-    let o = grown.get(id); if (!o) { o = Temple3D.take(kit[lib ? 1 : 0], name); o.rotation.y = turn || 0; stand.add(o); grown.set(id, o); } o.position.set(x, 0.02, z); o.scale.setScalar(k); o.userData.seen = stand.userData.t; return o;
+    let o = grown.get(id); if (!o) { o = Temple3D.take(kit[lib || 0], name); o.rotation.y = turn || 0; stand.add(o); grown.set(id, o); } o.position.set(x, 0.02, z); o.scale.setScalar(k); o.userData.seen = stand.userData.t; return o;
   }
   function sculptures(F) {
     if (!asked) { asked = true; Temple3D.sculpted().then((l) => { kit = l; }, () => { asked = false; }); } if (!kit) return false;
@@ -158,6 +199,18 @@ const Feats3D = (function () {
     for (const g of F.grove) { const p = PLANT[g.k]; plant('g' + g.id, p[0], wx(g.x), wz(g.y), p[1] * (g.grow > 0 ? 0.55 + 0.45 * (1 - g.grow / FEATS.offrandes.grove.ripe) : 1), p[2], g.k === 'raisin' || g.k === 'miel' ? 0 : g.id * 1.7); }
     for (const [id, o] of grown) if (o.userData.seen < stand.userData.t - 1) { stand.remove(o); grown.delete(id); }
     return true;
+  }
+  /* The stelae of the guard: two for each pair, one for the great sphinx. They look at whoever comes, and at the camera ; the two texts of a pair look at each other. */
+  let lore = false;
+  function library() { if (!lore) { lore = true; Promise.all([Temple3D.sculpted(), Temple3D.life()]).then(([l, o]) => { kit = [l[0], l[1], o]; }, () => { lore = false; }); } return !!kit && !!kit[2]; }
+  function guard(F, P) {
+    if (!library()) return false; if (!stand) { stand = new THREE.Group(); stand.userData.t = 0; } if (stand.parent !== scene) scene.add(stand); stand.userData.t++; const R = FEAT_RULES.crosse, KF = FEATS.crosse;
+    plant('altar', 'autel', wx(F.altar), wz(LANE_Y), 1.35);
+    R.all(F).forEach((g, i) => (g === F.great ? [[F.altar - 4, 34, Glyphs.FORMULA[i].slice(0, 2), false]] : [[g.x - 13, -KF.side + 8, [Glyphs.FORMULA[i][0]], true], [g.x - 13, KF.side - 8, [Glyphs.FORMULA[i][1]], false]]).forEach(([x, dy, lines, right], j) => {
+      const id = 's' + i + j, fresh = !grown.has(id), o = plant(id, 'stele', wx(x), wz(LANE_Y + dy), 1.55, 2, -0.62); if (fresh) o.add(Glyphs.face(lines, right));
+      const lit = F.at === i && F.who && ['read', 'ask', 'blank', 'joke'].includes(F.state); if (lit) { P.lamp(o.position.x, 2.4, o.position.z + 1.4, '#7df0c8', 0.7, 7); P.ring(o.position.x, o.position.z, 1.9, 0.12, '#7df0c8', 0.6 + 0.3 * Math.sin(P.T * 4)); }
+    }));
+    for (const [id, o] of grown) if (o.userData.seen < stand.userData.t - 1) { stand.remove(o); grown.delete(id); } return true;
   }
   const DRAW = {
     offrandes(F, P) {
@@ -178,12 +231,14 @@ const Feats3D = (function () {
       if (F.state === 'bath') for (let i = 0; i < 3; i++) { const k = (T * 0.8 + i / 3) % 1; P.ring(b.x, b.z, 0.6 + k * 1.6, 0.08, '#bfe6ff', 1 - k); }
       if (F.tray.length) { if (real) plant('tray', 'plateau', b.x, b.z, 1.7).position.y = y - 0.08; else P.put('cyl', '#d9b36a', 1, 'lit', b.x, y, b.z, 0.75, 0.08, 0.75); F.tray.forEach((k, i) => thing(k, b.x + (i - (F.tray.length - 1) / 2) * 0.5, y + 0.05, b.z, 0.6)); }
     },
-    morceaux(F, P) {
-      const bundle = (x, y, z, k) => { P.put('cyl', '#efe4c8', 1, 'lit', x, y, z, 0.24 * k, 0.75 * k, 0.24 * k, 0, 0, 1.2); for (const s of [-1, 0, 1]) P.put('cyl', '#1fa585', 1, 'lit', x + s * 0.2 * k, y + s * 0.08 * k, z, 0.26 * k, 0.07 * k, 0.26 * k, 0, 0, 1.2); };
-      for (const u of F.known) { const b = P.where(u.id); if (!b) continue; const y = b.mid + b.h * 0.5 + 1 + 0.1 * Math.sin(P.T * 3 + u.id); bundle(b.x, y, b.z, 1.15); P.facing('disc', b.x, y, b.z - 0.2, 0.95, '#35d6a4', 0.28, 'add'); P.ring(b.x, b.z, b.r * 1.2, 0.09, '#35d6a4', 0.8); }
-      for (const d of F.drops) { const x = wx(d.x), z = wz(d.y), k = d.left / FEATS.morceaux.wait; bundle(x, 0.55 + 0.1 * Math.sin(P.T * 3), z, 1.4); P.disc(x, z, 1.5, '#35d6a4', 0.25, 'add'); P.ring(x, z, FEATS.morceaux.reach * MAP.sx, 0.08, '#7df0c8', 0.6); P.ring(x, z, FEATS.morceaux.reach * MAP.sx * k, 0.16, '#ffd76a', 0.9); P.lamp(x, 2, z + 1, '#35d6a4', 0.7, 7); }
-      const K = FEATS.morceaux, R = K.light * MAP.sx, Z = wz(LANE_Y), M = F.moon; if (M) { const x = wx(M.x), k = P.cl(M.left / 0.8) * P.cl((K.last - M.left) / 0.5); P.disc(x, Z, R, '#1a2a5c', 0.42 * k); P.disc(x, Z, R * 0.72, '#5f7fc8', 0.22 * k, 'fade', 0.12); P.shaft(x + 3, 15, Z - 3, x, 0.1, Z, R * 0.85, '#7f9ee0', 0.07 * k, 'add'); P.ring(x, Z, R, 0.12, '#e8f0ff', 0.85 * k); P.lamp(x, 6, Z + 2, '#9db8ff', 0.35 * k, R * 2); for (const u of world.units) if (!u.dead && u.side === 'right' && Math.abs(u.x - M.x) <= K.light) { const b = P.where(u.id); if (b) P.tint(b.o, '#c4d6ff', 0.3 * k); } }
-      const a = spot('moon'); if (a) { P.ring(a.X, Z, R, 0.14, '#cfe0ff', 0.95); P.disc(a.X, Z, R, '#1a2a5c', 0.25); }
+    crosse(F, P) {
+      const real = guard(F, P), T = P.T, z = wz(LANE_Y), C = F.crook, ax = wx(F.altar), R = FEAT_RULES.crosse, green = '#7df0c8';
+      let x = ax, y = 1.55, Z = z, k = 1.15, tilt = 0, b = C.u && P.where(C.u.id); if (b) { x = b.x + b.r * 0.7; Z = b.z; y = 0.2; k = Math.max(1.1, (b.mid + b.h * 0.5) / 1.6); P.ring(b.x, b.z, b.r * 1.3, 0.12, GOLD, 0.95); } else if (C.at === 'down') { x = wx(C.x); Z = wz(C.y); y = 0.3; tilt = 1.35; P.ring(x, Z, FEATS.crosse.reach * MAP.sx * P.cl(C.left / FEATS.crosse.wait), 0.16, GOLD, 0.95); }
+      if (real) { const o = plant('crook', 'crosse', x, Z, k, 2); o.position.y = y; o.rotation.set(tilt, C.at === 'altar' ? T * 0.6 : 0, 0); } else P.put('cyl', GOLD, 1, 'lit', x, y + 0.9 * k, Z, 0.08, 1.8 * k, 0.08);
+      if (C.at !== 'altar') P.lamp(x, y + 1.6, Z + 1, '#ffd98a', 0.6, 7); else { P.ring(ax, z, 2.4, 0.09, GOLD, 0.6 + 0.2 * Math.sin(T * 2)); P.disc(ax, z, 2.4, GOLD, 0.06, 'add'); }
+      R.all(F).forEach((g, i) => { for (const q of g.towers) { if (q.dead) continue; const X = wx(q.x), Q = wz(q.y); if (g.open) P.ring(X, Q, 2.6, 0.1, green, 0.55); else if (F.at === i && ['ask', 'blank'].includes(F.state)) for (let n = 0; n < 9; n++) { const h = (T * 0.22 + n / 9) % 1, a = n * 2.4 + T * 0.3; P.put('ball', '#cfe9dd', 0.34 * (1 - h) * P.cl(h * 6), 'fade', X + Math.cos(a) * (1.4 + h * 1.5), 0.6 + h * 5, Q + Math.sin(a) * (1.4 + h * 1.2), 0.5 + h * 1.3, 0.4 + h, 0.5 + h * 1.3); } } });
+      const u = F.who, w = u && P.where(u.id); if (!w) return; w.o.model && w.o.model.traverse((m) => { if (m.isMesh && /SoldatProps/.test((m.name || '') + (m.parent ? m.parent.name || '' : ''))) m.visible = false; }); P.tint(w.o, '#ffffff', 0.4); P.ring(w.x, w.z, w.r * 1.3, 0.1, green, 0.9);
+      if (F.state === 'read' || F.state === 'ask') { const g = R.all(F)[F.at]; for (const q of g.towers) for (let n = 0; n < 6; n++) { const h = (T * 0.7 + n / 6) % 1; P.put('ball', green, 0.9 * Math.sin(h * Math.PI), 'glow', w.x + (wx(q.x) - w.x) * h, w.mid + 1.2 + Math.sin(h * Math.PI) * 2.2, w.z + (wz(q.y) - w.z) * h, 0.12, 0.12, 0.12); } }   // sia: what is understood without a word
     },
     biere(F, P) {
       for (const j of F.jars) {

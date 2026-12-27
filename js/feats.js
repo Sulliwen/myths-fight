@@ -16,6 +16,11 @@ function featSpawn(world, side, ref, rank, x, hp) {
   spawnUnit(world, { side: side, defId: ref, creatureId: BUILDING_DEFS[ref].creatureId, rankNum: rank, x: x, y: LANE_Y }, { dx: 0, dy: 0 });
   const u = world.units[world.units.length - 1]; u.x = x; if (hp) u.maxHp = u.hp = hp; return u;
 }
+/* A sphinx of the guard of Osiris: a tower like the others, that never grows and is never sold. calm: it let the player's side through ; hears: the one it is listening to, and spares. */
+function featSphinx(world, x, y, rank) {
+  const b = { id: _uid++, side: 'right', type: 'tower', defId: 'khe_tour', x: x, y: y, hp: 1, maxHp: 1, solid: 1, armor: CFG.buildingArmor, flash: 0, invested: 0, rankNum: rank, rank: tierOfRank(rank), atkTimer: 0, attack: BUILDING_DEFS.khe_tour.attack, statUp: {}, guards: true, calm: false, hears: null };
+  for (const k of CFG.tower.stats) b.statUp[k] = 0; applyTowerStats(b); b.hp = b.maxHp; world.buildings.push(b); return b;
+}
 function featShuffle(world, list) { const l = list.slice(); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(world.rng() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; }
 /* What just happened, for the screen: `n` counts, so that the same news twice is still seen. */
 function featNews(F, k, own) { F.news = Object.assign({ k: k, n: F.news ? F.news.n + 1 : 1 }, own); }
@@ -96,25 +101,55 @@ const FEAT_RULES = {
     /* No god was ever satisfied by razing his house ; and the more he is, the less his creatures strike. */
     hurt(world, F, target, attacker) { return target === world.players.right.sanctuaire ? 0 : attacker && attacker.creatureId && attacker.side === 'right' ? 1 - FEATS.offrandes.calm * F.hotep / 100 : 1; },
   },
-  /* OSIRIS. Fourteen pieces: some of his creatures carry one, and hide it. Kill the bearer, then walk over the piece before Isis takes it back. Each piece kept thins the skin of his army.
-   * The player hunts as Set did, by the light of the moon (Plutarch, De Iside 18): it shows who bears a piece, and nothing protects those it falls on. */
-  morceaux: {
-    start(world, F) { Object.assign(F, { got: 0, next: FEATS.morceaux.first, bearers: [], drops: [], moon: null, wait: 0, known: [] }); },
-    step(world, F, dt) {
-      const K = FEATS.morceaux; F.next -= dt; F.wait = Math.max(0, F.wait - dt);
-      if (F.next <= 0 && F.bearers.length + F.drops.length < K.out && F.got + F.bearers.length + F.drops.length < K.want) {
-        const u = featUnits(world, 'right').filter((q) => !F.bearers.includes(q) && q.x > K.from).sort((a, b) => b.id - a.id)[0]; if (u) { F.bearers.push(u); F.next = K.every; }
-      }
-      F.bearers = F.bearers.filter((u) => { if (!u.dead && world.units.includes(u)) return true; F.drops.push({ x: clamp(u.x, 40, MAP_W - 40), y: u.y, left: K.wait }); return false; });
-      F.known = F.known.filter((u) => F.bearers.includes(u));
-      if (F.moon) { if ((F.moon.left -= dt) <= 0) F.moon = null; else for (const u of F.bearers) if (!F.known.includes(u) && this.lit(F, u)) { F.known.push(u); featNews(F, 'seen', { x: u.x, y: u.y }); } }
-      const mine = featUnits(world, 'left');
-      F.drops = F.drops.filter((d) => { d.left -= dt; if (mine.some((u) => groundDist(u, d.x, d.y) <= K.reach)) { F.got++; featNews(F, 'got', { x: d.x, y: d.y }); return false; } if (d.left <= 0) { featNews(F, 'isis', { x: d.x, y: d.y }); return false; } return true; });
-      return F.got >= K.want ? 'won' : '';
+  /* OSIRIS. His crook (heqa) lies on an altar in front of the pyramid, at the end of a guard of honour: three pairs of sphinxes along the road (F.gates), then the great one behind the altar.
+   * Any creature that reaches the altar takes the crook, and must bring it home alive. `help`: lessons learnt in the House of Life (docs/20): how many of the four inscriptions the volunteer can read, in the order of the road.
+   * He reads the stelae of a pair, the two sphinxes know him (sia), and ask a riddle. A gate that is open lets everyone of his side through. The great sphinx asks the last one, and gives the crook.
+   * F.state, the volunteer: 'home' → 'walk' → 'read' → 'ask' → 'walk'… ; 'back' after a wrong answer ; 'stuck' before stelae he cannot read ; 'blank', 'joke' before the great sphinx. */
+  crosse: {
+    start(world, F, again, help) {
+      const K = FEATS.crosse, god = world.players.right, gate = (x, r, ys) => ({ x: x, open: false, asked: featShuffle(world, K.riddles), towers: ys.map((dy) => featSphinx(world, x, LANE_Y + dy, r)) });
+      Object.assign(F, { help: help || 0, altar: god.sanctuaire.x - K.altar, gates: K.gates.map(([x, r]) => gate(x, r, [-K.side, K.side])), crook: { at: 'altar', u: null, x: 0, y: LANE_Y, left: 0 }, who: null, state: '', at: 0, ask: null, stay: false, left: 0, wrong: 0 });
+      F.great = gate(god.sanctuaire.x - K.great, 7, [0]); F.crook.x = F.altar; world.players.left.gold += K.gold * F.help; if (F.help) this.come(world, F);
     },
-    lit: (F, u) => !!F.moon && Math.abs(u.x - F.moon.x) <= FEATS.morceaux.light,
-    act(world, F, o) { const K = FEATS.morceaux, x = +o.x; if (o.a !== 'moon' || !isFinite(x)) return FEAT_NO(); if (F.wait > 0) return FEAT_NO('La lune est encore voilée'); F.moon = { x: clamp(x, 40, MAP_W - 40), left: K.last }; F.wait = K.moon; return FEAT_OK; },
-    hurt(world, F, target) { const K = FEATS.morceaux; if (target.side !== 'right' || !target.creatureId) return 1; return this.lit(F, target) ? (F.bearers.includes(target) ? K.prey : K.bare) : 1 - K.skin * (1 - F.got / K.want); },
+    come(world, F) { const V = FEATS.crosse.who, s = world.players.left.sanctuaire, u = F.who = featSpawn(world, 'left', V.ref, 1, s.x + V.home, V.hp); u.speed = V.speed; u.bears = V.guard; F.state = 'home'; F.stay = false; F.ask = null; this.walk(F, u.x); },
+    walk(F, x) { F.to = x; F.who.errand = { x: x, y: LANE_Y }; },
+    all: (F) => F.gates.concat(F.great), open: (g) => g.open || g.towers.every((b) => b.dead),
+    /* The next inscription on his way, and where he stands to read it. */
+    next(F) { const l = this.all(F); F.at = l.findIndex((g) => g === F.great || !this.open(g)); const g = l[F.at], K = FEATS.crosse; F.state = 'walk'; this.walk(F, g === F.great ? F.altar - 6 : g.x - (F.at < F.help ? K.stela : K.stela + K.far)); },
+    hears(F, u) { for (const g of this.all(F)) for (const b of g.towers) b.hears = u && g === this.all(F)[F.at] ? u : null; },
+    pose(world, F) { const g = this.all(F)[F.at], q = g.asked.shift(); g.asked.push(q); F.ask = { at: F.at, q: q, order: featShuffle(world, [0, 1, 2]) }; F.state = 'ask'; featNews(F, 'riddle'); },
+    step(world, F, dt) {
+      const K = FEATS.crosse, C = F.crook, home = world.players.left.sanctuaire.x;
+      if (C.u) { C.x = C.u.x; C.y = C.u.y; if (C.u.dead || !world.units.includes(C.u)) { C.u = null; C.at = 'down'; C.left = K.wait; featNews(F, 'crookfell', { x: C.x, y: C.y }); } else if (C.x <= home + K.home) return 'won'; }
+      else {
+        if (C.at === 'down' && (C.left -= dt) <= 0) { C.at = 'altar'; C.x = F.altar; C.y = LANE_Y; featNews(F, 'returned'); }
+        const u = featUnits(world, 'left').find((q) => q !== F.who && !q.type && !q.spectral && !q.bears && groundDist(q, C.x, C.y) <= K.reach); if (u) { u.bears = 1; u.errand = { x: home, y: LANE_Y }; C.u = u; C.at = 'held'; featNews(F, 'taken', { x: C.x, y: C.y }); }
+      }
+      return F.help ? this.read(world, F, dt) : '';
+    },
+    read(world, F, dt) {
+      const K = FEATS.crosse, V = K.who, u = F.who; if (!u) { if ((F.left -= dt) <= 0) { this.come(world, F); featNews(F, 'another'); } return ''; }
+      if (u.dead || !world.units.includes(u)) { this.hears(F, null); F.who = F.ask = null; F.state = ''; F.left = V.wait; featNews(F, 'fallen'); return ''; }
+      const moving = F.state === 'walk' || F.state === 'back'; u.errand = F.stay && moving ? { x: u.x, y: u.y } : { x: F.to, y: LANE_Y }; if (F.state === 'home' || F.state === 'ask') return '';
+      const g = this.all(F)[F.at]; if (moving || F.state === 'stuck') {
+        if (g !== F.great && this.open(g)) { this.next(F); return ''; } if (F.state === 'stuck' || Math.abs(u.x - F.to) >= 3) return '';
+        if (F.state === 'back') { if ((F.left -= dt) <= 0) this.next(F); return ''; }
+        if (F.at >= F.help) { F.state = 'stuck'; featNews(F, 'unread'); return ''; } F.state = 'read'; F.left = K.read; this.hears(F, u); featNews(F, 'read'); return '';
+      }
+      if ((F.left -= dt) > 0) return ''; if (F.state === 'read') { if (g === F.great) { F.state = 'blank'; F.left = K.blank; featNews(F, 'blank'); } else this.pose(world, F); return ''; }
+      if (F.state === 'blank') { F.state = 'joke'; F.left = K.joke; featNews(F, 'joke'); return ''; } return 'won';
+    },
+    act(world, F, o) {
+      const K = FEATS.crosse; if (!F.help) return FEAT_NO();
+      if (o.a === 'go') { if (!F.who || F.state !== 'home') return FEAT_NO('Le volontaire est déjà en chemin'); F.stay = false; this.next(F); return FEAT_OK; }
+      if (o.a === 'stay') { if (!F.who || (F.state !== 'walk' && F.state !== 'back')) return FEAT_NO(); F.stay = !F.stay; return FEAT_OK; }
+      if (o.a === 'said') { if (F.state !== 'blank') return FEAT_NO(); F.left = 0; return FEAT_OK; }   // what was written is not kept: the great sphinx does not read it
+      if (o.a !== 'say' || F.state !== 'ask' || ![0, 1, 2].includes(o.i)) return FEAT_NO();
+      const g = this.all(F)[F.at], ok = F.ask.order[o.i] === 0; F.ask = null; this.hears(F, null);
+      if (ok) { g.open = true; for (const b of g.towers) b.calm = true; F.who.hp = F.who.maxHp; featNews(F, 'passed', { at: F.at }); this.next(F); } else { F.wrong++; F.state = 'back'; F.left = K.sulk; F.stay = false; this.walk(F, g.x - K.stela - K.back); featNews(F, 'closed', { at: F.at }); } return FEAT_OK;
+    },
+    /* His house does not fall, nor do sphinxes who have let one through ; the others are of stone, and strike more gently someone who comes with open hands. */
+    hurt(world, F, target, attacker) { const K = FEATS.crosse; return target === world.players.right.sanctuaire || target.calm ? 0 : target.guards ? K.stone : target === F.who && attacker && attacker.guards ? K.spare : 1; },
   },
   /* SEKHMET. Her anger grows without end. A jar of beer on the road only looks like blood once creatures have died beside it ; then she drinks it. */
   biere: {
