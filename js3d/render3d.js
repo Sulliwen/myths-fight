@@ -196,8 +196,7 @@ function requestModels(factions, upTo) {
 /* A new game: its two pantheons go to the head of the queue. */
 function loadGameModels(factions, upTo) { modelFactions = factions; requestModels(factions, upTo); }
 const gameModelsNeeded = () => [...modelFiles.values()].filter((f) => f.need <= 1 && modelFactions.includes(f.fac));
-const modelsHere = () => gameModelsNeeded().every((f) => f.done);
-function modelsReady() { return modelsHere() && !Graphics3D.measuring(); }   // the first game also waits for the measure of this machine
+function modelsReady() { return gameModelsNeeded().every((f) => f.done); }
 function modelsProgress() { const l = gameModelsNeeded(); return l.length ? l.filter((f) => f.done).length / l.length : 1; }
 
 function pumpModels() {
@@ -206,7 +205,7 @@ function pumpModels() {
   while (modelsLoading < MODELS_AT_ONCE) {
     let f = null;
     for (const c of modelFiles.values()) if (!c.started && (!f || late(c) < late(f))) f = c;
-    if (!f || (late(f) > 1 && Graphics3D.measuring())) return;   // loading keeps the graphics card busy: the rest waits for the end of the measure
+    if (!f) return;
     f.started = true; modelsLoading++;
     const end = () => { f.done = true; f.uses = []; modelsLoading--; pumpModels(); };
     gltfLoader.load(f.url,

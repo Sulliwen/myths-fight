@@ -504,7 +504,7 @@ const HUD3D = (function () {
   let measured = '';
   function layout(p) {
     const W = window.innerWidth, H = window.innerHeight, us = hudScale(), lw = W / us;
-    const hand = !p.cards ? 0 : MFUI.selected ? 54 * us : (lw < 700 ? 108 : Math.max(151, Math.max(82, Math.min(112, lw * 0.075)) * 1.5 + 6)) * us;
+    const hand = !p.cards ? 0 : (lw < 700 ? 108 : Math.max(151, Math.max(82, Math.min(112, lw * 0.075)) * 1.5 + 6)) * us;
     put(root, '--hand', Math.round(hand) + 'px'); put(root, '--rest', Math.round((lw < 700 ? 104 : 143) * us) + 'px');
     const key = [W, H, dress].join('|'); if (key === measured) return;
     const top = parts.duel.box.getBoundingClientRect().bottom, dock = p.cards ? H - 150 * us : style() === 'cartes' ? parts.slots.box.getBoundingClientRect().top + 20 : els.dock.getBoundingClientRect().top;

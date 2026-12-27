@@ -189,7 +189,9 @@ function cardTargets(world, p, card) {
 const hasRank = (card) => card.kind !== 'pouvoir' && card.kind !== 'artefact' && card.kind !== 'influence';
 const isTowerCard = (card) => hasRank(card) && BUILDING_DEFS[card.ref].type === 'tower';
 const NO_TOWER = { why: 'Aucune tour au bon rang' }, NO_DWELLING = { why: 'Aucune demeure de cette lignée au bon rang' }, NO_CARRIER = { why: 'Aucune demeure ne peut le porter' }, NO_FOE_HOME = { why: 'Aucune demeure ennemie à frapper' }, NO_HOME = { why: 'Aucune demeure à aider' };
-/* Icon of what blocks a card, beside its cost (docs/07 « Carte injouable »). 'gold' has none: the cost turns red. */
+/* Not enough gold for this card, whatever else blocks it: its cost turns red. */
+const cardTooDear = (p, card) => p.gold < cardCost(p, card);
+/* Icon of what blocks a card, beside its cost (docs/07 « Carte injouable »). 'gold' has none: the red cost says it. */
 const BLOCKED_ICONS = { [NO_DWELLING.why]: 'noDwelling', [NO_TOWER.why]: 'noTower', [NO_CARRIER.why]: 'noCarrier', [NO_FOE_HOME.why]: 'noDwelling', [NO_HOME.why]: 'noDwelling', 'Quota du rang visé atteint': 'quota', 'Quota de ce rang atteint': 'quota', "Pas assez d'or": 'gold' };
 const blockedIcon = (why) => (why ? BLOCKED_ICONS[why] || 'padlock' : '');
 const noTarget = (card) => (card.kind === 'artefact' ? NO_CARRIER : card.kind === 'influence' ? (INFLUENCES[card.ref].bane ? NO_FOE_HOME : NO_HOME) : isTowerCard(card) ? NO_TOWER : NO_DWELLING).why;
@@ -202,7 +204,7 @@ function cardBlocked(world, p, card) {
     if (!cardTargets(world, p, card).length) return noTarget(card);
     if (card.kind === 'rang' && !isTowerCard(card) && demeuresAtRank(world, p, card.rank) >= rankQuota(card.rank)) return 'Quota du rang visé atteint';
   }
-  return p.gold < cardCost(p, card) ? "Pas assez d'or" : null;
+  return cardTooDear(p, card) ? "Pas assez d'or" : null;
 }
 
 /* A power, an artefact, a boon or a bane has served in this game: its card gains mastery at the end (js/decks.js). */

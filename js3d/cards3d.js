@@ -58,11 +58,11 @@ const Cards3D = (function () {
   }
   const label = (card) => (card.kind === 'pouvoir' ? tr('Pouvoir divin') : card.kind === 'artefact' ? tr('Artefact') : card.kind === 'influence' ? influenceKind(card.ref) : isTowerCard(card) ? tr('Tour') : rankLabel(card.rank || 1));
   function face(card, off, lit) {
-    const im = picture(card), ready = im.complete && im.naturalWidth > 0, cost = cardCost(player(), card), rank = rankOf(card);
-    const key = [MFI18N.getLang(), card.kind === 'pouvoir' ? player().faction : '', card.kind, card.ref, rank, cost, off || '', !!(off && lit), !!(off && paintImage(off)), ready, art].join('|');
+    const im = picture(card), ready = im.complete && im.naturalWidth > 0, cost = cardCost(player(), card), rank = rankOf(card), dear = !!off && cardTooDear(player(), card);
+    const key = [MFI18N.getLang(), card.kind === 'pouvoir' ? player().faction : '', card.kind, card.ref, rank, cost, off || '', dear, !!(off && lit), !!(off && paintImage(off)), ready, art].join('|');
     let c = faces.get(key);
     if (c) return c;
-    c = CardFace.draw({ kind: CardFace.kindOf(card), wall: CardFace.wallOf(card), image: ready ? im : null, cover: !hasRank(card), rank: rank, cost: cost, name: cardName(card), label: label(card), off: off, lit: lit }, FACE_K);
+    c = CardFace.draw({ kind: CardFace.kindOf(card), wall: CardFace.wallOf(card), image: ready ? im : null, cover: !hasRank(card), rank: rank, cost: cost, name: cardName(card), label: label(card), off: off, dear: dear, lit: lit }, FACE_K);
     c.mfKey = key; faces.set(key, c);
     return c;
   }
@@ -86,7 +86,7 @@ const Cards3D = (function () {
     const cw = narrow ? 62 : Math.max(82, Math.min(112, W * 0.075)), ch = cw * RATIO;
     const lying = window.innerHeight <= 540 && window.innerWidth >= window.innerHeight * 0.8;   // phone on its side: the powers sit right of the hand (hud.css, same test)
     const right = Math.max(narrow ? 14 : side, lying ? 178 / hudScale() : 0, narrow || lying || !HUD3D.altarWidth() ? 0 : HUD3D.altarWidth() / hudScale() + 40), room = W - side - right, step = n > 1 ? Math.min(cw * 0.9, (room - cw) / (n - 1)) : 0;
-    const tucked = !!MFUI.selected || DivineUI.isOpen() || (grab && grab.mode !== 'press') || MFUI.divineMode !== null || MFUI.abilityMode !== null;
+    const tucked = DivineUI.isOpen() || (grab && grab.mode !== 'press') || MFUI.divineMode !== null || MFUI.abilityMode !== null;
     const cx = narrow || lying ? side + room / 2 : Math.max(side + (cw + (n - 1) * step) / 2, Math.min(W / 2, W - right - (cw + (n - 1) * step) / 2)), top = H - (tucked ? 46 : ch * 0.99);
     layout = { W: W, H: H, cw: cw, ch: ch, top: top, tucked: tucked, narrow: narrow, pw: narrow ? 40 : 66, slots: [] };
     for (let i = 0; i < n; i++) { const k = i - (n - 1) / 2; layout.slots.push({ x: cx + k * step, y: top + ch / 2 + k * k * 1.2, r: k * 0.028 }); }

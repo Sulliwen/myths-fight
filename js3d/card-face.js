@@ -103,7 +103,7 @@ const CardFace = (function () {
     if (im) g.drawImage(im, x - 27, y - 27, 54, 54);
     if (rank && /^no(Dwelling|Tower)$/.test(id)) { g.font = '400 34px ' + TITLE; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 7; g.strokeStyle = '#2A1822'; g.strokeText(NUMERALS[rank], x + 25, y + 25); g.fillStyle = '#FFD54A'; g.fillText(NUMERALS[rank], x + 25, y + 25); }
   }
-  /* A whole card. o: { kind (its frame), wall (its background, of WALLS), image (or null), cover (the image fills the card), rank, cost, name, label, off (cannot be played: 'gold' = only gold is missing, or the icon of blockedIcon), lit (off, but under the pointer: lighter) } ; k: pixels per unit. */
+  /* A whole card. o: { kind (its frame), wall (its background, of WALLS), image (or null), cover (the image fills the card), rank, cost, name, label, off (cannot be played: 'gold' = only gold is missing, or the icon of blockedIcon), dear (not enough gold, alone or with another reason: red cost), lit (off, but under the pointer: lighter) } ; k: pixels per unit. */
   function draw(o, k) {
     const M = KINDS[o.kind], im = o.image, [c, g] = canvas(k);
     g.save(); g.beginPath(); inset(g, 5, 14); g.clip();
@@ -123,7 +123,7 @@ const CardFace = (function () {
     }
     for (const [r, fill] of [[37, INK], [34.5, metal(g, M)], [28.5, '#2A1822']]) { g.fillStyle = fill; g.beginPath(); g.arc(45, 45, r, 0, 7); g.fill(); }   // gold cost, top left
     if (o.off && o.off !== 'gold') hurdle(g, o.off, o.rank - 1);
-    g.fillStyle = o.off === 'gold' ? '#FF6A55' : '#FFD54A'; g.textAlign = 'center'; g.textBaseline = 'middle'; fit(g, '' + o.cost, 48, 31, BODY, 800); g.fillText('' + o.cost, 45, 47);
+    g.fillStyle = o.dear ? '#FF6A55' : '#FFD54A'; g.textAlign = 'center'; g.textBaseline = 'middle'; fit(g, '' + o.cost, 48, 31, BODY, 800); g.fillText('' + o.cost, 45, 47);
     return c;
   }
 

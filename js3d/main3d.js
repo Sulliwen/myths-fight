@@ -59,7 +59,6 @@ function newGame(faction, level, opts) {
   if (plain && !opts.world && !opts.sandbox && !opts.tutorial && !opts.trial && !D && MFQuests.isOpen('rame') && !MFQuests.count('rame') && MFQuests.needed('rame')) startOarQuest(world, 'left', MFQuests.tries('rame'));   // docs/20
   if (plain && !opts.world && !opts.sandbox && !opts.tutorial && !opts.trial && !D && MFQuests.needed('jugement') && MFQuests.wants('jugement')) startAppleQuest(world, 'left', MFQuests.tries('jugement'));
   Trials3D.reset(!!opts.trial); Oar3D.reset(); Pails3D.reset(); Judgement3D.reset(); Feats3D.reset();
-  if (!window.PowerDemo) Graphics3D.begin();   // the first game on this machine measures it (docs/07 « Graphismes »)
   loadGameModels(world.war ? [...new Set(world.war.seats.map((s) => s.base.faction))] : [faction, ai], opts.upTo);
   MFUI.selected = null; MFUI.divineMode = null; MFUI.abilityMode = null; MFUI.placing = null; MFUI.buildMenu = false; MFUI.toastT = 0;
   resetCamera(player().side);   // cadre la vue sur le camp du joueur au début de chaque partie
@@ -1435,7 +1434,7 @@ function frame(now) {
   if (MFReport.fallen()) return;
   const real = (now - drawnAt) / 1000; drawnAt = now;
   try {
-    draw(now); const busy = MFUI.mode === 'play' && modelsReady(); MFReport.good(real, busy && !document.hidden); if (Graphics3D.pace(real, busy && !document.hidden && !modelsLoading)) toast(tr('Graphismes allégés pour garder un jeu fluide.')); MFVisits.tick(real, inGame(), busy && world.state !== 'over', place());
+    draw(now); const busy = MFUI.mode === 'play' && modelsReady(); MFReport.good(real, busy && !document.hidden); MFVisits.tick(real, inGame(), busy && world.state !== 'over', place());
     if (busy && !Duel.on()) MFResume.tick(world, Math.min(real, 1));
   } catch (e) { for (let i = 0; i < 8; i++) hctx.restore(); if (MFReport.miss(e)) return; }
   requestAnimationFrame(frame);
@@ -1509,7 +1508,7 @@ function draw(now) {
   MFReport.stage(2); if (War3D.on()) War3D.sync(gt, sdt, dt); else syncScene(world, gt, sdt); Oar3D.scene(gt); Pails3D.scene(); Judgement3D.scene(gt);
   Cards3D.sync(MFUI.mode === 'pause' && !net ? 0 : sdt);
   updatePlacement3D();
-  MFReport.stage(3); Portrait3D.draw(dt); renderScene(); if (MFUI.mode === 'play' && modelsHere() && !modelsLoading && Graphics3D.measure()) pumpModels(); MFReport.stage(4);
+  MFReport.stage(3); Portrait3D.draw(dt); renderScene(); MFReport.stage(4);
 
   const Wpx = window.innerWidth, Hpx = window.innerHeight;
   hctx.clearRect(0, 0, Wpx, Hpx);
