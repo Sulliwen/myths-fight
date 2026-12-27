@@ -307,30 +307,62 @@ const FEAT_RULES = {
     },
     act(world, F, o) { const x = +o.x; if (o.a !== 'hill' || !isFinite(x)) return FEAT_NO(); if (!F.mark) return FEAT_NO('Aucun nuage : attendez qu\'Indra désigne une créature'); if (F.hill) return FEAT_NO('La colline est déjà levée'); F.hill = { x: clamp(x, 40, MAP_W - 40), id: featPower(world, 'vajra').id, n: 0, ok: false }; return FEAT_OK; },
   },
-  /* AGNI. The three fires of the Vedic rite, one after the other, each with its own hunger. That of the hearth eats what leaves the player's dwellings, that of the ancestors his dead: they go out when they are given nothing.
-   * That of the offerings cannot be starved: it has to be gorged with butter, as king Shvetaki did for twelve years until Agni fell ill (Mahabharata, Adi Parva). Butter poured on the two others only feeds them. */
+  /* AGNI. The three fires of the Vedic rite burn at the same time on the road, each with its own hunger. That of the hearth eats what leaves the player's dwellings, that of the ancestors grows with each of his dead: they go out when they are given nothing.
+   * That of the offerings cannot be starved: it has to be gorged with butter, as king Shvetaki did for twelve years until Agni fell ill (Mahabharata, long version, Adi Parva 225). Butter poured on the two others only feeds them.
+   * A fire that is out catches again from the others: all three must be out together. `help`: lessons learnt in the forest of Naimisha (docs/20), in this order: 1 to light (a disciple burns a strip of ground around a fire: it has no more grass to live on, so it starves as fast as it should, no longer grows, and once out, stays out),
+   * 2 to draw (the screen tells which fire is which ; the rules do not change), 3 to feed (the disciple carries all the butter at once, for free). F.state, the disciple: 'home' → 'walk' → 'work' → 'back'. F.job: { k: 'ring' or 'feast', i }. */
   feux: {
-    start(world, F) { Object.assign(F, { out: 0, fire: null, left: 0, full: 0, wait: 0, rest: FEATS.feux.first, last: 0 }); },
-    name: (F) => FEATS.feux.fires[F.out],
+    start(world, F, again, help) {
+      const K = FEATS.feux, at = featShuffle(world, K.at);
+      Object.assign(F, { help: help || 0, fires: K.fires.map((k, i) => ({ kind: k, x: at[i], o: null, left: 0, full: 0, out: false, ring: false, back: 0 })), lit: false, rest: K.first, wait: 0, last: 0, who: null, state: '', job: null, stay: false, left: 0 });
+      world.players.left.gold += K.gold * F.help; if (F.help) this.come(world, F);
+    },
+    come(world, F) { const V = FEATS.feux.who, s = world.players.left.sanctuaire, u = F.who = featSpawn(world, 'left', V.ref, 1, s.x + V.home, V.hp); u.speed = V.speed; u.bears = V.guard; F.state = 'home'; F.job = null; F.stay = false; this.walk(F, u.x); },
+    walk(F, x) { F.to = x; F.who.errand = { x: x, y: LANE_Y - 10 }; },
+    hunger: (f) => FEATS.feux.starve[f.kind] || 0,
+    light(world, f) {
+      const god = world.players.right, i = world.trial.def.power;
+      addPower(world, god, i, f.x, LANE_Y, 'burn', { r: powerDef(god, i).radius, left: 1e6, life: 1e6, dps: divineDmgVal(god, i) * FEATS.feux.heat, t: 0, fasts: true }); f.o = world.powers[world.powers.length - 1]; f.left = this.hunger(f); f.full = 0; f.out = false; f.back = 0;
+    },
+    quench(world, F, f, k) { featDrop(world, f.o); f.o = null; f.out = true; f.full = 0; f.back = FEATS.feux.back; featNews(F, k, { i: F.fires.indexOf(f), ring: f.ring, x: f.x }); },
+    feed(F, f, from, how) { const K = FEATS.feux; f.left = this.hunger(f); if (!f.ring) f.o.r = Math.min(CFG.agni.max, f.o.r + K.grow); f.o.log.push({ k: 'feed', x: from.x, y: from.y }); if (how) featNews(F, how, { i: F.fires.indexOf(f) }); },
+    /* Butter on a fire: n helpings. Only the one of the offerings can have too much of it. */
+    pour(world, F, f, from, n) { const K = FEATS.feux; if (f.kind !== 'offrandes') { this.feed(F, f, from, 'fat'); return; } f.full += n; this.feed(F, f, from, 'butter'); if (f.full >= K.gorge) this.quench(world, F, f, 'sick'); },
     step(world, F, dt) {
-      const K = FEATS.feux, god = world.players.right, i = world.trial.def.power, kind = this.name(F); F.wait = Math.max(0, F.wait - dt);
-      let newest = F.last; for (const u of world.units) if (u.side === 'left' && u.creatureId && u.id > F.last) { newest = Math.max(newest, u.id); if (F.fire && kind === 'foyer') this.feed(F, u, 'wave'); } F.last = newest;
-      if (F.fire) {
-        if (kind === 'offrandes') { F.full = Math.max(0, F.full - K.digest * dt); F.left = K.starve[F.out]; if (F.full >= K.gorge) F.left = 0; } else F.left -= dt;
-        F.fire.left = 1e6; if (F.left > 0) return '';
-        featDrop(world, F.fire); F.fire = null; F.full = 0; F.out++; F.rest = K.every; featNews(F, kind === 'offrandes' ? 'sick' : 'out'); return F.out >= K.fires.length ? 'won' : '';
+      const K = FEATS.feux; F.wait = Math.max(0, F.wait - dt); if (F.help) this.serve(world, F, dt);
+      let newest = F.last, wave = null; for (const u of world.units) if (u.side === 'left' && u.creatureId && u !== F.who && u.id > F.last) { newest = Math.max(newest, u.id); if (!u.spectral) wave = u; } F.last = newest;
+      if (!F.lit) { if ((F.rest -= dt) > 0) return ''; F.lit = true; for (const f of F.fires) this.light(world, f); featNews(F, 'lit'); return ''; }
+      for (const f of F.fires) {
+        if (f.out) { if (!f.ring && (f.back -= dt) <= 0) { this.light(world, f); featNews(F, 'relit', { i: F.fires.indexOf(f), x: f.x }); } continue; }
+        if (wave && f.kind === 'foyer') this.feed(F, f, wave, 'wave');
+        if (f.kind === 'offrandes') f.full = Math.max(0, f.full - K.digest * dt); else if ((f.left -= dt * (f.ring ? 1 : K.wild)) <= 0) this.quench(world, F, f, 'out');
       }
-      if ((F.rest -= dt) > 0) return '';
-      const mine = featUnits(world, 'left').sort((a, b) => b.x - a.x)[0], his = featUnits(world, 'right').sort((a, b) => a.x - b.x)[0], home = world.players.left.sanctuaire.x; let x = home + K.hearth;
-      if (kind !== 'foyer') { if (!mine || !his) { F.rest = 1; return ''; } x = clamp((mine.x + his.x) / 2, home + K.hearth, MAP_W / 2 + 60); }
-      addPower(world, god, i, x, LANE_Y, 'burn', { r: powerDef(god, i).radius, left: 1e6, life: 1e6, dps: divineDmgVal(god, i), t: 0, fasts: true }); F.fire = world.powers[world.powers.length - 1]; F.left = K.starve[F.out]; F.full = 0; featNews(F, 'lit'); return '';
+      return F.fires.every((f) => f.out) ? 'won' : '';
     },
-    feed(F, from, how) { const K = FEATS.feux; F.left = K.starve[F.out]; F.fire.r = Math.min(CFG.agni.max, F.fire.r + K.grow); F.fire.log.push({ k: 'feed', x: from.x, y: from.y }); featNews(F, how); },
+    /* The disciple: he goes to the edge of a fire, works there, and comes home. */
+    serve(world, F, dt) {
+      const K = FEATS.feux, V = K.who, u = F.who; if (!u) { if ((F.left -= dt) <= 0) { this.come(world, F); featNews(F, 'pupil'); } return; }
+      if (u.dead || !world.units.includes(u)) { F.who = null; F.state = ''; F.job = null; F.left = V.wait; featNews(F, 'lost'); return; }
+      const f = F.job && F.fires[F.job.i]; if (f && F.state === 'walk' && (F.job.k === 'feast' ? f.out : f.ring)) { this.home(world, F); return; }   // no longer needed there
+      if (F.state === 'walk') F.to = this.edge(f); u.errand = F.stay && F.state !== 'work' ? { x: u.x, y: u.y } : { x: F.to, y: LANE_Y - 10 };
+      if (F.state === 'work') {
+        if ((F.left -= dt) > 0) return; if (F.job.k === 'ring') { f.ring = true; if (f.out) f.back = K.back; featNews(F, 'ring', { i: F.job.i, x: f.x }); } else if (!f.out) this.pour(world, F, f, u, K.gorge); this.home(world, F); return;
+      }
+      if (F.stay || Math.abs(u.x - F.to) >= 4) return; if (F.state === 'walk') { F.state = 'work'; F.left = K.work[F.job.k]; } else if (F.state === 'back') F.state = 'home';
+    },
+    edge: (f) => f.x - (f.o ? f.o.r : 0) - FEATS.feux.edge,
+    home(world, F) { F.job = null; F.state = 'back'; F.stay = false; this.walk(F, world.players.left.sanctuaire.x + FEATS.feux.who.home); },
     act(world, F, o) {
-      const K = FEATS.feux, p = world.players.left; if (o.a !== 'butter') return FEAT_NO(); if (!F.fire) return FEAT_NO('Aucun feu ne brûle'); if (F.wait > 0) return FEAT_NO(); if (p.gold < K.price) return FEAT_NO('Pas assez d\'or');
-      p.gold -= K.price; F.wait = K.pour; const from = { x: p.sanctuaire.x + 20, y: LANE_Y }; if (this.name(F) === 'offrandes') { F.full++; this.feed(F, from, 'butter'); } else this.feed(F, from, 'fat'); return FEAT_OK;
+      const K = FEATS.feux, p = world.players.left;
+      if (o.a === 'stay') { if (!F.who || (F.state !== 'walk' && F.state !== 'back')) return FEAT_NO(); F.stay = !F.stay; return FEAT_OK; }
+      if (!['butter', 'ring', 'feast'].includes(o.a) || !isFinite(+o.x)) return FEAT_NO(); if (!F.lit) return FEAT_NO('Aucun feu ne brûle');
+      const i = F.fires.reduce((b, f, n) => (Math.abs(f.x - o.x) < Math.abs(F.fires[b].x - o.x) ? n : b), 0), f = F.fires[i]; if (Math.abs(f.x - o.x) > K.reach) return FEAT_NO('Touchez un des trois feux');
+      if (o.a === 'butter') { if (f.out) return FEAT_NO('Ce feu est éteint'); if (F.wait > 0) return FEAT_NO(); if (p.gold < K.price) return FEAT_NO('Pas assez d\'or'); p.gold -= K.price; F.wait = K.pour; this.pour(world, F, f, { x: p.sanctuaire.x + 20, y: LANE_Y }, 1); return FEAT_OK; }
+      if (F.help < (o.a === 'ring' ? 1 : 3)) return FEAT_NO(); if (!F.who) return FEAT_NO('Le disciple n\'est pas là'); if (F.state === 'work') return FEAT_NO('Le disciple est déjà à l\'ouvrage');
+      if (o.a === 'ring' && f.ring) return FEAT_NO('Ce feu est déjà cerné'); if (o.a === 'feast' && f.out) return FEAT_NO('Ce feu est éteint');
+      F.job = { k: o.a, i: i }; F.state = 'walk'; F.stay = false; this.walk(F, this.edge(f)); return FEAT_OK;
     },
-    died(world, F, u) { if (F.fire && this.name(F) === 'ancetres' && u.side === 'left') this.feed(F, u, 'dead'); },
+    died(world, F, u) { if (u.side !== 'left' || u === F.who || u.spectral) return; const f = F.fires.find((q) => q.kind === 'ancetres'); if (f.o) this.feed(F, f, u, 'dead'); },
   },
   /* SHIVA. Five dances, one for each of his acts. A beat struck in time draws the flames in, a mistake lets them out ; a dance is held if they end up smaller than they began. */
   danses: {

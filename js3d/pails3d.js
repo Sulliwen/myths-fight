@@ -207,13 +207,13 @@ const Pails3D = (function () {
   const TRAY = new THREE.Object3D(); TRAY.userData = { shape: [[0, 0], [1, 0.12], [1, 0.3]], top: 0.12 };
   function tray(u, y, r) { if (!u) { undress(); return; } const m = dress(u); if (!m || !m.l) return; facing(m); TRAY.userData.r = r; TRAY.position.copy(at(m.head)).setY(y); TRAY.updateMatrixWorld(true); arms(m, TRAY, true); }
   function facing(m) { const y = m.o.model.rotation.y - m.o.faceOffset; F.set(Math.sin(y), 0, Math.cos(y)); L.set(F.z, 0, -F.x); m.o.model.updateWorldMatrix(true, true); }
-  /* The same for a model of the temple, k times as large. b: from limbs() ; yaw: where it faces ; bend: 0 to 1, how far the knees are bent, the feet staying where they are. */
+  /* The same for a model of the temple, k times as large. b: from limbs() ; yaw: where it faces ; bend: 0 to 1, how far the knees are bent, the feet staying where they are ; hold: a thing with the outline of a jar, held in front of him where it is. */
   const limbs = (model) => { return Object.assign(armsOf(model), { model: model, legs: ['L', 'R'].map((s) => bones(model, ['Thigh', 'Shin', 'Foot'], s)), head: findBone(model, 'Head') }); };
   function carry(b, yaw, jar, o) {
     F.set(Math.sin(yaw), 0, Math.cos(yaw)); L.set(F.z, 0, -F.x); b.model.position.y = 0; b.model.updateWorldMatrix(true, true); b.legs.forEach(free);
     if (o.bend > 0) { const feet = b.legs.map((l) => [l[2].getWorldPosition(new THREE.Vector3()), l[2].getWorldQuaternion(new THREE.Quaternion())]); b.model.position.y = -0.17 * o.bend; b.model.updateWorldMatrix(true, true); b.legs.forEach((l, i) => { const [p, q] = feet[i]; reach(l, p.x, p.y, p.z, OUT.copy(F)); l[2].parent.getWorldQuaternion(Q).invert(); l[2].quaternion.copy(Q.multiply(q)); l[2].updateMatrixWorld(true); l.forEach((n) => { n.userData.put = n.quaternion.clone(); }); }); }
     if (jar) { b.head.getWorldPosition(A); jar.position.copy(A).setY(A.y + HEAD * o.k); jar.rotation.z = o.lean || 0; jar.updateMatrixWorld(true); arms(b, jar, true); }
-    else { arms(b, null, false); if (o.reach) place(b.r, -1, from(at(b.r[0]), o.reach[0], -0.05, o.reach[1]), OUT.copy(L).negate().setY(-0.8), from(new THREE.Vector3(), 0.6, 0, 0.8).normalize(), L.clone(), 0.1); }
+    else { arms(b, o.hold || null, false); if (o.reach) place(b.r, -1, from(at(b.r[0]), o.reach[0], -0.05, o.reach[1]), OUT.copy(L).negate().setY(-0.8), from(new THREE.Vector3(), 0.6, 0, 0.8).normalize(), L.clone(), 0.1); }
   }
   const HEAD = 0.35;   // from the bone of the head to its top
   const SIDE = 34;   // from the middle of the road: beside it, where nobody walks

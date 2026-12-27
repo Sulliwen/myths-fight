@@ -477,6 +477,8 @@ const UNIT_MODELS = {
     url: 'assets/models/svarga/creatures/guerrier_singe.glb', scale: 1.32, rankScale: 1, faceOffset: 0, yOffset: 0, walkRate: 0.81,
     impactSocket: 'Contact', impactFrac: 0.4444, clipDuration: 0.9,
     clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', death: 'Death' },
+    // unarmed = le disciple du défi d'Agni (docs/20) : pas un Vanara, un homme bâti sur le corps du volontaire de Khemet (docs/12 « Cas du volontaire »), à la même échelle que lui.
+    unarmed: { url: 'assets/models/svarga/creatures/disciple.glb', scale: 1.265, walkRate: 1.74, clips: { idle: 'Idle', walk: 'Walk', death: 'Death' }, impactSocket: null, impactFrac: null },
     byRank: { 2: { url: 'assets/models/svarga/creatures/guerrier_singe_r2.glb' } },   // + demi-masque de singe en bois, étendard dans le dos
     ranks: {
       mythique:     { url: 'assets/models/svarga/creatures/vanara_fal.glb', scale: 1.285, walkRate: 0.81 },

@@ -25,7 +25,7 @@ const Feats3D = (function () {
   const ASK = { first: () => tr('Lequel des miens est tombé le premier ?'), last: () => tr('Lequel des miens vient de tomber ?'), fell: () => tr('Combien des miens sont tombés ?'), yours: () => tr('Lequel des vôtres vient de tomber ?'), rank: () => tr('De quel rang était le dernier des vôtres à tomber ?'), more: () => tr('Qui de nous deux a perdu le plus de créatures ?') };
   const option = (q, v) => (q.k === 'more' ? (v === 'left' ? tr('Vous') : tr('Moi')) : q.k === 'rank' ? fill(tr('Rang {0}'), ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][v]) : q.k === 'fell' ? String(v) : lineage(v));
   const PLACE = { riviere: () => tr('ni sur ma terre, ni sur la vôtre'), rive: () => tr("ni dans l'eau, ni loin d'elle") }, WHEN = { crepuscule: () => tr('ni de jour, ni de nuit'), nuit: () => tr('ni sous le soleil, ni quand il se lève ou se couche') };
-  const HEARTH = { foyer: () => tr('Feu du foyer'), offrandes: () => tr('Feu des offrandes'), ancetres: () => tr('Feu des ancêtres') };
+  const HEARTH = { foyer: () => tr('Feu de la maison'), offrandes: () => tr('Feu des offrandes'), ancetres: () => tr('Feu des ancêtres') };
   const vow = (F) => fill(tr('« Nul ne le tuera, {0}, {1}. »'), PLACE[F.place](), WHEN[F.hour]());
 
   /* --- The offerings to Ra: name, and icon of each thing he may be given ; what the temple teaches of the others is said once it is laid --- */
@@ -37,10 +37,20 @@ const Feats3D = (function () {
     raisin: '<path d="M12 2v5M12 4h5" stroke="#6f8a3a" stroke-width="1.8" fill="none"/>' + beads([[7, 9], [12, 9], [17, 9], [9.5, 13], [14.5, 13], [12, 17]], 2.9, '#5b2f7d'), lotus: '<path d="M12 21V13" stroke="#4f8a4a" stroke-width="2"/><path d="M12 14C5 14 3 9 3 6c4 0 6 2 6 4 0-3 1-6 3-8 2 2 3 5 3 8 0-2 2-4 6-4 0 3-2 8-9 8z" fill="#5f8fe0"/>',
     papyrus: '<path d="M12 22V10" stroke="#5d8a3c" stroke-width="2.2"/><path d="M12 12L3 5M12 12L7 2M12 12V1M12 12l5-10M12 12l9-7" stroke="#9cc45c" stroke-width="2" stroke-linecap="round"/>', miel: '<path d="M6 8h12l1 9c0 3-3 4-7 4s-7-1-7-4z" fill="#b5653a"/><path d="M7 8c0-3 10-3 10 0v3c-2 3-3 0-5 2s-4 0-5-2z" fill="#f0b02e"/>',
     laitue: '<path d="M12 22C6 18 4 10 8 4c1-2 7-2 8 0 4 6 2 14-4 18z" fill="#6fae4a"/><path d="M12 20V6M12 12l-3-3M12 12l3-3M12 16l-3-3M12 16l3-3" stroke="#cfe8a8" stroke-width="1.2" fill="none"/>', poisson: '<path d="M2 12c4-6 11-6 15 0l5-4v8l-5-4c-4 6-11 6-15 0z" fill="#8fb0bd"/><circle cx="6.5" cy="11" r="1.2" fill="#23343c"/>',
+    butter: '<path d="M4 13h11c0 5-2.5 7-5.5 7S4 18 4 13z" fill="#c98f3c"/><path d="M5 13c1-3 8-3 9 0z" fill="#ffd25a"/><path d="M14 13l7-9" stroke="#8a5a2c" stroke-width="2.4" stroke-linecap="round"/>',
+    ring: '<ellipse cx="12" cy="17" rx="9.5" ry="4" fill="none" stroke="#3a2b24" stroke-width="2.6" stroke-dasharray="4 2"/><path d="M12 3c1 4 5 5 5 9a5 5 0 0 1-10 0c0-3 3-4 5-9z" fill="#f0762e"/><path d="M12 9c0 2 2 2 2 4a2 2 0 0 1-4 0c0-1 1-2 2-4z" fill="#ffd98a"/>',
+    feast: '<path d="M12 1c1 3 4 4 4 7a4 4 0 0 1-8 0c0-2 3-4 4-7z" fill="#f0762e"/><path d="M4 12h16c0 6-3 10-8 10S4 18 4 12z" fill="#b5653a"/><path d="M4 12c1 4 3 1 5 3s3-2 5 0 5 1 6-3z" fill="#ffd25a"/>',
     resine: censer('#f3d9a0'), myrrhe: censer('#c9502f'), kyphi: censer('#a779d8'), go: '<path d="M5 12h13M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>', stay: '<path d="M8 5v14M16 5v14" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>',
   };
   const ERRAND = { home: () => tr('attend un plateau'), river: () => tr('va au fleuve'), bath: () => tr('se purifie'), altar: () => tr('pur, vers l\'autel'), return: () => tr('revient') };
   const READER = { home: () => tr('attend votre signal'), walk: () => tr('va vers les sphinx'), stuck: () => tr('ne sait pas lire cette stèle'), read: () => tr('lit la stèle'), ask: () => tr('attend votre réponse'), back: () => tr('recule'), blank: () => tr('attend votre réponse'), joke: () => tr('reçoit la crosse') }, P1 = (k) => Math.max(0, Math.min(1, k));
+  const PUPIL = { home: () => tr('attend votre signal'), walk: () => tr('marche vers le feu'), back: () => tr('revient') }, WORK = { ring: () => tr('brûle l\'herbe tout autour'), feast: () => tr('verse tout son beurre') };
+  /* Seconds before a fire that is given nothing goes out. */
+  const starving = (f) => f.left / (f.ring ? 1 : FEATS.feux.wild), blaze = (i) => (world.feat.help >= 2 ? HEARTH[world.feat.fires[i].kind]() : '');
+  function hearthState(f) {
+    if (f.out) return f.ring ? tr('éteint') : fill(tr('se rallume dans {0} s'), sec(f.back));
+    return f.kind === 'offrandes' ? fill(tr('beurre bu : {0} sur {1}'), Math.ceil(f.full), FEATS.feux.gorge) : fill(tr('à jeun, s\'éteint dans {0} s'), sec(starving(f)));
+  }
   /* The basket, the incense, then the volunteer. */
   function hands(F) {
     const k = K(F), L = F.basket.map((g, i) => ({ id: 'gift' + i, label: fill(tr('Confier : {0}'), GIFT[g]()), icon: PIC[g], aim: true }));
@@ -71,13 +81,20 @@ const Feats3D = (function () {
     joute: (F) => [F.q ? ASK[F.q.k]() : fill(tr('Bonnes réponses : {0} sur {1}'), F.right, K(F).want), F.q ? fill(tr('Répondez : {0} s'), sec(F.q.left)) : fill(tr('Prochaine question dans {0} s'), sec(F.next)), F.q ? F.q.left / K(F).time : F.right / K(F).want, F.q ? F.q.opts.map((v, i) => ({ id: 'say' + i, label: option(F.q, v), run: { a: 'say', i: i } })) : []],
     liens: (F) => [fill(tr('Lien : {0} ({1} sur {2})'), BOND[Math.min(2, F.stage)], Math.min(3, F.stage + 1), 3), !F.bound ? later(tr('Ruban : prêt'), tr('Ruban dans {0} s')) : F.need ? fill(tr('Rangs liés : {0} sur {1}'), F.sum, F.need) : tr('Plus ils tirent, plus il se serre'), F.strain, []],
     pluies: (F) => [fill(tr('Pluies passées : {0} sur {1}'), F.held, K(F).want), F.mark ? (F.hill ? fill(tr('Sous la colline : {0} sur {1}'), F.hill.n, K(F).need) : fill(tr('Le vajra tombe dans {0} s'), sec(F.left))) : later(tr('Nuage : prêt'), tr('Nuage dans {0} s')), F.held / K(F).want, [{ id: 'hill', label: tr('Lever la colline'), aim: true, off: !F.mark || !!F.hill }]],
-    feux: (F) => { const k = K(F), n = Math.min(F.out, k.fires.length - 1), gorged = k.fires[n] === 'offrandes'; return [HEARTH[k.fires[n]]() + ' (' + fill(tr('{0} sur {1}'), n + 1, k.fires.length) + ')', !F.fire ? fill(tr('Il s\'allume dans {0} s'), sec(F.rest)) : gorged ? (F.full > 0 ? fill(tr('Beurre bu : {0}'), Math.ceil(F.full)) : tr('Il a toujours faim')) : fill(tr('Affamé, il s\'éteint dans {0} s'), sec(F.left)), !F.fire ? 0 : gorged ? F.full / k.gorge : 1 - F.left / k.starve[n], [{ id: 'butter', label: fill(tr('Verser du beurre ({0} or)'), k.price), run: { a: 'butter' }, off: !F.fire, sound: 'water' }]]; },
+    feux: (F) => {
+      const k = K(F), out = F.fires.filter((f) => f.out), soon = out.filter((f) => !f.ring).sort((a, b) => a.back - b.back)[0], busy = F.state === 'work', walk = F.state === 'walk' || F.state === 'back', L = [{ id: 'butter', label: fill(tr('Verser du beurre ({0} or)'), k.price), icon: PIC.butter, aim: true, off: !F.lit }];
+      if (F.help) L.push({ id: 'ring', label: tr('Cerner un feu : le disciple brûle l\'herbe tout autour'), icon: PIC.ring, aim: true, off: !F.lit || !F.who || busy || F.fires.every((f) => f.ring) });
+      if (F.help >= 3) L.push({ id: 'feast', label: tr('Gaver un feu : le disciple verse tout son beurre'), icon: PIC.feast, aim: true, off: !F.lit || !F.who || busy });
+      if (walk) L.push({ id: 'stay', label: F.stay ? tr('Repartir') : tr('L\'arrêter là'), icon: F.stay ? PIC.go : PIC.stay, run: { a: 'stay' }, on: F.stay });
+      return [fill(tr('Feux éteints : {0} sur {1}'), out.length, F.fires.length), !F.lit ? fill(tr('Ils s\'allument dans {0} s'), sec(F.rest)) : soon ? fill(tr('Un feu se rallume dans {0} s'), sec(soon.back)) : tr('Ils doivent être éteints en même temps'), out.length / F.fires.length, L,
+        (F.help >= 2 && F.lit ? F.fires.map((f) => [HEARTH[f.kind](), hearthState(f)]) : []).concat(!F.help ? [] : F.who ? [[tr('Le disciple'), F.stay && walk ? tr('attend') : busy ? WORK[F.job.k]() : PUPIL[F.state]()]] : [[fill(tr('Un autre disciple dans {0} s'), sec(F.left)), '']])];
+    },
     danses: (F) => [fill(tr('{0} : danse {1} sur {2}'), DANCE[Math.min(4, F.held)](), Math.min(5, F.held + 1), 5), F.o ? fill(tr('En mesure : {0} · ratés : {1}'), F.good, F.bad) : fill(tr('Il danse dans {0} s'), sec(F.rest)), F.o ? F.i / F.beats.length : F.held / 5, [{ id: 'beat', label: tr('Battre le tambour'), run: { a: 'beat' }, off: !F.o }]],
     promesse: (F) => [F.asked < 3 || F.ask ? fill(tr('Pas de Vishnou : {0} sur {1}'), Math.min(3, F.asked + 1), 3) : fill(tr('Tenez encore {0}'), clock(K(F).stand - F.stand)), F.ask ? fill(tr('Cédez-lui un terrain : {0} s'), sec(F.ask.left)) : F.asked < 3 ? fill(tr('Il parle dans {0} s'), sec(F.rest)) : tr('Tenez parole'), F.ask ? F.ask.left / K(F).time : F.stand / K(F).stand, F.asked < 3 || F.ask ? [{ id: 'give', label: tr('Choisir le terrain'), aim: true, off: !F.ask }] : []],
     formes: (F) => { const W = K(F).weapons, at = (i) => W[F.list[i]] && WEAPON[W[F.list[i]][0]](); return [fill(tr('Armes repoussées : {0} sur {1}'), F.held, W.length), fill(tr('{0} dans {1} s'), at(F.i) || '', sec(F.left)) + (at(F.i + 1) ? ' · ' + fill(tr('puis : {0}'), at(F.i + 1).toLowerCase()) : ''), F.held / W.length, Object.keys(K(F).forms).map((f) => ({ id: f, label: FORM[f](), run: { a: 'form', id: f }, off: f === F.spent, on: f === F.form }))]; },
     voeu: (F) => { const h = featHour(world); return [tr('Abattez son champion'), HOUR[h.i]() + ' · ' + fill(tr('{0} dans {1} s'), HOUR[(h.i + 1) % 4]().toLowerCase(), sec(h.left)), 1 - F.who.hp / F.who.maxHp, [{ id: 'defy', label: F.wait > 0 ? fill(tr('Défier dans {0} s'), sec(F.wait)) : tr('Le défier'), aim: true, off: F.wait > 0 }], [[vow(F), '']]]; },
   };
-  const TIP = { bear: () => tr('Touchez une de vos créatures'), gift: () => (F().help >= 2 ? tr('Touchez le volontaire, ou une de vos créatures') : tr('Touchez une de vos créatures')), jar: () => tr('Touchez la route où poser la jarre'), hill: () => tr('Touchez la route sous le nuage'), give: () => tr('Touchez la route où il posera son pied'), defy: () => tr("Touchez la route où l'attendre") };
+  const TIP = { bear: () => tr('Touchez une de vos créatures'), gift: () => (F().help >= 2 ? tr('Touchez le volontaire, ou une de vos créatures') : tr('Touchez une de vos créatures')), jar: () => tr('Touchez la route où poser la jarre'), hill: () => tr('Touchez la route sous le nuage'), give: () => tr('Touchez la route où il posera son pied'), defy: () => tr("Touchez la route où l'attendre"), butter: () => tr('Touchez le feu à nourrir'), ring: () => tr('Touchez le feu à cerner'), feast: () => tr('Touchez le feu à gaver') };
   /* What the sheet before the fight says of the challenge: the rule, never the solution. */
   const GOALS = {
     renvoi: () => [fill(tr('Renvoyez {0} éclairs sur l\'autel de Zeus, devant son Sanctuaire.'), FEATS.renvoi.want), tr('Confiez le bouclier à une de vos créatures. Quand la foudre va tomber sur elle, tournez le bouclier vers le milieu : entre le nuage et l\'autel.'),
@@ -90,7 +107,8 @@ const Feats3D = (function () {
     joute: () => [fill(tr('Donnez {0} bonnes réponses. Il interroge sur la bataille en cours.'), FEATS.joute.want), tr('Une erreur, ou un silence, et ses morts reviennent se battre.')],
     liens: () => [tr('Il lie vos créatures avec trois liens, l\'un après l\'autre. Défaites les trois.'), tr('Leyding et Dromi cèdent à la force. Gleipnir, non.')],
     pluies: () => [fill(tr('Son vajra tombe sur une de vos créatures. Abritez-la {0} fois.'), FEATS.pluies.want), fill(tr('Vous pouvez lever la colline de Govardhan. Elle ne tient que si {0} de vos créatures sont dessous.'), FEATS.pluies.need)],
-    feux: () => [tr('Éteignez ses trois feux, l\'un après l\'autre : celui du foyer, celui des offrandes, celui des ancêtres.'), tr('Chacun a sa faim, et grandit quand il mange. Regardez ce qui le nourrit.')],
+    feux: () => [tr('Éteignez ses trois feux. Ils brûlent ensemble : celui qui meurt se rallume aux autres.'), tr('Chacun a sa faim. Deux s\'éteignent quand on ne leur donne plus rien, le troisième quand il a trop bu de beurre.'), tr('Son Sanctuaire ne peut pas être détruit.')]
+      .concat(world.feat.help ? [tr('Votre disciple cerne un feu en brûlant l\'herbe tout autour : il a faim plus vite, et une fois éteint, il ne se rallume plus.')] : []).concat(world.feat.help >= 3 ? [tr('Il porte aussi assez de beurre pour gaver un feu d\'un seul coup.')] : []),
     danses: () => [tr('Tenez ses cinq danses : battez le tambour en mesure, quand le cercle clair touche les flammes.'), tr('En mesure, les flammes se resserrent ; à côté, elles s\'élargissent.')],
     promesse: () => [tr('Il vous demande trois pas de terre, chacun plus grand. Vos créatures n\'y entreront plus, et les siennes en sortiront.'), fill(tr('Refuser une fois coûte la moitié de votre Sanctuaire, deux fois la partie. Ensuite, tenez {0} minutes.'), FEATS.promesse.stand / 60)],
     formes: () => [fill(tr('Votre champion doit résister à {0} armes de suite. Il peut changer de forme.'), 8), tr("Une forme qui vient de servir ne sert pas deux fois de suite. Si une arme le blesse, tout recommence. S'il meurt, c'est perdu.")],
@@ -126,7 +144,7 @@ const Feats3D = (function () {
     if (aiming === 'bear') return arm(f);
     if (!aiming) { const q = under(); if (q) order({ k: 'feat', a: 'pick', id: q.id }, (r) => { if (r.ok) { Sound.quest('give'); aiming = 'gift' + (f.basket.length - 1); } else if (r.why) refuse(tr(r.why)); }); else send({ a: 'beat' }); return true; }   // gathered: at once in hand
     const g = pickGround(MFUI.nx, MFUI.ny); if (!g) return true; if (aiming.startsWith('gift')) return entrust(f, g); const a = aiming, prey = a === 'hill' && world.units.find((u) => u.id === f.mark), x = prey && Math.abs(prey.x - g.x) < 14 ? prey.x : g.x;
-    order({ k: 'feat', a: a, x: x }, (r) => { if (r.ok) { aiming = ''; Sound.quest(a === 'jar' || a === 'dry' ? 'water' : 'plant'); } else if (r.why) refuse(tr(r.why)); }); return true;
+    order({ k: 'feat', a: a, x: x }, (r) => { if (r.ok) { if (a !== 'butter') aiming = ''; Sound.quest(a === 'jar' || a === 'dry' || a === 'butter' ? 'water' : 'plant'); } else if (r.why) refuse(tr(r.why)); }); return true;
   }
   /* The creature under the finger, or the closest one, takes the shield. */
   function arm(f) {
@@ -147,7 +165,9 @@ const Feats3D = (function () {
     bearer: () => tr('Le porteur est tombé. Le bouclier revient à votre Sanctuaire.'), shield: () => tr('Le bouclier vous attend près de votre Sanctuaire.'),
     red: () => tr('La bière est rouge : elle vient boire.'), spilt: () => tr('La jarre a séché.'), left: () => tr('Le marteau vous échappe.'),
     right: () => tr('Bonne réponse.'), wrong: (F) => fill(tr('Non : {0}. Ses morts reviennent.'), option({ k: F.news.q }, F.news.good)), snap: (F) => fill(tr('{0} est rompu !'), BOND[F.stage - 1]), tight: () => tr('Vos créatures liées ne sont pas assez fortes.'), less: () => tr('Le ruban tient : il veut mieux.'),
-    fell: () => tr('Trop peu de bras : la colline s\'écroule.'), out: () => tr('Le feu meurt de faim.'), sick: () => tr('Il a trop bu : le feu tombe malade et s\'éteint.'), lit: (F) => fill(tr('{0} : il s\'allume.'), HEARTH[FEATS.feux.fires[F.out]]()), wave: () => tr('Une vague sort de chez vous : le feu a mangé.'), dead: () => tr('Un des vôtres est mort : le feu a mangé.'), butter: () => tr('Il boit, et il grandit.'), fat: () => tr('Le beurre le nourrit, et il grandit.'),
+    fell: () => tr('Trop peu de bras : la colline s\'écroule.'), out: (F) => tr('Un feu meurt de faim.') + (F.news.ring ? '' : ' ' + tr('Les autres vont le rallumer.')), sick: (F) => tr('Il a trop bu : le feu tombe malade et s\'éteint.') + (F.news.ring ? '' : ' ' + tr('Les autres vont le rallumer.')), lit: () => tr('Les trois feux s\'allument.'), relit: () => tr('Un feu s\'est rallumé aux flammes des autres.'),
+    wave: () => tr('Une vague sort de chez vous : un des feux a mangé.'), dead: () => tr('Un des vôtres est mort : un des feux a mangé.'), butter: (F) => (F.fires[F.news.i].ring ? tr('Il boit.') : tr('Il boit, et il grandit.')), fat: () => tr('Le beurre le nourrit : sa faim est passée.'),
+    ring: () => tr('Le feu est cerné : plus d\'herbe pour lui, ni pour le rallumer.'), lost: () => tr('Le disciple est mort. Un autre arrive de la forêt.'), pupil: () => tr('Un autre disciple est prêt.'),
     hour: (F) => [tr('Le soleil se lève.'), tr('Midi : son rayon est au plus fort.'), tr('Le soir vient. Le soleil va se coucher.')][F.hour], poor: () => tr('Des mains sales, une offrande de hasard : Rê y jette à peine un regard.'), dropped: () => tr('La porteuse est tombée, l\'offrande est perdue.'),
     refused: (F) => (F.news.of === 'laitue' ? tr('La laitue est à Min. Rê ne la regarde pas.') : tr('Le poisson ne figure pas parmi les offrandes de Rê.')), pure: () => tr('Il sort du fleuve, pur, en lin blanc.'), soiled: () => tr('Du sang sur le lin : il doit retourner au fleuve.'), fallen: () => tr('Le volontaire est mort. Un autre vient de se porter volontaire.'), another: (F) => { const first = joked !== F; joked = F; return first ? tr('Un autre volontaire est prêt. Il n\'a pas demandé ce qui était arrivé au précédent.') : tr('Un autre volontaire est prêt.'); },
     served: (F) => (!F.news.n ? tr('Rien sur ce plateau n\'est pour Rê.') : fill(tr('Rê reçoit le plateau : hotep +{0}.'), F.news.n) + (F.news.scent ? ' ' + tr('C\'est l\'encens de cette heure.') : '') + (F.news.meal ? ' ' + tr('Le pain et la bière reviennent à vos troupes.') : '')),
@@ -157,7 +177,7 @@ const Feats3D = (function () {
     hit: (F) => fill(tr('{0} : votre champion est blessé, tout recommence.'), WEAPON[F.news.w]()), open: () => tr('Le vœu ne dit rien de ce lieu, ni de cette heure !'), shut: () => tr('Le vœu le protège de nouveau.'),
     held: (F) => ({ retenir: tr('Le marteau est resté !'), pluies: tr('La colline a tenu.'), danses: tr('Danse tenue.'), formes: '' })[F.kind], got: () => '', drunk: () => '',
   };
-  const CHIME = { sign: 'open', back: 'won', far: 'plant', high: 'plant', low: 'plant', shield: 'give', served: 'won', pure: 'water', soiled: 'water', poor: 'give', got: 'give', held: 'give', right: 'give', snap: 'plant', out: 'water', sick: 'water', drunk: 'water', free: 'won', open: 'open', taken: 'give', crookfell: 'plant', returned: 'open', read: 'open', riddle: 'open', passed: 'won', blank: 'open' };
+  const CHIME = { sign: 'open', back: 'won', far: 'plant', high: 'plant', low: 'plant', shield: 'give', served: 'won', pure: 'water', soiled: 'water', poor: 'give', got: 'give', held: 'give', right: 'give', snap: 'plant', out: 'water', sick: 'water', ring: 'plant', pupil: 'open', drunk: 'water', free: 'won', open: 'open', taken: 'give', crookfell: 'plant', returned: 'open', read: 'open', riddle: 'open', passed: 'won', blank: 'open' };
   function sync() {   // every frame, after the line of the trial
     const f = F(); if (stand && !(world.feat && ['offrandes', 'crosse', 'renvoi'].includes(world.feat.kind))) clearStand(); speak(f && f.kind === 'crosse' ? f : null); mirror(f && f.kind === 'renvoi' ? f : null); if (el.hidden === !!f) el.hidden = !f; if (!f) { aiming = ''; return; }
     if (f.news && f.news.n !== news) { news = f.news.n; const say = NEWS[f.news.k], text = say && say(f); if (text) { toast(text); MFUI.toastT = Math.max(3, text.length / 16); } if (CHIME[f.news.k]) Sound.quest(CHIME[f.news.k]); if (f.news.k === 'ask') aiming = 'give'; }
@@ -313,12 +333,19 @@ const Feats3D = (function () {
       if (u) for (let i = 0; i < 26; i++) { const q = (P.T * 1.6 + P.rnd(i)) % 1, a = P.rnd(i + 9) * 6.28, d = 3.4 * Math.sqrt(P.rnd(i + 30)), y = 8 - q * 8; if (F.hill && y < 5.5) continue; P.put('rod', '#a8d4ff', 0.7, 'fade', u.x + Math.cos(a) * d, y, u.z + Math.sin(a) * d, 0.025, 0.6, 0.025); }
       const a = spot('hill'); if (a) { P.ring(a.X, wz(LANE_Y), r, 0.14, '#8fe08a', 0.9); P.disc(a.X, wz(LANE_Y), r, '#8fe08a', 0.16); }
     },
-    feux(F, P) {   // the hearth of each fire has its shape in the rite: round, square, half-moon
-      if (!F.fire) return; const K = FEATS.feux, kind = K.fires[F.out], x = wx(F.fire.x), z = wz(LANE_Y), R = F.fire.r * MAP.sx + 0.9, brick = (X, Z, a, i) => P.put('box', i % 2 ? '#a4553b' : '#8c4430', 1, 'lit', X, 0.2, Z, 0.95, 0.42, 0.5, 0, a, 0);
-      if (kind === 'offrandes') { const n = Math.round(R * 1.7); for (let s = 0; s < 4; s++) for (let i = 0; i < n; i++) { const q = -R + (i + 0.5) * 2 * R / n, a = s * Math.PI / 2, c = Math.cos(a), d = Math.sin(a); brick(x + q * c - R * d, z + (q * d + R * c), -a, i); } }
-      else { const half = kind === 'ancetres', span = half ? Math.PI : Math.PI * 2, n = Math.round(R * span / 1.05), m = Math.round(R * 1.9); for (let i = 0; i < n; i++) { const a = (i + 0.5) / n * span; brick(x + Math.cos(a) * R, z + Math.sin(a) * R, Math.PI / 2 - a, i); } if (half) for (let i = 0; i < m; i++) brick(x - R + (i + 0.5) * 2 * R / m, z, 0, i); }
-      if (kind === 'offrandes') { if (F.full > 0) for (let i = 0; i < K.gorge; i++) P.put('ball', i < Math.ceil(F.full) ? '#ffd25a' : '#5a4636', 1, i < Math.ceil(F.full) ? 'glow' : 'lit', x + (i - (K.gorge - 1) / 2) * 0.75, 6.2, z, 0.25, 0.3, 0.25); }
-      else P.ring(x, z, (R - 0.5) * P.cl(F.left / K.starve[F.out]), 0.2, '#bfe6ff', 0.95);
+    feux(F, P) {   // the hearth of each fire has its shape in the rite: round, square, half-moon. They all look round to who has not learnt them
+      if (!F.lit) return; const K = FEATS.feux, z = wz(LANE_Y), T = P.T;
+      for (let n = 0; n < F.fires.length; n++) {
+        const f = F.fires[n], kind = F.help >= 2 ? f.kind : 'foyer', x = wx(f.x), R = (f.o ? f.o.r : powerDef(world.players.right, world.trial.def.power).radius) * MAP.sx + 0.9, brick = (X, Z, a, i) => P.put('box', i % 2 ? '#a4553b' : '#8c4430', 1, 'lit', X, 0.2, Z, 0.95, 0.42, 0.5, 0, a, 0);
+        if (kind === 'offrandes') { const m = Math.round(R * 1.7); for (let s = 0; s < 4; s++) for (let i = 0; i < m; i++) { const q = -R + (i + 0.5) * 2 * R / m, a = s * Math.PI / 2, c = Math.cos(a), d = Math.sin(a); brick(x + q * c - R * d, z + (q * d + R * c), -a, i); } }
+        else { const half = kind === 'ancetres', span = half ? Math.PI : Math.PI * 2, m = Math.round(R * span / 1.05), l = Math.round(R * 1.9); for (let i = 0; i < m; i++) { const a = (i + 0.5) / m * span; brick(x + Math.cos(a) * R, z + Math.sin(a) * R, Math.PI / 2 - a, i); } if (half) for (let i = 0; i < l; i++) brick(x - R + (i + 0.5) * 2 * R / l, z, 0, i); }
+        if (f.ring) P.ring(x, z, R + 1.5, 1, '#1d1712', 0.85, 'fade');
+        if (f.out) { P.disc(x, z, R - 0.4, '#2b2420', 0.7); if (!f.ring) { const k = 1 - P.cl(f.back / K.back); P.disc(x, z, (R - 0.6) * k, '#ff7a2e', 0.12 + 0.2 * k, 'add'); if (F.help >= 2) P.ring(x, z, (R - 0.5) * k, 0.2, '#ff9a4a', 0.95); } }
+        else if (f.full > 0) for (let i = 0; i < K.gorge; i++) P.put('ball', i < Math.ceil(f.full) ? '#ffd25a' : '#5a4636', 1, i < Math.ceil(f.full) ? 'glow' : 'lit', x + (i - (K.gorge - 1) / 2) * 0.75, 6.2, z, 0.25, 0.3, 0.25);
+        else if (F.help >= 2 && K.starve[f.kind]) P.ring(x, z, (R - 0.5) * P.cl(f.left / K.starve[f.kind]), 0.2, '#bfe6ff', 0.95);
+        if (F.state === 'work' && F.job && F.job.i === n && F.job.k === 'ring') { const k = P.cl(1 - F.left / K.work.ring), m = 26; for (let i = 0; i < m; i++) if (i / m <= k) { const a = Math.PI - i / m * Math.PI * 2, h = 0.7 + 0.25 * Math.sin(T * 7 + i * 2.1); P.put('cone', i % 2 ? '#ffb24a' : '#ff7a2e', 1, 'glow', x + Math.cos(a) * (R + 1.5), h * 0.5, z + Math.sin(a) * (R + 1.5), 0.2, h, 0.2); } }
+      }
+      for (const id of ['butter', 'ring', 'feast']) { const a = spot(id); if (!a) continue; const f = F.fires.reduce((b, q) => (Math.abs(q.x - a.x) < Math.abs(b.x - a.x) ? q : b)), ok = Math.abs(f.x - a.x) <= K.reach, X = ok ? wx(f.x) : a.X; P.ring(X, z, ok ? CFG.agni.max * MAP.sx : 1, 0.2, ok ? '#ffe08a' : '#ff5a44', 0.95); }
     },
     promesse(F, P) {
       if (!F.ask) return; const z = wz(LANE_Y), a = spot('give'); for (const g of featGround(F)) { const ok = g[1] - g[0] >= F.ask.r * 2, X0 = wx(g[0]), X1 = wx(g[1]); for (const s of [-1, 1]) P.seg(X0, 0.12, z + s * RIM, X1, 0.12, z + s * RIM, 0.08, ok ? '#ffe08a' : '#ff7a5a', 1, 'glow'); }
@@ -364,11 +391,12 @@ const Feats3D = (function () {
     if (f.kind === 'formes' && !f.who.dead) { const v = unitVis(f.who); text(FORM[f.form](), v.x, v.y, 0.1); }
     if (f.kind === 'voeu' && !f.who.dead) { const v = unitVis(f.who); text(f.open ? tr('Vulnérable') : tr('Protégé par le vœu'), v.x, v.y, 5.2); }
     if (f.kind === 'retenir' && f.stuck) { const h = world.powers.find((o) => o.side === 'right' && o.kind === 'thorfall'); if (h) text(f.weight + ' / ' + f.need, h.x, h.y, 4.6); }
+    if (f.kind === 'feux' && f.lit && f.help >= 2) for (const q of f.fires) text(HEARTH[q.kind](), q.x, LANE_Y, 7.4);
     if (f.kind === 'pluies' && f.hill) text(f.hill.n + ' / ' + FEATS.pluies.need, f.hill.x, LANE_Y, 8.6);
     g.restore();
   }
   /* Why the challenge was lost, for the last screen. */
   const LOST = { offrandes: () => tr('Le soleil s\'est couché, et Rê n\'était pas satisfait.'), serments: () => fill(tr('Vous avez trahi votre serment : « {0} ».'), world.feat.broke ? OATH[world.feat.broke][0]() : ''), formes: () => tr('Votre champion est mort.'), promesse: () => tr("Vous n'avez pas tenu votre promesse.") };
   return { GIFT, SCENT, PIC, init, sync, marks, tap, catches, oaths, ready, press, goals: (kind) => GOALS[kind]().map((t) => [t]), line: (f) => LINE[f.kind](f), lost: () => (world.feat && LOST[world.feat.kind] ? LOST[world.feat.kind]() : tr('Votre Sanctuaire est tombé.')),
-    hearth: () => HEARTH[FEATS.feux.fires[Math.min(world.feat.out, 2)]](), swear: (id) => send({ a: 'oath', id: id }, 'give'), stop: () => { const on = !!aiming; aiming = ''; return on; }, aiming: () => aiming, reset: () => { clearStand(); aiming = ''; sig = ''; news = 0; } };
+    swear: (id) => send({ a: 'oath', id: id }, 'give'), stop: () => { const on = !!aiming; aiming = ''; return on; }, aiming: () => aiming, reset: () => { clearStand(); aiming = ''; sig = ''; news = 0; } };
 })();

@@ -28,7 +28,7 @@ const Trials3D = (function () {
     odin: { god: () => tr('Odin'), hit: () => tr('Question'), short: () => tr('Il pose des questions, et ses morts écoutent'),
       text: () => [tr("J'ai donné un œil pour savoir. Vous, vous en avez deux : voyons à quoi ils servent."), tr("Le géant Vafthrúdnir savait tout, sauf une chose. Il y avait mis sa tête en gage.")] },
     agni: { god: () => tr('Agni'), hit: () => tr('Brasier'), short: () => tr('Trois feux, et chacun a sa faim'),
-      text: () => [tr("J'ai mangé la forêt de Khandava, et tout ce qui y vivait."), tr("Sept fois la pluie d'Indra m'a éteint. Sept fois je suis revenu. J'ai faim.")] },
+      text: () => [tr("J'ai mangé la forêt de Khandava, et tout ce qui y vivait."), tr("Sept fois, ceux de la forêt m'ont éteint. Sept fois je me suis rallumé. J'ai faim.")] },
     indra: { god: () => tr('Indra'), hit: () => tr('Vajra'), short: () => tr('Sa pluie tombe sept fois, son vajra aussi'),
       text: () => [tr("J'ai fait pleuvoir sept jours sur ceux qui avaient cessé de m'honorer."), tr("Vritra retenait les eaux du monde. Mon vajra l'a ouvert en deux.")] },
     shiva: { god: () => tr('Shiva'), hit: () => tr('Danse'), short: () => tr('Il danse, et les flammes suivent son tambour'),
@@ -90,6 +90,11 @@ const Trials3D = (function () {
     () => tr('Regardez à leurs pieds. Il y a des stèles, et sur ces stèles, les mots qu\'ils attendent qu\'on leur dise.'),
     () => tr('C\'est moi qui ai donné l\'écriture aux hommes. À Héliopolis, la Maison de Vie l\'enseigne encore.'),
     () => tr('Apprenez à lire nos signes. Un volontaire apprendra avec vous, et les sphinx l\'écouteront.'),
+  ] }, feux: { who: () => tr('Narada'), face: () => 'assets/ui/menus/narada.jpg', last: () => tr('Aller dans la forêt'), lines: [
+    (held) => fill(tr('Je suis Narada. Je vais d\'un monde à l\'autre, et j\'écoute tout. {0} face à Agni : on en parle déjà partout.'), held),
+    () => tr('Vous avez frappé ses feux comme on frappe un ennemi. Mais un feu ne se bat pas. Il mange, et il a faim.'),
+    () => tr('Dans la forêt de Naimisha, un conteur garde toutes les vieilles histoires. Trois feux brûlent devant lui, et il les connaît par leur nom.'),
+    () => tr('Allumer, tracer, nourrir : apprenez ces trois gestes, puis retournez voir Agni. Vous saurez lequel affamer.'),
   ] }, temple: { who: () => tr('Thot'), face: () => 'assets/ui/cards/artefact-thot.jpg', last: () => tr('Aller au temple'), lines: [
     (held) => fill(tr('Je suis Thot, le scribe des dieux. J\'ai noté votre combat : {0} face à Rê, et bien peu d\'offrandes.'), held),
     () => tr('Des fruits ramassés au bord de la route, portés par des soldats couverts de poussière. Il n\'a pas daigné y toucher.'),
@@ -129,8 +134,9 @@ const Trials3D = (function () {
     const W = { egide: [() => tr("L'Égide d'Athéna"), () => tr('Athéna vous attend à Delphes. Chaque leçon aide votre porteur de bouclier face à Zeus.'), () => tr('L\'Égide est complète, et vous savez la tenir. Allez voir Zeus.')],
       porteur: [() => tr('Le porteur d\'eau'), () => tr('Un prêtre y forme votre volontaire à porter l\'eau. Chaque leçon vous aide face à Hâpy.'), () => tr('Votre volontaire ne renverse plus rien, et il sait mesurer. Allez voir Hâpy.')],
       ecriture: [() => tr('La Maison de Vie'), () => tr('Un prêtre y enseigne les hiéroglyphes. À chaque leçon, votre volontaire lit une stèle de plus face à Osiris.'), () => tr('Vous lisez les hiéroglyphes. Votre volontaire comprend toutes les stèles d\'Osiris.')],
+      feux: [() => tr('Les trois feux'), () => tr('Un conteur vous attend dans la forêt de Naimisha. Chaque leçon vous aide face à Agni.'), () => tr('Vous savez allumer, tracer et nourrir un feu. Allez voir Agni.')],
       temple: [() => tr("Le temple d'Héliopolis"), () => tr('Un prêtre y enseigne comment on sert Rê. Chaque leçon vous aide contre lui.'), () => tr('Vous savez servir Rê. Vos quatre leçons vous aident contre lui.')] }[id];
-    const [face, stays, enter] = { temple: ['pretre', () => tr('Le temple reste ouvert.'), () => tr('Entrer au temple')], delphes: ['athena', () => tr('Le sanctuaire reste ouvert.'), () => tr('Aller à Delphes')] }[QUESTS[id].place];
+    const [face, stays, enter] = { temple: ['pretre', () => tr('Le temple reste ouvert.'), () => tr('Entrer au temple')], delphes: ['athena', () => tr('Le sanctuaire reste ouvert.'), () => tr('Aller à Delphes')], naimisha: ['conteur', () => tr('La forêt reste ouverte.'), () => tr('Aller dans la forêt')] }[QUESTS[id].place];
     return `<section class="mfm-quest is-one is-temple${first ? ' is-new' : ''}"><img src="assets/ui/menus/${face}.jpg" alt="" draggable="false"><div><h2>${esc(W[0]())}</h2><p>${esc(W[next ? 1 : 2]())}</p></div>`
       + `<ul><li${next ? '' : ' class="is-done"'}><b>${esc(fill(tr('Leçons apprises : {0} sur {1}'), n, l.length))}</b><span>${esc(next ? fill(tr('Prochaine leçon : {0}'), LessonPlaces.of(QUESTS[id].place).NAME[next.id]()) : stays())}</span></li></ul><button type="button" class="mfm-play" data-act="place" data-id="${QUESTS[id].place}">${esc(enter())}</button></section>`;
   }

@@ -234,11 +234,11 @@ function invalidateUnits(creatureId) { War3D.each(() => {
     scene.remove(o.group); U3.delete(id);
   }
 }); }
-/* Men without weapons (`unarmed`, js3d/models.js): the volunteers of the trials of Khemet, and the soldier who is given the jar of Hapy. Their file is only fetched for these trials, from the first image on. */
-const bearersOf = (w) => { const F = w.feat, l = []; if (w.pails) l.push(w.pails.who); if (w.jar) l.push(w.jar.vol, w.jar.who); if (F && (F.kind === 'offrandes' || F.kind === 'crosse')) l.push(F.who); return l; };
+/* Men without weapons (`unarmed`, js3d/models.js): the volunteers of the trials of Khemet, and the soldier who is given the jar of Hapy. And the disciple of the trial of Agni. Their file is only fetched for these trials, from the first image on. */
+const BARE = ['offrandes', 'crosse', 'feux'], bearersOf = (w) => { const F = w.feat, l = []; if (w.pails) l.push(w.pails.who); if (w.jar) l.push(w.jar.vol, w.jar.who); if (F && BARE.includes(F.kind)) l.push(F.who); return l; };
 function wantUnarmed(w) {
-  if (!w.pails && !w.jar && !(w.feat && (w.feat.kind === 'offrandes' || w.feat.kind === 'crosse'))) return;
-  const id = BUILDING_DEFS[PAILS.who].creatureId, key = id + '@unarmed', def = unarmedModelDef(UNIT_MODELS[id]); if (!def || modelKeysAsked.has(key)) return;
+  if (!w.pails && !w.jar && !(w.feat && BARE.includes(w.feat.kind))) return;
+  const V = w.feat && FEATS[w.feat.kind].who, id = V ? V.ref : BUILDING_DEFS[PAILS.who].creatureId, key = id + '@unarmed', def = unarmedModelDef(UNIT_MODELS[id]); if (!def || modelKeysAsked.has(key)) return;
   wantModel(CREATURES[id].faction, 1, key, def, (gltf) => { prepareUnitScene(gltf.scene); loadedModels[key] = { scene: gltf.scene, animations: gltf.animations, def: def }; }); pumpModels();
 }
 /* The model of this unit when its hands are empty, '' for every other one. */

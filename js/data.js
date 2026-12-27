@@ -2076,7 +2076,7 @@ const TRIALS = {
     { id: 'odin', power: 3, feat: 'joute', ai: 'dieu', gold: 3, own: true, level: 1 },
   ],
   svarga: [
-    { id: 'agni', power: 1, feat: 'feux', ai: 'dieu', gold: 2, own: true, level: 1 },
+    { id: 'agni', power: 1, feat: 'feux', unbroken: true, ai: 'dieu', gold: 0, own: true, level: 1 },
     { id: 'indra', power: 0, feat: 'pluies', ai: 'dieu', gold: 1, first: 25, every: 13, min: 2, level: 2 },
     { id: 'shiva', power: 2, feat: 'danses', ai: 'dieu', gold: 2, own: true, min: 2, level: 1 },
     { id: 'durga', power: 4, feat: 'formes', ai: 'dieu', gold: 2, own: true, level: 1 },
@@ -2093,7 +2093,8 @@ const TRIALS = {
  * biere: want: jars to be drunk ; rise, calm: her anger per second, in % of damage, and what one jar takes off ; dead, r: creatures that must die within r ; last, drink, every, max: life of a jar, time she drinks, delay between two, jars at once.
  * serments: n among list ; rank, lines, homes, gold: the limits sworn. retenir: need: ranks that must hold on, goal: seconds, for each of the three times ; reach, hand: who comes, who holds ; guard: share of the blows they take meanwhile.
  * joute: want: right answers ; time: to answer ; back: dead sent back after a wrong one. liens: need: ranks that snap the first bonds, snap: seconds of it ; long: how long the last one waits before it tightens.
- * pluies: want: rains ; r, need: size of the hill, creatures that carry it ; crush: share of life lost under it. feux: fires, in order ; starve: seconds each lasts when given nothing ; grow: radius won with each meal ; hearth: of the first, from the Sanctuary ; gorge, digest: helpings of butter that make it ill, and what it digests per second ; price, pour: gold for one, seconds between two.
+ * pluies: want: rains ; r, need: size of the hill, creatures that carry it ; crush: share of life lost under it. feux: at: the three places, dealt at random ; starve: seconds a fire lasts when given nothing ; wild: how fast it starves with grass around it ; back: seconds before one that is out catches again from the others ; heat: share of the damage of the power ; grow: radius won with each meal ; gorge, digest: helpings of butter that make it ill, and what it digests per second ; price, pour: gold for one, seconds between two ; reach: how close to a fire one must tap ;
+ *   edge: how far from the flames the disciple stands ; work: seconds to burn a ring around a fire, or to pour all the butter ; gold: more at the start for each lesson ; who: the disciple, like the volunteer of Ra.
  * danses: lead: silence before the count ; beats: seconds between the beats of each dance ; veil: the one without the ring ; count: drum strokes that give the pace before the first beat ; r, step, least, most: the flames ; dps. promesse: lo, hi: where ground may be given ; time: to choose ; stand: to last afterwards.
  * formes: forms: their armour ; weapons: [name, type of attack], in the order of the Devi Mahatmya ; at, hp, guard: the champion ; faster: seconds less after each one held ; wound, heal: share of life. voeu: vows: [place, hour] ; hours: day, dusk, night, dawn ; river, bank: from its middle ; every: between two provocations. */
 /* renvoi: want: bolts sent back on his altar ; altar: from his Sanctuary ; home: from the player's, where the shield waits ; back: s before a lost shield is home again ; speed, guard: of the bearer, guard being the share of the blows he takes, with bronze and with the Aegis ;
@@ -2112,7 +2113,8 @@ const FEATS = {
   joute: { first: 40, every: 28, time: 14, want: 5, back: 6 },
   liens: { need: [4, 8], snap: 1.5, long: 14 },
   pluies: { want: 7, r: 36, need: 3, crush: 0.3 },
-  feux: { fires: ['foyer', 'offrandes', 'ancetres'], first: 25, every: 14, starve: [24, 24, 20], grow: 3, hearth: 110, gorge: 6, digest: 0.08, price: 20, pour: 0.6 },
+  feux: { fires: ['foyer', 'offrandes', 'ancetres'], at: [170, 280, 390], first: 25, starve: { foyer: 32, ancetres: 25 }, wild: 0.3, back: 25, heat: 0.5, grow: 2, gorge: 6, digest: 0.08, price: 40, pour: 0.6, reach: 60, edge: 12, work: { ring: 5, feast: 4 }, gold: 100,
+    who: { ref: 'sva_vanara', home: 50, hp: 500, speed: 22, guard: 0.12, wait: 12 } },
   danses: { first: 25, every: 9, lead: 0.5, r: 58, step: 11, least: 14, most: 95, dps: 9, veil: 3, count: 2, beats: [[1.2, 1.2, 1.2, 1.2], [1.3, 1.3, 1.3, 1.3, 1.3, 1.3], [0.8, 0.8, 0.8, 0.8, 0.8, 0.8], [1.2, 1.2, 1.2, 1.2], [1.4, 1.25, 1.1, 1, 0.9, 0.8]] },
   promesse: { first: 25, every: 25, time: 20, lo: 70, hi: 455, stand: 120 },
   formes: { who: 'sva_rakshasa', rank: 5, at: 200, hp: 1400, guard: 0.12, first: 20, every: 9, faster: 0.4, wound: 0.3, heal: 0.06, forms: { homme: 'sansArmure', buffle: 'plaque', lion: 'ecaille', elephant: 'rembourre' },
@@ -2135,13 +2137,26 @@ const QUESTS = {
   porteur: { trial: 'hapy', lessons: true, place: 'temple', pieces: ['tenir', 'marcher', 'encaisser', 'mesurer'].map((id) => ({ id: id, stat: id, n: 1 })) },
   /* « La Maison de Vie » (js/lessons.js), against Osiris: learn to read. Each lesson opens one more inscription of his guard (FEATS.crosse). */
   ecriture: { trial: 'osiris', lessons: true, place: 'temple', pieces: ['regard', 'sons', 'muets', 'cartouche'].map((id) => ({ id: id, stat: id, n: 1 })) },
+  /* « Les trois feux » (js/lessons-svarga.js), against Agni, in the forest of Naimisha. What each lesson brings: FEATS.feux. */
+  feux: { trial: 'agni', lessons: true, place: 'naimisha', pieces: ['allumer', 'tracer', 'nourrir'].map((id) => ({ id: id, stat: id, n: 1 })) },
   temple: { trial: 're', lessons: true, place: 'temple', pieces: ['jardin', 'bassin', 'heures', 'service'].map((id) => ({ id: id, stat: id, n: 1 })) },
 };
 /* The four lessons (js/lessons.js), « à équilibrer ». jardin: good: on the list of Ra ; wrong: not on it ; read, again: s the scroll stays open, at first and after a mistake.
  * bassin: day: s a day lasts, at least and at most ; days: of purity ; late: days one may stay too long before the service begins ; razor: days in a row without it that spoil everything.
  * heures: scents: morning, noon, evening ; sun: parts of the day (0 sunrise, 1 sunset) that belong to each ; ember: s to answer ; want: right answers, a mistake takes one back.
+ * allumer: full: how far a stroke must go ; beat: [quickest, slowest] s between two ; warm, cool: heat won by a stroke, lost per s ; pull: speed of the hand ; follow: how soon the ember is where the finger is, so that a jerky pointer is not a hasty one ; last: s the ember lives, soft: speed from which the wind eats it, wind: how fast ; again: heat left when it dies ; glow, fade, breath: of the straw ; low: glow under which one may blow ; want: breaths.
+ * tracer: figures: the three hearths on the ground, in metres, north upwards: west, east, south ; r: of the round one ; shape: the outline, same area for the three ; reach: how close to a hearth one starts ; slack: how far from its outline the rope still draws ; skip: points of the outline that may be jumped between two moves.
+ * nourrir: turn: how fast the ladle tips ; lip, deep: the tilt at which it runs when full, and what an empty one adds ; gain, size: flow for the tilt, and what the ladle holds ; upright, scoop: under this tilt it fills again, per s ; lose: seconds lost per s of flood ; rounds: hold: s of good thread, band: the good flow.
  * service: order: of the rite ; rounds: how many gestures each time ; show: s for each one the priest shows. */
 const LESSONS = {
+  allumer: { full: 0.6, beat: [0.26, 0.9], warm: 0.1, cool: 0.05, pull: 14, follow: 8, last: 9, soft: 0.5, wind: 1.2, again: 0.5, glow: 0.75, fade: 0.32, breath: 0.45, low: 0.4, want: 5 },
+  tracer: { figures: [{ id: 'foyer', x: -2.9, y: 0 }, { id: 'offrandes', x: 2.9, y: 0 }, { id: 'ancetres', x: 0, y: -2.6 }], r: 1.15, reach: 2.3, slack: 0.42, skip: 5,
+    shape(id) {
+      const f = this.figures.find((q) => q.id === id), r = this.r, n = 48, l = []; if (id === 'foyer') for (let i = 0; i < n; i++) l.push([f.x + r * Math.cos(i / n * Math.PI * 2), f.y + r * Math.sin(i / n * Math.PI * 2)]);
+      else if (id === 'offrandes') { const s = r * Math.sqrt(Math.PI), c = [[-1, -1], [1, -1], [1, 1], [-1, 1]]; for (let i = 0; i < n; i++) { const k = Math.floor(i / 12), t = i % 12 / 12, a = c[k], b = c[(k + 1) % 4]; l.push([f.x + s / 2 * (a[0] + (b[0] - a[0]) * t), f.y + s / 2 * (a[1] + (b[1] - a[1]) * t)]); } }
+      else { const R = r * Math.SQRT2, m = 29; for (let i = 0; i < m; i++) l.push([f.x + R * Math.cos(Math.PI + i / m * Math.PI), f.y + R * Math.sin(Math.PI + i / m * Math.PI)]); for (let i = 0; i < n - m; i++) l.push([f.x + R - i / (n - m) * 2 * R, f.y]); } return l;
+    } },
+  nourrir: { turn: 2.5, lip: 0.15, deep: 0.5, gain: 3, size: 3, upright: 0.08, scoop: 1.4, lose: 0.6, rounds: [{ hold: 4, band: [0.35, 1.05] }, { hold: 6, band: [0.4, 0.9] }, { hold: 8, band: [0.45, 0.8] }] },
   jardin: { good: ['raisin', 'miel', 'dattes', 'figues', 'lotus'], wrong: ['laitue', 'poisson', 'ished'], read: 9, again: 4 },
   bassin: { days: 10, late: 2, razor: 2, day: [2.4, 4] },
   heures: { scents: ['resine', 'myrrhe', 'kyphi'], sun: [[0.1, 0.3], [0.45, 0.55], [0.7, 0.9]], ember: 10, want: 5 },
@@ -3102,7 +3117,7 @@ const POWER_SFX = {
 /* Other powers and creature abilities with their own bank, played by the simulation when the effect lands (Sound.power). */
 const ABILITY_SFX = { tsunami: 'tsunami', shore: 'ts_arrivee', cri: 'cri_gorgones', petrify: 'petrify', aegis: 'egide', wall: 'mur' };
 /* Quests (docs/20): who arrives (id of the quest), then its steps. Generated banks only, and no synthesised fallback: silence is better. */
-const QUEST_SFX = { porteur: ['codex_reveal', 0.45], temple: ['codex_reveal', 0.45], ecriture: ['codex_reveal', 0.45], jugement: ['mj_vol', 0.6], egide: ['egide', 0.6], rame: ['evolve_surnaturel', 0.45], open: ['codex_reveal', 0.45], give: ['spawn', 0.5], plant: ['imp_rock', 0.55], won: ['win', 0.8], water: ['vj_eaux', 0.4], stone: ['petrify', 0.6] };
+const QUEST_SFX = { porteur: ['codex_reveal', 0.45], feux: ['codex_reveal', 0.45], temple: ['codex_reveal', 0.45], ecriture: ['codex_reveal', 0.45], jugement: ['mj_vol', 0.6], egide: ['egide', 0.6], rame: ['evolve_surnaturel', 0.45], open: ['codex_reveal', 0.45], give: ['spawn', 0.5], plant: ['imp_rock', 0.55], won: ['win', 0.8], water: ['vj_eaux', 0.4], stone: ['petrify', 0.6] };
 
 /* Rank evolution (docs/07 §Audio): the bank follows the tier of the rank just reached (docs/03: 1-2, 3-4, 5-6, 7). */
 function evolveBank(rank) { const n = rankNum(rank || 1); return n >= 7 ? 'evolve_divin' : n >= 3 ? 'evolve_surnaturel' : 'evolve_mortel'; }
@@ -3575,7 +3590,7 @@ const Sound = (function () {
     curFaction = faction || curFaction;
     if (!ensure() || ac.state !== 'running') return;    // attend le 1er geste utilisateur (resume)
     let want = null;
-    if (mode === 'menu' || mode === 'faction' || mode === 'multi' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext' || mode === 'defis' || mode === 'sandbox' || mode === 'profil' || mode === 'empyree' || mode === 'compte' || mode === 'admin' || mode === 'delphes') want = 'menu';
+    if (mode === 'menu' || mode === 'faction' || mode === 'multi' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext' || mode === 'defis' || mode === 'sandbox' || mode === 'profil' || mode === 'empyree' || mode === 'compte' || mode === 'admin' || mode === 'delphes' || mode === 'naimisha') want = 'menu';
     else if (mode === 'decks' || mode === 'collection' || mode === 'lignee' || mode === 'lots' || mode === 'ways' || mode === 'loot') want = 'decks';
     else if (mode === 'temple') want = 'temple';
     else if (mode === 'play' || mode === 'pause') want = TRACKS[faction] ? faction : 'olympe';
