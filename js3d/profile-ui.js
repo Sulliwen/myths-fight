@@ -14,22 +14,22 @@ const ProfileUI = (function () {
     const ways = [[tr("Victoire contre l'IA"), Object.values(LOTS.ai).map((k) => XP.ai.win * k).join(' / ')], [tr('Victoire en ligne'), XP.duel.win], [tr('Pouvoir divin gagné'), XP.power], [tr("Étape d'une quête"), XP.piece]];
     return `<section class="mfm-panel mfp-me"><div class="mfp-crest"><span aria-hidden="true">${AccountUI.laurel}<b${L.level > 99 ? ' class="is-long"' : ''}>${L.level}</b></span><div><h2>${esc(name || fill(tr('Niveau {0}'), L.level))}</h2>${name ? `<p>${esc(fill(tr('Niveau {0}'), L.level))}</p>` : ''}</div>${EmpyreanUI.button()}</div>`
       + `<div>${bar(L.into, L.need, tr('Expérience'))}<p class="mfp-of"><span>${esc(fill(tr("{0} / {1} d'expérience"), number(L.into), number(L.need)))}</span></p></div><p class="is-hint">${esc(fill(tr('Chaque niveau atteint offre {0} Braises, et un point de plus à répartir dans chacun de vos decks.'), XP.embers))}</p>${account}`
-      + `<h3>${esc(tr("Gagner de l'expérience"))}</h3><dl class="mfp-list">${ways.map(([t, v]) => `<div><dt>${esc(t)}</dt><dd>+${v}</dd></div>`).join('')}</dl><p class="is-hint">${esc(fill(tr('Une défaite en rapporte aussi, après {0} minutes de combat.'), XP.after / 60))}</p></section>`;
+      + `<h3>${paintIcon('xp')}${esc(tr("Gagner de l'expérience"))}</h3><dl class="mfp-list">${ways.map(([t, v]) => `<div><dt>${esc(t)}</dt><dd>+${v}</dd></div>`).join('')}</dl><p class="is-hint">${esc(fill(tr('Une défaite en rapporte aussi, après {0} minutes de combat.'), XP.after / 60))}</p></section>`;
   }
   function progress() {
     const modes = GAME_MODES.filter((m) => m.available), album = MFCollection.album(), quests = Object.keys(QUESTS).filter((id) => MFQuests.isOpen(id)), sum = (l, f) => l.reduce((a, v) => a + f(v), 0);
-    const rows = [[tr('Modes ouverts'), modes.filter((m) => MFProgress.unlocked(m.id)).length, modes.length], [tr('Panthéons ouverts'), MFCollection.skiesOpen(), Object.keys(CARD_DECKS).length], [tr('Cartes découvertes'), album.has, album.of]];
-    if (MFProgress.unlocked('defi')) rows.push([tr('Pouvoirs divins gagnés'), MFCollection.powersWon(), sum(Object.values(TRIALS), (l) => l.length)]);
-    if (quests.length) rows.push([tr('Étapes des quêtes'), sum(quests, MFQuests.count), sum(quests, (id) => QUESTS[id].pieces.length)]);   // only those the player has been told about
-    return `<section class="mfm-panel"><h2>${esc(tr('Progression'))}</h2>${rows.map(([t, n, of]) => `<div><p class="mfp-of"><span>${esc(t)}</span><b>${number(n)} / ${number(of)}</b></p>${bar(n, of, t)}</div>`).join('')}</section>`;
+    const rows = [[paintIcon('arena') + esc(tr('Modes ouverts')), modes.filter((m) => MFProgress.unlocked(m.id)).length, modes.length], [paintIcon('gate') + esc(tr('Panthéons ouverts')), MFCollection.skiesOpen(), Object.keys(CARD_DECKS).length], [paintIcon('owned') + esc(tr('Cartes découvertes')), album.has, album.of]];
+    if (MFProgress.unlocked('defi')) rows.push([paintIcon('powers') + esc(tr('Pouvoirs divins gagnés')), MFCollection.powersWon(), sum(Object.values(TRIALS), (l) => l.length)]);
+    if (quests.length) rows.push([paintIcon('quest') + esc(tr('Étapes des quêtes')), sum(quests, MFQuests.count), sum(quests, (id) => QUESTS[id].pieces.length)]);   // only those the player has been told about
+    return `<section class="mfm-panel"><h2>${esc(tr('Progression'))}</h2>${rows.map(([t, n, of]) => `<div><p class="mfp-of"><span>${t}</span><b>${number(n)} / ${number(of)}</b></p>${bar(n, of, t.replace(/<svg.*?<\/svg>/, ''))}</div>`).join('')}</section>`;
   }
   function games() {
-    const s = MFProfile.stats(), kinds = [[tr("Contre l'IA"), s.ai], [tr('Épreuves des dieux'), s.trials], [tr('Duels en ligne'), s.duel]].filter(([, v], i) => !i || v.won + v.lost), any = kinds.some(([, v]) => v.won + v.lost);
+    const s = MFProfile.stats(), kinds = [[paintIcon('arena') + esc(tr("Contre l'IA")), s.ai], [paintIcon('trial') + esc(tr('Épreuves des dieux')), s.trials], [paintIcon('duel') + esc(tr('Duels en ligne')), s.duel]].filter(([, v], i) => !i || v.won + v.lost), any = kinds.some(([, v]) => v.won + v.lost);
     if (!any) return `<section class="mfm-panel"><h2>${esc(tr('Vos combats'))}</h2><p>${esc(tr("Votre première partie s'inscrira ici."))}</p></section>`;
     const best = Object.keys(s.skies).sort((a, b) => s.skies[b] - s.skies[a])[0];
-    const facts = [[tr('Temps de jeu'), time(s.time)], [tr('Créatures vaincues'), number(s.kills)], [tr('Tours bâties'), number(s.towers)]].concat(best ? [[tr('Panthéon favori'), FACTIONS[best].nom]] : []);
-    return `<section class="mfm-panel"><h2>${esc(tr('Vos combats'))}</h2><table><thead><tr><td></td><th scope="col">${esc(tr('Gagnés'))}</th><th scope="col">${esc(tr('Perdus'))}</th></tr></thead><tbody>${kinds.map(([t, v]) => `<tr><th scope="row">${esc(t)}</th><td>${number(v.won)}</td><td>${number(v.lost)}</td></tr>`).join('')}</tbody></table>`
-      + `<dl class="mfp-list">${facts.map(([t, v]) => `<div><dt>${esc(t)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${s.old ? `<p class="is-hint">${esc(fill(tr('Tout est compté depuis le {0}. Avant, seules vos victoires étaient connues.'), new Date(s.since).toLocaleDateString(MFI18N.getLang(), { day: 'numeric', month: 'long', year: 'numeric' })))}</p>` : ''}</section>`;
+    const facts = [[paintIcon('time') + esc(tr('Temps de jeu')), time(s.time)], [paintIcon('kills') + esc(tr('Créatures vaincues')), number(s.kills)], [paintIcon('tower') + esc(tr('Tours bâties')), number(s.towers)]].concat(best ? [[paintIcon('gate') + esc(tr('Panthéon favori')), FACTIONS[best].nom]] : []);
+    return `<section class="mfm-panel"><h2>${esc(tr('Vos combats'))}</h2><table><thead><tr><td></td><th scope="col">${paintIcon('victory')}${esc(tr('Gagnés'))}</th><th scope="col">${paintIcon('defeat')}${esc(tr('Perdus'))}</th></tr></thead><tbody>${kinds.map(([t, v]) => `<tr><th scope="row">${t}</th><td>${number(v.won)}</td><td>${number(v.lost)}</td></tr>`).join('')}</tbody></table>`
+      + `<dl class="mfp-list">${facts.map(([t, v]) => `<div><dt>${t}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${s.old ? `<p class="is-hint">${esc(fill(tr('Tout est compté depuis le {0}. Avant, seules vos victoires étaient connues.'), new Date(s.since).toLocaleDateString(MFI18N.getLang(), { day: 'numeric', month: 'long', year: 'numeric' })))}</p>` : ''}</section>`;
   }
 
   return {
@@ -37,7 +37,7 @@ const ProfileUI = (function () {
     /* End of a game: `x` is what MFProfile.over() returned. */
     gain: function (x) {
       if (!x || !(x.gain || x.embers)) return ''; const up = x.to.level > x.from.level, pc = (l) => (l.into / l.need * 100).toFixed(1) + '%';
-      return `<p class="mfm-xp${up ? ' is-up' : ''}"><b>${esc(up ? fill(tr('Niveau {0} atteint !'), x.to.level) : fill(tr('Niveau {0}'), x.to.level))}</b><i aria-hidden="true"><b style="--from:${up ? '0%' : pc(x.from)};width:${pc(x.to)}"></b></i>${x.gain ? `<span>${esc(fill(tr("+{0} d'expérience"), number(x.gain)))}</span>` : ''}${x.embers ? `<span>${esc(fill(tr('+{0} Braises'), number(x.embers)))}</span>` : ''}${up ? `<span>${esc(fill(tr('Points par deck : {0}'), x.to.level))}</span>` : ''}</p>`;
+      return `<p class="mfm-xp${up ? ' is-up' : ''}"><b>${esc(up ? fill(tr('Niveau {0} atteint !'), x.to.level) : fill(tr('Niveau {0}'), x.to.level))}</b><i aria-hidden="true"><b style="--from:${up ? '0%' : pc(x.from)};width:${pc(x.to)}"></b></i>${x.gain ? `<span>${paintIcon('xp')}${esc(fill(tr("+{0} d'expérience"), number(x.gain)))}</span>` : ''}${x.embers ? `<span>${paintIcon('ember')}${esc(fill(tr('+{0} Braises'), number(x.embers)))}</span>` : ''}${up ? `<span>${esc(fill(tr('Points par deck : {0}'), x.to.level))}</span>` : ''}</p>`;
     },
   };
 })();

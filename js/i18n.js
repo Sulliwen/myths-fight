@@ -4050,6 +4050,8 @@
     "Decks et Collection": "Decks and Collection",
     "En partie": "In battle",
     "Naissance": "Birth",
+    "Accueil et options": "Home and options",
+    "Profil et fin de partie": "Profile and end of game",
     /* DICT_EN_END */
   });
 
@@ -8010,6 +8012,8 @@
     "Decks et Collection": "卡组与收藏",
     "En partie": "对战中",
     "Naissance": "诞生",
+    "Accueil et options": "主页与选项",
+    "Profil et fin de partie": "档案与战斗结算",
     /* DICT_ZH_END */
   });
 
