@@ -1,9 +1,9 @@
 /* Codex (js3d/codex-ui.js): first page and guide ; the sheet and the numbers also serve the 3D gallery (gallery.css). Sizes are in --u, as in menus.css ; the cards are those of decks.css. */
 
 /* First page: one row of cards, all of one size */
-.is-codex .mfx-hub { --k: calc(var(--u) * 1); gap: calc(var(--k) * 34); }
+.is-codex .mfx-hub { --k: calc(var(--u) * .84); gap: calc(var(--k) * 34); }
 .mfx-hub .mfm-big { width: calc(var(--k) * 268); height: calc(var(--k) * 402); } .mfx-hub .mfm-big b { font-size: calc(var(--k) * 38); } .mfx-hub .mfm-big small { font-size: max(12px, calc(var(--k) * 18)); text-wrap: balance; }
-.mfx-hub .mfm-big:nth-child(3) { transform: translateY(calc(var(--k) * -8)) rotate(.8deg); } .mfx-hub .mfm-big:nth-child(4) { transform: translateY(calc(var(--k) * -20)) rotate(-1deg); } .mfx-hub .mfm-big:nth-child(5) { transform: rotate(3deg); }
+.mfx-hub .mfm-big:nth-child(3) { transform: translateY(calc(var(--k) * -8)) rotate(.8deg); } .mfx-hub .mfm-big:nth-child(4) { transform: translateY(calc(var(--k) * -20)) rotate(-1deg); } .mfx-hub .mfm-big:nth-child(5) { transform: translateY(calc(var(--k) * -8)) rotate(1deg); } .mfx-hub .mfm-big:nth-child(6) { transform: rotate(3deg); }
 
 /* Cards laid on a table: the chapters of the guide */
 .mfx-table-top { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 18); }
@@ -60,7 +60,7 @@
 /* Phone held sideways */
 @media (max-height: 540px) and (min-aspect-ratio: 4/5) {
   .is-guide .mfm-page { padding: 8px 0 10px; } .is-guide .mfm-page > main { margin-top: 8px; }
-  .is-codex .mfx-hub { --k: min(calc(100vw / 1600), calc(100vh / 560)); gap: calc(var(--k) * 28); } .is-codex .mfm-head { min-height: 0; } .mfx-hub .mfm-big b { font-size: max(14px, calc(var(--k) * 40)); }
+  .is-codex .mfx-hub { --k: min(calc(100vw / 1860), calc(100vh / 560)); gap: calc(var(--k) * 28); } .is-codex .mfm-head { min-height: 0; } .mfx-hub .mfm-big b { font-size: max(14px, calc(var(--k) * 40)); }
   .mfx-table-top { justify-content: safe center; overflow-y: auto; gap: 8px; } .mfx-lay { --w: 88px !important; gap: 8px 12px; width: 100% !important; padding: 6px 0; } .mfx-lay .mfd-card { padding: 7px; border-radius: 8px; } .mfx-lay .mfd-card > b.is-long { font-size: 12px; } .mfx-lay .mfd-pic i { font-size: 18px; }
   .mfx-face { gap: 14px; } .mfx-face article.mfd-card { width: 134px; height: 201px; padding: 10px 10px 14px; border-radius: 12px; } .mfx-face article .mfd-pic i { font-size: 26px; left: 9px; top: 9px; }
   .mfx-sheet { gap: 9px; padding: 12px 16px; }

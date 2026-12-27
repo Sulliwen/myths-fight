@@ -1409,7 +1409,7 @@ const gameKind = () => (world.duel ? 'duel' : world.trial ? 'epreuve' : world.tu
 /* The screen the player has in front of them, for the administrators (docs/21 « Connexions »). A new screen needs its words in PLACES (js3d/admin-ui.js). */
 const DURING = { '': 'jeu', attente: 'attente', pause: 'pause', fin: 'fin', epilogue: 'fin' };   // screens that belong to a game: followed by its kind
 function place() {
-  if (MFIntro.playing()) return 'film'; if (bestiaireOpen()) return 'galerie'; if (DeckLesson.learning()) return 'lecon';
+  if (MFIntro.playing()) return 'film'; if (bestiaireOpen()) return artGalleryOpen() ? 'art' : 'galerie'; if (DeckLesson.learning()) return 'lecon';
   const s = MFMenu.screen(), d = s === 'options' && inGame() ? 'pause' : MFUI.mode === 'menu' ? '' : DURING[s]; return d ? d + '-' + gameKind() : s;
 }
 function keepGame() { if (inGame() && modelsReady() && !MFReport.missing()) MFResume.save(world); }   // the page may be closing

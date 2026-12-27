@@ -2851,12 +2851,12 @@ function codexGuide() {
   ];
 }
 
-// Overlay Galerie 3D : iframe plein écran (viewer.html) par-dessus le canvas du jeu.
+// Overlay des deux galeries : iframe plein écran (viewer.html, la Galerie 3D, ou art.html, la Galerie d'art) par-dessus le canvas du jeu.
 // Partagé par les deux rendus (2D/3D) — la page viewer est autonome. Au Retour : revient au Codex.
-/* target: what to show first, as a link of viewer.html ('oly_hoplite@3', 'asg_thorfall') ; from: page of the Codex to come back to, '' for its first page. */
-let _galleryFrom = '';
-function openBestiaireOverlay(target, from) {
-  _galleryFrom = from || '';
+/* target: what to show first, as a link of viewer.html ('oly_hoplite@3', 'asg_thorfall') ; from: page of the Codex to come back to, '' for its first page ; page: 'art.html' for the art gallery. */
+let _galleryFrom = '', _galleryPage = 'viewer.html';
+function openBestiaireOverlay(target, from, page) {
+  _galleryFrom = from || ''; _galleryPage = page || 'viewer.html';
   if (typeof document === 'undefined') return;
   let ov = document.getElementById('mf-bestiaire-overlay');
   if (!ov) {
@@ -2865,7 +2865,6 @@ function openBestiaireOverlay(target, from) {
     ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#0c1020;display:none;';
     const frame = document.createElement('iframe');
     frame.id = 'mf-bestiaire-frame';
-    frame.title = tr('Galerie 3D');
     frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;';
     const back = document.createElement('div');   // the same two signs as on the pages of the menu
     back.id = 'mf-bestiaire-back';
@@ -2878,11 +2877,11 @@ function openBestiaireOverlay(target, from) {
   const frame = document.getElementById('mf-bestiaire-frame');
   // Rafraîchit les libellés à CHAQUE ouverture (la langue a pu changer à chaud entre deux ouvertures,
   // l'overlay étant créé une seule fois) → les deux boutons suivent la langue active.
-  frame.title = tr('Galerie 3D');
+  frame.title = _galleryPage === 'art.html' ? tr("Galerie d'art") : tr('Galerie 3D');
   const back = document.getElementById('mf-bestiaire-back');
   if (back) back.innerHTML = MFMenu.nav();
   // (re)charge le viewer à chaque ouverture (état frais)
-  frame.src = 'viewer.html?t=' + Date.now() + (window.MF_V || '').replace('?', '&') + (target ? '#' + target : '');   // a new address each time: a change of target alone would not reload the page
+  frame.src = _galleryPage + '?t=' + Date.now() + (window.MF_V || '').replace('?', '&') + (target ? '#' + target : '');   // a new address each time: a change of target alone would not reload the page
   ov.style.display = 'block';
 }
 function bestiaireOpen() {
@@ -2890,7 +2889,11 @@ function bestiaireOpen() {
   const ov = document.getElementById('mf-bestiaire-overlay');
   return !!ov && ov.style.display !== 'none';
 }
+const openArtGallery = () => openBestiaireOverlay('', '', 'art.html'), artGalleryOpen = () => bestiaireOpen() && _galleryPage === 'art.html';
+/* The art gallery plays its own music: that of the game is silent meanwhile (js3d/art-gallery.js). */
+function galleryHush(on) { Sound.hush(on); }
 function closeBestiaireOverlay() {
+  galleryHush(false);
   if (typeof document === 'undefined') return;
   const ov = document.getElementById('mf-bestiaire-overlay');
   if (ov) {
@@ -3386,11 +3389,11 @@ const Sound = (function () {
     return tk.root * SEMI(tk.scale[d] + 12 * o);
   }
   const left = {};                    // menus and cards room: where their music was left, { i, t }, so that going from one to the other does not start it over
-  let mus = null, ducked = false;     // piste courante : { name, kind:'proc'|'file', gain, ... }
+  let mus = null, ducked = false, hushed = false;     // piste courante : { name, kind:'proc'|'file', gain, ... }
 
   function applyMusVol() {
     if (!musBus) return;
-    const target = muted ? 0 : (ducked ? MUSIC_VOL * 0.4 : MUSIC_VOL);
+    const target = muted || hushed ? 0 : (ducked ? MUSIC_VOL * 0.4 : MUSIC_VOL);
     musBus.gain.setTargetAtTime(target, now(), 0.15);
   }
   /* The themes of a match all begin 5 to 9 dB under their own average: they are lifted at first, then brought back as they grow. À équilibrer. */
@@ -3509,6 +3512,7 @@ const Sound = (function () {
     toggleMute: toggleMute,
     isMuted: function () { return muted; },
     setVolume: setVolume,
+    hush: function (on) { hushed = !!on; applyMusVol(); },   // silences the music only, whatever the settings
     getVolume: function () { return vol; },
     musicFor: musicFor,
     // Rejoue immédiatement la musique de menu (après changement de thème dans Options).

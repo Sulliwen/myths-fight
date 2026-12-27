@@ -600,7 +600,7 @@ const MFMenu = (function () {
     else if (name === 'level') { ui.difficulty = id; paint(); }
     else if (name === 'play' && MFProgress.unlocked('ia') && !factionLocked(god) && !shut(god)) start(god, ui.difficulty, AI_LEVELS[ui.difficulty].randomFoe ? '' : foe);
     // Inner screens (3D)
-    else if (name === 'entry') { if (id === 'bestiaire') openBestiaireOverlay(); else { if (ui.mode === 'codex') { page = 0; CodexUI.reset(); } ui.codexPage = id; ui.mode = 'codextext'; } }
+    else if (name === 'entry') { if (id === 'bestiaire') openBestiaireOverlay(); else if (id === 'art') openArtGallery(); else { if (ui.mode === 'codex') { page = 0; CodexUI.reset(); } ui.codexPage = id; ui.mode = 'codextext'; } }
     else if (name === 'film') MFIntro.replay();
     else if (name === 'page') { page += +id; paint(); }
     else if (name === 'goto') { page = +id; paint(); }

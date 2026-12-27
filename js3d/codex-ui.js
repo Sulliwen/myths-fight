@@ -21,7 +21,7 @@ const CodexUI = (function () {
   function hub() {   // cards of one size: what is looked at and read, then what is played again
     const card = (act, id, art, name, note) => `<button type="button" class="mfm-big" data-act="${act}" data-id="${id}"><span class="mfm-card"><span class="mfm-pic">${img(ART + art)}</span><b>${esc(name)}</b><small>${esc(note)}</small></span></button>`;
     return `<div class="mfm-bg">${img(ART + 'bg-codex.jpg')}</div><div class="mfm-fade"></div><div class="mfm-page">${head(tr('Codex'))}<main class="mfm-trio mfx-hub">`
-      + card('entry', 'bestiaire', 'card-galerie.jpg', tr('Galerie 3D'), tr('Créatures, bâtiments et pouvoirs')) + card('entry', 'histoire', 'card-histoire.jpg', tr('Histoire'), tr('Le monde et le choc des panthéons'))
+      + card('entry', 'bestiaire', 'card-galerie.jpg', tr('Galerie 3D'), tr('Créatures, bâtiments et pouvoirs')) + card('entry', 'art', 'card-art.jpg', tr("Galerie d'art"), tr('Esquisses, peintures et musiques')) + card('entry', 'histoire', 'card-histoire.jpg', tr('Histoire'), tr('Le monde et le choc des panthéons'))
       + card('entry', 'guide', 'card-guide.jpg', tr('Guide'), tr('Les règles, les cartes et les commandes')) + card('film', '', 'card-film.jpg', tr('Prologue'), tr("Le film d'ouverture"))
       + (MFProgress.inMenu('intro') ? '' : card('mode', 'intro', 'card-intro.jpg', tr('Introduction'), tr("Rejouer la leçon d'Athéna"))) + '</main></div>';   // the lesson has left the main menu
   }
