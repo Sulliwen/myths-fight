@@ -57,6 +57,7 @@ const CodexUI = (function () {
     { art: 'card-multi.jpg', title: () => tr('Composer un deck'), body: () => `<p>${esc(tr('Un deck ne sert qu\'un ciel, et chaque peuple a sa spécialité.'))}</p><dl>${FACTION_MENU_IDS.map((id) => `<dt>${esc(FACTIONS[id].nom)} · ${esc(tr(FACTIONS[id].specialty.nom))}</dt><dd>${esc(specialtyText(id))}</dd>`).join('')}</dl>` + list([
       fill(tr('Un deck compte {0} cartes : {1} de Terre et {1} de Ciel.'), DECK_RULES.pile * 2, DECK_RULES.pile),
       fill(tr("Une carte y figure {0} fois au plus. Un deck n'a qu'une carte de rang VII. Un artefact y figure une fois par niveau de sa carte, et un deck en compte {1} au plus."), DECK_RULES.copies, DECK_RULES.artefacts),
+      fill(tr('Bienfaits et Fléaux vont dans la Terre : {0} de chaque carte, et {1} en tout au plus.'), DECK_RULES.influence, DECK_RULES.influences),
       fill(tr('Les pouvoirs divins forment une pioche à part, de {0} cartes au plus, {1} pour Svarga, une seule de chaque.'), CFG.cards.divine.slots, divineRoom('svarga')),
       tr('Un rang manquant bloque la lignée : sans carte de rang IV, celle de rang V ne servira jamais.'),
       tr('Le deck a autant de points que le niveau de votre profil. Une carte en reçoit au plus autant que son propre niveau.'),
@@ -88,6 +89,8 @@ const CodexUI = (function () {
       fill(tr('Au Sanctuaire, l\'or monte chaque pouvoir posé jusqu\'au niveau {0}, réduit la recharge de tous et agrandit la réserve de Faveur.'), CFG.powerUp.maxLvl),
       tr("Certains pouvoirs restent actifs, et boivent la Faveur tant que vous ne les éteignez pas."),
       fill(tr("Un artefact se pose sur une demeure, pour {0} or. Toute la lignée en profite."), CFG.cards.artefactCost),
+      fill(tr('Un Bienfait aide une de vos demeures, un Fléau frappe une demeure ennemie, pendant un moment et pour {0} or. Une demeure ne porte qu’un effet à la fois. Après un Fléau, elle est protégée {1} s.'), CFG.cards.influence.cost, CFG.cards.influence.ward),
+      tr('Bienfaits et Fléaux viennent des lots du hasard de la Cartomancienne, et montent de niveau quand vous les jouez. Pour l’instant, seuls Olympe et Asgard en ont.'),
       fill(tr("Posées en partie, les cartes de pouvoir et d'artefact montent de niveau, jusqu'au niveau {0}."), PLAYED_CARD.levels.length),
       fill(tr('Chaque niveau de sa carte rend un pouvoir {0} % moins cher en Faveur et plus rapide à revenir. Chaque niveau d\'un artefact permet un exemplaire de plus, pour une autre lignée.'), pct(CFG.cards.powerLevel))]) + go('codex-powers', '', tr('Voir les pouvoirs')) },
     { art: 'card-sable.jpg', title: () => tr('Modes de jeu'), body: () => `<dl>${[

@@ -5,9 +5,9 @@
  *
  * A player only has cards when `p.cards` exists (makeWorld with opts.cards). Without it, every rule of
  * sim.js is unchanged. Every card of the deck is always in exactly one place: a pile, a discard, the
- * hand, under a building (`b.cards`, or `b.artefact`), in the divine pile or in a divine slot (`p.cards.divine`).
+ * hand, under a building (`b.cards`, or `b.artefact`), in the divine pile or in a divine slot (`p.cards.divine`). A boon or a bane goes to the discard as soon as it is played: the building only remembers its effect (`b.sway`).
  *
- * card = { uid, kind, ref, rank } ; ref = building id (js/data.js BUILDING_DEFS), a dwelling or a tower, power index for a 'pouvoir', or key of ARTEFACTS ; rank for a 'rang'.
+ * card = { uid, kind, ref, rank } ; ref = building id (js/data.js BUILDING_DEFS), a dwelling or a tower, power index for a 'pouvoir', or key of ARTEFACTS or of INFLUENCES ; rank for a 'rang' ; lv, level of the card, for a 'pouvoir' or an 'influence'.
  * ===================================================================== */
 
 /* pile: where the card is drawn from; target: what it is played on. One card per lineage AND per rank (docs/18), towers included:
@@ -18,9 +18,10 @@ const CARD_KINDS = {
   rang:     { pile: 'ciel',  target: 'batiment' },
   pouvoir:  { pile: 'divin', target: 'support' },   // never in the hand: see the divine draw
   artefact: { pile: 'ciel',  target: 'batiment' },
+  influence: { pile: 'terre', target: 'batiment' },   // « Bienfaits et Fléaux »
 };
 const CARD_PILES = ['terre', 'ciel'];
-/* The Earth holds the Mortal ranks (1 and 2), the Sky everything above and the artefacts. The powers have a pile of their own. */
+/* The Earth holds the Mortal ranks (1 and 2), the boons and the banes, the Sky everything above and the artefacts. The powers have a pile of their own. */
 function cardPile(card) { return card.rank === 2 ? 'terre' : CARD_KINDS[card.kind].pile; }
 
 function shuffleCards(list, rng) {
@@ -34,7 +35,7 @@ function initCards(p, seed, lines) {
   if (!deck) return false;
   const c = { deck: deck, rng: makeRNG(((seed || 1) ^ 0x5CA7D) >>> 0), piles: { terre: [], ciel: [], divin: [] }, discard: { terre: [], ciel: [] }, hand: [], divine: { t: 0, drawn: 0, slots: Array(divineRoom(p.faction)).fill(null) }, placed: [], next: 'terre', drawT: CFG.cards.drawEvery, bought: 0 };
   let uid = 0;
-  for (const line of deck) for (let i = 0; i < line.n; i++) c.piles[cardPile(line)].push(Object.assign({ uid: ++uid, kind: line.kind, ref: line.ref, rank: line.rank }, line.kind === 'pouvoir' ? { lv: line.lv || 1 } : {}));
+  for (const line of deck) for (let i = 0; i < line.n; i++) c.piles[cardPile(line)].push(Object.assign({ uid: ++uid, kind: line.kind, ref: line.ref, rank: line.rank }, line.kind === 'pouvoir' || line.kind === 'influence' ? { lv: line.lv || 1 } : {}));
   p.unlocked = p.unlocked.map(() => false);   // with cards, no power is open before its card is laid
   for (const pile of CARD_PILES) shuffleCards(c.piles[pile], c.rng);
   p.cards = c;
@@ -154,25 +155,44 @@ function burnCard(p, uid) {
 function cardCost(p, card) {
   const K = CARD_KINDS[card.kind];
   if (card.kind === 'artefact') return CFG.cards.artefactCost;
+  if (card.kind === 'influence') return CFG.cards.influence.cost;
   if (K.target === 'sol') return BUILDING_DEFS[card.ref].cost;
   return K.target === 'batiment' ? evolveCost(p, card.ref, card.rank) : 0;
 }
+
+/* --- Boons and banes (docs/18, INFLUENCES in js/data.js) ---
+ * One effect at a time on a building: b.sway = { ref, lv, side (who played it), dur, left } ; a boon wipes out a bane, and the other way round. b.ward: seconds during which no bane can be laid, after one. */
+function swayTargets(world, p, card) {
+  const I = INFLUENCES[card.ref], free = (b) => !(b.sway && INFLUENCES[b.sway.ref].bane === I.bane) && !(I.bane && b.ward > 0);
+  return world.buildings.filter((b) => !b.dead && b.type === I.on && (b.side !== p.side) === I.bane && free(b) && seenBy(world, p.side, b));
+}
+/* Seconds this card would last on this building. */
+function swayTime(card, b) { const C = CFG.cards.influence; return influenceLevel(card.ref, card.lv).dur * (INFLUENCES[card.ref].bane && b.rankNum >= C.highRank ? C.highShare : 1); }
+function endSway(b) { if (INFLUENCES[b.sway.ref].bane) b.ward = CFG.cards.influence.ward; b.sway = null; }
+function layInfluence(p, card, b) { if (b.sway) endSway(b); const t = swayTime(card, b); b.sway = { ref: card.ref, lv: card.lv || 1, side: p.side, dur: t, left: t }; }
+/* One step, for every building (js/sim.js). */
+function updateSway(b, dt) { if (b.sway) { if ((b.sway.left -= dt) <= 0) endSway(b); } else if (b.ward > 0) b.ward = Math.max(0, b.ward - dt); }
+/* Speed at which a dwelling makes its creatures: 1 as usual, 0 when it is stopped. */
+function swayPace(b) { return b.sway ? influenceLevel(b.sway.ref, b.sway.lv).pace : 1; }
+/* Seconds before the next birth, counting the effect and its end. */
+function birthIn(b) { const k = swayPace(b), t = b.spawnTimer, S = b.sway; return !S ? t : k > 0 && t <= S.left * k ? t / k : S.left + t - S.left * k; }
 
 /* Buildings that can receive this card. A rank: same lineage, or same tower, exactly one rank below. An artefact: a dwelling whose creature can carry it, without one yet, and whose lineage does not have this one. */
 function cardTargets(world, p, card) {
   const K = CARD_KINDS[card.kind];
   if (K.target !== 'batiment' || p.guest) return [];
+  if (card.kind === 'influence') return swayTargets(world, p, card);
   if (card.kind === 'artefact') return world.buildings.filter(b => !b.dead && b.side === p.side && b.type === 'recruit' && !b.artefact && canCarry(card.ref, b.creatureId) && artefactsOf(world, p.side, b.creatureId).indexOf(card.ref) < 0);
   return world.buildings.filter(b => !b.dead && b.side === p.side && b.defId === card.ref && b.rankNum === card.rank - 1);
 }
 
-const hasRank = (card) => card.kind !== 'pouvoir' && card.kind !== 'artefact';
+const hasRank = (card) => card.kind !== 'pouvoir' && card.kind !== 'artefact' && card.kind !== 'influence';
 const isTowerCard = (card) => hasRank(card) && BUILDING_DEFS[card.ref].type === 'tower';
-const NO_TOWER = { why: 'Aucune tour au bon rang' }, NO_DWELLING = { why: 'Aucune demeure de cette lignée au bon rang' }, NO_CARRIER = { why: 'Aucune demeure ne peut le porter' };
+const NO_TOWER = { why: 'Aucune tour au bon rang' }, NO_DWELLING = { why: 'Aucune demeure de cette lignée au bon rang' }, NO_CARRIER = { why: 'Aucune demeure ne peut le porter' }, NO_FOE_HOME = { why: 'Aucune demeure ennemie à frapper' }, NO_HOME = { why: 'Aucune demeure à aider' };
 /* Icon of what blocks a card, beside its cost (docs/07 « Carte injouable »). 'gold' has none: the cost turns red. */
-const BLOCKED_ICONS = { [NO_DWELLING.why]: 'noDwelling', [NO_TOWER.why]: 'noTower', [NO_CARRIER.why]: 'noCarrier', 'Quota du rang visé atteint': 'quota', 'Quota de ce rang atteint': 'quota', "Pas assez d'or": 'gold' };
+const BLOCKED_ICONS = { [NO_DWELLING.why]: 'noDwelling', [NO_TOWER.why]: 'noTower', [NO_CARRIER.why]: 'noCarrier', [NO_FOE_HOME.why]: 'noDwelling', [NO_HOME.why]: 'noDwelling', 'Quota du rang visé atteint': 'quota', 'Quota de ce rang atteint': 'quota', "Pas assez d'or": 'gold' };
 const blockedIcon = (why) => (why ? BLOCKED_ICONS[why] || 'padlock' : '');
-const noTarget = (card) => (card.kind === 'artefact' ? NO_CARRIER : isTowerCard(card) ? NO_TOWER : NO_DWELLING).why;
+const noTarget = (card) => (card.kind === 'artefact' ? NO_CARRIER : card.kind === 'influence' ? (INFLUENCES[card.ref].bane ? NO_FOE_HOME : NO_HOME) : isTowerCard(card) ? NO_TOWER : NO_DWELLING).why;
 
 /* Why this card cannot be played anywhere right now, or null. */
 function cardBlocked(world, p, card) {
@@ -185,7 +205,7 @@ function cardBlocked(world, p, card) {
   return p.gold < cardCost(p, card) ? "Pas assez d'or" : null;
 }
 
-/* A power or an artefact has served in this game: its card gains mastery at the end (js/decks.js). */
+/* A power, an artefact, a boon or a bane has served in this game: its card gains mastery at the end (js/decks.js). */
 function laid(p, card) { p.tally.laid[card.kind + '.' + card.ref] = 1; }
 
 /* Plays a card of the hand. target = { x, y, facing } (ground) or { b } (building).
@@ -204,6 +224,7 @@ function playCard(world, p, uid, target) {
   }
   if (cardTargets(world, p, card).indexOf(target.b) < 0) return { ok: false, why: noTarget(card) };
   if (card.kind === 'artefact') { p.gold -= cardCost(p, card); target.b.artefact = card; laid(p, card); takeFromHand(p, card); return { ok: true, b: target.b }; }
+  if (card.kind === 'influence') { p.gold -= cardCost(p, card); layInfluence(p, card, target.b); laid(p, card); takeFromHand(p, card); discardCard(p, card); return { ok: true, b: target.b, sway: card.ref }; }
   const r = evolveBuilding(world, p, target.b, true);
   if (!r.ok) return r;
   target.b.cards.push(card); takeFromHand(p, card);

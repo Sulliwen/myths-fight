@@ -179,12 +179,13 @@ const Duel = (function () {
 
   /* --- Match --- */
   /* A deck received from the other computer: only cards of its pantheon, two full piles, and its divine pile. Everyone is lent the first wonder of their pantheon. */
+  const levelIn = (deck, key) => Math.max(1, Math.min(PLAYED_CARD.levels.length, ...deck.filter((l) => cardKey(l) === key).map((l) => l.lv | 0)));   // of a boon or a bane, within what exists
   function lines(p) {
     if (!p || !Object.prototype.hasOwnProperty.call(CARD_DECKS, p.faction) || !Array.isArray(p.deck)) return null;
     const n = {}, size = { terre: 0, ciel: 0 }; for (const l of p.deck) { if (!l) return null; const k = cardKey(l); n[k] = (n[k] || 0) + (l.n | 0); }
-    const out = cardsOf(p.faction).filter((c) => c.kind !== 'pouvoir' && n[c.key] > 0).map((c) => ({ kind: c.kind, ref: c.ref, rank: c.rank, n: Math.min(c.max, n[c.key]) }));
+    const out = cardsOf(p.faction).filter((c) => c.kind !== 'pouvoir' && n[c.key] > 0).map((c) => Object.assign({ kind: c.kind, ref: c.ref, rank: c.rank, n: Math.min(c.max, n[c.key]) }, c.kind === 'influence' ? { lv: levelIn(p.deck, c.key) } : {}));
     for (const l of out) size[cardPile(l)] += l.n;
-    if (out.reduce((t, l) => t + (l.kind === 'artefact' ? l.n : 0), 0) > DECK_RULES.artefacts) return null;
+    const many = (kind) => out.reduce((t, l) => t + (l.kind === kind ? l.n : 0), 0); if (many('artefact') > DECK_RULES.artefacts || many('influence') > DECK_RULES.influences) return null;
     return size.terre === DECK_RULES.pile && size.ciel === DECK_RULES.pile ? out.concat(divineLines(p.faction, p.deck, divineRoom(p.faction))) : null;
   }
   function begin(m) {

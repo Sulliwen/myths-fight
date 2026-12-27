@@ -3424,9 +3424,11 @@ function updateWorld(world, dt) {
   for (const b of world.buildings) {
     if (b.dead) continue;
     b.flash = Math.max(0, b.flash - dt);
+    if (b.sway || b.ward) updateSway(b, dt);   // Bienfaits et Fléaux (docs/18, js/cards.js)
     if (b.type === 'recruit') {
-      if (!b.paused) {   // production interrompue par le joueur → timer gelé (reprend où il en était)
-        b.spawnTimer -= dt;
+      const pace = b.sway ? swayPace(b) : 1;
+      if (!b.paused && pace > 0) {   // production interrompue par le joueur → timer gelé (reprend où il en était)
+        b.spawnTimer -= dt * pace;
         // Muster (docs/04) : musterSize>0 → l'unité produite est RETENUE (b.reserve++) au lieu de sortir.
         if (b.spawnTimer <= 0) { b.spawnTimer += b.interval; if (b.musterSize > 0) b.reserve++; else spawnUnit(world, b); }
       }

@@ -313,6 +313,9 @@ const CFG = {
     divine: { at: [60, 240, 420, 600, 780, 960], slots: 5 },
     powerLevel: 0.2,                              // par niveau de la carte d'un pouvoir au-dessus du premier : part de Faveur et de recharge en moins
     artefactCost: 200,                            // or pour poser un artefact sur une demeure
+    // Bienfaits et Fléaux (INFLUENCES) : prix en or ; ward = secondes pendant lesquelles un bâtiment qui sort d'un Fléau ne peut pas en recevoir un autre ;
+    // sur une demeure de rang highRank ou plus, un Fléau ne dure que highShare de son temps, pour laisser jouer les hauts rangs.
+    influence: { cost: 100, ward: 60, highRank: 6, highShare: 0.5 },
   },
   demolishRefund: 0.5,                                          // part de l'or investi rendue au sacrifice d'un bâtiment « à équilibrer »
   bounty: { 1: 2, 2: 3, 3: 4, 4: 6, 5: 8, 6: 11, 7: 15 },   // or gagné en tuant une créature ennemie, par rang, pour une demeure à 100 or ; en proportion du prix de sa demeure (bountyOf, js/sim.js) « à équilibrer »
@@ -591,7 +594,7 @@ const CFG = {
  *   castPad    : délai imposé après un lancer de pouvoir (s)
  *   points     : points de caractéristique de ses lignées, en part de ceux du joueur (docs/17)
  *   deck       : son deck, dans une partie avec cartes (docs/18) : copies des cartes de rang 1 à 7 pour chacune de ses lignées,
- *                tirées au sort à chaque partie, puis pour sa tour, rangs de son premier prodige, autres pouvoirs (divineRoom cartes au plus) et artefacts. Mêmes règles que le joueur (DECK_RULES).
+ *                tirées au sort à chaque partie, puis pour sa tour, rangs de son premier prodige, autres pouvoirs (divineRoom cartes au plus), artefacts, Bienfaits et Fléaux de son panthéon ([copies, niveau]). Mêmes règles que le joueur (DECK_RULES).
  * ===================================================================== */
 const AI_BUILD_BASE = [2.4, 4.2];   // cadence de construction à 100 % (Mythique) — ai.js la divise par difficulty
 const AI_POWER_FROM = 3, AI_POWER_SHARE = 0.4, AI_POWER_MAX = 2;   // rang de demeure à partir duquel l'IA met de côté pour un pouvoir divin, part de son revenu, achats au plus par partie. « à équilibrer »
@@ -606,13 +609,13 @@ const AI_LEVELS = {
     nom: 'Mythique', desc: "Difficulté moyenne (8 %) : s'arrête au premier rang Mythique, lance des pouvoirs divins.",
     difficulty: 0.35, cardPace: 0.08, evolve: 3, sanctuary: false, points: 0.75,
     cast: true, castMin: 8, castWait: 2.0, castPad: 4.0, rhythm: 0.6,   // a big crowd only: her powers are what makes her hard (docs/18)
-    deck: { lines: [[5, 2, 4, 3], [4, 2, 3, 3], [3, 1, 3, 3]], tower: [2, 1, 1], ranks: 1, powers: 1 },
+    deck: { lines: [[5, 2, 4, 3], [4, 2, 3, 3], [3, 1, 3, 3]], tower: [2, 1, 1], ranks: 1, powers: 1, influence: [1, 1] },
   },
   mythique: {
     nom: 'Divine', desc: 'Difficulté maximale (100 %) : build soutenu, 1 Légendaire, sorts agressifs.',
     randomFoe: true, difficulty: 1.0, evolve: 7, sanctuary: true, points: 1,
     cast: true, castMin: 4, castWait: 1.5, castPad: 4.0, rhythm: 0.85,
-    deck: { lines: [[4, 3, 4, 2, 2, 1, 1], [3, 2, 2, 2, 1], [2, 1, 2, 2], [1, 1]], tower: [3], ranks: 3, powers: 6, artefacts: 1 },
+    deck: { lines: [[4, 3, 4, 2, 2, 1, 1], [3, 2, 2, 2, 1], [2, 1, 2, 2], [1, 1]], tower: [3], ranks: 3, powers: 6, artefacts: 1, influence: [2, 2] },
   },
 };
 const AI_TOWERS_PRESSED = 2;   // tours qu'une IA débordée pose avant toute autre carte. « à équilibrer »
@@ -1909,8 +1912,29 @@ function artefactText(id) {
       : put(tr('Chaque coup touche aussi les ennemis autour de la cible, pour {0} % de ses dégâts.'), pct(A.splash.share)),
   ];
 }
-/* Règles d'un deck composé par le joueur (docs/18, js/decks.js) : cartes par pioche, copies par carte, cartes de rang 7, copies d'un pouvoir ou d'un artefact à son plus haut niveau (PLAYED_CARD), artefacts en tout, et decks par panthéon. « à équilibrer » */
-const DECK_RULES = { pile: 20, copies: 5, divine: 1, artefact: 3, artefacts: 6, maxDecks: 4, nameMax: 18, starterName: { olympe: 'Première phalange', khemet: 'Première crue', asgard: 'Premier hiver', svarga: 'Première aube' } };
+/* Bienfaits et Fléaux (docs/18 « Bienfaits et Fléaux ») : un geste tiré d'un mythe, posé un moment sur un bâtiment. Chaque carte est réservée à son panthéon. « à équilibrer »
+ * from : son panthéon ; bane : true = Fléau, sur un bâtiment ennemi ; false = Bienfait, sur un des siens ; on : type de bâtiment ;
+ * levels : par niveau de la carte, pace = vitesse de production (1 = normale, 0 = arrêt), dur = secondes. */
+const INFLUENCES = {
+  toile:  { nom: 'Toile de Pénélope',   from: 'olympe', bane: true,  on: 'recruit', levels: [{ pace: 0.6, dur: 45 }, { pace: 0.4, dur: 60 }, { pace: 0, dur: 60 }] },
+  festin: { nom: 'Festin des Einherjar', from: 'asgard', bane: false, on: 'recruit', levels: [{ pace: 1.4, dur: 45 }, { pace: 1.6, dur: 60 }, { pace: 2, dur: 60 }] },
+};
+/* Its picture among the painted icons: a creature slowed down, or a birth. */
+function influenceIcon(id) { return INFLUENCES[id].bane ? 'slowed' : 'birth'; }
+function influenceKind(id) { return INFLUENCES[id].bane ? tr('Fléau') : tr('Bienfait'); }
+function influencesFor(faction) { return Object.keys(INFLUENCES).filter((id) => INFLUENCES[id].from === faction); }
+function influenceArt(id) { return 'assets/ui/cards/influence-' + id + '.jpg'; }
+const influenceLevel = (id, lv) => { const L = INFLUENCES[id].levels; return L[Math.max(1, Math.min(L.length, lv | 0)) - 1]; };
+/* What it does at this level, in the player's language: where it goes, then its effect. The numbers come from INFLUENCES. */
+function influenceText(id, lv) {
+  const I = INFLUENCES[id], L = influenceLevel(id, lv), put = (s, a, b) => s.replace('{0}', a).replace('{1}', b).replace(/ (?=[%s]( |,|\.|$))/g, '\u00a0');
+  return [I.bane ? tr('Sur une demeure ennemie') : tr('Sur une de vos demeures'),
+    L.pace === 0 ? put(tr('Elle ne produit plus rien pendant {0} s.'), L.dur, '')
+      : L.pace === 2 ? put(tr('Elle produit deux fois plus vite pendant {0} s.'), L.dur, '')
+      : put(I.bane ? tr('Elle produit {0} % moins vite pendant {1} s.') : tr('Elle produit {0} % plus vite pendant {1} s.'), Math.round(Math.abs(L.pace - 1) * 100), L.dur)];
+}
+/* Règles d'un deck composé par le joueur (docs/18, js/decks.js) : cartes par pioche, copies par carte, cartes de rang 7, copies d'un pouvoir ou d'un artefact à son plus haut niveau (PLAYED_CARD), artefacts en tout, copies d'un Bienfait ou d'un Fléau, et leur nombre en tout, et decks par panthéon. « à équilibrer » */
+const DECK_RULES = { pile: 20, copies: 5, divine: 1, artefact: 3, artefacts: 6, influence: 2, influences: 4, maxDecks: 4, nameMax: 18, starterName: { olympe: 'Première phalange', khemet: 'Première crue', asgard: 'Premier hiver', svarga: 'Première aube' } };
 /* Characteristic points (docs/17 « Les points de caractéristique »): a point is one level (CFG.statUpgrade.step) of a characteristic, for free, on the buildings that stand at the rank of the card it is placed on, towers included.
  * A deck has as many points as the level of the player's profile (js/profile.js) ; a card takes as many as its own level, 1 at first, one more each time identical cards are united.
  * levelMax: of a card ; each: points in one characteristic ; base: levels every building has in a match with cards, on both sides, on top of the points.
@@ -2130,10 +2154,10 @@ const CARD_PORTRAITS = { base: [1, 1, 3, 3, 5, 5, 7], tower: [1, 1, 3, 3, 3, 3, 
   oly_gorgone: [1, 1, 3, 4, 5, 5, 7], khe_bia: [1, 2, 3, 4, 5, 6, 7], asg_loup: [1, 2, 3, 3, 5, 6, 7], asg_draugr: [1, 2, 3, 4, 5, 5, 7] };
 function cardPortraits(ref) { return CARD_PORTRAITS[ref] || (BUILDING_DEFS[ref].type === 'tower' ? CARD_PORTRAITS.tower : CARD_PORTRAITS[BUILDING_DEFS[ref].faction] || CARD_PORTRAITS.base); }
 /* Collection et lots de la Cartomancienne (docs/17 « Contre l'IA », js/decks.js). « à équilibrer »
- * faction : prix d'un nouveau panthéon, avec tout son deck de départ ; cards : cartes par lot ; odds : chances (%) des rangs 1 à 6, plus de hauts rangs au hasard (any), plus de Mortels dans une lignée choisie (chosen) ; burn : Braises
+ * influence : chance (%) qu'une carte d'un lot du hasard soit un Bienfait ou un Fléau d'un ciel ouvert ; faction : prix d'un nouveau panthéon, avec tout son deck de départ ; cards : cartes par lot ; odds : chances (%) des rangs 1 à 6, plus de hauts rangs au hasard (any), plus de Mortels dans une lignée choisie (chosen) ; burn : Braises
  * rendues par carte brûlée, rang 1 à 6 (toujours moins que son prix, sinon l'autel fabriquerait des Braises) ; towers : Tours de rang 1 au départ ; fuse : cartes identiques à réunir pour une
  * carte du rang suivant, jusqu'au rang 6 ; loot : cartes piochées dans la Terre du vaincu (rangs 1 et 2), pour toute victoire, Sanctuaire intact, ou terres jamais atteintes. */
-const LOTS = { embers: 200, towers: 5, cards: 5, any: 100, chosen: 250, faction: 1100, odds: { any: [40, 25, 18, 10, 5, 2], chosen: [52, 33, 9, 3, 2, 1] }, burn: [5, 5, 10, 10, 20, 30], fuse: 3,
+const LOTS = { embers: 200, towers: 5, cards: 5, any: 100, chosen: 250, influence: 8, faction: 1100, odds: { any: [40, 25, 18, 10, 5, 2], chosen: [52, 33, 9, 3, 2, 1] }, burn: [5, 5, 10, 10, 20, 30], fuse: 3,
   win: 60, loss: 25, lossAfter: 360, ai: { debutant: 0.5, mortelle: 0.75, mythique: 1 }, loot: [1, 2, 3],
   conquest: { level: 'mythique', wins: 3 } };   // a closed pantheon opens for free once its people has been beaten that many times at that level of the AI (docs/17)
 /* Experience of the player (docs/22, js/profile.js). ai: a game against the AI, times LOTS.ai of its level ; duel: online ; after: seconds a lost game must last to count (a duel given up too) ; trial: once its power is won, or lost after `after` s ;
@@ -2766,6 +2790,7 @@ const I18N_SRC = (function captureFrenchSource() {
     gameModes: GAME_MODES.map(function (m) { return m.nom; }),
     upcomingSkies: UPCOMING_SKIES.map(function (u) { return { nom: u.nom, lieu: u.lieu }; }),
     artefacts: (function () { const r = {}; for (const id in ARTEFACTS) r[id] = ARTEFACTS[id].nom; return r; })(),
+    influences: (function () { const r = {}; for (const id in INFLUENCES) r[id] = INFLUENCES[id].nom; return r; })(),
     keybinds: KEYBIND_DEFS.map(function (k) { return k.label; }),
     atk: copyVals(ATK_LABELS), arm: copyVals(ARM_LABELS),
     statIcons: copyLabels(STAT_ICONS), powerIcons: copyLabels(POWER_ICONS),
@@ -2820,6 +2845,7 @@ function localizeData() {
   for (let i = 0; i < GAME_MODES.length; i++) GAME_MODES[i].nom = tr(S.gameModes[i]);
   for (let i = 0; i < UPCOMING_SKIES.length; i++) { UPCOMING_SKIES[i].nom = tr(S.upcomingSkies[i].nom); UPCOMING_SKIES[i].lieu = tr(S.upcomingSkies[i].lieu); }
   for (const id in ARTEFACTS) ARTEFACTS[id].nom = tr(S.artefacts[id]);
+  for (const id in INFLUENCES) INFLUENCES[id].nom = tr(S.influences[id]);
   for (let i = 0; i < KEYBIND_DEFS.length; i++) KEYBIND_DEFS[i].label = tr(S.keybinds[i]);
   for (const k in ATK_LABELS) ATK_LABELS[k] = tr(S.atk[k]);
   for (const k in ARM_LABELS) ARM_LABELS[k] = tr(S.arm[k]);
@@ -3616,6 +3642,8 @@ const Sound = (function () {
       }
       hit(t, { f: 3000, f2: 1200, q: 0.7, vol: 0.05, dur: 0.5, ftype: 'bandpass' });
     },
+    /* A boon or a bane is laid on a building, in sight (docs/18): sounds already in the game, the chains of Gleipnir or the choir of the Mortal tier. */
+    sway: function (bane, x) { if (ensure()) playPower(bane ? 'gl_lien' : 'evolve_mortel', x); },
     // Amélioration (stat, pouvoir, déblocage) : pièces d'or dépensées — distinct de l'évolution de rang.
     upgrade: function () { if (!ensure()) return;
       if (!playBank('ui_upgrade', { vol: 0.5 })) this.evolve();

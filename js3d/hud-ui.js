@@ -293,6 +293,9 @@ const HUD3D = (function () {
   const statValue = (k, v) => (k === 'hp' ? num(Math.round(v)) : num(v, k === 'atkSpeed' ? 2 : v < 10 ? 1 : 0));
   const statName = (k) => STAT_UP_LIST.find((s) => s.key === k).label;
   // When the next creature comes out (docs/07 « Jauge de naissance »). Own dwellings only: the enemy's timing is not shown.
+  /* The boon or the bane on a dwelling, or its rest after a bane: [name and time left, what it does], or null (docs/18). */
+  const swayNote = (e) => (e.sway ? [fill(tr('{0} : encore {1} s'), INFLUENCES[e.sway.ref].nom, Math.ceil(e.sway.left)), influenceText(e.sway.ref, e.sway.lv)[1]] : e.ward > 0 ? [fill(tr('Protégée : encore {0} s'), Math.ceil(e.ward)), tr('Elle sort d’un Fléau : aucun autre ne peut la frapper pour l’instant.')] : null);
+  const SWAY = '<p class="mfh-note" data-b="sway" hidden></p>';
   const birthBar = () => `<div class="mfh-birth" data-b="birth">${paintIcon('birth')}<p><b data-b="birthIn"></b><span data-b="birthEvery"></span></p><i></i></div>`;
   const picture = (e) => (e.kind === 'sanctuaire' ? `${SCREENS}sanctuaries/${e.faction}.png` : '');   // a building shows its card
   function heading(title, lines, pic) {
@@ -321,13 +324,13 @@ const HUD3D = (function () {
   const TRACKS = ['cooldown', 'faveur'], TRACK_ICONS = { cooldown: paintIcon('recharge'), faveur: paintIcon('favorMax') };
 
   const VIEW = {
-    home: (e) => heading(BUILDING_DEFS[e.defId].nom, [`<span data-b="makes"></span>`, `<span data-b="life"></span>`], picture(e)) + birthBar()
+    home: (e) => heading(BUILDING_DEFS[e.defId].nom, [`<span data-b="makes"></span>`, `<span data-b="life"></span>`], picture(e)) + birthBar() + SWAY
       + statCells(e, buys('home')) + (relicsOf(e).length ? relicNote(relicsOf(e)) : buys('home') ? `<p class="mfh-note">${esc(tr('Toucher une valeur l’améliore'))}</p>` : '') + LineageUI.note(e) + evolveBtn()
       + `<div class="mfh-row">${pauseBtn()}${WarUI.sendBtns()}${muster()}${hushBtn(e)}${LineageUI.treeOf(e)}${debugOn() ? `<button type="button" data-act="release" data-tip="${esc(tr('Sortir maintenant') + '\n' + tr('La partie ne comptera pas'))}" aria-label="${esc(tr('Sortir maintenant'))}">${svg(GLYPH.skip)}</button>` : ''}</div>`,
     tower: (e) => heading(towerIdentity(e.defId, e.rankNum).nom, [esc(rankLabel(e.rankNum) + ' · ' + tr('Tour de défense')), `<span data-b="life"></span>`], picture(e))
       + statCells(e, buys('home')) + (buys('home') ? `<p class="mfh-note">${esc(tr('Toucher une valeur l’améliore'))}</p>` : '') + evolveBtn(),
     towerlook: (e) => heading(towerIdentity(e.defId, e.rankNum).nom, [esc(rankLabel(e.rankNum) + ' · ' + tr('Tour de défense')), `<span data-b="life"></span>`], picture(e)) + statCells(e, false) + `<p class="mfh-text">${esc(loreText(e))}</p>`,
-    look: (e) => heading(getInfo(e).titre, [e.type ? `<span data-b="makes"></span>` : esc(getInfo(e).sousTitre), `<span data-b="life"></span>`], picture(e)) + `<p class="mfh-text">${esc(loreText(e))}</p>` + (hushBtn(e) ? `<div class="mfh-row">${hushBtn(e)}</div>` : ''),
+    look: (e) => heading(getInfo(e).titre, [e.type ? `<span data-b="makes"></span>` : esc(getInfo(e).sousTitre), `<span data-b="life"></span>`], picture(e)) + (e.type === 'recruit' ? SWAY : '') + `<p class="mfh-text">${esc(loreText(e))}</p>` + (hushBtn(e) ? `<div class="mfh-row">${hushBtn(e)}</div>` : ''),
     unit: (e) => {
       const caps = creatureCaps(e), info = getInfo(e);
       return '<canvas class="mfh-portrait" data-b="portrait" aria-hidden="true"></canvas>' + heading(info.titre, [esc(rankLabel(e.rankNum || e.rank) + ' · ' + facNom(CREATURES[e.creatureId].faction)) + ' <em data-b="wall"></em>', typesOf(e)])
@@ -395,11 +398,12 @@ const HUD3D = (function () {
       if (b.portrait) Portrait3D.show(b.portrait, e);
       if (b.makes) { const name = creatureName(e.creatureId, e.rankNum || e.rank); put(b.makes, 'text', rankLabel(e.rankNum) + ' · ' + (b.birth ? name : fill(tr('{0}, toutes les {1} s'), name, num(e.interval, 1)))); }
       if (b.birth) {
-        const left = Math.max(1, Math.ceil(e.spawnTimer)), n = e.musterSize | 0;
-        put(b.birth, '--k', Math.max(0, Math.min(1, 1 - e.spawnTimer / e.interval)).toFixed(3)); put(b.birth, '.is-off', !!e.paused);
-        put(b.birthIn, 'text', e.paused ? tr('Production en pause') : n ? fill(tr('Groupe : {0} sur {1}'), Math.min(n, e.reserve | 0), n) : fill(tr('Naissance dans {0} s'), left));
-        put(b.birthEvery, 'text', e.paused ? '' : n ? fill(tr('+1 dans {0} s'), left) : fill(tr('toutes les {0} s'), num(e.interval, 1)));
+        const wait = Math.max(1, Math.ceil(birthIn(e))), n = e.musterSize | 0;
+        put(b.birth, '--k', Math.max(0, Math.min(1, 1 - e.spawnTimer / e.interval)).toFixed(3)); put(b.birth, '.is-off', !!e.paused || swayPace(e) === 0);
+        put(b.birthIn, 'text', e.paused ? tr('Production en pause') : n ? fill(tr('Groupe : {0} sur {1}'), Math.min(n, e.reserve | 0), n) : fill(tr('Naissance dans {0} s'), wait));
+        put(b.birthEvery, 'text', e.paused ? '' : n ? fill(tr('+1 dans {0} s'), wait) : fill(tr('toutes les {0} s'), num(e.interval, 1)));
       }
+      if (b.sway) { const s = swayNote(e); put(b.sway, 'hidden', !s); if (s) put(b.sway, 'text', s[0] + '. ' + s[1]); }
       if (b.life) put(b.life, 'html', esc(tr('PV') + ' ' + hpText(e)) + (k !== 'temple' && e.type === 'recruit' ? '  ·  ' + flow(e.income) : ''));
       if (b.shp || b.sdmg) {
         const st = statsOf(e), buy = buys(k), own = k === 'home' || k === 'tower';

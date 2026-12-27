@@ -186,12 +186,13 @@ const LineageUI = (function () {
   const treeBtn = (r) => `<button type="button" class="mfh-seetree" data-act="tree" data-id="${r}" aria-label="${esc(tr("Voir l'arbre"))}" data-tip="${esc(tr("Voir l'arbre"))}">${TREE}</button>`;
   const treeOf = (e) => (e.type === 'recruit' && isMine(e) && trees().indexOf(e.creatureId) >= 0 ? treeBtn(e.creatureId) : '');
   const note = (e) => { const l = skillsFor(e); return l.length ? `<div class="mfh-skills" role="group" aria-label="${esc(tr('Compétences'))}">${l.map((id) => `<span tabindex="0" data-tip="${esc(skillsOf(e.creatureId)[id].nom() + '\n' + skillText(e.creatureId, id))}">${TreeArt.medal(skillsOf(e.creatureId)[id].icon, SKILL_TREE[id].rank, 'own')}</span>`).join('')}</div>` : ''; };
-  /* The end of a match: what the lineages have learnt, and the powers and artefacts laid. */
+  /* The end of a match: what the lineages have learnt, and the powers, artefacts, boons and banes laid. */
   const gained = (w) => {
-    const lines = w.mastery || [], cards = w.learnt || [], all = lines.concat(cards), name = (m) => (m.ref ? nameOf(m.ref) : MFDeckUI.playedName(m.key, m.sky)), up = (l) => l.filter((m) => m.to > m.from); if (!all.length) return '';
+    const lines = w.mastery || [], cards = w.learnt || [], all = lines.concat(cards), name = (m) => (m.ref ? nameOf(m.ref) : MFDeckUI.playedName(m.key, m.sky)), up = (l) => l.filter((m) => m.to > m.from), sway = (m) => /^influence/.test(m.key), relics = up(cards).filter((m) => !sway(m)), sways = up(cards).filter(sway); if (!all.length) return '';
     const out = [fill(tr('Maîtrise +{0} : {1}'), all[0].gain, all.map(name).join(', '))];   // one game is worth the same to all of them
     if (up(lines).length) out.push(fill(tr('Nouveau niveau : {0}'), up(lines).map((m) => name(m) + ' (' + m.to + ')').join(', ')));
-    if (up(cards).length) out.push(fill(tr('Un exemplaire de plus dans vos decks : {0}'), up(cards).map(name).join(', ')));
+    if (relics.length) out.push(fill(tr('Un exemplaire de plus dans vos decks : {0}'), relics.map(name).join(', ')));
+    if (sways.length) out.push(fill(tr('Carte plus forte : {0}'), sways.map((m) => name(m) + ' (' + m.to + ')').join(', ')));
     return `<p class="mfm-gain mfl-gain">${out.map(esc).join('<br>')}</p>`;
   };
   TreeArt.init();

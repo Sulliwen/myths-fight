@@ -943,8 +943,20 @@ function drawRecruitProgress(g) {
     const w = 22, h = 3, x = p.x - w / 2, y = p.y + 8;   // juste sous la barre de vie
     g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x - 1, y - 1, w + 2, h + 2);
     g.fillStyle = '#241a07'; g.fillRect(x, y, w, h);
-    g.fillStyle = b.paused ? '#7c6a3a' : '#ffd24a';   // doré ; grisé quand la production est en pause
+    g.fillStyle = b.paused || swayPace(b) === 0 ? '#7c6a3a' : '#ffd24a';   // doré ; grisé quand la production est en pause, ou arrêtée par un Fléau
     g.fillRect(x, y, Math.round(w * prog), h);
+  }
+}
+/* Boon or bane on a building (docs/18), seen by both players: its picture, in a ring that empties with the time left. Beside the other marks, to the left of the building. */
+function drawSways(g) {
+  for (const b of world.buildings) {
+    const S = b.sway; if (b.dead || !S || Fog3D.hides(b)) continue;
+    const p = project(b.x, b.y, 3.6); if (!p.vis) continue;
+    const M = CardFace.KINDS[INFLUENCES[S.ref].bane ? 'fleau' : 'bienfait'], im = paintImage(influenceIcon(S.ref)), x = p.x - 32, y = p.y, r = 15;
+    g.fillStyle = M.enamel; g.beginPath(); g.arc(x, y, r + 3, 0, 6.2832); g.fill();
+    if (im) g.drawImage(im, x - 12, y - 12, 24, 24);
+    g.lineWidth = 3; g.strokeStyle = M.lo; g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.stroke();
+    g.strokeStyle = M.hi; g.beginPath(); g.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + 6.2832 * Math.max(0, S.left / S.dur)); g.stroke();
   }
 }
 /* Badge « pause » au-dessus des bâtiments de recrutement dont la production est interrompue. */
@@ -1496,7 +1508,7 @@ function draw(now) {
   hctx.clearRect(0, 0, Wpx, Hpx);
   // Les FX/overlays « monde » utilisent project() (px plein écran) → JAMAIS scalés.
   if (MFUI.mode === 'play') Judgement3D.marks(hctx);
-  if (MFUI.mode === 'play' || MFUI.mode === 'over') { drawRaReticle(hctx); drawFXOverlay(hctx); drawEntityBars(hctx, dt); if (War3D.on()) War3D.others(() => drawEntityBars(hctx, dt)); drawStatusMarkers(hctx); drawSquareBadges3D(hctx); drawRecruitProgress(hctx); drawPausedBadges(hctx); drawMusterMarkers(hctx); WarUI.badges(hctx); Oar3D.marks(hctx, gt); Pails3D.marks(hctx); Feats3D.marks(hctx); Harmony3D.marks(hctx); }
+  if (MFUI.mode === 'play' || MFUI.mode === 'over') { drawRaReticle(hctx); drawFXOverlay(hctx); drawEntityBars(hctx, dt); if (War3D.on()) War3D.others(() => drawEntityBars(hctx, dt)); drawStatusMarkers(hctx); drawSquareBadges3D(hctx); drawRecruitProgress(hctx); drawPausedBadges(hctx); drawSways(hctx); drawMusterMarkers(hctx); WarUI.badges(hctx); Oar3D.marks(hctx, gt); Pails3D.marks(hctx); Feats3D.marks(hctx); Harmony3D.marks(hctx); }
   // HUD/menus agrandis sur petit écran tactile : dessinés dans un espace logique réduit, mis à l'échelle.
   const us = hudScale();
   hctx.save(); if (us !== 1) hctx.scale(us, us);

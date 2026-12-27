@@ -102,8 +102,13 @@
     freyja: [tr('Freyja prête son manteau de plumes à Loki, qui s’envole jusque chez les géants pour retrouver le marteau de Thor.'), tr('Edda poétique, Þrymskviða')],
     thot: [tr('Thot l’a écrit de sa main. Qui le lit peut enchanter le ciel et la terre. Il reposait au milieu du fleuve, dans un coffre gardé par des serpents et des scorpions.'), tr('Conte de Setné Khaemouaset')],
   };
+  const DEEDS = {   // Bienfaits et Fléaux
+    toile: [tr('Pénélope a promis de choisir un prétendant quand le linceul de Laërte sera fini. Le jour, elle tisse. La nuit, aux flambeaux, elle défait tout.'), tr('Homère, Odyssée II, XIX et XXIV')],
+    festin: [tr('Chaque jour, dans le chaudron Eldhrímnir, on cuit le même sanglier pour les Einherjar. Chaque soir, il est de nouveau entier.'), tr('Snorri, Gylfaginning 38')],
+  };
+  const deeds = () => `<h3>${esc(tr('Bienfaits et Fléaux'))}</h3><div class="mfart-relics">${Object.keys(INFLUENCES).map((id) => { const o = INFLUENCES[id], [myth, source] = DEEDS[id]; return sees('influence.' + id, o.from) ? `<article>${pic(influenceArt(id), tr(o.nom), '', 'is-tall')}<div><h3>${esc(tr(o.nom))}</h3><small>${esc(FACTIONS[o.from].nom)}</small><p>${esc(myth)}</p><p class="is-source">${esc(source)}</p></div></article>` : `<article>${back('is-tall')}<div><p>${esc(tr('Cette carte se dévoile quand la Cartomancienne vous la donne.'))}</p></div></article>`; }).join('')}</div>`;
   const relics = () => plain(title(tr('Artefacts'), tr('Des objets de légende, peints d’après les textes anciens.'))
-    + `<div class="mfart-relics">${Object.keys(ARTEFACTS).map((id) => { const o = ARTEFACTS[id], [myth, source] = MYTHS[id]; return open(o.from) ? `<article>${pic(artefactArt(id), o.nom, '', 'is-tall')}<div><h3>${esc(o.nom)}</h3><small>${esc(FACTIONS[o.from].nom)}</small><p>${esc(myth)}</p><p class="is-source">${esc(source)}</p></div></article>` : `<article>${back('is-tall')}<div><p>${esc(tr('Ce ciel est encore fermé. Ses œuvres se dévoileront avec lui.'))}</p></div></article>`; }).join('')}</div>`);
+    + `<div class="mfart-relics">${Object.keys(ARTEFACTS).map((id) => { const o = ARTEFACTS[id], [myth, source] = MYTHS[id]; return open(o.from) ? `<article>${pic(artefactArt(id), o.nom, '', 'is-tall')}<div><h3>${esc(o.nom)}</h3><small>${esc(FACTIONS[o.from].nom)}</small><p>${esc(myth)}</p><p class="is-source">${esc(source)}</p></div></article>` : `<article>${back('is-tall')}<div><p>${esc(tr('Ce ciel est encore fermé. Ses œuvres se dévoileront avec lui.'))}</p></div></article>`; }).join('')}</div>` + deeds());
 
   /* --- Lands --- */
   const LANDS = {

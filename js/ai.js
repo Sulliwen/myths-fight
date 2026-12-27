@@ -51,7 +51,7 @@ function aiTryEvolve(world, p, lvl) {
 /* --- With cards (docs/18) --- */
 /* Fights hand to hand. Shooters without fighters in front of them are swept away in the first minutes. */
 function aiFrontline(id) { const role = BUILDING_DEFS[id].role; return role !== 'ranged' && role !== 'flyer'; }
-/* The deck of an AI: lineages drawn at random for each game, copies set by her level (AI_LEVELS), powers she knows how to use, artefacts her first lineage can carry. */
+/* The deck of an AI: lineages drawn at random for each game, copies set by her level (AI_LEVELS), powers she knows how to use, artefacts her first lineage can carry, boons and banes of her pantheon. */
 function aiDeck(faction, level, rng) {
   const D = aiLevelDef(level).deck, homes = [], order = FACTIONS[faction].buildOrder, pool = order.filter(id => BUILDING_DEFS[id].type === 'recruit');
   const pick = (list) => list.splice(Math.floor(rng() * list.length), 1)[0];
@@ -61,6 +61,10 @@ function aiDeck(faction, level, rng) {
   const gods = D.ranks ? wonderRanks(faction, 0).slice(0, D.ranks).map((i) => ({ kind: 'pouvoir', ref: i, n: 1 })) : [];   // her first wonder, as far as her level goes, then others
   for (let i = 0; i < D.powers && powers.length && gods.length < divineRoom(faction); i++) gods.push({ kind: 'pouvoir', ref: pick(powers), n: 1 });
   const relics = Object.keys(ARTEFACTS).filter(id => canCarry(id, homes[0].ref)); for (let i = 0; i < (D.artefacts || 0) && relics.length; i++) gods.push({ kind: 'artefact', ref: pick(relics), n: 1 });
+  const [copies, lv] = D.influence || [0]; for (const ref of influencesFor(faction)) for (let i = 0; i < copies; i++) {   // each takes the place of the most repeated rank 2 card: as many dwellings as before
+    const most = homes.filter(l => l.rank === 2).reduce((a, b) => (b.n > a.n ? b : a)), same = gods.find(l => l.kind === 'influence' && l.ref === ref);
+    most.n--; if (same) same.n++; else gods.push({ kind: 'influence', ref: ref, n: 1, lv: lv });
+  }
   return homes.concat(rankCards(order.find(id => BUILDING_DEFS[id].type === 'tower'), D.tower, 'tour'), gods);
 }
 /* Points of an opponent (docs/17): `share` of those the player placed, on cards of the same ranks. Each card of the player is answered by one card of the opponent, towers by towers:
@@ -96,6 +100,7 @@ function aiFirstHand(p) {
 /* How far a card is from being playable: 0 now (gold aside), 1 or more = ranks still missing below it, Infinity = never. */
 function aiCardGap(world, p, lvl, card, mine) {
   if (card.kind === 'artefact') return cardTargets(world, p, card).length ? 0 : 1;
+  if (card.kind === 'influence') return aiSwayTarget(world, p, card) ? 0 : 1;
   if (card.kind !== 'rang') return 0;
   if (card.rank > lvl.evolve) return Infinity;
   const below = mine.filter(b => b.defId === card.ref && b.rankNum < card.rank).map(b => b.rankNum);
@@ -106,8 +111,15 @@ function aiPressed(world, p) {
   const near = u => Math.abs(u.x - p.sanctuaire.x) < MAP_W / 2, foes = visibleFoes(world, p).filter(near).length;
   return foes > 1 && foes > alliesOf(world, p).filter(near).length;
 }
+const AI_SWAY_REST = 60;   // s between the end of a boon or a bane and her next one
+/* A boon or a bane goes to the dwelling, of rank 2 at least, whose creatures it changes the most: their worth, for as long as the effect lasts there. */
+function aiSwayTarget(world, p, card) {
+  const worth = (b) => CFG.bounty[b.rankNum] * BUILDING_DEFS[b.defId].cost / b.interval * swayTime(card, b);
+  return cardTargets(world, p, card).filter(b => b.rankNum > 1 && !b.paused).reduce((best, b) => (!best || worth(b) > worth(best) ? b : best), null);
+}
 /* Where to lay a card: an artefact goes to the strongest lineage, the sum of the ranks of its dwellings. */
 function aiCardTarget(world, p, card, homes) {
+  if (card.kind === 'influence') return aiSwayTarget(world, p, card);
   const strength = (b) => homes.reduce((n, h) => n + (h.defId === b.defId ? h.rankNum : 0), 0), list = cardTargets(world, p, card);
   return card.kind === 'artefact' ? list.reduce((best, b) => (strength(b) > strength(best) ? b : best)) : list[0];
 }
@@ -134,10 +146,13 @@ function aiPlayCards(world, p, lvl) {
   const onlyGold = (card) => [null, "Pas assez d'or"].includes(cardBlocked(world, p, card));   // neither the quota nor the ground stops it
   // Same order as without cards: ranks first, towers one rank behind the army, one tower for each round of dwellings. Overrun, a tower comes before anything else.
   const pressed = aiPressed(world, p), towers = mine.length - homes.length;
+  // The discard brings a boon or a bane back again and again: one at a time, with a rest, or it would eat the gold of the ranks.
+  const swayFree = !(p.ai.swayAt > world.t);
   const towerMax = Math.max(1, Math.floor(homes.length / aiLevelDef(p.aiLevel).deck.lines.length)), wanted = (card) => {   // 0: not now, whatever the gold
     if (gap.get(card) > 0 || !onlyGold(card)) return 0;
     if (card.kind === 'rang') return isTowerCard(card) && card.rank >= top ? 0 : 10 + card.rank;
     if (card.kind === 'artefact') return homes.length > 2 ? 11 : 0;   // after the ranks
+    if (card.kind === 'influence') return swayFree && homes.length > 3 ? 1 : 0;
     if (isTowerCard(card) && pressed && towers < AI_TOWERS_PRESSED) return 20;
     return isTowerCard(card) ? (homes.length > 2 && towers < towerMax ? 1 : 0) : 2;
   };
@@ -148,10 +163,11 @@ function aiPlayCards(world, p, lvl) {
   for (const card of c.hand.filter(k => wanted(k)).sort((a, b) => wanted(b) - wanted(a) || exposed(a) - exposed(b) || same(a) - same(b) || cardCost(p, a) - cardCost(p, b) || a.uid - b.uid)) {
     if (card.kind === 'artefact' && p.gold < cardCost(p, card)) return false;   // she saves for it, otherwise a cheaper card always comes first
     if (cardBlocked(world, p, card) || (card.kind === 'rang' && p.gold < cardCost(p, card) + spare)) continue;
+    if (card.kind === 'influence' && c.hand.some(k => k !== card && k.kind !== 'influence' && wanted(k) > 1)) continue;   // only with gold that nothing else waits for
     const K = CARD_KINDS[card.kind].target, at = K === 'sol' ? findFreeSpot(world, p, card.ref) : { b: aiCardTarget(world, p, card, homes) };
-    if (at && playCard(world, p, card.uid, at).ok) return true;
+    if (at && playCard(world, p, card.uid, at).ok) { if (card.kind === 'influence') p.ai.swayAt = world.t + swayTime(card, at.b) + AI_SWAY_REST; return true; }
   }
-  const saving = c.hand.some(k => wanted(k));   // a card only waits for its gold
+  const saving = c.hand.some(k => wanted(k) && k.kind !== 'influence');   // a card only waits for its gold
   // A full hand stops the free draw: burn the card that is the furthest from being useful. One that will never serve goes at once.
   const worst = c.hand.filter(k => gap.get(k) > 0 || (!saving && !wanted(k))).sort((a, b) => gap.get(b) - gap.get(a) || a.uid - b.uid)[0];
   if (worst && (gap.get(worst) === Infinity || c.hand.length >= CFG.cards.handMax)) burnCard(p, worst.uid);

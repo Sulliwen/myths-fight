@@ -42,6 +42,7 @@ const Cards3D = (function () {
   function cardName(card) {
     if (card.kind === 'pouvoir') return FACTIONS[player().faction].powers[card.ref].nom;
     if (card.kind === 'artefact') return ARTEFACTS[card.ref].nom;
+    if (card.kind === 'influence') return INFLUENCES[card.ref].nom;
     const def = BUILDING_DEFS[card.ref];
     if (isTowerCard(card)) return towerIdentity(card.ref, rankOf(card)).nom;
     return card.kind === 'lignee' ? def.nom : creatureName(def.creatureId, card.rank);
@@ -52,9 +53,10 @@ const Cards3D = (function () {
   function picture(card) {
     if (card.kind === 'pouvoir') { const pw = FACTIONS[player().faction].powers[card.ref]; return image(powerArt(pw)); }
     if (card.kind === 'artefact') return image(artefactArt(card.ref));
+    if (card.kind === 'influence') return image(influenceArt(card.ref));
     return image(CardFace.portrait(card.ref, rankOf(card)));
   }
-  const label = (card) => (card.kind === 'pouvoir' ? tr('Pouvoir divin') : card.kind === 'artefact' ? tr('Artefact') : isTowerCard(card) ? tr('Tour') : rankLabel(card.rank || 1));
+  const label = (card) => (card.kind === 'pouvoir' ? tr('Pouvoir divin') : card.kind === 'artefact' ? tr('Artefact') : card.kind === 'influence' ? influenceKind(card.ref) : isTowerCard(card) ? tr('Tour') : rankLabel(card.rank || 1));
   function face(card, off, lit) {
     const im = picture(card), ready = im.complete && im.naturalWidth > 0, cost = cardCost(player(), card), rank = rankOf(card);
     const key = [MFI18N.getLang(), card.kind === 'pouvoir' ? player().faction : '', card.kind, card.ref, rank, cost, off || '', !!(off && lit), !!(off && paintImage(off)), ready, art].join('|');
@@ -201,7 +203,7 @@ const Cards3D = (function () {
     const p = player(), q = pos.get(card.uid);
     if (g.over) { burn(card); return; }
     if (g.spot || g.target) {
-      const done = (r) => { if (r.ok) { pos.delete(card.uid); if (g.spot) Sound.build(); else Sound.evolve(r.b && r.b.rankNum); } else refuse(tr(r.why)); };
+      const done = (r) => { if (r.ok) { pos.delete(card.uid); if (g.spot) Sound.build(); else if (!r.sway) Sound.evolve(r.b && r.b.rankNum); } else refuse(tr(r.why)); };
       if (card.fan) order({ k: 'build', ref: card.ref, x: g.spot.x, y: g.spot.y, facing: g.facing }, done);
       else sendCard(g.spot ? { k: 'card', uid: card.uid, x: g.spot.x, y: g.spot.y, facing: g.facing } : { k: 'card', uid: card.uid, b: g.target.type ? g.target.id : null }, done);
     } else if (MFUI.my < layout.H - layout.ch) { const why = cardBlocked(world, p, card); refuse(why ? tr(why) : kindOf(card).target === 'sol' ? tr('Emplacement invalide') : tr('Choisissez une cible')); }
@@ -270,7 +272,7 @@ const Cards3D = (function () {
     const mesh = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.75, 6, 24, 1, true), m); mesh.position.y = 3; mesh.renderOrder = 6; return mesh;
   }
   function dispose(bed) { bed.group.parent.remove(bed.group); bed.group.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); }
-  function reset() { for (const bed of beds.values()) dispose(bed); beds.clear(); pos.clear(); sent.clear(); grab = null; gone = null; shown = 0; hoverUid = 0; hideRings(0); if (plate) plate.visible = false; }
+  function reset() { for (const bed of beds.values()) dispose(bed); beds.clear(); swayed = new Map(); pos.clear(); sent.clear(); grab = null; gone = null; shown = 0; hoverUid = 0; hideRings(0); if (plate) plate.visible = false; }
   function hideRings(from) { for (let i = from; i < rings.length; i++) rings[i].visible = false; }
 
   function newBed(b) {
@@ -290,9 +292,17 @@ const Cards3D = (function () {
     War3D.each(() => syncBeds(dt));   // several roads: each one draws the cards of its own buildings, at its own place (roads3d.js)
     burnBeds(dt); syncGrab();
   }
+  /* A boon or a bane has just been laid on this building, by anyone: a burst, its sound, and a word to the player who suffers it. */
+  let swayed = new Map();   // building id → the effect already shown
+  function struck(b) {
+    swayed.set(b.id, b.sway); if (Fog3D.hides(b)) return;
+    const S = b.sway, bane = INFLUENCES[S.ref].bane; fxBurst(b.x, b.y, CardFace.KINDS[bane ? 'fleau' : 'bienfait'].hi, 18, 60); Sound.sway(bane, b.x);
+    if (bane && b.side === player().side) toast(MFMenu.fill(tr('{0} frappe : {1}'), INFLUENCES[S.ref].nom, BUILDING_DEFS[b.defId].nom));
+  }
   /* The cards under the buildings of one road, whoever played them. Not from `cards.placed`: a player with two roads has a single list for both. */
   function syncBeds(dt) {
     for (const b of world.buildings) {
+      if (!b.dead && b.sway && b.sway !== swayed.get(b.id)) struck(b);
       if (b.dead || !b.cards) continue;
       const bed = beds.get(b.id) || newBed(b), o = B3.get(b.id);
       bed.group.visible = !Fog3D.hides(b);
@@ -337,6 +347,7 @@ const Cards3D = (function () {
       const pulse = 0.55 + 0.35 * Math.sin(gt * 6);
       for (const e of kindOf(card).target === 'batiment' ? cardTargets(world, player(), card) : [player().sanctuaire]) {
         if (!rings[n]) { const m = new THREE.Mesh(new THREE.RingGeometry(2.35, 2.75, 40), light('#ffd24a', 1)); m.rotation.x = -Math.PI / 2; m.renderOrder = 4; scene.add(m); rings.push(m); }
+        rings[n].material.color.set(card.kind === 'influence' ? CardFace.KINDS[CardFace.kindOf(card)].mid : '#ffd24a');
         const r = rings[n++], hot = grab.target === e; r.visible = true; r.material.opacity = hot ? 1 : pulse; r.scale.setScalar((hot ? 1.12 : 1) * (e.kind === 'sanctuaire' ? 2.6 : 1)); r.position.set(wx(e.x), 0.15, wz(e.y));
       }
     }
@@ -380,19 +391,20 @@ const Cards3D = (function () {
     T(g, name, x + w / 2, y + 15, on ? '#ffd24a' : '#E9DEC8', 'center', L.narrow ? 10 : 13);
     if (!L.tucked) T(g, on ? (full ? tr('pleine') : Math.ceil(c.drawT) + ' s') : '×' + left, x + w / 2, y + h - 9, '#FFF3DC', 'center', on && full ? 12 : 15);
     registerButton({ x: x, y: y, w: w, h: L.tucked ? 40 : h, action: () => choosePile(pile),
-      tooltip: tr('Pioche') + ' ' + name + '  ·  ' + left + ' ' + tr('cartes') + '\n' + (pile === 'terre' ? tr('Lignées et tours') : tr('Rangs et artefacts')) + '\n' + (on ? tr('La prochaine carte gratuite vient d’ici') : tr('Cliquer pour y prendre la prochaine carte')) + '  ·  [' + keyLabel(Keybinds.get('build')) + ']' });
+      tooltip: tr('Pioche') + ' ' + name + '  ·  ' + left + ' ' + tr('cartes') + '\n' + (pile === 'terre' ? (influencesFor(p.faction).length ? tr('Lignées, tours, Bienfaits et Fléaux') : tr('Lignées et tours')) : tr('Rangs et artefacts')) + '\n' + (on ? tr('La prochaine carte gratuite vient d’ici') : tr('Cliquer pour y prendre la prochaine carte')) + '  ·  [' + keyLabel(Keybinds.get('build')) + ']' });
     if (L.tucked) return;
     const cost = cardBuyCost(p), dis = full || !left || p.gold < cost;
     winBtn(g, x - 3, L.H - 34, w + 6, 26, '+1 ◆' + cost, { center: true, size: L.narrow ? 9 : 12, disabled: dis, color: dis ? '#cc9' : '#ffd54a', border: '#7a5cff',
       tooltip: tr('Acheter une carte') + ' (' + name + ')\n' + tr('Le prix monte à chaque achat'), action: () => { if (Tutorial.refuses('draw', pile)) return; order({ k: 'draw', pile: pile }, (r) => { if (r.ok) Sound.select(); else refuse(tr(r.why)); }); } });
   }
-  /* What an artefact does, above its card: its painting does not say it. */
-  function drawRule(g, lines, x, bottom, L) {
+  /* What an artefact, a boon or a bane does, above its card: its painting does not say it. */
+  function drawRule(g, lines, x, bottom, L, kind) {
+    const M = CardFace.KINDS[kind];
     const size = 14, step = 20; g.font = '600 ' + size + 'px ' + HUD_FONT;
     const max = Math.min(340, L.W - 40), rows = []; for (const line of lines) { let row = ''; for (const word of line.split(/(?<=[ ，。：])/)) { if (row && g.measureText(row + word).width > max) { rows.push(row); row = ''; } row += word; } rows.push(row); }
     const w = Math.max(...rows.map((r) => g.measureText(r).width)) + 24, h = rows.length * step + 14, left = Math.max(8, Math.min(L.W - w - 8, x - w / 2));
-    g.fillStyle = 'rgba(12,47,42,0.94)'; g.fillRect(left, bottom - h, w, h); g.strokeStyle = CardFace.KINDS.artefact.mid; g.lineWidth = 1.5; g.strokeRect(left + 0.5, bottom - h + 0.5, w - 1, h - 1);
-    g.textAlign = 'left'; g.textBaseline = 'alphabetic'; rows.forEach((r, i) => { g.fillStyle = i ? '#FFF3DC' : CardFace.KINDS.artefact.hi; g.fillText(r, left + 12, bottom - h + 21 + i * step); });
+    g.fillStyle = M.enamel; g.globalAlpha = 0.94; g.fillRect(left, bottom - h, w, h); g.globalAlpha = 1; g.strokeStyle = M.mid; g.lineWidth = 1.5; g.strokeRect(left + 0.5, bottom - h + 0.5, w - 1, h - 1);
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic'; rows.forEach((r, i) => { g.fillStyle = i ? '#FFF3DC' : M.hi; g.fillText(r, left + 12, bottom - h + 21 + i * step); });
   }
   let lastDraw = 0;
   function draw(g, W, H) {
@@ -415,7 +427,8 @@ const Cards3D = (function () {
     if (hovered) {
       const why = cardBlocked(world, p, hovered), q = pos.get(hovered.uid); paint(g, hovered, q, blockedIcon(why), true);
       const y = q.y - L.ch * q.s / 2 - 10; T(g, why ? tr(why) : tr('Glisser pour jouer'), q.x, y, why ? '#ffb0a0' : '#ffe39a', 'center', 13);
-      if (hovered.kind === 'artefact') drawRule(g, artefactText(hovered.ref), q.x, y - 22, L);
+      if (hovered.kind === 'artefact') drawRule(g, artefactText(hovered.ref), q.x, y - 22, L, 'artefact');
+      if (hovered.kind === 'influence') drawRule(g, influenceText(hovered.ref, hovered.lv), q.x, y - 22, L, CardFace.kindOf(hovered));
     }
     drawBurn(g, L, dt);
     if (dragged) drawDragged(g, dragged, dt, L); else if (grab) grab.stick = 0;

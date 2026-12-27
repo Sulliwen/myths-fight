@@ -20,17 +20,20 @@ const CardFace = (function () {
     tour:         { css: 'is-tour', lo: '#5D5B66', mid: '#B9B7BE', hi: '#F6F5F9', enamel: '#33323D', deco: 1 },
     pouvoir:      { css: 'is-pouvoir', lo: '#36217A', mid: '#8A6AD6', hi: '#DCCFFF', enamel: '#1F1244', wall: 'pouvoir', deco: 3 },
     artefact:     { css: 'is-artefact', lo: '#1D5548', mid: '#5FA892', hi: '#D6FFF0', enamel: '#0C2F2A', wall: 'artefact', deco: 3 },   // green patina of old bronze
+    bienfait:     { css: 'is-boon', lo: '#4B6B14', mid: '#A8C44E', hi: '#F2FFC4', enamel: '#233408', wall: 'bienfait', deco: 2 },   // young leaves
+    fleau:        { css: 'is-bane', lo: '#3A0F12', mid: '#8E3B34', hi: '#E9A08E', enamel: '#1E0A0C', wall: 'fleau', deco: 2 },   // iron red with rust
   };
   // The background tells the faction, the same at every tier: the wall, and its foot, in the dark under the name. The picture of a power or an artefact hides its wall.
-  const WALLS = { olympe: ['#B5A68A', '#3A352C'], khemet: ['#74A89F', '#1D3531'], asgard: ['#8FA5BB', '#2A343F'], svarga: ['#CF975C', '#452C16'], pouvoir: ['#4A3590', '#1F1244'], artefact: ['#3F7F6F', '#0C2F2A'] };
+  const WALLS = { olympe: ['#B5A68A', '#3A352C'], khemet: ['#74A89F', '#1D3531'], asgard: ['#8FA5BB', '#2A343F'], svarga: ['#CF975C', '#452C16'], pouvoir: ['#4A3590', '#1F1244'], artefact: ['#3F7F6F', '#0C2F2A'], bienfait: ['#7C9440', '#233408'], fleau: ['#6E2F2A', '#1E0A0C'] };
   const METAL = (M) => [[0, M.hi], [0.16, M.mid], [0.34, M.lo], [0.5, M.mid], [0.6, M.hi], [0.74, M.mid], [1, M.lo]];
-  /* Frame of a card: its tier (ranks 5 and 6 have their own). A tower is of stone at its first tier ; a power and an artefact have no rank. */
+  /* Frame of a card: its tier (ranks 5 and 6 have their own). A tower is of stone at its first tier ; a power, an artefact, a boon and a bane have no rank. */
   function kindOf(card) {
     const r = card.rank || 1;
+    if (card.kind === 'influence') return INFLUENCES[card.ref].bane ? 'fleau' : 'bienfait';
     if (!hasRank(card)) return card.kind;
     return r < 3 && isTowerCard(card) ? 'tour' : r === 5 || r === 6 ? 'mythologique' : tierOfRank(r);
   }
-  const wallOf = (card) => (hasRank(card) ? BUILDING_DEFS[card.ref].faction : card.kind), cssOfSky = (sky) => 'of-' + sky;
+  const wallOf = (card) => (hasRank(card) ? BUILDING_DEFS[card.ref].faction : KINDS[kindOf(card)].wall), cssOfSky = (sky) => 'of-' + sky;
   const portrait = (ref, rank) => `assets/ui/cards/${ref}-${cardPortraits(ref)[rank - 1]}.webp`;
 
   /* --- Drawing --- */

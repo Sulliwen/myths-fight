@@ -10,7 +10,7 @@
  *   spot   selector of the element lit up         allow  (action, id) → true for the clicks the lesson accepts (data-act of the menu)
  *   tap    what the small arrows show, the button to press: as in js3d/tutorial.js. By default, the spot of a step with goals
  *   wide   large sheet in the middle                part   how much of the deck screen is shown (MFDeckUI.reveal): it is built piece by piece, one idea at a time
- * What the first deck does not need (points, trees, fusion, loot, lots, powers, artefacts) is not told here: see NEWS. Each is left out of the screens (MFProgress.told) until it first serves,
+ * What the first deck does not need (points, trees, fusion, loot, lots, powers, artefacts, boons and banes) is not told here: see NEWS. Each is left out of the screens (MFProgress.told) until it first serves,
  * then presented on one sheet, on the real deck and cards, one per visit.
  * main3d.js calls: init, start (from js/menu-ui.js), sync (after the menu), refuses (from js/menu-ui.js), key.
  * Look: assets/ui/menus/tutorial.css.
@@ -77,6 +77,8 @@ const DeckLesson = (function () {
       title: () => tr("L'arbre de compétences"), text: () => [fill(tr('Votre lignée « {0} » a atteint le niveau {1}. Une lignée monte de niveau quand vous la jouez.'), MFDeckUI.lineage(lineUp()), MFCollection.line(lineUp()).level), tr("En partie, à chaque nouveau rang, vous choisissez une compétence. Ici, vous préparez vos choix à l'avance.")] },
     artefacts: { at: ['decks'], due: () => MFProgress.told('lots') && MFDecks.waiting(deck()).some((k) => /^artefact/.test(k)), enter: () => MFDeckUI.show('artefacts'), spot: () => '.mfd-table [data-id="artefacts"]', arrive: [['.mfd-table [data-id="artefacts"]', 0, 'translateX(-50px)'], ['.mfd-slot', 70, 'translateY(40px)']],
       title: () => tr('Les artefacts'), text: () => [tr('Un artefact se pose sur une demeure, et toute sa lignée en profite.'), tr('Il prend une place dans la pioche Ciel : retirez une carte pour en ajouter un.')] },
+    influences: { at: ['decks'], due: () => own('influence').length > 0, enter: () => MFDeckUI.show('influences'), spot: () => '.mfd-table [data-id="influences"]', arrive: [['.mfd-table [data-id="influences"]', 0, 'translateX(-50px)'], ['.mfd-slot', 70, 'translateY(40px)']],
+      title: () => tr('Bienfaits et Fléaux'), text: () => [fill(tr('« {0} » est à vous.'), INFLUENCES[own('influence')[0].ref].nom), tr('Un Bienfait aide une de vos demeures. Un Fléau frappe une demeure ennemie. L’effet dure un moment, et la carte part à la défausse.')] },
     reunion: { at: ['collection'], due: () => !!MFDeckUI.ripe(), enter: () => MFDeckUI.show(MFDeckUI.tab(), MFDeckUI.ripe()), spot: () => '.mfd-either', arrive: [['.mfd-either', 0, 'translateY(40px)']],
       title: () => tr('Réunir des cartes'), text: () => [fill(tr('{0} cartes identiques, hors de vos decks, donnent au choix une carte du rang suivant, ou la même, un niveau plus haut.'), LOTS.fuse), tr('Vous pouvez aussi les brûler contre des Braises.')] },
   };

@@ -9,11 +9,12 @@ const ORDERS = (function () {
   const NO = { ok: false };
   const mine = (list, p, id) => list.find((e) => e.id === id && !e.dead && owns(p, e));
   const building = (w, p, id) => mine(w.buildings, p, id);
+  const foeHome = (w, p, o) => { const c = handCard(p, o.uid); return c && c.kind === 'influence' ? w.buildings.find((b) => b.id === o.b && !b.dead) : undefined; };   // a boon or a bane may go to a building of someone else: playCard decides
   const homes = (w, p, ids) => (Array.isArray(ids) ? ids : []).map((id) => building(w, p, id)).filter(Boolean);
   const power = (p, i) => (Number.isInteger(i) && powerDef(p, i) ? i : -1);
   return {
     /* Cards (docs/18) */
-    card: (w, p, o) => (p.cards ? playCard(w, p, o.uid, o.b == null ? { x: finite(o.x), y: finite(o.y), facing: finite(o.facing) } : { b: building(w, p, o.b) }) : NO),
+    card: (w, p, o) => (p.cards ? playCard(w, p, o.uid, o.b == null ? { x: finite(o.x), y: finite(o.y), facing: finite(o.facing) } : { b: building(w, p, o.b) || foeHome(w, p, o) }) : NO),
     lay: (w, p, o) => (p.cards ? layPower(w, p, o.uid, Number.isInteger(o.slot) ? o.slot : null) : NO),   // the divine draw
     burn: (w, p, o) => (p.cards ? burnCard(p, o.uid) : NO),
     pile: (w, p, o) => { if (!p.cards) return NO; chooseCardPile(p, o.pile); return { ok: true }; },
@@ -58,7 +59,7 @@ function worldSum(world) {
   const f = new Float64Array(1), bits = new Uint32Array(f.buffer); let h = 2166136261;
   const add = (v) => { f[0] = +v || 0; for (let i = 0; i < 2; i++) h = Math.imul(h ^ bits[i], 16777619); h ^= h >>> 15; };
   for (const u of world.units) { add(u.id); add(u.x); add(u.y); add(u.hp); add(u.atkTimer); }
-  for (const b of world.buildings) { add(b.id); add(b.x); add(b.y); add(b.hp); add(b.rankNum); add(b.spawnTimer); add(b.artefact ? b.artefact.uid : 0); }
+  for (const b of world.buildings) { add(b.id); add(b.x); add(b.y); add(b.hp); add(b.rankNum); add(b.spawnTimer); add(b.artefact ? b.artefact.uid : 0); if (b.sway || b.ward) { add(b.sway ? b.sway.left : 0); add(b.ward || 0); } }
   for (const s of ['left', 'right']) { const p = world.players[s]; add(p.gold); add(p.faveur); add(p.sanctuaire.hp); for (const k of p.fragments || []) { add(k.b); add(k.wake); add(k.spent ? 1 : 0); } if (p.cards) { add(p.cards.drawT); for (const c of p.cards.hand) add(c.uid); for (const s of p.cards.divine.slots) add(s ? s.cards[s.cards.length - 1].uid : 0); } for (let i = 0; i < p.powerCd.length; i++) add(p.powerLvls[i]); if (p.trees) for (const ref in p.trees) for (const id of p.trees[ref].chosen) add(Object.keys(SKILL_TREE).indexOf(id)); }
   add(world.t); return h >>> 0;
 }

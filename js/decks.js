@@ -3,14 +3,16 @@
  * What the player prepares before a match: the cards they own (docs/17 « Contre l'IA »), and their decks (docs/18 « L'éditeur de
  * deck »). Rules and storage only, no drawing: the screens live in js3d/decks-ui.js.
  * Both are kept in the browser (localStorage), as js/progress.js does, and by the account of the player if there is one (js/accounts.js).
- * A card is known everywhere by its key: 'oly_hoplite.3' (lineage or tower, and rank), 'pouvoir.3', 'artefact.lion'.
+ * A card is known everywhere by its key: 'oly_hoplite.3' (lineage or tower, and rank), 'pouvoir.3', 'artefact.lion', 'influence.toile' (a boon or a bane).
  * ===================================================================== */
 const cardKey = (c) => (hasRank(c) ? c.ref + '.' + (c.rank || 1) : c.kind + '.' + c.ref);
 /* Until 2026-12-24 towers had no rank and their key ended in .0: what the browser kept is read as rank 1. */
 const OLD_TOWER = /_tour\.0$/;
-const RANK_KEY = /^(\w+_\w+)\.([1-7])$/;   // card of a lineage or of a tower: everything but the powers and the artefacts
+const RANK_KEY = /^(\w+_\w+)\.([1-7])$/;   // card of a lineage or of a tower: everything but the powers, the artefacts, the boons and the banes
 function currentKeys(n) { const out = {}; for (const k in n) out[k.replace(OLD_TOWER, '_tour.1')] = n[k]; return out; }
 const towersOf = (faction) => Object.keys(BUILDING_DEFS).filter((id) => BUILDING_DEFS[id].faction === faction && BUILDING_DEFS[id].type === 'tower');
+/* Cards counted copy by copy: those with a rank, and the boons and banes. */
+const isOwned = (c) => hasRank(c) || c.kind === 'influence';
 /* Every card a deck of this pantheon may hold: { key, kind, ref, rank, pile, max }. */
 const cardsOf = (function () {
   const known = {}, R = DECK_RULES;
@@ -23,6 +25,7 @@ const cardsOf = (function () {
     for (const id of towersOf(faction)) ranks('tour', id);
     F.powers.forEach((pw, i) => add('pouvoir', i, undefined, 1));   // apart from the 40 cards: see divineRoom
     for (const id of artefactsFor(faction)) add('artefact', id, undefined, R.artefact);   // the same card in every pantheon that can carry it
+    for (const id of influencesFor(faction)) add('influence', id, undefined, R.influence);
     return (known[faction] = out);
   };
 })();
@@ -133,7 +136,7 @@ const MFCollection = (function () {
     for (const sky of SKIES) if (raw && raw.won && Array.isArray(raw.won[sky])) s.won[sky] = trialsOf(sky).map((t) => t.power).filter((i) => raw.won[sky].indexOf(i) >= 0);   // even without cards yet: an administrator may have placed a new player further (js/stages.js)
     for (const sky of SKIES) { const n = Math.floor(+(raw && raw.beaten && raw.beaten[sky])); if (n > 0) s.beaten[sky] = Math.min(n, L.conquest.wins); }
     if (isNew) { save(); return; }
-    const known = SKIES.reduce((a, sky) => a.concat(cardsOf(sky).filter(hasRank).map((c) => c.key)), []), old = Object.keys(raw.own).some((k) => OLD_TOWER.test(k)), own0 = starterOf(FIRST);
+    const known = SKIES.reduce((a, sky) => a.concat(cardsOf(sky).filter(isOwned).map((c) => c.key)), []), old = Object.keys(raw.own).some((k) => OLD_TOWER.test(k)), own0 = starterOf(FIRST);
     raw.own = currentKeys(raw.own); s.own = {}; for (const k of known) if (raw.own[k] > 0) s.own[k] = raw.own[k] | 0;
     for (const k of known) if ((raw.met && raw.met[k]) || (raw.levels && raw.levels[k] > 0)) s.met[k] = 1; meet();
     for (const k of known) { const n = Math.min(raw.levels && raw.levels[k] | 0, STAT_POINTS.levelMax - 1); if (n > 0) s.levels[k] = n; }
@@ -178,13 +181,13 @@ const MFCollection = (function () {
   const all = () => MFSettings.get('allCards');
   const real = (key, sky) => { const m = /^pouvoir\.(\d+)$/.exec(key); return m ? (hasPower(sky || here(), +m[1]) ? 1 : 0) : /^artefact\./.test(key) ? grown(key).level : s.own[key] || 0; };   // one copy for each level of an artefact, a single one of a power ; a power key only means something within a pantheon
   const discovered = (ref) => [1, 2, 3, 4, 5, 6, 7].some((r) => real(ref + '.' + r));
-  /* What a deck of this pantheon could hold, pile by pile, with these changes to what is owned ({ key → copies more or fewer }): copies beyond the limit of a card are of no use, nor is a second rank 7. Artefacts, which nobody can take away, help to fill the Sky.
+  /* What a deck of this pantheon could hold, pile by pile, with these changes to what is owned ({ key → copies more or fewer }): copies beyond the limit of a card are of no use, nor is a second rank 7. Artefacts, boons and banes, which nobody can take away, help to fill their pile.
    * cards: those among them that can be lost ; over: copies beyond the limit. */
   function usable(sky, change) {
-    const t = { terre: 0, ciel: 0, cards: 0, over: 0 }; let divine = DECK_RULES.divine, relics = DECK_RULES.artefacts;
+    const t = { terre: 0, ciel: 0, cards: 0, over: 0 }; let divine = DECK_RULES.divine, relics = DECK_RULES.artefacts, sways = DECK_RULES.influences;
     for (const c of cardsOf(sky)) if (c.kind !== 'pouvoir') {   // the divine pile is apart from the 40 cards
-      const ranked = hasRank(c), have = ranked ? (s.own[c.key] || 0) + ((change && change[c.key]) || 0) : real(c.key, sky), n = Math.min(have, c.max, c.rank === 7 ? divine : c.kind === 'artefact' ? relics : Infinity);
-      if (c.rank === 7) divine -= n; if (c.kind === 'artefact') relics -= n; t[c.pile] += n; if (ranked) { t.cards += n; t.over += have - n; }
+      const ranked = hasRank(c), have = ranked ? (s.own[c.key] || 0) + ((change && change[c.key]) || 0) : real(c.key, sky), n = Math.min(have, c.max, c.rank === 7 ? divine : c.kind === 'artefact' ? relics : c.kind === 'influence' ? sways : Infinity);
+      if (c.rank === 7) divine -= n; if (c.kind === 'artefact') relics -= n; if (c.kind === 'influence') sways -= n; t[c.pile] += n; if (ranked) { t.cards += n; t.over += have - n; }
     }
     return t;
   }
@@ -197,6 +200,8 @@ const MFCollection = (function () {
   /* Mastery a finished game is worth. A game that does not count is worth nothing, nor is a duel given up at once. */
   const idle = (w) => !!(w.sandbox || w.tutorial || w.debugged);
   function worth(w, side) { const C = LINEAGE_CARD, long = w.t >= C.after; return idle(w) ? 0 : w.winner === side ? (w.forfeit && !long ? 0 : C.win) : long ? C.loss : 0; }
+  /* Boons and banes of the open pantheons, by key. */
+  const swaysOut = () => SKIES.filter(isOpen).reduce((a, sky) => a.concat(influencesFor(sky)), []).map((id) => 'influence.' + id);
   function pick(weights, rnd) { let x = rnd() * weights.reduce((a, b) => a + b, 0), i = 0; while (i < weights.length - 1 && (x -= weights[i]) >= 0) i++; return i; }
 
   return {
@@ -248,6 +253,8 @@ const MFCollection = (function () {
     album: function () { const c = kept || s, all = SKIES.reduce((a, sky) => a.concat(cardsOf(sky).filter(hasRank)), []); return { has: all.filter((k) => c.own[k.key]).length, of: all.length }; },
     gift: function (n) { reread(); s.embers += n; save(); },   // embers of a new level
     skiesOpen: () => (kept || s).skies.length,
+    /* Can a random lot still bring one? */
+    swaysLeft: () => swaysOut().some((k) => real(k) < DECK_RULES.influence),
     embers: () => s.embers, unseen: () => s.unseen,
     /* These cards have been shown. */
     seen: function (keys) { for (const k of keys) { const i = s.unseen.indexOf(k); if (i >= 0) s.unseen.splice(i, 1); } save(); },
@@ -259,6 +266,8 @@ const MFCollection = (function () {
       for (let i = 0; i < L.cards; i++) keys.push(refs[Math.floor(rnd() * refs.length)] + '.' + (pick(odds, rnd) + 1));
       // Without its rank 1, no other card of a lineage can be played: a chosen lot brings the missing one.
       if (ref && !real(ref + '.1')) keys[0] = ref + '.1';
+      // A random lot may bring a boon or a bane of an open pantheon, as long as a deck can use one more copy of it.
+      if (!ref) { const n = {}; for (let i = 0; i < keys.length; i++) { const l = swaysOut().filter((k) => real(k) + (n[k] || 0) < DECK_RULES.influence); if (l.length && rnd() * 100 >= 100 - L.influence) { const k = keys[i] = l[Math.floor(rnd() * l.length)]; n[k] = (n[k] || 0) + 1; } } }
       s.embers -= cost; arrive(keys);
       for (const k of keys) s.own[k] = real(k) + 1;
       s.unseen = s.unseen.concat(keys); save(); return keys;
@@ -310,7 +319,7 @@ const MFCollection = (function () {
     /* Everything is drawn: puts the deck away. Returns the cards won, or null. */
     lootDone: function () { const l = s.loots[0]; if (!l || l.got.length < l.n) return null; s.loots.shift(); save(); return l.got.map((i) => l.keys[i]); },
     /* Online stake: does the player really own every card of this deck? And the cards a lost duel takes away. */
-    holds: (lines) => lines.every((l) => !hasRank(l) || real(cardKey(l)) >= l.n),
+    holds: (lines) => lines.every((l) => !isOwned(l) || real(cardKey(l)) >= l.n),
     /* A stake needs STAKE_MIN cards of the pantheon played, so that the loser can still make a deck: { short: how many are missing, over: copies beyond the limit, which do not count }. And what can be lost in each pile, for stakeDraw. */
     stakeable: function (sky) { const t = usable(sky); return { short: Math.max(0, STAKE_MIN - t.cards), over: t.over }; },
     reserve: function (sky) { const t = usable(sky), P = DECK_RULES.pile; return { terre: Math.max(0, t.terre - P), ciel: Math.max(0, t.ciel - P) }; },
@@ -388,6 +397,8 @@ const MFDecks = (function () {
     for (const c of cards) if (c.rank === 7 && n[c.key]) { if (divine >= R.divine) delete n[c.key]; else divine += n[c.key]; }
     let relics = R.artefacts;   // artefacts, all together
     for (const c of cards) if (c.kind === 'artefact' && n[c.key]) { n[c.key] = Math.min(n[c.key], relics); relics -= n[c.key]; if (!n[c.key]) delete n[c.key]; }
+    let sways = R.influences;   // boons and banes, all together
+    for (const c of cards) if (c.kind === 'influence' && n[c.key]) { n[c.key] = Math.min(n[c.key], sways); sways -= n[c.key]; if (!n[c.key]) delete n[c.key]; }
     const p = {};
     for (const c of cards) if (RANK_KEY.test(c.key) && d.p && d.p[c.key]) for (const k of statsOfRef(c.ref)) { const v = Math.min(STAT_POINTS.each, d.p[c.key][k] | 0); if (v > 0) (p[c.key] = p[c.key] || {})[k] = v; }
     return { name: String(d.name || '').slice(0, R.nameMax), faction: d.faction, n: n, p: p };
@@ -440,22 +451,22 @@ const MFDecks = (function () {
     const same = sameCards(old, cards); if (same) d.n = Object.assign(now, gods);
     return same;
   }
-  const relicSize = (d) => cardsOf(d.faction).reduce((t, c) => t + (c.kind === 'artefact' ? copies(d, c.key) : 0), 0);
-  /* The Sky card with the most copies, if it has more than one, or ''. */
-  const spare = (d) => (cardsOf(d.faction).filter((k) => k.pile === 'ciel' && hasRank(k) && copies(d, k.key) > 1).sort((a, b) => copies(d, b.key) - copies(d, a.key) || a.rank - b.rank)[0] || { key: '' }).key;
-  /* Puts a power in the divine pile, or an artefact in the Sky. A full Sky gives a place: one copy of its most repeated card, never the last one, so that no rank goes missing.
+  const sizeOf = (d, kind) => cardsOf(d.faction).reduce((t, c) => t + (c.kind === kind ? copies(d, c.key) : 0), 0), relicSize = (d) => sizeOf(d, 'artefact'), swaySize = (d) => sizeOf(d, 'influence');
+  /* The card of this pile with the most copies, if it has more than one, or ''. */
+  const spare = (d, pile) => (cardsOf(d.faction).filter((k) => k.pile === pile && hasRank(k) && copies(d, k.key) > 1).sort((a, b) => copies(d, b.key) - copies(d, a.key) || a.rank - b.rank)[0] || { key: '' }).key;
+  /* Puts a power in the divine pile, an artefact in the Sky, a boon or a bane in the Earth. A full pile gives a place: one copy of its most repeated card, never the last one, so that no rank goes missing.
    * Returns { out: key of the card taken out, or '' }, or null when nothing was done. */
   function slip(d, key) {
     const c = cardsOf(d.faction).find((k) => k.key === key); if (!c || copies(d, key) >= Math.min(c.max, MFCollection.owned(key, d.faction))) return null;
     let out = '';
     if (c.kind === 'pouvoir') { const b = rankBefore(d.faction, c); if (divineSize(d) >= divineRoom(d.faction) || (b && !copies(d, b))) return null; }
-    else if (relicSize(d) >= R.artefacts) return null;
-    else if (count(d).ciel >= R.pile) { out = spare(d); if (!out) return null; d.n[out]--; }
+    else if (c.kind === 'influence' ? swaySize(d) >= R.influences : relicSize(d) >= R.artefacts) return null;
+    else if (count(d)[c.pile] >= R.pile) { out = spare(d, c.pile); if (!out) return null; d.n[out]--; }
     d.n[key] = copies(d, key) + 1; return { out: out };
   }
-  /* Powers and artefacts the player has, which would serve in this deck, and which are not in it. An artefact needs a lineage of the deck to carry it. */
+  /* Powers, artefacts, boons and banes the player has, which would serve in this deck, and which are not in it. An artefact needs a lineage of the deck to carry it. */
   const waiting = (d) => cardsOf(d.faction).filter((c) => !hasRank(c) && !copies(d, c.key) && MFCollection.owned(c.key, d.faction)
-    && (c.kind === 'pouvoir' ? divineSize(d) < divineRoom(d.faction) : relicSize(d) < R.artefacts && (count(d).ciel < R.pile || spare(d)) && FACTIONS[d.faction].lineages.some((L) => copies(d, L.creatureId + '.1') && canCarry(c.ref, L.creatureId)))).map((c) => c.key);
+    && (c.kind === 'pouvoir' ? divineSize(d) < divineRoom(d.faction) : c.kind === 'influence' ? swaySize(d) < R.influences && (count(d).terre < R.pile || !!spare(d, 'terre')) : relicSize(d) < R.artefacts && (count(d).ciel < R.pile || spare(d, 'ciel')) && FACTIONS[d.faction].lineages.some((L) => copies(d, L.creatureId + '.1') && canCarry(c.ref, L.creatureId)))).map((c) => c.key);
 
   /* The deck chosen for a pantheon: its starter when it has none yet, only lent if this pantheon is closed. */
   function chosen(sky) { if (!s.at[sky]) { if (!MFCollection.open(sky)) return starter(sky); s.at[sky] = starter(sky); s.decks.push(s.at[sky]); } return s.at[sky]; }
@@ -499,7 +510,7 @@ const MFDecks = (function () {
   load();
 
   return {
-    count: count, waiting: waiting, ready: ready, ranks: ranks, chain: chain, copies: copies, divineIn: divineIn, relics: relicSize, lacking: lacking, load: load,
+    count: count, waiting: waiting, ready: ready, ranks: ranks, chain: chain, copies: copies, divineIn: divineIn, relics: relicSize, sways: swaySize, lacking: lacking, load: load,
     /* Everything below is about the pantheon on screen ; `sky` changes it. `of`: the deck chosen for any pantheon. */
     list: list, cur: cur, index: () => list().indexOf(cur()), full: () => list().length >= R.maxDecks, of: chosen,
     sky: function (sky) { if (!CARD_DECKS[sky] || !MFCollection.open(sky)) return false; s.cur = sky; chosen(sky); save(); return true; },
@@ -523,6 +534,7 @@ const MFDecks = (function () {
       const d = cur(), c = cardsOf(d.faction).find((k) => k.key === key);
       if (c && c.kind === 'pouvoir') { const b = rankBefore(d.faction, c); if (!copies(d, key) && b && !copies(d, b)) return 'before'; if (!copies(d, key) && divineSize(d) >= divineRoom(d.faction)) return 'powers'; }
       if (c && c.kind === 'artefact' && copies(d, key) < Math.min(c.max, MFCollection.owned(key, d.faction)) && relicSize(d) >= R.artefacts) return 'relics';
+      if (c && c.kind === 'influence' && copies(d, key) < Math.min(c.max, MFCollection.owned(key, d.faction)) && swaySize(d) >= R.influences) return 'sways';
       return !c || copies(d, key) >= c.max ? 'max' : c.rank === 7 && divineIn(d) >= R.divine ? 'divine' : copies(d, key) >= MFCollection.owned(key, d.faction) ? 'owned' : '';
     },
     change: function (key, by) {
@@ -571,7 +583,7 @@ const MFDecks = (function () {
     lines: function (faction) {
       if (!CARD_DECKS[faction] || !MFCollection.open(faction)) return null;
       const d = chosen(faction); if (!ready(d)) return null;
-      return cardsOf(faction).filter((c) => copies(d, c.key)).map((c) => Object.assign({ kind: c.kind, ref: c.ref, rank: c.rank, n: copies(d, c.key) }, c.kind === 'pouvoir' ? { lv: MFCollection.grown(c.key, faction).level } : {}));
+      return cardsOf(faction).filter((c) => copies(d, c.key)).map((c) => Object.assign({ kind: c.kind, ref: c.ref, rank: c.rank, n: copies(d, c.key) }, c.kind === 'pouvoir' || c.kind === 'influence' ? { lv: MFCollection.grown(c.key, faction).level } : {}));
     },
   };
 })();
