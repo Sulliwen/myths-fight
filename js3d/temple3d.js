@@ -24,8 +24,8 @@ const Temple3D = (function () {
   const GESTURE = { torche: () => tr('Allumer la torche'), encens: () => tr('Brûler l\'encens'), sceau: () => tr('Briser le sceau'), verrou: () => tr('Tirer le verrou'), hymne: () => tr('Chanter l\'hymne'), lin: () => tr('Vêtir de lin'), huile: () => tr('Oindre d\'huile'), pas: () => tr('Effacer ses pas') };
   const INTRO = {
     tenir: () => fill(tr('La jarre est pleine, et le vent se lève. Restez toujours dessous : appuyez, puis glissez du côté où elle penche. Tenez {0} secondes.'), LESSONS.tenir.hold),
-    marcher: () => tr('Traversez la cour avant que la clepsydre soit vide. Restez appuyé pour marcher de plus en plus vite. Relâchez pour ralentir sur le sable, et encore plus sur les marches.'),
-    encaisser: () => tr('Mes apprentis vont lancer des balles. Pliez les genoux juste quand elles arrivent : les jambes prennent le choc, et l\'eau ne bouge pas.'),
+    marcher: () => tr('Cette fois, il marche. Gardez-le sous la jarre, comme tout à l\'heure. Le sable la balance. Les marches la font basculer : en arrière quand il monte, en avant quand il descend.'),
+    encaisser: () => tr('Mes apprentis vont lancer des balles, en trois séries, et chaque choc fait pencher la jarre. Glissez vers le bas pour plier les genoux : ils absorbent le coup. Et restez toujours dessous.'),
     mesurer: () => tr('Une jarre de 3 litres, une jarre de 5 litres, et ce bassin. Je vous demande une quantité, vous la trouvez : remplissez, videz, versez l\'une dans l\'autre.'),
     jardin: () => tr('Ce rouleau dit ce que Rê reçoit ici. Lisez-le bien : je le referme, puis vous cueillerez de mémoire.'),
     bassin: () => fill(tr('Dix jours de pureté avant de servir. Lavez-vous chaque jour, rasez-vous un jour sur deux. Au matin, après le dixième jour, sortez. Comptez vous-même : personne ne le fera pour vous.'), LESSONS.bassin.days),
@@ -45,8 +45,9 @@ const Temple3D = (function () {
   /* What the priest answers to what just happened. */
   function answer(L) {
     const w = L.word, left = L.id === 'jardin' ? LESSONS.jardin.good.length - L.got.length : 0;
-    if (L.id === 'tenir') return L.on ? tr('Restez sous la jarre.') : tr('Appuyez, puis glissez pour déplacer le volontaire.'); if (L.id === 'marcher') return L.on ? tr('Gardez l\'aiguille dans le vert.') : tr('Restez appuyé pour avancer.');
-    if (L.id === 'encaisser') return !w ? tr('Attendez la balle, puis pliez les genoux.') : w.k === 'held' ? tr('Bien. Pas une goutte.') : tr('Trop tôt, ou trop tard : l\'eau a débordé.');
+    if (L.id === 'encaisser' && !L.on) return tr('Appuyez, puis glissez : sur les côtés pour rester sous la jarre, vers le bas pour plier les genoux. L\'arc vert, c\'est la force de ses jambes.');
+    if (L.id === 'encaisser') return L.spent ? tr('Ses jambes n\'en peuvent plus. Laissez-le se relever.') : w && w.t <= L.t && L.t - w.t < 1.2 ? (w.k === 'held' ? tr('Bien. Ses genoux ont pris le choc.') : tr('Trop raide ! La jarre prend tout le choc. Rattrapez-la.')) : [tr('Pliez les genoux juste avant le choc, puis relevez-vous.'), tr('Plus vite, maintenant. Et méfiez-vous des feintes.'), tr('Ils lancent tous les deux. Regardez la balle qui arrive, pas la main qui lance.')][L.r] || '';
+    if (hung()) return !L.on ? tr('Appuyez, puis glissez pour déplacer le volontaire.') : L.g === 'sable' ? tr('Le sable la balance.') : L.g === 'marche' ? tr('Les marches la font basculer.') : tr('Restez sous la jarre.');
     if (L.id === 'mesurer') { const n = LESSONS.mesurer.rounds[L.round]; return L.right >= 0 ? (n === 1 ? tr('C\'est juste : 1 litre.') : fill(tr('C\'est juste : {0} litres.'), n)) : n === 1 ? tr('Il me faut exactement 1 litre.') : fill(tr('Il me faut exactement {0} litres.'), n); }
     if (L.id === 'jardin') return !w || w.k === 'shut' ? tr('Le rouleau est refermé. Touchez dans le jardin ce que Rê reçoit.') : w.k === 'wrong' ? WRONG[w.of]() : left === 1 ? tr('Bien. Il en manque une.') : fill(tr('Bien. Il en manque {0}.'), left);
     if (L.id === 'bassin') return !w || L.day || L.k > 0.5 ? tr('Le soleil se lève, puis se couche : un jour est passé.') : tr('Premier jour. Lavez-vous avant la nuit.');
@@ -59,14 +60,14 @@ const Temple3D = (function () {
   }
   /* A mistake stops the lesson: he explains, and the player starts again when ready. The garden goes on: its scroll has opened again. */
   const FAULT = {
-    fell: () => tr('Elle est tombée. N\'attendez pas qu\'elle penche beaucoup : passez dessous tout de suite, sans aller trop loin.'), slip: () => tr('L\'eau a débordé. Relâchez avant le sable, et plus tôt encore avant les marches.'), slow: () => tr('La clepsydre est vide, et vous êtes encore en chemin. Sur la dalle, restez appuyé plus longtemps.'),
+    fell: () => tr('Elle est tombée. N\'attendez pas qu\'elle penche beaucoup : passez dessous tout de suite, sans aller trop loin.'), dropped: () => tr('Elle est tombée. Pliez les genoux juste avant le choc, puis relevez-vous : des jambes fatiguées n\'absorbent plus rien. On reprend cette série.'), trip: () => tr('Elle est tombée. Regardez le sol qui arrive : le volontaire doit bouger en même temps que la jarre. Vous repartez de la dernière dalle.'),
     dry: () => tr('Un jour sans eau, et tout est à refaire. On entre propre chez Rê, ou on n\'entre pas.'), hairy: () => tr('Deux jours sans rasoir : un poil suffit à souiller le service. Recommençons.'),
     late: () => tr('Les dix jours sont passés depuis longtemps ! Le service a commencé sans vous.'),
     early: (w) => fill(w.left === 1 ? tr('Il manquait un jour. À Éléphantine, un prêtre fut accusé d\'être entré après sept jours seulement.') : tr('Il manquait {0} jours. À Éléphantine, un prêtre fut accusé d\'être entré après sept jours seulement.'), w.left),
     cold: (w) => tr('La braise s\'est éteinte.') + ' ' + HOUR[w.hour](), wrong: (w) => (w.hour >= 0 ? HOUR[w.hour]() : w.after ? fill(tr('Non. Après « {0} », vient « {1} ». Regardez encore.'), GESTURE[w.after](), GESTURE[w.of]()) : fill(tr('Non. Tout commence par « {0} ». Regardez encore.'), GESTURE[w.of]())),
   };
   const wrongRead = { regard: (w) => (w.way === 'g' ? tr('Non. Les signes regardaient à gauche : on commençait par la gauche.') : tr('Non. Les signes regardaient à droite : on commençait par la droite.')), muets: (w) => fill(tr('Non. Le signe muet montrait {0} : « {1} ».'), Glyphs.WORD[w.of][2](), Glyphs.WORD[w.of][3]()), cartouche: () => tr('Ce n\'est pas ce son. Reprenons ce nom depuis le début.') };
-  const fault = () => { const w = L && L.word; if (w && wrongRead[L.id]) return w.k === 'wrong' ? wrongRead[L.id](w) : ''; return w && !['jardin', 'sons', 'encaisser', 'mesurer'].includes(L.id) && FAULT[w.k] ? FAULT[w.k](w) : ''; };
+  const fault = () => { const w = L && L.word; if (w && wrongRead[L.id]) return w.k === 'wrong' ? wrongRead[L.id](w) : ''; return w && !['jardin', 'sons', 'mesurer'].includes(L.id) && FAULT[w.k] ? FAULT[w.k](w) : ''; };
   const BRINGS = {
     tenir: () => tr('Un volontaire portera la jarre à la place de vos soldats. Il résiste bien mieux aux coups. Mais s\'il meurt, le défi est perdu.'), marcher: () => tr('Votre volontaire marchera une fois et demie plus vite.'),
     encaisser: () => tr('Les coups ne feront plus tomber une goutte de sa jarre.'), mesurer: () => tr('Votre volontaire saura compter avec deux jarres. Vous n\'aurez plus à remplir à vue de nez.'),
@@ -78,7 +79,7 @@ const Temple3D = (function () {
   /* What is known, then what the game invents. Sources: docs/20. */
   const SHEET = {
     tenir: [() => tr('Dans la tombe de Rekhmirê, à Thèbes, des jardiniers portent l\'eau avec un bâton sur l\'épaule et une jarre accrochée à chaque bout.'), () => tr('La jarre sur la tête, et cet entraînement. Nous n\'avons trouvé aucune source qui les montre chez un porteur d\'eau égyptien.')],
-    marcher: [() => tr('À Deir el-Médineh, le village des artisans des tombes royales, il n\'y avait pas d\'eau. On y a cherché un puits, sans succès. Des porteurs d\'eau, au service de l\'État, la livraient. La plus vieille horloge à eau connue date d\'Amenhotep III.'), () => tr('Cette course contre la clepsydre. Et les porteurs du village avaient des ânes.')],
+    marcher: [() => tr('À Deir el-Médineh, le village des artisans des tombes royales, il n\'y avait pas d\'eau. On y a cherché un puits, sans succès. Des porteurs d\'eau, au service de l\'État, la livraient.'), () => tr('Ce chemin de sable et de marches. Et les porteurs du village avaient des ânes.')],
     encaisser: [() => tr('À Béni Hassan, sur un mur de la tombe de Baqet III, des femmes jonglent avec trois balles. L\'une d\'elles croise les bras. C\'est la plus ancienne image de jonglerie que l\'on connaisse.'), () => tr('Ces lancers. Rien ne dit que l\'on visait des porteurs d\'eau pour les endurcir.')],
     mesurer: [() => tr('Les Égyptiens mesuraient en hin, un peu moins d\'un demi-litre. Dix hin font un hékat. Et le long du Nil, des escaliers gradués, les nilomètres, disaient la hauteur de la crue.'), () => tr('Le litre, qui date de la Révolution française. Et l\'énigme des deux jarres : la plus ancienne que l\'on connaisse est dans la chronique d\'un abbé allemand, vers 1240.')],
     jardin: [() => tr('Le Papyrus Harris, un rouleau de quarante mètres, compte les dons de Ramsès III aux temples. Rê d\'Héliopolis y reçoit des dattes, des figues, du raisin, du miel et des fleurs de lotus. Les reliefs montrent Thot écrivant le nom du roi sur les feuilles de l\'arbre ished.'), () => tr('Ce jardin. Et rien ne dit qu\'une laitue ou un poisson aurait fâché Rê : ils manquent à la liste, c\'est tout ce que l\'on sait.')],
@@ -95,7 +96,7 @@ const Temple3D = (function () {
   const line = (d, w) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w || 2}" stroke-linecap="round" stroke-linejoin="round"/>`, svg = (s) => `<svg viewBox="0 0 24 24" aria-hidden="true">${s}</svg>`;
   const ICON = {
     tenir: line('M9 5l7-1.500M10 5.200c.5 2-3.500 4-2.500 8 1 3.500 4 4.500 7 3.800s5-3.200 4-6.500c-1-4-4-3.500-3.500-6.500M4 21c2-3 5-3 7-2'), marcher: line('M7 13c-3 0-4-9 0-9s4 9 0 9zM6 17h2M17 17c-3 0-4-9 0-9s4 9 0 9zM16 21h2'), encaisser: line('M17 7a3.200 3.200 0 1 0 .1 0zM3 5l6 3M3 10h6M3 15l6-2'), mesurer: line('M3 8h6l-1 3c2 1 2.500 8-.5 9h-3C1.500 19 2 12 4 11zM13 4h8l-1.500 4c3 2 3 11 0 12h-5c-3-1-3-10 0-12z'),
-    plus: line('M5 5l7 7-7 7M12 5l7 7-7 7', 2.6), glisser: line('M8 7l-5 5 5 5M16 7l5 5-5 5M4 12h16', 2.4), plier: line('M12 3a2 2 0 1 0 .1 0zM12 8v5l5 3-4 5M12 13l-4 3 2 5'), fill: line('M12 3v9M8 9l4 4 4-4M4 14c0 5 3 7 8 7s8-2 8-7'), empty: line('M4 10c0 5 3 7 8 7s8-2 8-7M12 13V3M8 7l4-4 4 4M8 21h8'), pour0: line('M4 5v14M20 12H9M15 7l5 5-5 5'), pour1: line('M20 5v14M4 12h11M9 7l-5 5 5 5'),
+    croix: line('M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3'), glisser: line('M8 7l-5 5 5 5M16 7l5 5-5 5M4 12h16', 2.4), fill: line('M12 3v9M8 9l4 4 4-4M4 14c0 5 3 7 8 7s8-2 8-7'), empty: line('M4 10c0 5 3 7 8 7s8-2 8-7M12 13V3M8 7l4-4 4 4M8 21h8'), pour0: line('M4 5v14M20 12H9M15 7l5 5-5 5'), pour1: line('M20 5v14M4 12h11M9 7l-5 5 5 5'),
     jardin: line('M12 21V11M12 13C6 13 4 9 4 5c5 0 8 3 8 8zM12 11c0-5 3-7 8-7 0 5-3 8-8 8'), bassin: line('M12 3c4 5 6 7 6 11a6 6 0 0 1-12 0c0-4 2-6 6-11zM9 15a3 3 0 0 0 3 3'), heures: line('M12 7a5 5 0 1 0 .1 0zM12 1v3M12 20v3M1 12h3M20 12h3M4 4l2 2M18 18l2 2M20 4l-2 2M6 18l-2 2'), service: line('M4 21V6h16v15M12 6v15M2 3h20M2 21h20M9.500 13v2M14.500 13v2'),
     regard: line('M2 12c4-7 16-7 20 0-4 7-16 7-20 0zM12 9a3 3 0 1 0 .1 0zM7 17l-2 4M15 18c0 3 3 4 5 2'), sons: line('M4 9v6h4l6 5V4L8 9zM17 8c2 2 2 6 0 8M20 5c4 4 4 10 0 14'), muets: line('M12 3a9 9 0 1 0 .1 0zM8 10v.5M16 10v.5M8 16h8'), cartouche: line('M8 3h8c4 0 4 15 0 15H8C4 18 4 3 8 3zM5 21h14M9 8h6M9 12h6'), gauche: line('M20 12H4M10 5l-7 7 7 7', 2.6), droite: line('M4 12h16M14 5l7 7-7 7', 2.6),
     lock: line('M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3'), done: line('M4 13l5 5L20 6', 3), wash: line('M12 3c4 5 6 7 6 11a6 6 0 0 1-12 0c0-4 2-6 6-11z'), shave: line('M4 20L13 11M13 11c-2-3 0-7 7-8 0 7-4 10-7 8z'), out: line('M10 4H4v16h6M9 12h11M15 7l5 5-5 5'),
@@ -106,6 +107,7 @@ const Temple3D = (function () {
 
   /* --- State --- */
   let at = '', phase = '', L = null, pageEl = null, was = false, shown = '', beat = 0;   // at: the lesson one is in, '' in the court ; phase: intro, play, sheet
+  const hung = () => at === 'tenir' || at === 'marcher' || at === 'encaisser';   // the lessons of balance
   const paused = () => phase !== 'play' || !!fault() && !resumed; let resumed = true;
   const rng = () => Math.random();
   function go(id) {
@@ -140,9 +142,8 @@ const Temple3D = (function () {
   const pickOne = (act, l, text) => `<div class="mtp-tools is-words${l.length > 3 ? ' is-many' : ''}">${l.map((k) => btn(act + ':' + k, esc(text(k)), 'mtp-word')).join('')}</div>`;
   function board() {   // what the lesson puts under the words of the priest
     const K = LESSONS[at], G = Glyphs;
-    if (at === 'tenir') return `<div class="mtp-pad" role="slider" tabindex="0" aria-label="${esc(tr('Déplacer le volontaire'))}" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="${Pails3D.VASE}"/></svg><i>${svg(ICON.glisser)}</i></div><div class="mtp-bar"><b></b></div>`;
-    if (at === 'marcher') return `<div class="mtp-road" aria-hidden="true">${K.road.map(([g, n]) => `<span class="is-${g}" style="flex:${n}"></span>`).join('')}<i></i></div><ul class="mtp-gauges"><li><span>${esc(tr('L\'eau dans la jarre'))}</span><div class="mtp-bar is-water"><b></b></div></li><li><span>${esc(tr('La clepsydre'))}</span><div class="mtp-bar"><b></b></div></li></ul><div class="mtp-pace" role="img" aria-label="${esc(tr('Son pas'))}"><b></b><i></i></div><div class="mtp-tools is-one"><button type="button" class="mtp-tool" data-hold aria-pressed="false">${svg(ICON.plus)}<small>${esc(tr('Rester appuyé pour avancer'))}</small></button></div>`;
-    if (at === 'encaisser') return pips(L.good, K.want) + `<div class="mtp-tools is-one">${tool('bend', svg(ICON.plier), tr('Plier les genoux'), L.bend > 0)}</div>`;
+    if (at === 'encaisser') return pips(L.r, K.series.length) + `<ul class="mtp-gauges"><li><span>${esc(tr('Ses jambes'))}</span><div class="mtp-bar"><b></b></div></li><li><span></span><div class="mtp-bar is-count"><b></b></div></li></ul>`;
+    if (hung()) return `${at === 'marcher' ? `<div class="mtp-road" aria-hidden="true">${K.road.map(([g, n]) => `<span class="is-${g}" style="flex:${n}"></span>`).join('')}<i></i></div>` : ''}<div class="mtp-pad" role="slider" tabindex="0" aria-label="${esc(tr('Déplacer le volontaire'))}" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="${Pails3D.VASE}"/></svg><i>${svg(ICON.glisser)}</i></div>${at === 'tenir' ? '<div class="mtp-bar"><b></b></div>' : ''}`;
     if (at === 'mesurer') return pips(L.round + (L.right >= 0 ? 1 : 0), K.rounds.length) + K.caps.map((cap, i) => `<div class="mtp-jar${L.right === i ? ' is-right' : ''}" role="group" aria-label="${esc(fill(tr('Jarre de {0}, contenant {1}'), cap, L.hold[i]))}"><svg viewBox="0 0 40 40" aria-hidden="true"><defs><clipPath id="mtpJar${i}"><path d="${Pails3D.VASE}"/></clipPath></defs><path fill="#D9B98A" d="${Pails3D.VASE}"/><g clip-path="url(#mtpJar${i})"><rect width="40" height="40" fill="#4FB3E8" transform="translate(0 ${(36 - 31 * L.hold[i] / cap).toFixed(1)})"/></g><path d="${Pails3D.VASE}" fill="none" stroke="#5B3A22" stroke-width="2.6" stroke-linejoin="round"/></svg><b>${L.hold[i]} / ${cap}</b>${L.right >= 0 ? (L.right === i ? svg(ICON.done) : '') : tool('fill:' + i, svg(ICON.fill), tr('Remplir')) + tool('empty:' + i, svg(ICON.empty), tr('Vider')) + tool('pour:' + i, svg(ICON['pour' + i]), tr('Verser'))}</div>`).join('') + (L.right >= 0 ? main('next', L.round + 1 < K.rounds.length ? tr('Mesure suivante') : tr('Continuer')) : '');
     if (at === 'regard') return pips(L.good, K.want) + `<div class="mtp-tools is-two">${tool('side:g', svg(ICON.gauche), tr('À gauche'))}${tool('side:d', svg(ICON.droite), tr('À droite'))}</div>`;
     if (at === 'sons') return L.open > 0 ? `<ul class="mtp-signs">${L.list.map((k) => `<li>${G.html(G.SOUND[k][0])}<b>${esc(G.SOUND[k][1])}</b><span>${esc(G.SOUND[k][2]())}</span></li>`).join('')}</ul><div class="mtp-bar"><b></b></div>` + main('close', tr('J\'ai retenu')) : pips(L.group * 4 + 4 - L.queue.length, K.groups.length * 4) + pickOne('sound', L.keys, (k) => G.SOUND[k][1]);
@@ -164,7 +165,7 @@ const Temple3D = (function () {
     return head(NAME[at]()) + say(at === 'jardin' && L.open > 0 && !L.word ? tr('Voici ce que Rê reçoit. Retenez tout.') : answer(L)) + board();
   }
   /* What the page shows depends on this only: it is written again when it changes, never under the finger of the player. */
-  const sig = () => [at, phase, resumed, MFI18N.getLang(), MFQuests.count(QUEST), L ? [L.word && L.word.n, L.open > 0, L.got, L.wet, L.shaved, L.day > 0 || L.k > 0.5, L.good, L.at, L.show, L.round, L.turn, L.w, L.group, L.queue && L.queue.join('-'), L.bend > 0, L.hold && L.hold.join('-')].join() : ''].join('|');
+  const sig = () => [at, phase, resumed, MFI18N.getLang(), MFQuests.count(QUEST), L ? [!hung() && L.word && L.word.n, L.open > 0, L.got, L.wet, L.shaved, L.day > 0 || L.k > 0.5, L.good, L.at, L.show, L.round, L.turn, L.w, L.group, L.queue && L.queue.join('-'), L.hold && L.hold.join('-')].join() : ''].join('|');
   function render() {
     if (!pageEl) return; shown = sig(); const f = document.activeElement, id = f && pageEl.contains(f) ? f.dataset.id : '', where = at + phase;
     pageEl.querySelector('.mtp-panel').innerHTML = panel(); pageEl.querySelector('.mtp-spots').innerHTML = spots(); pageEl.dataset.at = at || 'cour'; pageEl.dataset.phase = phase;
@@ -173,7 +174,7 @@ const Temple3D = (function () {
   }
   function page() {
     QUEST = Object.keys(QUESTS).filter((id) => QUESTS[id].lessons).find((id) => MFQuests.isOpen(id) && MFQuests.needed(id)) || 'temple';
-    return `<div class="mtp" data-at="cour"><div class="mtp-cover"><img src="assets/ui/menus/bg-khemet.jpg" alt="" draggable="false"></div><div class="mtp-spots"></div><header class="mfm-head">${MFMenu.nav()}<h1>${esc(about().title())}</h1></header><section class="mtp-panel"></section></div>`;
+    return `<div class="mtp" data-at="cour"><div class="mtp-cover"><img src="assets/ui/menus/bg-khemet.jpg" alt="" draggable="false"></div><div class="mtp-spots"></div><div class="mtp-aim" role="slider" tabindex="0" aria-label="${esc(tr('Déplacer le volontaire'))}" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" hidden><b></b><i>${svg(ICON.croix)}</i><u>${svg(line('M9 5l7 7-7 7'))}</u></div><header class="mfm-head">${MFMenu.nav()}<h1>${esc(about().title())}</h1></header><section class="mtp-panel"></section></div>`;
   }
   function painted(stage) { pageEl = stage.querySelector('.mtp'); if (ready) pageEl.classList.add('is-ready'); render(); }
   function act(cmd) {
@@ -184,26 +185,30 @@ const Temple3D = (function () {
   }
   function back() { Sound.select(); if (at) { court(); render(); } else MFUI.mode = 'defis'; }
 
-  /* --- Two lessons are played by hand, not by buttons: the player drags the volunteer under the jar, or presses for as long as he must walk. Anywhere on the page. --- */
-  const led = () => typeof MFUI !== 'undefined' && MFUI.mode === 'temple' && phase === 'play' && resumed && L && !L.done && (at === 'tenir' || at === 'marcher'), lead = (x) => actLesson(L, 'lead', '' + x), press = (on) => { actLesson(L, 'hold', on ? '1' : '0'); const b = pageEl && pageEl.querySelector('[data-hold]'); if (b) { b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); } };
-  const AMP = 0.75, WIDE = 1 + LESSONS.tenir.lean; let hand = null, key = 0, held = null, calm = 0;   // hand: the finger or the mouse that leads ; key: the arrow held down, -1 or 1
+  /* --- Three lessons are played by hand, not by buttons: the player drags the volunteer under the jar, and down to bend his knees. Anywhere on the page. --- */
+  const led = () => typeof MFUI !== 'undefined' && MFUI.mode === 'temple' && phase === 'play' && resumed && L && !L.done && hung(), lead = (x) => actLesson(L, 'lead', '' + x), dip = (y) => { if (at === 'encaisser') actLesson(L, 'dip', '' + y); };
+  /* Where he is on the road of the walk: as far as he has come, and a little before or behind, as the player leads him. */
+  const along = () => { if (!resumed) return her.g.position; const w = (ROAD.x1 - ROAD.x0) / L.all, x = Math.max(0, Math.min(L.all, L.d + L.x * NEAR / w)); return { x: ROAD.x0 + x * w, y: height(x) }; };
+  const amp = () => at === 'tenir' ? 0.4 : 0.6, NEAR = 0.28, CHEST = 0.66, KNEE = 0.24, WIDE = LESSON_EDGE; let hand = null, key = 0, held = null, calm = 0;   // hand: the finger or the mouse that leads ; key: the arrow held down, -1 or 1
   /* The lesson may end, or stop, under the finger: lifting it must not press the button that has just come there. held: that finger ; calm: until when taps are not heard. */
   window.addEventListener('click', (e) => { if (e.timeStamp < calm && e.detail) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
-  function drop() { hand = null; key = 0; if (L && at === 'marcher' && L.push) press(false); }
+  function drop() { hand = null; key = 0; if (L && L.on && resumed) dip(0); }   // let go, he stands up
   window.addEventListener('pointerdown', (e) => {
-    if (!led() || hand || e.button > 0 || !e.target.closest || e.target.closest('.mfm-head, [data-act]')) return; const pad = e.target.closest('.mtp-pad'), W = window.innerWidth; held = e.pointerId;
-    if (at === 'marcher') { hand = { id: e.pointerId }; press(true); return; } const c = SPOT.tenir.c, px = (x) => box.set(x, 0, SPOT.tenir.stand[1]).project(cam).x * W / 2;
-    hand = { id: e.pointerId, from: e.clientX, to: L.to, half: pad ? (pad.clientWidth / 2 - 22) / WIDE : Math.max(60, px(c[0] + AMP) - px(c[0])) }; lead(L.to);   // the volunteer moves as far as the finger does
+    if (hand || e.button > 0 || !e.target.closest || e.target.closest('.mfm-head, [data-act]')) return;
+    if (!led()) return; const pad = e.target.closest('.mtp-pad'), W = window.innerWidth; held = e.pointerId;
+    const q = her.g.position, px = (x) => box.set(x, q.y, q.z).project(cam).x * W / 2, py = (y) => -box.set(q.x, y, q.z).project(cam).y * window.innerHeight / 2;
+    const half = pad ? (pad.clientWidth / 2 - 22) / WIDE : Math.max(36, Math.min(Math.max(60, px(q.x + amp()) - px(q.x)), Math.min(e.clientX, W - e.clientX) / WIDE)), r = pad && pad.getBoundingClientRect();   // both ends can be reached before the edge of the screen
+    hand = { id: e.pointerId, from: e.clientX, to: pad ? (e.clientX - r.left - r.width / 2) / half : L.to, pad: !!pad, half: half, top: e.clientY, dip: 0, deep: Math.max(50, py(KNEE) - py(CHEST)) }; lead(hand.to);   // on the gauge, the cursor comes under the finger ; elsewhere, the volunteer moves as far as the finger does
   });
-  window.addEventListener('pointermove', (e) => { if (hand && hand.id === e.pointerId && at === 'tenir' && led()) lead(hand.to + (e.clientX - hand.from) / hand.half); });
+  window.addEventListener('pointermove', (e) => { if (!hand || hand.id !== e.pointerId || !led()) return; let x = hand.to + (e.clientX - hand.from) / hand.half; if (!hand.pad && Math.abs(x) > WIDE) { x = hand.to = Math.sign(x) * WIDE; hand.from = e.clientX; } lead(x); let y = hand.dip + (e.clientY - hand.top) / hand.deep; if (y < 0 || y > 1) { y = hand.dip = y < 0 ? 0 : 1; hand.top = e.clientY; } dip(y); });   // past the end, the way back starts at once
   for (const n of ['pointerup', 'pointercancel']) window.addEventListener(n, (e) => { if (held === e.pointerId) { held = null; calm = e.timeStamp + 350; } if (hand && hand.id === e.pointerId) drop(); });
   window.addEventListener('blur', drop); window.addEventListener('contextmenu', (e) => { if (hand) e.preventDefault(); });   // a long press opens no menu
-  /* On a keyboard: the arrows move him, the right arrow or the space bar makes him walk, and the down arrow bends the knees. */
+  /* On a keyboard: the arrows move him, and the down arrow bends the knees. */
   window.addEventListener('keydown', (e) => {
-    if (typeof MFUI === 'undefined' || MFUI.mode !== 'temple' || phase !== 'play' || !resumed || !bears()) return; const side = { ArrowLeft: -1, ArrowRight: 1 }[e.key], go = e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter';
-    if (at === 'tenir' && side) key = side; else if (at === 'marcher' && go && !(document.activeElement && document.activeElement.closest('[data-act]') && e.key !== 'ArrowRight')) press(true); else if (at === 'encaisser' && e.key === 'ArrowDown') { if (!e.repeat) act('bend'); } else return; e.preventDefault();
+    if (typeof MFUI === 'undefined' || MFUI.mode !== 'temple' || phase !== 'play' || !resumed || !bears()) return; const side = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (hung() && side) key = side; else if (at === 'encaisser' && (e.key === 'ArrowDown' || e.key === ' ')) dip(1); else return; e.preventDefault();
   });
-  window.addEventListener('keyup', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') { key = 0; if (L && at === 'marcher' && !hand && L.push) press(false); } });
+  window.addEventListener('keyup', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') key = 0; if ((e.key === 'ArrowDown' || e.key === ' ') && L && L.on) dip(0); });
 
   /* --- The place. A person is 1.1 high ; the gate is at the front, z = 7.4 --- */
   const HOME = [1.1, 4.7], DESK = [-0.9, 3.6], CLOCK = [6.5, -2], CHAPEL = [0, -5.2], POOL = [7.2, 3.1], TALL = 0.56;
@@ -217,8 +222,8 @@ const Temple3D = (function () {
   const YARD = { c: [1.1, 0.4, 2.3], w: 6.2, h: 4.4, from: [0.1, 1.05, 1], near: 7.5, tall: { c: [1, 0.4, 2.4], w: 5.7, h: 5.6, from: [0.06, 1.3, 1] } }, ROAD = { z: 3.95, x0: -3.75, x1: 3.75 };
   const SPOT = {
     tenir: { c: [-2.4, 0.85, 0.7], w: 1.9, h: 1.15, from: [0.12, 0.28, 1], near: 3, tall: { w: 1.7, h: 1.5, from: [0.12, 0.75, 1], near: 99 }, stand: [-2.4, 0.7], priest: [-3.5, -0.1], label: [-2.4, 2.1, 0.4] },
-    marcher: { c: [0, 0.6, ROAD.z - 0.2], w: 4.3, h: 1.6, from: [0.04, 1.2, 1], tall: { w: 2.1, h: 1.9, from: [0.04, 1.2, 1], follow: true }, stand: [ROAD.x0, ROAD.z], priest: [-2.7, 2.6], label: [-0.6, 0.9, ROAD.z] },
-    encaisser: { c: [2.55, 0.8, -0.9], w: 2.5, h: 1.35, from: [0.06, 0.36, 1], near: 3, tall: { w: 2.35, h: 1.9, from: [0.06, 0.8, 1], near: 99 }, stand: [2.55, -0.9], priest: [1.5, -2.2], label: [2.6, 2.1, -0.9] },
+    marcher: { c: [0, 0.6, ROAD.z - 0.2], w: 2.5, h: 1.15, from: [0.04, 0.85, 1], follow: true, tall: { w: 2.1, h: 1.9, from: [0.04, 1.2, 1], follow: true }, stand: [ROAD.x0, ROAD.z], priest: [-2.7, 2.6], label: [-0.6, 0.9, ROAD.z] },
+    encaisser: { c: [2.55, 0.8, -0.9], w: 2.5, h: 1.35, from: [0.06, 0.36, 1], near: 3, tall: { w: 2.35, h: 1.9, from: [0.06, 0.8, 1], near: 99 }, stand: [2.55, -0.9], priest: [-0.9, -1.7], label: [2.6, 2.1, -0.9] },
     mesurer: { c: [3.8, 0.5, 2.0], w: 1.9, h: 1.2, from: [-0.3, 0.62, 1], near: 4, stand: [3.0, 1.8], priest: [2.6, 0.7], label: [4.4, 1.3, 1.9] },
     cour: { c: [0, 0.4, -0.2], w: 12.3, h: 6.7, from: [0.16, 1.05, 1], tall: { w: 10.8, h: 7.8, from: [0.1, 1.7, 1] } },
     jardin: { c: [-7.3, 0.7, 0.2], w: 7.6, h: 3.7, from: [1, 0.85, 0.12], tall: { w: 4.6, h: 7.6, from: [0.35, 1.7, 1] }, stand: [-3.1, 1.2], priest: [-3, 2.6], label: [-7.2, 1.4, 0.4] },
@@ -232,7 +237,7 @@ const Temple3D = (function () {
     figues: { model: 'figuier', x: -9.2, z: 6.2, y: 1.6 }, laitue: { model: 'laitues', x: -5.5, z: 0.2, y: 0.6 }, poisson: { model: 'poissons', x: -5.7, z: -4.6, y: 0.6 }, miel: { model: 'ruches', x: -5.7, z: 5.2, y: 1.1 },
   };
   /* The things of the water carrier. mates: the two apprentices who throw ; pots: on his head, then the two of the last lesson ; tip: the jar that has just been moved. */
-  const MATE = [[0.55, -0.7], [4.4, -0.75]], POT = [[3.72, 2.55], [3.72, 1.55]], TREAD = [0.1, 0.2, 0.3, 0.2, 0.1]; let yard = null, mates = [], pots = [], ball = null, drops = [], tip = null, fallen = 0, body = null;
+  const MATE = [[0.55, -0.7], [4.4, -0.75]], POT = [[3.72, 2.55], [3.72, 1.55]], TREAD = [0.1, 0.2, 0.3, 0.2, 0.1]; let yard = null, mates = [], pots = [], balls = [], drops = [], tip = null, fallen = 0, body = null;
   const TINT = { resine: '#f3e2b8', myrrhe: '#d98a6a', kyphi: '#b48ae0' };
   let house = null; const stones = {};
   let S = null, cam = null, sun = null, sky = null, ready = false, asked = false, free = null, parts = {}, doors = 0, doorAt = 0, sunAt = 0.36, night = 0, ground = null, water = null, her = null, priest = null, rings = [], smoke = [], view = null, goal = null, t = 0, flame = null;
@@ -279,7 +284,7 @@ const Temple3D = (function () {
     for (let i = 0; i < 40; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, transparent: true, opacity: 0, depthWrite: false })); s.visible = false; s.userData = { t: 9 }; S.add(s); smoke.push(s); }
     for (let i = 0; i < 26; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: '#5cbdf0', transparent: true, depthWrite: false })); s.visible = false; s.scale.setScalar(0.07); s.userData = { t: 9 }; S.add(s); drops.push(s); }
     yard = new THREE.Group(); S.add(yard); const all = LESSONS.marcher.road.reduce((n, r) => n + r[1], 0); let far = 0; for (const [g, n] of LESSONS.marcher.road) { if (g !== 'dalle') { const o = take(bearer, g === 'sable' ? 'sable' : 'marches'); o.position.set(ROAD.x0 + (far + n / 2) / all * (ROAD.x1 - ROAD.x0), 0.04, ROAD.z); yard.add(o); } far += n; }
-    ball = take(bearer, 'balle'); yard.add(ball); pots = [5, 3, 5].map((cap) => { const o = Pails3D.vase(cap); o.scale.setScalar(0.4); yard.add(o); return o; }); mates = MATE.map(([x, z], i) => { const p = person(man, [x, z], i ? -Math.PI / 2 : Math.PI / 2); p.mix.update(i * 0.7); p.body = Pails3D.limbs(p.g.children[0]); return p; });
+    balls = [0, 1, 2, 3].map(() => { const o = take(bearer, 'balle'); yard.add(o); return o; }); pots = [5, 3, 5].map((cap) => { const o = Pails3D.vase(cap); o.scale.setScalar(0.4); yard.add(o); return o; }); mates = MATE.map(([x, z], i) => { const p = person(man, [x, z], i ? -Math.PI / 2 : Math.PI / 2); p.mix.update(i * 0.7); p.body = Pails3D.limbs(p.g.children[0]); return p; });
     her = person(man, HOME, Math.PI); body = Pails3D.limbs(her.g.children[0]); priest = person(man, DESK, 0.4, true); aim('cour'); view = null; ready = true; court(); engrave(); if (pageEl) pageEl.classList.add('is-ready'); render();
   }
   /* The Conscript without his weapons (volontaire.glb, docs/12), for the volunteer and, until he has his own model, for the priest. */
@@ -310,14 +315,16 @@ const Temple3D = (function () {
   /* Everything that moves in the quest of the water carrier, after the persons. */
   function bearing(dt) {
     yard.visible = bears(); for (const p of mates) p.g.visible = yard.visible; for (const s of drops) { const u = s.userData; u.t += dt; s.visible = yard.visible && u.t > 0 && u.t < 0.9; if (s.visible) { s.position.set(u.x + u.vx * u.t, Math.max(0.05, u.y + u.vy * u.t - 4.9 * u.t * u.t), u.z + u.vz * u.t); s.material.opacity = 0.9 * (1 - u.t / 0.9); } }
-    if (!yard.visible) return; const on = L && phase === 'play', q = her.g.position, [top, a, b] = pots, lies = !resumed && L && L.word && L.word.k === 'fell', head = ['tenir', 'marcher', 'encaisser'].includes(at) && !lies; bent += ((on && at === 'encaisser' && L.bend > 0 ? 1 : 0) - bent) * Math.min(1, dt * 16);
+    if (!yard.visible) return; const on = L && phase === 'play', q = her.g.position, [top, a, b] = pots, lies = !resumed && L && L.word && ['fell', 'trip', 'dropped'].includes(L.word.k), head = ['tenir', 'marcher', 'encaisser'].includes(at) && !lies; bent += ((on && at === 'encaisser' ? L.y * 1.15 : 0) - bent) * Math.min(1, dt * 16);
     const wave = her.on === her.walk ? Math.sin(her.walk.time / her.walk.getClip().duration * 2 * Math.PI) : 0; top.visible = head || lies; top.rotation.set(0, 0, 0); her.g.updateMatrixWorld(true);
-    if (head) Pails3D.carry(body, her.g.rotation.y, top, { k: 0.5, bend: bent, walk: wave, lean: on && at === 'tenir' ? -L.a * 0.62 : on && at === 'marcher' ? Math.sin(t * 9) * 0.16 * L.slosh : 0 }); else { body.model.position.y = 0; Pails3D.carry(body, her.g.rotation.y, null, {}); }
+    if (head) Pails3D.carry(body, her.g.rotation.y, top, { k: 0.5, bend: bent, walk: wave, lean: on && hung() ? -L.a * 0.62 : 0 }); else { body.model.position.y = 0; Pails3D.carry(body, her.g.rotation.y, null, {}); }
     if (lies) { top.position.set(q.x + 0.5, 0.18, q.z + 0.35); top.rotation.z = 1.7; } top.userData.water.visible = !lies; top.userData.water.position.y = top.userData.r * 1.98;
-    const B = on && at === 'encaisser' && L.ball; ball.visible = !!B; mates.forEach((p, i) => {
-      stepPerson(p, dt, at === 'encaisser' ? [q.x, q.z] : [MATE[1 - i][0], MATE[1 - i][1]]); p.g.updateMatrixWorld(true); const mine = B && (B.from === 'g') === (i === 0), k = mine ? B.t : 9; Pails3D.carry(p.body, p.g.rotation.y, null, { reach: k < 0.35 ? [0.6 + k, 0.35 + k] : at === 'encaisser' ? [0.25, 0.25] : null });
+    const now = on && at === 'encaisser' ? L.plan.filter((b) => b.at <= L.t) : [], air = now.filter((b) => !b.feint && !b.done); mates.forEach((p, i) => {   // a feint moves the arm, and nothing else
+      stepPerson(p, dt, at === 'encaisser' ? [q.x, q.z] : [MATE[1 - i][0], MATE[1 - i][1]]); p.g.updateMatrixWorld(true); const k = Math.min(9, ...now.filter((b) => (b.from === 'g') === (i === 0)).map((b) => L.t - b.at)); Pails3D.carry(p.body, p.g.rotation.y, null, { reach: k < 0.35 ? [0.6 + k, 0.35 + k] : at === 'encaisser' ? [0.25, 0.25] : null });
     });
-    if (B) { const k = B.t / B.all, [x, z] = MATE[B.from === 'g' ? 0 : 1], s = B.from === 'g' ? 1 : -1, x0 = x + s * 0.35, x1 = q.x - s * 0.2; ball.position.set(x0 + (x1 - x0) * k, 1.0 - 0.2 * k + Math.sin(k * Math.PI) * B.all * 0.42, z + 0.1 + (q.z - z) * k); ball.rotation.z -= s * dt * 7; ball.rotation.x += dt * 2; }
+    balls.forEach((ball, i) => {
+      const B = air[i]; ball.visible = !!B; if (!B) return; const k = Math.min(1, (L.t - B.at) / B.all), [x, z] = MATE[B.from === 'g' ? 0 : 1], s = B.from === 'g' ? 1 : -1, x0 = x + s * 0.35, x1 = q.x - s * 0.2; ball.position.set(x0 + (x1 - x0) * k, 1.0 - 0.2 * k + Math.sin(k * Math.PI) * B.all * 0.42, z + 0.1 + (q.z - z) * k); ball.rotation.z = -s * L.t * 7; ball.rotation.x = L.t * 2;
+    });
     [a, b].forEach((o, i) => {   // the two jars, on the edge of the pool
       const u = o.userData, n = at === 'mesurer' && L ? L.hold[i] : 0, m = tip && tip.i === i ? tip.t / 0.8 : 1, w = m < 1 ? Math.sin(m * Math.PI) : 0, [x, z] = POT[i], other = POT[1 - i]; o.position.set(x, 0.24, z); o.rotation.set(0, 0, 0); u.water.visible = n > 0; u.water.position.y = u.r * (1.1 + 0.9 * n / u.cap);
       if (w && tip.what === 'pour') { o.position.set(x, 0.24 + w * 0.75, z + (other[1] - z) * 0.55 * w); o.rotation.x = Math.sign(other[1] - z) * 1.7 * w; } else if (w) { o.position.set(x + w * 0.75, 0.24 + w * 0.1, z); o.rotation.z = -w * (tip.what === 'fill' ? 1.3 : 2); }
@@ -344,7 +351,7 @@ const Temple3D = (function () {
   }
   function frame(dt) {
     const R = room(), upright = R.w < R.h * 0.95, G = goal === 'cour' && reads() ? SCHOOL : goal === 'cour' && bears() ? YARD : SPOT[goal], F = upright && G.tall ? Object.assign({}, G, G.tall) : G, k = Math.tan(cam.fov * Math.PI / 360);
-    const d = Math.max(F.h / (k * R.h / R.H), F.w / (k * R.w / R.H)), dir = LOOK.set(...F.from).normalize(), x = F.follow ? her.g.position.x + 0.5 : F.c[0], want = [x, F.c[1], F.c[2], x + dir.x * d, F.c[1] + dir.y * d, F.c[2] + dir.z * d, R.x + R.w / 2 - R.W / 2, R.y + R.h / 2 - R.H / 2];
+    const d = Math.max(F.h / (k * R.h / R.H), F.w / (k * R.w / R.H)), dir = LOOK.set(...F.from).normalize(), x = F.follow ? (L && L.d >= 0 ? ROAD.x0 + L.d / L.all * (ROAD.x1 - ROAD.x0) : her.g.position.x) + 0.5 : F.c[0], want = [x, F.c[1], F.c[2], x + dir.x * d, F.c[1] + dir.y * d, F.c[2] + dir.z * d, R.x + R.w / 2 - R.W / 2, R.y + R.h / 2 - R.H / 2];
     cam.near = G.stela || F.near ? Math.max(0.5, d - (F.near || 4.5)) : 0.5;   // before a stela, what stands between it and the eye (the porch, on a narrow screen) is not drawn
     S.fog.near = d + 28; S.fog.far = d + 120;   // the temple itself is never in the haze, however far a narrow screen must stand back
     const s = view ? 1 - Math.exp(-dt * 3.6) : 1; view = want.map((v, i) => (view ? view[i] + (v - view[i]) * s : v));
@@ -369,22 +376,33 @@ const Temple3D = (function () {
     if (!on) { if (was) { was = false; pageEl = null; if (ready) court(); at = phase = ''; L = null; } return; }
     if (!was) { was = true; view = null; if (ready) court(); hctx.clearRect(0, 0, hctx.canvas.width, hctx.canvas.height); if (!ready && !asked) load(); }
     if (!ready || !pageEl) return; dt = Math.min(dt || 0, 0.1); t += dt; if (window.innerWidth !== (free && free.W) || window.innerHeight !== free.H) free = null;
-    if ((hand || key) && !led()) drop(); if (key && at === 'tenir') lead(L.to + key * dt * 1.9);
-    if (L && !paused() && !L.done) { const n = L.word && L.word.n; stepLesson(L, dt); if (L.word && L.word.n !== n) { if (fault()) { resumed = false; doors = 0; Sound.error(); if (bears()) spill(22); } else if (L.word.k === 'held') Sound.quest('give'); else if (L.word.k === 'spilt') { Sound.quest('water'); spill(16); } } if (L.done && bears()) finish(); if (at === 'service') { const b = L.show; if (b !== beat) { beat = b; if (b >= 0) Sound.select(); } } }
+    if ((hand || key) && !led()) drop(); if (key && led()) lead(L.to + key * dt * 1.9);
+    if (L && !paused() && !L.done) { const n = L.word && L.word.n; stepLesson(L, dt); if (L.word && L.word.n !== n) { if (fault()) { resumed = false; doors = 0; Sound.error(); if (bears()) spill(22); } else if (L.word.k === 'held') Sound.quest('give'); else if (L.word.k === 'more' && at === 'encaisser') Sound.quest('open'); else if (L.word.k === 'hard') { Sound.quest('water'); spill(16); } } if (L.done && bears()) finish(); if (at === 'service') { const b = L.show; if (b !== beat) { beat = b; if (b >= 0) Sound.select(); } } }
     if (sig() !== shown) { engrave(); render(); } house.visible = reads(); for (const id in stones) stones[id].g.visible = id !== FRONT[at];
     if (at === 'service' && L && !L.done) doors = (L.show >= 0 ? L.show >= 3 : L.at >= 4) ? 1 : 0; doorAt += (doors - doorAt) * Math.min(1, dt * 3); parts.g.rotation.y = doorAt * 1.9; parts.d.rotation.y = -doorAt * 1.9; flame.intensity = doorAt * (1.5 + Math.sin(t * 9) * 0.12);
-    stir += ((L && at === 'tenir' && !paused() ? Math.min(1, Math.abs(L.to - L.x) * 12) : 0) - stir) * Math.min(1, dt * 7); const face = at ? SPOT[at].c : null; const road = at === 'marcher' && L && phase !== 'intro' && LESSONS.marcher; stepPerson(her, dt, bears() ? [her.g.position.x + 0.2, 9] : at ? [face[0], face[2]] : [0, 1], road ? { x: ROAD.x0 + L.x / L.all * (ROAD.x1 - ROAD.x0), y: height(L.x), pace: paused() ? 0 : L.pace } : at === 'tenir' && L && !her.path.length ? { x: SPOT.tenir.c[0] + L.x * AMP, y: 0, z: SPOT.tenir.stand[1], yaw: 0, soft: true, pace: stir > 0.25 ? 2.4 : 0 } : null); stepPerson(priest, dt, [her.g.position.x, her.g.position.z]);
+    stir += ((L && hung() && !paused() ? Math.min(1, Math.abs(L.to - L.x) * 12) : 0) - stir) * Math.min(1, dt * 7); const face = at ? SPOT[at].c : null; const road = at === 'marcher' && L && phase !== 'intro' && LESSONS.marcher; stepPerson(her, dt, bears() ? [her.g.position.x + 0.2, 9] : at ? [face[0], face[2]] : [0, 1], road ? Object.assign(along(), { soft: true, pace: paused() || !L.on ? 0 : 0.6 + 1.4 * LESSONS.marcher.grounds[L.g || 'dalle'].pace }) : hung() && L && !her.path.length ? { x: SPOT[at].stand[0] + L.x * amp(), y: 0, z: SPOT[at].stand[1], yaw: 0, soft: true, pace: stir > 0.25 ? 2.4 : 0 } : null); stepPerson(priest, dt, [her.g.position.x, her.g.position.z]);
     for (const r of rings) { const k = r.userData.t += dt; r.scale.setScalar(0.3 + Math.max(0, k) * 1.1); r.material.opacity = k > 0 && k < 1.2 ? 0.7 * (1 - k / 1.2) : 0; } water.position.y = -0.06 + Math.sin(t * 1.3) * 0.008;
     for (const s of smoke) { const u = s.userData; u.t += dt; s.visible = u.t > 0 && u.t < 3; if (!s.visible) continue; s.position.set(u.x + Math.sin(u.a + u.t * 1.6) * 0.14 * u.t, u.y + u.t * 0.6, u.z + Math.cos(u.a + u.t) * 0.08 * u.t); s.scale.setScalar(0.18 + u.t * 0.26); s.material.opacity = 0.5 * Math.min(1, u.t * 4) * (1 - u.t / 3); }
     bearing(dt); shine(dt); frame(dt); pin(); gauges(); renderer.render(S, cam);
   }
   /* How high the ground of the walk is, there. */
   function height(x) { for (const [g, n] of LESSONS.marcher.road) { if (x < n) return g === 'marche' ? 0.04 + TREAD[Math.min(4, Math.floor(x / n * 5))] : g === 'sable' ? 0.09 * Math.sin(x / n * Math.PI) : 0; x -= n; } return 0; }
+  /* The two axes of the blows, on the volunteer himself: the cursor is on his chest and goes down to his knees ; the ring is where the jar leans, and he is under it when the cursor is inside. */
+  function aimed() {
+    const e = pageEl.querySelector('.mtp-aim'), on = at === 'encaisser' && !!L && phase === 'play' && resumed && !L.done && !her.path.length; if (!e) return; if (e.hidden === on) e.hidden = !on; if (!on) return;
+    const q = her.g.position, R = pageEl.getBoundingClientRect(), to = (x, y) => { box.set(x, y, q.z).project(cam); return [(box.x + 1) / 2 * R.width, (1 - box.y) / 2 * R.height]; }, [x, y] = to(q.x, CHEST + (KNEE - CHEST) * L.y), ring = to(q.x + (L.j - L.x) * amp(), CHEST)[0] - x, k = Math.max(0.56, Math.min(1, (to(q.x, 0)[1] - to(q.x, 1)[1]) / 135));   // on a phone he is small, and must not be hidden
+    e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`; e.children[0].style.transform = `translateX(${ring.toFixed(1)}px) scale(${k.toFixed(2)})`; e.children[1].style.transform = `scale(${k.toFixed(2)})`; e.setAttribute('aria-valuenow', Math.round(L.x * 100));
+    /* Around the cursor, what is left in his legs. Out of the ring: it turns red, and an arrow says which way to go. */
+    e.style.setProperty('--legs', L.legs.toFixed(3)); e.classList.toggle('is-spent', L.spent); e.classList.toggle('is-low', L.legs < 0.35); e.classList.toggle('is-out', Math.abs(L.a) > 0.4); e.children[2].style.transform = `scale(${(Math.sign(L.a) * k || k).toFixed(2)}, ${k.toFixed(2)}) translateX(32px)`;
+  }
   function gauges() {
+    aimed();
     if (!L || phase !== 'play') return; const bars = pageEl.querySelectorAll('.mtp-bar b'), grow = (b, k) => { if (b) b.style.transform = `scaleX(${Math.max(0, Math.min(1, k)).toFixed(3)})`; };
-    const says = pageEl.querySelector('.mtp-panel > p'), text = (at === 'tenir' || at === 'marcher') && resumed ? answer(L) : ''; if (says && text && says.textContent !== text) says.textContent = text;
-    if (at === 'tenir') { const p = pageEl.querySelector('.mtp-pad'), put = (e, x) => { e.style.left = `calc(22px + (100% - 44px) * ${((Math.max(-1, Math.min(1, x / WIDE)) + 1) / 2).toFixed(4)})`; }; if (p) { put(p.children[0], L.j); p.children[0].style.rotate = (L.a * 34).toFixed(1) + 'deg'; put(p.children[1], L.x); p.classList.toggle('is-hot', Math.abs(L.a) > 0.6); p.setAttribute('aria-valuenow', Math.round(L.x * 100)); } grow(bars[0], L.t / LESSONS.tenir.hold); return; }
-    if (at === 'marcher') { const i = pageEl.querySelector('.mtp-road i'); if (i) i.style.left = L.x / L.all * 100 + '%'; grow(bars[0], L.slosh); if (bars[0]) bars[0].classList.toggle('is-hot', L.slosh > 0.6); grow(bars[1], 1 - L.t / LESSONS.marcher.time); const m = pageEl.querySelector('.mtp-pace'), K = LESSONS.marcher; if (m) { const ok = K.ok[LESSON_RULES.marcher.ground(K, L.x)]; m.children[0].style.width = ok / K.top * 100 + '%'; m.children[1].style.left = L.pace / K.top * 100 + '%'; m.classList.toggle('is-hot', L.pace > ok); } return; }
+    const says = pageEl.querySelector('.mtp-panel > p'), text = hung() && resumed ? answer(L) : ''; if (says && text && says.textContent !== text) says.textContent = text;
+    if (hung()) { const p = pageEl.querySelector('.mtp-pad'), put = (e, x) => { e.style.left = `calc(22px + (100% - 44px) * ${((Math.max(-1, Math.min(1, x / WIDE)) + 1) / 2).toFixed(4)})`; }; if (p) { put(p.children[0], L.j); p.children[0].style.rotate = (L.a * 34).toFixed(1) + 'deg'; put(p.children[1], L.x); p.classList.toggle('is-hot', Math.abs(L.a) > 0.6); p.setAttribute('aria-valuenow', Math.round(L.x * 100)); } const r = pageEl.querySelector('.mtp-road i'); if (r) r.style.left = L.d / L.all * 100 + '%'; else if (at === 'tenir') grow(bars[0], L.t / LESSONS.tenir.hold); else {
+      const n = (LESSONS.encaisser.series[L.r] || { n: L.come }).n, s = pageEl.querySelector('.mtp-gauges li:last-child span'), say = fill(tr('Balles : {0} sur {1}'), L.come, n); if (s && s.textContent !== say) s.textContent = say; pageEl.querySelectorAll('.mtp-pips i').forEach((e, i) => e.classList.toggle('is-on', i < L.r));
+      grow(bars[0], L.legs); if (bars[0]) bars[0].classList.toggle('is-spent', L.spent); grow(bars[1], L.come / n);
+    } return; }
     if (bears()) return; const b = pageEl.querySelector('.mtp-bar b'), K = LESSONS[at]; if (b) b.style.transform = `scaleX(${Math.max(0, L.open >= 0 ? L.open / (L.word && (at === 'jardin' || L.word.k === 'wrong') ? K.again : K.read) : L.left / K.ember).toFixed(3)})`;
     const o = pageEl.querySelector('.mtp-sky i'); if (o) { const k = L.k, day = k < 0.78, f = day ? k / 0.78 : (k - 0.78) / 0.22; o.parentNode.classList.toggle('is-night', !day); o.style.left = 6 + f * 88 + '%'; o.style.bottom = `calc(10% + (86% - 28px) * ${Math.sin(f * Math.PI).toFixed(3)})`; }
   }

@@ -7,41 +7,59 @@
 function lessonSay(L, k, own) { L.word = Object.assign({ k: k, n: L.word ? L.word.n + 1 : 1 }, own); return k; }
 function lessonMix(rng, list) { const l = list.slice(); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; }
 
+/* A jar on a head. It falls to one side as a stick held up on the palm would: he must step under it. x: where he stands, to: where the hand of the player leads him, j: where the mouth of the jar is, 0 in the middle ; he can go as far as LESSON_EDGE on both sides, and the pushes die out before it, so that the jar is never out of his reach ; a: how far it leans, at 1 (or -1) it falls. Nothing moves before the first gesture (on). */
+const LESSON_EDGE = 1.5;
+function lessonUpright(L, K) { L.on = false; L.x = L.to = L.v = L.gust = L.blow = 0; L.j = (L.rng() < 0.5 ? -1 : 1) * K.start; L.a = L.j / K.lean; L.wind = K.calm; L.g = ''; }
+function lessonLead(L, what, id) { const x = +id; if (what !== 'lead' || !Number.isFinite(x)) return ''; L.on = true; L.to = Math.max(-LESSON_EDGE, Math.min(LESSON_EDGE, x)); return 'lead'; }
+/* W: what pushes it, { wind: how hard, gust: for how long, every: seconds in between } ; side: -1 or 1, or 0 for either. A push rises, then dies down: never a jolt. more: any other push ; pace: how fast he can step, 1 as a rule. False once it has fallen. */
+function lessonBalance(L, K, W, side, dt, more, pace) {
+  const r = (l) => l[0] + L.rng() * (l[1] - l[0]), d = L.to - L.x, m = K.step * (pace || 1) * dt; L.x += Math.max(-m, Math.min(m, d * Math.min(1, K.ease * dt)));
+  if (L.gust > 0) { if ((L.gust -= dt) <= 0) { L.gust = 0; L.wind = r(W.every); } } else if ((L.wind -= dt) <= 0) { L.gust = L.last = W.gust; L.blow = (side || (L.rng() < 0.5 - 0.4 * L.j ? 1 : -1)) * r(W.wind); }   // rather towards the middle: he has no more room at the edges
+  let push = (L.gust > 0 ? L.blow * Math.sin(Math.PI * L.gust / L.last) ** 2 : 0) + (more || 0); const out = Math.abs(L.j); if (push * L.j > 0) push *= Math.max(0, Math.min(1, (1.2 - out) / 0.7)); if (out > 0.9) push -= Math.sign(L.j) * (out - 0.9) * 4;   // near the edge, less and less outwards, then back
+  L.v += ((W.fall || K.fall) * (L.j - L.x) - K.drag * L.v + push) * dt; L.j += L.v * dt; L.a = (L.j - L.x) / K.lean; return Math.abs(L.a) < 1;
+}
+
 const LESSON_RULES = {
-  /* THE JAR ON THE HEAD. It falls to one side as a stick held up on the palm would, and the wind pushes it: he must step under it. x: where he stands, to: where the hand of the player leads him, j: where the mouth of the jar is, all from -1 to 1 ; a: how far it leans, at 1 (or -1) it falls. Nothing moves before the first gesture (on). */
+  /* THE JAR ON THE HEAD (lessonBalance): the wind pushes it, and he must stay under it for a while. */
   tenir: {
-    start(L, K, rng) { L.rng = rng; this.again(L, K); },
-    again(L, K) { L.on = false; L.t = L.x = L.to = L.v = 0; L.j = (L.rng() < 0.5 ? -1 : 1) * K.start; L.a = L.j / K.lean; L.wind = K.calm + this.next(L, K); L.gust = 0; L.blow = 0; },
-    next: (L, K) => K.every[0] + L.rng() * (K.every[1] - K.every[0]),
-    step(L, K, dt) {
-      if (!L.on) return; const d = L.to - L.x, m = K.step * dt; L.x += Math.max(-m, Math.min(m, d * Math.min(1, K.ease * dt)));
-      if (L.gust > 0) { if ((L.gust -= dt) <= 0) { L.gust = 0; L.wind = this.next(L, K); } } else if ((L.wind -= dt) <= 0) { L.gust = K.gust; L.blow = (L.rng() < 0.5 - 0.4 * L.j ? 1 : -1) * (K.wind[0] + L.rng() * (K.wind[1] - K.wind[0])); }   // the wind rather blows towards the middle: he has no more room at the edges
-      const push = L.gust > 0 ? L.blow * Math.sin(Math.PI * L.gust / K.gust) ** 2 : 0;   // a gust rises, then dies down: never a jolt
-      L.v += (K.fall * (L.j - L.x) - K.drag * L.v + push) * dt; L.j += L.v * dt; L.a = (L.j - L.x) / K.lean;
-      if (Math.abs(L.a) >= 1) { this.again(L, K); lessonSay(L, 'fell'); } else if ((L.t += dt) >= K.hold) L.done = true;
-    },
-    act(L, K, what, id) { const x = +id; if (what !== 'lead' || !Number.isFinite(x)) return ''; L.on = true; L.to = Math.max(-1, Math.min(1, x)); return 'lead'; },
+    start(L, K, rng) { L.rng = rng; this.again(L, K); }, again(L, K) { L.t = 0; lessonUpright(L, K); },
+    step(L, K, dt) { if (!L.on) return; if (!lessonBalance(L, K, K, 0, dt)) { this.again(L, K); lessonSay(L, 'fell'); } else if ((L.t += dt) >= K.hold) L.done = true; },
+    act: (L, K, what, id) => lessonLead(L, what, id),
   },
-  /* THE WALK. Three grounds, each with the pace it bears: faster, the water rocks (slosh, 1: it spills) ; too slow, the time runs out. He walks faster and faster as long as the player presses, and slows down when he lets go. */
+  /* THE WALK. The same balance, but he walks by himself, and the ground does the pushing: hardly anything on the paving, a slow and wide sway on the sand ; the steps tip the jar back on the way up, then forward on the way down. d: how far he has come. When it falls, one starts again from the last paving. */
   marcher: {
-    start(L, K) { L.all = K.road.reduce((s, r) => s + r[1], 0); this.again(L); }, again(L) { L.on = L.push = false; L.x = L.pace = L.slosh = L.t = 0; },
-    ground(K, x) { for (const [g, n] of K.road) { if (x < n) return g; x -= n; } return K.road[K.road.length - 1][0]; },
+    start(L, K, rng) { L.rng = rng; L.all = K.road.reduce((s, r) => s + r[1], 0); L.d = 0; L.on = false; lessonUpright(L, K); },
+    /* What is under his feet: { g, x: how far into it, n: its length, from: where it starts }. */
+    ground(K, d) { let from = 0; for (const [g, n] of K.road) { if (d < from + n) return { g: g, x: d - from, n: n, from: from }; from += n; } const [g, n] = K.road[K.road.length - 1]; return { g: g, x: n, n: n, from: from - n }; },
     step(L, K, dt) {
-      if (!L.on) return; L.pace = Math.max(0, Math.min(K.top, L.pace + (L.push ? K.quick : -K.slow) * dt));
-      const over = L.pace - K.ok[this.ground(K, L.x)]; L.t += dt; L.x += L.pace * K.speed * dt; L.slosh = Math.max(0, L.slosh + (over > 0 ? over * K.slop : -K.calm) * dt);
-      if (L.slosh >= 1) { this.again(L); lessonSay(L, 'slip'); } else if (L.x >= L.all) L.done = true; else if (L.t >= K.time) { this.again(L); lessonSay(L, 'slow'); }
+      if (!L.on) return; const u = this.ground(K, L.d), G = K.grounds[u.g]; if (L.g !== u.g) { L.g = u.g; L.wind = Math.min(L.wind, G.every[0]); }
+      if (!lessonBalance(L, K, G, u.g === 'marche' ? (u.x < u.n / 2 ? -1 : 1) : 0, dt)) { let d = 0, at = 0; for (const [g, n] of K.road) { if (at <= L.d && g === 'dalle') d = at; at += n; } L.d = d; lessonUpright(L, K); lessonSay(L, 'trip'); } else if ((L.d += G.pace * dt) >= L.all) L.done = true;
     },
-    act(L, K, what, id) { const p = id === '1'; if (what !== 'hold' || p === L.push) return ''; L.push = p; if (p) L.on = true; return 'hold'; },
+    act: (L, K, what, id) => lessonLead(L, what, id),
   },
-  /* THE BLOWS. Balls come from the left or from the right, some faster than others: the knees must be bent when they strike, and they do not stay bent. */
+  /* THE BLOWS. The same balance, on two axes: aside, he stays under the jar ; down, he bends his knees. Every ball that strikes knocks the jar over, the less so the more his knees are bent. But bent legs tire and step slowly, and spent legs stand up by themselves.
+     r: the series, of three ; t: s since its start ; plan: its throws, { from: g or d, at: when it leaves the hand, all: s in the air, feint } ; come: balls that have struck ; y: how far the knees are bent, 0 to 1, dip: where the hand of the player leads them ; legs: what is left in them, 1 to 0 ; knocks: the shocks that are still pushing. */
   encaisser: {
-    start(L, K, rng) { Object.assign(L, { rng: rng, good: 0, ball: null, wait: 1, bend: 0, rest: 0 }); },
-    step(L, K, dt) {
-      if (L.bend > 0) { if ((L.bend -= dt) <= 0) { L.bend = 0; L.rest = K.rest; } } else if (L.rest > 0) L.rest = Math.max(0, L.rest - dt); const b = L.ball, r = (l) => l[0] + L.rng() * (l[1] - l[0]);
-      if (!b) { if ((L.wait -= dt) <= 0) L.ball = { from: L.rng() < 0.5 ? 'g' : 'd', t: 0, all: r(K.fly) }; return; }
-      if ((b.t += dt) < b.all) return; L.ball = null; L.wait = r(K.gap); if (L.bend > 0) { if (++L.good >= K.want) L.done = true; lessonSay(L, 'held'); } else { L.good = Math.max(0, L.good - 1); lessonSay(L, 'spilt'); }
+    start(L, K, rng) { L.rng = rng; L.r = 0; this.again(L, K); },
+    again(L, K) { lessonUpright(L, K); Object.assign(L, { y: 0, dip: 0, legs: 1, spent: false }); this.series(L, K); },
+    series(L, K) {
+      const S = K.series[L.r], r = (l) => l[0] + L.rng() * (l[1] - l[0]), last = { g: -9, d: -9 }, plan = []; let hit = K.first + S.fly[1], from = '', twin = true;
+      for (let i = 0; i < S.n; i++) {
+        const two = !twin && L.rng() < S.pair; hit += i ? (two ? K.both : r(S.gap)) : 0; from = two ? (from === 'g' ? 'd' : 'g') : L.rng() < 0.5 ? 'g' : 'd'; twin = two;
+        const all = Math.max(S.fly[0], Math.min(r(S.fly), hit - last[from] - K.arm)); plan.push({ from: from, at: hit - all, all: all }); last[from] = hit - all;
+      }
+      for (const p of plan.slice()) if (L.rng() < S.feint) { const f = { from: L.rng() < 0.5 ? 'g' : 'd', at: p.at + p.all - r([0.5, 0.9]), all: 0, feint: true }; if (f.at > 0.4 && !plan.some((q) => q.from === f.from && Math.abs(q.at - f.at) < K.arm)) plan.push(f); }
+      Object.assign(L, { t: 0, plan: plan, come: 0, knocks: [] });
     },
-    act(L, K, what) { if (what !== 'bend' || L.bend > 0 || L.rest > 0) return ''; L.bend = K.bend; return 'bend'; },
+    step(L, K, dt) {
+      if (!L.on) return; L.t += dt; const to = L.spent ? 0 : L.dip, m = K.squat * dt; L.y += Math.max(-m, Math.min(m, to - L.y));
+      L.legs = Math.max(0, Math.min(1, L.legs + (L.y > 0.15 ? -K.tire * L.y : K.breath) * dt)); if (L.legs <= 0) L.spent = true; else if (L.legs >= K.back) L.spent = false;
+      for (const p of L.plan) if (!p.feint && !p.done && L.t >= p.at + p.all) { p.done = true; L.come++; L.knocks.push({ t: 0, f: (p.from === 'g' ? 1 : -1) * K.hit * (1 - K.soak * L.y) }); lessonSay(L, L.y >= 0.6 ? 'held' : 'hard', { t: L.t }); }
+      let push = 0; for (const k of L.knocks) { k.t += dt; if (k.t < K.shock) push += k.f * Math.sin(Math.PI * k.t / K.shock) ** 2; } L.knocks = L.knocks.filter((k) => k.t < K.shock);
+      if (!lessonBalance(L, K, K, 0, dt, push, 1 - K.slow * L.y)) { this.again(L, K); lessonSay(L, 'dropped'); return; }
+      if (L.come >= K.series[L.r].n && !L.knocks.length) { if (++L.r >= K.series.length) L.done = true; else { this.series(L, K); lessonSay(L, 'more'); } }
+    },
+    act(L, K, what, id) { const y = +id; if (what !== 'dip') return lessonLead(L, what, id); if (!Number.isFinite(y)) return ''; L.on = true; L.dip = Math.max(0, Math.min(1, y)); return 'dip'; },
   },
   /* THE MEASURE. Two jars and the pool: fill to the brim, empty, or pour one into the other, until one holds what the priest asks for. The same moves as against Hapy (js/pails.js). right: the jar that holds it, -1 for none ; everything then stays as it is until the player goes on ('next'). */
   mesurer: {
