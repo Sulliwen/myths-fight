@@ -3832,6 +3832,11 @@ function updateWorld(world, dt) {
   if (world.players.left.sanctuaire.hp <= 0) { world.state = 'over'; world.winner = 'right'; }
   else if (world.players.right.sanctuaire.hp <= 0) { world.state = 'over'; world.winner = 'left'; }
 }
+/* `side` gives the game up: the other side wins at once (docs/01 « Abandonner »). Given up before LOTS.lossAfter, the game does not count (`voided`). Online, the server decides instead (server/room.mjs). */
+function concede(world, side) {
+  if (world.state !== 'playing' || world.war) return false;
+  world.state = 'over'; world.winner = opposite(side); world.gaveUp = true; world.voided = world.t < LOTS.lossAfter; return true;
+}
 
 /* ---------------------------------------------------------------------------
  * CONTRAT DU PROJECTILE (pour le RENDU 2D/3D et l'ANIM — analogue du contrat de Rê)

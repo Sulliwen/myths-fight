@@ -82,6 +82,11 @@ function restartGame() {
   const l = world.players.left, r = world.players.right;
   if (world.trial) startTrialGame(world.trial.sky, world.trial.index); else if (world.tutorial) startTutorial(); else if (world.sandbox) startSandbox(l.faction, r.faction); else startGame(l.faction, r.aiLevel, AI_LEVELS[r.aiLevel].randomFoe && world.state === 'over' ? '' : r.faction);   // a new game against the Divine AI is a new draw (docs/06)
 }
+/* « Abandonner », in the pause: against the AI, a defeat, with its end screen. The other games have nobody to win them, or a server to say so: false, they are just left. */
+function giveUp() {
+  if (world.duel || world.sandbox || world.tutorial || world.trial || !concede(world, player().side)) return false;
+  MFUI.mode = 'play'; return true;   // the next image closes the game (draw)
+}
 // L'introduction : une vraie partie, expliquée pas à pas (js3d/tutorial.js, docs/06).
 function startTutorial() {
   const fromCodex = MFUI.mode === 'codex' || (MFUI.mode === 'pause' && !!world.fromCodex);   // played again from the Codex, or started over from there
@@ -1386,7 +1391,7 @@ function drawRaReticle(g) {
 
 /* --- Boucle --- */
 // Tous les écrans de menu sont en HTML au-dessus du canvas (js/menu-ui.js, docs/07).
-MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, sandbox: startSandbox, tutorial: startTutorial, trial: startTrialGame, refuses: DeckLesson.refuses, deckLesson: DeckLesson.start, news: DeckLesson.waiting, guard: DeckLesson.guard,
+MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, giveUp: giveUp, sandbox: startSandbox, tutorial: startTutorial, trial: startTrialGame, refuses: DeckLesson.refuses, deckLesson: DeckLesson.start, news: DeckLesson.waiting, guard: DeckLesson.guard,
   resume: resumeGame, leave: MFResume.drop, preload: (faction) => requestModels([faction], 1), loading: () => (modelsReady() ? (Duel.waiting() ? 1 : null) : modelsProgress()), graphics: Graphics3D } });
 AccountUI.init(); HUD3D.init(); Tutorial.init(); Trials3D.init(); Oar3D.init(); Pails3D.init(); Judgement3D.init(); Feats3D.init(); DeckLesson.init(); MFPanels.init();
 const TRY = (/[?&]essai=(\w+)/.exec(location.search) || [])[1];   // ?essai=asgard : straight into a duel with a pantheon still locked in the menu (docs/06)
@@ -1482,6 +1487,7 @@ function draw(now) {
     updateRaAim(sdt);   // mode manuel de Rê : la cible rattrape le curseur avec inertie (raAimRate)
     if (world.state === 'over') {
       War3D.home();
+      if (!world.closed && world.voided) { world.closed = true; MFResume.drop(); }   // given up too soon: nothing is recorded
       if (!world.closed) { world.closed = true; MFResume.drop(); recordWin(); world.xp = MFProfile.over(world, player().side); world.mastery = MFCollection.linesOver(world, player().side); world.learnt = MFCollection.cardsOver(world, player().side); }   // once, and at once: closing the page during the scene below loses nothing
       if (!Pails3D.finale(dt)) { MFUI.mode = 'over'; (hasWon() ? Sound.win : Sound.lose)(); }
     }

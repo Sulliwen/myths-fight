@@ -292,11 +292,16 @@ const MFMenu = (function () {
   }
 
   /* --- Pause and end of the game --- */
+  /* What giving up leads to (docs/01 « Abandonner »). */
+  function givenUp() {
+    const w = game.world(); if (w.war) return tr('Une IA prend votre place'); if (w.duel && Duel.staked()) return tr('Votre adversaire pioche dans votre deck');
+    return w.trial ? tr('Retour au Défi des dieux') : w.tutorial || w.sandbox ? (afterGame() === 'codex' ? tr('Retour au Codex') : tr('Retour au menu')) : tr('Votre adversaire gagne');
+  }
   function pause() {
     const duel = game.world().duel, fac = game.player().faction, many = Sound.factionThemeCount(fac) > 1;
     const arrow = (step, label, d) => (many ? `<button type="button" data-act="song" data-id="${step}" aria-label="${esc(label)}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg></button>` : '');
     return `<div class="mfm-page" role="dialog" aria-label="${esc(tr('Pause'))}"><h1>${esc(tr('Pause'))}</h1><main class="mfm-trio">`
-      + (duel ? '' : bigCard('restart', '', 'card-refaire.jpg', tr('Recommencer'), tr('Mêmes panthéons'))) + bigCard('resume', '', 'card-reprendre.jpg', tr('Reprendre'), duel ? tr('La partie continue') : tr('Échap'), 'is-main') + bigCard('quit', '', 'card-menu.jpg', duel ? tr('Abandonner') : afterGame() === 'codex' ? tr('Retour au Codex') : tr('Menu principal'), duel ? (Duel.staked() ? tr('Votre adversaire pioche dans votre deck') : tr('Votre adversaire gagne')) : tr('Quitter la partie'))
+      + (duel ? '' : bigCard('restart', '', 'card-refaire.jpg', tr('Recommencer'), tr('Mêmes panthéons'))) + bigCard('resume', '', 'card-reprendre.jpg', tr('Reprendre'), duel ? tr('La partie continue') : tr('Échap'), 'is-main') + bigCard('quit', '', 'card-menu.jpg', tr('Abandonner'), givenUp())
       + `</main><div class="mfm-bar">${slider()}<div class="mfm-song" role="group" aria-label="${esc(tr('Thème musical'))}">${arrow(-1, tr('Thème précédent'), 'M15 5L8 12L15 19')}<span aria-live="polite"></span>${arrow(1, tr('Thème suivant'), 'M9 5L16 12L9 19')}</div><button type="button" class="mfm-second" data-act="options">${esc(tr('Options'))}</button></div></div>`;
   }
   /* The game a crash or a closed tab has cut short (js/resume.js, docs/06). Same look as the pause. */
@@ -307,7 +312,7 @@ const MFMenu = (function () {
     return `<div class="mfm-bg">${img(SKY_ART[held.left])}</div><div class="mfm-fade"></div><div class="mfm-page" role="dialog" aria-label="${esc(tr('Partie interrompue'))}"><h1>${esc(tr('Partie interrompue'))}</h1><main class="mfm-trio">`
       + bigCard('comeback', '', 'card-reprendre.jpg', tr('Reprendre'), names + ' · ' + duration(held.t), 'is-main') + bigCard('forsake', '', 'card-menu.jpg', tr('Abandonner'), tr('Retour au menu')) + '</main></div>';
   }
-  const maxNote = (w) => (w.debugged ? `<p class="mfm-gain is-quiet">${esc(tr('Partie jouée avec les outils Debug : elle ne compte pas.'))}</p>` : '');
+  const maxNote = (w) => (w.debugged ? `<p class="mfm-gain is-quiet">${esc(tr('Partie jouée avec les outils Debug : elle ne compte pas.'))}</p>` : w.voided ? `<p class="mfm-gain is-quiet">${esc(fill(tr('Partie abandonnée avant {0} minutes : elle ne compte pas.'), LOTS.lossAfter / 60))}</p>` : '');
   const questNote = (w) => { const l = game ? Trials3D.questLine(w) : ''; return l ? `<p class="mfm-gain${w.quest.length ? '' : ' is-quiet'}">${esc(l)}</p>` : ''; };   // docs/20
   const verdictSign = (won) => (won ? paintIcon('victory', 'mfm-sign') : paintIcon('defeat', 'mfm-sign'));   // above the verdict
   /* End of a trial of the gods (docs/20). Won: the power itself comes on the next page (reward). */
@@ -342,7 +347,7 @@ const MFMenu = (function () {
     const c = w.spoils, won2 = c && c.embers ? fill(tr('+{0} Braises'), c.embers) : '';   // docs/17
     return `<div class="mfm-bg">${img(SKY_ART[winner] || 'bg-codex.jpg')}</div><div class="mfm-fade"></div><i class="mfm-shade"></i><div class="mfm-page ${won ? 'is-won' : 'is-lost'}${lost && !Duel.watch() ? ' has-lost' : ''}">`
       + `<div class="mfm-fall" aria-hidden="true"><div class="mfm-card is-fallen">${img(PORTRAIT[loser] || 'card-dos.jpg')}</div><div class="mfm-card is-winner"><span class="mfm-pic">${img(PORTRAIT[winner] || 'card-dos.jpg')}</span><b>${esc(name(winner))}</b><small>${esc(tr('règne sur cet âge'))}</small></div></div>`
-      + `<main class="mfm-verdict${loot ? ' has-loot' : ''}">${verdictSign(won)}<h1>${esc(won ? tr('Victoire !') : tr('Défaite'))}</h1><p>${esc(w.forfeit ? tr("L'adversaire a quitté le duel.") : won ? tr('Le Sanctuaire ennemi est tombé.') : tr('Votre Sanctuaire est tombé.'))}${large ? ' ' + esc(large) : ''}</p><p class="mfm-recap">${esc(recap)}</p>${maxNote(w)}${!lost ? '' : Duel.watch() ? `<p class="mfm-gain" role="status">${esc(lost.length > 1 ? fill(tr('Votre adversaire va piocher {0} cartes dans votre deck. Vous verrez son choix en direct.'), lost.length) : tr('Votre adversaire va piocher 1 carte dans votre deck. Vous verrez son choix en direct.'))}</p>` : taken(lost, me.faction)}${net && Duel.settling() ? `<p class="mfm-gain" role="status">${esc(won ? tr("L'adversaire termine le combat sur son écran. Vos cartes à piocher arrivent dans quelques secondes.") : tr("L'adversaire termine le combat sur son écran. Le sort de votre mise arrive dans quelques secondes."))}</p>` : ''}${gain ? `<p class="mfm-gain">${esc(gain)}</p>` : ''}${questNote(w)}${game ? ProfileUI.gain(w.xp) + LineageUI.gained(w) : ''}${c && c.shut ? `<p class="mfm-recap">${esc(fill(tr('Aucune carte à piocher : le ciel de ce peuple ({0}) vous est encore fermé.'), name(c.shut)) + ' ' + conquest(c.shut))}</p>` : ''}${c && c.weaned ? `<p class="mfm-recap">${esc(fill(tr("Aucune carte à piocher : l'IA {0} n'en laisse prendre que tant que vous n'avez ouvert qu'un ciel. Affrontez l'IA {1}."), AI_LEVELS[foe.aiLevel].nom, AI_LEVELS[AI_LEVEL_IDS[AI_LEVEL_IDS.indexOf(foe.aiLevel) + 1]].nom))}</p>` : ''}${c && c.conquest && c.conquest.opened ? `<p class="mfm-gain">${esc(fill(tr("{0} vous ouvre son ciel : vous l'avez vaincu {1} fois contre l'IA {2}."), name(foe.faction), c.conquest.of, AI_LEVELS[foe.aiLevel].nom))}</p>` : ''}${won2 ? `<div class="mfd-spoils"><p class="mfm-gain">${esc(won2)}</p>${loot ? '' : next('spoils', tr('Chez la Cartomancienne'))}</div>` : ''}`
+      + `<main class="mfm-verdict${loot ? ' has-loot' : ''}">${verdictSign(won)}<h1>${esc(won ? tr('Victoire !') : tr('Défaite'))}</h1><p>${esc(w.forfeit ? tr("L'adversaire a quitté le duel.") : won ? tr('Le Sanctuaire ennemi est tombé.') : w.gaveUp ? tr('Vous avez abandonné la partie.') : tr('Votre Sanctuaire est tombé.'))}${large ? ' ' + esc(large) : ''}</p><p class="mfm-recap">${esc(recap)}</p>${maxNote(w)}${!lost ? '' : Duel.watch() ? `<p class="mfm-gain" role="status">${esc(lost.length > 1 ? fill(tr('Votre adversaire va piocher {0} cartes dans votre deck. Vous verrez son choix en direct.'), lost.length) : tr('Votre adversaire va piocher 1 carte dans votre deck. Vous verrez son choix en direct.'))}</p>` : taken(lost, me.faction)}${net && Duel.settling() ? `<p class="mfm-gain" role="status">${esc(won ? tr("L'adversaire termine le combat sur son écran. Vos cartes à piocher arrivent dans quelques secondes.") : tr("L'adversaire termine le combat sur son écran. Le sort de votre mise arrive dans quelques secondes."))}</p>` : ''}${gain ? `<p class="mfm-gain">${esc(gain)}</p>` : ''}${questNote(w)}${game ? ProfileUI.gain(w.xp) + LineageUI.gained(w) : ''}${c && c.shut ? `<p class="mfm-recap">${esc(fill(tr('Aucune carte à piocher : le ciel de ce peuple ({0}) vous est encore fermé.'), name(c.shut)) + ' ' + conquest(c.shut))}</p>` : ''}${c && c.weaned ? `<p class="mfm-recap">${esc(fill(tr("Aucune carte à piocher : l'IA {0} n'en laisse prendre que tant que vous n'avez ouvert qu'un ciel. Affrontez l'IA {1}."), AI_LEVELS[foe.aiLevel].nom, AI_LEVELS[AI_LEVEL_IDS[AI_LEVEL_IDS.indexOf(foe.aiLevel) + 1]].nom))}</p>` : ''}${c && c.conquest && c.conquest.opened ? `<p class="mfm-gain">${esc(fill(tr("{0} vous ouvre son ciel : vous l'avez vaincu {1} fois contre l'IA {2}."), name(foe.faction), c.conquest.of, AI_LEVELS[foe.aiLevel].nom))}</p>` : ''}${won2 ? `<div class="mfd-spoils"><p class="mfm-gain">${esc(won2)}</p>${loot ? '' : next('spoils', tr('Chez la Cartomancienne'))}</div>` : ''}`
       + `<div>${loot ? next('loot', toDraw > 1 ? fill(tr('Piocher {0} cartes'), toDraw) : tr('Piocher 1 carte'), true) : ''}${lost && Duel.watch() ? next('watched', tr('Voir les cartes tout de suite')) : net ? (foeHere && net.ended ? next('duel-again', net.room.ok ? tr('Attente de la réponse…') : net.room.peer.ok ? tr('Accepter la revanche') : again ? tr('Revanche, cartes en jeu') : tr('Revanche'), !loot) + next('duel-room', tr('Changer de panthéon')) : '') : next('restart', won ? tr('Rejouer') : tr('Revanche'), !loot)}${next('quit', tr('Menu principal'))}</div></main></div>`;
   }
 
@@ -366,7 +371,7 @@ const MFMenu = (function () {
 
   /* End of the introduction (js3d/tutorial.js): what it opened, and what the game still lacks. One way out, the menu, where the new mode and the
    * decks appear: the player sees where they are before the first duel. */
-  const afterGame = () => (game && game.world().fromCodex ? 'codex' : 'menu');   // the introduction played again from the Codex goes back there
+  const afterGame = () => (!game ? 'menu' : game.world().fromCodex ? 'codex' : game.world().trial ? 'defis' : 'menu');   // the introduction played again from the Codex goes back there, a trial to the page of the gods
   function epilogue() {
     const g = game.world().progress, missing = [
       [tr('Arbres de compétences'), tr("Chaque lignée a le sien. Ses compétences n'ont pas encore leurs propres gestes.")],
@@ -615,7 +620,7 @@ const MFMenu = (function () {
     else if (name === 'restart') game.restart();
     else if (name === 'comeback') { held = null; if (!game.resume()) { ui.toastMsg = tr('Cette partie ne peut plus être reprise.'); ui.toastT = 4; } }
     else if (name === 'forsake') { held = null; game.leave(); }
-    else if (name === 'quit') { if (game && game.world().duel && Duel.on()) Duel.leave(); if (game && game.leave) game.leave(); ui.mode = afterGame(); }
+    else if (name === 'quit') { if (ui.mode === 'pause' && game && game.giveUp()) return; if (game && game.world().duel && Duel.on()) Duel.leave(); if (game && game.leave) game.leave(); ui.mode = afterGame(); }
     else if (name === 'war-kind') { warKind = id; redraw(); }
     else if (name === 'war-sit') Duel.sit(+id);
     else if (name === 'war-ai') Duel.setWar({ seat: +id, level: el.dataset.value });
