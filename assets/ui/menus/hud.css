@@ -220,9 +220,16 @@
 .is-cartes .mfh-powers { display: grid; grid-template-columns: repeat(var(--cols), calc(var(--u) * 87)); grid-auto-rows: calc(var(--u) * 117); justify-content: end; gap: calc(var(--u) * 7.5); }
 
 /* Hand of cards in play (docs/18): its canvas owns the bottom, draw piles on the left */
-.has-cards::before { display: none; } .is-cartes.has-cards .mfh-gold, .is-cartes.has-cards .mfh-favor p { text-shadow: 0 1px 4px rgba(20, 10, 14, .9), 0 0 12px rgba(20, 10, 14, .7); }
-.has-cards .mfh-gold { left: 14px; bottom: calc(var(--rest) + 10px); } .is-bandeau.has-cards .mfh-gold, .is-bandeau.has-cards .mfh-faith { padding: calc(var(--u) * 14); border-radius: var(--r); background: var(--ground); box-shadow: 0 6px 18px rgba(20, 24, 20, .35); }
-.is-bandeau.has-cards .mfh-gold { width: calc(var(--u) * 220); } .is-bandeau.has-cards .mfh-powers { gap: calc(var(--u) * 5); } .is-bandeau.has-cards .mfh-faith { width: calc(var(--u) * 352); right: calc(var(--u) * 20); }
+.has-cards::before { display: none; } .is-cartes.has-cards .mfh-favor p { text-shadow: 0 1px 4px rgba(20, 10, 14, .9), 0 0 12px rgba(20, 10, 14, .7); }
+.has-cards .mfh-gold { left: 14px; bottom: calc(var(--rest) + 10px); } .is-bandeau.has-cards .mfh-faith { padding: calc(var(--u) * 14); border-radius: var(--r); background: var(--ground); box-shadow: 0 6px 18px rgba(20, 24, 20, .35); }
+.is-bandeau.has-cards .mfh-powers { gap: calc(var(--u) * 5); } .is-bandeau.has-cards .mfh-faith { width: calc(var(--u) * 352); right: calc(var(--u) * 20); }
+
+/* The purse: a painted coin in a ring that fills until the next income, over the piles and as wide as them (docs/07 « Bourse et pioches ») */
+.mfh-ring { position: relative; flex: none; display: grid; place-items: center; width: calc(var(--u) * 56); height: calc(var(--u) * 56); border-radius: 50%; background: conic-gradient(#FFD54A calc(var(--k, 0) * 100%), rgba(140, 106, 102, .5) 0); }
+.mfh-ring::before { content: ''; position: absolute; inset: 11%; border-radius: 50%; background: #2A1822; } .mfh .mfh-ring .mfh-coin { position: relative; width: 74%; height: 74%; margin: 0; vertical-align: 0; }
+.has-cards .mfh-gold { box-sizing: border-box; min-width: var(--piles); padding: 8px 12px 8px 8px; gap: 3px; border: 2px solid transparent; border-radius: 12px; background: linear-gradient(#2A1822, #2A1822) padding-box, linear-gradient(#FFF0B8, #E0A526 45%, #8A5A12) border-box; box-shadow: 0 6px 16px rgba(10, 4, 8, .45); }
+.mfh.has-cards .mfh-sum { gap: 8px; } .mfh.has-cards .mfh-sum strong { font-size: 32px; color: #FFD54A; } .has-cards .mfh-ring { width: 46px; height: 46px; } .mfh.has-cards .mfh-next { justify-content: center; font-size: 14px; color: #E9DEC8; }
+@media (max-width: 760px), (max-height: 540px) { .has-cards .mfh-gold { padding: 5px 8px 5px 5px; gap: 1px; } .mfh.has-cards .mfh-sum { gap: 5px; } .mfh.has-cards .mfh-sum strong { font-size: 22px; } .has-cards .mfh-ring { width: 32px; height: 32px; } .mfh.has-cards .mfh-next { font-size: 12px; } }
 
 /* Messages */
 .mfh-toast { position: absolute; left: 50%; bottom: calc(var(--u) * 204); transform: translateX(-50%); max-width: 92vw; padding: calc(var(--u) * 9) calc(var(--u) * 18); border-radius: var(--r); background: rgba(24, 16, 26, .84); color: #FFF4E2; font-size: max(13px, calc(var(--u) * 18)); text-align: center; } .mfh-toast.is-alert { background: #FFF4E2; color: #2A1822; font-weight: 700; box-shadow: 0 6px 18px rgba(20, 10, 14, .4); }

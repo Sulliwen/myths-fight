@@ -804,9 +804,9 @@ function updateUnit(o, u, t, dt) {
     const _sfx = (typeof statusFX === 'function') ? statusFX(u) : null;
     const petri = !!(_sfx && _sfx.statue);
     setPetrified3D(o, petri);
-    // ENLACEMENT (constriction Python/Hydre, docs/14 §9.4) : le constricteur tient une POSE DE PRISE — le clip existant
-    //   est RALENTI (0,18×) plutôt que joué en idle plein → tension de la prise, sans nouveau clip. Combiné au facing proie.
-    const gripping = !!(u.constrictLock && u.constrictTargets && u.constrictTargets.length);
+    // ENLACEMENT (constriction Python/Hydre, docs/14 §9.4) : entre deux morsures, le constricteur tient une POSE DE PRISE :
+    //   le clip courant est RALENTI (0,18×). Quand il mord, il joue son attaque à pleine vitesse, vers celui qu'il mord.
+    const gripping = !!(u.constrictLock && u.constrictTargets && u.constrictTargets.length) && u.anim !== 'attack';
     const arate = petri ? 0 : (gripping ? 0.18 : 1);
     if (o.mixer) o.mixer.update((dt || 0) * arate);   // gelé si statue ; ralenti si enlacement
     g.position.set(wx(u.x), 0, wz(u.y));
@@ -824,13 +824,13 @@ function updateUnit(o, u, t, dt) {
     // GESTE DE REGARD PÉTRIFIANT (Méduse, wind-up combat-sync docs/10 & 14 §9.6) : la sim pose u.anim='gaze' pendant le
     //   verrou gazeLock → Méduse présente son visage (clip 'attack'). Le faisceau + la pétrification tombent à
     //   releaseFrac × duration (naissance du marqueur world.gazes) → la statue ne « tombe » jamais avant le regard.
-    if (want === 'gaze') want = (!u.throwLock && !u.castLock && !u.chargeLock && !u.traitLock && !u.constrictLock) ? 'attack' : 'idle';
+    if (want === 'gaze') want = (!u.throwLock && !u.castLock && !u.chargeLock && !u.traitLock && !gripping) ? 'attack' : 'idle';
     // GESTE DE CRI / DE REGARD (Gorgones, docs/14 §9.6) — client-only : à la naissance d'un marqueur world.cries/gazes,
     //   syncScene arme o.gestureT ; tant qu'il court, Euryale/Méduse jouent leur clip 'attack' (cri lancé / regard projeté).
     //   Aucun verrou sim (≠ Rayon/Catapulter) → n'altère ni la position ni le timing de l'effet (déjà appliqué par la sim).
     if (o.gestureT > 0) {
       o.gestureT -= (dt || 0);
-      if (!u.throwLock && !u.castLock && !u.chargeLock && !u.traitLock && !u.constrictLock) want = 'attack';
+      if (!u.throwLock && !u.castLock && !u.chargeLock && !u.traitLock && !gripping) want = 'attack';
     }
     // DÉFENSE ULTIME (docs/14 §9.1) : peloton FORMÉ (carré resserré, u.squareOn). La SIM pose déjà l'état du Champion
     //   ('brace' à l'arrêt, 'shieldWalk' en avance : aspis LEVÉ au-dessus de la tête, anti-aérien PUREMENT VISUEL). Les

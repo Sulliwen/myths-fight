@@ -610,8 +610,8 @@ const AI_LEVELS = {
     deck: { lines: [[5, 2, 4, 3], [4, 2, 3, 3], [3, 1, 3, 3]], tower: [2, 1, 1] },   // she stays at ranks 1 and 2: more dwellings
   },
   mortelle: {
-    nom: 'Mythique', desc: "Difficulté moyenne (8 %) : s'arrête au premier rang Mythique, lance des pouvoirs divins.",
-    difficulty: 0.35, cardPace: 0.08, evolve: 3, sanctuary: false, points: 0.75,
+    nom: 'Mythique', desc: "Difficulté moyenne (12 %) : s'arrête au premier rang Mythique, lance des pouvoirs divins.",
+    difficulty: 0.35, cardPace: 0.12, evolve: 3, sanctuary: false, points: 0.75,
     cast: true, castMin: 8, castWait: 2.0, castPad: 4.0, rhythm: 0.6,   // a big crowd only: her powers are what makes her hard (docs/18)
     deck: { lines: [[5, 2, 4, 3], [4, 2, 3, 3], [3, 1, 3, 3]], tower: [2, 1, 1], ranks: 1, powers: 1, influence: [1, 1] },
   },
@@ -626,6 +626,7 @@ const AI_LEVELS = {
 const AI_TOWERS_PRESSED = 2;   // tours qu'une IA débordée pose avant toute autre carte. « à équilibrer »
 const AI_CARD_RESERVE = 100;   // or qu'une IA avec cartes garde après une carte payée. « à équilibrer »
 const AI_LEVEL_IDS = Object.keys(AI_LEVELS);
+const AI_LEVEL_ICONS = { debutant: 'skills/kneel', mortelle: 'creatures', mythique: 'trial' };   // a mortal, a creature, a god (paintIcon)
 /* How a god plays his cards in « Défi des dieux » (TRIALS): a profile of his own, absent from the menu, so that the levels above can change without touching the trials. */
 const AI_GOD = {
   difficulty: 0.5, evolve: 4, sanctuary: true, points: 0.75,
@@ -2454,6 +2455,20 @@ function capBlockReason(cap) {
   if (cap.behavior === 'defense-ultime') return tr('Nécessite l’escouade — lance d’abord l’Appel aux armes');
   return null;
 }
+/* What each ability does, for those whose data has no text of its own (`desc`): sheet of a creature in play, Codex. The figures come from CFG. */
+const fillText = (s, ...v) => v.reduce((t, x, i) => t.split('{' + i + '}').join(x), s).replace(/ (?=%)/g, '\u00a0');
+const CAP_TEXT = {
+  appel: (c) => fillText(tr('Sa jauge pleine, il lève sa lance : {0} Myrmidons apparaissent derrière lui. Une seule fois.'), c.squadCount || CFG.phalange.defenseUltime.squadCount),
+  'charge-ares': () => tr('Vous visez un point : il fonce tout droit, piétine et étourdit les ennemis sur son chemin.'),
+  'defense-ultime': () => tr('Avec son escouade, il forme un carré de boucliers : plus lent, mais bien mieux protégé.'),
+  trait: () => tr("Vous désignez un ennemi visible, même très loin : la flèche le tue. Une créature Divine y survit, gravement blessée."),
+  constriction: () => tr("S'enroule autour d'un ennemi au contact : il ne bouge plus, frappe de plus en plus lentement, puis meurt étouffé. Continue de mordre pendant ce temps. Sans effet sur le rang VII."),
+  catapulter: () => tr('Vous visez un endroit, même lointain : il y lance un rocher qui écrase tout autour.'),
+  'oeil-fulgurant': () => tr('Un rayon jaillit de son œil et traverse tous les ennemis alignés.'),
+  'cri-euryale': () => { const C = CFG.gorgone.cri; return fillText(tr("Un cri devant elle : chacun ralentit les ennemis de {0} %. Au bout de {1} cris, ceux des rangs I et II sont cloués sur place ; il en faut {2} du rang III au rang VI. Le rang VII n'est que ralenti."), Math.round(C.slowStep * 100), C.rank.mortel.maxStacks, C.rank.mythique.maxStacks); },
+  'regard-petrifiant': () => tr("Vous visez une direction : les ennemis devant elle deviennent pierre. Un coup au corps à corps brise la statue."),
+};
+const capText = (cap) => (CAP_TEXT[cap.id] ? CAP_TEXT[cap.id](cap) : cap.desc ? tr(cap.desc) : '');
 function creatureCaps(e) {
   const out = [];
   if (Array.isArray(e.capacites)) {
@@ -2466,8 +2481,9 @@ function creatureCaps(e) {
       out.push({
         def: cap, nom: cap.nom, type: cap.type, gauge: cap.gauge, ready: rdy,
         reason: (!rdy && gaugeOk) ? capBlockReason(cap) : null,   // tooltip « pourquoi indisponible » (null = c'est la jauge)
-        cost: cap.cost, cur: gaugeOf(e, cap.gauge), portee: abilityRange(e, cap), aoeRadius: cap.aoeRadius,
-        desc: cap.desc ? tr(cap.desc) : '',
+        cost: cap.cost, cur: gaugeOf(e, cap.gauge), portee: cap.cible === 'self' || cap.behavior === 'constrict' ? null : cap.behavior === 'cri' ? CFG.gorgone.cri.portee : abilityRange(e, cap),   // told to the player: nothing for what stays on the creature or at its contact
+        aoeRadius: cap.aoeRadius,
+        desc: capText(cap),
         icon: abilityIcon(cap),   // glyphe encodant la capacité (icône+tooltip, plus de bouton texte)
         isToggle: isToggle, toggled: isToggle ? capToggled(e, cap) : false,   // état ON de la bascule (ex. Défense ultime → u.squareOn)
       });
@@ -2486,13 +2502,13 @@ function creaturePassives(e) {
     out.push({ def: { id: id }, nom: nom, type: 'passive', gauge: null, ready: true,
       cost: 0, cur: 0, portee: null, aoeRadius: null, icon: icon, desc: desc });
   }
-  if (e.formation) add('synaspismos', 'synaspismos', tr('Synaspismos'), tr('Formation : mur de boucliers et de lances'));
+  if (e.formation) add('synaspismos', 'synaspismos', tr('Synaspismos'), fillText(tr('Mur de boucliers : chaque voisin de sa lignée retire {0} % des dégâts reçus, jusqu’à {1} %. Au deuxième rang, sa lance frappe par-dessus les autres.'), Math.round(CFG.phalange.drPerAlly * 100), Math.round(Math.min(CFG.phalange.drCap, CFG.phalange.formCap * CFG.phalange.drPerAlly) * 100)));
   if (e.dodge > 0) add('dodge', 'dodge', tr('Esquive'), tr('Esquive') + ' ' + Math.round(e.dodge * 100) + '% ' + tr('des tirs ennemis'));
   if (e.heads >= 3) add('bite', 'bite', tr('Triple morsure'), tr('Frappe jusqu’à 3 cibles adjacentes'));
   else if (e.heads >= 2) add('bite', 'bite', tr('Double morsure'), tr('Frappe jusqu’à 2 cibles adjacentes'));
   if (e.tetany) add('tetany', 'tetany', tr('Tétanie'), tr('Fige la cible tant qu’elle est mordue'));
-  if (e.constrict && e.constrict.venom) add('venom', 'venom', tr('Venin'), tr('Poison persistant sur les cibles'));
-  if (e.constrict && e.constrict.regrow) add('regrow', 'regrow', tr('Repousse des têtes'), tr('Tranchée, l’Hydre repousse ses têtes'));
+  if (e.constrict && e.constrict.venom) add('venom', 'venom', tr('Venin'), fillText(tr('Ses morsures empoisonnent : {0} dégâts par seconde pendant {1} s'), CFG.lerne.venom.dps, CFG.lerne.venom.dur));
+  if (e.constrict && e.constrict.regrow) add('regrow', 'regrow', tr('Repousse des têtes'), fillText(tr('Une attaque tranchante peut lui couper une tête. {0} s plus tard, {1} repoussent et lui rendent {2} % de ses PV.'), CFG.lerne.regrowDelay, CFG.lerne.regrowCount, Math.round(CFG.lerne.healFrac * 100)));
   return out;
 }
 
@@ -2502,8 +2518,12 @@ function creaturePassives(e) {
  * d'armure se colle à droite de l'icône PV, l'attaque à droite de l'icône Dégâts (l'armure est une
  * « extension » des PV, l'attaque une extension des dégâts). Forme : { icon, tooltip } — hitbox/tooltip
  * propres, aucune valeur texte. Les deux renderers dessinent ce 4e élément juste après l'icône de tête. */
-function armorAdj(v) { const l = ARM_LABELS[v] || v; return { icon: armorIcon(v), tooltip: tr("Type d'armure") + ' : ' + l }; }
-function attackAdj(v) { const l = ATK_LABELS[v] || v; return { icon: attackIcon(v), tooltip: tr("Type d'attaque") + ' : ' + l }; }
+/* What an attack does to each armour, and the other way round. The divine type is left out: it beats, or holds against, everything. */
+const strongAgainst = (atk, good) => Object.keys(ARM_LABELS).filter((a) => a !== 'divine' && (good ? typeMult(atk, a) > 1 : typeMult(atk, a) < 1)).map((a) => ARM_LABELS[a]);
+const facingArmor = (arm, bad) => Object.keys(ATK_LABELS).filter((a) => a !== 'divine' && (bad ? typeMult(a, arm) > 1 : typeMult(a, arm) < 1)).map((a) => ATK_LABELS[a]);
+const typeLines = (rows) => rows.filter((r) => r[1].length).map(([name, list, pct]) => '\n' + name + ' (' + pct + '\u00a0%) : ' + list.join(', ')).join('');
+function armorAdj(v) { const l = ARM_LABELS[v] || v; return { icon: armorIcon(v), tooltip: tr("Type d'armure") + ' : ' + l + typeLines([[tr('Craint'), facingArmor(v, true), 150], [tr('Résiste à'), facingArmor(v, false), 50]]) }; }
+function attackAdj(v) { const l = ATK_LABELS[v] || v; return { icon: attackIcon(v), tooltip: tr("Type d'attaque") + ' : ' + l + typeLines([[tr('Forte contre'), strongAgainst(v, true), 150], [tr('Faible contre'), strongAgainst(v, false), 50]]) }; }
 /* Séparateur de groupe dans la liste de stats (intertitre compact dans le bandeau). */
 function statGroup(name) { return ['§', name]; }
 /* Disposition partagée du bandeau de caractéristiques (parité 2D/3D). Découpe la liste `stats`

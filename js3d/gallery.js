@@ -58,23 +58,8 @@
   const specs = () => (kind === 'batiments' ? [placeSpec(ref, rank)] : line ? ranksOf(ref).map((r) => unitSpec(ref, r)) : [unitSpec(ref, rank)]);
 
   /* --- What a creature beats and fears, and what it can do --- */
-  // What an attack does to each armour, and the other way round. The divine type is left out: no creature has it.
-  const against = (atk, good) => Object.keys(ARM_LABELS).filter((a) => a !== 'divine' && (good ? typeMult(atk, a) > 1 : typeMult(atk, a) < 1)).map((a) => ARM_LABELS[a]);
-  const facing = (arm, bad) => Object.keys(ATK_LABELS).filter((a) => a !== 'divine' && (bad ? typeMult(a, arm) > 1 : typeMult(a, arm) < 1)).map((a) => ATK_LABELS[a]);
-  // What each ability does, for those whose data has no text of its own.
-  const ABILITY = {
-    appel: (c) => fill(tr('Sa jauge pleine, il lève sa lance : {0} Myrmidons apparaissent derrière lui. Une seule fois.'), c.squadCount || CFG.phalange.defenseUltime.squadCount),
-    'charge-ares': () => tr('Vous visez un point : il fonce tout droit, piétine et étourdit les ennemis sur son chemin.'),
-    'defense-ultime': () => tr('Avec son escouade, il forme un carré de boucliers : plus lent, mais bien mieux protégé.'),
-    trait: () => tr("Vous désignez un ennemi visible, même très loin : la flèche le tue. Une créature Divine y survit, gravement blessée."),
-    constriction: () => tr("Il s'enroule autour de sa proie, l'étouffe et finit par la tuer."),
-    catapulter: () => tr('Vous visez un endroit, même lointain : il y lance un rocher qui écrase tout autour.'),
-    'oeil-fulgurant': () => tr('Un rayon jaillit de son œil et traverse tous les ennemis alignés.'),
-    'cri-euryale': () => tr('Un cri qui ralentit les ennemis, puis les cloue sur place.'),
-    'regard-petrifiant': () => tr("Vous visez une direction : les ennemis devant elle deviennent pierre. Un coup au corps à corps brise la statue."),
-  };
   function abilities(st) {
-    const own = st.capacites.map((c) => ({ nom: tr(c.nom), desc: ABILITY[c.id] ? ABILITY[c.id](c) : tr(c.desc || ''), how: c.type === 'activable' ? tr('Vous la lancez') : tr('Se lance seule') }));
+    const own = st.capacites.map((c) => ({ nom: tr(c.nom), desc: capText(c), how: c.type === 'activable' ? tr('Vous la lancez') : tr('Se lance seule') }));
     return own.concat(creaturePassives(st).map((p) => ({ nom: p.nom, desc: p.desc, how: tr('Permanente') })));
   }
   const duel = (title, type, rows, pic) => `<div><h3>${statIcon(pic)}${esc(title)} <b>${esc(type)}</b></h3>${rows.filter((r) => r[1].length).map(([label, list]) => `<p><span>${esc(label)}</span> ${esc(list.join(', '))}</p>`).join('')}</div>`;
@@ -103,7 +88,7 @@
     const rows = [[tr('PV'), st.hp, 'hp'], [tr('Dégâts'), st.dmg, 'dmg'], [tr('Cadence'), st.atkSpeed.toLocaleString(MFI18N.getLang(), { maximumFractionDigits: 2 }) + ' /s', 'atkSpeed'], [tr('Portée'), st.range, 'range']].concat(tower ? [] : [[tr('Vitesse'), st.speed, 'speed'], [tr('Vision'), st.vision, 'vision']]);
     const atk = tower ? BUILDING_DEFS[ref].attack : st.attack, arm = tower ? 'batiment' : st.armor, skills = tower ? [] : abilities(st);
     return title(tower ? who.nom : creatureName(ref, rank), [tower ? tr('Tour') : L.lignee, fill(tr('Rang {0}'), CardFace.NUMERALS[rank]), tierName(rank)]) + `<p class="mfx-lore">${esc(tower ? who.lore : rankContent(L.rankLore, rank) || L.lore)}</p>` + stat(rows)
-      + `<div class="mfx-duel">${duel(tr('Attaque'), ATK_LABELS[atk], [[tr('Forte contre'), against(atk, true)], [tr('Faible contre'), against(atk, false)]], attackIcon(atk))}${duel(tr('Armure'), ARM_LABELS[arm], [[tr('Craint'), facing(arm, true)], [tr('Résiste à'), facing(arm, false)]], armorIcon(arm))}</div>`
+      + `<div class="mfx-duel">${duel(tr('Attaque'), ATK_LABELS[atk], [[tr('Forte contre'), strongAgainst(atk, true)], [tr('Faible contre'), strongAgainst(atk, false)]], attackIcon(atk))}${duel(tr('Armure'), ARM_LABELS[arm], [[tr('Craint'), facingArmor(arm, true)], [tr('Résiste à'), facingArmor(arm, false)]], armorIcon(arm))}</div>`
       + (skills.length ? `<h3>${esc(tr('Capacités'))}</h3><dl class="mfx-abilities">${skills.map((p) => `<div><dt>${esc(p.nom)} <small>${esc(p.how)}</small></dt><dd>${esc(p.desc)}</dd></div>`).join('')}</dl>` : '');
   }
   function facts() {   // workshop only

@@ -74,11 +74,14 @@ const MFMenu = (function () {
   const levels = () => `<div class="mfm-levels" role="group" aria-label="${esc(tr('Difficulté'))}">`
     + AI_LEVEL_IDS.map((id) => {
       const shut = !MFProgress.aiOpen(id), note = shut ? fill(tr("Battez l'IA {0}"), AI_LEVELS[MFProgress.aiBefore(id)].nom) : levelNote(id);
-      return `<button type="button" data-act="level" data-id="${id}"${shut ? ` aria-disabled="true" title="${esc(note)}"` : ''}><b>${shut ? PADLOCK : ''}${esc(AI_LEVELS[id].nom)}</b><small>${esc(note)}</small></button>`;
+      return `<button type="button" data-act="level" data-id="${id}"${shut ? ` aria-disabled="true" title="${esc(note)}"` : ''}>${paintIcon(AI_LEVEL_ICONS[id], 'mfm-lvl')}<b>${shut ? PADLOCK : ''}${esc(AI_LEVELS[id].nom)}</b><small>${esc(note)}</small></button>`;
     }).join('') + '</div>';
 
+  // Icons without words (docs/07 « Icônes d'abord »): the name is in the bubble (data-tip, menus.css) and in the label read aloud. The fresco shows the words (.mfm-word) and no icon.
+  const named = (text) => `data-tip="${esc(text)}" aria-label="${esc(text)}"`;
+  const fogSwitch = (attrs) => `<button type="button" class="mfm-fog is-icon" role="switch" ${named(tr('Brouillard de guerre'))} ${attrs}>${paintIcon('fog')}<span class="mfm-word">${esc(tr('Brouillard de guerre'))}</span><i class="mfm-toggle" aria-hidden="true"></i></button>`;
   // Fog of war, chosen before the game (docs/01). The 2D renderer does not draw it: no switch there.
-  const fog = () => (game ? `<button type="button" class="mfm-fog" role="switch" data-act="toggle" data-id="fogOfWar">${paintIcon('fog')}<span>${esc(tr('Brouillard de guerre'))}</span><i class="mfm-toggle" aria-hidden="true"></i></button>` : '');
+  const fog = () => (game ? fogSwitch('data-act="toggle" data-id="fogOfWar"') : '');
 
   // The Codex is earned by two finished games (docs/06). 3D only: the 2D menu always has it.
   // It appears by magic the first time, `magic` s after the page ; a dot of light stays on it until the first visit.
@@ -212,7 +215,7 @@ const MFMenu = (function () {
 
   /* --- Shared by the inner screens --- */
   const head = (title, home) => `<header class="mfm-head">${nav(home)}<h1>${esc(title)}</h1></header>`;
-  const slider = () => `<label class="mfm-vol"><span>${esc(tr('Volume'))}</span><input type="range" min="0" max="100" step="10" data-act="volume"><output></output></label>`;
+  const slider = () => `<label class="mfm-vol"><span>${paintIcon('sound')}${esc(tr('Volume'))}</span><input type="range" min="0" max="100" step="10" data-act="volume"><output></output></label>`;
   const bigCard = (act, id, art, name, note, cls) => `<button type="button" class="mfm-big ${cls || ''}" data-act="${act}" data-id="${id}"><span class="mfm-card"><span class="mfm-pic">${img(art)}</span><b>${esc(name)}</b><small>${esc(note)}</small></span></button>`;
   function duration(t) {
     const m = Math.floor(t / 60), s = Math.floor(t % 60);
@@ -252,7 +255,7 @@ const MFMenu = (function () {
       + `<div class="mfm-stake${r.stake && theirs ? ' is-on' : ''}"><button type="button" class="mfm-fog" role="switch" data-act="duel-stake" aria-checked="${r.stake}"${r.ok || !can ? ' disabled' : ''}><span>${esc(tr('Mettre mes cartes en jeu'))}</span><i class="mfm-toggle" aria-hidden="true"></i></button><p role="status">${esc(stake)}</p>`
       + `<button type="button" class="mfm-fog is-later" role="switch" aria-checked="false" disabled><span>${esc(tr('Miser tout mon deck'))}<small>${esc(tr('À venir, pour les joueurs expérimentés'))}</small></span><i class="mfm-toggle" aria-hidden="true"></i></button></div></div>`   // docs/17 « Mise » : its conditions are still to be decided
       + `<section class="mfm-side is-right" aria-label="${esc(tr('Adversaire'))}"><h2>${esc(tr('Adversaire'))}</h2><div>${foe && foe.faction && FACTIONS[foe.faction] && PORTRAIT[foe.faction] ? chosen(foe.faction) : chosen('', true)}</div><p class="mfm-news" role="status">${esc(state)}${foe && foe.on ? '<br>' + esc(theirs ? tr('Met ses cartes en jeu') : tr('Joue sans mise')) : ''}</p></section></main>`
-      + `<footer>${host ? `<button type="button" class="mfm-fog" role="switch" data-act="duel-fog" aria-checked="${r.fog}"${r.ok ? ' disabled' : ''}>${paintIcon('fog')}<span>${esc(tr('Brouillard de guerre'))}</span><i class="mfm-toggle" aria-hidden="true"></i></button>` : `<p>${esc(r.fog ? tr('Avec brouillard de guerre') : tr('Sans brouillard de guerre'))}</p>`}<button type="button" class="mfm-play" data-act="duel-ready">${esc(r.ok ? tr('Annuler') : tr('Prêt'))}</button></footer></div>`;
+      + `<footer>${host ? fogSwitch(`data-act="duel-fog" aria-checked="${r.fog}"${r.ok ? ' disabled' : ''}`) : `<p>${esc(r.fog ? tr('Avec brouillard de guerre') : tr('Sans brouillard de guerre'))}</p>`}<button type="button" class="mfm-play" data-act="duel-ready">${esc(r.ok ? tr('Annuler') : tr('Prêt'))}</button></footer></div>`;
   }
 
   /* --- Options, key bindings included --- */
@@ -307,7 +310,7 @@ const MFMenu = (function () {
     const arrow = (step, label, d) => (many ? `<button type="button" data-act="song" data-id="${step}" aria-label="${esc(label)}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg></button>` : '');
     return `<div class="mfm-page" role="dialog" aria-label="${esc(tr('Pause'))}"><h1>${esc(tr('Pause'))}</h1><main class="mfm-trio">`
       + (duel ? '' : bigCard('restart', '', 'card-refaire.jpg', tr('Recommencer'), tr('Mêmes panthéons'))) + bigCard('resume', '', 'card-reprendre.jpg', tr('Reprendre'), duel ? tr('La partie continue') : tr('Échap'), 'is-main') + bigCard('quit', '', 'card-menu.jpg', tr('Abandonner'), givenUp())
-      + `</main><div class="mfm-bar">${slider()}<div class="mfm-song" role="group" aria-label="${esc(tr('Thème musical'))}">${arrow(-1, tr('Thème précédent'), 'M15 5L8 12L15 19')}<span aria-live="polite"></span>${arrow(1, tr('Thème suivant'), 'M9 5L16 12L9 19')}</div><button type="button" class="mfm-second" data-act="options">${esc(tr('Options'))}</button></div></div>`;
+      + `</main><div class="mfm-bar">${slider()}<div class="mfm-song" role="group" aria-label="${esc(tr('Thème musical'))}">${arrow(-1, tr('Thème précédent'), 'M15 5L8 12L15 19')}<span aria-live="polite"></span>${arrow(1, tr('Thème suivant'), 'M9 5L16 12L9 19')}</div><button type="button" class="mfm-second" data-act="options">${paintIcon('options')}${esc(tr('Options'))}</button></div></div>`;
   }
   /* The game a crash or a closed tab has cut short (js/resume.js, docs/06). Same look as the pause. */
   let held;   // { left, right, level, t }, null: none ; read once, at the first menu
@@ -329,12 +332,13 @@ const MFMenu = (function () {
       + `<div>${won ? `<button type="button" class="mfm-play" data-act="mode" data-id="defi">${esc(T.first ? tr('Recevoir son pouvoir') : tr('Continuer'))}</button>` : w.watched ? `<button type="button" class="mfm-play" data-act="mode" data-id="defi">${esc(tr('Continuer'))}</button>` : `<button type="button" class="mfm-play" data-act="restart">${esc(tr('Recommencer'))}</button><button type="button" class="mfm-second" data-act="mode" data-id="defi">${esc(tr('Défi des dieux'))}</button>`}</div></main></div>`;
   }
   /* Several roads (js/war.js): no stake, no loot. */
+  const NEXT_ICON = { restart: paintIcon('duel'), 'duel-again': paintIcon('duel'), quit: paintIcon('home') };   // end of a match
   function warOver(w) {
     const v = WarUI.verdict(), net = Duel.view(), r = net && net.room;
     return `<div class="mfm-bg">${img(SKY_ART[v.best] || 'bg-codex.jpg')}</div><div class="mfm-fade"></div><i class="mfm-shade"></i><div class="mfm-page ${v.won ? 'is-won' : 'is-lost'}">`
       + `<div class="mfm-fall" aria-hidden="true"><div class="mfm-card is-fallen">${img(PORTRAIT[v.fallen] || 'card-dos.jpg')}</div><div class="mfm-card is-winner"><span class="mfm-pic">${img(PORTRAIT[v.best] || 'card-dos.jpg')}</span><b>${esc(FACTIONS[v.best].nom)}</b><small>${esc(tr('règne sur cet âge'))}</small></div></div>`
       + `<main class="mfm-verdict">${verdictSign(v.won)}<h1>${esc(v.won ? tr('Victoire !') : tr('Défaite'))}</h1><p>${esc(v.line)}</p><p class="mfm-recap">${esc(v.recap + ' · ' + duration(w.t))}</p>${ProfileUI.gain(w.xp)}${LineageUI.gained(w)}<div>`
-      + (r && net.ended ? `<button type="button" class="mfm-play" data-act="duel-again">${esc(r.ok ? tr('Attente de la réponse…') : tr('Revanche'))}</button><button type="button" class="mfm-second" data-act="duel-room">${esc(tr('Changer de panthéon'))}</button>` : '') + `<button type="button" class="mfm-second" data-act="quit">${esc(tr('Menu principal'))}</button></div></main></div>`;
+      + (r && net.ended ? `<button type="button" class="mfm-play" data-act="duel-again">${NEXT_ICON.restart}${esc(r.ok ? tr('Attente de la réponse…') : tr('Revanche'))}</button><button type="button" class="mfm-second" data-act="duel-room">${esc(tr('Changer de panthéon'))}</button>` : '') + `<button type="button" class="mfm-second" data-act="quit">${NEXT_ICON.quit}${esc(tr('Menu principal'))}</button></div></main></div>`;
   }
   function over() {
     if (game.world().war) return warOver(game.world());
@@ -347,7 +351,7 @@ const MFMenu = (function () {
     const g = w.progress, gain = !g ? '' : g.mode === 'niveau' ? fill(tr("L'IA {0} est débloquée !"), AI_LEVELS[g.level].nom) : g.mode === 'editeur' ? (g.opened ? tr('Éditeur de cartes gagné ! Il arrivera plus tard.') : fill(tr('Éditeur de cartes : {0} sur {1} victoires'), g.wins, g.goal))
       : g.opened ? tr('Bac à sable débloqué !') : fill(tr('Bac à sable : {0} sur {1} victoires'), g.wins, g.goal);
     const lost = w.lost && w.lost.length ? w.lost : null, again = !!net && !!net.room && net.room.stake && foeHere && net.room.peer.stake;
-    const loot = w.spoils && MFCollection.loot(), toDraw = loot ? loot.n - loot.got.length : 0, next = (act, label, main) => `<button type="button" class="${main ? 'mfm-play' : 'mfm-second'}" data-act="${act}">${esc(label)}</button>`;
+    const loot = w.spoils && MFCollection.loot(), toDraw = loot ? loot.n - loot.got.length : 0, next = (act, label, main) => `<button type="button" class="${main ? 'mfm-play' : 'mfm-second'}" data-act="${act}">${NEXT_ICON[act] || ''}${esc(label)}</button>`;
     const large = !w.spoils ? '' : ['', tr('Votre Sanctuaire est intact.'), tr("L'ennemi n'a jamais atteint vos terres.")][w.spoils.tier || 0];
     const c = w.spoils, won2 = c && c.embers ? fill(tr('+{0} Braises'), c.embers) : '';   // docs/17
     return `<div class="mfm-bg">${img(SKY_ART[winner] || 'bg-codex.jpg')}</div><div class="mfm-fade"></div><i class="mfm-shade"></i><div class="mfm-page ${won ? 'is-won' : 'is-lost'}${lost && !Duel.watch() ? ' has-lost' : ''}">`
@@ -441,6 +445,7 @@ const MFMenu = (function () {
   const GFX = ['graphics', 'resolution', 'shadows', 'decor'];   // shown as they are on screen, whether the level or the player chose them
   const setting = (key) => (key === 'renderer' ? window.MF_RENDER : game && GFX.indexOf(key) >= 0 ? (key === 'graphics' ? game.graphics.level() : game.graphics.value(key)) : MFSettings.get(key));
   const watch = () => [ui.rebinding, Sound.getVolume(), Sound.isMuted()].join();   // changed from outside: keyboard, mute key
+  const name = (b, text, more) => { b.setAttribute('aria-label', text + (more ? '. ' + more : '')); b.dataset.tip = text + (more ? '\n' + more : ''); b.title = screen() === 'fresque' && more ? more : ''; b.insertAdjacentHTML('beforeend', `<span class="mfm-word">${esc(text)}</span>`); };   // of a button that shows an icon only
   function paint() {   // selection only: keeps the nodes, so the transitions can play
     const F = FACTIONS[god], locked = factionLocked(god);
     if (!MFProgress.aiOpen(ui.difficulty)) ui.difficulty = AI_LEVEL_IDS[0];   // another account, a progress started afresh
@@ -452,13 +457,14 @@ const MFMenu = (function () {
     const rival = root.querySelector('.mfm-foe');
     if (rival) {
       const b = rival.firstElementChild, drawn = AI_LEVELS[ui.difficulty].randomFoe; if (drawn) foeOpen = false;   // the choice is kept for the other levels
-      b.disabled = !!drawn; b.title = drawn ? fill(tr("L'IA {0} tire toujours son peuple au hasard."), AI_LEVELS[ui.difficulty].nom) : '';
-      b.innerHTML = foe && !drawn ? esc(fill(tr('Adversaire : {0}'), FACTIONS[foe].nom)) : paintIcon('random') + esc(tr('Adversaire : au hasard'));
+      b.disabled = !!drawn;
+      const known = foe && !drawn; b.innerHTML = known ? img(GOD_ART[foe], 'mfm-rival') : paintIcon('random');
+      name(b, known ? fill(tr('Adversaire : {0}'), FACTIONS[foe].nom) : tr('Adversaire : au hasard'), drawn ? fill(tr("L'IA {0} tire toujours son peuple au hasard."), AI_LEVELS[ui.difficulty].nom) : '');
       b.setAttribute('aria-expanded', foeOpen); rival.lastElementChild.hidden = !foeOpen;
       rival.querySelectorAll('[data-act="foe-is"]').forEach((o) => o.setAttribute('aria-pressed', o.dataset.id === foe));
     }
     const chip = root.querySelector('.mfm-deck');
-    if (chip) { const d = MFDecks.of(god); chip.hidden = shut(god); chip.classList.toggle('has-dot', MFProgress.lessonDue()); chip.innerHTML = paintIcon('toCards') + esc(MFDecks.lines(god) ? fill(tr('Deck : {0}'), MFDecks.title(d)) : tr('Deck incomplet : deck de départ')); }
+    if (chip) { const d = MFDecks.of(god); chip.hidden = shut(god); chip.classList.toggle('has-dot', MFProgress.lessonDue()); chip.innerHTML = paintIcon('toCards'); const whole = !!MFDecks.lines(god); chip.classList.toggle('is-short', !whole); name(chip, whole ? fill(tr('Deck : {0}'), MFDecks.title(d)) : tr('Deck incomplet : deck de départ')); }
     const arena = root.querySelector('.mfm-arena');
     if (arena) {
       arena.querySelector('h2').textContent = F.nom;
@@ -649,7 +655,7 @@ const MFMenu = (function () {
 
   return {
     esc: esc, fill: fill,   // also used by the HUD (js3d/hud-ui.js)
-    burst: burst, nav: nav,
+    burst: burst, nav: nav, fogSwitch: fogSwitch,
     back: goBack,
     screen: screen,
     refresh: function () { built = ''; },   // the same screen has something else to show

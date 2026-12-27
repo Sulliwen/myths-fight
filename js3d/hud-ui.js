@@ -124,12 +124,13 @@ const HUD3D = (function () {
   /* --- Treasure --- */
   const gold = {
     key: () => 'x',
-    html: () => `<p class="mfh-sum">${COIN}<strong data-b="sum"></strong></p><i class="mfh-bar"><i data-b="bar"></i></i><p class="mfh-next">${paintIcon('income')}<span data-b="next"></span></p>`,
+    html: () => `<p class="mfh-sum" tabindex="-1" data-b="purse"><i class="mfh-ring" data-b="bar">${COIN}</i><strong data-b="sum"></strong></p><p class="mfh-next" data-b="next"></p>`,
     live: (b) => {
       const p = player(), inf = free(p);
       put(b.sum, 'text', inf ? '∞' : num(Math.floor(p.gold)));
       put(b.bar, '--k', (1 - Math.max(0, p.incomeTimer) / CFG.incomeTick).toFixed(3));
       put(b.next, 'text', inf ? tr('Or illimité') : fill(tr('+{0} or dans {1} s'), num(p.income), Math.max(1, Math.ceil(p.incomeTimer))));
+      put(b.purse, 'data-tip', tr('Or') + (inf ? '' : '\n' + fill(tr('L’anneau de la pièce se remplit : plein, il verse {0} or.'), num(p.income)) + '\n' + tr('Chaque demeure ajoute à ce revenu.')));
     },
   };
 
@@ -252,7 +253,7 @@ const HUD3D = (function () {
       put(b.fav, 'text', num(Math.floor(p.faveur)) + ' / ' + num(max));
       put(b.regen, 'text', fill(tr('+{0} par s'), num(faveurRegenVal(p), 1)));
       put(b.bar, '--k', Math.min(1, p.faveur / max).toFixed(3));
-      put(b.bar, '--tick', first > 0 && first < max ? (first / max).toFixed(3) : '-1');   // the cheapest power
+      put(b.bar, '--tick', first > 0 && first < max ? (first / max).toFixed(3) : '-99');   // the cheapest power
       if (DivineUI.on(p)) DivineUI.pileLive(b, p);
       cells.forEach((i, n) => {
         const cell = b['p' + i] || b['e' + n]; if (!cell) return;
@@ -422,7 +423,7 @@ const HUD3D = (function () {
       liveEvolve(b); if (world.war) WarUI.liveSend(b, put);
       if (b.prod) { const ds = selectedDemeures(MFUI), off = ds.length && ds.every((d) => d.paused); put(b.prod, 'aria-label', off ? tr('Reprendre la production') : tr('Mettre en pause')); put(b.prod, '.is-on', off); put(b.prod, 'data-tip', (off ? tr('Reprendre la production') : tr('Mettre en pause')) + '  ·  ' + keyLabel(Keybinds.get('pauseProd'))); }
       if (b.hush) { const on = MFSettings.get('gorgonHush'), name = on ? tr('Rendre leur voix aux Gorgones') : tr('Couper le cri des Gorgones'); put(b.hush, '.is-on', on); put(b.hush, 'aria-label', name);
-        put(b.hush, 'data-tip', name + '\n' + (on ? tr("Pour l'instant, elles miment. Elles sont très vexées, et leur cri fait toujours autant d'effet.") : tr("Elles crieront toujours aussi fort, mais dans leur tête : l'effet reste le même."))); }
+        put(b.hush, 'data-tip', name + '\n' + (on ? tr("Pour l'instant, elles miment. Elles sont très vexées, mais leur cri fait toujours autant d'effet.") : tr("Elles crieront toujours aussi fort, mais dans leur tête : l'effet reste le même."))); }
       if (b.muster) { const n = e.musterSize | 0; put(b.muster, 'text', n ? String(n) : ''); put(b.band, 'data-tip', tr('Grouper') + (n ? '  ·  ' + fill(tr('Par {0}'), n) : '') + '\n' + tr('retient les unités produites puis libère le bloc')); put(b.less, 'aria-disabled', n <= 0 ? 'true' : null); put(b.more, 'aria-disabled', n >= CFG.muster.maxSize ? 'true' : null); }
       if (k === 'group') groupInfo(shown()).slice(0, 6).forEach((r, i) => put(b['g' + i], 'text', (r.rang || '') + '  ·  ' + tr('PV') + ' ' + num(r.hp) + '/' + num(r.maxHp)));
       if (k === 'temple') {
@@ -450,8 +451,8 @@ const HUD3D = (function () {
           const state = c.reason || (c.isToggle ? (c.toggled ? tr('Actif') : tr('Inactif')) : c.ready ? tr('Prêt') : tr('En charge') + (c.cost ? ' ' + Math.floor(c.cur || 0) + '/' + c.cost : ''));
           put(el, '--k', (c.ready || !c.cost ? 1 : Math.max(0, Math.min(1, (c.cur || 0) / c.cost))).toFixed(2));
           put(el, '.is-on', !!(armed || c.toggled)); put(el, 'aria-disabled', act && !c.ready ? 'true' : null); put(el, 'aria-label', tr(c.nom) + ', ' + state);
-          put(el, 'data-tip', tr(c.nom) + '\n' + (act ? tr('activable') : c.type === 'passive' ? tr('passive') : tr('auto')) + (c.isToggle ? '  ·  ' + tr('Cliquer pour basculer') : self ? '  ·  ' + tr('Activation directe') : '')
-            + (c.portee != null ? '\n' + tr('Portée') + ' ' + num(c.portee) : '') + (c.aoeRadius != null ? '  ·  ' + tr('Zone') + ' ' + num(c.aoeRadius) : '') + (c.desc ? '\n' + c.desc : '') + (c.type === 'passive' ? '' : '\n' + state));
+          put(el, 'data-tip', tr(c.nom) + (c.desc ? '\n' + c.desc : '') + '\n' + (act ? tr('activable') : c.type === 'passive' ? tr('passive') : tr('auto')) + (c.isToggle ? '  ·  ' + tr('Cliquer pour basculer') : self ? '  ·  ' + tr('Activation directe') : '')
+            + (c.portee != null ? '  ·  ' + tr('Portée') + ' ' + num(c.portee) : '') + (c.aoeRadius != null ? '  ·  ' + tr('Zone') + ' ' + num(c.aoeRadius) : '') + (c.type === 'passive' ? '' : '\n' + state));
         });
       }
     },
@@ -505,7 +506,7 @@ const HUD3D = (function () {
   function layout(p) {
     const W = window.innerWidth, H = window.innerHeight, us = hudScale(), lw = W / us;
     const hand = !p.cards ? 0 : (lw < 700 ? 108 : Math.max(151, Math.max(82, Math.min(112, lw * 0.075)) * 1.5 + 6)) * us;
-    put(root, '--hand', Math.round(hand) + 'px'); put(root, '--rest', Math.round((lw < 700 ? 104 : 143) * us) + 'px');
+    put(root, '--hand', Math.round(hand) + 'px'); put(root, '--piles', Math.round((lw < 700 ? 88 : 146) * us) + 'px'); put(root, '--rest', Math.round((lw < 700 ? 104 : 143) * us) + 'px');
     const key = [W, H, dress].join('|'); if (key === measured) return;
     const top = parts.duel.box.getBoundingClientRect().bottom, dock = p.cards ? H - 150 * us : style() === 'cartes' ? parts.slots.box.getBoundingClientRect().top + 20 : els.dock.getBoundingClientRect().top;
     if (MFUI.selected || MFUI.placing) return;   // measured at rest, so that selecting never moves the view

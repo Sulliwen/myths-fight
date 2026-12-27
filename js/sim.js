@@ -2808,7 +2808,8 @@ function maintainTetany(world, u, bites) {
  *   - sa cadence d'attaque DÉCROÎT sur `n` s (slowMove/slowAttack progressif) jusqu'à l'ÉTOUFFEMENT (disarmed) ;
  *   - maintenue étouffée `m` s → MORT (timer LÉTHAL du socle §9.7 — exercé ici).
  * Par rang de la CIBLE (CFG.lerne.choke) : mortel n/m · mythique n/m · LÉGENDAIRE immunisé (absent → pas de prise).
- * Le constricteur se FIGE pendant le canal (u.constrictLock, comme Catapulter fige le Cyclope) → n'attaque pas.
+ * Pendant le canal, le constricteur ne MARCHE plus (u.constrictLock) mais ses autres têtes continuent de MORDRE.
+ * Deux constricteurs d'un même camp ne serrent jamais la même proie : un groupe d'Hydres se partage les ennemis.
  * Fin du canal : mort de la proie OU du constricteur → relâche proprement (nettoie les statuts). Aucun world.rng.
  * HYDRE (u.constrict.regrow) : jusqu'à 3 canaux (bridés par le nb de têtes courant), n/m ÷2, + VENIN (DoT). */
 function capById(u, id) {
@@ -2838,11 +2839,6 @@ function releaseConstrictionStatuses(prey, srcId) {
     if (t === t1 || t === t2) prey.statuses.splice(i, 1);
   }
 }
-function isConstrictedBy(u, e) {
-  if (!u.constrictTargets) return false;
-  for (const c of u.constrictTargets) if (c.prey === e) return true;
-  return false;
-}
 function updateConstriction(world, u, dt, enemyList) {
   const cc = u.constrict; if (!cc) return;
   const reach = u.range + CFG.lerne.reach, leash = CFG.lerne.leash;
@@ -2865,6 +2861,8 @@ function updateConstriction(world, u, dt, enemyList) {
       } else {               // phase 2 : ÉTOUFFEMENT (immobilisé + désarmé) + timer LÉTHAL m → MORT (socle §9.7)
         applyStatus(prey, { tag: 'constrict:' + u.id, kind: 'etouffement', rooted: true, disarmed: true,
           mode: 'maintained', dur: leash, source: u });
+        const spent = c.lethal && !hasStatus(prey, 'choke:' + u.id);   // the timer has run out and the prey still stands: a formed platoon has paid with its common life (platoonInstantKill). Let go, or the grip would never end
+        if (spent) { releaseConstrictionStatuses(prey, u.id); u.constrictTargets.splice(i, 1); continue; }
         if (!c.lethal) {     // pose le timer létal UNE fois (les 'lethal' ne se rafraîchissent pas → m décompté proprement)
           applyStatus(prey, { tag: 'choke:' + u.id, kind: 'etouffement', disarmed: true, mode: 'lethal', dur: cp.m, source: u });
           c.lethal = true;
@@ -2873,7 +2871,7 @@ function updateConstriction(world, u, dt, enemyList) {
       if (cc.venom) applyStatus(prey, { tag: 'venom:' + u.id, kind: 'venin', dot: CFG.lerne.venom.dps, mode: 'fixed', dur: CFG.lerne.venom.dur, source: u });
     }
   }
-  // 2) canal auto-imposé : figé tant qu'au moins une constriction est active.
+  // 2) canal auto-imposé : cloué sur place tant qu'au moins une constriction est active.
   u.constrictLock = !!(u.constrictTargets && u.constrictTargets.length);
   // 3) NOUVELLE prise : jauge PLEINE + slot libre + proie CRÉATURE non-légendaire adjacente, non déjà enserrée.
   const cap = capById(u, 'constriction');
@@ -2884,7 +2882,7 @@ function updateConstriction(world, u, dt, enemyList) {
   for (const e of enemyList) {
     if (e.dead || e.hp <= 0 || !e.creatureId) continue;   // seules les CRÉATURES (pas bâtiments/sanctuaire)
     if (e.rank === 'legendaire') continue;                // légendaire IMMUNISÉ
-    if (isConstrictedBy(u, e)) continue;                  // déjà enserrée par CE constricteur
+    if (hasStatus(e, 'constriction') || hasStatus(e, 'etouffement')) continue;   // déjà enserrée, par celui-ci ou par un allié
     const d = SimMath.hypot(e.x - u.x, e.y - u.y);
     if (d > reach) continue;
     if (d < bd || (d === bd && best && e.id < best.id)) { bd = d; best = e; }
@@ -3545,12 +3543,10 @@ function updateWorld(world, dt) {
     if (!u.bears) updateAutoAbilities(world, u, atk);
     if (u.castLock > 0) { u.anim = 'cast'; continue; }   // un rayon vient de démarrer ce pas → figé dès maintenant (pas d'attaque parasite)
     if (u.rallyLock > 0) { u.anim = 'rally'; continue; }   // l'Appel vient de démarrer ce pas → figé dès maintenant (pas de marche parasite → l'escouade naît pile derrière le chef immobile)
-    // ENGEANCE DE LERNE (docs/14 §9.4) : évalue/entretient les CONSTRICTIONS (Python/Hydre). Le CANAL FIGE l'unité
-    //   (constrictLock) → elle n'attaque/ne marche pas tant qu'elle enserre une proie (exposé pour l'anim d'enlacement).
-    if (u.constrict && !u.bears) {
-      updateConstriction(world, u, dt, atk[opposite(u.side)]);
-      if (u.constrictLock) { u.anim = 'idle'; continue; }
-    }
+    // ENGEANCE DE LERNE (docs/14 §9.4) : évalue/entretient les CONSTRICTIONS. Tant qu'elle enserre une proie (constrictLock),
+    //   l'Hydre ne marche plus, mais elle continue de mordre ce qui est à sa portée, proie comprise.
+    if (u.constrict && !u.bears) updateConstriction(world, u, dt, atk[opposite(u.side)]);
+    const gripping = !!(u.constrict && u.constrictLock);   // nailed in place, still biting
     // Position AVANT tout déplacement de ce pas → sert à dériver la direction de regard « par défaut » (contrat faceX/Y).
     const preMoveX = u.x, preMoveY = u.y;
     // SOCLE DE STATUTS (docs/14 §9.7) : ralenti de déplacement (produit des slowMove).
@@ -3574,6 +3570,7 @@ function updateWorld(world, dt) {
     //   cible avec une portée ÉTENDUE (les rangs arrière frappent par-dessus). Sinon portée de mêlée normale (range+2).
     let engageRange = u.range + 2;
     if (u.formation && tgt && hasInterposingPhalange(u, tgt, atk[u.side])) { engageRange = u.range + CFG.phalange.spearRangeBonus; u.spearWall = true; }   // persisté pour le renderer (reflet/trait de lance)
+    if (gripping) engageRange = u.range + CFG.lerne.reach + 4;   // as far as her grip holds: the prey itself is always within bite
     const inRange = tgt && res.d <= engageRange;
     if (u.skills) updateSkilled(world, u, dt, !!inRange);   // docs/24
     u.tgtTower = tgt && tgt.type === 'tower' ? tgt : null;   // on ne contourne pas la tour qu'on va frapper (avoidRoadTowers)
@@ -3641,7 +3638,7 @@ function updateWorld(world, dt) {
           if (!parried) { biteVenom(world, u, tgt); artefactHit(world, u, tgt, u.dmg, u.attack); }   // VENIN (§9.4) seulement si le coup a PORTÉ (pas paré)
         }
       }
-    } else if (canMove(u)) {   // SOCLE DE STATUTS (docs/14 §9.7) : une unité IMMOBILISÉE (rooted : tétanie…) ne se déplace plus
+    } else if (canMove(u) && !gripping) {   // SOCLE DE STATUTS (docs/14 §9.7) : une unité IMMOBILISÉE (rooted : tétanie…) ne se déplace plus
       if (u.errand) {   // the volunteer of the pails walks where he is sent, back included, and waits there (js/pails.js)
         const dx = u.errand.x - u.x, dy = u.errand.y - u.y, d = SimMath.hypot(dx, dy), step = Math.min(d, spd * dt); if (d > 0) { u.x += dx / d * step; u.y += dy / d * step; }
       } else if (tgt) {
@@ -3692,7 +3689,7 @@ function updateWorld(world, dt) {
       //   brace à l'arrêt. Renderer : fallback shieldWalk → walk si le clip manque → rien ne casse en attendant l'asset.
       u.anim = (inRange || !canMove(u)) ? 'brace' : 'shieldWalk';
     }
-    else if (inRange || !canMove(u) || (u.errand && SimMath.hypot(u.errand.x - u.x, u.errand.y - u.y) < 0.5)) u.anim = (u.formation && u.formCount > 0) ? 'brace' : 'idle';
+    else if (inRange || !canMove(u) || gripping || (u.errand && SimMath.hypot(u.errand.x - u.x, u.errand.y - u.y) < 0.5)) u.anim = (u.formation && u.formCount > 0) ? 'brace' : 'idle';
     else u.anim = 'walk';
   }
 
