@@ -1,0 +1,51 @@
+/* 3D gallery (viewer.html, js3d/gallery.js). Sizes are in --u, as in menus.css ; the cards are those of decks.css, the sheet that of codex.css. */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #18121C; }
+.mfg .mfm-bg { position: absolute; inset: calc(var(--u) * -12); overflow: hidden; }
+.mfg .mfm-bg img { width: 100%; height: 100%; object-position: 50% 40%; filter: blur(calc(var(--u) * 2.5)) brightness(.82); opacity: 0; transition: opacity .6s; } .mfg .mfm-bg img.is-on { opacity: 1; } .mfg .mfm-bg img[src$="svarga.jpg"] { object-position: 72% 40%; }
+.mfg-veil { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to top, rgba(24, 18, 28, .7) 0, transparent 46%), linear-gradient(to right, rgba(24, 18, 28, .62), transparent 34%), linear-gradient(to bottom, rgba(24, 18, 28, .6), transparent 18%); }
+.mfg-veil.is-front { background: linear-gradient(to top, #18121C 4%, rgba(24, 18, 28, .82) 18%, transparent 36%); } .mfg[data-kind="pouvoirs"] .is-front { background: linear-gradient(to right, rgba(24, 18, 28, .55), transparent 26%), linear-gradient(to bottom, rgba(24, 18, 28, .6), transparent 18%); }
+.mfg canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; } .mfg canvas:active { cursor: grabbing; }
+.mfg iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; transition: opacity .4s; pointer-events: none; } .mfg iframe.is-on { opacity: 1; }
+.mfg-page.mfm-page { width: calc(var(--u) * 1520); padding: calc(var(--u) * 26) 0 calc(var(--u) * 26); pointer-events: none; } .mfg-page :is(button, .mfg-sheet) { pointer-events: auto; }
+.mfg.is-inside .mfm-head { padding-left: calc(max(46px, var(--u) * 66) * 2 + max(8px, var(--u) * 12) + var(--u) * 24); } .mfg .mfm-head { min-height: max(46px, calc(var(--u) * 66)); margin: 0 !important; } .mfg .mfm-head h1 { color: #FFF3DC; text-shadow: 0 2px 12px rgba(24, 18, 28, .7); }
+.mfg-page > main { display: grid; grid-template-columns: calc(var(--u) * 290) minmax(0, 1fr) calc(var(--u) * 340); gap: calc(var(--u) * 26); margin-top: calc(var(--u) * 20); }
+.mfg-left, .mfg-mid { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+
+/* Tabs and gestures */
+.mfg-pills { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 8); } .mfg-pills button { min-height: 44px; padding: 0 calc(var(--u) * 20); border-radius: calc(var(--u) * 12); background: rgba(20, 10, 22, .74); color: #F6EAD6; font: 400 max(15px, calc(var(--u) * 24))/1.1 var(--title); transition: background .15s; }
+.mfg-pills [aria-pressed="true"] { background: #EADFC8; color: #2A1018; } @media (hover: hover) { .mfg-pills [aria-pressed="false"]:hover { background: #4A2338; } }
+.mfg-pills.is-kinds { flex-wrap: nowrap; gap: calc(var(--u) * 5); } .is-kinds button { flex: 1 1 auto; padding: 0 calc(var(--u) * 6); font-size: max(13px, calc(var(--u) * 21)); }
+@media (min-height: 541px) and (min-aspect-ratio: 4/5) { .is-gestures:has(button:nth-child(8)) { gap: calc(var(--u) * 5); } .is-gestures:has(button:nth-child(8)) button:not(.is-turn) { padding: 0 calc(var(--u) * 10); font-size: max(14px, calc(var(--u) * 20)); } } /* a long list stays on one line */
+.mfg-pills .is-line { margin-left: calc(var(--u) * 14); } .mfg-pills .is-turn { width: 46px; padding: 0; display: grid; place-items: center; } .is-turn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Cards: two columns on the left, a hand below the plinth */
+.mfg-cards { --h: min(calc((100vh - var(--u) * 212) / var(--rows) - var(--u) * 12), calc(var(--u) * 189)); flex: 1; min-height: 0; margin-top: calc(var(--u) * 16); display: grid; grid-template-columns: repeat(2, calc(var(--h) * 2 / 3)); grid-auto-rows: var(--h); justify-content: center; align-content: center; gap: calc(var(--u) * 12) calc(var(--u) * 14); }
+.mfg .mfd-card { padding: calc(var(--u) * 9); gap: calc(var(--u) * 3); border-radius: calc(var(--u) * 10); transition: transform .2s cubic-bezier(.2, .8, .2, 1), box-shadow .2s; } .mfg .mfd-card > b.is-long { display: flex; align-items: center; justify-content: center; min-height: 2em; font-size: max(11px, calc(var(--u) * 15.5)); line-height: 1; padding: 0 calc(var(--u) * 4); white-space: normal; text-wrap: balance; } .mfg .mfd-pic i { left: calc(var(--u) * 9); top: calc(var(--u) * 9); font-size: max(15px, calc(var(--u) * 27)); }
+.mfg .is-place .mfd-pic img { inset: 6%; width: 88%; height: 88%; }
+.mfg .mfd-card.is-back { padding: 0; } .mfg .is-back img { width: 100%; height: 100%; }
+.mfg .mfd-card[aria-pressed="true"] { box-shadow: 0 0 0 calc(var(--u) * 4) var(--fire), 0 calc(var(--u) * 12) calc(var(--u) * 24) rgba(10, 4, 8, .6); } @media (hover: hover) { .mfg .mfg-cards .mfd-card:not(.is-back):hover { transform: translateY(calc(var(--u) * -5)); } }
+.mfg-hand { display: flex; justify-content: center; margin-top: calc(var(--u) * 24); } .mfg-hand .mfd-card { --t: calc(var(--i) - (var(--n) - 1) / 2); flex: none; width: calc(var(--u) * 116); height: calc(var(--u) * 174); margin: 0 calc(var(--u) * -4); transform: translateY(calc(var(--t) * var(--t) * var(--u) * 1.6)) rotate(calc(var(--t) * 1.7deg)); }
+.mfg-hand .mfd-card[aria-pressed="true"] { z-index: 2; transform: translateY(calc(var(--u) * -14)) scale(1.05); } @media (hover: hover) { .mfg-hand .mfd-card:not(.is-back):hover { z-index: 3; transform: translateY(calc(var(--u) * -14)) scale(1.05); } }
+.mfg-hole { flex: 1; min-height: 0; display: grid; place-items: center; font: 400 max(18px, calc(var(--u) * 30))/1.2 var(--title); color: #FFF3DC; text-shadow: 0 1px 10px var(--night); }
+.mfg-feet { position: absolute; inset: 0; pointer-events: none; } .mfg-feet button { position: absolute; left: 0; top: 0; min-width: 44px; min-height: 44px; pointer-events: auto; color: #FFF3DC; font: 400 max(17px, calc(var(--u) * 28))/1 var(--title); text-shadow: 0 0 4px #18121C, 0 0 8px #18121C; } @media (hover: hover) { .mfg-feet button:hover { color: var(--fire); } }
+
+/* Sheet */
+.mfg-sheet { align-self: center; max-height: 100%; font-size: max(14px, calc(var(--u) * 20)); } .mfm-panel.mfg-sheet h2 { font-size: max(22px, calc(var(--u) * 38)); } .mfg-sheet header { display: block !important; } .mfg-sheet .mfx-lore { font-size: max(14px, calc(var(--u) * 21)); } .mfg-sheet .mfx-stats { grid-template-columns: 1fr 1fr; } .mfg-sheet .mfx-stats div { padding: calc(var(--u) * 7) calc(var(--u) * 10); }
+.mfg-facts { padding-top: calc(var(--u) * 10); border-top: 1px solid rgba(90, 50, 40, .25); font-size: 13px; overflow-wrap: anywhere; } .mfg-facts b { font-weight: 800; } .mfg-facts .is-lost { color: #A3361A; font-weight: 700; } .mfg-facts button { margin: 4px 4px 0 0; padding: 4px 8px; border-radius: 6px; background: rgba(120, 80, 60, .2); }
+
+/* Phone held sideways */
+@media (max-height: 540px) and (min-aspect-ratio: 4/5) {
+  .mfg-page.mfm-page { width: calc(100% - 28px); max-width: none; padding: 8px 0; } .mfg .mfm-head h1 { display: none; } .mfg .mfm-head { min-height: 46px; justify-content: flex-end; } .mfg .mfm-gods { gap: 5px; } .mfg .mfm-gods button { padding: 4px 11px; border-radius: 8px; font-size: 17px; }
+  .mfg-page > main { grid-template-columns: 192px minmax(0, 1fr) 190px; gap: 10px; margin-top: 6px; } .is-kinds button { font-size: 13px; padding: 0 3px; border-radius: 7px; } .mfg-pills button { min-height: 40px; padding: 0 9px; font-size: 14px; border-radius: 8px; } .mfg-pills .is-turn { width: 40px; } .mfg-pills { gap: 4px; flex-wrap: nowrap; } .mfg-pills.is-kinds { justify-content: flex-start; gap: 3px; } .mfg-pills.is-kinds button { padding: 0 3px; font-size: 13px; }
+  .mfg-cards { grid-template-columns: repeat(2, 78px); grid-auto-rows: 117px; align-content: start; overflow-y: auto; pointer-events: auto; margin-top: 8px; padding: 4px; gap: 8px; scrollbar-width: thin; } .mfg .mfd-card { padding: 6px; border-radius: 7px; } .mfg .mfd-card > b.is-long { font-size: 11px; } .mfg .mfd-pic i { font-size: 14px; left: 5px; top: 5px; }
+  .mfg-hand { margin-top: 12px; } .mfg-hand .mfd-card { width: 52px; height: 78px; margin: 0 -1px; padding: 4px; } .mfg-hand .mfd-card > b { display: none !important; } .mfg-sheet { padding: 10px 12px; font-size: 13px; } .mfg-sheet .mfx-stats { grid-template-columns: 1fr; }
+}
+/* Phone held upright */
+@media (max-aspect-ratio: 4/5) {
+  .mfg-page.mfm-page { width: calc(100% - 20px); padding: 10px 0; } .mfg .mfm-head { gap: 6px 10px; } .mfg .mfm-head h1 { font-size: 24px; } .mfg .mfm-bg img { object-position: 50% 50%; }
+  .mfg-page > main { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; } .mfg-left { flex: none; } .mfg-mid { flex: 1; } .mfg-pills { gap: 5px; } .mfg-pills button { padding: 0 11px; border-radius: 8px; font-size: 15px; }
+  .mfg-cards { display: flex; justify-content: flex-start; gap: 8px; margin-top: 8px; padding: 4px; overflow: auto hidden; pointer-events: auto; scrollbar-width: none; } .mfg-cards .mfd-card { flex: none; width: 70px; height: 105px; } .mfg .mfd-card { padding: 6px; border-radius: 7px; } .mfg .mfd-card > b.is-long { font-size: 11px; } .mfg .mfd-pic i { font-size: 14px; left: 5px; top: 5px; }
+  .mfg-hand { margin-top: 14px; } .mfg-hand .mfd-card { width: 13.4vw; height: 20vw; margin: 0; padding: 4px; } .mfg-hand .mfd-card > b { display: none !important; } .mfg-sheet { flex: none; align-self: stretch; max-height: 24vh; padding: 12px 16px; border-radius: 12px; gap: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .mfg .mfd-card, .mfg .mfm-bg img, .mfg iframe { transition: none; } }

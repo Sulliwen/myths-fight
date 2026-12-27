@@ -1,0 +1,210 @@
+/* =====================================================================
+ * Myths Fight 3D — trials-ui.js
+ * « Défi des dieux » (docs/20): what the player sees. The menu page with the trials of a pantheon, the sheet where the god speaks before the
+ * fight, and the line that counts the time left and announces the next strike. Rules: js/trials.js ; numbers: TRIALS (js/data.js) ; powers won: js/decks.js.
+ * ===================================================================== */
+const Trials3D = (function () {
+  const esc = (s) => MFMenu.esc(s), fill = (s, ...v) => MFMenu.fill(s, ...v), touch = () => Tutorial.touch();
+  /* id of the trial → its god, what the card says of the power, and what the god says before the fight: threats and pride only, a challenged god never helps (docs/20). */
+  const SAY = {
+    zeus: { god: () => 'Zeus', hit: () => tr('Foudre'), short: () => tr('Sa Foudre frappe les groupes'),
+      text: () => [tr("Vous voulez ma Foudre ? Montrez d'abord que vous savez lui résister."), tr("Les Titans aussi se croyaient de taille. Ils sont au fond du Tartare.")] },
+    poseidon: { god: () => tr('Poséidon'), hit: () => tr('La vague'), short: () => tr('Sa vague ramène vos troupes chez vous'),
+      text: () => [tr("Un seul coup sur mon Sanctuaire, et ma vague est à vous. Aucune armée n'est arrivée jusque-là."), tr("Ulysse m'a défié. Il a mis dix ans à rentrer chez lui.")] },
+    eris: { god: () => tr('Éris'), hit: () => tr('Pomme'), short: () => tr('Sa pomme fait se battre vos troupes entre elles'),
+      text: () => [tr("Vous avez une belle armée. Voyons combien de temps elle reste unie."), tr("Une seule de mes pommes a suffi à perdre Troie.")] },
+    anubis: { god: () => tr('Anubis'), hit: () => tr('Pesée'), short: () => tr('Il pèse vos serments, et Ammit attend'),
+      text: () => [tr('Tous ceux qui viennent à moi disent : « Je n\'ai pas… »'), tr('Ma balance, elle, ne ment jamais. Ammit n\'a pas mangé ce matin.')] },
+    sekhmet: { god: () => tr('Sekhmet'), hit: () => tr('Fureur'), short: () => tr('Sa fureur monte tant qu\'elle a soif'),
+      text: () => [tr("Rê m'a lâchée sur les hommes. J'ai marché dans leur sang jusqu'aux chevilles."), tr("J'ai encore soif. Votre armée fera l'affaire.")] },
+    osiris: { god: () => tr('Osiris'), hit: () => tr('Bouclier'), short: () => tr('Son corps est en morceaux, son armée ne tombe pas'),
+      text: () => [tr('Mon frère m\'a coupé en quatorze. Je règne toujours.'), tr('Que comptez-vous me faire de plus ?')] },
+    re: { god: () => tr('Rê'), hit: () => tr('Rayon'), short: () => tr('Sa barque avance, et son rayon avec elle'),
+      text: () => [tr('Chaque nuit, le serpent Apophis veut arrêter ma barque. Chaque matin, je me lève.'), tr('Vous vous prenez pour Apophis ? Écartez-vous de ma route.')] },
+    thor: { god: () => tr('Thor'), hit: () => tr('Marteau'), short: () => tr('Son marteau repart toujours dans sa main'),
+      text: () => [tr('Mon marteau revient toujours dans ma main. Toujours.'), tr("Un géant l'a gardé huit lieues sous terre. Je suis allé le reprendre, et il n'y a plus de géant.")] },
+    tyr: { god: () => tr('Týr'), hit: () => tr('Ruban'), short: () => tr('Il lie vos créatures, trois fois'),
+      text: () => [tr("Fenrir a rompu deux chaînes de fer. Il court encore après la troisième, un ruban de soie."), tr("J'y ai laissé une main. Que laisserez-vous ?")] },
+    odin: { god: () => tr('Odin'), hit: () => tr('Question'), short: () => tr('Il pose des questions, et ses morts écoutent'),
+      text: () => [tr("J'ai donné un œil pour savoir. Vous, vous en avez deux : voyons à quoi ils servent."), tr("Le géant Vafthrúdnir savait tout, sauf une chose. Il y avait mis sa tête en gage.")] },
+    agni: { god: () => tr('Agni'), hit: () => tr('Brasier'), short: () => tr('Trois feux, et chacun a sa faim'),
+      text: () => [tr("J'ai mangé la forêt de Khandava, et tout ce qui y vivait."), tr("Sept fois la pluie d'Indra m'a éteint. Sept fois je suis revenu. J'ai faim.")] },
+    indra: { god: () => tr('Indra'), hit: () => tr('Vajra'), short: () => tr('Sa pluie tombe sept fois, son vajra aussi'),
+      text: () => [tr("J'ai fait pleuvoir sept jours sur ceux qui avaient cessé de m'honorer."), tr("Vritra retenait les eaux du monde. Mon vajra l'a ouvert en deux.")] },
+    shiva: { god: () => tr('Shiva'), hit: () => tr('Danse'), short: () => tr('Il danse, et les flammes suivent son tambour'),
+      text: () => [tr('Mon tambour a donné le premier son du monde. Il en donnera aussi le dernier.'), tr('Cinq danses. On leur résiste, on ne les arrête pas.')] },
+    durga: { god: () => tr('Durga'), hit: () => tr('Arme'), short: () => tr('Huit armes reçues des dieux, une seule cible'),
+      text: () => [tr('Le démon-buffle a changé quatre fois de corps. Je l\'ai reconnu quatre fois.'), tr('Chaque dieu m\'a confié son arme. Votre champion les connaîtra toutes.')] },
+    vishnou: { god: () => tr('Vishnou'), hit: () => tr('Pas'), short: () => tr('Il demande trois pas de terre'),
+      text: () => [tr("Je suis venu chez le roi Bali sous les traits d'un nain. Je ne lui ai demandé que trois pas de terre."), tr('Le premier a couvert la terre, le deuxième le ciel. Vous aussi, vous direz oui.')] },
+    brahma: { god: () => tr('Brahma'), hit: () => tr('Vœu'), short: () => tr('Son champion a reçu un vœu, rien ne le tue'),
+      text: () => [tr("Celui qui marche devant moi a prié si longtemps que je lui ai accordé un vœu."), tr('Je tiens toujours parole, à la lettre. Aucune armée n\'y a rien pu.')] },
+    hapy: { god: () => tr('Hâpy'), hit: () => tr('La crue'), short: () => tr('Sa crue ralentit vos troupes et soigne les siennes'),
+      text: () => [tr("Mon fleuve nourrit l'Égypte depuis le premier jour. Je sais ce qu'il contient, à la goutte près."), tr('Beaucoup sont venus avec leurs jarres. Aucun ne m\'a rapporté la juste mesure.')] },
+  };
+  /* The quest that helps against Zeus: name of each piece, and what it asks. */
+  const PIECE = {
+    peau: [() => tr('La peau de la chèvre Amalthée'), (n) => fill(tr('Abattre {0} créatures'), n)],
+    serpents: [() => tr('La frange de serpents'), (n) => fill(tr('Construire {0} tours'), n)],
+    meduse: [() => tr('La tête de Méduse'), (n) => fill(tr('Monter une demeure au rang {0}'), ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][n])],
+  };
+  const SEER = 'assets/ui/menus/tiresias.jpg';
+  /* In the three other skies nobody opens a quest: after a first defeat, someone else than the god leaves a riddle on the page (docs/20). */
+  const ADVISER = { khemet: () => tr('Thot'), asgard: () => tr('Loki'), svarga: () => tr('Narada') };
+  const RIDDLE = {
+    anubis: () => tr('« Regardez votre main avant de jurer. On ne promet bien que ce qui ne coûte pas. »'),
+    sekhmet: () => tr('« J\'ai versé sept mille jarres de bière sur la plaine, et je les ai teintes. Elle n\'aurait pas touché à de la bière blonde. »'),
+    osiris: () => tr('« Seth a retrouvé son corps en chassant au clair de lune. Ce que la lune éclaire, plus rien ne le protège. »'),
+    re: () => tr('« À la septième heure de la nuit, le serpent avale le fleuve. La barque s\'échoue, et tout dépend de ceux qui restent pour la tirer. »'),
+    thor: () => tr('« Un seul géant l\'a eu, une fois. Il aurait dû venir avec ses frères, et marcher en rangs serrés. »'),
+    tyr: () => tr('« Pour nouer Gleipnir, Týr a donné ce qu\'il avait de meilleur. Pour le dénouer, c\'est le même prix. »'),
+    odin: () => tr('« Le vieux ne demande jamais rien que vous n\'ayez vu. Mais avez-vous regardé qui tombait ? »'),
+    agni: () => tr('« Le premier mange ce qui sort de vos demeures, le dernier vos morts. L\'autre, on ne l\'affame pas : un roi l\'a gavé de beurre douze ans, il en est tombé malade. »'),
+    indra: () => tr('« Krishna a levé une colline pour tout un village. Personne n\'y était seul dessous. »'),
+    shiva: () => tr('« Fermez les yeux à la quatrième. Le tambour, lui, ne se voile pas. »'),
+    durga: () => tr('« Le buffle rit des lames, l\'éléphant du bâton. Devant la foudre, soyez lion, ou simplement homme. »'),
+    vishnou: () => tr('« Il demandera toujours plus grand. Donnez loin de votre porte, et ne laissez pas de miettes entre deux dons. »'),
+    brahma: () => tr('« Un vœu tient parole, mot pour mot. Cherchez ce qu\'il ne dit pas : un endroit, et une heure. »'),
+  };
+  function riddle(sky) {
+    const D = trialsOf(sky).find((d, i) => RIDDLE[d.id] && !MFCollection.hasPower(sky, d.power) && MFCollection.trialOpen(sky, i) && MFQuests.isLost(d.id)); if (!D) return '';
+    return `<p class="mfm-riddle"><b>${esc(ADVISER[sky]())}</b> ${esc(fill(tr('à propos de {0}'), SAY[D.id].god()))}<q>${esc(RIDDLE[D.id]().replace(/^«\s*|\s*»$/g, ''))}</q></p>`;
+  }
+  /* The quest that is open for a power still to win: one at a time, as the trials open one after the other. */
+  const quests = () => Object.keys(QUESTS).find((id) => MFQuests.isOpen(id) && MFQuests.needed(id)) || '', helps = (trial) => { const id = quests(); return id && QUESTS[id].trial === trial ? id : ''; };
+  /* Someone watched the first defeat against a god: one line at a time, then the quest. `held`: how long the player lasted. Athena after Zeus ; after Poseidon, Tiresias, who gives Odysseus the riddle of the oar (Odyssey, XI, 121-131). */
+  const SPEECH = { egide: { who: () => tr('Athéna'), face: () => 'assets/ui/menus/athena.jpg', last: () => tr("Chercher l'Égide"), lines: [
+    (held) => fill(tr("J'ai tout vu depuis les nuées. {0} sous la foudre de mon père : peu de mortels peuvent en dire autant."), held),
+    () => tr("Votre Sanctuaire est tombé. Votre courage, non. C'est pour cela que je suis descendue."),
+    () => tr("On ne gagne pas contre la foudre de Zeus : on la lui renvoie. Un seul bouclier le peut, l'Égide, le mien."),
+    () => tr("Mon père ne me pardonnerait pas de vous la donner. Je l'ai donc cachée sur vos champs de bataille, en trois morceaux."),
+    () => tr("Battez-vous, même si vous perdez : chaque bataille vous en rapproche. Puis retournez le voir, et rendez-lui sa foudre."),
+  ] }, rame: { who: () => tr('Tirésias, le devin'), face: () => SEER, last: () => tr('Emporter la rame'), lines: [
+    (held) => fill(tr("Je suis Tirésias, le devin. Mes yeux ne voient plus, mais j'ai suivi votre combat : {0} face à Poséidon."), held),
+    () => tr("Il a poursuivi Ulysse pendant dix ans. Je sais comment Ulysse a fait la paix avec lui."),
+    () => tr("Je lui ai dit : mets une rame sur ton épaule, et marche. Porte-la là où nul ne sait ce que c'est."),
+    () => tr("Cette rame vous attend près de votre Sanctuaire, dans L'Arène. Une seule créature peut la porter, et elle aura les mains prises."),
+    () => tr("Si elle tombe, la rame revient chez vous. Faites-la planter à temps : une autre créature qui passe pourra la saisir, et la porter plus loin."),
+    () => tr("Quand on lui demandera ce qu'elle porte, la rame sera à vous. Faites de même face à Poséidon : ses vagues se brisent sur une rame plantée."),
+  ] } };
+  let speaker = 'egide'; const S = () => SPEECH[speaker];
+  let spoken = 0, unveiled = false;
+  const dots = () => S().lines.map((_, i) => `<i${i <= spoken ? ' class="is-on"' : ''}></i>`).join(''), label = () => (spoken < S().lines.length - 1 ? tr('Continuer') : S().last());
+  function scene(held) {
+    spoken = 0; speaker = MFQuests.waiting() || speaker; viewed = skyOf(QUESTS[speaker].trial);
+    return `<div class="mfm-bg"><img src="assets/ui/menus/bg-olympe.jpg" alt="" draggable="false"></div><div class="mfm-fade"></div><i class="mfm-shade"></i><div class="mfm-page"><main class="mfm-scene is-${speaker}"><img src="${S().face()}" alt="" draggable="false">`
+      + `<section><h1>${esc(S().who())}</h1><p aria-live="polite">${esc(S().lines[0](held))}</p><footer><span aria-hidden="true">${dots()}</span><button type="button" class="mfm-play" data-act="athena">${esc(label())}</button></footer></section></main></div>`;
+  }
+  /* Her next line, in place. False once she has said everything. */
+  function say(stage) {
+    if (spoken >= S().lines.length - 1) return false;
+    spoken++; const p = stage.querySelector('.mfm-scene p'); p.textContent = S().lines[spoken](); p.classList.remove('is-next'); void p.offsetWidth; p.classList.add('is-next');
+    stage.querySelector('.mfm-scene footer span').innerHTML = dots(); stage.querySelector('.mfm-scene button').textContent = label(); return true;
+  }
+  /* What the pieces already found bring against Zeus. */
+  const gift = (n) => fill(tr("Votre Égide renvoie ses {0} premières frappes sur son armée, et vous donne {1} or de plus au départ."), n * QUESTS.egide.strikes, n * QUESTS.egide.gold);
+  const oarGift = () => fill(tr("Votre rame est prête. Plantée, elle brise les vagues, qui emportent les troupes de Poséidon tout autour. Entre deux vagues, faites-la porter plus loin. Vous avez aussi {0} or de plus au départ."), QUESTS.rame.gold);
+  function oarQuest() {
+    const got = MFQuests.count('rame') > 0, first = unveiled; unveiled = false;
+    return `<section class="mfm-quest is-one${first ? ' is-new' : ''}"><img src="${SEER}" alt="" draggable="false"><div><h2>${esc(tr("La Rame d'Ulysse"))}</h2><p>${esc(got ? oarGift() : tr("« Portez-la là où nul ne sait ce que c'est. »"))}</p></div>`
+      + `<ul><li${got ? ' class="is-done"' : ''}><b>${esc(got ? tr('Elle vous attend contre Poséidon') : tr("Elle est dans L'Arène, près de votre Sanctuaire"))}</b><span>${esc(got ? tr('Trouvée') : tr("Confiez-la à une créature : elle marche sans se battre, et Hermès, qui protège les voyageurs, réduit de moitié les coups reçus. Si elle meurt, la rame revient au Sanctuaire. Plantez-la avant : une autre qui passe pourra la saisir."))}</span></li></ul></section>`;
+  }
+  /* « Le Jugement », against Eris (js3d/judgement3d.js): the apple to win, then the goddess who has it. */
+  function appleQuest() {
+    const id = MFQuests.pick('jugement'), W = id && Judgement3D.who(id), first = unveiled, again = id && MFQuests.wants('jugement');
+    unveiled = false; const face = !id ? `<img src="${powerArt(FACTIONS.olympe.powers.find((pw) => pw.id === 'discorde'))}" alt="" draggable="false">` : `<span class="mfj-face">${W.face}</span>`;
+    return `<section class="mfm-quest is-one is-apple${first ? ' is-new' : ''}">${face}<div><h2>${esc(tr('Le Jugement'))}</h2><p>${esc(id ? W.gives() + ' ' + fill(tr("L'or de la pomme : {0} au départ."), QUESTS.jugement.gold) : tr("Éris s'ennuie, et ses pommes ne tombent pas toujours où elle voudrait. Retournez vous battre dans L'Arène."))}</p></div>`
+      + `<ul><li><b>${esc(id ? fill(tr('{0} combat avec vous'), W.name()) : tr('Une pomme d\'or, « à la plus belle »'))}</b><span>${esc(id ? Judgement3D.others(id).map((k) => Judgement3D.who(k).spite()).join(' ') + (again ? ' ' + tr("Pour changer d'avis, regagnez la pomme dans L'Arène.") : '') : tr('Elle tombera au milieu de la route. Tenez le cercle quelques secondes sans ennemi, et elle est à vous.'))}</span></li></ul></section>`;
+  }
+  function quest() {
+    if (quests() === 'jugement') return appleQuest();
+    if (quests() === 'rame') return oarQuest();
+    const Q = QUESTS.egide, n = MFQuests.count('egide'), first = unveiled; unveiled = false;
+    return `<section class="mfm-quest${first ? ' is-new' : ''}"><img src="assets/ui/menus/athena.jpg" alt="" draggable="false"><div><h2>${esc(tr("L'Égide d'Athéna"))}</h2><p>${esc(n ? gift(n) : tr("Même la foudre de Zeus ne perce pas mon bouclier. Rassemblez ses morceaux, il vous aidera contre lui."))}</p></div>`
+      + `<ul>${Q.pieces.map((g) => { const at = MFQuests.at('egide', g), ok = MFQuests.got('egide', g); return `<li${ok ? ' class="is-done"' : ''}><b>${esc(PIECE[g.id][0]())}</b><span>${esc(ok ? tr('Trouvée') : g.best ? PIECE[g.id][1](g.n) : fill(tr('{0} : {1} sur {2}'), PIECE[g.id][1](g.n), at, g.n))}</span><i aria-hidden="true"><b style="transform:scaleX(${(at / g.n).toFixed(3)})"></b></i></li>`; }).join('')}</ul></section>`;
+  }
+  /* One line for the end screens: a piece just found, or how far the quest is. */
+  function questLine(w) {
+    if (!w.quest || !w.questId) return '';
+    if (w.questId === 'jugement') { const a = w.apple; return w.quest.length ? tr("La pomme d'or est à vous. Trois déesses la réclament.") : w.trial && w.trial.judged ? tr("Regagnez la pomme d'or dans L'Arène pour choisir une autre déesse.") : a && a.far > 0 ? tr("La pomme d'or vous a échappé. Éris la relancera à votre prochaine partie.") : ''; }
+    if (w.questId === 'rame') { const o = w.oar; return w.quest.length ? tr("La Rame d'Ulysse est à vous : allez défier Poséidon.") : !o || !o.quest ? '' : o.far > 0 ? fill(tr("Rame d'Ulysse : portée sur {0} % du chemin"), Math.floor(o.far * 100)) : tr("La Rame d'Ulysse attend toujours près de votre Sanctuaire."); }
+    if (!helps(QUESTS.egide.trial)) return '';
+    return w.quest.length ? w.quest.map((g) => fill(tr("Égide d'Athéna, morceau trouvé : {0}"), PIECE[g.id][0]())).join(' · ') : MFQuests.count('egide') < QUESTS.egide.pieces.length ? fill(tr("Égide d'Athéna, morceaux trouvés : {0} sur {1}"), MFQuests.count('egide'), QUESTS.egide.pieces.length) : '';
+  }
+  let root = null, els = {}, waiting = false, shown = '', line = '', seen = 0, charmed = 0;
+
+  const T = () => (MFUI.mode === 'play' && world.trial && modelsReady() ? world.trial : null);
+  function begin() { if (!waiting) return; waiting = false; Sound.select(); }
+  function init() {
+    root = document.createElement('div'); root.className = 'mft is-trial'; root.hidden = true;
+    root.innerHTML = '<div class="mft-veil"></div><section class="mft-say" role="dialog"></section><div class="mft-goal"><div><p></p><small></small></div><i aria-hidden="true"><b></b></i></div>';
+    els = { say: root.querySelector('.mft-say'), goal: root.querySelector('.mft-goal'), text: root.querySelector('.mft-goal p'), bar: root.querySelector('.mft-goal b'), next: root.querySelector('.mft-goal small') };
+    root.addEventListener('click', (e) => { const o = e.target.closest('[data-oath]'); if (o && waiting) { Feats3D.swear(o.dataset.oath); return; } const b = e.target.closest('[data-do]'); if (!b) return; if (b.dataset.do === 'next') { if (Feats3D.ready()) begin(); } else if (b.dataset.do === 'pause') MFUI.mode = 'pause'; else if (b.dataset.do === 'leave') { Sound.select(); MFUI.mode = 'defis'; } });
+    document.body.appendChild(root);
+  }
+  const clock = (s) => { const n = Math.max(0, Math.ceil(s)); return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'); };
+  const SOON = 5;   // s: the line of the next strike lights up
+  /* When the god strikes next, and with what: a few words, the line must stay small. */
+  function threat(t) {
+    const name = SAY[t.def.id].hit(); if (t.def.last && world.players.right.toggles[t.def.power]) return fill(tr('En crue encore {0} s'), Math.ceil(t.strike));
+    return t.strike > 0 && !t.seeks ? fill(tr('{0} dans {1} s'), name, Math.ceil(t.strike)) : fill(tr('{0} : prête'), name);
+  }
+  function sync() {   // after the HUD, every frame
+    const t = T(); if (root.hidden === !!t) root.hidden = !t;
+    if (t) viewed = t.sky;   // the page opens on the sky of the last trial
+    document.body.classList.toggle('is-trial', !!t);
+    if (!t) { shown = ''; return; }
+    const D = t.def, W = SAY[D.id], sig = D.id + waiting + MFI18N.getLang() + touch() + (waiting && world.feat && world.feat.oaths ? world.feat.oaths.join() : '');
+    if (sig !== shown) {
+      shown = sig; line = '';
+      els.say.hidden = !waiting; els.goal.hidden = waiting; root.classList.toggle('is-veiled', waiting); root.classList.toggle('is-wide', waiting);
+      if (waiting) {
+        const pw = FACTIONS[t.sky].powers[D.power];
+        els.say.innerHTML = Tutorial.sheet({ who: W.god(), face: powerArt(pw), sub: tr('Défi des dieux') + (D.feat ? ' · ' + tr("version d'essai") : ''), title: pw.nom, board: t.judged ? `<p class="mft-ally"><b>${esc(fill(tr('{0} combat avec vous'), Judgement3D.who(t.judged.pick).name()))}</b> ${esc(Judgement3D.who(t.judged.pick).gives())}</p>` : '', next: tr('Commencer'), links: [['leave', tr('Revenir plus tard')]], text: W.text(),
+          goals: D.feat ? Feats3D.goals(D.feat) : D.pails ? [[fill(tr('Rapportez exactement {0} mesures de son fleuve, avec une jarre de {1} et une jarre de {2}.'), world.pails.want, world.pails.caps[0], world.pails.caps[1])], [tr('Un volontaire sans armes porte une jarre à la rivière, sur sa tête, pour la remplir ou la vider.')], [tr('De retour, il peut verser une jarre dans l\'autre. S\'il meurt, le défi est perdu.')]] : [[D.touch ? tr('Portez un seul coup à son Sanctuaire, avec une de vos créatures.') : fill(tr('Tenez {0} minutes sans perdre votre Sanctuaire.'), D.hold / 60)]] });
+        if (D.feat) { const at = els.say.querySelector('.mft-goals'), more = Feats3D.oaths(); if (more) at.insertAdjacentHTML('afterend', more); els.say.querySelector('.mft-next').disabled = !Feats3D.ready(); }
+      }
+    }
+    if (waiting) return;
+    els.goal.classList.toggle('is-feat', !!D.feat);
+    if (D.feat) {
+      const L = Feats3D.line(world.feat), s = L[0] + '|' + L[1]; if (s !== line) { line = s; els.text.textContent = L[0]; els.next.textContent = L[1]; els.next.classList.remove('is-soon'); }
+      els.goal.classList.remove('is-pails'); els.bar.style.transform = `scaleX(${Math.max(0, Math.min(1, L[2] || 0)).toFixed(3)})`; return;
+    }
+    const left = D.pails ? fill(tr('Exactement {0} mesures'), world.pails.want) : D.touch ? tr('Frappez son Sanctuaire') : fill(tr('Tenez encore {0}'), clock(D.hold - t.t)), next = threat(t) + (t.judged ? ' · ' + Judgement3D.who(t.judged.pick).name() : '') + (t.aegis ? ' · ' + fill(tr('Égide : {0}'), t.aegis) : ''), sig2 = left + next;
+    if (t.judged && (t.judged.charmed || 0) > charmed) { charmed = t.judged.charmed; if (charmed === 1) { toast(tr('Aphrodite charme les troupes d\'Éris : elles baissent les armes !')); MFUI.toastT = 4; } }
+    if (t.aegis < seen) toast(tr("L'Égide renvoie la foudre !")); seen = t.aegis;
+    if (sig2 !== line) { line = sig2; els.text.textContent = left; els.next.textContent = next; els.next.classList.toggle('is-soon', !t.seeks && t.strike <= SOON); }
+    els.goal.classList.toggle('is-pails', !!D.pails);
+    els.bar.style.transform = `scaleX(${(D.pails ? 0 : D.touch ? t.near || 0 : Math.min(1, t.t / D.hold)).toFixed(3)})`;
+  }
+
+  /* --- Menu page: one sky at a time, a card per trial, then the powers whose god has no trial yet --- */
+  let viewed = '';   // the sky shown ; at first, that of the deck in hand
+  const SKIES = Object.keys(CARD_DECKS), skyOf = (trial) => SKIES.find((sky) => trialsOf(sky).some((D) => D.id === trial));
+  const skyNow = () => viewed || (viewed = MFDecks.cur().faction);
+  function view(sky) { if (SKIES.indexOf(sky) < 0 || sky === skyNow()) return false; viewed = sky; return true; }
+  function tabs() {
+    return `<nav class="mfm-gods" aria-label="${esc(tr('Panthéon'))}">${SKIES.map((sky) => { const all = trialsOf(sky), won = all.filter((D) => MFCollection.hasPower(sky, D.power)).length;
+      return `<button type="button" data-act="trial-sky" data-id="${sky}" aria-pressed="${sky === skyNow()}">${esc(FACTIONS[sky].nom)}${all.length ? `<small>${won} / ${all.length}</small>` : ''}</button>`; }).join('')}</nav>`;
+  }
+  function page() {
+    const img = (src) => `<img src="${src}" alt="" draggable="false">`, back = 'assets/ui/menus/card-dos.jpg', sky = skyNow(), all = trialsOf(sky), d = all.length && MFCollection.open(sky) ? MFDecks.of(sky) : null;   // a trial is faced with a deck of its own sky
+    const shut = (name, why) => `<button type="button" class="mfm-big" disabled><span class="mfm-card"><span class="mfm-pic">${img(back)}</span><b>${esc(name)}</b><small>${esc(why)}</small></span></button>`;
+    const cards = all.map((D, i) => {
+      const W = SAY[D.id], pw = FACTIONS[sky].powers[D.power], won = MFCollection.hasPower(sky, D.power);
+      if (!won && !MFCollection.trialOpen(sky, i)) return shut(W.god(), fill(tr("Gagnez d'abord l'épreuve de {0}"), SAY[all[i - 1].id].god()));
+      return `<button type="button" class="mfm-big${won ? ' is-won' : ''}" data-act="trial" data-id="${sky}.${i}"><span class="mfm-card"><span class="mfm-pic">${img(powerArt(pw))}</span><b>${esc(W.god())}</b><small>${esc(won ? fill(tr('{0} : gagné'), pw.nom) : W.short())}</small></span></button>`;
+    }).join('');
+    const later = FACTIONS[sky].powers.filter((pw, i) => wonderOf(sky, i) === i && !trialOf(sky, i)), left = all.some((D) => !MFCollection.hasPower(sky, D.power)), help = quests() && skyOf(QUESTS[quests()].trial) === sky;
+    const word = left ? fill(tr('Affrontez un dieu de ce ciel avec votre deck {0}. Relevez son défi, et son pouvoir est à vous.'), FACTIONS[sky].nom) + (all.some((d) => d.feat) ? ' ' + tr("Ces défis sont en version d'essai : ils seront retravaillés.") : '') : all.length ? tr('Vous avez relevé tous les défis de ce ciel.') : tr('Les dieux de ce ciel ne vous défient pas encore.');
+    return `<div class="mfm-bg"><img src="assets/ui/menus/bg-${sky}.jpg" alt="" draggable="false"></div><div class="mfm-fade"></div><div class="mfm-page"><header class="mfm-head">${MFMenu.nav()}<h1>${esc(tr('Défi des dieux'))}</h1>${MFProgress.decksHidden() || !d ? '' : `<div class="mfm-with"><button type="button" data-act="decks" data-id="${sky}">${esc(fill(tr('Deck : {0}'), MFDecks.lines(d.faction) ? MFDecks.title(d) : tr('deck de départ')))}</button></div>`}</header>${tabs()}`
+      + `<main class="mfm-trio">${cards}${later.map((pw) => shut(pw.nom, tr('Épreuve à venir'))).join('')}</main><footer class="mfm-trials">${help ? quest() : ''}${riddle(sky)}<p>${esc(word)}</p>${later.length ? `<small>${esc(tr('Les pouvoirs sans épreuve sont offerts en attendant, mais ils ne servent pas face à un dieu.'))}</small>` : ''}</footer></div>`;
+  }
+  return {
+    goalBox: () => els.goal, init: init, sync: sync, page: page, view: view, questLine: questLine, scene: scene, say: say, unveil: () => { unveiled = true; }, godOf: (id) => SAY[id].god(),
+    reset: (on) => { waiting = on; shown = ''; seen = 0; charmed = 0; },
+    waits: () => waiting && !!world.trial,
+    key: function (e) { if (T() && !waiting && e.key === ' ' && world.feat && world.feat.kind === 'danses' && world.feat.o) { if (!e.repeat) Feats3D.press('beat'); return true; } if (!waiting || !T() || (e.key !== 'Enter' && e.key !== ' ')) return false; if (Feats3D.ready()) begin(); return true; },
+  };
+})();

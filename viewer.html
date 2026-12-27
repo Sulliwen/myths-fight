@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<link rel="icon" type="image/svg+xml" href="favicon.svg" />
+<title>Myths Fight — Galerie 3D</title>
+<script>
+  /* Same version as the game that opens it (?v=, see index.html). Only letters and digits: it is written in the page. */
+  var MF_V = (/[?&]v=([\w%]+)/.exec(location.search) || [])[1]; MF_V = MF_V ? '?v=' + MF_V : '';
+  ['menus.css', 'decks.css', 'codex.css', 'gallery.css'].forEach(function (f) { document.write('<link rel="stylesheet" href="assets/ui/menus/' + f + MF_V + '" />'); });
+</script>
+</head>
+<body>
+<!-- The page itself is written by js3d/gallery.js (docs/07 « Galerie 3D »). -->
+<div class="mfm mfg" id="gallery"></div>
+<script>
+  ['js3d/vendor/three.min.js', 'js3d/vendor/GLTFLoader.js', 'js3d/vendor/SkeletonUtils.js', 'js/i18n.js', 'js/data.js', 'js/sim.js', 'js/cards.js', 'js/progress.js', 'js/trials.js', 'js/decks.js', 'js3d/models.js', 'js3d/card-face.js', 'js3d/gallery-stage.js', 'js3d/gallery.js'].forEach(function (f) { document.write('<script src="' + f + MF_V + '"><\/script>'); });
+</script>
+</body>
+</html>
