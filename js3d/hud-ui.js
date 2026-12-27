@@ -67,12 +67,14 @@ const HUD3D = (function () {
     const x = l < 0 && r > MAP_W ? (a + b) / 2 : l < 0 ? r : r > MAP_W ? l : (l + r) / 2;
     return Math.max(0, Math.min(1, (x - a) / (b - a)));
   }
+  /* The icon of the player who holds this side, '' for the AI and for whoever has no account (js/faces.js): their Sanctuary is shown instead. */
+  const faceOf = (s) => (world.sandbox ? '' : world.war ? WarUI.faceOf(s) : s === MFUI.controlledSide ? MFAccount.face() : world.duel ? Duel.face(0) : '');
   const duel = {
-    key: () => world.players.left.faction + world.players.right.faction + (world.war ? world.road : ''),
+    key: () => world.players.left.faction + world.players.right.faction + (world.war ? world.road : '') + ['left', 'right'].map((s) => faceOf(s).length + faceOf(s).slice(-40)).join(),
     html: () => {
       const side = (s) => {
         const f = world.players[s].faction;
-        return `<div class="mfh-camp is-${s}" data-b="${s}"><img src="${SCREENS}sanctuaries/${f}.png" alt="" draggable="false"><div><p><b>${esc(FACTIONS[f].nom)}</b><strong data-b="${s}Hp"></strong></p><i class="mfh-bar"><i></i></i><p class="mfh-small"><span data-b="${s}Inc"></span><span data-b="${s}Who"></span></p></div></div>`;
+        return `<div class="mfh-camp is-${s}" data-b="${s}">${MFFaces.img(faceOf(s)) || `<img src="${SCREENS}sanctuaries/${f}.png" alt="" draggable="false">`}<div><p><b>${esc(FACTIONS[f].nom)}</b><strong data-b="${s}Hp"></strong></p><i class="mfh-bar"><i></i></i><p class="mfh-small"><span data-b="${s}Inc"></span><span data-b="${s}Who"></span></p></div></div>`;
       };
       return side('left') + `<div class="mfh-front"><span>${paintIcon('front')}${esc(tr('Ligne de front'))}</span><i data-b="front"><i></i><i></i></i></div>` + side('right');
     },

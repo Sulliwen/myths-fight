@@ -1399,7 +1399,6 @@ if (DEMO) DEMO.launch(); else if (Duel.resume() || Duel.invited() || (MFResume.a
 // Une victoire peut ouvrir un mode de jeu (js/progress.js) ; l'écran de fin lit world.progress.
 function recordWin() {
   if (!world.sandbox && !world.tutorial && !world.debugged) {   // won or lost (docs/06 « Déblocage des modes »)
-    MFProgress.played(player().faction);   // opens the Codex
     if (!world.trial && !world.duel) MFProgress.arenaPlayed();   // opens the trials of the gods and the online duel
   }
   if (world.duel) return;   // online: only the stake, settled by js3d/duel.js. No embers, or two friends could make them at will (docs/06 §2)

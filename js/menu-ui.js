@@ -83,11 +83,11 @@ const MFMenu = (function () {
   // Fog of war, chosen before the game (docs/01). The 2D renderer does not draw it: no switch there.
   const fog = () => (game ? fogSwitch('data-act="toggle" data-id="fogOfWar"') : '');
 
-  // The Codex is earned by two finished games (docs/06). 3D only: the 2D menu always has it.
+  // The Codex is the present of whoever creates an account (docs/06). 3D only: the 2D menu always has it.
   // It appears by magic the first time, `magic` s after the page ; a dot of light stays on it until the first visit.
   let magic = 0;
   const WISPS = 22, wisps = () => '<i class="mfm-rays" aria-hidden="true"></i>' + Array.from({ length: WISPS }, (_, i) => `<i class="mfm-wisp" aria-hidden="true" style="--a:${Math.round(i * 360 / WISPS + (i % 3) * 9)}deg;--far:${1 + (i * 7 % 5) / 6};--d:${(i * 5 % 7) / 14}s"></i>`).join('');
-  const codexDue = () => !!game && MFProgress.codexOpen() && MFProgress.codexHidden() && !MFIntro.playing();
+  const codexDue = () => !!game && (MFProgress.codexOpen() || !!MFAccount.name()) && MFProgress.codexHidden() && !MFIntro.playing();
   function codexLink() {
     if (!game) return `<button type="button" data-act="codex">${esc(tr('Codex'))}</button>`;
     if (MFProgress.codexHidden() && !magic) return '';
@@ -127,6 +127,8 @@ const MFMenu = (function () {
   const sign = (act, label) => `<button type="button" data-act="${act}" title="${esc(label)}" aria-label="${esc(label)}">${SIGNS[act] ? `<svg aria-hidden="true" viewBox="0 0 24 24">${SIGNS[act]}</svg>` : paintIcon(act)}</button>`;
   const nav = (home) => `<div class="mfm-nav">${sign('back', tr('Retour'))}${home === false ? '' : sign('home', tr('Menu principal'))}</div>`;
 
+  const maker = () => `<p class="mfm-studio"><img src="assets/ui/studio.webp" alt="" draggable="false"><span>${esc(tr('Un jeu de'))}<b>Crouton Interactive</b></span></p>`;   // the studio, on both main menus
+
   const toDiscover = () => MFProgress.lessonDue() || !!(game && game.news && game.news());   // the lesson on decks, or a part of them not presented yet
 
   /* --- Cards --- */
@@ -140,7 +142,7 @@ const MFMenu = (function () {
     return `<div class="mfm-bg">${img('bg-home.jpg')}</div><div class="mfm-fade"></div>`
       + `<h1 class="mfm-title">Myths<br>Fight</h1><nav class="mfm-modes" aria-label="${esc(tr('Modes de jeu'))}">${cards}</nav>`
       + `<nav class="mfm-links" aria-label="${esc(tr('Menu'))}">${adminLink()}${profileLink()}${codexLink()}<button type="button" data-act="options">${esc(tr('Options'))}</button>${langWidget()}</nav>`
-      + `<button type="button" class="mfm-switch" data-act="style" data-id="fresque" aria-label="${esc(tr('Passer au menu Fresque'))}">${paintIcon('fresco')}${esc(tr('Fresque'))}</button>` + (game ? `<div class="mfm-plates">${EmpyreanUI.plate()}${AccountUI.button()}</div>` : '');
+      + maker() + `<button type="button" class="mfm-switch" data-act="style" data-id="fresque" aria-label="${esc(tr('Passer au menu Fresque'))}">${paintIcon('fresco')}${esc(tr('Fresque'))}</button>` + (game ? `<div class="mfm-plates">${EmpyreanUI.plate()}${AccountUI.button()}</div>` : '');
   }
   /* « Sous quel ciel ? » is a wheel: the chosen sky at the centre, as many cards on each side. An even number of skies is completed by the first one to come. */
   const FILL = FACTION_MENU_IDS.length % 2 ? 0 : 1;
@@ -169,14 +171,14 @@ const MFMenu = (function () {
         + `<button type="button" data-act="god" data-id="${b.id}"><b>${esc(F.nom)}</b><small>${esc(locked ? tr('En développement') : shut(b.id) ? tr('Chez la Cartomancienne') : tr('Jouable'))}</small></button></div>`;
     }).join('') + UPCOMING_SKIES.map((u, i) => `<div class="mfm-sky is-soon" data-band="${u.id}"><img src="${ART}card-dos.jpg" alt="" draggable="false" style="object-position:${VEILS[i].x}% ${VEILS[i].x}%"><i></i><p><b>${esc(u.nom)}</b><small><span>${esc(u.lieu)} · </span>${esc(tr('À venir'))}</small></p></div>`).join('');
     const duel = MFProgress.unlocked('ia'), learnt = !MFProgress.inMenu('intro'), here = duel ? 'ia' : learnt ? 'decks' : 'intro';
-    const nav = modes().map((m) => `<button type="button"${m.id === 'decks' && toDiscover() ? ` class="has-dot" aria-label="${esc(tr('Decks, à découvrir'))}"` : ''} data-act="mode" data-id="${m.id}"${canPlay(m) ? '' : ` disabled title="${esc(lockNote(m))}"`}${m.id === here ? ' aria-pressed="true"' : ''}>${esc(m.nom)}${canPlay(m) ? '' : ' · ' + esc(m.available ? tr('verrouillé') : tr('à venir'))}</button>`).join('');
+    const nav = modes().map((m) => `<button type="button"${m.id === 'decks' && toDiscover() ? ` class="has-dot" aria-label="${esc(tr('Decks, à découvrir'))}"` : ''} data-act="mode" data-id="${m.id}"${canPlay(m) ? '' : ` disabled title="${esc(lockNote(m))}"${m.available ? ` aria-label="${esc(m.nom + ' · ' + tr('verrouillé'))}"` : ''}`}${m.id === here ? ' aria-pressed="true"' : ''}>${esc(m.nom)}${canPlay(m) ? '' : m.available ? '' : ' · ' + esc(tr('à venir'))}</button>`).join('');
     const arena = duel ? `${levels()}<p class="mfm-note"></p>${fog()}<div class="mfm-chips">${foeChip()}${deckChip()}</div><button type="button" class="mfm-play" data-act="play">${esc(tr("Entrer dans l'Arène"))}</button>`
       : learnt ? `<p>${esc(unarmed() ? tr('Recevez votre premier deck pour défier un dieu rival.') : tr('Suivez la leçon des decks pour défier un dieu rival.'))}</p><button type="button" class="mfm-play" data-act="mode" data-id="decks">${esc(tr('Voir mes decks'))}</button>`
       : `<p>${esc(tr("Terminez l'introduction pour défier un dieu rival."))}</p><button type="button" class="mfm-play" data-act="mode" data-id="intro">${esc(tr("Commencer l'introduction"))}</button>`;
     return `${bands}<header class="mfm-top"><h1>Myths Fight</h1><nav class="mfm-tabs" aria-label="${esc(tr('Modes de jeu'))}">${nav}</nav>`
       + `<nav class="mfm-links" aria-label="${esc(tr('Menu'))}">${game ? AccountUI.button(true) : ''}${adminLink()}${profileLink()}${skyLink()}${codexLink()}<button type="button" data-act="options">${esc(tr('Options'))}</button>${langWidget()}</nav></header>`
       + `<section class="mfm-arena"><h2></h2><p class="mfm-line"></p><div class="mfm-open">${arena}</div><p class="mfm-closed">${esc(tr('En développement'))}</p><button type="button" class="mfm-play mfm-shop" data-act="lot-sky">${esc(tr('Chez la Cartomancienne') + (unarmed() ? '' : ' : ' + price()))}</button></section>`
-      + `<button type="button" class="mfm-switch" data-act="style" data-id="cartes">${paintIcon('toCards')}${esc(tr('Menu cartes'))}</button>`;
+      + maker() + `<button type="button" class="mfm-switch" data-act="style" data-id="cartes">${paintIcon('toCards')}${esc(tr('Menu cartes'))}</button>`;
   }
   // Places the bands: slanted columns on a wide screen, slanted rows on a tall one. The chosen one is wider, those to come are slivers.
   function layoutFresco() {
@@ -250,11 +252,11 @@ const MFMenu = (function () {
     const why = Duel.stakeBar(r.faction), can = !why, theirs = !!foe && foe.stake, stake = !can ? why : r.stake && theirs ? fill(tr('Cartes en jeu : le gagnant pioche 1 à {0} cartes dans le deck du perdant, qui les perd.'), LOTS.loot[2])
       : r.stake ? tr("La mise ne compte que si l'adversaire l'accepte aussi.") : theirs ? tr("L'adversaire met ses cartes en jeu. Faites comme lui pour accepter la mise.") : tr('Sans mise : personne ne gagne ni ne perd de cartes.');
     return bg + `<div class="mfm-page">${title}<div class="mfm-code"><span>${esc(tr('Code'))}</span><strong>${esc(r.code)}</strong>${foe ? '' : `<button type="button" class="mfm-second" data-act="duel-copy">${esc(tr('Copier le lien'))}</button>`}</div><main class="mfm-duel">`
-      + `<section class="mfm-side is-left" aria-label="${esc(tr('Vous'))}"><h2>${esc(tr('Vous'))}</h2><div>${chosen(r.faction)}<div class="mfm-hand">${skies.map((id) => { const ready = !!MFDecks.lines(id); return `<button type="button" data-act="duel-sky" data-id="${id}" aria-pressed="${id === r.faction}"${r.ok ? ' disabled' : ''}>${img(GOD_ART[id])}<b>${esc(FACTIONS[id].nom)}</b>${ready ? '' : `<small>${esc(lent ? tr('Deck prêté') : tr('Deck incomplet'))}</small>`}</button>`; }).join('')}</div></div>`
+      + `<section class="mfm-side is-left" aria-label="${esc(tr('Vous'))}"><h2>${MFFaces.img(MFAccount.face())}${esc(tr('Vous'))}</h2><div>${chosen(r.faction)}<div class="mfm-hand">${skies.map((id) => { const ready = !!MFDecks.lines(id); return `<button type="button" data-act="duel-sky" data-id="${id}" aria-pressed="${id === r.faction}"${r.ok ? ' disabled' : ''}>${img(GOD_ART[id])}<b>${esc(FACTIONS[id].nom)}</b>${ready ? '' : `<small>${esc(lent ? tr('Deck prêté') : tr('Deck incomplet'))}</small>`}</button>`; }).join('')}</div></div>`
       + `<p class="mfm-news">${esc(fill(tr('Deck : {0}'), MFDecks.lines(r.faction) ? MFDecks.title(MFDecks.of(r.faction)) : tr(DECK_RULES.starterName[r.faction])))}</p></section><div class="mfm-middle"><i class="mfm-versus" aria-hidden="true">${esc(tr('contre'))}</i>`
       + `<div class="mfm-stake${r.stake && theirs ? ' is-on' : ''}"><button type="button" class="mfm-fog" role="switch" data-act="duel-stake" aria-checked="${r.stake}"${r.ok || !can ? ' disabled' : ''}><span>${esc(tr('Mettre mes cartes en jeu'))}</span><i class="mfm-toggle" aria-hidden="true"></i></button><p role="status">${esc(stake)}</p>`
       + `<button type="button" class="mfm-fog is-later" role="switch" aria-checked="false" disabled><span>${esc(tr('Miser tout mon deck'))}<small>${esc(tr('À venir, pour les joueurs expérimentés'))}</small></span><i class="mfm-toggle" aria-hidden="true"></i></button></div></div>`   // docs/17 « Mise » : its conditions are still to be decided
-      + `<section class="mfm-side is-right" aria-label="${esc(tr('Adversaire'))}"><h2>${esc(tr('Adversaire'))}</h2><div>${foe && foe.faction && FACTIONS[foe.faction] && PORTRAIT[foe.faction] ? chosen(foe.faction) : chosen('', true)}</div><p class="mfm-news" role="status">${esc(state)}${foe && foe.on ? '<br>' + esc(theirs ? tr('Met ses cartes en jeu') : tr('Joue sans mise')) : ''}</p></section></main>`
+      + `<section class="mfm-side is-right" aria-label="${esc(tr('Adversaire'))}"><h2>${MFFaces.img(Duel.face(0))}${esc(tr('Adversaire'))}</h2><div>${foe && foe.faction && FACTIONS[foe.faction] && PORTRAIT[foe.faction] ? chosen(foe.faction) : chosen('', true)}</div><p class="mfm-news" role="status">${esc(state)}${foe && foe.on ? '<br>' + esc(theirs ? tr('Met ses cartes en jeu') : tr('Joue sans mise')) : ''}</p></section></main>`
       + `<footer>${host ? fogSwitch(`data-act="duel-fog" aria-checked="${r.fog}"${r.ok ? ' disabled' : ''}`) : `<p>${esc(r.fog ? tr('Avec brouillard de guerre') : tr('Sans brouillard de guerre'))}</p>`}<button type="button" class="mfm-play" data-act="duel-ready">${esc(r.ok ? tr('Annuler') : tr('Prêt'))}</button></footer></div>`;
   }
 
@@ -520,9 +522,9 @@ const MFMenu = (function () {
     root.lang = MFI18N.getLang();
     const home = s === 'accueil' || s === 'fresque'; news = home ? fresh() : [];
     magic = !home || !codexDue() ? 0 : s === 'accueil' && news.length ? MAGIC_LATE + (news.length - 1) * TURN_NEXT + 1.5 : MAGIC_AT;
-    stage.innerHTML = VIEW_OF[s]();
+    stage.innerHTML = VIEW_OF[s](); if (magic) MFProgress.codexShown();
     if (home && game && !MFIntro.playing()) stage.insertAdjacentHTML('beforeend', AccountUI.invite(magic ? magic + INVITE_AFTER : s === 'accueil' && news.length ? TURN_AT + (news.length - 1) * TURN_NEXT + INVITE_AFTER : MAGIC_AT));
-    if (magic) { MFProgress.codexShown(); setTimeout(() => { if (screen() === s) Sound.appear(MAGIC_IN); }, magic * 1000); }
+    if (magic) { setTimeout(() => { if (screen() === s) Sound.appear(MAGIC_IN); }, magic * 1000); }
     paint(); if (game) AccountUI.point(stage);
     if (s === 'accueil') news.forEach((m, i) => chime(s, i, m.id));
     if (s === 'athena') { Sound.quest(MFQuests.waiting()); stage.querySelector('.mfm-play').focus({ preventScroll: true }); }
@@ -531,7 +533,7 @@ const MFMenu = (function () {
     if (s === 'defis' && stage.querySelector('.mfm-quest.is-new')) setTimeout(() => { if (screen() === s) Sound.quest('open'); }, 700);
     if (s === 'butin') Duel.opened();
     if (s === 'vol') stage.querySelector('.mfm-play').focus({ preventScroll: true });
-    if (s === 'lignee') LineageUI.painted(stage);
+    if (s === 'lignee') LineageUI.painted(stage); if (s === 'compte') AccountUI.painted(stage);
     if (s === 'recompense' || s === 'arrivee') { chime(s); stage.querySelector('.mfm-play').focus({ preventScroll: true }); }   // Enter goes on
     news.forEach((m) => MFProgress.shown(m.id));   // each card turns over once
     if (had) { const b = s === 'compte' ? AccountUI.first(stage) : stage.querySelector('button:not([disabled])'); if (b) b.focus({ preventScroll: true }); }   // keyboard users keep their place
@@ -595,7 +597,7 @@ const MFMenu = (function () {
     else if (/^(deck|col|lot|loot)-/.test(name)) { if (MFDeckUI.act(name, id, ui)) redraw(); }
     else if (/^line-/.test(name)) { if (LineageUI.act(name, id, ui)) redraw(); }
     else if (name === 'profile') ui.mode = 'profil';
-    else if (name === 'account') { AccountUI.open(); ui.accountFrom = ui.mode; ui.mode = 'compte'; }
+    else if (name === 'account' || name === 'face') { AccountUI.open(id); ui.accountFrom = ui.mode; ui.mode = 'compte'; }
     else if (name.startsWith('codex-')) { if (CodexUI.act(name, id, ui)) redraw(); }
     else if (name.startsWith('adm-')) { if (name === 'adm-open') ui.mode = 'admin'; if (AdminUI.act(name, id)) redraw(); }
     else if (name.startsWith('emp-')) { if (name === 'emp-open') { EmpyreanUI.open(ui.mode); ui.mode = 'empyree'; } else EmpyreanUI.act(name); }
@@ -688,6 +690,7 @@ const MFMenu = (function () {
       root.addEventListener('focusout', (e) => { if (tabName(e)) setTimeout(() => { if (document.activeElement !== e.target) MFDeckUI.named(e.target); }, 0); });
       root.addEventListener('input', (e) => {
         if (/^(deck|lot)-/.test(e.target.dataset.act)) { if (MFDeckUI.input(e.target, root)) redraw(); return; }
+        if (/^acc-(file|zoom)$/.test(e.target.dataset.act)) { AccountUI.input(e.target); return; }
         if (e.target.dataset.act === 'adm-find') { AdminUI.search(e.target, root); return; }
         if (/^adm-(only|order|size)$/.test(e.target.dataset.act)) { if (AdminUI.choose(e.target)) redraw(); return; }
         if (e.target.dataset.act === 'adm-stage') { if (AdminUI.pick(e.target)) redraw(); return; }

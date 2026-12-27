@@ -18,7 +18,7 @@ const Duel = (function () {
   const text = (w) => ({ begun: tr('Cette partie a déjà commencé.'), unknown: tr('Aucune partie avec ce code.'), full: tr('Cette partie est déjà complète.'), version: tr("Vos deux jeux n'ont pas la même version. Rechargez la page tous les deux."), closed: tr("L'adversaire a fermé la partie."),
     late: tr("Personne n'a rejoint la partie. Créez-en une autre."), gone: tr('Cette partie est terminée.'), line: tr('Impossible de joindre le serveur de jeu.'), deck: tr("Le deck de l'adversaire n'est pas valide."), desync: tr('Les deux parties ne correspondent plus : le duel est annulé.'), long: tr('Le duel a duré trop longtemps : il est annulé.') })[w] || '';
 
-  let ws = null, room = null;      // room: { code, side, token, peer, faction, ok, fog, busy }
+  let ws = null, room = null;      // room: { code, side, token, peer, faces: { who → icon }, faction, ok, fog, busy }
   let match = null;                // a war (js/war.js): { war, seat } too ; { turns, next, left, acc, clock, ahead, lows, live, ready, seq, waits, away, down, ended }
   let error = '', typed = '', rules = '', tries = 0, retryAt = 0;
   const changed = () => MFMenu.refresh();
@@ -57,8 +57,9 @@ const Duel = (function () {
 
   function receive(m) {
     if (m.t === 'war') { room.table = m; room.fog = m.fog; changed(); }
-    else if (m.t === 'room') { tries = 0; room.war = m.war || ''; room.side = m.war ? 'left' : m.side; room.token = m.token; room.busy = false; if (match) match.down = false; else if (m.pick) { room.faction = m.pick.faction; room.stake = !!m.pick.stake; } keep(); if (!match) pick(room.ok); changed(); }
-    else if (m.t === 'peer') { room.peer = m.peer; if (room.side === 'right') room.fog = m.fog; if (match && m.peer && m.peer.on) match.away = 0; if (room.stake && (!match || match.ended) && !canStake(room.faction)) pick(false); else changed(); }   // the other player has just chosen a pantheon closed to this one
+    else if (m.t === 'room') { tries = 0; room.war = m.war || ''; room.side = m.war ? 'left' : m.side; room.token = m.token; room.busy = false; if (match) match.down = false; else if (m.pick) { room.faction = m.pick.faction; room.stake = !!m.pick.stake; } keep(); if (MFAccount.face()) tell({ t: 'face', face: MFAccount.face() }); if (!match) pick(room.ok); changed(); }
+    else if (m.t === 'face') { room.faces[m.who] = MFFaces.valid(m.face) ? m.face : ''; changed(); }   // the icon of another player (js/faces.js)
+    else if (m.t === 'peer') { room.peer = m.peer; if (!m.peer) room.faces = {}; if (room.side === 'right') room.fog = m.fog; if (match && m.peer && m.peer.on) match.away = 0; if (room.stake && (!match || match.ended) && !canStake(room.faction)) pick(false); else changed(); }   // the other player has just chosen a pantheon closed to this one
     else if (m.t === 'start') begin(m);
     else if (m.t === 'log' && match) { let at = match.next; for (const [n, c] of m.c) if (n >= at) { while (at < n) { match.turns.push(null); at++; } match.turns.push(c); at++; } while (at < m.n) { match.turns.push(null); at++; } match.next = at; }
     else if (m.t === 'go' && match) { match.live = true; match.away = 0; }
@@ -141,7 +142,7 @@ const Duel = (function () {
   function open(code, hello) {
     if (ws) { const s = ws; ws = null; s.close(); }
     error = ''; tries = 0; const sky = MFDecks.cur().faction;
-    room = { code: code, side: '', token: '', peer: null, faction: sky, ok: false, fog: MFSettings.get('fogOfWar'), stake: false, busy: true, asked: hello.war || '' };
+    room = { code: code, side: '', token: '', peer: null, faces: {}, faction: sky, ok: false, fog: MFSettings.get('fogOfWar'), stake: false, busy: true, asked: hello.war || '' };
     connect(hello); changed();
   }
   function host(war) { let c = ''; for (const v of crypto.getRandomValues(new Uint32Array(5))) c += LETTERS[v % LETTERS.length]; open(c, Object.assign({ as: 'host' }, war ? { war: war } : {})); }
@@ -284,6 +285,7 @@ const Duel = (function () {
     on, send, advance, sync, host, join, resume, invited, leave, again, toRoom,
     /* The other computer has not finished loading, or has not started the clock: the match is not shown yet. */
     waiting: () => !!match && !match.live && !match.turn && !match.turns.length,
+    face: (seat) => (!room ? '' : room.faces[room.war ? (room.table && room.table.seats[seat] || {}).who : 0] || ''),   // of another player ; seat: in a match with several roads
     side: () => room && room.side, ready: () => pick(!room.ok),
     choose: (faction) => { if (room && !room.ok && (MFCollection.open(faction) || (MFCollection.firstDue() && CARD_DECKS[faction]))) { room.faction = faction; pick(false); } },
     setWar: (o) => { if (room && room.table && room.table.host && !room.ok) tell(Object.assign({ t: 'set' }, o)); }, sit: (i) => { if (room && room.war && !room.ok) tell({ t: 'sit', seat: i }); },

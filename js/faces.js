@@ -1,0 +1,20 @@
+/* =====================================================================
+ * Myths Fight — faces.js
+ * The icon of a player who has an account (docs/21 « L'icône du joueur »): one of LIST, or a picture of their own, cut to a small square JPEG by the browser (js3d/accounts-ui.js).
+ * Same rules in the browser and on the server (server/accounts.mjs, server/room.mjs). Kept with the account, not with the progress: starting afresh does not lose it.
+ * A value is '' (none chosen: an icon drawn from the name), a name of LIST, or the picture itself as a data address.
+ * ===================================================================== */
+const MFFaces = (function () {
+  const LIST = ['hoplite', 'gorgone', 'cyclope', 'chacal', 'lionne', 'crocodile', 'berserker', 'loup', 'valkyrie', 'corbeau', 'garuda', 'elephant'];   // assets/ui/faces/
+  const SIZE = 192, MOST = 24 * 1024, OWN = /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/;   // side of a player's own picture, in pixels ; longest value, in letters ; a JPEG and nothing else: it is shown to other players
+  const base = (v) => LIST.indexOf(v) >= 0, own = (v) => typeof v === 'string' && v.length <= MOST && OWN.test(v);
+  const drawn = (name) => { let h = 7; for (const c of String(name).toLowerCase()) h = (h * 31 + c.codePointAt(0)) >>> 0; return LIST[h % LIST.length]; };
+  return {
+    LIST: LIST, SIZE: SIZE, MOST: MOST, base: base, own: own, valid: (v) => base(v) || own(v),
+    of: (name, v) => (base(v) || own(v) ? v : drawn(name)),
+    src: (v) => (base(v) ? 'assets/ui/faces/' + v + '.webp' : own(v) ? v : ''),
+    /* '' for anything that is not an icon: a value may come from another player. */
+    img: function (v, cls) { const s = this.src(v); return s ? `<img class="mf-face${cls ? ' ' + cls : ''}" src="${s}" alt="" draggable="false">` : ''; },
+  };
+})();
+if (typeof module !== 'undefined') module.exports = MFFaces;

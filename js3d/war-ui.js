@@ -13,6 +13,7 @@ const WarUI = (function () {
   function who(side) {   // under the name of a pantheon, at the top
     const s = war().map.roads[world.road][side === 'left' ? 0 : 1]; return s === War3D.seat() ? tr('Vous') : team(s) === myTeam() ? tr('Allié') : tr('Adversaire');
   }
+  function faceOf(side) { const s = war().map.roads[world.road][side === 'left' ? 0 : 1]; return s === War3D.seat() ? MFAccount.face() : Duel.face(s); }
   function nameOf(r) {
     const k = ourEnd(r), s = War3D.seat(), nom = (i) => FACTIONS[facOf(i)].nom; if (k < 0) return fill(tr('{0} contre {1}'), nom(war().map.roads[r][0]), nom(war().map.roads[r][1]));
     if (war().map.roads[r][k] !== s) return fill(tr('Route de votre allié : {0}'), nom(war().map.roads[r][k]));
@@ -97,8 +98,8 @@ const WarUI = (function () {
     const seat = (i) => {
       const s = T.seats[i], me = i === T.you, state = s.ai ? fill(tr('IA {0}'), AI_LEVELS[s.ai].nom) : !s.on ? tr('Déconnecté') : s.ok ? tr('Prêt') : me && r.faction ? FACTIONS[r.faction].nom : tr('Choisit son panthéon…');
       const levels = s.ai && T.host && !r.ok ? `<div class="mfm-seg" role="group" aria-label="${esc(tr('Niveau de l’IA'))}">${Object.keys(AI_LEVELS).map((l) => `<button type="button" data-act="war-ai" data-id="${i}" data-value="${l}" aria-pressed="${l === s.ai}">${esc(AI_LEVELS[l].nom)}</button>`).join('')}</div>` : '';
-      const pick = s.ai && T.host && !r.ok ? ` data-act="war-sky" data-id="${i}" aria-label="${esc(tr('Changer le panthéon de l’IA'))}" title="${esc(tr('Changer le panthéon de l’IA'))}"` : ' disabled';
-      return `<article class="mfm-seat${me ? ' is-me' : ''}${s.ok ? ' is-ready' : ''}"><button type="button" class="mfm-face"${pick}>${fac(me ? r.faction : s.faction)}</button><div><b>${esc(me ? tr('Vous') : s.ai ? (s.faction ? FACTIONS[s.faction].nom : tr('Au hasard')) : s.faction ? FACTIONS[s.faction].nom : tr('Joueur'))}</b><small>${esc(state)}</small>${levels}</div>`
+      const pick = s.ai && T.host && !r.ok ? ` data-act="war-sky" data-id="${i}" aria-label="${esc(tr('Changer le panthéon de l’IA'))}" title="${esc(tr('Changer le panthéon de l’IA'))}"` : ' disabled', face = MFFaces.img(me ? MFAccount.face() : Duel.face(i));
+      return `<article class="mfm-seat${me ? ' is-me' : ''}${s.ok ? ' is-ready' : ''}"><button type="button" class="mfm-face"${pick}>${fac(me ? r.faction : s.faction)}</button>${face}<div><b>${esc(me ? tr('Vous') : s.ai ? (s.faction ? FACTIONS[s.faction].nom : tr('Au hasard')) : s.faction ? FACTIONS[s.faction].nom : tr('Joueur'))}</b><small>${esc(state)}</small>${levels}</div>`
         + (s.ai && !r.ok ? `<button type="button" class="mfm-second mfm-sit" data-act="war-sit" data-id="${i}" aria-label="${esc(tr('Prendre cette place'))}" title="${esc(tr('Prendre cette place'))}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8H19M15 4L19 8L15 12M20 16H5M9 12L5 16L9 20"/></svg></button>` : '') + '</article>';
     };
     const teams = map.teams.map((t, k) => `<section class="mfm-team is-t${k}" aria-label="${esc(fill(tr('Camp {0}'), k + 1))}"><h2>${esc(map.teams.length === 3 ? '' : t.includes(T.you) ? tr('Votre camp') : tr('Camp adverse'))}</h2>${t.map(seat).join('')}</section>`).join('<i class="mfm-versus" aria-hidden="true">' + esc(tr('contre')) + '</i>');
@@ -115,5 +116,5 @@ const WarUI = (function () {
     return { won: won, best: facOf(W.map.teams[W.winner][0]), fallen: facOf(won ? W.map.teams[(W.winner + 1) % W.teams.length][0] : War3D.seat()),
       line: won ? (W.map.siege ? tr('Vous êtes le dernier debout.') : sole || W.map.double == null ? tr('Les Sanctuaires ennemis sont tombés.') : tr('Le Sanctuaire ennemi est tombé.')) : lone ? tr('Votre Sanctuaire est tombé.') : tr('Vos Sanctuaires sont tombés.'), recap: modeName()[2]() + ' : ' + versus() };
   }
-  return { verdict, versus, modeName, who, nameOf, map, go, goCamp, sendBtns, liveSend, send, badges, lobby, KINDS, READY };
+  return { verdict, versus, modeName, who, faceOf, nameOf, map, go, goCamp, sendBtns, liveSend, send, badges, lobby, KINDS, READY };
 })();

@@ -25,7 +25,7 @@ const EmpyreanUI = (function () {
   const join = (label) => `<button type="button" class="mfm-play" data-act="account">${esc(label)}</button>`;
   function mine() {
     const name = MFAccount.name(), me = name && sky && whose === name ? sky.me : null;
-    const crest = (rank) => `<div class="mff-crest"><span class="mff-star${rank && rank < 4 ? ' is-' + rank : ''}${rank ? '' : ' is-dim'}">${STAR}<b${rank > 99 ? ' class="is-long"' : ''}>${rank ? number(rank) : ''}</b></span><div><h2>${esc(name || tr('Votre étoile'))}</h2>${me ? `<p>${esc(fill(tr('{0} de gloire'), number(me.glory)))}</p>` : ''}</div></div>`;
+    const crest = (rank) => `<div class="mff-crest"><span class="mff-star${rank && rank < 4 ? ' is-' + rank : ''}${rank ? '' : ' is-dim'}">${STAR}<b${rank > 99 ? ' class="is-long"' : ''}>${rank ? number(rank) : ''}</b></span>${MFFaces.img(MFAccount.face())}<div><h2>${esc(name || tr('Votre étoile'))}</h2>${me ? `<p>${esc(fill(tr('{0} de gloire'), number(me.glory)))}</p>` : ''}</div></div>`;
     const how = `<p class="is-hint">${esc(tr("La gloire se gagne au combat : c'est l'expérience de vos parties, de vos épreuves et de vos duels en ligne."))}</p>`;
     if (!name) return crest(0) + `<p>${esc(tr('Avec un compte, vous pourrez siéger parmi les autres dieux.'))}</p>${join(tr('Rejoindre les Dieux'))}${how}`;
     if (!me) return crest(0) + how;
@@ -33,7 +33,7 @@ const EmpyreanUI = (function () {
     return crest(me.rank) + `<p>${esc(me.rank === 1 ? tr('Nul ne brille plus haut que vous.') : word)}</p>`
       + `<button type="button" class="mfm-fog" role="switch" data-act="emp-seat" aria-checked="${me.seated}"><span>${esc(tr('Siéger parmi les dieux'))}</span><i class="mfm-toggle" aria-hidden="true"></i></button>${how}`;
   }
-  const row = (g) => `<tr class="${g.rank < 4 ? 'is-' + g.rank : ''}${g.me ? ' is-me' : ''}"><td class="mff-rank"><span class="mff-star${g.rank < 4 ? ' is-' + g.rank : ''}">${g.rank < 4 ? STAR : ''}<b>${number(g.rank)}</b></span></td><th scope="row">${esc(g.name)}${g.me ? ` <small>${esc(tr('vous'))}</small>` : ''}</th><td class="is-sky">${esc(FACTIONS[g.sky] ? tr(FACTIONS[g.sky].nom) : '')}</td><td>${number(g.wins)}</td><td class="is-glory">${number(g.glory)}</td></tr>`;
+  const row = (g) => `<tr class="${g.rank < 4 ? 'is-' + g.rank : ''}${g.me ? ' is-me' : ''}"><td class="mff-rank"><span class="mff-star${g.rank < 4 ? ' is-' + g.rank : ''}">${g.rank < 4 ? STAR : ''}<b>${number(g.rank)}</b></span></td><th scope="row">${MFFaces.img(g.me ? MFAccount.face() : MFFaces.of(g.name, g.face))}${esc(g.name)}${g.me ? ` <small>${esc(tr('vous'))}</small>` : ''}</th><td class="is-sky">${esc(FACTIONS[g.sky] ? tr(FACTIONS[g.sky].nom) : '')}</td><td>${number(g.wins)}</td><td class="is-glory">${number(g.glory)}</td></tr>`;
   function gods() {
     if (error && !sky) return `<p role="alert">${esc(error)}</p><button type="button" class="mfm-link" data-act="emp-again">${esc(tr('Réessayer'))}</button>`;
     if (!sky) return `<p role="status">${esc(tr('Chargement…'))}</p>`;

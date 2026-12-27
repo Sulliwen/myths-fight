@@ -8,7 +8,7 @@
 const MFAccount = (function () {
   const KEY = 'mythfight_account', PARTS = { progress: 'mythfight_progress', collection: 'mythfight_collection', decks: 'mythfight_decks', quests: 'mythfight_quests', stakes: 'mythfight_stakes', profile: 'mythfight_profile' };
   const EVERY = 10000, PATIENCE = 12000, ROUNDS = 600000;   // ms between two looks at the progress ; ms before giving up on an answer ; rounds of PBKDF2
-  let server = '', acc = read();   // { name, token ('' : signed out by the server), rev, sum: what the server has, tries: sums sent without an answer, stamp: changes when the progress is replaced }
+  let server = '', acc = read();   // { name, token ('' : signed out by the server), face, faced: the icon of the player and when it changed (js/faces.js), rev, sum: what the server has, tries: sums sent without an answer, stamp: changes when the progress is replaced }
   let two = null, busy = false, ask = true, offline = false, idle = () => true, heard = () => {};   // two: the other progress, while the player chooses ; ask: see if another device has saved
 
   function read() { try { const a = JSON.parse(localStorage.getItem(KEY)); return a && a.name ? a : null; } catch (e) { return null; } }
@@ -38,7 +38,7 @@ const MFAccount = (function () {
     if (!o.progress) MFProgress.reset();
     reload(); base = '';
   }
-  const enter = (r, had) => { acc = { name: r.name, token: r.token, rev: r.rev, sum: sum(had), tries: [], stamp: Date.now(), admin: !!r.admin }; base = ''; ask = false; offline = false; keep(); };
+  const enter = (r, had) => { acc = { name: r.name, token: r.token, face: r.face || '', faced: r.faced || 0, rev: r.rev, sum: sum(had), tries: [], stamp: Date.now(), admin: !!r.admin }; base = ''; ask = false; offline = false; keep(); };
   /* The player has nothing to lose here: not even the introduction is done. */
   const blank = () => !MFProgress.unlocked('decks') && !MFProgress.unlocked('ia');
   /* Signed in. Same progress on both sides, or none here: the account's. Else the player chooses. */
@@ -72,10 +72,11 @@ const MFAccount = (function () {
     busy = true; const was = status(); let again = false;
     const token = acc.token, now = collect(), mine = dirty(now);
     if (mine) { acc.tries = (acc.tries || []).concat(sum(now)).slice(-4); keep(); }
-    const r = mine ? await call('save', { token: token, rev: acc.rev, save: now }) : ask ? await call('load', { token: token, rev: acc.rev }) : null;
+    const r = mine ? await call('save', { token: token, rev: acc.rev, save: now }) : ask ? await call('load', { token: token, rev: acc.rev, faced: acc.faced || 0 }) : null;
     if (r && acc && acc.token === token) {
       offline = r.no === 'line' || r.no === 'data';
       if (!r.no && !!r.admin !== !!acc.admin) { acc.admin = !!r.admin; keep(); heard('new'); }
+      if (!r.no && Number.isInteger(r.faced)) { acc.face = r.face || ''; acc.faced = r.faced; keep(); heard('new'); }   // chosen on another device
       if (r.no === 'auth') { acc.token = ''; keep(); heard('auth'); }
       else if (r.no === 'old') {
         if (r.save === collect() || acc.tries.indexOf(sum(r.save)) >= 0) { acc.rev = r.rev; acc.sum = sum(r.save); acc.tries = []; keep(); again = dirty(collect()); }   // our own save, whose answer was lost
@@ -105,11 +106,13 @@ const MFAccount = (function () {
       });
       window.addEventListener('storage', (e) => {   // another window of this browser signed in or out, or received another progress
         if (e.key !== KEY) return; const was = acc; acc = read();
-        if ((was && was.stamp) !== (acc && acc.stamp)) { reload(); two = null; heard('new'); }
+        if ((was && was.stamp) !== (acc && acc.stamp)) { reload(); two = null; heard('new'); } else if ((was && was.faced) !== (acc && acc.faced)) heard('new');
       });
     },
     available: () => !!server, name: () => (acc && acc.token ? acc.name : ''), last: () => (acc ? acc.name : ''), status: status, sync: sync, token: () => (acc && acc.token) || '',   // token: for js/visits.js
     goodName: (n) => /^[\p{L}\p{N}]{3,16}$/u.test(n.normalize('NFC')), strong: strong,
+    face: () => (acc && acc.token ? MFFaces.of(acc.name, acc.face) : ''),   // '' without an account
+    setFace: async function (face) { const a = acc, r = await call('face', { token: a.token, face: face }); if (!r.no && acc === a) { acc.face = face; acc.faced = r.faced; keep(); } return r; },
     /* All of these answer { no: why } when they fail. */
     create: async function (name, password) {
       const save = collect(), r = await call('create', { name: name, pass: await derive(name, password), save: save });

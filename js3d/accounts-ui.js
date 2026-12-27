@@ -18,6 +18,53 @@ const AccountUI = (function () {
   const INVITE = 'compte', GAP = 18, EDGE = 8;   // INVITE: kept in `told` (js/progress.js) ; px between the button and the invitation, and to the edges of the screen
   const invited = () => MFAccount.available() && !MFAccount.last() && MFProgress.unlocked('decks') && !MFProgress.told(INVITE);   // someone signed out has an account already
 
+  /* --- The two notes of the main menu, spoken by the maker of the game (docs/21 « L'invitation »): under the mascot of the studio, not a god. --- */
+  const CREATOR = 'assets/ui/studio.webp', CROSS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18"/></svg>';
+  const gifted = () => !!MFAccount.name() && MFProgress.gift();
+  const note = (cls, at, act, title, lines, call, close) => `<aside class="mfm-invite${cls}" role="note" style="--at:${at}s"><button type="button" class="mfm-invite-go" data-act="${act}"><img src="${CREATOR}" alt="" draggable="false"><span><b>${esc(title)}</b>${lines.map((t) => `<span>${esc(t)}</span>`).join('')}<em>${esc(call)}</em></span></button>`
+    + `<button type="button" class="mfm-invite-close" data-act="${close}" aria-label="${esc(tr('Fermer'))}" title="${esc(tr('Fermer'))}">${CROSS}</button><i aria-hidden="true"></i></aside>`;
+  const hideNote = () => { document.querySelectorAll('.mfm-invite').forEach((e) => e.remove()); document.querySelectorAll('.is-shown').forEach((e) => e.classList.remove('is-shown')); };
+
+  /* --- The player's own picture (docs/21 « L'icône du joueur »): moved and resized under a circle, then cut to MFFaces.SIZE. Nothing leaves the browser but that small square. --- */
+  const VIEW = 480, SIDE = 1024, NEAR = 4, GROUND = '#2A1822';   // px of the canvas ; longest side kept of a large picture ; closest zoom ; behind a picture smaller than the circle
+  let shot = null;   // { pic, w, h, far, z, x, y } z: 1 fills the circle, `far` shows the whole picture inside it ; x, y: from the centre, in parts of the side
+  function settle() { const s = shot, m = Math.min(s.w, s.h), room = (v) => Math.abs(v / m * s.z - 1) / 2, keep = (v, r) => Math.max(-r, Math.min(r, v)); s.z = keep(s.z - (NEAR + s.far) / 2, (NEAR - s.far) / 2) + (NEAR + s.far) / 2; s.x = keep(s.x, room(s.w)); s.y = keep(s.y, room(s.h)); }
+  function draw(canvas) {
+    const g = canvas.getContext('2d'), S = canvas.width, k = S / Math.min(shot.w, shot.h) * shot.z; g.fillStyle = GROUND; g.fillRect(0, 0, S, S); g.imageSmoothingQuality = 'high';
+    g.drawImage(shot.pic, S / 2 + shot.x * S - shot.w * k / 2, S / 2 + shot.y * S - shot.h * k / 2, shot.w * k, shot.h * k);
+  }
+  const toSlider = () => Math.round(Math.log(shot.z / shot.far) / Math.log(NEAR / shot.far) * 100), fromSlider = (v) => shot.far * Math.pow(NEAR / shot.far, v / 100);
+  function zoom(z) { const was = shot.z; shot.z = z; shot.x *= z / was; shot.y *= z / was; settle(); repaint(); }
+  function repaint() { const c = document.querySelector('.mfa-crop canvas'), r = document.getElementById('mfa-zoom'); if (c && shot) draw(c); if (r && shot) r.value = toSlider(); }
+  async function load(file) {
+    if (!file) return; const url = URL.createObjectURL(file), im = new Image();
+    try {
+      im.src = url; await im.decode(); const k = Math.min(1, SIDE / Math.max(im.naturalWidth, im.naturalHeight)), pic = document.createElement('canvas');
+      pic.width = Math.max(1, Math.round(im.naturalWidth * k)); pic.height = Math.max(1, Math.round(im.naturalHeight * k)); if (!im.naturalWidth) throw Error('size');
+      const g = pic.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, pic.width, pic.height);
+      shot = { pic: pic, w: pic.width, h: pic.height, far: Math.min(pic.width, pic.height) / Math.hypot(pic.width, pic.height), z: 1, x: 0, y: 0 }; if (page === 'icone') show('cadrer');
+    } catch (e) { wrong(tr('Cette image ne peut pas être lue. Essayez un fichier JPEG ou PNG.')); }
+    URL.revokeObjectURL(url);
+  }
+  function cut() { const c = document.createElement('canvas'); c.width = c.height = MFFaces.SIZE; draw(c); for (let q = 0.9; q > 0.2; q -= 0.1) { const u = c.toDataURL('image/jpeg', q); if (MFFaces.own(u)) return u; } return ''; }
+  /* One finger or the mouse moves the picture, two fingers or the wheel resize it, the arrows move it too. */
+  function handle(box) {
+    const at = new Map(), part = (px) => px / box.clientWidth, gap = () => { const [a, b] = [...at.values()]; return Math.hypot(a.x - b.x, a.y - b.y); }; let wide = 0;
+    box.addEventListener('pointerdown', (e) => { box.setPointerCapture(e.pointerId); at.set(e.pointerId, { x: e.clientX, y: e.clientY }); wide = at.size === 2 ? gap() : 0; });
+    box.addEventListener('pointermove', (e) => {
+      const was = at.get(e.pointerId); if (!was || !shot) return; at.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (at.size === 2) { const now = gap(); if (wide && now) zoom(shot.z * now / wide); wide = now; return; }
+      shot.x += part(e.clientX - was.x); shot.y += part(e.clientY - was.y); settle(); repaint();
+    });
+    for (const k of ['pointerup', 'pointercancel']) box.addEventListener(k, (e) => { at.delete(e.pointerId); wide = 0; });
+    box.addEventListener('wheel', (e) => { e.preventDefault(); if (shot) zoom(shot.z * Math.exp(-Math.sign(e.deltaY) * 0.1)); }, { passive: false });
+    box.addEventListener('keydown', (e) => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d || !shot) return; e.preventDefault(); shot.x += d[0] * 0.03; shot.y += d[1] * 0.03; settle(); repaint(); });
+  }
+  const PEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg>', FRAME = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M4 15v5h16v-5"/></svg>';
+  /* The icon as a button to change it. */
+  const faceKey = (act) => `<button type="button" class="mfa-face" data-act="${act}" data-id="icone" title="${esc(tr("Changer d'icône"))}" aria-label="${esc(tr("Changer d'icône"))}">${MFFaces.img(MFAccount.face())}<i aria-hidden="true">${PEN}</i></button>`;
+  const faceName = (id) => ({ hoplite: tr('Hoplite'), gorgone: tr('Gorgone'), cyclope: tr('Cyclope'), chacal: tr('Chacal'), lionne: tr('Lionne'), crocodile: tr('Crocodile'), berserker: tr('Berserker'), loup: tr('Loup'), valkyrie: tr('Valkyrie'), corbeau: tr('Corbeau'), garuda: tr('Garuda'), elephant: tr('Éléphant') })[id] || id;
+
   /* --- Pages --- */
   const secret = (id, label, hint, fresh) => `<label for="${id}">${esc(label)}${hint ? ` <small>${esc(hint)}</small>` : ''}<span class="field"><input id="${id}" type="password" autocomplete="${fresh ? 'new' : 'current'}-password" maxlength="200"><button type="button" class="see" data-act="acc-see" data-id="${id}">${esc(tr('Voir'))}</button></span></label>`;
   const who = (hint) => `<label for="mfa-name">${esc(tr('Nom de joueur'))}${hint ? ` <small>${esc(hint)}</small>` : ''}<span class="field"><input id="mfa-name" autocomplete="username" autocapitalize="off" maxlength="16" spellcheck="false" value="${esc(typed)}"></span></label>`;
@@ -39,17 +86,23 @@ const AccountUI = (function () {
       return [tr('Deux progressions'), h2(tr('Laquelle garder ?')) + p(t.entering ? tr("Vous avez déjà joué dans ce navigateur. Les deux progressions ne s'additionnent pas : l'autre sera effacée.") : tr("Vous avez joué ailleurs en même temps qu'ici. Les deux progressions ne s'additionnent pas : l'autre sera effacée."))
         + `<div class="two">${side(tr('Celle de votre compte'), t.there, fill(tr('Enregistrée le {0} à {1}'), day, hour), 'compte', '')}${side(tr('Celle de ce navigateur'), t.here, tr('Pas encore enregistrée'), 'ici', 'quiet')}</div>`, true]; },
     compte: () => { const w = MFAccount.mine(), n = (v, t) => `<div><dt>${esc(t)}</dt><dd>${number(v)}</dd></div>`;
-      return [tr('Mon compte'), h2(MFAccount.name()) + `<p data-acc-state>${esc(state())}</p><dl>${n(w.cards, tr('cartes'))}${n(w.decks, tr('decks'))}${n(w.powers, tr('pouvoirs'))}${n(w.embers, tr('Braises'))}</dl>`
+      return [tr('Mon compte'), `<div class="mfa-me">${faceKey('acc-go')}<div>${h2(MFAccount.name())}<p data-acc-state>${esc(state())}</p></div></div><dl>${n(w.cards, tr('cartes'))}${n(w.decks, tr('decks'))}${n(w.powers, tr('pouvoirs'))}${n(w.embers, tr('Braises'))}</dl>`
         + `<div class="row">${go('nouveau', tr('Changer le mot de passe'))}${go('nouveaucode', tr('Nouveau code de secours'))}</div><hr><p class="bad" role="alert"></p><button type="button" class="mfm-play quiet" data-act="acc-out">${esc(tr('Me déconnecter'))}</button>`
         + `<div class="row">${go('donnees', tr('Vos données'))}${go('supprimer', tr('Supprimer mon compte'), 'mfm-link is-bad')}</div>`]; },
+    icone: () => { const mine = MFAccount.face(), own = MFFaces.own(mine);
+      return [tr('Votre icône'), h2(tr('Choisissez votre icône')) + `<div class="mfa-faces" role="group" aria-label="${esc(tr('Votre icône'))}">${MFFaces.LIST.map((id) => `<button type="button" data-act="acc-face" data-id="${id}" aria-pressed="${id === mine}" aria-label="${esc(faceName(id))}" title="${esc(faceName(id))}">${MFFaces.img(id)}</button>`).join('')}</div>`
+        + `<label class="mfa-own${own ? ' is-mine' : ''}">${own ? MFFaces.img(mine) : FRAME}<span>${esc(own ? tr('Importer une autre image') : tr('Importer une image'))}</span><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" data-act="acc-file"></label><p class="bad" role="alert"></p>` + p(tr('Les joueurs de vos parties en ligne la verront.'), 'is-hint')]; },
+    cadrer: () => (!shot ? PAGES.icone() : [tr('Votre icône'), h2(tr('Placez votre image')) + p(tr('Faites-la glisser et changez sa taille : seul le cercle sera gardé.'))
+      + `<div class="mfa-crop" tabindex="0" role="img" aria-label="${esc(tr('Votre image, sous le cercle'))}"><canvas width="${VIEW}" height="${VIEW}"></canvas></div><label class="mfa-zoom" for="mfa-zoom">${esc(tr('Taille'))}<input type="range" id="mfa-zoom" min="0" max="100" value="${toSlider()}" data-act="acc-zoom"></label><p class="bad" role="alert"></p>`
+      + `<button type="button" class="mfm-play" data-act="acc-cut">${esc(tr('Garder cette icône'))}</button><div class="row">${go('icone', tr('Choisir une autre image'))}</div>`]),
     nouveau: () => [tr('Mon compte'), h2(tr('Changer le mot de passe')) + p(tr('Vos autres appareils devront se reconnecter.')) + secret('mfa-old', tr('Mot de passe actuel')) + secret('mfa-pass', tr('Nouveau mot de passe'), strongHint(), true) + send(tr('Changer le mot de passe'))],
     nouveaucode: () => [tr('Mon compte'), h2(tr('Nouveau code de secours')) + p(tr("L'ancien code ne marchera plus.")) + secret('mfa-pass', tr('Mot de passe')) + send(tr('Recevoir un nouveau code'))],
     supprimer: () => [tr('Mon compte'), h2(tr('Supprimer mon compte ?')) + p(tr('Votre nom et votre progression en ligne seront effacés tout de suite, sans retour possible. Vous pourrez continuer à jouer dans ce navigateur.')) + secret('mfa-pass', tr('Mot de passe'))
       + '<p class="bad" role="alert"></p>' + go('compte', tr('Garder mon compte'), 'mfm-play') + `<button class="mfm-play quiet">${esc(tr('Supprimer pour toujours'))}</button>`],
     donnees: () => [tr('Vos données'), h2(tr('Ce que nous gardons')) + p(tr('Votre nom de joueur, votre progression, la date de création du compte, et vos visites pendant un an : début, fin et temps de jeu.')) + p(tr('Pendant 30 jours, nous gardons aussi la suite des écrans affichés à chaque visite, pour savoir où le jeu perd ses joueurs.')) + p(tr("Si vous choisissez de siéger à l'Empyrée, le classement, les autres joueurs y voient votre nom, votre gloire, vos victoires et votre panthéon favori. Vous pouvez en redescendre quand vous voulez.")) + p(tr('Sans compte, les visites sont comptées aussi, sans rien qui dise qui vous êtes.')) + p(tr('Votre mot de passe et votre code de secours ne sont jamais gardés tels quels : personne ne peut les lire, nous non plus.'))
-      + p(tr("Pas d'e-mail, pas de publicité, rien n'est vendu, et rien d'autre n'est montré. Le jeu est hébergé par GitHub et les comptes par Cloudflare.")) + p(tr('« Supprimer mon compte » efface tout. Un compte sans visite depuis 3 ans est effacé aussi.'))],
+      + p(tr("Votre icône est vue des joueurs de vos parties en ligne. À l'Empyrée, seules les icônes du jeu sont montrées : une image importée n'y paraît pas.")) + p(tr("Pas d'e-mail, pas de publicité, rien n'est vendu, et rien d'autre n'est montré. Le jeu est hébergé par GitHub et les comptes par Cloudflare.")) + p(tr('« Supprimer mon compte » efface tout. Un compte sans visite depuis 3 ans est effacé aussi.'))],
   };
-  const BACK = { connexion: 'creer', oubli: 'connexion', nouveau: 'compte', nouveaucode: 'compte', supprimer: 'compte' };
+  const BACK = { connexion: 'creer', oubli: 'connexion', nouveau: 'compte', nouveaucode: 'compte', supprimer: 'compte', icone: 'compte', cadrer: 'icone' };
   const alone = () => page === 'code' || (page === 'choix' && !(MFAccount.two() || {}).entering);   // no way back: the code must be noted, the progress chosen
   function show(id) { page = id; sure = false; MFMenu.refresh(); }
   const start = () => (MFAccount.name() ? 'compte' : MFAccount.last() ? 'connexion' : 'creer');
@@ -84,31 +137,34 @@ const AccountUI = (function () {
     /* Main menu: a plate beside the cards, or a link among those of the fresco. */
     button: function (link) {
       if (!MFAccount.available()) return ''; const name = MFAccount.name();
-      if (link) return `<button type="button" class="mfm-tojoin" data-act="account">${esc(name || tr('Rejoindre les Dieux'))}</button>`;
-      return `<button type="button" class="mfm-join${name ? ' is-in' : ''}" data-act="account">${LAUREL}<span><b>${esc(name || tr('Rejoindre les Dieux'))}</b><small data-acc-state>${esc(state())}</small></span></button>`;
+      if (link) return `<button type="button" class="mfm-tojoin" data-act="account">${name ? MFFaces.img(MFAccount.face()) : ''}${esc(name || tr('Rejoindre les Dieux'))}</button>`;
+      return `<button type="button" class="mfm-join${name ? ' is-in' : ''}" data-act="account">${name ? MFFaces.img(MFAccount.face()) : LAUREL}<span><b>${esc(name || tr('Rejoindre les Dieux'))}</b><small data-acc-state>${esc(state())}</small></span></button>`;
     },
-    /* Athena points at that button once the introduction is over (docs/21): without an account, the progress is only kept here. Until it is closed, or the account opened. `at`: s before it shows. */
-    invite: (at) => (!invited() ? '' : `<aside class="mfm-invite" role="note" style="--at:${at}s"><button type="button" class="mfm-invite-go" data-act="account"><img src="assets/ui/menus/athena.jpg" alt="" draggable="false"><span><b>${esc(tr('Gardez votre progression'))}</b><span>${esc(tr("Elle n'est enregistrée que dans ce navigateur. Avec un compte, elle est sauvegardée et vous suit sur tous vos appareils."))}</span><em>${esc(tr('Créer un compte'))}</em></span></button>`
-      + `<button type="button" class="mfm-invite-close" data-act="acc-later" aria-label="${esc(tr('Fermer'))}" title="${esc(tr('Fermer'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18"/></svg></button><i aria-hidden="true"></i></aside>`),
-    /* Beside the button, or under it when it is at the top of the screen. The fresco of a small screen leaves the button out: the profile then leads to the account. */
+    /* Points at that button once the introduction is over (docs/21): without an account, the progress is only kept here. Until it is closed, or the account opened. Then, with the account, points at the Codex: the present. `at`: s before it shows. */
+    invite: (at) => (gifted() ? note(' is-gift', at, 'codex', tr('Votre petit cadeau comme promis ! :D'), [], tr('Ouvrir le Codex'), 'acc-thanks')
+      : !invited() ? '' : note('', at, 'account', tr('Gardez votre progression'), [tr("Elle n'est enregistrée que dans ce navigateur. Avec un compte, elle est sauvegardée et vous suit sur tous vos appareils."),
+        MFProgress.codexOpen() ? tr('(En plus vous ferez plaisir au créateur du jeu !)') : tr('(En plus vous ferez plaisir au créateur du jeu ! Et accessoirement vous aurez droit à un petit cadeau 😏)')], tr('Créer un compte'), 'acc-later')),   // whoever has the Codex already is not promised it
+    /* Beside the button (on its left, or on its right when there is no room), under it when it is at the top of the screen, above it when it is at the bottom. The fresco of a small screen leaves the button out: the profile then leads to the account. */
     point: function (stage) {
       const box = stage.querySelector('.mfm-invite'); if (!box) return;
-      const to = ['.mfm-join[data-act="account"]', '.mfm-tojoin', '[data-act="profile"]'].map((q) => stage.querySelector(q)).find((e) => e && e.offsetWidth); box.hidden = !to; if (!to) return;   // the menu is built before it is shown: called again then
+      const to = (box.classList.contains('is-gift') ? ['.mfm-codex'] : ['.mfm-join[data-act="account"]', '.mfm-tojoin', '[data-act="profile"]']).map((q) => stage.querySelector(q)).find((e) => e && e.offsetWidth); box.hidden = !to; if (!to) return;   // the menu is built before it is shown: called again then
       const W = stage.clientWidth, H = stage.clientHeight, o = stage.getBoundingClientRect(), r = to.getBoundingClientRect(), x = r.left - o.left, y = r.top - o.top, w = box.offsetWidth, h = box.offsetHeight, fit = (v, size, room) => Math.max(EDGE, Math.min(room - size - EDGE, v));
-      const beside = x - w - GAP >= EDGE && y > H * 0.2, left = beside ? x - w - GAP : fit(x + r.width / 2 - w / 2, w, W), tip = y + r.height * 0.3, top = beside ? fit(tip + 34 - h, h, H) : y + r.height + GAP;   // beside: upwards, over the painting rather than the cards
-      box.classList.toggle('is-under', !beside); box.style.left = left + 'px'; box.style.top = top + 'px';
+      const low = y > H * 0.2, before = low && x - w - GAP >= EDGE, after = low && !before && x + r.width + GAP + w + EDGE <= W, beside = before || after, above = !beside && y + r.height + GAP + h + EDGE > H, left = before ? x - w - GAP : after ? x + r.width + GAP : fit(x + r.width / 2 - w / 2, w, W), tip = y + r.height * 0.3, top = beside ? fit(tip + 34 - h, h, H) : above ? y - GAP - h : y + r.height + GAP;   // beside: upwards, over the painting rather than the cards
+      box.classList.toggle('is-under', !beside && !above); box.classList.toggle('is-above', above); box.classList.toggle('is-after', after); box.style.left = left + 'px'; box.style.top = top + 'px';
       box.style.setProperty('--tip', (beside ? tip - top : x + r.width / 2 - left) + 'px'); to.classList.add('is-shown');
     },
-    laurel: LAUREL, state: state,   // for the profile (js3d/profile-ui.js)
-    open: function () { if (invited()) MFProgress.tell(INVITE); page = start(); typed = MFAccount.last(); sure = false; },
+    laurel: LAUREL, state: state, faceKey: faceKey,   // for the profile (js3d/profile-ui.js)
+    open: function (id) { if (invited()) MFProgress.tell(INVITE); page = id && MFAccount.name() ? id : start(); typed = MFAccount.last(); sure = false; },
     /* The two progresses come before any page of the menu. */
     urgent: () => { const t = MFAccount.two(); return !!t && !t.entering; },
     page: function () {
       if (this.urgent()) page = 'choix'; else if (page === 'choix' && !MFAccount.two()) page = start();
-      if (!MFAccount.name() && ['compte', 'nouveau', 'nouveaucode', 'supprimer'].indexOf(page) >= 0) page = start();
+      if (!MFAccount.name() && ['compte', 'nouveau', 'nouveaucode', 'supprimer', 'icone', 'cadrer'].indexOf(page) >= 0) page = start();
       const v = PAGES[page]();
       return `<div class="mfm-bg"><img src="assets/ui/menus/bg-compte.jpg" alt="" draggable="false"></div><div class="mfm-page"><header class="mfm-head">${alone() ? '' : MFMenu.nav()}<h1>${esc(v[0])}</h1></header><main><form class="mfm-panel mfa${v[2] ? ' is-wide' : ''}" novalidate>${v[1]}</form></main></div>`;
     },
+    painted: function (stage) { const box = stage.querySelector('.mfa-crop'); if (box) { handle(box); repaint(); } },
+    input: function (el) { if (el.dataset.act === 'acc-zoom') { if (shot) zoom(fromSlider(+el.value)); } else if (!shut) { load(el.files[0]); el.value = ''; } },
     /* What has the keyboard when a page opens: its first field, unless that would raise the keyboard of a phone. Nothing when two progresses are compared: that choice is final. */
     first: (el) => (page === 'choix' ? null : (matchMedia('(hover: hover)').matches && el.querySelector('.mfa .field input')) || el.querySelector('button')),
     /* Straight to the main menu: false when the account keeps the screen. */
@@ -122,7 +178,9 @@ const AccountUI = (function () {
     },
     act: function (name, id, el) {
       if (shut && name !== 'acc-see') return;
-      if (name === 'acc-later') { MFProgress.tell(INVITE); document.querySelectorAll('.mfm-invite').forEach((e) => e.remove()); document.querySelectorAll('.is-shown').forEach((e) => e.classList.remove('is-shown')); }
+      if (name === 'acc-later') { MFProgress.tell(INVITE); hideNote(); }
+      else if (name === 'acc-thanks') { MFProgress.giftSeen(); hideNote(); }
+      else if (name === 'acc-face' || name === 'acc-cut') { const face = name === 'acc-cut' ? cut() : id; run(() => MFAccount.setFace(face)).then((r) => { if (refused(r)) return; shot = null; show(name === 'acc-cut' ? 'compte' : 'icone'); toast(tr('Icône changée')); }); }
       else if (name === 'acc-go') { const n = document.getElementById('mfa-name'); if (n) typed = n.value.trim(); if (id === 'donnees') from = page; show(id); }
       else if (name === 'acc-see') { const i = document.getElementById(id), on = i.type === 'password'; i.type = on ? 'text' : 'password'; el.textContent = on ? tr('Cacher') : tr('Voir'); }
       else if (name === 'acc-copy') { const no = () => { el.textContent = tr('À noter à la main'); }; if (navigator.clipboard) navigator.clipboard.writeText(code).then(() => { el.textContent = tr('Copié'); }, no); else no(); }

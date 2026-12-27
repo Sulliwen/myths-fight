@@ -7,13 +7,15 @@
  * Browsers refuse sound before a first gesture. When that happens the film
  * waits behind a title screen, and the gesture that opens it starts the film.
  * That screen also offers the language, since the film speaks it.
+ * At launch, the card of the studio comes first, for STUDIO ms ; a click or a key skips it.
  * Spec: docs/07 « Film d'introduction ». Look: assets/ui/menus/menus.css (.mfi).
  * ===================================================================== */
 const MFIntro = (function () {
   const FILM = (lang) => 'assets/video/intro-' + lang + '.mp4';
   const SEEN = 'mythfight_intro_seen';   // per tab: a reload (F5, 2D/3D switch) goes straight to the menu
+  const STUDIO = 2900;                   // ms, the studio card: see .mfi-studio
   const FADE = 500;                      // ms, same as the .mfi transition
-  let root = null, video = null, atLaunch = false, startedAt = 0, hintT = 0;
+  let root = null, video = null, atLaunch = false, startedAt = 0, hintT = 0, studioT = 0;
 
   const seen = () => { try { return sessionStorage.getItem(SEEN) === '1'; } catch (e) { return false; } };
   const started = () => startedAt > 0;
@@ -32,9 +34,16 @@ const MFIntro = (function () {
       else close();              // no film (offline, unknown format): the menu is right behind
     });
   }
+  /* The card of the studio gives way to the film. False when it is not there. */
+  function presented() {
+    if (!studioT) return false;
+    clearTimeout(studioT); studioT = 0; const el = root.querySelector('.mfi-studio'); el.classList.add('is-leaving'); setTimeout(() => el.remove(), FADE);
+    play(); return true;
+  }
   function press() {
     if (!root) return;
     Sound.resume();
+    if (presented()) return;
     if (!started()) play();
     else if (performance.now() - startedAt > 400) close();   // the second half of a double click must not skip the film it just started
   }
@@ -43,7 +52,7 @@ const MFIntro = (function () {
     e.stopImmediatePropagation();
     if (e.repeat) return;
     if (e.code === Keybinds.get('mute')) { Sound.toggleMute(); level(); }
-    else if (e.key === 'Escape') { e.preventDefault(); close(); }
+    else if (e.key === 'Escape') { e.preventDefault(); if (!presented()) close(); }
     else if (e.key === 'Enter' || e.key === ' ') { if (e.target.closest && e.target.closest('.mfi-lang')) return; e.preventDefault(); press(); }
   }
   function onHide() { if (started()) { if (document.hidden) video.pause(); else video.play().catch(() => {}); } }
@@ -53,6 +62,7 @@ const MFIntro = (function () {
     root.lang = lang; root.setAttribute('aria-label', tr("Film d'introduction"));
     root.querySelector('.mfi-start').textContent = tr('Commencer');
     root.querySelector('.mfi-skip').textContent = matchMedia('(pointer: coarse)').matches ? tr('Toucher pour passer') : tr('Cliquer pour passer');
+    const card = root.querySelector('.mfi-studio small'); if (card) card.textContent = tr('présente');
     root.querySelector('.mfi-lang').setAttribute('aria-label', tr('Langue'));
     root.querySelectorAll('.mfi-lang button').forEach((b) => b.setAttribute('aria-pressed', String(b.lang === lang)));
     video.src = FILM(lang);
@@ -71,6 +81,7 @@ const MFIntro = (function () {
     root.setAttribute('role', 'dialog');
     root.innerHTML = '<video playsinline preload="auto"></video><div class="mfi-title"><h1>Myths<br>Fight</h1><button type="button" class="mfi-start"></button><div class="mfi-lang" role="group">'
       + MFI18N.LANGS.map((l) => `<button type="button" lang="${l.code}">${l.label}</button>`).join('') + '</div></div><button type="button" class="mfi-skip"></button>';
+    if (launch) root.insertAdjacentHTML('beforeend', '<div class="mfi-studio"><img src="assets/ui/studio.webp" alt="" draggable="false"><p><b>Crouton</b><span>Interactive</span></p><small></small></div>');
     video = root.querySelector('video');
     video.addEventListener('playing', function () { if (root) root.classList.add('is-playing'); });
     video.addEventListener('ended', close);
@@ -83,12 +94,12 @@ const MFIntro = (function () {
     document.addEventListener('visibilitychange', onHide);
     document.body.appendChild(root);
     root.focus({ preventScroll: true });
-    play();
+    if (launch) studioT = setTimeout(presented, STUDIO); else play();
   }
   function close() {
     if (!root) return;
     const el = root, v = video; root = video = null;
-    clearTimeout(hintT);
+    clearTimeout(hintT); clearTimeout(studioT); studioT = 0;
     window.removeEventListener('keydown', onKey, true);
     document.removeEventListener('visibilitychange', onHide);
     try { sessionStorage.setItem(SEEN, '1'); } catch (e) {}

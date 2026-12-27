@@ -339,3 +339,6 @@
 .mfh-map button img { display: block; width: 100%; height: 100%; object-fit: contain; } .mfh-map .is-road[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--gold); } .mfh-map button.is-shut { opacity: .35; }
 .mfh-map button.is-danger { animation: mfh-danger 1s ease-in-out infinite; } @keyframes mfh-danger { 50% { box-shadow: 0 0 0 5px #E5533D, 0 0 16px 6px rgba(229, 83, 61, .7); } }
 @media (prefers-reduced-motion: reduce) { .mfh-map button.is-danger { animation: none; box-shadow: 0 0 0 4px #E5533D; } }
+
+/* The icon of a player, in the place of their Sanctuary (js/faces.js) */
+.mfh-camp .mf-face { box-shadow: inset 0 0 0 2px #C9992E, 0 0 0 max(2px, calc(var(--u) * 2.5)) #C9992E; }

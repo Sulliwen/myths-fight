@@ -18,7 +18,6 @@ const MFUnlocks = (function () {
   item('lecon', () => tr('Leçon des decks terminée'), { progress: { decks: 2 } }, ['ia']);
   item('defi', mode('defi'), { progress: { trials: 1 } }, ['intro']);
   item('multi', mode('multi'), { progress: { multi: true } }, ['intro']);
-  item('codex', () => tr('Codex'), { progress: { codex: 1 } }, ['intro']);
   item('sandbox', mode('sandbox'), { progress: { wins: MFProgress.HARD_WINS } }, ['intro']);
   item('editeur', mode('editeur'), { progress: { wins: MFProgress.EDITOR_WINS } }, ['sandbox']);
   const REVEAL = { ia: ['arena', 1], defi: ['trials', 1], multi: ['multi', 1], sandbox: ['wins', MFProgress.HARD_WINS] };
