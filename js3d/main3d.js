@@ -183,6 +183,7 @@ function backOrCancel() {
   if (MFUI.mode === 'compte' || MFUI.mode === 'profil' || MFUI.mode === 'empyree' || MFUI.mode === 'admin') { MFMenu.back(); return true; }
   if (MFUI.mode === 'multi') { Duel.leave(); MFUI.mode = 'menu'; return true; }
   if (MFUI.mode === 'sandbox' || MFUI.mode === 'decks' || MFUI.mode === 'defis') { MFUI.mode = 'menu'; return true; }
+  if (MFUI.mode === 'temple') { Temple3D.back(); return true; }
   if (MFUI.mode === 'lots' || MFUI.mode === 'collection') { MFUI.mode = MFCollection.firstDue() ? 'menu' : 'decks'; return true; }
   if (MFUI.mode === 'lignee') { MFUI.mode = LineageUI.from(); return true; }
   if (MFUI.mode === 'options') { MFUI.mode = MFUI.optionsFrom || 'menu'; return true; }
@@ -1388,6 +1389,7 @@ function recordWin() {
   if (world.trial && world.winner !== player().side) MFQuests.lost(world.trial.def.id);   // someone will have a word about it (js3d/trials-ui.js)
   if (!world.sandbox && !world.tutorial && !world.debugged) for (const id in QUESTS) {   // the quests against the gods (docs/20): each opened by the first defeat against its god, then every game counts, won or lost
     const o = world.oar, carried = id === 'rame' && o && o.quest; if (!MFQuests.needed(id)) continue;
+    if (QUESTS[id].lessons && MFQuests.isOpen(id)) { if (world.trial && world.trial.def.id === QUESTS[id].trial) { world.quest = []; world.questId = id; } continue; }   // learnt in the temple (js3d/temple3d.js)
     if (world.trial && world.trial.def.id === QUESTS[id].trial && world.winner !== player().side && MFQuests.open(id, world.trial.t)) { if (QUESTS[id].silent) Trials3D.unveil(); else world.watched = true; }
     if (id === 'jugement') {
       const a = world.apple; if (world.trial && world.trial.judged && world.winner !== player().side) MFQuests.beaten(id);
@@ -1482,8 +1484,9 @@ function draw(now) {
   syncPull();
   syncAbilityAim();      // Trait d'Atalante : arc BANDÉ figé sur le tireur source pendant la visée (flag client, purement visuel)
 
-  if (MFUI.mode !== 'play' && MFUI.mode !== 'pause' && MFUI.mode !== 'over') { HUD3D.sync(); Tutorial.sync(); Trials3D.sync(); Oar3D.sync(); Judgement3D.sync(); MFMenu.sync(); DeckLesson.sync(dt); return; }   // these menus are opaque: no scene to draw behind them
+  if (MFUI.mode !== 'play' && MFUI.mode !== 'pause' && MFUI.mode !== 'over') { HUD3D.sync(); Tutorial.sync(); Trials3D.sync(); Oar3D.sync(); Judgement3D.sync(); MFMenu.sync(); DeckLesson.sync(dt); Temple3D.draw(MFUI.mode === 'temple', lap); return; }   // these menus are opaque: no scene to draw behind them
 
+  Temple3D.draw(false);
   MFReport.stage(2); if (War3D.on()) War3D.sync(gt, sdt, dt); else syncScene(world, gt, sdt); Oar3D.scene(gt); Pails3D.scene(); Judgement3D.scene(gt);
   Cards3D.sync(MFUI.mode === 'pause' && !net ? 0 : sdt);
   updatePlacement3D();

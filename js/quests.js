@@ -36,9 +36,11 @@ const MFQuests = (function () {
     needed: (id) => Object.keys(TRIALS).some((sky) => trialsOf(sky).some((D) => D.id === QUESTS[id].trial && !MFCollection.hasPower(sky, D.power))),
     at: (id, g) => s[id][g.stat], got: got,
     count: (id) => QUESTS[id].pieces.filter((g) => got(id, g)).length,
+    /* A lesson of the temple, learnt. */
+    learn: function (id, piece) { const g = QUESTS[id].pieces.find((p) => p.id === piece); if (!s[id].open || !g || got(id, g)) return false; s[id][g.stat] = g.n; save(); return true; },
     /* The end of a game: `tally` is what the player did in it (makePlayer, js/sim.js). Returns the pieces it completed. */
     record: function (id, tally) {
-      const won = []; if (!s[id].open) return won;
+      const won = []; if (!s[id].open || QUESTS[id].lessons) return won;   // lessons are learnt, not won
       for (const g of QUESTS[id].pieces) {
         if (got(id, g)) continue;
         s[id][g.stat] = Math.min(g.n, g.best ? Math.max(s[id][g.stat], tally[g.stat]) : s[id][g.stat] + tally[g.stat]);

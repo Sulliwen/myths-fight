@@ -29,29 +29,72 @@ function featGround(F) { const K = FEATS.promesse, cuts = F.steps.map((s) => [s.
 function featFits(F, x, r) { return featGround(F).some((g) => x - r >= g[0] - 0.5 && x + r <= g[1] + 0.5); }
 
 const FEAT_RULES = {
-  /* RA. His boat crosses the twelve gates of the night towards the player's Sanctuary. It only moves while creatures of his haul it, and drifts back when the player's stand around it.
-   * The player does what Apophis does in the seventh hour of the Amduat: swallows the river in front of it. The boat runs aground there, and its haulers must drag it over: the fewer they are, the longer it lasts. */
-  barque: {
-    start(world, F) { const god = world.players.right, K = FEATS.barque; Object.assign(F, { x: god.sanctuaire.x - K.off, x0: god.sanctuaire.x - K.off, x1: world.players.left.sanctuaire.x + K.off, y: LANE_Y, gate: 0, crew: [], move: 0, bank: null, wait: K.first }); god.raAt = { x: F.x, y: LANE_Y }; },
+  /* RA. Offerings on his altar, in front of the pyramid, until he is satisfied (hotep, 0 to 100) before the sun sets: one day, three hours of it, morning, noon and evening.
+   * What the player gathers goes into a basket, then into the hands of a creature, who walks to the altar without fighting. A soldier is not pure: Ra hardly looks at what he brings.
+   * `help`: lessons learnt in the temple (docs/20), in this order: 1 the garden (what Ra likes grows by the Sanctuary), 2 the pool (a volunteer who washes in the river and puts on white linen),
+   * 3 the hours (the incense of each one), 4 the service (a full tray, and the meal that goes back to the troops). F.state, the volunteer: 'home' → 'river' → 'bath' → 'altar' → 'return'. */
+  offrandes: {
+    start(world, F, again, help) {
+      const K = FEATS.offrandes, god = world.players.right, s = world.players.left.sanctuaire;
+      Object.assign(F, { help: help || 0, hotep: 0, hour: 0, altar: god.sanctuaire.x - K.altar, finds: [], ids: 0, next: K.wild.first, basket: [], loads: [], grove: [], who: null, state: '', tray: [], scent: '', stay: false, left: 0, clean: 0, served: 0, soiled: 0 });
+      world.players.left.gold += K.gold * F.help; god.raAt = { x: F.altar, y: LANE_Y }; if (F.help >= 1) F.grove = K.grove.kinds.map((k, i) => ({ id: ++F.ids, k: k, x: s.x + K.grove.from + i * K.grove.gap, y: LANE_Y + K.side, grow: K.grove.first + i * 2 }));
+      if (F.help >= 2) this.come(world, F);
+    },
+    come(world, F) { const V = FEATS.offrandes.who, s = world.players.left.sanctuaire, u = F.who = featSpawn(world, 'left', V.ref, 1, s.x + V.home, V.hp); u.speed = V.speed; u.bears = V.guard; F.state = 'home'; F.stay = false; F.tray = []; this.walk(F, u.x); },
+    walk(F, x) { F.to = x; F.who.errand = { x: x, y: LANE_Y - 10 }; },
+    room: (F) => FEATS.offrandes.tray[F.help >= 4 ? 1 : 0], river: () => MAP_W / 2 - FEATS.offrandes.bank,
+    /* One more thing to gather: by the river or in the fields of the player's side, beside the road, never two at the same place. */
+    find(world, F) {
+      const K = FEATS.offrandes, W = K.wild, k = W.kinds[Math.floor(world.rng() * W.kinds.length)], wet = W.wet.includes(k), lo = wet ? MAP_W / 2 - W.bank : W.lo, hi = wet ? MAP_W / 2 - 24 : W.hi;
+      for (let n = 0; n < 6; n++) { const x = lo + world.rng() * (hi - lo), y = LANE_Y + (world.rng() < 0.5 ? -K.side : K.side); if (F.finds.concat(F.grove).some((q) => q.y === y && Math.abs(q.x - x) < W.gap)) continue; F.finds.push({ id: ++F.ids, k: k, x: x, y: y, left: W.last }); return; }
+    },
+    gain(world, F, n) { F.hotep = Math.min(100, F.hotep + n); },
     step(world, F, dt) {
-      const K = FEATS.barque, god = world.players.right, B = F.bank;
-      F.crew = F.crew.filter((u) => !u.dead && world.units.includes(u));
-      if (F.crew.length < K.crew) { const free = featNear(featUnits(world, 'right'), F.x - 10, K.near).filter((u) => !F.crew.includes(u) && !u.spectral && canMove(u)).sort((a, b) => Math.abs(a.x - F.x) - Math.abs(b.x - F.x) || a.id - b.id)[0]; if (free) { F.crew.push(free); free.bears = 1; } }
-      F.crew.forEach((u, i) => { u.errand = { x: F.x - K.rope - 11 * (i >> 1), y: LANE_Y + (i % 2 ? 9 : -9) }; });
-      const pull = featNear(F.crew, F.x, K.rope + 30).length, stop = featNear(featUnits(world, 'left'), F.x, K.near).length; F.pull = pull; if (!B) F.wait = Math.max(0, F.wait - dt);
-      F.move = pull ? -K.speed * pull / K.crew : stop ? K.back : 0;
-      if (B && F.move < 0 && F.x + F.move * dt <= B.x) {
-        F.move = 0; F.x = B.x; if (!B.held) { B.held = true; featNews(F, 'aground'); }
-        B.left -= pull * dt; if (B.left <= 0) { F.bank = null; F.wait = K.every; featNews(F, 'afloat'); }
-      } else F.x = clamp(F.x + F.move * dt, F.x1, F.x0);
-      god.raAt.x = F.x;
-      F.way = (F.x0 - F.x) / (F.x0 - F.x1); const gate = Math.min(K.gates, Math.floor(F.way * K.gates)); if (gate > F.gate) { F.gate = gate; featNews(F, 'gate'); } F.more = Math.floor(F.gate / K.stronger);
-      return F.x <= F.x1 ? 'lost' : world.trial.t >= world.trial.def.hold ? 'won' : '';
+      const K = FEATS.offrandes, W = K.wild, T = world.trial, hour = Math.min(2, Math.floor(T.t / (T.def.hold / 3))); if (hour !== F.hour) { F.hour = hour; featNews(F, 'hour'); }
+      F.more = K.sun[hour]; if ((F.next -= dt) <= 0) { F.next = W.every; if (F.finds.length < W.max) this.find(world, F); } F.finds = F.finds.filter((q) => (q.left -= dt) > 0); for (const g of F.grove) g.grow = Math.max(0, g.grow - dt);
+      F.loads = F.loads.filter((l) => {
+        const u = l.u; if (u.dead || !world.units.includes(u)) { featNews(F, 'dropped', { x: u.x, y: u.y }); return false; } if (u.x < F.altar - K.reach) return true;
+        const good = K.good.includes(l.k); u.bears = 0; if (good) this.gain(world, F, K.soldier); featNews(F, good ? 'poor' : 'refused', { of: l.k }); return false;
+      });
+      if (F.help >= 2) this.serve(world, F, dt); return F.hotep >= 100 ? 'won' : T.t >= T.def.hold ? 'lost' : '';
     },
+    serve(world, F, dt) {
+      const K = FEATS.offrandes, V = K.who, u = F.who; if (!u) { if ((F.left -= dt) <= 0) { this.come(world, F); featNews(F, 'another'); } return; }
+      if (u.dead || !world.units.includes(u)) { F.who = null; F.state = ''; F.left = V.wait; F.tray = []; featNews(F, 'fallen'); return; }
+      if (F.state === 'home' || F.stay && F.state !== 'bath') { u.errand = F.state === 'home' ? { x: F.to, y: LANE_Y - 10 } : { x: u.x, y: u.y }; if (F.state !== 'altar') return; } else if (F.state !== 'bath') u.errand = { x: F.to, y: LANE_Y - 10 };
+      if (F.state === 'altar') {   // pure, until his own blood is on the linen
+        if (F.clean - u.hp > u.maxHp * V.stain) { F.state = 'river'; F.stay = false; F.soiled++; this.walk(F, this.river()); featNews(F, 'soiled'); return; }
+        F.clean = Math.max(F.clean, u.hp); if (u.x < F.altar - K.reach) return;
+        let n = 0; for (const k of F.tray) if (K.good.includes(k)) n += K.pure; const scent = !!F.scent && F.scent === K.scents[F.hour]; if (n && scent) n += K.incense;
+        this.gain(world, F, n); F.served++; F.tray = []; F.scent = ''; F.stay = false; F.state = 'return'; this.walk(F, world.players.left.sanctuaire.x + V.home);
+        if (F.help >= 4) for (const q of featUnits(world, 'left')) q.hp = Math.min(q.maxHp, q.hp + Math.round(q.maxHp * K.meal)); featNews(F, 'served', { n: n, scent: scent, meal: F.help >= 4 }); return;
+      }
+      if (F.state === 'bath') { if ((F.left -= dt) > 0) return; F.state = 'altar'; F.clean = u.hp; this.walk(F, F.altar); featNews(F, 'pure'); return; }
+      if (Math.abs(u.x - F.to) >= 4) return; if (F.state === 'river') { F.state = 'bath'; F.left = V.bath; } else if (F.state === 'return') F.state = 'home';
+    },
+    /* A creature that can take an offering: still on the player's side of the river, hands free. */
+    takes(world, F, u) { return !!u && !u.dead && u.side === 'left' && !!u.creatureId && !u.type && !u.spectral && u !== F.who && !u.bears && u.x < this.river(); },
     act(world, F, o) {
-      const K = FEATS.barque, x = +o.x; if (o.a !== 'dry' || !isFinite(x)) return FEAT_NO(); if (F.bank) return FEAT_NO('Le fleuve est déjà à sec devant elle'); if (F.wait > 0) return FEAT_NO('Le fleuve n\'est pas encore remonté');
-      if (x > F.x + 6) return FEAT_NO('Asséchez le fleuve devant sa barque, pas derrière'); F.bank = { x: clamp(x, Math.max(F.x1 + 4, F.x - K.reach), F.x), left: K.drag, held: false }; featNews(F, 'dry', { x: F.bank.x }); return FEAT_OK;
+      const K = FEATS.offrandes;
+      if (o.a === 'pick') {
+        const q = F.finds.find((f) => f.id === o.id), g = F.grove.find((f) => f.id === o.id); if (!q && !g) return FEAT_NO(); if (g && g.grow > 0) return FEAT_NO('Ce n\'est pas encore mûr'); if (F.basket.length >= K.basket) return FEAT_NO('Votre panier est plein');
+        F.basket.push((q || g).k); if (q) F.finds.splice(F.finds.indexOf(q), 1); else g.grow = K.grove.ripe; return FEAT_OK;
+      }
+      if (o.a === 'give') {
+        const i = o.i, k = F.basket[i]; if (typeof k !== 'string') return FEAT_NO(); const u = world.units.find((q) => q.id === o.u); if (!u) return FEAT_NO();
+        if (u === F.who) {
+          if (F.state !== 'home') return FEAT_NO('Le volontaire est déjà en chemin'); if (F.tray.length >= this.room(F)) return FEAT_NO('Son plateau est plein'); if (F.tray.includes(k)) return FEAT_NO('Cette offrande est déjà sur le plateau'); F.tray.push(k);
+        } else { if (!this.takes(world, F, u)) return FEAT_NO(u.bears ? 'Cette créature porte déjà une offrande' : 'Choisissez une créature encore de votre côté de la rivière'); u.bears = K.guard; F.loads.push({ u: u, k: k }); }
+        F.basket.splice(i, 1); return FEAT_OK;
+      }
+      if (o.a === 'drop') { if (typeof F.basket[o.i] !== 'string') return FEAT_NO(); F.basket.splice(o.i, 1); return FEAT_OK; }
+      if (o.a === 'scent') { if (F.help < 3 || !K.scents.includes(o.id) || !F.who || (F.state !== 'home' && F.state !== 'river' && F.state !== 'bath')) return FEAT_NO('Le volontaire a déjà quitté le fleuve'); F.scent = o.id; return FEAT_OK; }
+      if (o.a === 'go') { if (!F.who || F.state !== 'home') return FEAT_NO('Le volontaire est déjà en chemin'); if (!F.tray.length) return FEAT_NO('Son plateau est vide'); F.state = 'river'; F.stay = false; this.walk(F, this.river()); return FEAT_OK; }
+      if (o.a === 'stay') { if (!F.who || F.state === 'home' || F.state === 'bath') return FEAT_NO(); F.stay = !F.stay; return FEAT_OK; }
+      return FEAT_NO();
     },
+    /* No god was ever satisfied by razing his house ; and the more he is, the less his creatures strike. */
+    hurt(world, F, target, attacker) { return target === world.players.right.sanctuaire ? 0 : attacker && attacker.creatureId && attacker.side === 'right' ? 1 - FEATS.offrandes.calm * F.hotep / 100 : 1; },
   },
   /* OSIRIS. Fourteen pieces: some of his creatures carry one, and hide it. Kill the bearer, then walk over the piece before Isis takes it back. Each piece kept thins the skin of his army.
    * The player hunts as Set did, by the light of the moon (Plutarch, De Iside 18): it shows who bears a piece, and nothing protects those it falls on. */
@@ -288,7 +331,8 @@ const FEAT_OATHS = {
   achat: (world, p) => !!p.cards && p.cards.bought > 0,
 };
 
-function startFeat(world, def, again) { const F = world.feat = { kind: def.feat, news: null }; FEAT_RULES[def.feat].start(world, F, again); }
+/* help: how much of the quest against this god is done (QUESTS), if there is one. */
+function startFeat(world, def, again, help) { const F = world.feat = { kind: def.feat, news: null }; FEAT_RULES[def.feat].start(world, F, again, help); }
 function updateFeat(world, dt) { const F = world.feat, R = FEAT_RULES[F.kind], end = R.step(world, F, dt); return end || (R.over ? R.over(F) : ''); }
 function actFeat(world, p, o) { const R = world.feat && p.side === 'left' && FEAT_RULES[world.feat.kind]; return R && R.act ? R.act(world, world.feat, o) : FEAT_NO(); }
 /* Called by the simulation: share of a blow that goes through, a creature that has just fallen, one that its owner gives up. */

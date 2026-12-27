@@ -398,6 +398,7 @@ const MFMenu = (function () {
   /* --- State → page --- */
   const INNER = { sandbox: ['sable', sandbox], multi: ['multi', multi], options: ['options', options], codex: ['codex', () => CodexUI.hub()], pause: ['pause', pause], over: ['fin', over],
     defis: ['defis', () => Trials3D.page()],   // js3d/trials-ui.js
+    temple: ['temple', () => Temple3D.page()],   // js3d/temple3d.js
     profil: ['profil', () => ProfileUI.page()],   // js3d/profile-ui.js
     empyree: ['empyree', () => EmpyreanUI.page()],   // js3d/empyrean-ui.js
     admin: ['admin', () => AdminUI.page()],   // js3d/admin-ui.js
@@ -514,6 +515,7 @@ const MFMenu = (function () {
     paint(); if (game) AccountUI.point(stage);
     if (s === 'accueil') news.forEach((m, i) => chime(s, i, m.id));
     if (s === 'athena') { Sound.quest(MFQuests.waiting()); stage.querySelector('.mfm-play').focus({ preventScroll: true }); }
+    if (s === 'temple') Temple3D.painted(stage);
     if (s === 'jugement') Sound.quest('rame');
     if (s === 'defis' && stage.querySelector('.mfm-quest.is-new')) setTimeout(() => { if (screen() === s) Sound.quest('open'); }, 700);
     if (s === 'butin') Duel.opened();
@@ -546,6 +548,7 @@ const MFMenu = (function () {
   }
   function goBack() {
     if (game && ui.mode === 'codextext' && ui.codexPage === 'guide' && CodexUI.back()) { redraw(); return; }   // from a chapter to the cards of all of them
+    if (ui.mode === 'temple') { Temple3D.back(); return; }   // from a lesson to the court first
     ui.rebinding = null; if (ui.mode === 'multi') Duel.leave(); if (screen() === 'compte' && AccountUI.back()) return;
     ui.mode = ui.mode === 'lots' && unarmed() ? 'menu' : ui.mode === 'lots' || ui.mode === 'collection' ? 'decks' : ui.mode === 'lignee' ? LineageUI.from() : ui.mode === 'options' ? ui.optionsFrom || 'menu' : ui.mode === 'codextext' ? 'codex' : ui.mode === 'compte' ? ui.accountFrom || 'menu' : ui.mode === 'empyree' ? EmpyreanUI.from() : 'menu';
   }
@@ -574,6 +577,8 @@ const MFMenu = (function () {
     else if (name === 'loot-done') { const keys = MFCollection.lootDone(); if (!keys) return; looting = false; MFDeckUI.won(keys); if (id) MFDeckUI.act('col-open', '', ui); }
     else if (name === 'judge' || name === 'judge-give') { if (Judgement3D.act(name, id)) redraw(); }
     else if (name === 'trial-sky') { if (Trials3D.view(id)) redraw(); }
+    else if (name === 'temple') { Sound.select(); ui.mode = 'temple'; }
+    else if (name === 'tem') Temple3D.act(id);
     else if (name === 'trial') { const at = id.split('.'); game.trial(at[0], +at[1]); }
     else if (name === 'deck-lesson') game.deckLesson();
     else if (/^(deck|col|lot|loot)-/.test(name)) { if (MFDeckUI.act(name, id, ui)) redraw(); }
@@ -660,7 +665,7 @@ const MFMenu = (function () {
       root.append(stage, toastEl);
       for (const k of ['pointermove', 'pointerdown']) root.addEventListener(k, (e) => { if (game) MFDeckUI.look(e, root); }, { passive: true });   // seen by the loser of a duel for cards
       root.addEventListener('pointerdown', () => Sound.resume());   // first gesture unlocks the audio, as on the canvas
-      root.addEventListener('contextmenu', (e) => { e.preventDefault(); if (['faction', 'sandbox', 'multi', 'options', 'codex', 'codextext', 'decks', 'collection', 'lignee', 'lots', 'defis', 'compte', 'profil', 'empyree', 'admin'].indexOf(ui.mode) >= 0 && !(game && game.refuses('back'))) goBack(); });
+      root.addEventListener('contextmenu', (e) => { e.preventDefault(); if (['faction', 'sandbox', 'multi', 'options', 'codex', 'codextext', 'decks', 'collection', 'lignee', 'lots', 'defis', 'temple', 'compte', 'profil', 'empyree', 'admin'].indexOf(ui.mode) >= 0 && !(game && game.refuses('back'))) goBack(); });
       root.addEventListener('submit', (e) => { e.preventDefault(); AccountUI.submit(); });   // the only forms are those of the account
       root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.closest('.mfa')) e.stopPropagation(); });   // there, Enter sends the form
       root.addEventListener('click', (e) => {

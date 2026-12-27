@@ -21,14 +21,14 @@ function startTrial(world, def, pieces, won, again, pick) {
   if (me.statMax) aiPoints(god, me, 1);   // a god has as many points as his challenger placed
   if (me.trees) aiTrees(god, me, 1, 1 + god.cards.deck.length);   // and his lineage cards are as high
   const help = Object.values(QUESTS).find((q) => q.trial === def.id);
-  if (help && pieces) { if (help.strikes) world.trial.aegis = help.strikes * pieces; else if (help === QUESTS.rame) startOarTrial(world, 'left'); else startJudgedTrial(world, pick); me.gold += help.gold * pieces; }
+  if (help && pieces && !help.lessons) { if (help.strikes) world.trial.aegis = help.strikes * pieces; else if (help === QUESTS.rame) startOarTrial(world, 'left'); else startJudgedTrial(world, pick); me.gold += help.gold * pieces; }
   if (won) {
     barPowers(me, won);
     const lines = me.cards ? me.cards.deck.filter((l) => l.kind !== 'pouvoir' || !me.barred[l.ref]) : [];
     if (me.cards && lines.length < me.cards.deck.length) initCards(me, 1 + Math.floor(world.rng() * 1e9), lines);
   }
   if (def.pails) startPails(world, again);
-  if (def.feat) startFeat(world, def, again);
+  if (def.feat) startFeat(world, def, again, pieces);
   godLevel(world);
 }
 /* His power grows with time. */
