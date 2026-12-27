@@ -287,6 +287,8 @@ const UNIT_MODELS = {
     url: 'assets/models/khemet/creatures/soldat_montou.glb', height: 2.533, faceOffset: 0, yOffset: 0, walkRate: 1.74, walkRateRankScaled: true,
     impactSocket: 'SpearTip', impactFrac: 0.422, clipDuration: 1.5,   // contrat combat-sync (docs/10) — miroir de meleeImpactFrac (js/data.js), valable aux 7 rangs
     clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', death: 'Death' },
+    // unarmed = le même homme sans armes : les volontaires des défis (docs/20), et le Conscrit à qui l'on confie la jarre. Mains ouvertes, poses à lui, pas d'Attack (docs/12 « Cas du volontaire »).
+    unarmed: { url: 'assets/models/khemet/creatures/volontaire.glb', clips: { idle: 'Idle', walk: 'Walk', death: 'Death' }, impactSocket: null, impactFrac: null },
     ranks: {
       mythique:   { url: 'assets/models/khemet/creatures/bia_r3.glb', height: 2.517, rankScale: 1.14 },   // rang 3 — Veilleur du Seuil (épaulières, collier)
       legendaire: { url: 'assets/models/khemet/creatures/bia_r7.glb', height: 2.498, rankScale: 1.7 },    // rang 7 — L'Impérissable (armure intégrale, masque)
@@ -609,10 +611,12 @@ function unitModelDef(base, tier, rankNum) {
   const d = Object.assign({}, base,
     (tier && base.ranks && base.ranks[tier]) || null,
     (rankNum != null && base.byRank && base.byRank[rankNum]) || null);
-  delete d.ranks; delete d.byRank;
+  delete d.ranks; delete d.byRank; delete d.unarmed;
   return d;
 }
 // Clé de cache du renderer : '<id>#<n>' pour un rang déclaré dans byRank, '<id>@<tier>' pour un palier, '<id>' pour la racine.
+/* The first rank without his weapons (`unarmed`), or null. */
+function unarmedModelDef(base) { return base && base.unarmed ? Object.assign(unitModelDef(base, 'mortel', 1), base.unarmed) : null; }
 function unitModelKeys(creatureId, tier, rankNum) {
   const keys = [];
   if (rankNum != null) keys.push(creatureId + '#' + rankNum);

@@ -2,21 +2,31 @@
  * Myths Fight 3D — temple3d.js
  * The temple of Heliopolis (docs/20 « Le temple d'Héliopolis »): a place of its own, outside of any match, where a priest teaches the four lessons that help against Ra.
  * One touches a place and the volunteer walks there ; the camera comes closer, the lesson is played, then a sheet tells what is known from what the game invents.
- * Two quests are taught there, one at a time (QUEST): the service of Ra, and before it the House of Life, where one learns to read the stelae of the guard of Osiris (« La Maison de Vie », js3d/glyphs.js).
+ * Three quests are taught there, one at a time (QUEST): « Le porteur d'eau », against Hapy (js/pails.js), where a volunteer learns to carry a jar on his head ; the service of Ra ; and before it the House of Life, where one learns to read the stelae of the guard of Osiris (« La Maison de Vie », js3d/glyphs.js).
  * Rules of the lessons: js/lessons.js ; numbers: LESSONS ; what they bring: FEATS.offrandes (js/data.js). Models: assets/models/sources/decor/temple.py.
  * Drawn by the renderer of the game on its own canvas, under the menu, which is transparent on this page (assets/ui/menus/temple.css).
  * ===================================================================== */
 const Temple3D = (function () {
   const esc = (s) => MFMenu.esc(s), fill = (s, ...v) => MFMenu.fill(s, ...v), V3 = (x, y, z) => new THREE.Vector3(x, y, z); let QUEST = 'temple';
-  const reads = () => QUEST === 'ecriture', K0 = () => FEATS[reads() ? 'crosse' : 'offrandes'];
+  const reads = () => QUEST === 'ecriture', bears = () => QUEST === 'porteur';
+  /* What the page says of each quest. gold: at the start of the challenge, for each lesson ; hello, done: the priest, before the first lesson and after the last. */
+  const ABOUT = {
+    porteur: { gold: () => PAILS.gold, title: () => tr('Le porteur d\'eau'), face: () => tr('Face à Hâpy'), defy: () => tr('Défier Hâpy'), hello: () => tr('Hâpy veut la juste quantité, pas une goutte de plus. Voici votre volontaire. Il est solide, mais il n\'a jamais porté d\'eau. Touchez la première leçon.'), done: () => tr('Il ne renverse plus rien, et il sait compter. Allez porter son eau à Hâpy.') },
+    ecriture: { gold: () => FEATS.crosse.gold, title: () => tr('La Maison de Vie'), face: () => tr('Face à Osiris'), defy: () => tr('Défier Osiris'), hello: () => tr('Osiris fait garder sa crosse par des sphinx. Ils ne laissent passer que celui qui lit ce qui est écrit à leurs pieds. Touchez la première stèle, nous commencerons là.'), done: () => tr('Vous lisez comme un scribe. Allez dire leurs formules aux sphinx d\'Osiris.') },
+    temple: { gold: () => FEATS.offrandes.gold, title: () => tr('Le temple d\'Héliopolis'), face: () => tr('Face à Rê'), defy: () => tr('Défier Rê'), hello: () => tr('Thot m\'a parlé de vous. Rê ne veut pas de vos armes : il veut être servi. Touchez le jardin, nous commencerons là.'), done: () => tr('Je n\'ai plus rien à vous apprendre. Allez servir Rê, comme on le sert ici.') },
+  }, about = () => ABOUT[QUEST];
   const ids = () => QUESTS[QUEST].pieces.map((p) => p.id), piece = (id) => QUESTS[QUEST].pieces.find((p) => p.id === id), learnt = (id) => MFQuests.got(QUEST, piece(id));
   const nextOne = () => ids().find((id) => !learnt(id)) || '', open = (id) => learnt(id) || id === nextOne();
 
   /* --- Words --- */
-  const NAME = { jardin: () => tr('Le jardin'), bassin: () => tr('Le bassin'), heures: () => tr('Les heures'), service: () => tr('Le service'), regard: () => tr('Le regard des signes'), sons: () => tr('Les sons'), muets: () => tr('Les signes muets'), cartouche: () => tr('Les cartouches') };
+  const NAME = { tenir: () => tr('Tenir'), marcher: () => tr('Marcher'), encaisser: () => tr('Encaisser'), mesurer: () => tr('Mesurer'), jardin: () => tr('Le jardin'), bassin: () => tr('Le bassin'), heures: () => tr('Les heures'), service: () => tr('Le service'), regard: () => tr('Le regard des signes'), sons: () => tr('Les sons'), muets: () => tr('Les signes muets'), cartouche: () => tr('Les cartouches') };
   const THING = Object.assign({ ished: () => tr('Arbre ished') }, Feats3D.GIFT);
   const GESTURE = { torche: () => tr('Allumer la torche'), encens: () => tr('Brûler l\'encens'), sceau: () => tr('Briser le sceau'), verrou: () => tr('Tirer le verrou'), hymne: () => tr('Chanter l\'hymne'), lin: () => tr('Vêtir de lin'), huile: () => tr('Oindre d\'huile'), pas: () => tr('Effacer ses pas') };
   const INTRO = {
+    tenir: () => fill(tr('La jarre est pleine, et le vent se lève. Restez toujours dessous : appuyez, puis glissez du côté où elle penche. Tenez {0} secondes.'), LESSONS.tenir.hold),
+    marcher: () => tr('Traversez la cour avant que la clepsydre soit vide. Restez appuyé pour marcher de plus en plus vite. Relâchez pour ralentir sur le sable, et encore plus sur les marches.'),
+    encaisser: () => tr('Mes apprentis vont lancer des balles. Pliez les genoux juste quand elles arrivent : les jambes prennent le choc, et l\'eau ne bouge pas.'),
+    mesurer: () => tr('Une jarre de 3 litres, une jarre de 5 litres, et ce bassin. Je vous demande une quantité, vous la trouvez : remplissez, videz, versez l\'une dans l\'autre.'),
     jardin: () => tr('Ce rouleau dit ce que Rê reçoit ici. Lisez-le bien : je le referme, puis vous cueillerez de mémoire.'),
     bassin: () => fill(tr('Dix jours de pureté avant de servir. Lavez-vous chaque jour, rasez-vous un jour sur deux. Au matin, après le dixième jour, sortez. Comptez vous-même : personne ne le fera pour vous.'), LESSONS.bassin.days),
     heures: () => tr('La tête de cette règle fait de l\'ombre. Le matin, l\'ombre s\'étend sur la règle. À midi, elle disparaît presque. Le soir, elle tombe de l\'autre côté. Brûlez la résine le matin, la myrrhe à midi, le kyphi le soir.'),
@@ -35,6 +45,9 @@ const Temple3D = (function () {
   /* What the priest answers to what just happened. */
   function answer(L) {
     const w = L.word, left = L.id === 'jardin' ? LESSONS.jardin.good.length - L.got.length : 0;
+    if (L.id === 'tenir') return L.on ? tr('Restez sous la jarre.') : tr('Appuyez, puis glissez pour déplacer le volontaire.'); if (L.id === 'marcher') return L.on ? tr('Gardez l\'aiguille dans le vert.') : tr('Restez appuyé pour avancer.');
+    if (L.id === 'encaisser') return !w ? tr('Attendez la balle, puis pliez les genoux.') : w.k === 'held' ? tr('Bien. Pas une goutte.') : tr('Trop tôt, ou trop tard : l\'eau a débordé.');
+    if (L.id === 'mesurer') { const n = LESSONS.mesurer.rounds[L.round]; return L.right >= 0 ? (n === 1 ? tr('C\'est juste : 1 litre.') : fill(tr('C\'est juste : {0} litres.'), n)) : n === 1 ? tr('Il me faut exactement 1 litre.') : fill(tr('Il me faut exactement {0} litres.'), n); }
     if (L.id === 'jardin') return !w || w.k === 'shut' ? tr('Le rouleau est refermé. Touchez dans le jardin ce que Rê reçoit.') : w.k === 'wrong' ? WRONG[w.of]() : left === 1 ? tr('Bien. Il en manque une.') : fill(tr('Bien. Il en manque {0}.'), left);
     if (L.id === 'bassin') return !w || L.day || L.k > 0.5 ? tr('Le soleil se lève, puis se couche : un jour est passé.') : tr('Premier jour. Lavez-vous avant la nuit.');
     if (L.id === 'regard') return L.cols ? tr('Deux colonnes, cette fois. Par laquelle commence-t-on ?') : tr('De quel côté commence cette ligne ?');
@@ -46,14 +59,17 @@ const Temple3D = (function () {
   }
   /* A mistake stops the lesson: he explains, and the player starts again when ready. The garden goes on: its scroll has opened again. */
   const FAULT = {
+    fell: () => tr('Elle est tombée. N\'attendez pas qu\'elle penche beaucoup : passez dessous tout de suite, sans aller trop loin.'), slip: () => tr('L\'eau a débordé. Relâchez avant le sable, et plus tôt encore avant les marches.'), slow: () => tr('La clepsydre est vide, et vous êtes encore en chemin. Sur la dalle, restez appuyé plus longtemps.'),
     dry: () => tr('Un jour sans eau, et tout est à refaire. On entre propre chez Rê, ou on n\'entre pas.'), hairy: () => tr('Deux jours sans rasoir : un poil suffit à souiller le service. Recommençons.'),
     late: () => tr('Les dix jours sont passés depuis longtemps ! Le service a commencé sans vous.'),
     early: (w) => fill(w.left === 1 ? tr('Il manquait un jour. À Éléphantine, un prêtre fut accusé d\'être entré après sept jours seulement.') : tr('Il manquait {0} jours. À Éléphantine, un prêtre fut accusé d\'être entré après sept jours seulement.'), w.left),
     cold: (w) => tr('La braise s\'est éteinte.') + ' ' + HOUR[w.hour](), wrong: (w) => (w.hour >= 0 ? HOUR[w.hour]() : w.after ? fill(tr('Non. Après « {0} », vient « {1} ». Regardez encore.'), GESTURE[w.after](), GESTURE[w.of]()) : fill(tr('Non. Tout commence par « {0} ». Regardez encore.'), GESTURE[w.of]())),
   };
   const wrongRead = { regard: (w) => (w.way === 'g' ? tr('Non. Les signes regardaient à gauche : on commençait par la gauche.') : tr('Non. Les signes regardaient à droite : on commençait par la droite.')), muets: (w) => fill(tr('Non. Le signe muet montrait {0} : « {1} ».'), Glyphs.WORD[w.of][2](), Glyphs.WORD[w.of][3]()), cartouche: () => tr('Ce n\'est pas ce son. Reprenons ce nom depuis le début.') };
-  const fault = () => { const w = L && L.word; if (w && wrongRead[L.id]) return w.k === 'wrong' ? wrongRead[L.id](w) : ''; return w && L.id !== 'jardin' && L.id !== 'sons' && FAULT[w.k] ? FAULT[w.k](w) : ''; };
+  const fault = () => { const w = L && L.word; if (w && wrongRead[L.id]) return w.k === 'wrong' ? wrongRead[L.id](w) : ''; return w && !['jardin', 'sons', 'encaisser', 'mesurer'].includes(L.id) && FAULT[w.k] ? FAULT[w.k](w) : ''; };
   const BRINGS = {
+    tenir: () => tr('Un volontaire portera la jarre à la place de vos soldats. Il résiste bien mieux aux coups. Mais s\'il meurt, le défi est perdu.'), marcher: () => tr('Votre volontaire marchera une fois et demie plus vite.'),
+    encaisser: () => tr('Les coups ne feront plus tomber une goutte de sa jarre.'), mesurer: () => tr('Votre volontaire saura compter avec deux jarres. Vous n\'aurez plus à remplir à vue de nez.'),
     jardin: () => tr('Dattes, figues, raisin, lotus et miel pousseront près de votre Sanctuaire.'), bassin: () => tr('Un volontaire se purifiera dans le fleuve et portera vos offrandes, en lin blanc.'),
     heures: () => tr('Votre volontaire brûlera l\'encens de l\'heure : l\'offrande vaudra bien plus.'), service: () => tr('Son plateau tiendra trois offrandes, et chaque service soignera vos troupes.'),
     regard: () => tr('Un volontaire instruit vous attendra. Il lira les stèles des deux premiers sphinx, et ils laisseront passer toute votre escorte.'), sons: () => tr('Votre volontaire lira aussi les stèles de la deuxième paire.'),
@@ -61,6 +77,10 @@ const Temple3D = (function () {
   };
   /* What is known, then what the game invents. Sources: docs/20. */
   const SHEET = {
+    tenir: [() => tr('Dans la tombe de Rekhmirê, à Thèbes, des jardiniers portent l\'eau avec un bâton sur l\'épaule et une jarre accrochée à chaque bout.'), () => tr('La jarre sur la tête, et cet entraînement. Nous n\'avons trouvé aucune source qui les montre chez un porteur d\'eau égyptien.')],
+    marcher: [() => tr('À Deir el-Médineh, le village des artisans des tombes royales, il n\'y avait pas d\'eau. On y a cherché un puits, sans succès. Des porteurs d\'eau, au service de l\'État, la livraient. La plus vieille horloge à eau connue date d\'Amenhotep III.'), () => tr('Cette course contre la clepsydre. Et les porteurs du village avaient des ânes.')],
+    encaisser: [() => tr('À Béni Hassan, sur un mur de la tombe de Baqet III, des femmes jonglent avec trois balles. L\'une d\'elles croise les bras. C\'est la plus ancienne image de jonglerie que l\'on connaisse.'), () => tr('Ces lancers. Rien ne dit que l\'on visait des porteurs d\'eau pour les endurcir.')],
+    mesurer: [() => tr('Les Égyptiens mesuraient en hin, un peu moins d\'un demi-litre. Dix hin font un hékat. Et le long du Nil, des escaliers gradués, les nilomètres, disaient la hauteur de la crue.'), () => tr('Le litre, qui date de la Révolution française. Et l\'énigme des deux jarres : la plus ancienne que l\'on connaisse est dans la chronique d\'un abbé allemand, vers 1240.')],
     jardin: [() => tr('Le Papyrus Harris, un rouleau de quarante mètres, compte les dons de Ramsès III aux temples. Rê d\'Héliopolis y reçoit des dattes, des figues, du raisin, du miel et des fleurs de lotus. Les reliefs montrent Thot écrivant le nom du roi sur les feuilles de l\'arbre ished.'), () => tr('Ce jardin. Et rien ne dit qu\'une laitue ou un poisson aurait fâché Rê : ils manquent à la liste, c\'est tout ce que l\'on sait.')],
     bassin: [() => tr('Les prêtres se purifiaient avant leur service. Selon Hérodote, ils se rasaient tout le corps un jour sur deux, et se lavaient deux fois le jour et deux fois la nuit. Un papyrus accuse un prêtre d\'Éléphantine d\'être entré trop tôt, après sept jours de purification seulement.'), () => tr('Une seule toilette par jour, et dix jours en moins d\'une minute : le vrai compte de jours est mal connu. Face à Rê, un bain dans le fleuve suffira.')],
     heures: [() => tr('Les Égyptiens lisaient l\'heure sur des règles à ombre dès le temps de Thoutmôsis III. Selon Plutarque, un auteur grec, ils offraient au Soleil de la résine le matin, de la myrrhe à midi et du kyphi le soir.'), () => tr('La taille de cette règle : celle de Berlin mesure 23 cm. Sa barre du haut est une hypothèse. Et à midi, on retournait la règle pour que l\'ombre y reste.')],
@@ -74,6 +94,8 @@ const Temple3D = (function () {
   /* --- Icons --- */
   const line = (d, w) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w || 2}" stroke-linecap="round" stroke-linejoin="round"/>`, svg = (s) => `<svg viewBox="0 0 24 24" aria-hidden="true">${s}</svg>`;
   const ICON = {
+    tenir: line('M9 5l7-1.500M10 5.200c.5 2-3.500 4-2.500 8 1 3.500 4 4.500 7 3.800s5-3.200 4-6.500c-1-4-4-3.500-3.500-6.500M4 21c2-3 5-3 7-2'), marcher: line('M7 13c-3 0-4-9 0-9s4 9 0 9zM6 17h2M17 17c-3 0-4-9 0-9s4 9 0 9zM16 21h2'), encaisser: line('M17 7a3.200 3.200 0 1 0 .1 0zM3 5l6 3M3 10h6M3 15l6-2'), mesurer: line('M3 8h6l-1 3c2 1 2.500 8-.5 9h-3C1.500 19 2 12 4 11zM13 4h8l-1.500 4c3 2 3 11 0 12h-5c-3-1-3-10 0-12z'),
+    plus: line('M5 5l7 7-7 7M12 5l7 7-7 7', 2.6), glisser: line('M8 7l-5 5 5 5M16 7l5 5-5 5M4 12h16', 2.4), plier: line('M12 3a2 2 0 1 0 .1 0zM12 8v5l5 3-4 5M12 13l-4 3 2 5'), fill: line('M12 3v9M8 9l4 4 4-4M4 14c0 5 3 7 8 7s8-2 8-7'), empty: line('M4 10c0 5 3 7 8 7s8-2 8-7M12 13V3M8 7l4-4 4 4M8 21h8'), pour0: line('M4 5v14M20 12H9M15 7l5 5-5 5'), pour1: line('M20 5v14M4 12h11M9 7l-5 5 5 5'),
     jardin: line('M12 21V11M12 13C6 13 4 9 4 5c5 0 8 3 8 8zM12 11c0-5 3-7 8-7 0 5-3 8-8 8'), bassin: line('M12 3c4 5 6 7 6 11a6 6 0 0 1-12 0c0-4 2-6 6-11zM9 15a3 3 0 0 0 3 3'), heures: line('M12 7a5 5 0 1 0 .1 0zM12 1v3M12 20v3M1 12h3M20 12h3M4 4l2 2M18 18l2 2M20 4l-2 2M6 18l-2 2'), service: line('M4 21V6h16v15M12 6v15M2 3h20M2 21h20M9.500 13v2M14.500 13v2'),
     regard: line('M2 12c4-7 16-7 20 0-4 7-16 7-20 0zM12 9a3 3 0 1 0 .1 0zM7 17l-2 4M15 18c0 3 3 4 5 2'), sons: line('M4 9v6h4l6 5V4L8 9zM17 8c2 2 2 6 0 8M20 5c4 4 4 10 0 14'), muets: line('M12 3a9 9 0 1 0 .1 0zM8 10v.5M16 10v.5M8 16h8'), cartouche: line('M8 3h8c4 0 4 15 0 15H8C4 18 4 3 8 3zM5 21h14M9 8h6M9 12h6'), gauche: line('M20 12H4M10 5l-7 7 7 7', 2.6), droite: line('M4 12h16M14 5l7 7-7 7', 2.6),
     lock: line('M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3'), done: line('M4 13l5 5L20 6', 3), wash: line('M12 3c4 5 6 7 6 11a6 6 0 0 1-12 0c0-4 2-6 6-11z'), shave: line('M4 20L13 11M13 11c-2-3 0-7 7-8 0 7-4 10-7 8z'), out: line('M10 4H4v16h6M9 12h11M15 7l5 5-5 5'),
@@ -89,8 +111,8 @@ const Temple3D = (function () {
   function go(id) {
     if (!open(id)) return false; at = id; phase = 'intro'; L = null; const S = SPOT[id]; walk(her, S.stand); walk(priest, S.priest); aim(id); return true;
   }
-  function court() { at = phase = ''; L = null; resumed = true; walk(her, HOME); walk(priest, DESK); aim('cour'); doors = 0; }
-  function begin() { L = startLesson(at, rng); phase = 'play'; resumed = true; doors = 0; engrave(); if (at === 'bassin') walk(her, SPOT.bassin.water); }
+  function court() { at = phase = ''; L = null; resumed = true; walk(her, bears() ? [1.2, 3.1] : HOME); walk(priest, bears() ? [-0.7, 3.2] : DESK); aim('cour'); doors = 0; }
+  function begin() { L = startLesson(at, rng); phase = 'play'; resumed = true; doors = 0; engrave(); tip = null; if (at === 'bassin') walk(her, SPOT.bassin.water); }
   function finish() {
     phase = 'sheet'; const first = MFQuests.learn(QUEST, at); Sound.quest(first ? 'won' : 'open'); if (at === 'bassin') { her.linen = true; walk(her, SPOT.bassin.stand); }
   }
@@ -99,6 +121,7 @@ const Temple3D = (function () {
     const had = L.word && L.word.n, done = actLesson(L, what, id); if (!done) return;
     if (what === 'pick') walk(her, SOURCE[id].to || [SOURCE[id].x + 1.3, SOURCE[id].z]);
     if (what === 'wash') splash(); if (what === 'burn') puff(id, 26); if (what === 'do' && id === 'encens' && done !== 'wrong') puff('resine', 14);
+    if (bears()) { if (at === 'mesurer' && what !== 'next') { tip = { what: what, i: +id, t: 0 }; Sound.quest(L.word && L.word.n !== had ? 'open' : 'water'); } else Sound.select(); if (L.done) finish(); return; }
     if (L.done) { if (at === 'service') doors = 1; finish(); return; }
     if (L.word && L.word.n !== had) { if (fault()) { resumed = false; doors = 0; Sound.error(); return; } engrave(); if (done === 'wrong') { Sound.error(); return; } }
     if (done === 'wash') Sound.quest('water'); else if (done === 'more') Sound.quest('open'); else Sound.quest('give');
@@ -117,6 +140,10 @@ const Temple3D = (function () {
   const pickOne = (act, l, text) => `<div class="mtp-tools is-words${l.length > 3 ? ' is-many' : ''}">${l.map((k) => btn(act + ':' + k, esc(text(k)), 'mtp-word')).join('')}</div>`;
   function board() {   // what the lesson puts under the words of the priest
     const K = LESSONS[at], G = Glyphs;
+    if (at === 'tenir') return `<div class="mtp-pad" role="slider" tabindex="0" aria-label="${esc(tr('Déplacer le volontaire'))}" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="${Pails3D.VASE}"/></svg><i>${svg(ICON.glisser)}</i></div><div class="mtp-bar"><b></b></div>`;
+    if (at === 'marcher') return `<div class="mtp-road" aria-hidden="true">${K.road.map(([g, n]) => `<span class="is-${g}" style="flex:${n}"></span>`).join('')}<i></i></div><ul class="mtp-gauges"><li><span>${esc(tr('L\'eau dans la jarre'))}</span><div class="mtp-bar is-water"><b></b></div></li><li><span>${esc(tr('La clepsydre'))}</span><div class="mtp-bar"><b></b></div></li></ul><div class="mtp-pace" role="img" aria-label="${esc(tr('Son pas'))}"><b></b><i></i></div><div class="mtp-tools is-one"><button type="button" class="mtp-tool" data-hold aria-pressed="false">${svg(ICON.plus)}<small>${esc(tr('Rester appuyé pour avancer'))}</small></button></div>`;
+    if (at === 'encaisser') return pips(L.good, K.want) + `<div class="mtp-tools is-one">${tool('bend', svg(ICON.plier), tr('Plier les genoux'), L.bend > 0)}</div>`;
+    if (at === 'mesurer') return pips(L.round + (L.right >= 0 ? 1 : 0), K.rounds.length) + K.caps.map((cap, i) => `<div class="mtp-jar${L.right === i ? ' is-right' : ''}" role="group" aria-label="${esc(fill(tr('Jarre de {0}, contenant {1}'), cap, L.hold[i]))}"><svg viewBox="0 0 40 40" aria-hidden="true"><defs><clipPath id="mtpJar${i}"><path d="${Pails3D.VASE}"/></clipPath></defs><path fill="#D9B98A" d="${Pails3D.VASE}"/><g clip-path="url(#mtpJar${i})"><rect width="40" height="40" fill="#4FB3E8" transform="translate(0 ${(36 - 31 * L.hold[i] / cap).toFixed(1)})"/></g><path d="${Pails3D.VASE}" fill="none" stroke="#5B3A22" stroke-width="2.6" stroke-linejoin="round"/></svg><b>${L.hold[i]} / ${cap}</b>${L.right >= 0 ? (L.right === i ? svg(ICON.done) : '') : tool('fill:' + i, svg(ICON.fill), tr('Remplir')) + tool('empty:' + i, svg(ICON.empty), tr('Vider')) + tool('pour:' + i, svg(ICON['pour' + i]), tr('Verser'))}</div>`).join('') + (L.right >= 0 ? main('next', L.round + 1 < K.rounds.length ? tr('Mesure suivante') : tr('Continuer')) : '');
     if (at === 'regard') return pips(L.good, K.want) + `<div class="mtp-tools is-two">${tool('side:g', svg(ICON.gauche), tr('À gauche'))}${tool('side:d', svg(ICON.droite), tr('À droite'))}</div>`;
     if (at === 'sons') return L.open > 0 ? `<ul class="mtp-signs">${L.list.map((k) => `<li>${G.html(G.SOUND[k][0])}<b>${esc(G.SOUND[k][1])}</b><span>${esc(G.SOUND[k][2]())}</span></li>`).join('')}</ul><div class="mtp-bar"><b></b></div>` + main('close', tr('J\'ai retenu')) : pips(L.group * 4 + 4 - L.queue.length, K.groups.length * 4) + pickOne('sound', L.keys, (k) => G.SOUND[k][1]);
     if (at === 'muets') return pips(L.good, K.want) + pickOne('mean', L.keys, (k) => G.WORD[k][3]());
@@ -127,26 +154,26 @@ const Temple3D = (function () {
     if (at === 'heures') return `<div class="mtp-pips" role="img" aria-label="${esc(fill(tr('{0} sur {1}'), L.good, K.want))}">${Array.from({ length: K.want }, (_, i) => `<i${i < L.good ? ' class="is-on"' : ''}></i>`).join('')}</div><div class="mtp-bar is-ember"><b></b></div><div class="mtp-tools">${K.scents.map((s) => tool('burn:' + s, pic(s), Feats3D.SCENT[s]())).join('')}</div>`;
     return `<div class="mtp-pips" role="img" aria-label="${esc(fill(tr('{0} sur {1}'), L.at, K.rounds[L.round]))}">${Array.from({ length: K.rounds[L.round] }, (_, i) => `<i${i < (L.show >= 0 ? L.show + 1 : L.at) ? ' class="is-on"' : ''}></i>`).join('')}</div><div class="mtp-tools is-four${L.show >= 0 ? ' is-shown' : ''}">${L.keys.map((g) => tool('do:' + g, svg(ICON[g]), GESTURE[g](), L.show >= 0 && K.order[L.show] === g)).join('')}</div>`;
   }
-  function trialButton() { const l = trialsOf('khemet'), i = l.findIndex((D) => D.id === QUESTS[QUEST].trial); return MFCollection.trialOpen('khemet', i) ? `<button type="button" class="mfm-play" data-act="trial" data-id="khemet.${i}">${esc(reads() ? tr('Défier Osiris') : tr('Défier Rê'))}</button>` : ''; }
+  function trialButton() { const l = trialsOf('khemet'), i = l.findIndex((D) => D.id === QUESTS[QUEST].trial); return MFCollection.trialOpen('khemet', i) ? `<button type="button" class="mfm-play" data-act="trial" data-id="khemet.${i}">${esc(about().defy())}</button>` : ''; }
   function panel() {
     const n = MFQuests.count(QUEST), all = ids().length, head = (title) => `<header><img src="assets/ui/menus/pretre.jpg" alt="" draggable="false"><div><small>${esc(tr('Le prêtre-lecteur'))}</small><h2>${esc(title)}</h2></div></header>`, say = (t) => `<p aria-live="polite">${esc(t)}</p>`;
-    if (!at) return head(n ? fill(tr('{0} leçons sur {1}'), n, all) : tr('Bienvenue')) + say(reads() ? (n === 0 ? tr('Osiris fait garder sa crosse par des sphinx. Ils ne laissent passer que celui qui lit ce qui est écrit à leurs pieds. Touchez la première stèle, nous commencerons là.') : n < all ? fill(tr('Vous apprenez vite. Prochaine leçon : « {0} ».'), NAME[nextOne()]()) : tr('Vous lisez comme un scribe. Allez dire leurs formules aux sphinx d\'Osiris.')) : n === 0 ? tr('Thot m\'a parlé de vous. Rê ne veut pas de vos armes : il veut être servi. Touchez le jardin, nous commencerons là.') : n < all ? fill(tr('Vous apprenez vite. Prochaine leçon : « {0} ».'), NAME[nextOne()]()) : tr('Je n\'ai plus rien à vous apprendre. Allez servir Rê, comme on le sert ici.')) + (n === all ? trialButton() : '');
+    if (!at) return head(n ? fill(tr('{0} leçons sur {1}'), n, all) : tr('Bienvenue')) + say(n === 0 ? about().hello() : n < all ? fill(tr('Vous apprenez vite. Prochaine leçon : « {0} ».'), NAME[nextOne()]()) : about().done()) + (n === all ? trialButton() : '');
     if (phase === 'intro') return head(NAME[at]()) + say(INTRO[at]()) + main('begin', tr('Commencer'));
-    if (phase === 'sheet') return head(tr('Leçon apprise')) + `<div class="mtp-sheet"><h3>${esc(reads() ? tr('Face à Osiris') : tr('Face à Rê'))}</h3><p>${esc(BRINGS[at]() + ' ' + fill(tr('Et {0} or de plus au départ.'), K0().gold))}</p><h3>${esc(tr('Ce que l\'on sait'))}</h3><p>${esc(SHEET[at][0]())}</p><h3>${esc(tr('Ce que le jeu invente'))}</h3><p>${esc(SHEET[at][1]())}</p></div>` + main('court', tr('Retour à la cour'));
-    if (!resumed) return head(NAME[at]()) + say(fault()) + main('again', at === 'bassin' ? tr('Recommencer') : at === 'service' ? tr('Revoir les gestes') : at === 'cartouche' ? tr('Relire ce nom') : tr('Continuer'));
+    if (phase === 'sheet') return head(tr('Leçon apprise')) + `<div class="mtp-sheet"><h3>${esc(about().face())}</h3><p>${esc(BRINGS[at]() + ' ' + fill(tr('Et {0} or de plus au départ.'), about().gold()))}</p><h3>${esc(tr('Ce que l\'on sait'))}</h3><p>${esc(SHEET[at][0]())}</p><h3>${esc(tr('Ce que le jeu invente'))}</h3><p>${esc(SHEET[at][1]())}</p></div>` + main('court', tr('Retour à la cour'));
+    if (!resumed) return head(NAME[at]()) + say(fault()) + main('again', at === 'bassin' || bears() ? tr('Recommencer') : at === 'service' ? tr('Revoir les gestes') : at === 'cartouche' ? tr('Relire ce nom') : tr('Continuer'));
     return head(NAME[at]()) + say(at === 'jardin' && L.open > 0 && !L.word ? tr('Voici ce que Rê reçoit. Retenez tout.') : answer(L)) + board();
   }
   /* What the page shows depends on this only: it is written again when it changes, never under the finger of the player. */
-  const sig = () => [at, phase, resumed, MFI18N.getLang(), MFQuests.count(QUEST), L ? [L.word && L.word.n, L.open > 0, L.got, L.wet, L.shaved, L.day > 0 || L.k > 0.5, L.good, L.at, L.show, L.round, L.turn, L.w, L.group, L.queue && L.queue.join('-')].join() : ''].join('|');
+  const sig = () => [at, phase, resumed, MFI18N.getLang(), MFQuests.count(QUEST), L ? [L.word && L.word.n, L.open > 0, L.got, L.wet, L.shaved, L.day > 0 || L.k > 0.5, L.good, L.at, L.show, L.round, L.turn, L.w, L.group, L.queue && L.queue.join('-'), L.bend > 0, L.hold && L.hold.join('-')].join() : ''].join('|');
   function render() {
     if (!pageEl) return; shown = sig(); const f = document.activeElement, id = f && pageEl.contains(f) ? f.dataset.id : '', where = at + phase;
     pageEl.querySelector('.mtp-panel').innerHTML = panel(); pageEl.querySelector('.mtp-spots').innerHTML = spots(); pageEl.dataset.at = at || 'cour'; pageEl.dataset.phase = phase;
-    if (id) { const b = [...pageEl.querySelectorAll('[data-act]')].find((e) => e.dataset.id === id && !e.disabled) || (where !== render.last && pageEl.querySelector('.mtp-panel .mfm-play')); if (b) b.focus({ preventScroll: true }); }
+    if (id) { const b = [...pageEl.querySelectorAll('[data-act]')].find((e) => e.dataset.id === id && !e.disabled) || ((where !== render.last || L && L.right >= 0) && pageEl.querySelector('.mtp-panel .mfm-play')); if (b) b.focus({ preventScroll: true }); }
     render.last = where; free = null;
   }
   function page() {
-    QUEST = ['ecriture', 'temple'].find((id) => MFQuests.isOpen(id) && MFQuests.needed(id)) || 'temple';
-    return `<div class="mtp" data-at="cour"><div class="mtp-cover"><img src="assets/ui/menus/bg-khemet.jpg" alt="" draggable="false"></div><div class="mtp-spots"></div><header class="mfm-head">${MFMenu.nav()}<h1>${esc(reads() ? tr('La Maison de Vie') : tr('Le temple d\'Héliopolis'))}</h1></header><section class="mtp-panel"></section></div>`;
+    QUEST = Object.keys(QUESTS).filter((id) => QUESTS[id].lessons).find((id) => MFQuests.isOpen(id) && MFQuests.needed(id)) || 'temple';
+    return `<div class="mtp" data-at="cour"><div class="mtp-cover"><img src="assets/ui/menus/bg-khemet.jpg" alt="" draggable="false"></div><div class="mtp-spots"></div><header class="mfm-head">${MFMenu.nav()}<h1>${esc(about().title())}</h1></header><section class="mtp-panel"></section></div>`;
   }
   function painted(stage) { pageEl = stage.querySelector('.mtp'); if (ready) pageEl.classList.add('is-ready'); render(); }
   function act(cmd) {
@@ -157,6 +184,27 @@ const Temple3D = (function () {
   }
   function back() { Sound.select(); if (at) { court(); render(); } else MFUI.mode = 'defis'; }
 
+  /* --- Two lessons are played by hand, not by buttons: the player drags the volunteer under the jar, or presses for as long as he must walk. Anywhere on the page. --- */
+  const led = () => typeof MFUI !== 'undefined' && MFUI.mode === 'temple' && phase === 'play' && resumed && L && !L.done && (at === 'tenir' || at === 'marcher'), lead = (x) => actLesson(L, 'lead', '' + x), press = (on) => { actLesson(L, 'hold', on ? '1' : '0'); const b = pageEl && pageEl.querySelector('[data-hold]'); if (b) { b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); } };
+  const AMP = 0.75, WIDE = 1 + LESSONS.tenir.lean; let hand = null, key = 0, held = null, calm = 0;   // hand: the finger or the mouse that leads ; key: the arrow held down, -1 or 1
+  /* The lesson may end, or stop, under the finger: lifting it must not press the button that has just come there. held: that finger ; calm: until when taps are not heard. */
+  window.addEventListener('click', (e) => { if (e.timeStamp < calm && e.detail) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  function drop() { hand = null; key = 0; if (L && at === 'marcher' && L.push) press(false); }
+  window.addEventListener('pointerdown', (e) => {
+    if (!led() || hand || e.button > 0 || !e.target.closest || e.target.closest('.mfm-head, [data-act]')) return; const pad = e.target.closest('.mtp-pad'), W = window.innerWidth; held = e.pointerId;
+    if (at === 'marcher') { hand = { id: e.pointerId }; press(true); return; } const c = SPOT.tenir.c, px = (x) => box.set(x, 0, SPOT.tenir.stand[1]).project(cam).x * W / 2;
+    hand = { id: e.pointerId, from: e.clientX, to: L.to, half: pad ? (pad.clientWidth / 2 - 22) / WIDE : Math.max(60, px(c[0] + AMP) - px(c[0])) }; lead(L.to);   // the volunteer moves as far as the finger does
+  });
+  window.addEventListener('pointermove', (e) => { if (hand && hand.id === e.pointerId && at === 'tenir' && led()) lead(hand.to + (e.clientX - hand.from) / hand.half); });
+  for (const n of ['pointerup', 'pointercancel']) window.addEventListener(n, (e) => { if (held === e.pointerId) { held = null; calm = e.timeStamp + 350; } if (hand && hand.id === e.pointerId) drop(); });
+  window.addEventListener('blur', drop); window.addEventListener('contextmenu', (e) => { if (hand) e.preventDefault(); });   // a long press opens no menu
+  /* On a keyboard: the arrows move him, the right arrow or the space bar makes him walk, and the down arrow bends the knees. */
+  window.addEventListener('keydown', (e) => {
+    if (typeof MFUI === 'undefined' || MFUI.mode !== 'temple' || phase !== 'play' || !resumed || !bears()) return; const side = { ArrowLeft: -1, ArrowRight: 1 }[e.key], go = e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter';
+    if (at === 'tenir' && side) key = side; else if (at === 'marcher' && go && !(document.activeElement && document.activeElement.closest('[data-act]') && e.key !== 'ArrowRight')) press(true); else if (at === 'encaisser' && e.key === 'ArrowDown') { if (!e.repeat) act('bend'); } else return; e.preventDefault();
+  });
+  window.addEventListener('keyup', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') { key = 0; if (L && at === 'marcher' && !hand && L.push) press(false); } });
+
   /* --- The place. A person is 1.1 high ; the gate is at the front, z = 7.4 --- */
   const HOME = [1.1, 4.7], DESK = [-0.9, 3.6], CLOCK = [6.5, -2], CHAPEL = [0, -5.2], POOL = [7.2, 3.1], TALL = 0.56;
   /* c: middle of what must be seen ; w, h: half sizes across and up the picture ; from: where the camera looks from. tall: the same on a screen held upright. */
@@ -165,7 +213,13 @@ const Temple3D = (function () {
   function stand4(x, z, r) { const s = Math.sin(r), c = Math.cos(r), by = (u, v) => [x + u * c + v * s, z - u * s + v * c]; return { stela: [x, z, r], c: [x, 1.02, z], w: 1.5, h: 1.15, from: [s, 0.16, c], stand: by(-1.35, 0.7), priest: by(1.35, 0.55), label: [x, 2.9, z], tall: { w: 1.15, h: 1.3, from: [s, 0.16, c] } }; }
   /* The court of the House of Life: only the four stelae need to be seen, so the eye comes closer. */
   const SCHOOL = { c: [0, 1.1, 0.2], w: 6.4, h: 4.6, from: [0.08, 1.05, 1], tall: { c: [0, 1.2, 0.4], w: 5.2, h: 5.4, from: [0, 1.25, 1] } };
+  /* The water carrier: the whole court but the garden. near: how far in front of the middle things begin to be drawn: the gate and its wall stand between it and the eye. */
+  const YARD = { c: [1.1, 0.4, 2.3], w: 6.2, h: 4.4, from: [0.1, 1.05, 1], near: 7.5, tall: { c: [1, 0.4, 2.4], w: 5.7, h: 5.6, from: [0.06, 1.3, 1] } }, ROAD = { z: 3.95, x0: -3.75, x1: 3.75 };
   const SPOT = {
+    tenir: { c: [-2.4, 0.85, 0.7], w: 1.9, h: 1.15, from: [0.12, 0.28, 1], near: 3, tall: { w: 1.7, h: 1.5, from: [0.12, 0.75, 1], near: 99 }, stand: [-2.4, 0.7], priest: [-3.5, -0.1], label: [-2.4, 2.1, 0.4] },
+    marcher: { c: [0, 0.6, ROAD.z - 0.2], w: 4.3, h: 1.6, from: [0.04, 1.2, 1], tall: { w: 2.1, h: 1.9, from: [0.04, 1.2, 1], follow: true }, stand: [ROAD.x0, ROAD.z], priest: [-2.7, 2.6], label: [-0.6, 0.9, ROAD.z] },
+    encaisser: { c: [2.55, 0.8, -0.9], w: 2.5, h: 1.35, from: [0.06, 0.36, 1], near: 3, tall: { w: 2.35, h: 1.9, from: [0.06, 0.8, 1], near: 99 }, stand: [2.55, -0.9], priest: [1.5, -2.2], label: [2.6, 2.1, -0.9] },
+    mesurer: { c: [3.8, 0.5, 2.0], w: 1.9, h: 1.2, from: [-0.3, 0.62, 1], near: 4, stand: [3.0, 1.8], priest: [2.6, 0.7], label: [4.4, 1.3, 1.9] },
     cour: { c: [0, 0.4, -0.2], w: 12.3, h: 6.7, from: [0.16, 1.05, 1], tall: { w: 10.8, h: 7.8, from: [0.1, 1.7, 1] } },
     jardin: { c: [-7.3, 0.7, 0.2], w: 7.6, h: 3.7, from: [1, 0.85, 0.12], tall: { w: 4.6, h: 7.6, from: [0.35, 1.7, 1] }, stand: [-3.1, 1.2], priest: [-3, 2.6], label: [-7.2, 1.4, 0.4] },
     bassin: { c: [7.1, 0.2, 2.9], w: 3.6, h: 2.5, from: [-0.25, 1, 1], stand: [3.5, 3.9], water: [6.6, 3.2], priest: [3.6, 2.5], label: [7.2, 0.6, 3.1] },
@@ -177,6 +231,8 @@ const Temple3D = (function () {
     dattes: { model: 'datepalm', lib: 1, x: -9.4, z: -6.1, y: 1.6 }, ished: { model: 'ished', x: -9.1, z: -3.7, y: 1.7 }, raisin: { model: 'treille', x: -8.8, z: 0.2, y: 1.7 }, lotus: { model: 'lotus', lib: 1, x: -8.9, z: 4, y: 0.45 },
     figues: { model: 'figuier', x: -9.2, z: 6.2, y: 1.6 }, laitue: { model: 'laitues', x: -5.5, z: 0.2, y: 0.6 }, poisson: { model: 'poissons', x: -5.7, z: -4.6, y: 0.6 }, miel: { model: 'ruches', x: -5.7, z: 5.2, y: 1.1 },
   };
+  /* The things of the water carrier. mates: the two apprentices who throw ; pots: on his head, then the two of the last lesson ; tip: the jar that has just been moved. */
+  const MATE = [[0.55, -0.7], [4.4, -0.75]], POT = [[3.72, 2.55], [3.72, 1.55]], TREAD = [0.1, 0.2, 0.3, 0.2, 0.1]; let yard = null, mates = [], pots = [], ball = null, drops = [], tip = null, fallen = 0, body = null;
   const TINT = { resine: '#f3e2b8', myrrhe: '#d98a6a', kyphi: '#b48ae0' };
   let house = null; const stones = {};
   let S = null, cam = null, sun = null, sky = null, ready = false, asked = false, free = null, parts = {}, doors = 0, doorAt = 0, sunAt = 0.36, night = 0, ground = null, water = null, her = null, priest = null, rings = [], smoke = [], view = null, goal = null, t = 0, flame = null;
@@ -197,7 +253,7 @@ const Temple3D = (function () {
     }
     for (const id in stones) { const s = stones[id], key = JSON.stringify(show[id]); if (s.key === key) continue; if (s.face) { s.g.remove(s.face); s.face.geometry.dispose(); s.face.material.map.dispose(); s.face.material.dispose(); } s.face = Glyphs.face(...show[id]); s.g.add(s.face); s.key = key; }
   }
-  function build(temple, decor, man, life) {
+  function build(temple, decor, man, life, bearer) {
     S = new THREE.Scene(); cam = new THREE.PerspectiveCamera(32, 1, 0.5, 220); sky = new THREE.HemisphereLight('#dfeaff', '#8d7148', 0.62); sun = new THREE.DirectionalLight('#fff0d2', 0.85); sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02; const c = sun.shadow.camera; c.left = c.bottom = -14; c.right = c.top = 14; c.near = 1; c.far = 70; S.add(sky, sun, sun.target); S.background = new THREE.Color('#bfe0ee'); S.fog = new THREE.Fog('#bfe0ee', 45, 130);
     const put = (lib, name, x, z, o) => { const m = take(lib, name), k = Object.assign({ y: 0, r: 0, s: 1 }, o), g = new THREE.Group(); g.add(m); g.position.set(x, k.y, z); g.rotation.y = k.r; g.scale.setScalar(k.s); S.add(g); return g; };
@@ -221,12 +277,15 @@ const Temple3D = (function () {
     house = new THREE.Group(); S.add(house); for (const id in SPOT) if (SPOT[id].stela) { const [x, z, r] = SPOT[id].stela, g = new THREE.Group(); g.add(take(life, 'stele')); g.position.set(x, 0, z); g.rotation.y = r; house.add(g); stones[id] = { g: g, face: null, key: '' }; }
     const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d'), l = g.createRadialGradient(32, 32, 0, 32, 32, 32); l.addColorStop(0, 'rgba(255,255,255,.9)'); l.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = l; g.fillRect(0, 0, 64, 64); const dot = new THREE.CanvasTexture(cv);
     for (let i = 0; i < 40; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, transparent: true, opacity: 0, depthWrite: false })); s.visible = false; s.userData = { t: 9 }; S.add(s); smoke.push(s); }
-    her = person(man, HOME, Math.PI); priest = person(man, DESK, 0.4, true); aim('cour'); view = null; ready = true; engrave(); if (pageEl) pageEl.classList.add('is-ready'); render();
+    for (let i = 0; i < 26; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: '#5cbdf0', transparent: true, depthWrite: false })); s.visible = false; s.scale.setScalar(0.07); s.userData = { t: 9 }; S.add(s); drops.push(s); }
+    yard = new THREE.Group(); S.add(yard); const all = LESSONS.marcher.road.reduce((n, r) => n + r[1], 0); let far = 0; for (const [g, n] of LESSONS.marcher.road) { if (g !== 'dalle') { const o = take(bearer, g === 'sable' ? 'sable' : 'marches'); o.position.set(ROAD.x0 + (far + n / 2) / all * (ROAD.x1 - ROAD.x0), 0.04, ROAD.z); yard.add(o); } far += n; }
+    ball = take(bearer, 'balle'); yard.add(ball); pots = [5, 3, 5].map((cap) => { const o = Pails3D.vase(cap); o.scale.setScalar(0.4); yard.add(o); return o; }); mates = MATE.map(([x, z], i) => { const p = person(man, [x, z], i ? -Math.PI / 2 : Math.PI / 2); p.mix.update(i * 0.7); p.body = Pails3D.limbs(p.g.children[0]); return p; });
+    her = person(man, HOME, Math.PI); body = Pails3D.limbs(her.g.children[0]); priest = person(man, DESK, 0.4, true); aim('cour'); view = null; ready = true; court(); engrave(); if (pageEl) pageEl.classList.add('is-ready'); render();
   }
-  /* The Conscript without his weapons, for the volunteer and, until he has his own model, for the priest. */
+  /* The Conscript without his weapons (volontaire.glb, docs/12), for the volunteer and, until he has his own model, for the priest. */
   function person(gltf, at, yaw, old) {
     const body = THREE.SkeletonUtils.clone(gltf.scene), g = new THREE.Group(), cloth = []; body.scale.setScalar(TALL);
-    body.traverse((m) => { if (!m.isMesh) return; m.castShadow = true; m.frustumCulled = false; if (/SoldatProps/.test(m.name) || /SoldatProps/.test(m.parent.name)) m.visible = false; m.material = m.material.clone(); m.material.side = THREE.DoubleSide; if (m.material.userData.mfDisplayTexture && m.material.map) m.material.map.encoding = THREE.LinearEncoding; cloth.push(m.material); });
+    body.traverse((m) => { if (!m.isMesh) return; m.castShadow = true; m.frustumCulled = false; m.material = m.material.clone(); m.material.side = THREE.DoubleSide; if (m.material.userData.mfDisplayTexture && m.material.map) m.material.map.encoding = THREE.LinearEncoding; cloth.push(m.material); });
     g.add(body); g.position.set(at[0], 0, at[1]); g.rotation.y = yaw; S.add(g); const mix = new THREE.AnimationMixer(body), clip = (n) => mix.clipAction(gltf.animations.find((a) => a.name === n)), p = { g: g, mix: mix, idle: clip('Idle'), walk: clip('Walk'), path: [], on: null, old: !!old, linen: !!old };
     p.on = p.idle; p.idle.play(); mix.update(old ? 1.3 : 0.1); return p;
   }
@@ -234,15 +293,35 @@ const Temple3D = (function () {
   /* Straight there, but around the altar in the middle of the court. */
   function walk(p, to) {
     if (!p) return; const a = [p.g.position.x, p.g.position.z], dx = to[0] - a[0], dz = to[1] - a[1], n = dx * dx + dz * dz, k = n ? Math.max(0, Math.min(1, ((0 - a[0]) * dx + (1 - a[1]) * dz) / n)) : 0, near = Math.hypot(a[0] + k * dx, a[1] + k * dz - 1);
-    p.path = near < 2 ? [[(a[0] + k * dx >= 0 ? 1 : -1) * 2.5, 1], to] : [to];
+    p.path = near < 1.9 ? [[(a[0] + k * dx >= 0 ? 1 : -1) * 2.5, 1], to] : [to];
   }
-  function stepPerson(p, dt, face) {
+  function stepPerson(p, dt, face, go) {   // go: led by the lesson: { x, y, pace }, and z and yaw when it is not along the road ; soft: he does not jump there
     const q = p.g.position, to = p.path[0]; let yaw = null;
+    if (go) { q.x += (go.x - q.x) * (go.soft ? Math.min(1, dt * 16) : 1); q.z = go.z || ROAD.z; q.y += (go.y - q.y) * Math.min(1, dt * 14); p.path = []; let d = ((go.yaw === undefined ? Math.PI / 2 : go.yaw) - p.g.rotation.y) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; p.g.rotation.y += d * Math.min(1, dt * 9); const want = go.pace ? p.walk : p.idle; if (want !== p.on) { want.reset().play(); want.crossFadeFrom(p.on, 0.2); p.on = want; } p.walk.timeScale = 0.45 + 0.4 * go.pace; p.mix.update(dt); return; }
     if (to) { const dx = to[0] - q.x, dz = to[1] - q.z, d = Math.hypot(dx, dz), go = PACE * dt; if (d <= go) { q.x = to[0]; q.z = to[1]; p.path.shift(); } else { q.x += dx / d * go; q.z += dz / d * go; yaw = Math.atan2(dx, dz); } }
     else yaw = Math.atan2(face[0] - q.x, face[1] - q.z);
     if (yaw !== null) { let d = (yaw - p.g.rotation.y) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; p.g.rotation.y += d * Math.min(1, dt * 9); }
     const inPool = Math.abs(q.x - POOL[0]) < 2.6 && Math.abs(q.z - POOL[1]) < 1.9; q.y += ((inPool ? -SINK : 0) - q.y) * Math.min(1, dt * 7);
     const want = to ? p.walk : p.idle; if (want !== p.on) { want.reset().play(); want.crossFadeFrom(p.on, 0.2); p.on = want; } p.walk.timeScale = 1.7; p.mix.update(dt);
+  }
+  /* Water that falls from the jar. */
+  function spill(n) { const o = pots[0].position; let k = 0; for (const s of drops) if (s.userData.t >= 1 && k < n) { const a = k * 2.4; s.userData = { t: -k * 0.012, x: o.x + Math.cos(a) * 0.1, y: o.y + 0.5, z: o.z + Math.sin(a) * 0.1, vx: Math.cos(a) * (0.5 + k % 3 * 0.25), vy: 0.9 + k % 4 * 0.25, vz: Math.sin(a) * (0.5 + k % 3 * 0.25) }; k++; } }
+  let bent = 0, stir = 0;   // stir: he is stepping sideways
+  /* Everything that moves in the quest of the water carrier, after the persons. */
+  function bearing(dt) {
+    yard.visible = bears(); for (const p of mates) p.g.visible = yard.visible; for (const s of drops) { const u = s.userData; u.t += dt; s.visible = yard.visible && u.t > 0 && u.t < 0.9; if (s.visible) { s.position.set(u.x + u.vx * u.t, Math.max(0.05, u.y + u.vy * u.t - 4.9 * u.t * u.t), u.z + u.vz * u.t); s.material.opacity = 0.9 * (1 - u.t / 0.9); } }
+    if (!yard.visible) return; const on = L && phase === 'play', q = her.g.position, [top, a, b] = pots, lies = !resumed && L && L.word && L.word.k === 'fell', head = ['tenir', 'marcher', 'encaisser'].includes(at) && !lies; bent += ((on && at === 'encaisser' && L.bend > 0 ? 1 : 0) - bent) * Math.min(1, dt * 16);
+    const wave = her.on === her.walk ? Math.sin(her.walk.time / her.walk.getClip().duration * 2 * Math.PI) : 0; top.visible = head || lies; top.rotation.set(0, 0, 0); her.g.updateMatrixWorld(true);
+    if (head) Pails3D.carry(body, her.g.rotation.y, top, { k: 0.5, bend: bent, walk: wave, lean: on && at === 'tenir' ? -L.a * 0.62 : on && at === 'marcher' ? Math.sin(t * 9) * 0.16 * L.slosh : 0 }); else { body.model.position.y = 0; Pails3D.carry(body, her.g.rotation.y, null, {}); }
+    if (lies) { top.position.set(q.x + 0.5, 0.18, q.z + 0.35); top.rotation.z = 1.7; } top.userData.water.visible = !lies; top.userData.water.position.y = top.userData.r * 1.98;
+    const B = on && at === 'encaisser' && L.ball; ball.visible = !!B; mates.forEach((p, i) => {
+      stepPerson(p, dt, at === 'encaisser' ? [q.x, q.z] : [MATE[1 - i][0], MATE[1 - i][1]]); p.g.updateMatrixWorld(true); const mine = B && (B.from === 'g') === (i === 0), k = mine ? B.t : 9; Pails3D.carry(p.body, p.g.rotation.y, null, { reach: k < 0.35 ? [0.6 + k, 0.35 + k] : at === 'encaisser' ? [0.25, 0.25] : null });
+    });
+    if (B) { const k = B.t / B.all, [x, z] = MATE[B.from === 'g' ? 0 : 1], s = B.from === 'g' ? 1 : -1, x0 = x + s * 0.35, x1 = q.x - s * 0.2; ball.position.set(x0 + (x1 - x0) * k, 1.0 - 0.2 * k + Math.sin(k * Math.PI) * B.all * 0.42, z + 0.1 + (q.z - z) * k); ball.rotation.z -= s * dt * 7; ball.rotation.x += dt * 2; }
+    [a, b].forEach((o, i) => {   // the two jars, on the edge of the pool
+      const u = o.userData, n = at === 'mesurer' && L ? L.hold[i] : 0, m = tip && tip.i === i ? tip.t / 0.8 : 1, w = m < 1 ? Math.sin(m * Math.PI) : 0, [x, z] = POT[i], other = POT[1 - i]; o.position.set(x, 0.24, z); o.rotation.set(0, 0, 0); u.water.visible = n > 0; u.water.position.y = u.r * (1.1 + 0.9 * n / u.cap);
+      if (w && tip.what === 'pour') { o.position.set(x, 0.24 + w * 0.75, z + (other[1] - z) * 0.55 * w); o.rotation.x = Math.sign(other[1] - z) * 1.7 * w; } else if (w) { o.position.set(x + w * 0.75, 0.24 + w * 0.1, z); o.rotation.z = -w * (tip.what === 'fill' ? 1.3 : 2); }
+    }); if (tip && (tip.t += dt) > 0.8) tip = null;
   }
   function splash() { rings.forEach((r, i) => { r.userData.t = -i * 0.18; r.position.x = SPOT.bassin.water[0]; r.position.z = SPOT.bassin.water[1]; }); }
   function puff(id, n) { let k = 0; const from = at === 'service' ? [[-1.45, 0.95, -2.5], [1.45, 0.95, -2.5]] : [[5.1, 0.95, -0.35]]; for (const s of smoke) if (s.userData.t >= 3 && k < n) { const o = from[k % from.length]; s.userData = { t: -k * 0.09, x: o[0], y: o[1], z: o[2], a: k * 2.4 }; s.material.color.set(TINT[id]); k++; } }
@@ -251,9 +330,10 @@ const Temple3D = (function () {
   const sculpted = () => files || (files = Promise.all([get('decor/temple.glb'), get('decor/decor.glb')]).catch((e) => { files = null; throw e; }));
   /* The stela and the crook, also used by the challenge of Osiris. */
   let lifeFile = null; const life = () => lifeFile || (lifeFile = get('decor/osiris.glb').catch((e) => { lifeFile = null; throw e; }));
+  /* The ball, the steps and the sand of the water carrier. */
   const take = (gltf, name) => { const o = gltf.scene.getObjectByName(name).clone(); paint = paint || sculptPaint(); o.traverse((m) => { if (m.isMesh) { m.material = paint; m.castShadow = m.receiveShadow = true; } }); return o; };
   function load() {
-    asked = true; Promise.all([sculpted(), get('creatures/soldat_montou.glb'), life()]).then(([l, man, o]) => [l[0], l[1], man, o]).then((l) => build(...l)).catch((e) => { asked = false; MFReport.send('modele', 'temple', String(e && e.message || e)); if (MFUI.mode !== 'temple') return; MFUI.mode = 'defis'; toast(tr('Le temple n\'a pas pu s\'ouvrir. Vérifiez votre connexion.')); MFUI.toastT = 4; });
+    asked = true; Promise.all([sculpted(), get('creatures/volontaire.glb'), life(), get('decor/porteur.glb')]).then(([l, man, o, p]) => [l[0], l[1], man, o, p]).then((l) => build(...l)).catch((e) => { asked = false; MFReport.send('modele', 'temple', String(e && e.message || e)); if (MFUI.mode !== 'temple') return; MFUI.mode = 'defis'; toast(tr('Le temple n\'a pas pu s\'ouvrir. Vérifiez votre connexion.')); MFUI.toastT = 4; });
   }
 
   /* --- The camera: what must be seen fits in the part of the screen that the priest's sheet leaves free --- */
@@ -263,9 +343,9 @@ const Temple3D = (function () {
     free = { x: 0, y: h ? h.bottom : 0, w: W, h: H, W: W, H: H }; if (r && r.width < W * 0.8) free.w = r.left; free.h = (r && r.width >= W * 0.8 ? r.top : H) - free.y; free.h = Math.max(120, free.h); return free;
   }
   function frame(dt) {
-    const R = room(), upright = R.w < R.h * 0.95, G = goal === 'cour' && reads() ? SCHOOL : SPOT[goal], F = upright && G.tall ? Object.assign({}, G, G.tall) : G, k = Math.tan(cam.fov * Math.PI / 360);
-    const d = Math.max(F.h / (k * R.h / R.H), F.w / (k * R.w / R.H)), dir = LOOK.set(...F.from).normalize(), want = [F.c[0], F.c[1], F.c[2], F.c[0] + dir.x * d, F.c[1] + dir.y * d, F.c[2] + dir.z * d, R.x + R.w / 2 - R.W / 2, R.y + R.h / 2 - R.H / 2];
-    cam.near = G.stela ? Math.max(0.5, d - 4.5) : 0.5;   // before a stela, what stands between it and the eye (the porch, on a narrow screen) is not drawn
+    const R = room(), upright = R.w < R.h * 0.95, G = goal === 'cour' && reads() ? SCHOOL : goal === 'cour' && bears() ? YARD : SPOT[goal], F = upright && G.tall ? Object.assign({}, G, G.tall) : G, k = Math.tan(cam.fov * Math.PI / 360);
+    const d = Math.max(F.h / (k * R.h / R.H), F.w / (k * R.w / R.H)), dir = LOOK.set(...F.from).normalize(), x = F.follow ? her.g.position.x + 0.5 : F.c[0], want = [x, F.c[1], F.c[2], x + dir.x * d, F.c[1] + dir.y * d, F.c[2] + dir.z * d, R.x + R.w / 2 - R.W / 2, R.y + R.h / 2 - R.H / 2];
+    cam.near = G.stela || F.near ? Math.max(0.5, d - (F.near || 4.5)) : 0.5;   // before a stela, what stands between it and the eye (the porch, on a narrow screen) is not drawn
     S.fog.near = d + 28; S.fog.far = d + 120;   // the temple itself is never in the haze, however far a narrow screen must stand back
     const s = view ? 1 - Math.exp(-dt * 3.6) : 1; view = want.map((v, i) => (view ? view[i] + (v - view[i]) * s : v));
     cam.position.set(view[3], view[4], view[5]); cam.aspect = R.W / R.H; cam.setViewOffset(R.W, R.H, -view[6], -view[7], R.W, R.H); cam.lookAt(view[0], view[1], view[2]); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
@@ -287,18 +367,25 @@ const Temple3D = (function () {
   /* Every image. on: this page is shown. dt: s since the last one. */
   function draw(on, dt) {
     if (!on) { if (was) { was = false; pageEl = null; if (ready) court(); at = phase = ''; L = null; } return; }
-    if (!was) { was = true; view = null; hctx.clearRect(0, 0, hctx.canvas.width, hctx.canvas.height); if (!ready && !asked) load(); }
+    if (!was) { was = true; view = null; if (ready) court(); hctx.clearRect(0, 0, hctx.canvas.width, hctx.canvas.height); if (!ready && !asked) load(); }
     if (!ready || !pageEl) return; dt = Math.min(dt || 0, 0.1); t += dt; if (window.innerWidth !== (free && free.W) || window.innerHeight !== free.H) free = null;
-    if (L && !paused() && !L.done) { const n = L.word && L.word.n; stepLesson(L, dt); if (L.word && L.word.n !== n && fault()) { resumed = false; doors = 0; Sound.error(); } if (at === 'service') { const b = L.show; if (b !== beat) { beat = b; if (b >= 0) Sound.select(); } } }
+    if ((hand || key) && !led()) drop(); if (key && at === 'tenir') lead(L.to + key * dt * 1.9);
+    if (L && !paused() && !L.done) { const n = L.word && L.word.n; stepLesson(L, dt); if (L.word && L.word.n !== n) { if (fault()) { resumed = false; doors = 0; Sound.error(); if (bears()) spill(22); } else if (L.word.k === 'held') Sound.quest('give'); else if (L.word.k === 'spilt') { Sound.quest('water'); spill(16); } } if (L.done && bears()) finish(); if (at === 'service') { const b = L.show; if (b !== beat) { beat = b; if (b >= 0) Sound.select(); } } }
     if (sig() !== shown) { engrave(); render(); } house.visible = reads(); for (const id in stones) stones[id].g.visible = id !== FRONT[at];
     if (at === 'service' && L && !L.done) doors = (L.show >= 0 ? L.show >= 3 : L.at >= 4) ? 1 : 0; doorAt += (doors - doorAt) * Math.min(1, dt * 3); parts.g.rotation.y = doorAt * 1.9; parts.d.rotation.y = -doorAt * 1.9; flame.intensity = doorAt * (1.5 + Math.sin(t * 9) * 0.12);
-    const face = at ? SPOT[at].c : null; stepPerson(her, dt, at ? [face[0], face[2]] : [0, 1]); stepPerson(priest, dt, [her.g.position.x, her.g.position.z]);
+    stir += ((L && at === 'tenir' && !paused() ? Math.min(1, Math.abs(L.to - L.x) * 12) : 0) - stir) * Math.min(1, dt * 7); const face = at ? SPOT[at].c : null; const road = at === 'marcher' && L && phase !== 'intro' && LESSONS.marcher; stepPerson(her, dt, bears() ? [her.g.position.x + 0.2, 9] : at ? [face[0], face[2]] : [0, 1], road ? { x: ROAD.x0 + L.x / L.all * (ROAD.x1 - ROAD.x0), y: height(L.x), pace: paused() ? 0 : L.pace } : at === 'tenir' && L && !her.path.length ? { x: SPOT.tenir.c[0] + L.x * AMP, y: 0, z: SPOT.tenir.stand[1], yaw: 0, soft: true, pace: stir > 0.25 ? 2.4 : 0 } : null); stepPerson(priest, dt, [her.g.position.x, her.g.position.z]);
     for (const r of rings) { const k = r.userData.t += dt; r.scale.setScalar(0.3 + Math.max(0, k) * 1.1); r.material.opacity = k > 0 && k < 1.2 ? 0.7 * (1 - k / 1.2) : 0; } water.position.y = -0.06 + Math.sin(t * 1.3) * 0.008;
     for (const s of smoke) { const u = s.userData; u.t += dt; s.visible = u.t > 0 && u.t < 3; if (!s.visible) continue; s.position.set(u.x + Math.sin(u.a + u.t * 1.6) * 0.14 * u.t, u.y + u.t * 0.6, u.z + Math.cos(u.a + u.t) * 0.08 * u.t); s.scale.setScalar(0.18 + u.t * 0.26); s.material.opacity = 0.5 * Math.min(1, u.t * 4) * (1 - u.t / 3); }
-    shine(dt); frame(dt); pin(); gauges(); renderer.render(S, cam);
+    bearing(dt); shine(dt); frame(dt); pin(); gauges(); renderer.render(S, cam);
   }
+  /* How high the ground of the walk is, there. */
+  function height(x) { for (const [g, n] of LESSONS.marcher.road) { if (x < n) return g === 'marche' ? 0.04 + TREAD[Math.min(4, Math.floor(x / n * 5))] : g === 'sable' ? 0.09 * Math.sin(x / n * Math.PI) : 0; x -= n; } return 0; }
   function gauges() {
-    if (!L || phase !== 'play') return; const b = pageEl.querySelector('.mtp-bar b'), K = LESSONS[at]; if (b) b.style.transform = `scaleX(${Math.max(0, L.open >= 0 ? L.open / (L.word && (at === 'jardin' || L.word.k === 'wrong') ? K.again : K.read) : L.left / K.ember).toFixed(3)})`;
+    if (!L || phase !== 'play') return; const bars = pageEl.querySelectorAll('.mtp-bar b'), grow = (b, k) => { if (b) b.style.transform = `scaleX(${Math.max(0, Math.min(1, k)).toFixed(3)})`; };
+    const says = pageEl.querySelector('.mtp-panel > p'), text = (at === 'tenir' || at === 'marcher') && resumed ? answer(L) : ''; if (says && text && says.textContent !== text) says.textContent = text;
+    if (at === 'tenir') { const p = pageEl.querySelector('.mtp-pad'), put = (e, x) => { e.style.left = `calc(22px + (100% - 44px) * ${((Math.max(-1, Math.min(1, x / WIDE)) + 1) / 2).toFixed(4)})`; }; if (p) { put(p.children[0], L.j); p.children[0].style.rotate = (L.a * 34).toFixed(1) + 'deg'; put(p.children[1], L.x); p.classList.toggle('is-hot', Math.abs(L.a) > 0.6); p.setAttribute('aria-valuenow', Math.round(L.x * 100)); } grow(bars[0], L.t / LESSONS.tenir.hold); return; }
+    if (at === 'marcher') { const i = pageEl.querySelector('.mtp-road i'); if (i) i.style.left = L.x / L.all * 100 + '%'; grow(bars[0], L.slosh); if (bars[0]) bars[0].classList.toggle('is-hot', L.slosh > 0.6); grow(bars[1], 1 - L.t / LESSONS.marcher.time); const m = pageEl.querySelector('.mtp-pace'), K = LESSONS.marcher; if (m) { const ok = K.ok[LESSON_RULES.marcher.ground(K, L.x)]; m.children[0].style.width = ok / K.top * 100 + '%'; m.children[1].style.left = L.pace / K.top * 100 + '%'; m.classList.toggle('is-hot', L.pace > ok); } return; }
+    if (bears()) return; const b = pageEl.querySelector('.mtp-bar b'), K = LESSONS[at]; if (b) b.style.transform = `scaleX(${Math.max(0, L.open >= 0 ? L.open / (L.word && (at === 'jardin' || L.word.k === 'wrong') ? K.again : K.read) : L.left / K.ember).toFixed(3)})`;
     const o = pageEl.querySelector('.mtp-sky i'); if (o) { const k = L.k, day = k < 0.78, f = day ? k / 0.78 : (k - 0.78) / 0.22; o.parentNode.classList.toggle('is-night', !day); o.style.left = 6 + f * 88 + '%'; o.style.bottom = `calc(10% + (86% - 28px) * ${Math.sin(f * Math.PI).toFixed(3)})`; }
   }
   /* The line of the page of the trials (js3d/trials-ui.js). */

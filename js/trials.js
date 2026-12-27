@@ -1,7 +1,7 @@
 /* =====================================================================
  * Myths Fight — trials.js
  * « Défi des dieux » (docs/20): to win a divine power, one faces the god who holds it. A real game with the player's own deck, against a god
- * who plays his pantheon and strikes with his power, for free and at his own rhythm. Lasting until the end of the count wins the power (`hold`) ; against Poseidon, one blow on his Sanctuary (`touch`) ; against Hapy, the right measure of his river (`pails`), brought by a volunteer who must live ; against the gods of the three other skies, a challenge of their own (`feat`, js/feats.js).
+ * who plays his pantheon and strikes with his power, for free and at his own rhythm. Lasting until the end of the count wins the power (`hold`) ; against Poseidon, one blow on his Sanctuary (`touch`) ; against Hapy, the right measure of his river (`pails`): laid on his altar. One jar filled by eye, or, after his quest, two jars and a volunteer who must live ; against the gods of the three other skies, a challenge of their own (`feat`, js/feats.js).
  * Deterministic simulation only: no drawing, no input. Screens and texts: js3d/trials-ui.js. Powers won: js/decks.js (MFCollection).
  *
  * The trials themselves are numbers: TRIALS, in js/data.js.
@@ -27,7 +27,8 @@ function startTrial(world, def, pieces, won, again, pick) {
     const lines = me.cards ? me.cards.deck.filter((l) => l.kind !== 'pouvoir' || !me.barred[l.ref]) : [];
     if (me.cards && lines.length < me.cards.deck.length) initCards(me, 1 + Math.floor(world.rng() * 1e9), lines);
   }
-  if (def.pails) startPails(world, again);
+  if (def.unbroken) god.sanctuaire.unbroken = true;   // his pyramid cannot fall (damage, js/sim.js)
+  if (def.pails) { me.gold += PAILS.gold * (pieces || 0); if (again || pieces >= help.pieces.length) startPails(world, again); else startJar(world, pieces || 0); }   // what each lesson of the quest brings: js/pails.js
   if (def.feat) startFeat(world, def, again, pieces);
   godLevel(world);
 }
@@ -69,7 +70,7 @@ function mirrorStrike(world, idx, from) {
   fxRing(from.x, from.y - 6, '#FFD97A', 34);
   if (at) queueStrike(world, 'left', at[1].x, at[1].y, dmg, R, crit, 0, null);
 }
-/* Before updateWorld, at every step: the god's strikes, then the count. His Sanctuary can fall like any other: that wins too. */
+/* Before updateWorld, at every step: the god's strikes, then the count. His Sanctuary can fall like any other, and that wins too, but not against Hapy, Osiris and Ra. */
 function updateTrial(world, dt) {
   const T = world.trial, D = T.def, god = world.players.right;
   if (world.state !== 'playing') return;
@@ -82,7 +83,7 @@ function updateTrial(world, dt) {
     else if (at) { god.powerCd[idx] = 0; god.faveur = divineCost(god, idx); if (castDivine(world, god, idx, at.x, at.y).ok) { T.strike = D.every; T.casts++; T.seeks = false; } }
   }
   if (!D.last && !D.lit) god.faveur = 0;   // the AI never casts by itself
-  if (D.pails) { const end = updatePails(world, dt); if (end) { world.state = 'over'; world.winner = end === 'won' ? 'left' : 'right'; T.fallen = end === 'lost'; } }
+  if (D.pails) { const end = world.jar ? updateJar(world, dt) : updatePails(world, dt); if (end) { world.state = 'over'; world.winner = end === 'won' ? 'left' : 'right'; T.fallen = end === 'lost'; } }
   else if (D.feat) { const end = updateFeat(world, dt); if (end) { world.state = 'over'; world.winner = end === 'won' ? 'left' : 'right'; T.fallen = end === 'lost'; } }
   else if (D.touch) {   // the challenge of Poseidon: one blow of a creature on his Sanctuary
     const a = world.players.left.sanctuaire.x, b = god.sanctuaire.x; T.near = 0;

@@ -72,7 +72,7 @@ const Portrait3D = (function () {
     o = null; sig = '';
   }
   function take(u, key) {
-    drop(); sig = key; o = buildUnit(u.kind, u.side, u.rank, u.creatureId, u.rankNum); stage.background = backdrop(CREATURES[u.creatureId].faction);
+    drop(); sig = key; o = buildUnit(u.kind, u.side, u.rank, u.creatureId, u.rankNum, bareKey(world, u)); stage.background = backdrop(CREATURES[u.creatureId].faction);
     if (o.model) {
       for (const r of o.rings) r.visible = false;
       o.model.rotation.y = o.faceOffset + YAW;

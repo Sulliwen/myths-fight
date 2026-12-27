@@ -80,7 +80,7 @@ const Harmony3D = (function () {
 
   /* --- Input. Each function returns true when the fragment used the event. --- */
   const targets = () => { const p = player(); return world.buildings.concat([p.sanctuaire]).filter((e) => e.side === p.side && canLayFragment(world, p, grab.i, e === p.sanctuaire ? null : e).ok); };
-  const idle = () => on() && home() && MFUI.mode === 'play' && !Cards3D.busy() && !Oar3D.aiming() && !Feats3D.catches() && !MFUI.placing && MFUI.divineMode === null && MFUI.abilityMode === null && !DivineUI.fits();
+  const idle = () => on() && home() && MFUI.mode === 'play' && !Cards3D.busy() && !Oar3D.aiming() && !Feats3D.catches() && !Pails3D.aiming() && !MFUI.placing && MFUI.divineMode === null && MFUI.abilityMode === null && !DivineUI.fits();
   const reachPx = () => (MFUI.touch ? 34 : 26);
   function under() {   // the fragment of the player under the pointer, or -1
     let best = reachPx(), i = -1; const p = player(), us = hudScale(), K = skyOf(p);

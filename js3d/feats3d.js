@@ -226,10 +226,10 @@ const Feats3D = (function () {
       for (const q of F.finds) { const x = wx(q.x), Z = wz(q.y), k = P.cl(q.left / 5); if (!real || q.k === 'dattes') thing(q.k, x, 0.05 + 0.06 * Math.sin(T * 3 + q.id), Z, 1.25); P.ring(x, Z, 1, 0.08, '#ffe9b0', 0.75 * k); }
       for (const g of F.grove) { const x = wx(g.x), Z = wz(g.y), ripe = g.grow <= 0; if (ripe) { if (!real) thing(g.k, x, 0.05 + 0.06 * Math.sin(T * 3 + g.id), Z, 1.35); P.ring(x, Z, 1.1, 0.1, '#9be08a', 0.9); } else P.ring(x, Z, 1.1 * P.cl(1 - g.grow / K.grove.ripe), 0.08, '#6f9c5c', 0.7); }
       for (const l of F.loads) { const b = P.where(l.u.id); if (b) thing(l.k, b.x, b.mid + b.h * 0.5 + 0.2, b.z, 0.9); }
-      const u = F.who, b = u && P.where(u.id); if (!b) return; const pure = F.state === 'altar' || F.state === 'return'; b.o.model && b.o.model.traverse((m) => { if (m.isMesh && /SoldatProps/.test((m.name || '') + (m.parent ? m.parent.name || '' : ''))) m.visible = false; });
+      const u = F.who, b = u && P.where(u.id); if (!b) return; const pure = F.state === 'altar' || F.state === 'return';
       P.tint(b.o, pure ? '#ffffff' : '#7a5a34', pure ? 0.45 : 0.3); P.ring(b.x, b.z, b.r * 1.3, 0.1, pure ? '#ffffff' : '#c9a26a', 0.9); const y = b.mid + b.h * 0.5 + 0.15;
       if (F.state === 'bath') for (let i = 0; i < 3; i++) { const k = (T * 0.8 + i / 3) % 1; P.ring(b.x, b.z, 0.6 + k * 1.6, 0.08, '#bfe6ff', 1 - k); }
-      if (F.tray.length) { if (real) plant('tray', 'plateau', b.x, b.z, 1.7).position.y = y - 0.08; else P.put('cyl', '#d9b36a', 1, 'lit', b.x, y, b.z, 0.75, 0.08, 0.75); F.tray.forEach((k, i) => thing(k, b.x + (i - (F.tray.length - 1) / 2) * 0.5, y + 0.05, b.z, 0.6)); }
+      if (F.tray.length) { Pails3D.tray(u, y - 0.08, 0.75); if (real) plant('tray', 'plateau', b.x, b.z, 1.7).position.y = y - 0.08; else P.put('cyl', '#d9b36a', 1, 'lit', b.x, y, b.z, 0.75, 0.08, 0.75); F.tray.forEach((k, i) => thing(k, b.x + (i - (F.tray.length - 1) / 2) * 0.5, y + 0.05, b.z, 0.6)); } else Pails3D.tray(null);
     },
     crosse(F, P) {
       const real = guard(F, P), T = P.T, z = wz(LANE_Y), C = F.crook, ax = wx(F.altar), R = FEAT_RULES.crosse, green = '#7df0c8';
@@ -237,7 +237,7 @@ const Feats3D = (function () {
       if (real) { const o = plant('crook', 'crosse', x, Z, k, 2); o.position.y = y; o.rotation.set(tilt, C.at === 'altar' ? T * 0.6 : 0, 0); } else P.put('cyl', GOLD, 1, 'lit', x, y + 0.9 * k, Z, 0.08, 1.8 * k, 0.08);
       if (C.at !== 'altar') P.lamp(x, y + 1.6, Z + 1, '#ffd98a', 0.6, 7); else { P.ring(ax, z, 2.4, 0.09, GOLD, 0.6 + 0.2 * Math.sin(T * 2)); P.disc(ax, z, 2.4, GOLD, 0.06, 'add'); }
       R.all(F).forEach((g, i) => { for (const q of g.towers) { if (q.dead) continue; const X = wx(q.x), Q = wz(q.y); if (g.open) P.ring(X, Q, 2.6, 0.1, green, 0.55); else if (F.at === i && ['ask', 'blank'].includes(F.state)) for (let n = 0; n < 9; n++) { const h = (T * 0.22 + n / 9) % 1, a = n * 2.4 + T * 0.3; P.put('ball', '#cfe9dd', 0.34 * (1 - h) * P.cl(h * 6), 'fade', X + Math.cos(a) * (1.4 + h * 1.5), 0.6 + h * 5, Q + Math.sin(a) * (1.4 + h * 1.2), 0.5 + h * 1.3, 0.4 + h, 0.5 + h * 1.3); } } });
-      const u = F.who, w = u && P.where(u.id); if (!w) return; w.o.model && w.o.model.traverse((m) => { if (m.isMesh && /SoldatProps/.test((m.name || '') + (m.parent ? m.parent.name || '' : ''))) m.visible = false; }); P.tint(w.o, '#ffffff', 0.4); P.ring(w.x, w.z, w.r * 1.3, 0.1, green, 0.9);
+      const u = F.who, w = u && P.where(u.id); if (!w) return; P.tint(w.o, '#ffffff', 0.4); P.ring(w.x, w.z, w.r * 1.3, 0.1, green, 0.9);
       if (F.state === 'read' || F.state === 'ask') { const g = R.all(F)[F.at]; for (const q of g.towers) for (let n = 0; n < 6; n++) { const h = (T * 0.7 + n / 6) % 1; P.put('ball', green, 0.9 * Math.sin(h * Math.PI), 'glow', w.x + (wx(q.x) - w.x) * h, w.mid + 1.2 + Math.sin(h * Math.PI) * 2.2, w.z + (wz(q.y) - w.z) * h, 0.12, 0.12, 0.12); } }   // sia: what is understood without a word
     },
     biere(F, P) {

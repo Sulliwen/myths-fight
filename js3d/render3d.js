@@ -235,6 +235,15 @@ function invalidateUnits(creatureId) { War3D.each(() => {
     scene.remove(o.group); U3.delete(id);
   }
 }); }
+/* Men without weapons (`unarmed`, js3d/models.js): the volunteers of the trials of Khemet, and the soldier who is given the jar of Hapy. Their file is only fetched for these trials, from the first image on. */
+const bearersOf = (w) => { const F = w.feat, l = []; if (w.pails) l.push(w.pails.who); if (w.jar) l.push(w.jar.vol, w.jar.who); if (F && (F.kind === 'offrandes' || F.kind === 'crosse')) l.push(F.who); return l; };
+function wantUnarmed(w) {
+  if (!w.pails && !w.jar && !(w.feat && (w.feat.kind === 'offrandes' || w.feat.kind === 'crosse'))) return;
+  const id = BUILDING_DEFS[PAILS.who].creatureId, key = id + '@unarmed', def = unarmedModelDef(UNIT_MODELS[id]); if (!def || modelKeysAsked.has(key)) return;
+  wantModel(CREATURES[id].faction, 1, key, def, (gltf) => { prepareUnitScene(gltf.scene); loadedModels[key] = { scene: gltf.scene, animations: gltf.animations, def: def }; }); pumpModels();
+}
+/* The model of this unit when its hands are empty, '' for every other one. */
+function bareKey(w, u) { const key = u.creatureId + '@unarmed'; return loadedModels[key] && (u.rankNum || 1) === 1 && bearersOf(w).includes(u) ? key : ''; }
 const bestModelKey = (creatureId, rank, rankNum) => unitModelKeys(creatureId, rank, rankNum).find((k) => loadedModels[k]);
 
 /* Modèle chargé après coup : purge les instances bâties en repli procédural
@@ -378,9 +387,9 @@ function findBone(root, name, anyCase) {
   root.traverse(n => { if (!bone && n.isBone && norm(n.name) === want) bone = n; });
   return bone;
 }
-function buildModelUnit(creatureId, side, rank, kind, rankNum) {
+function buildModelUnit(creatureId, side, rank, kind, rankNum, key) {   // key: another model than the one of its rank (bareKey)
   // modèle du RANG 1-7 s'il est déclaré (byRank, ex. Légion du Bia), sinon celui du PALIER (ex. Mythique → Myrmidon), sinon le modèle de base
-  const M = loadedModels[bestModelKey(creatureId, rank, rankNum)];
+  const M = loadedModels[key || bestModelKey(creatureId, rank, rankNum)];
   const g = new THREE.Group();
   const clone = THREE.SkeletonUtils.clone(M.scene);
   // def.rankScale (facultatif) = échelle propre à CE rang (croissance progressive, docs/03 règle 15) ; sinon l'échelle du palier.
@@ -715,8 +724,8 @@ function groundBlendedPose(o) {
   o.model.position.y -= minY;
 }
 
-function buildUnit(kind, side, rank, creatureId, rankNum) {
-  if (loadedModels[creatureId]) { try { return buildModelUnit(creatureId, side, rank, kind, rankNum); } catch (e) { console.error('buildModelUnit a échoué, repli procédural:', e && e.message); } }
+function buildUnit(kind, side, rank, creatureId, rankNum, key) {
+  if (loadedModels[creatureId]) { try { return buildModelUnit(creatureId, side, rank, kind, rankNum, key); } catch (e) { console.error('buildModelUnit a échoué, repli procédural:', e && e.message); } }
   const g = new THREE.Group();
   const t = SIDE_COL[side];
   if (kind === 'soldat') {
@@ -1078,11 +1087,12 @@ function syncScene(world, t, dt) {
   selectables.push(sanc3.left.group, sanc3.right.group);
   if (!roadAside) Fog3D.sync();
   // unités
-  const seen = new Set();
+  const seen = new Set(); wantUnarmed(world);
   for (const u of world.units) {
     seen.add(u.id);
-    let o = U3.get(u.id);
-    if (!o) { o = buildUnit(u.kind, u.side, u.rank, u.creatureId, u.rankNum); o.modelKey = bestModelKey(u.creatureId, u.rank, u.rankNum); o.group.userData.simRef = u; scene.add(o.group); U3.set(u.id, o); }
+    let o = U3.get(u.id); const bare = bareKey(world, u);
+    if (o && (o.bare || '') !== bare) { scene.remove(o.group); U3.delete(u.id); o = null; }   // he takes up his weapons, or lays them down
+    if (!o) { o = buildUnit(u.kind, u.side, u.rank, u.creatureId, u.rankNum, bare); o.bare = bare; o.modelKey = bestModelKey(u.creatureId, u.rank, u.rankNum); o.group.userData.simRef = u; scene.add(o.group); U3.set(u.id, o); }
     updateUnit(o, u, t, dt);
     o.group.visible = !Fog3D.hides(u);   // brouillard de guerre (fog3d.js) : ni vue, ni cliquable
     if (o.group.visible) selectables.push(o.group);

@@ -2056,10 +2056,10 @@ const TRIALS = {
     { id: 'poseidon', power: 3, touch: true, ai: 'dieu', gold: 2, first: 25, every: 18, min: 2, level: 3 },
     { id: 'eris', power: 4, hold: 300, ai: 'dieu', gold: 8, first: 20, every: 12, min: 2, level: 1 },
   ],
-  /* pails: the challenge of the two pails (js/pails.js) ; last: seconds a power that stays lit does stay lit. */
+  /* pails: the challenge of the jars (js/pails.js) ; unbroken: his pyramid cannot fall ; last: seconds a power that stays lit does stay lit. */
   /* feat: the challenge of the god (js/feats.js, FEATS) ; hold: also how long it lasts, for Ra and Anubis ; lit: his power never goes out ; own: the challenge strikes by itself. */
   khemet: [
-    { id: 'hapy', power: 3, pails: true, ai: 'dieu', gold: 1, first: 25, every: 45, last: 25, level: 1 },
+    { id: 'hapy', power: 3, pails: true, unbroken: true, ai: 'dieu', gold: 1, first: 25, every: 45, last: 25, level: 1 },
     { id: 'anubis', power: 2, feat: 'serments', hold: 300, ai: 'dieu', gold: 0, first: 25, every: 40, last: 22, level: 1, min: 2 },
     { id: 'sekhmet', power: 4, feat: 'biere', ai: 'dieu', gold: 0, lit: true, level: 1 },
     { id: 'osiris', power: 1, feat: 'crosse', ai: 'dieu', gold: 0, lit: true, level: 2 },
@@ -2120,6 +2120,8 @@ const QUESTS = {
    * goddesses: hera gold per second taken from Eris for the player, or tribute per second given to her ; athena might and guard: damage dealt by the player's creatures, taken by them and his Sanctuary, or wrath: damage dealt by those of Eris ; aphrodite charm: seconds during which the creatures of Eris up to `r` from each apple lay down their arms, or longer: seconds added to the quarrels. */
   jugement: { trial: 'eris', silent: true, gold: 450, first: 60, again: 30, r: 90, need: 12, easier: 3, needMin: 5, lose: 25, goddesses: { hera: { gold: 4, tribute: 1 }, athena: { might: 1.7, guard: 0.4, wrath: 1.1 }, aphrodite: { charm: 8, r: 220, longer: 2 } }, pieces: [{ id: 'pomme', stat: 'apple', n: 1, best: true }] },
   /* « Le temple d'Héliopolis » (js/lessons.js), against Ra. lessons: its pieces are learnt in the temple, one after the other, not won in games ; what they bring: FEATS.offrandes. */
+  /* « Le porteur d'eau » (js/lessons.js), against Hapy: one volunteer learns to carry water. What each lesson brings: js/pails.js. */
+  porteur: { trial: 'hapy', lessons: true, pieces: ['tenir', 'marcher', 'encaisser', 'mesurer'].map((id) => ({ id: id, stat: id, n: 1 })) },
   /* « La Maison de Vie » (js/lessons.js), against Osiris: learn to read. Each lesson opens one more inscription of his guard (FEATS.crosse). */
   ecriture: { trial: 'osiris', lessons: true, pieces: ['regard', 'sons', 'muets', 'cartouche'].map((id) => ({ id: id, stat: id, n: 1 })) },
   temple: { trial: 're', lessons: true, pieces: ['jardin', 'bassin', 'heures', 'service'].map((id) => ({ id: id, stat: id, n: 1 })) },
@@ -2137,13 +2139,24 @@ const LESSONS = {
   sons: { groups: [['r', 'n', 'm', 's'], ['ou', 'i', 't', 'p'], ['f', 'kh', 'b', 'k']], read: 12, again: 6 },
   muets: { want: 7, words: { chat: ['barque', 'aller'], chien: ['soleil', 'biere'], soleil: ['serpent', 'sortir'], sortir: ['lion', 'biere'], barque: ['chien', 'soleil'], biere: ['aller', 'chat'], serpent: ['barque', 'soleil'], lion: ['aller', 'barque'], aller: ['serpent', 'biere'] } },
   cartouche: { kings: [{ id: 'pepi', say: ['p', 'p', 'i'], keys: ['p', 'i', 't', 's'] }, { id: 'teti', say: ['t', 't', 'i'], keys: ['t', 'i', 'k', 'r'] }, { id: 'ounas', say: ['oun', 'i', 's'], keys: ['oun', 'i', 's', 'n'] }, { id: 'kheops', say: ['kh', 'ou', 'f', 'ou'], keys: ['kh', 'ou', 'f', 'k', 'r'] }] },
+  /* The water carrier. tenir: hold: s to keep the jar on the head ; lean: at the start (1: it falls), grow: how fast it leans further, push: what one gesture straightens, wind: [least, most] of a gust, every: s between two.
+   * marcher: road: [ground, length] in order ; ok: the pace each ground bears without a spill, top: the fastest ; speed: length per second and per pace ; slop, calm: how fast the water rocks above that pace, for each pace too many, and settles below it ; time: s to cross.
+   * encaisser: want: throws taken on bent knees, a miss takes one back ; bend, rest: s the knees stay bent, then before they bend again ; fly: s a ball stays in the air ; gap: s between two. mesurer: caps: the two jars, in litres ; rounds: what must be measured, one after the other. */
+  tenir: { hold: 15, start: 0.08, lean: 0.5, fall: 2.6, drag: 1.6, step: 2, ease: 14, wind: [0.7, 1.3], gust: 1.3, every: [0.5, 1.3], calm: 1 },
+  marcher: { road: [['dalle', 4], ['sable', 3], ['marche', 2.4], ['dalle', 4], ['sable', 3], ['marche', 2.4]], ok: { dalle: 3, sable: 2, marche: 1 }, top: 3, quick: 1.8, slow: 2.4, speed: 0.6, slop: 0.7, calm: 0.45, time: 34 },
+  encaisser: { want: 8, bend: 0.6, rest: 0.35, fly: [0.9, 1.9], gap: [0.5, 1.2] },
+  mesurer: { caps: [3, 5], rounds: [2, 1, 4] },
   service: { order: ['torche', 'encens', 'sceau', 'verrou', 'hymne', 'lin', 'huile', 'pas'], rounds: [3, 5, 8], show: 1.1 },
 };
 /* Players from before the trials lose the power of their starter deck ; this Sky card takes its place (js/decks.js). */
 const TRIAL_GIFT = { olympe: 'oly_limier.3', khemet: 'khe_chacal.3', asgard: 'asg_valkyrie.3', svarga: 'sva_vanara.3' };
-/* « Les jarres » (docs/20, js/pails.js): the volunteer and his two jars. who: his creature ; home, gap: from the Sanctuary, where the first pail stands, and between the two ; bank: from the middle of the river, where he fills them ; speed, hp, guard: his own, guard being the share of the damage he takes ;
- * work, pour: seconds to fill or empty at the river, to pour one into the other ; sets: [smaller pail, larger pail, measures to bring]: the first for whoever has not won yet, then one of the others, all three trips long. « à équilibrer » */
-const PAILS = { who: 'khe_bia', home: 62, gap: 26, bank: 34, speed: 14, hp: 500, guard: 0.5, work: 2, pour: 1.5, sets: [[3, 5, 4], [4, 7, 6], [5, 7, 4], [5, 8, 6]] };
+/* « Les jarres » (docs/20, js/pails.js): the volunteer and his two jars. who: his creature ; home, gap: from the Sanctuary, where the first pail stands, and between the two ; bank: from the middle of the river, where he fills them ; speed, swift, hp, guard: his own, swift once he has learnt to walk (QUESTS.porteur), guard being the share of the damage he takes ; gold: more at the start for each lesson learnt ;
+ * work, pour: seconds to fill or empty at the river, to pour one into the other ; sets: [smaller jar, larger jar, litres to bring]: the first for whoever has not won yet, then one of the others, all three trips long. « à équilibrer » */
+const PAILS = { who: 'khe_bia', home: 62, gap: 26, bank: 34, speed: 16, swift: 24, hp: 600, guard: 0.2, gold: 100, work: 2, pour: 1.5, sets: [[3, 5, 4], [4, 7, 6], [5, 7, 4], [5, 8, 6]] };
+/* « La jarre » (docs/20, js/pails.js): the same challenge before the quest, with one jar and any soldier. want, cap: what Hapy asks for and what the jar holds, in tenths of a litre ; bank: from the middle of the river ; altar: from his Sanctuary ; speed, guard: of the bearer, guard being the share of the damage he takes ;
+ * drop: tenths spilt at a blow, gap: seconds between two spills ; pour: seconds for the god to measure ; back: seconds before a fallen jar is home again.
+ * shape: no two jars are alike: least and most, in shares of its width, for the foot, the belly and the neck, and, in shares of its height, where the belly is. slide: the water follows the finger (part of the gap per second) ; sway, beat: how far the current moves it (part of the height), and how fast. « à équilibrer » */
+const JAR = { want: 40, cap: 60, bank: 34, altar: 112, speed: 16, guard: 0.5, drop: 1, gap: 0.8, pour: 2.5, back: 6, shape: { foot: [0.3, 0.6], belly: [0.88, 1], neck: [0.34, 0.6], at: [0.35, 0.62] }, slide: 5, sway: 0.022, beat: 1.9 };
 /* The deck the fortune teller gives a new player (docs/17 « Le premier deck », randomDeck in js/decks.js). tops: highest rank of each of its lineages ; ranks: cards of each rank, towers included: 20 of Earth (I, II) and 20 of Sky ;
  * base, tower: copies of each rank that a lineage and the tower get before chance shares out the rest. « à équilibrer » */
 const FIRST_DECK = { name: 'Premier tirage', tops: [6, 5, 4], ranks: [12, 8, 9, 7, 3, 1], base: [2, 1, 1, 1, 1, 1], tower: [2, 1, 1] };
@@ -3068,7 +3081,7 @@ const POWER_SFX = {
 /* Other powers and creature abilities with their own bank, played by the simulation when the effect lands (Sound.power). */
 const ABILITY_SFX = { tsunami: 'tsunami', shore: 'ts_arrivee', cri: 'cri_gorgones', petrify: 'petrify', aegis: 'egide', wall: 'mur' };
 /* Quests (docs/20): who arrives (id of the quest), then its steps. Generated banks only, and no synthesised fallback: silence is better. */
-const QUEST_SFX = { temple: ['codex_reveal', 0.45], ecriture: ['codex_reveal', 0.45], jugement: ['mj_vol', 0.6], egide: ['egide', 0.6], rame: ['evolve_surnaturel', 0.45], open: ['codex_reveal', 0.45], give: ['spawn', 0.5], plant: ['imp_rock', 0.55], won: ['win', 0.8], water: ['vj_eaux', 0.4] };
+const QUEST_SFX = { porteur: ['codex_reveal', 0.45], temple: ['codex_reveal', 0.45], ecriture: ['codex_reveal', 0.45], jugement: ['mj_vol', 0.6], egide: ['egide', 0.6], rame: ['evolve_surnaturel', 0.45], open: ['codex_reveal', 0.45], give: ['spawn', 0.5], plant: ['imp_rock', 0.55], won: ['win', 0.8], water: ['vj_eaux', 0.4] };
 
 /* Rank evolution (docs/07 §Audio): the bank follows the tier of the rank just reached (docs/03: 1-2, 3-4, 5-6, 7). */
 function evolveBank(rank) { const n = rankNum(rank || 1); return n >= 7 ? 'evolve_divin' : n >= 3 ? 'evolve_surnaturel' : 'evolve_mortel'; }

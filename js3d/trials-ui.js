@@ -86,6 +86,11 @@ const Trials3D = (function () {
     () => tr("Cette rame vous attend près de votre Sanctuaire, dans L'Arène. Une seule créature peut la porter, et elle aura les mains prises."),
     () => tr("Si elle tombe, la rame revient chez vous. Faites-la planter à temps : une autre créature qui passe pourra la saisir, et la porter plus loin."),
     () => tr("Quand on lui demandera ce qu'elle porte, la rame sera à vous. Faites de même face à Poséidon : ses vagues se brisent sur une rame plantée."),
+  ] }, porteur: { who: () => tr('Thot'), face: () => 'assets/ui/cards/artefact-thot.jpg', last: () => tr('Aller au temple'), lines: [
+    (held) => fill(tr('Je suis Thot, le scribe des dieux. J\'ai noté votre combat : {0} face à Hâpy, et pas une jarre juste.'), held),
+    () => tr('Vos soldats savent tenir une lance. Une jarre, c\'est autre chose : elle penche, elle déborde, et personne ne remplit quatre litres à l\'œil.'),
+    () => tr('À Héliopolis, un prêtre forme des porteurs d\'eau. Un volontaire vous attend déjà dans la cour.'),
+    () => tr('Tenir, marcher, encaisser, mesurer : apprenez-le-lui, puis retournez voir Hâpy.'),
   ] }, ecriture: { who: () => tr('Thot'), face: () => 'assets/ui/cards/artefact-thot.jpg', last: () => tr('Aller à la Maison de Vie'), lines: [
     (held) => fill(tr('Je suis Thot, le scribe des dieux. J\'ai noté votre combat : {0} face à Osiris, et beaucoup de lances brisées sur ses sphinx.'), held),
     () => tr('Regardez à leurs pieds. Il y a des stèles, et sur ces stèles, les mots qu\'ils attendent qu\'on leur dise.'),
@@ -128,8 +133,11 @@ const Trials3D = (function () {
   }
   /* « Le temple d'Héliopolis », against Ra (js3d/temple3d.js): what is learnt there, and the way in. */
   function templeQuest(id) {
-    const first = unveiled, l = QUESTS[id].pieces, n = MFQuests.count(id), reads = id === 'ecriture'; unveiled = false; const next = l.find((g) => !MFQuests.got(id, g));
-    return `<section class="mfm-quest is-one is-temple${first ? ' is-new' : ''}"><img src="assets/ui/menus/pretre.jpg" alt="" draggable="false"><div><h2>${esc(reads ? tr('La Maison de Vie') : tr("Le temple d'Héliopolis"))}</h2><p>${esc(reads ? (next ? tr('Un prêtre y enseigne les hiéroglyphes. À chaque leçon, votre volontaire lit une stèle de plus face à Osiris.') : tr('Vous lisez les hiéroglyphes. Votre volontaire comprend toutes les stèles d\'Osiris.')) : next ? tr('Un prêtre y enseigne comment on sert Rê. Chaque leçon vous aide contre lui.') : tr('Vous savez servir Rê. Vos quatre leçons vous aident contre lui.'))}</p></div>`
+    const first = unveiled, l = QUESTS[id].pieces, n = MFQuests.count(id); unveiled = false; const next = l.find((g) => !MFQuests.got(id, g));
+    const W = { porteur: [() => tr('Le porteur d\'eau'), () => tr('Un prêtre y forme votre volontaire à porter l\'eau. Chaque leçon vous aide face à Hâpy.'), () => tr('Votre volontaire ne renverse plus rien, et il sait mesurer. Allez voir Hâpy.')],
+      ecriture: [() => tr('La Maison de Vie'), () => tr('Un prêtre y enseigne les hiéroglyphes. À chaque leçon, votre volontaire lit une stèle de plus face à Osiris.'), () => tr('Vous lisez les hiéroglyphes. Votre volontaire comprend toutes les stèles d\'Osiris.')],
+      temple: [() => tr("Le temple d'Héliopolis"), () => tr('Un prêtre y enseigne comment on sert Rê. Chaque leçon vous aide contre lui.'), () => tr('Vous savez servir Rê. Vos quatre leçons vous aident contre lui.')] }[id];
+    return `<section class="mfm-quest is-one is-temple${first ? ' is-new' : ''}"><img src="assets/ui/menus/pretre.jpg" alt="" draggable="false"><div><h2>${esc(W[0]())}</h2><p>${esc(W[next ? 1 : 2]())}</p></div>`
       + `<ul><li${next ? '' : ' class="is-done"'}><b>${esc(fill(tr('Leçons apprises : {0} sur {1}'), n, l.length))}</b><span>${esc(next ? fill(tr('Prochaine leçon : {0}'), Temple3D.NAME[next.id]()) : tr('Le temple reste ouvert.'))}</span></li></ul><button type="button" class="mfm-play" data-act="temple">${esc(tr('Entrer au temple'))}</button></section>`;
   }
   function quest() {
@@ -143,11 +151,18 @@ const Trials3D = (function () {
   /* One line for the end screens: a piece just found, or how far the quest is. */
   function questLine(w) {
     if (!w.quest || !w.questId) return '';
-    if (QUESTS[w.questId].lessons) { const n = MFQuests.count(w.questId), all = QUESTS[w.questId].pieces.length; return n < all ? fill(w.questId === 'ecriture' ? tr('Maison de Vie, leçons apprises : {0} sur {1}') : tr("Temple d'Héliopolis, leçons apprises : {0} sur {1}"), n, all) : ''; }
+    if (QUESTS[w.questId].lessons) { const n = MFQuests.count(w.questId), all = QUESTS[w.questId].pieces.length; return n < all ? fill(w.questId === 'porteur' ? tr('Porteur d\'eau, leçons apprises : {0} sur {1}') : w.questId === 'ecriture' ? tr('Maison de Vie, leçons apprises : {0} sur {1}') : tr("Temple d'Héliopolis, leçons apprises : {0} sur {1}"), n, all) : ''; }
     if (w.questId === 'jugement') { const a = w.apple; return w.quest.length ? tr("La pomme d'or est à vous. Trois déesses la réclament.") : w.trial && w.trial.judged ? tr("Regagnez la pomme d'or dans L'Arène pour choisir une autre déesse.") : a && a.far > 0 ? tr("La pomme d'or vous a échappé. Éris la relancera à votre prochaine partie.") : ''; }
     if (w.questId === 'rame') { const o = w.oar; return w.quest.length ? tr("La Rame d'Ulysse est à vous : allez défier Poséidon.") : !o || !o.quest ? '' : o.far > 0 ? fill(tr("Rame d'Ulysse : portée sur {0} % du chemin"), Math.floor(o.far * 100)) : tr("La Rame d'Ulysse attend toujours près de votre Sanctuaire."); }
     if (!helps(QUESTS.egide.trial)) return '';
     return w.quest.length ? w.quest.map((g) => fill(tr("Égide d'Athéna, morceau trouvé : {0}"), PIECE[g.id][0]())).join(' · ') : MFQuests.count('egide') < QUESTS.egide.pieces.length ? fill(tr("Égide d'Athéna, morceaux trouvés : {0} sur {1}"), MFQuests.count('egide'), QUESTS.egide.pieces.length) : '';
+  }
+  /* What Hapy asks, and who carries it: any soldier, then the volunteer, then his two jars (js/pails.js). */
+  function jarGoals() {
+    const j = world.jar, p = world.pails, safe = tr('Sa pyramide ne peut pas être détruite.');
+    return (j ? [fill(tr('Apportez exactement {0} litres de son fleuve sur son autel, devant sa pyramide.'), j.want / 10), j.vol ? tr('Votre volontaire remplit la jarre à la rivière, à vue de nez, puis la porte à l\'autel. S\'il meurt, le défi est perdu.') : tr('Confiez la jarre à une de vos créatures : elle la remplit à la rivière, à vue de nez, puis la porte sur sa tête sans se battre.'),
+      j.steady ? tr('Les coups ne renversent plus une goutte. Mais si la mesure est fausse, le défi est perdu.') : tr('Chaque coup reçu fait tomber un peu d\'eau. Si la mesure est fausse, le défi est perdu.'), safe]
+      : [fill(tr('Apportez exactement {0} litres de son fleuve sur son autel, avec une jarre de {1} litres et une jarre de {2}.'), p.want, p.caps[0], p.caps[1]), tr('Votre volontaire porte une jarre à la rivière, pour la remplir ou la vider. De retour, il peut verser une jarre dans l\'autre.'), tr('Quand le compte est bon, envoyez-le à l\'autel. S\'il meurt, le défi est perdu.'), safe]).map((t) => [t]);
   }
   let root = null, els = {}, waiting = false, shown = '', line = '', seen = 0, charmed = 0;
 
@@ -179,22 +194,22 @@ const Trials3D = (function () {
       if (waiting) {
         const pw = FACTIONS[t.sky].powers[D.power];
         els.say.innerHTML = Tutorial.sheet({ who: W.god(), face: powerArt(pw), sub: tr('Défi des dieux') + (D.feat ? ' · ' + tr("version d'essai") : ''), title: pw.nom, board: t.judged ? `<p class="mft-ally"><b>${esc(fill(tr('{0} combat avec vous'), Judgement3D.who(t.judged.pick).name()))}</b> ${esc(Judgement3D.who(t.judged.pick).gives())}</p>` : '', next: tr('Commencer'), links: [['leave', tr('Revenir plus tard')]], text: W.text(),
-          goals: D.feat ? Feats3D.goals(D.feat) : D.pails ? [[fill(tr('Rapportez exactement {0} mesures de son fleuve, avec une jarre de {1} et une jarre de {2}.'), world.pails.want, world.pails.caps[0], world.pails.caps[1])], [tr('Un volontaire sans armes porte une jarre à la rivière, sur sa tête, pour la remplir ou la vider.')], [tr('De retour, il peut verser une jarre dans l\'autre. S\'il meurt, le défi est perdu.')]] : [[D.touch ? tr('Portez un seul coup à son Sanctuaire, avec une de vos créatures.') : fill(tr('Tenez {0} minutes sans perdre votre Sanctuaire.'), D.hold / 60)]] });
+          goals: D.feat ? Feats3D.goals(D.feat) : D.pails ? jarGoals() : [[D.touch ? tr('Portez un seul coup à son Sanctuaire, avec une de vos créatures.') : fill(tr('Tenez {0} minutes sans perdre votre Sanctuaire.'), D.hold / 60)]] });
         if (D.feat) { const at = els.say.querySelector('.mft-goals'), more = Feats3D.oaths(); if (more) at.insertAdjacentHTML('afterend', more); els.say.querySelector('.mft-next').disabled = !Feats3D.ready(); }
       }
     }
     if (waiting) return;
-    els.goal.classList.toggle('is-feat', !!D.feat);
+    els.goal.classList.toggle('is-feat', !!D.feat || !!world.jar);
     if (D.feat) {
       const L = Feats3D.line(world.feat), s = L[0] + '|' + L[1]; if (s !== line) { line = s; els.text.textContent = L[0]; els.next.textContent = L[1]; els.next.classList.remove('is-soon'); }
       els.goal.classList.remove('is-pails'); els.bar.style.transform = `scaleX(${Math.max(0, Math.min(1, L[2] || 0)).toFixed(3)})`; return;
     }
-    const left = D.pails ? fill(tr('Exactement {0} mesures'), world.pails.want) : D.touch ? tr('Frappez son Sanctuaire') : fill(tr('Tenez encore {0}'), clock(D.hold - t.t)), next = threat(t) + (t.judged ? ' · ' + Judgement3D.who(t.judged.pick).name() : '') + (t.aegis ? ' · ' + fill(tr('Égide : {0}'), t.aegis) : ''), sig2 = left + next;
+    const left = D.pails ? fill(tr('Exactement {0} litres sur l\'autel'), world.jar ? world.jar.want / 10 : world.pails.want) : D.touch ? tr('Frappez son Sanctuaire') : fill(tr('Tenez encore {0}'), clock(D.hold - t.t)), next = threat(t) + (t.judged ? ' · ' + Judgement3D.who(t.judged.pick).name() : '') + (t.aegis ? ' · ' + fill(tr('Égide : {0}'), t.aegis) : ''), sig2 = left + next;
     if (t.judged && (t.judged.charmed || 0) > charmed) { charmed = t.judged.charmed; if (charmed === 1) { toast(tr('Aphrodite charme les troupes d\'Éris : elles baissent les armes !')); MFUI.toastT = 4; } }
     if (t.aegis < seen) toast(tr("L'Égide renvoie la foudre !")); seen = t.aegis;
     if (sig2 !== line) { line = sig2; els.text.textContent = left; els.next.textContent = next; els.next.classList.toggle('is-soon', !t.seeks && t.strike <= SOON); }
-    els.goal.classList.toggle('is-pails', !!D.pails);
-    els.bar.style.transform = `scaleX(${(D.pails ? 0 : D.touch ? t.near || 0 : Math.min(1, t.t / D.hold)).toFixed(3)})`;
+    els.goal.classList.toggle('is-pails', !!world.pails);
+    els.bar.style.transform = `scaleX(${(D.pails ? Pails3D.far() : D.touch ? t.near || 0 : Math.min(1, t.t / D.hold)).toFixed(3)})`;
   }
 
   /* --- Menu page: one sky at a time, a card per trial, then the powers whose god has no trial yet --- */

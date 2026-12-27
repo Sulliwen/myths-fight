@@ -169,7 +169,7 @@ function backOrCancel() {
   if (!MFUI.aim && Cards3D.cancel()) return true;   // carte saisie → retour en main
   if (MFUI.mode === 'play' && DivineUI.back()) return true;   // pouvoir en main, puis pioche divine ouverte
   if (MFUI.aim) { MFUI.aim = null; return true; }   // orientation en cours → on relâche l'emplacement, la pose continue
-  if (Oar3D.stop() || Feats3D.stop()) return true;
+  if (Oar3D.stop() || Feats3D.stop() || Pails3D.stop()) return true;
   if (MFUI.placing) { cancelPlacing(); return true; }
   if (MFUI.abilityMode !== null) { MFUI.abilityMode = null; return true; }
   if (MFUI.pull) { MFUI.pull = null; return true; }   // stretch let go, still aiming
@@ -222,6 +222,7 @@ function doubleTapNow3D() { return isDoubleTap(MFUI, MFUI.mx, MFUI.my, DOUBLE_TA
 // `dbl` : ce contact est le second d'un double clic sur une entité → il ne doit PAS cliquer la fiche que le premier vient d'ouvrir.
 function handlePrimaryTap(dbl) {
   if (MFUI.mode !== 'play') return;   // menus : HTML au-dessus du canvas (js/menu-ui.js)
+  if (Pails3D.aiming()) { Pails3D.tap(); return; }   // the jar of Hapy, to entrust (js3d/pails3d.js)
   if (Feats3D.catches()) { Feats3D.tap(); return; }   // the challenge of a god (js3d/feats3d.js)
   if (Oar3D.aiming()) { if (!hitButtons(MFUI.mx, MFUI.my)) Oar3D.tap(); return; }   // the oar of Odysseus, to entrust (js3d/oar3d.js)
   if (!MFUI.placing && MFUI.divineMode === null && MFUI.abilityMode === null && !Cards3D.busy() && Oar3D.tapOar()) return;   // planted, to take further
@@ -304,7 +305,7 @@ const Marquee3D = { pending: false, drag: false, dbl: false, x0: 0, y0: 0, x1: 0
 function marquee3DActive() { return Marquee3D.drag; }
 function cancelMarquee3D() { Marquee3D.pending = false; Marquee3D.drag = false; }
 function marqueeArmable3D() {
-  return MFUI.mode === 'play' && !Cards3D.busy() && !Harmony3D.busy() && !Oar3D.aiming() && !Feats3D.catches() && !MFUI.placing && MFUI.divineMode === null && MFUI.abilityMode === null;
+  return MFUI.mode === 'play' && !Cards3D.busy() && !Harmony3D.busy() && !Oar3D.aiming() && !Feats3D.catches() && !Pails3D.aiming() && !MFUI.placing && MFUI.divineMode === null && MFUI.abilityMode === null;
 }
 function resolveMarquee3D() {
   const r = { x0: Math.min(Marquee3D.x0, Marquee3D.x1), y0: Math.min(Marquee3D.y0, Marquee3D.y1), x1: Math.max(Marquee3D.x0, Marquee3D.x1), y1: Math.max(Marquee3D.y0, Marquee3D.y1) };
@@ -355,7 +356,7 @@ hud.addEventListener('mousedown', e => {
   handlePrimaryTap();
 });
 hud.addEventListener('dragstart', e => e.preventDefault());
-hud.addEventListener('contextmenu', e => { e.preventDefault(); if (Marquee3D.pending) { cancelMarquee3D(); return; } if (MFUI.pull) MFUI.pull = null; else if (MFUI.aim) MFUI.aim = null; else if (Harmony3D.cancel() || Oar3D.stop() || Feats3D.stop() || Cards3D.cancel()) return; else if (MFUI.placing) cancelPlacing(); else if (MFUI.abilityMode !== null) MFUI.abilityMode = null; else if (MFUI.divineMode !== null) MFUI.divineMode = null; });
+hud.addEventListener('contextmenu', e => { e.preventDefault(); if (Marquee3D.pending) { cancelMarquee3D(); return; } if (MFUI.pull) MFUI.pull = null; else if (MFUI.aim) MFUI.aim = null; else if (Harmony3D.cancel() || Oar3D.stop() || Feats3D.stop() || Pails3D.stop() || Cards3D.cancel()) return; else if (MFUI.placing) cancelPlacing(); else if (MFUI.abilityMode !== null) MFUI.abilityMode = null; else if (MFUI.divineMode !== null) MFUI.divineMode = null; });
 hud.addEventListener('wheel', e => {
   e.preventDefault();
   if (Cards3D.wheel(e.deltaY > 0 ? 1 : -1)) return;   // carte tenue : la molette oriente la façade

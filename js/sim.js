@@ -2378,6 +2378,7 @@ function isRangedHit(attack, attacker) {
 function twilight(world) { return world.sandbox ? 0 : Math.max(0, (world.t - CFG.twilight.start) / 60); }
 function damage(world, target, amount, attack, attacker) {
   if (target.dead || target.hp <= 0) return;
+  if (target.unbroken) return true;   // the pyramid of Hapy (js/trials.js)
   if (boonHolds(world, target, attack)) return true;   // Brahma: as if parried
   if ((target.creatureId || target.kind === 'sanctuaire') && world.players && world.players[target.side].guard) amount *= world.players[target.side].guard;   // Athena, chosen in the Judgement
   if (world.feat) { amount *= featHurt(world, target, attacker); if (!(amount > 0)) return true; }   // the challenge of a god (js/feats.js)

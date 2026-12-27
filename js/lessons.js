@@ -1,6 +1,6 @@
 /* =====================================================================
  * Myths Fight — lessons.js
- * The lessons of the temple of Heliopolis (docs/20): the service of Ra (« Le temple d'Héliopolis »), and the hieroglyphs, against Osiris (« La Maison de Vie »). Small games, played outside of any match.
+ * The lessons of the temple of Heliopolis (docs/20): the jar on the head, against Hapy (« Le porteur d'eau »), the hieroglyphs, against Osiris (« La Maison de Vie »), and the service of Ra (« Le temple d'Héliopolis »). Small games, played outside of any match.
  * One entry of LESSON_RULES per lesson: start(L, K, rng), step(L, K, dt), act(L, K, what, id). L is the state ; L.done: it is learnt ; L.word: what just happened, for the priest ({ k, n, … }, n counts).
  * No drawing, no input, no clock, no Math.random: the screen gives them. Numbers: LESSONS (js/data.js). Screen, words and place: js3d/temple3d.js.
  * ===================================================================== */
@@ -8,6 +8,50 @@ function lessonSay(L, k, own) { L.word = Object.assign({ k: k, n: L.word ? L.wor
 function lessonMix(rng, list) { const l = list.slice(); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; }
 
 const LESSON_RULES = {
+  /* THE JAR ON THE HEAD. It falls to one side as a stick held up on the palm would, and the wind pushes it: he must step under it. x: where he stands, to: where the hand of the player leads him, j: where the mouth of the jar is, all from -1 to 1 ; a: how far it leans, at 1 (or -1) it falls. Nothing moves before the first gesture (on). */
+  tenir: {
+    start(L, K, rng) { L.rng = rng; this.again(L, K); },
+    again(L, K) { L.on = false; L.t = L.x = L.to = L.v = 0; L.j = (L.rng() < 0.5 ? -1 : 1) * K.start; L.a = L.j / K.lean; L.wind = K.calm + this.next(L, K); L.gust = 0; L.blow = 0; },
+    next: (L, K) => K.every[0] + L.rng() * (K.every[1] - K.every[0]),
+    step(L, K, dt) {
+      if (!L.on) return; const d = L.to - L.x, m = K.step * dt; L.x += Math.max(-m, Math.min(m, d * Math.min(1, K.ease * dt)));
+      if (L.gust > 0) { if ((L.gust -= dt) <= 0) { L.gust = 0; L.wind = this.next(L, K); } } else if ((L.wind -= dt) <= 0) { L.gust = K.gust; L.blow = (L.rng() < 0.5 - 0.4 * L.j ? 1 : -1) * (K.wind[0] + L.rng() * (K.wind[1] - K.wind[0])); }   // the wind rather blows towards the middle: he has no more room at the edges
+      const push = L.gust > 0 ? L.blow * Math.sin(Math.PI * L.gust / K.gust) ** 2 : 0;   // a gust rises, then dies down: never a jolt
+      L.v += (K.fall * (L.j - L.x) - K.drag * L.v + push) * dt; L.j += L.v * dt; L.a = (L.j - L.x) / K.lean;
+      if (Math.abs(L.a) >= 1) { this.again(L, K); lessonSay(L, 'fell'); } else if ((L.t += dt) >= K.hold) L.done = true;
+    },
+    act(L, K, what, id) { const x = +id; if (what !== 'lead' || !Number.isFinite(x)) return ''; L.on = true; L.to = Math.max(-1, Math.min(1, x)); return 'lead'; },
+  },
+  /* THE WALK. Three grounds, each with the pace it bears: faster, the water rocks (slosh, 1: it spills) ; too slow, the time runs out. He walks faster and faster as long as the player presses, and slows down when he lets go. */
+  marcher: {
+    start(L, K) { L.all = K.road.reduce((s, r) => s + r[1], 0); this.again(L); }, again(L) { L.on = L.push = false; L.x = L.pace = L.slosh = L.t = 0; },
+    ground(K, x) { for (const [g, n] of K.road) { if (x < n) return g; x -= n; } return K.road[K.road.length - 1][0]; },
+    step(L, K, dt) {
+      if (!L.on) return; L.pace = Math.max(0, Math.min(K.top, L.pace + (L.push ? K.quick : -K.slow) * dt));
+      const over = L.pace - K.ok[this.ground(K, L.x)]; L.t += dt; L.x += L.pace * K.speed * dt; L.slosh = Math.max(0, L.slosh + (over > 0 ? over * K.slop : -K.calm) * dt);
+      if (L.slosh >= 1) { this.again(L); lessonSay(L, 'slip'); } else if (L.x >= L.all) L.done = true; else if (L.t >= K.time) { this.again(L); lessonSay(L, 'slow'); }
+    },
+    act(L, K, what, id) { const p = id === '1'; if (what !== 'hold' || p === L.push) return ''; L.push = p; if (p) L.on = true; return 'hold'; },
+  },
+  /* THE BLOWS. Balls come from the left or from the right, some faster than others: the knees must be bent when they strike, and they do not stay bent. */
+  encaisser: {
+    start(L, K, rng) { Object.assign(L, { rng: rng, good: 0, ball: null, wait: 1, bend: 0, rest: 0 }); },
+    step(L, K, dt) {
+      if (L.bend > 0) { if ((L.bend -= dt) <= 0) { L.bend = 0; L.rest = K.rest; } } else if (L.rest > 0) L.rest = Math.max(0, L.rest - dt); const b = L.ball, r = (l) => l[0] + L.rng() * (l[1] - l[0]);
+      if (!b) { if ((L.wait -= dt) <= 0) L.ball = { from: L.rng() < 0.5 ? 'g' : 'd', t: 0, all: r(K.fly) }; return; }
+      if ((b.t += dt) < b.all) return; L.ball = null; L.wait = r(K.gap); if (L.bend > 0) { if (++L.good >= K.want) L.done = true; lessonSay(L, 'held'); } else { L.good = Math.max(0, L.good - 1); lessonSay(L, 'spilt'); }
+    },
+    act(L, K, what) { if (what !== 'bend' || L.bend > 0 || L.rest > 0) return ''; L.bend = K.bend; return 'bend'; },
+  },
+  /* THE MEASURE. Two jars and the pool: fill to the brim, empty, or pour one into the other, until one holds what the priest asks for. The same moves as against Hapy (js/pails.js). right: the jar that holds it, -1 for none ; everything then stays as it is until the player goes on ('next'). */
+  mesurer: {
+    start(L) { L.round = 0; L.hold = [0, 0]; L.right = -1; }, step() {},
+    act(L, K, what, id) {
+      const i = +id, j = 1 - i, h = L.hold, C = K.caps; if (L.right >= 0) { if (what !== 'next') return ''; L.right = -1; if (++L.round >= K.rounds.length) L.done = true; else L.hold = [0, 0]; return 'next'; } if (i !== 0 && i !== 1) return '';
+      if (what === 'fill' && h[i] < C[i]) h[i] = C[i]; else if (what === 'empty' && h[i]) h[i] = 0; else if (what === 'pour' && h[i] && h[j] < C[j]) { const n = Math.min(h[i], C[j] - h[j]); h[i] -= n; h[j] += n; } else return '';
+      L.right = h.indexOf(K.rounds[L.round]); return L.right < 0 ? what : lessonSay(L, 'right');
+    },
+  },
   /* THE GARDEN. The scroll of Ramesses III is open for a few seconds, then one gathers by heart. A thing that is not on it opens the scroll again. */
   jardin: {
     start(L, K, rng) { Object.assign(L, { list: lessonMix(rng, K.good), got: [], open: K.read, wrong: 0 }); },
