@@ -2057,7 +2057,7 @@ const LINEAGE_SKILLS = (function () {
  * first, every: seconds before his first strike, then between two ; min: creatures it takes to be worth one ; level: of his power at the start, one more every `grow` seconds. */
 const TRIALS = {
   olympe: [
-    { id: 'zeus', power: 0, hold: 300, ai: 'dieu', gold: 3, first: 30, every: 15, min: 2, level: 3, grow: 45 },
+    { id: 'zeus', power: 0, feat: 'renvoi', unbroken: true, ai: 'dieu', gold: 0, own: true, min: 2, level: 3 },
     { id: 'poseidon', power: 3, touch: true, ai: 'dieu', gold: 2, first: 25, every: 18, min: 2, level: 3 },
     { id: 'eris', power: 4, hold: 300, ai: 'dieu', gold: 8, first: 20, every: 12, min: 2, level: 1 },
   ],
@@ -2096,7 +2096,12 @@ const TRIALS = {
  * pluies: want: rains ; r, need: size of the hill, creatures that carry it ; crush: share of life lost under it. feux: fires, in order ; starve: seconds each lasts when given nothing ; grow: radius won with each meal ; hearth: of the first, from the Sanctuary ; gorge, digest: helpings of butter that make it ill, and what it digests per second ; price, pour: gold for one, seconds between two.
  * danses: lead: silence before the count ; beats: seconds between the beats of each dance ; veil: the one without the ring ; count: drum strokes that give the pace before the first beat ; r, step, least, most: the flames ; dps. promesse: lo, hi: where ground may be given ; time: to choose ; stand: to last afterwards.
  * formes: forms: their armour ; weapons: [name, type of attack], in the order of the Devi Mahatmya ; at, hp, guard: the champion ; faster: seconds less after each one held ; wound, heal: share of life. voeu: vows: [place, hour] ; hours: day, dusk, night, dawn ; river, bank: from its middle ; every: between two provocations. */
+/* renvoi: want: bolts sent back on his altar ; altar: from his Sanctuary ; home: from the player's, where the shield waits ; back: s before a lost shield is home again ; speed, guard: of the bearer, guard being the share of the blows he takes, with bronze and with the Aegis ;
+ *   first, every: s between two bolts ; warn: s between the sign and the bolt, before and after the first lesson ; raise: s before the bolt when the shield can be turned ; lock: s before it when the place no longer moves ; r: how close to the bolt the bearer must be ;
+ *   from: the side the bolt comes from, in degrees from straight up ; out: the way to the altar, from the river and from close by ; ok: degrees of error the altar forgives ; reach: how far from the river a bolt still carries to the altar, by lessons learnt, -1 from anywhere ; ease: how fast the shield follows the hand ; sway, beat: how far bronze shakes, how fast ; burn: share of his life the bolt costs the bearer of the Aegis when it is missed ;
+ *   stone: s of petrification on the way of a bolt sent back, after the last lesson ; gold: more at the start for each lesson. */
 const FEATS = {
+  renvoi: { want: 3, altar: 112, home: 50, back: 6, speed: 18, guard: [0.5, 0.25], first: 25, every: 13, warn: [3.5, 7], raise: 3.5, lock: 1.2, r: 30, from: [-40, 25], out: [80, 58], ok: 9, reach: [0, 0, 0, 0, -1], ease: 9, sway: 5, beat: 2.3, burn: 0.35, gold: 100, stone: { durMortel: 5, durMythique: 4, durLegendaire: 3, slowLegendaire: 0.5 } },
   offrandes: { altar: 140, reach: 14, side: 34, bank: 34, basket: 4, tray: [2, 3], soldier: 2, pure: 8, incense: 11, guard: 0.5, meal: 0.3, calm: 0.8, gold: 100, sun: [0, 1, 0], good: ['dattes', 'figues', 'raisin', 'lotus', 'papyrus', 'miel'], scents: ['resine', 'myrrhe', 'kyphi'],
     wild: { kinds: ['dattes', 'lotus', 'papyrus', 'laitue', 'poisson'], wet: ['lotus', 'papyrus', 'poisson'], first: 4, every: 6, last: 30, max: 5, lo: 120, hi: 400, bank: 90, gap: 26 }, grove: { kinds: ['dattes', 'figues', 'raisin', 'lotus', 'miel'], first: 3, ripe: 20, from: 44, gap: 26 },
     who: { ref: 'khe_bia', home: 50, hp: 500, speed: 22, guard: 0.12, bath: 4, stain: 0.35, wait: 12 } },
@@ -2114,10 +2119,10 @@ const FEATS = {
     weapons: [['trident', 'perce'], ['disque', 'tranchant'], ['lance', 'perce'], ['arc', 'perce'], ['foudre', 'magie'], ['baton', 'contondant'], ['epee', 'tranchant'], ['hache', 'tranchant']] },
   voeu: { who: 'sva_rakshasa', rank: 4, hp: 380, hours: [26, 12, 20, 12], river: 26, bank: 60, every: 5, vows: [['riviere', 'crepuscule'], ['rive', 'crepuscule'], ['riviere', 'nuit'], ['rive', 'nuit']] },
 };
-/* « L'Égide d'Athéna » (docs/20, js/quests.js): the quest that lets a beginner beat Zeus. pieces: what each one asks, `n` in all, or in a single game (`best`) ; what every
- * piece brings against him: `strikes` turned back on his own army, and `gold` at the start. « à équilibrer » */
+/* « L'Égide d'Athéna » (docs/20, js/quests.js, js/lessons-olympe.js): the quest that lets a beginner beat Zeus, learnt in Delphi. pieces: what each one asks, `n` in all, or in a single game (`best`).
+ * What each one brings against him: FEATS.renvoi. « à équilibrer » */
 const QUESTS = {
-  egide: { trial: 'zeus', strikes: 7, gold: 50, pieces: [{ id: 'peau', stat: 'kills', n: 100 }, { id: 'serpents', stat: 'towers', n: 3 }, { id: 'meduse', stat: 'rank', n: 3, best: true }] },
+  egide: { trial: 'zeus', lessons: true, place: 'delphes', pieces: ['guetter', 'tisser', 'reflet', 'meduse'].map((id) => ({ id: id, stat: id, n: 1 })) },
   /* « La Rame d'Ulysse » (js/oar.js), against Poseidon. home: from the Sanctuary, where the oar waits ; foot: from the enemy Sanctuary, where it is delivered: the edge of the enemy's camp ; nearer: added after each game in which it was carried and lost, up to footMax: the people come to meet it ; guard: share of the damage its bearer takes ; reach: how close a creature must be to take it once planted ;
    * river: half width ; hp: once planted ; splash: the wave that breaks falls back on the creatures of the god, up to `r` from the oar: share of their life, seconds of stun ; gold: more at the start of the trial. */
   rame: { trial: 'poseidon', gold: 300, home: 60, foot: 230, nearer: 60, footMax: 410, guard: 0.5, reach: 60, river: 26, hp: 900, splash: { r: 110, hurt: 1, stun: 2 }, pieces: [{ id: 'rame', stat: 'oar', n: 1, best: true }] },
@@ -2125,11 +2130,12 @@ const QUESTS = {
    * goddesses: hera gold per second taken from Eris for the player, or tribute per second given to her ; athena might and guard: damage dealt by the player's creatures, taken by them and his Sanctuary, or wrath: damage dealt by those of Eris ; aphrodite charm: seconds during which the creatures of Eris up to `r` from each apple lay down their arms, or longer: seconds added to the quarrels. */
   jugement: { trial: 'eris', silent: true, gold: 450, first: 60, again: 30, r: 90, need: 12, easier: 3, needMin: 5, lose: 25, goddesses: { hera: { gold: 4, tribute: 1 }, athena: { might: 1.7, guard: 0.4, wrath: 1.1 }, aphrodite: { charm: 8, r: 220, longer: 2 } }, pieces: [{ id: 'pomme', stat: 'apple', n: 1, best: true }] },
   /* « Le temple d'Héliopolis » (js/lessons.js), against Ra. lessons: its pieces are learnt in the temple, one after the other, not won in games ; what they bring: FEATS.offrandes. */
+  /* place: where its lessons are taught, a page of its own (LessonPlaces, js/menu-ui.js). */
   /* « Le porteur d'eau » (js/lessons.js), against Hapy: one volunteer learns to carry water. What each lesson brings: js/pails.js. */
-  porteur: { trial: 'hapy', lessons: true, pieces: ['tenir', 'marcher', 'encaisser', 'mesurer'].map((id) => ({ id: id, stat: id, n: 1 })) },
+  porteur: { trial: 'hapy', lessons: true, place: 'temple', pieces: ['tenir', 'marcher', 'encaisser', 'mesurer'].map((id) => ({ id: id, stat: id, n: 1 })) },
   /* « La Maison de Vie » (js/lessons.js), against Osiris: learn to read. Each lesson opens one more inscription of his guard (FEATS.crosse). */
-  ecriture: { trial: 'osiris', lessons: true, pieces: ['regard', 'sons', 'muets', 'cartouche'].map((id) => ({ id: id, stat: id, n: 1 })) },
-  temple: { trial: 're', lessons: true, pieces: ['jardin', 'bassin', 'heures', 'service'].map((id) => ({ id: id, stat: id, n: 1 })) },
+  ecriture: { trial: 'osiris', lessons: true, place: 'temple', pieces: ['regard', 'sons', 'muets', 'cartouche'].map((id) => ({ id: id, stat: id, n: 1 })) },
+  temple: { trial: 're', lessons: true, place: 'temple', pieces: ['jardin', 'bassin', 'heures', 'service'].map((id) => ({ id: id, stat: id, n: 1 })) },
 };
 /* The four lessons (js/lessons.js), « à équilibrer ». jardin: good: on the list of Ra ; wrong: not on it ; read, again: s the scroll stays open, at first and after a mistake.
  * bassin: day: s a day lasts, at least and at most ; days: of purity ; late: days one may stay too long before the service begins ; razor: days in a row without it that spoil everything.
@@ -2153,6 +2159,14 @@ const LESSONS = {
   encaisser: { start: 0.08, lean: 0.5, fall: 2.6, drag: 1.6, step: 2, ease: 14, calm: 1.2, wind: [0.15, 0.3], gust: 1.3, every: [0.6, 1.4], hit: 6.5, shock: 0.5, soak: 0.95, squat: 8, slow: 0.6, tire: 0.8, breath: 0.6, back: 0.3, first: 0.8, both: 0.4, arm: 0.5,
     series: [{ n: 4, fly: [1.2, 1.9], gap: [1.8, 2.5], pair: 0, feint: 0 }, { n: 6, fly: [0.8, 1.5], gap: [1.4, 2.1], pair: 0, feint: 0.4 }, { n: 8, fly: [0.7, 1.9], gap: [1.3, 1.9], pair: 0.35, feint: 0.2 }] },
   mesurer: { caps: [3, 5], rounds: [2, 1, 4] },
+  /* The lessons of Delphi, against Zeus (js/lessons-olympe.js). guetter: rounds: all: s before the bolt, decoys: flickers meanwhile ; flick, top: how long one lasts, how bright it gets ; rest: s of darkness in between.
+   * tisser: rows: one letter for each bead, h: pass above it, b: below ; swing: how far they swing, beat: how fast ; r: how much room a bead needs ; speed: of the wool, flat: how much a step up or down counts.
+   * reflet: hold: s of light on the tripod, lose: s lost per second off it ; ok: degrees of error ; rounds: sun, way: degrees, drift: of the sun, cloud: s between two clouds.
+   * meduse: pace: share of the way per second ; sway: how far she drifts, at first and at the end, in radii of the ring ; grace: s out of the ring ; marks: where one starts again from ; blow: how close to the middle she must be for the blow ; soft: s before she really moves. */
+  guetter: { clouds: 5, rounds: [{ all: 6, decoys: 2 }, { all: 5.5, decoys: 4 }, { all: 5, decoys: 6 }, { all: 4.5, decoys: 7 }, { all: 4, decoys: 8 }], flick: [0.8, 1.5], top: [0.35, 0.8], rest: 1.2 },
+  tisser: { rows: [{ beads: 'hbhbhb' }, { beads: 'hhbbhhbb' }, { beads: 'hbbhbhhb', swing: 0.25 }, { beads: 'bhbhhbbhb', swing: 0.4 }], r: 0.17, beat: 1.5, speed: 0.5, flat: 0.22 },
+  reflet: { hold: 2, lose: 0.4, ok: 8, ease: 9, beat: 0.7, rounds: [{ sun: -40, way: 82 }, { sun: -15, way: 60 }, { sun: -35, way: 74, drift: 14 }, { sun: -25, way: 52, drift: 10, cloud: 4 }, { sun: -30, way: 82, drift: 22, cloud: 3.4 }] },
+  meduse: { pace: 0.045, sway: [1, 1.8], beat: 0.8, soft: 2, ease: 12, grace: 0.9, marks: [0.35, 0.7, 1], blow: 0.55, reach: 5 },
   service: { order: ['torche', 'encens', 'sceau', 'verrou', 'hymne', 'lin', 'huile', 'pas'], rounds: [3, 5, 8], show: 1.1 },
 };
 /* Players from before the trials lose the power of their starter deck ; this Sky card takes its place (js/decks.js). */
@@ -3088,7 +3102,7 @@ const POWER_SFX = {
 /* Other powers and creature abilities with their own bank, played by the simulation when the effect lands (Sound.power). */
 const ABILITY_SFX = { tsunami: 'tsunami', shore: 'ts_arrivee', cri: 'cri_gorgones', petrify: 'petrify', aegis: 'egide', wall: 'mur' };
 /* Quests (docs/20): who arrives (id of the quest), then its steps. Generated banks only, and no synthesised fallback: silence is better. */
-const QUEST_SFX = { porteur: ['codex_reveal', 0.45], temple: ['codex_reveal', 0.45], ecriture: ['codex_reveal', 0.45], jugement: ['mj_vol', 0.6], egide: ['egide', 0.6], rame: ['evolve_surnaturel', 0.45], open: ['codex_reveal', 0.45], give: ['spawn', 0.5], plant: ['imp_rock', 0.55], won: ['win', 0.8], water: ['vj_eaux', 0.4] };
+const QUEST_SFX = { porteur: ['codex_reveal', 0.45], temple: ['codex_reveal', 0.45], ecriture: ['codex_reveal', 0.45], jugement: ['mj_vol', 0.6], egide: ['egide', 0.6], rame: ['evolve_surnaturel', 0.45], open: ['codex_reveal', 0.45], give: ['spawn', 0.5], plant: ['imp_rock', 0.55], won: ['win', 0.8], water: ['vj_eaux', 0.4], stone: ['petrify', 0.6] };
 
 /* Rank evolution (docs/07 §Audio): the bank follows the tier of the rank just reached (docs/03: 1-2, 3-4, 5-6, 7). */
 function evolveBank(rank) { const n = rankNum(rank || 1); return n >= 7 ? 'evolve_divin' : n >= 3 ? 'evolve_surnaturel' : 'evolve_mortel'; }
@@ -3561,7 +3575,7 @@ const Sound = (function () {
     curFaction = faction || curFaction;
     if (!ensure() || ac.state !== 'running') return;    // attend le 1er geste utilisateur (resume)
     let want = null;
-    if (mode === 'menu' || mode === 'faction' || mode === 'multi' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext' || mode === 'defis' || mode === 'sandbox' || mode === 'profil' || mode === 'empyree' || mode === 'compte' || mode === 'admin') want = 'menu';
+    if (mode === 'menu' || mode === 'faction' || mode === 'multi' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext' || mode === 'defis' || mode === 'sandbox' || mode === 'profil' || mode === 'empyree' || mode === 'compte' || mode === 'admin' || mode === 'delphes') want = 'menu';
     else if (mode === 'decks' || mode === 'collection' || mode === 'lignee' || mode === 'lots' || mode === 'ways' || mode === 'loot') want = 'decks';
     else if (mode === 'temple') want = 'temple';
     else if (mode === 'play' || mode === 'pause') want = TRACKS[faction] ? faction : 'olympe';

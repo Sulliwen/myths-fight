@@ -1,6 +1,6 @@
 /* =====================================================================
  * Myths Fight — feats.js
- * The challenges of Khemet, Asgard and Svarga (docs/20 « Les défis des trois autres ciels »): in each trial the god asks for one thing of his own,
+ * The challenges of Zeus (docs/20 « La foudre renvoyée »), then of Khemet, Asgard and Svarga (docs/20 « Les défis des trois autres ciels »): in each trial the god asks for one thing of his own,
  * taken from his myth, on top of a real game. One entry of FEAT_RULES per challenge: start, step (every step of the trial, before updateWorld: 'won', 'lost' or ''),
  * act (what the player asks, order `feat`, js/orders.js), and, if needed, hurt (share of a blow that goes through), died (a creature has just fallen), given (sacrificed by its owner).
  * State: world.feat. Deterministic simulation only: no drawing, no input. Numbers: FEATS (js/data.js). Screens: js3d/feats3d.js, js3d/trials-ui.js.
@@ -34,6 +34,57 @@ function featGround(F) { const K = FEATS.promesse, cuts = F.steps.map((s) => [s.
 function featFits(F, x, r) { return featGround(F).some((g) => x - r >= g[0] - 0.5 && x + r <= g[1] + 0.5); }
 
 const FEAT_RULES = {
+  /* ZEUS. His lightning falls on the player's troops, and has to be sent back on his altar, `want` times. One of them bears a polished shield ; when the bolt is about to fall on him, the player turns it:
+   * light leaves a mirror on the other side of its normal, so the shield must look halfway between the cloud and the altar. Angles: degrees from straight up, positive towards the god.
+   * `help`: lessons learnt in Delphi (docs/20), in this order: 1 the watch (the place shows, long before the bolt), 2 the weaving (the Aegis: its bearer lives, and it does not shake), 3 the reflection (the way of the bolt shows), 4 Medusa (it carries from anywhere on the road, and whoever it passes over turns to stone).
+   * F.at, the shield: 'home' → 'held' → 'gone'. F.bolt: the next one: u, whom he aims at, x, left, from. F.aim: where the hand leads the shield ; F.turn: where it looks. */
+  renvoi: {
+    start(world, F, again, help) {
+      const K = FEATS.renvoi, me = world.players.left; Object.assign(F, { help: again ? 4 : help || 0, back: 0, altar: world.players.right.sanctuaire.x - K.altar, home: me.sanctuaire.x + K.home, at: 'home', who: null, stay: false, chase: false, left: 0, bolt: null, next: K.first, seeks: false, aim: 0, turn: 0, shot: null }); me.gold += K.gold * F.help;
+    },
+    aegis: (F) => F.help >= 2, takes: (u) => !!u && !u.dead && u.side === 'left' && !!u.creatureId && !u.type && !u.spectral && !u.bears,
+    /* The way from the bearer to the altar, and where a bolt goes once it has met the shield. */
+    way(F, x) { const K = FEATS.renvoi, k = clamp((x - MAP_W / 2) / (F.altar - MAP_W / 2), 0, 1); return K.out[0] + (K.out[1] - K.out[0]) * k; },
+    sent: (F) => 2 * F.turn - F.bolt.from,
+    /* From here on, a bolt sent back carries as far as the altar. */
+    from(F) { const d = FEATS.renvoi.reach[F.help]; return d < 0 ? 0 : MAP_W / 2 - d; },
+    /* The bolt is about to fall on the shield: the player's hand is on it. */
+    raised(F) { const K = FEATS.renvoi, o = F.bolt, u = F.who; return !!o && !!u && o.left <= K.raise && Math.abs(u.x - o.x) <= K.r; },
+    step(world, F, dt) {
+      const K = FEATS.renvoi; if (F.shot && (F.shot.t += dt) > 1.6) F.shot = null;
+      if (F.at === 'gone' && (F.left -= dt) <= 0) { F.at = 'home'; featNews(F, 'shield'); }
+      if (F.who && (F.who.dead || !world.units.includes(F.who))) { F.who = null; F.at = 'gone'; F.left = K.back; F.chase = false; featNews(F, 'bearer'); }
+      if (F.who) { const u = F.who, o = F.bolt; if (!o) F.chase = false; u.errand = { x: F.chase && o ? Math.min(o.x, F.altar - 20) : F.stay ? u.x : F.altar - 20, y: LANE_Y - 8 }; }
+      const want = F.aim + (this.aegis(F) ? 0 : K.sway * (SimMath.sin(world.t * K.beat) + 0.6 * SimMath.sin(world.t * K.beat * 2.3 + 1)) / 1.6); F.turn += (want - F.turn) * Math.min(1, K.ease * dt);
+      const o = F.bolt; if (!o) { if ((F.next -= dt) <= 0) this.call(world, F); return ''; }
+      if (o.u && !o.u.dead && o.left > K.lock) o.x = o.u.x; if ((o.left -= dt) > 0) return ''; F.bolt = null; F.next = K.every; this.fall(world, F, o); return F.back >= K.want ? 'won' : '';
+    },
+    call(world, F) {
+      const K = FEATS.renvoi, u = godAim(world, 0); F.seeks = !u; if (!u) { F.next = 1; return; } const s = K.warn[F.help >= 1 ? 1 : 0];
+      F.bolt = { u: u, x: u.x, y: LANE_Y, left: s, all: s, from: K.from[0] + world.rng() * (K.from[1] - K.from[0]) }; F.aim = 0; if (F.help >= 1) featNews(F, 'sign');
+    },
+    fall(world, F, o) {
+      const K = FEATS.renvoi, god = world.players.right, u = F.who, under = !!u && Math.abs(u.x - o.x) <= K.r, crit = divinePowerLvl(god, 0) >= 3; world.trial.casts++;
+      const strike = () => queueStrike(world, 'right', o.x, o.y, divineDmgVal(god, 0) * (crit ? 2 : 1), powerDef(god, 0).radius * (crit ? 1.5 : 1), crit, 0, null); if (!under) { strike(); return; }
+      const out = 2 * F.turn - o.from, off = out - this.way(F, u.x), far = u.x < this.from(F), good = !far && Math.abs(off) <= K.ok; F.shot = { x: u.x, from: o.from, out: out, good: good, t: 0 };
+      if (good) {
+        F.back++; if (F.help >= 4) for (const v of featUnits(world, 'right')) if (v.x > u.x && v.x < F.altar) petrifyTarget(v, u, K.stone); featNews(F, 'back', { n: F.back });
+      } else { strike(); featNews(F, far ? 'far' : off > 0 ? 'low' : 'high'); }
+      if (!this.aegis(F)) { damage(world, u, 1e9, 'divine'); u.hp = 0; } else if (!good) { u.hp = Math.max(1, u.hp - u.maxHp * K.burn); }
+    },
+    act(world, F, o) {
+      const K = FEATS.renvoi; if (o.a === 'aim') { const v = +o.v; if (!isFinite(v) || !this.raised(F)) return FEAT_NO(); F.aim = clamp(v, -60, 90); return FEAT_OK; }
+      if (o.a === 'bear') {
+        if (F.at !== 'home') return FEAT_NO('Le bouclier est déjà parti'); const u = world.units.find((q) => q.id === o.u); if (!this.takes(u)) return FEAT_NO('Choisissez une de vos créatures'); if (u.x > MAP_W / 2 - 34) return FEAT_NO('Choisissez une créature encore de votre côté de la rivière');
+        F.who = u; F.at = 'held'; F.stay = F.chase = false; u.bears = K.guard[this.aegis(F) ? 1 : 0]; u.speed = K.speed; return FEAT_OK;
+      }
+      if (o.a === 'stay') { if (!F.who) return FEAT_NO(); F.stay = F.chase ? true : !F.stay; F.chase = false; return FEAT_OK; }
+      if (o.a === 'under') { if (!F.who || !F.bolt || F.help < 1) return FEAT_NO(); F.chase = !F.chase; return FEAT_OK; }
+      return FEAT_NO();
+    },
+    /* The house of Zeus does not fall to spears: only his own fire reaches it. */
+    hurt: (world, F, target) => (target === world.players.right.sanctuaire ? 0 : 1),
+  },
   /* RA. Offerings on his altar, in front of the pyramid, until he is satisfied (hotep, 0 to 100) before the sun sets: one day, three hours of it, morning, noon and evening.
    * What the player gathers goes into a basket, then into the hands of a creature, who walks to the altar without fighting. A soldier is not pure: Ra hardly looks at what he brings.
    * `help`: lessons learnt in the temple (docs/20), in this order: 1 the garden (what Ra likes grows by the Sanctuary), 2 the pool (a volunteer who washes in the river and puts on white linen),

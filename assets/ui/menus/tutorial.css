@@ -144,3 +144,8 @@
 @media (max-aspect-ratio: 4/5) { .mft-sphinx { top: 30%; } .mft-sphinx p { max-width: 94%; } .mft-answers:not(.is-free) { grid-template-columns: 1fr; } }
 @media (max-height: 540px) and (min-aspect-ratio: 4/5) { .mft:has(.mft-sphinx:not([hidden])) .mft-feat { display: none; } .mft-sphinx { top: 64px; width: min(560px, 62vw); gap: 5px; } .mft-sphinx p { padding: 5px 12px; font-size: 16px; } .mft .mft-answers button, .mft-answers input { min-height: 44px; padding: 3px 8px; font-size: 15px; } .mft-answers input { font-size: 16px; } }
 @media (prefers-reduced-motion: reduce) { .mft-sphinx :is(p, button, input), .mft-carved { animation: none !important; } .mft-puffs { display: none; } }
+/* The shield turned towards the lightning of Zeus (js3d/feats3d.js, mirror). The whole panel is the handle. */
+.mft-gauge.mft-mirror { grid-template-columns: min(330px, 78vw); gap: 6px; padding: 10px 14px 12px; touch-action: none; cursor: grab; user-select: none; } .mft-gauge.mft-mirror:active { cursor: grabbing; } .mft-gauge.mft-mirror p { margin: 0; text-align: center; font: 400 20px/1.15 var(--title); color: #A3271B; }
+.mft-mirror .mft-time { display: block; height: 7px; border-radius: 99px; overflow: hidden; background: #D9C7A3; } .mft-mirror .mft-time b { display: block; height: 100%; background: #6E63B8; transform-origin: left; } .mft-mirror:focus-visible { outline: 3px solid #2A1018; outline-offset: 2px; }
+@media (max-height: 540px) and (min-aspect-ratio: 4/5) { .mft-gauge.mft-mirror { top: 60px; grid-template-columns: 230px; padding: 6px 10px 8px; } .mft-gauge.mft-mirror p { font-size: 17px; } }
+@media (max-width: 420px) { .mft-gauge.mft-mirror { top: max(33%, 258px); } }

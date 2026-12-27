@@ -187,7 +187,7 @@ function backOrCancel() {
   if (MFUI.mode === 'compte' || MFUI.mode === 'profil' || MFUI.mode === 'empyree' || MFUI.mode === 'admin') { MFMenu.back(); return true; }
   if (MFUI.mode === 'multi') { Duel.leave(); MFUI.mode = 'menu'; return true; }
   if (MFUI.mode === 'sandbox' || MFUI.mode === 'decks' || MFUI.mode === 'defis') { MFUI.mode = 'menu'; return true; }
-  if (MFUI.mode === 'temple') { Temple3D.back(); return true; }
+  if (LessonPlaces.of(MFUI.mode)) { LessonPlaces.of(MFUI.mode).back(); return true; }
   if (MFUI.mode === 'lots' || MFUI.mode === 'collection') { MFUI.mode = MFCollection.firstDue() ? 'menu' : 'decks'; return true; }
   if (MFUI.mode === 'lignee') { MFUI.mode = LineageUI.from(); return true; }
   if (MFUI.mode === 'options') { MFUI.mode = MFUI.optionsFrom || 'menu'; return true; }
@@ -1502,9 +1502,9 @@ function draw(now) {
   syncPull();
   syncAbilityAim();      // Trait d'Atalante : arc BANDÉ figé sur le tireur source pendant la visée (flag client, purement visuel)
 
-  if (MFUI.mode !== 'play' && MFUI.mode !== 'pause' && MFUI.mode !== 'over') { HUD3D.sync(); Tutorial.sync(); Trials3D.sync(); Oar3D.sync(); Judgement3D.sync(); MFMenu.sync(); DeckLesson.sync(dt); Temple3D.draw(MFUI.mode === 'temple', lap); return; }   // these menus are opaque: no scene to draw behind them
+  if (MFUI.mode !== 'play' && MFUI.mode !== 'pause' && MFUI.mode !== 'over') { HUD3D.sync(); Tutorial.sync(); Trials3D.sync(); Oar3D.sync(); Judgement3D.sync(); MFMenu.sync(); DeckLesson.sync(dt); LessonPlaces.draw(MFUI.mode, lap); return; }   // these menus are opaque: no scene to draw behind them
 
-  Temple3D.draw(false);
+  LessonPlaces.draw('');
   MFReport.stage(2); if (War3D.on()) War3D.sync(gt, sdt, dt); else syncScene(world, gt, sdt); Oar3D.scene(gt); Pails3D.scene(); Judgement3D.scene(gt);
   Cards3D.sync(MFUI.mode === 'pause' && !net ? 0 : sdt);
   updatePlacement3D();

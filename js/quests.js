@@ -13,7 +13,10 @@ const MFQuests = (function () {
     s = {}; let raw = null; try { raw = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
     beaten = raw && Array.isArray(raw.beaten) ? raw.beaten.filter((id) => typeof id === 'string') : [];
     for (const id in QUESTS) { const r = (raw && raw[id]) || {}; s[id] = { open: !!r.open, told: !!r.told, held: Math.max(0, r.held | 0), tries: Math.max(0, r.tries | 0) }; if (QUESTS[id].goddesses) { s[id].pick = QUESTS[id].goddesses[r.pick] ? r.pick : ''; s[id].due = !!r.open && !!r.due; s[id].again = !!r.again && !!s[id].pick; } for (const g of QUESTS[id].pieces) s[id][g.stat] = r.open ? Math.min(g.n, Math.max(0, r[g.stat] | 0)) : 0; }
+    for (const id in OLD) { const r = raw && raw[id], l = QUESTS[id].pieces; if (r && !l.some((g) => r[g.stat] !== undefined)) l.slice(0, OLD[id].filter(([k, n]) => r[k] >= n).length).forEach((g) => { s[id][g.stat] = g.n; }); }
   }
+  /* Before Delphi, the Aegis was found in three pieces, won in games ; each one found is worth a lesson, from the first one on. « à équilibrer » */
+  const OLD = { egide: [['kills', 100], ['towers', 3], ['rank', 3]] };
   function save() { try { localStorage.setItem(KEY, JSON.stringify(Object.assign({ beaten: beaten }, s))); } catch (e) {} }
   const got = (id, g) => s[id][g.stat] >= g.n;
   load();

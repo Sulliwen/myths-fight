@@ -1,7 +1,7 @@
 /* =====================================================================
  * Myths Fight — trials.js
  * « Défi des dieux » (docs/20): to win a divine power, one faces the god who holds it. A real game with the player's own deck, against a god
- * who plays his pantheon and strikes with his power, for free and at his own rhythm. Lasting until the end of the count wins the power (`hold`) ; against Poseidon, one blow on his Sanctuary (`touch`) ; against Hapy, the right measure of his river (`pails`): laid on his altar. One jar filled by eye, or, after his quest, two jars and a volunteer who must live ; against the gods of the three other skies, a challenge of their own (`feat`, js/feats.js).
+ * who plays his pantheon and strikes with his power, for free and at his own rhythm. Lasting until the end of the count wins the power (`hold`) ; against Poseidon, one blow on his Sanctuary (`touch`) ; against Hapy, the right measure of his river (`pails`): laid on his altar. One jar filled by eye, or, after his quest, two jars and a volunteer who must live ; against Zeus and the gods of the three other skies, a challenge of their own (`feat`, js/feats.js).
  * Deterministic simulation only: no drawing, no input. Screens and texts: js3d/trials-ui.js. Powers won: js/decks.js (MFCollection).
  *
  * The trials themselves are numbers: TRIALS, in js/data.js.
@@ -13,7 +13,7 @@ const TRIAL_RETRY = 1;   // s: a god who finds nobody worth his power looks agai
  * again: a trial already won, played anew ; pick: the goddess chosen in the Judgement, against Eris (js/judgement.js). */
 function startTrial(world, def, pieces, won, again, pick) {
   const me = world.players.left, god = world.players.right;
-  world.trial = { def: def, t: 0, strike: def.first, casts: 0, aegis: 0 };
+  world.trial = { def: def, t: 0, strike: def.first, casts: 0 };
   me.evolveCut = god.evolveCut = me.zeal = god.zeal = 0;   // the challenges are tuned apart
   me.lesson = true;   // the MAX button of the debug mode has no effect here (spellsDebug, sim.js)
   if (god.cards) { initCards(god, 1 + Math.floor(world.rng() * 1e9), god.cards.deck.filter((l) => l.kind !== 'pouvoir')); aiFirstHand(god); }   // no other power in his deck
@@ -21,7 +21,7 @@ function startTrial(world, def, pieces, won, again, pick) {
   if (me.statMax) aiPoints(god, me, 1);   // a god has as many points as his challenger placed
   if (me.trees) aiTrees(god, me, 1, 1 + god.cards.deck.length);   // and his lineage cards are as high
   const help = Object.values(QUESTS).find((q) => q.trial === def.id);
-  if (help && pieces && !help.lessons) { if (help.strikes) world.trial.aegis = help.strikes * pieces; else if (help === QUESTS.rame) startOarTrial(world, 'left'); else startJudgedTrial(world, pick); me.gold += help.gold * pieces; }
+  if (help && pieces && !help.lessons && !def.feat) { if (help === QUESTS.rame) startOarTrial(world, 'left'); else startJudgedTrial(world, pick); me.gold += help.gold * pieces; }
   if (won) {
     barPowers(me, won);
     const lines = me.cards ? me.cards.deck.filter((l) => l.kind !== 'pouvoir' || !me.barred[l.ref]) : [];
@@ -32,9 +32,9 @@ function startTrial(world, def, pieces, won, again, pick) {
   if (def.feat) startFeat(world, def, again, pieces);
   godLevel(world);
 }
-/* His power grows with time. */
+/* How strong his power is ; a challenge may add to it (`more`). */
 function godLevel(world) {
-  const T = world.trial, D = T.def, god = world.players.right, lvl = D.level + (D.grow ? Math.floor(T.t / D.grow) : 0) + ((world.feat && world.feat.more) || 0);
+  const T = world.trial, D = T.def, god = world.players.right, lvl = D.level + ((world.feat && world.feat.more) || 0);
   if (D.power !== 0) { god.powerLvls[D.power] = Math.min(CFG.powerUp.maxLvl, lvl) - 1; return; }
   god.godLvl = lvl; const at = CFG.god.ranks[god.faction]; if (at) for (const i of wonderRanks(god.faction, 0)) god.unlocked[i] = lvl >= at[powerRank(powerDef(god, i)) - 1];
 }
@@ -63,14 +63,7 @@ function floodOn(world) {
 }
 /* A power that never goes out: the shield of Osiris, the anger of Sekhmet. */
 function keepLit(world) { const god = world.players.right, i = world.trial.def.power; god.faveur = faveurMax(god); if (!god.toggles[i]) toggleDivine(world, god, i); }
-/* The Aegis of Athena (docs/20): a strike she turns back falls on the thickest crowd of the god's own army, as one bolt of the same strength. */
-function mirrorStrike(world, idx, from) {
-  const god = world.players.right, d = powerDef(god, 0), crit = divinePowerLvl(god, 0) >= 3, dmg = divineDmgVal(god, idx) * (crit ? 2 : 1), R = d.radius * (crit ? 1.5 : 1), foes = foesOf(world, 'left');
-  const crowd = (u) => foes.filter((o) => groundDist(o, u.x, u.y) <= R).length, at = foes.map((u) => [crowd(u), u]).sort((a, b) => b[0] - a[0] || a[1].id - b[1].id)[0];
-  fxRing(from.x, from.y - 6, '#FFD97A', 34);
-  if (at) queueStrike(world, 'left', at[1].x, at[1].y, dmg, R, crit, 0, null);
-}
-/* Before updateWorld, at every step: the god's strikes, then the count. His Sanctuary can fall like any other, and that wins too, but not against Hapy, Osiris and Ra. */
+/* Before updateWorld, at every step: the god's strikes, then the count. His Sanctuary can fall like any other, and that wins too, but not against Zeus, Hapy, Osiris and Ra. */
 function updateTrial(world, dt) {
   const T = world.trial, D = T.def, god = world.players.right;
   if (world.state !== 'playing') return;
@@ -78,8 +71,7 @@ function updateTrial(world, dt) {
   if (T.judged) { world.players.left.gold += T.judged.gold * dt; god.gold += T.judged.tribute * dt; }
   if (D.lit) keepLit(world); else if (D.last) floodOn(world); else if (!D.own && T.strike <= 0) {
     const idx = godPower(world), at = godAim(world, idx); T.strike = TRIAL_RETRY; T.seeks = true;
-    if (at && T.aegis > 0) { mirrorStrike(world, idx, at); T.aegis--; T.strike = D.every; T.casts++; T.seeks = false; }
-    else if (at && T.judged && T.judged.charm) { charmAround(world, at); T.strike = D.every; T.casts++; T.seeks = false; }   // Aphrodite
+    if (at && T.judged && T.judged.charm) { charmAround(world, at); T.strike = D.every; T.casts++; T.seeks = false; }   // Aphrodite
     else if (at) { god.powerCd[idx] = 0; god.faveur = divineCost(god, idx); if (castDivine(world, god, idx, at.x, at.y).ok) { T.strike = D.every; T.casts++; T.seeks = false; } }
   }
   if (!D.last && !D.lit) god.faveur = 0;   // the AI never casts by itself

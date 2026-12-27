@@ -1,5 +1,5 @@
 /* The temple of Heliopolis (js3d/temple3d.js): the scene is on the canvas of the game, behind this page. Sizes in --u, as in menus.css. */
-.mfm.is-temple { background: none; }
+.mfm:is(.is-temple, .is-delphes) { background: none; }
 .mtp { position: absolute; inset: 0; } .mtp-cover { position: absolute; inset: 0; background: var(--night); transition: opacity .6s, visibility .6s; } .mtp-cover img { width: 100%; height: 100%; object-fit: cover; } .mtp.is-ready .mtp-cover { opacity: 0; visibility: hidden; }
 .mtp:not(.is-ready) .mtp-panel, .mtp:not(.is-ready) .mtp-spots { visibility: hidden; }
 .mtp .mfm-head { position: absolute; left: max(12px, calc(var(--u) * 28)); top: max(12px, calc(var(--u) * 24)); margin: 0; pointer-events: none; } .mtp .mfm-head > * { pointer-events: auto; } .mtp h1 { color: #FFF3DC; text-shadow: 0 2px 0 #2A1018, 0 0 18px rgba(24, 10, 22, .9); }
@@ -50,6 +50,10 @@
   .mtp-panel { width: min(330px, 42vw); gap: 8px; padding: 10px 12px; border-radius: 14px; max-height: calc(100% - 12px); } .mtp-panel header img { width: 40px; height: 40px; } .mtp-panel h2 { font-size: 20px; } .mtp-panel p { font-size: 14.5px; line-height: 1.25; } .mtp-tool { min-height: 62px; padding: 6px 2px !important; } .mtp-tool svg { width: 24px; height: 24px; } .mtp-tools { gap: 5px; } .mtp-scroll { padding: 6px 12px; gap: 1px; } .mtp-scroll li { font-size: 15px; } .mtp-scroll svg { width: 22px; height: 22px; } .mtp h1 { font-size: 20px; } .mtp-sky { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { .mtp-place.is-next i { animation: none; } }
+/* Delphi (js3d/delphes3d.js): the clouds to point at, and the hand of the player */
+.mtp-cloud { width: max(76px, calc(var(--u) * 180)); height: max(70px, calc(var(--u) * 150)); border-radius: 50% !important; cursor: pointer; } .mtp-cloud:focus-visible { outline: 3px solid #F6C453; }
+.mtp.is-delphes[data-phase="play"]:not([data-at="guetter"]), .mtp.is-delphes[data-phase="play"]:not([data-at="guetter"]) * { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } .mtp.is-delphes[data-phase="play"]:not([data-at="guetter"]) { cursor: grab; } .mtp.is-delphes[data-phase="play"]:not([data-at="guetter"]):active { cursor: grabbing; }
+.mtp-hand { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; background: #D9CBAB; font-size: max(14px, calc(var(--u) * 19)); line-height: 1.2; } .mtp-hand svg { flex: none; width: 24px; height: 24px; color: #A3341F; } .mtp-hand:focus-visible { outline: 3px solid #A3341F; }
 /* Its line on the page of the trials */
 .mfm-quest.is-temple .mfm-play { flex: none; } .mfm-quest.is-temple ul { flex-basis: 26%; }
 @media (max-aspect-ratio: 4/5) {

@@ -10,6 +10,12 @@
  *   'fresque' : four painted skies, modes and pantheon on a single screen.
  * Look & sizes: assets/ui/menus/menus.css — spec: docs/07 « Écrans de menu ».
  * ===================================================================== */
+/* The places where lessons are taught (docs/20): one module per place, all with the shape of Temple3D: page, painted, act, back, draw(on, dt), NAME. The name of a place is also the name of its page (ui.mode), and `place` in QUESTS. */
+const LessonPlaces = (function () {
+  const ALL = { temple: () => Temple3D, delphes: () => Delphes3D };   // js3d/temple3d.js, js3d/delphes3d.js
+  const ids = Object.keys(ALL), of = (id) => (ids.indexOf(id) >= 0 ? ALL[id]() : null);
+  return { ids: ids, of: of, pages: () => ids.reduce((o, id) => { o[id] = [id, () => of(id).page()]; return o; }, {}), draw: (mode, dt) => { for (const id of ids) of(id).draw(mode === id, dt); } };
+})();
 const MFMenu = (function () {
   const ART = 'assets/ui/menus/';
   const MODE_ART = { intro: 'card-intro.jpg', ia: 'card-duel.jpg', defi: '../cards/pouvoir-foudre.jpg', decks: 'card-decks.jpg', multi: 'card-multi.jpg', sandbox: 'card-sable.jpg' };
@@ -402,7 +408,7 @@ const MFMenu = (function () {
   /* --- State → page --- */
   const INNER = { sandbox: ['sable', sandbox], multi: ['multi', multi], options: ['options', options], codex: ['codex', () => CodexUI.hub()], pause: ['pause', pause], over: ['fin', over],
     defis: ['defis', () => Trials3D.page()],   // js3d/trials-ui.js
-    temple: ['temple', () => Temple3D.page()],   // js3d/temple3d.js
+    ...LessonPlaces.pages(),
     profil: ['profil', () => ProfileUI.page()],   // js3d/profile-ui.js
     empyree: ['empyree', () => EmpyreanUI.page()],   // js3d/empyrean-ui.js
     admin: ['admin', () => AdminUI.page()],   // js3d/admin-ui.js
@@ -514,7 +520,7 @@ const MFMenu = (function () {
     paint(); if (game) AccountUI.point(stage);
     if (s === 'accueil') news.forEach((m, i) => chime(s, i, m.id));
     if (s === 'athena') { Sound.quest(MFQuests.waiting()); stage.querySelector('.mfm-play').focus({ preventScroll: true }); }
-    if (s === 'temple') Temple3D.painted(stage);
+    if (LessonPlaces.of(s)) LessonPlaces.of(s).painted(stage);
     if (s === 'jugement') Sound.quest('rame');
     if (s === 'defis' && stage.querySelector('.mfm-quest.is-new')) setTimeout(() => { if (screen() === s) Sound.quest('open'); }, 700);
     if (s === 'butin') Duel.opened();
@@ -547,7 +553,7 @@ const MFMenu = (function () {
   }
   function goBack() {
     if (game && ui.mode === 'codextext' && ui.codexPage === 'guide' && CodexUI.back()) { redraw(); return; }   // from a chapter to the cards of all of them
-    if (ui.mode === 'temple') { Temple3D.back(); return; }   // from a lesson to the court first
+    if (LessonPlaces.of(ui.mode)) { LessonPlaces.of(ui.mode).back(); return; }   // from a lesson to the court first
     ui.rebinding = null; if (ui.mode === 'multi') Duel.leave(); if (screen() === 'compte' && AccountUI.back()) return;
     ui.mode = ui.mode === 'lots' && unarmed() ? 'menu' : ui.mode === 'lots' || ui.mode === 'collection' ? 'decks' : ui.mode === 'lignee' ? LineageUI.from() : ui.mode === 'options' ? ui.optionsFrom || 'menu' : ui.mode === 'codextext' ? 'codex' : ui.mode === 'compte' ? ui.accountFrom || 'menu' : ui.mode === 'empyree' ? EmpyreanUI.from() : 'menu';
   }
@@ -576,8 +582,8 @@ const MFMenu = (function () {
     else if (name === 'loot-done') { const keys = MFCollection.lootDone(); if (!keys) return; looting = false; MFDeckUI.won(keys); if (id) MFDeckUI.act('col-open', '', ui); }
     else if (name === 'judge' || name === 'judge-give') { if (Judgement3D.act(name, id)) redraw(); }
     else if (name === 'trial-sky') { if (Trials3D.view(id)) redraw(); }
-    else if (name === 'temple') { Sound.select(); ui.mode = 'temple'; }
-    else if (name === 'tem') Temple3D.act(id);
+    else if (name === 'place' && LessonPlaces.of(id)) { Sound.select(); ui.mode = id; }
+    else if (name === 'tem') LessonPlaces.of(ui.mode).act(id);
     else if (name === 'trial') { const at = id.split('.'); game.trial(at[0], +at[1]); }
     else if (name === 'deck-lesson') game.deckLesson();
     else if (/^(deck|col|lot|loot)-/.test(name)) { if (MFDeckUI.act(name, id, ui)) redraw(); }
@@ -663,7 +669,7 @@ const MFMenu = (function () {
       root.append(stage, toastEl);
       for (const k of ['pointermove', 'pointerdown']) root.addEventListener(k, (e) => { if (game) MFDeckUI.look(e, root); }, { passive: true });   // seen by the loser of a duel for cards
       root.addEventListener('pointerdown', () => Sound.resume());   // first gesture unlocks the audio, as on the canvas
-      root.addEventListener('contextmenu', (e) => { e.preventDefault(); if (['faction', 'sandbox', 'multi', 'options', 'codex', 'codextext', 'decks', 'collection', 'lignee', 'lots', 'defis', 'temple', 'compte', 'profil', 'empyree', 'admin'].indexOf(ui.mode) >= 0 && !(game && game.refuses('back'))) goBack(); });
+      root.addEventListener('contextmenu', (e) => { e.preventDefault(); if (['faction', 'sandbox', 'multi', 'options', 'codex', 'codextext', 'decks', 'collection', 'lignee', 'lots', 'defis', ...LessonPlaces.ids, 'compte', 'profil', 'empyree', 'admin'].indexOf(ui.mode) >= 0 && !(game && game.refuses('back'))) goBack(); });
       root.addEventListener('submit', (e) => { e.preventDefault(); AccountUI.submit(); });   // the only forms are those of the account
       root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.closest('.mfa')) e.stopPropagation(); });   // there, Enter sends the form
       root.addEventListener('click', (e) => {

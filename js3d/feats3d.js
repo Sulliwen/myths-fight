@@ -1,6 +1,6 @@
 /* =====================================================================
  * Myths Fight 3D — feats3d.js
- * The challenges of Khemet, Asgard and Svarga (docs/20) on the screen: the line of each one, top left, with its buttons ; the taps that aim something at the road ;
+ * The challenges of Zeus, then of Khemet, Asgard and Svarga (docs/20) on the screen: the line of each one, top left, with its buttons ; the taps that aim something at the road ;
  * and what stands in the scene (the altar of Ra, the jars of Sekhmet, the hill of Govardhan…), drawn with the shapes of js3d/powers3d.js.
  * Rules: js/feats.js ; numbers: FEATS (js/data.js) ; the words of the gods: js3d/trials-ui.js.
  * ===================================================================== */
@@ -50,7 +50,14 @@ const Feats3D = (function () {
   const ray = () => (world.players.right.toggles[world.trial.def.power] ? fill(tr('son rayon brûle encore {0} s'), sec(strike())) : later(tr('rayon : prêt'), tr('rayon dans {0} s')));
 
   /* --- The line: [title, note, how far along (0 to 1), buttons] ; a button: { id, label, run | aim, off, on } --- */
+  const SHIELD = '<circle cx="12" cy="12" r="9" fill="#d9a441" stroke="#7a4a1c" stroke-width="1.8"/><circle cx="12" cy="12" r="5.200" fill="none" stroke="#7a4a1c" stroke-width="1.300"/><circle cx="12" cy="12" r="1.800" fill="#7a4a1c"/>', FLASH = '<path d="M13.500 2L5 13.500h5.500L9 22l9.500-12.500h-6z" fill="currentColor"/>';
   const LINE = {
+    renvoi: (F) => {
+      const o = F.bolt, R = FEAT_RULES.renvoi, u = F.who, shown = o && (F.help >= 1 || R.raised(F)), when = shown ? fill(tr('la foudre tombe dans {0} s'), sec(o.left)) : o || F.seeks ? tr('l\'orage gronde') : fill(tr('prochain éclair dans {0} s'), sec(F.next));
+      const L = F.at === 'home' ? [{ id: 'bear', label: tr('Confier le bouclier'), icon: SHIELD, aim: true }] : F.at === 'gone' ? [] : [{ id: 'stay', label: F.stay || F.chase ? tr('Repartir') : tr('L\'arrêter là'), icon: F.stay && !F.chase ? PIC.go : PIC.stay, run: { a: 'stay' }, on: F.stay && !F.chase }];
+      if (u && F.help >= 1) L.push({ id: 'under', label: tr('L\'envoyer sous l\'éclair'), icon: FLASH, run: { a: 'under' }, off: !o, on: F.chase });
+      const name = R.aegis(F) ? tr('L\'Égide') : tr('Le bouclier'); return [fill(tr('Éclairs renvoyés : {0} sur {1}'), F.back, K(F).want), when, F.back / K(F).want, L, [F.at === 'home' ? [name, tr('près de votre Sanctuaire')] : F.at === 'gone' ? [fill(tr('Le bouclier revient dans {0} s'), sec(F.left)), ''] : [tr('Le porteur'), u.x < R.from(F) ? tr('trop loin de l\'autel') : tr('à portée de l\'autel')]]];
+    },
     serments: (F) => [fill(tr('Tenez encore {0}'), clock(world.trial.def.hold - world.trial.t)), later(tr('Pesée : prête'), tr('Pesée dans {0} s')), world.trial.t / world.trial.def.hold, [], F.oaths.map((id) => [OATH[id][0](), OATH[id][1](player())])],
     biere: (F) => [fill(tr('Jarres bues : {0} sur {1}'), F.drunk, K(F).want), fill(tr('Sa fureur : +{0} % de dégâts'), Math.round(F.rage)), F.drunk / K(F).want, [{ id: 'jar', label: F.wait > 0 ? fill(tr('Jarre dans {0} s'), sec(F.wait)) : tr('Poser une jarre'), aim: true, off: F.wait > 0 || F.jars.length >= K(F).max }]],
     crosse: (F) => {
@@ -70,9 +77,11 @@ const Feats3D = (function () {
     formes: (F) => { const W = K(F).weapons, at = (i) => W[F.list[i]] && WEAPON[W[F.list[i]][0]](); return [fill(tr('Armes repoussées : {0} sur {1}'), F.held, W.length), fill(tr('{0} dans {1} s'), at(F.i) || '', sec(F.left)) + (at(F.i + 1) ? ' · ' + fill(tr('puis : {0}'), at(F.i + 1).toLowerCase()) : ''), F.held / W.length, Object.keys(K(F).forms).map((f) => ({ id: f, label: FORM[f](), run: { a: 'form', id: f }, off: f === F.spent, on: f === F.form }))]; },
     voeu: (F) => { const h = featHour(world); return [tr('Abattez son champion'), HOUR[h.i]() + ' · ' + fill(tr('{0} dans {1} s'), HOUR[(h.i + 1) % 4]().toLowerCase(), sec(h.left)), 1 - F.who.hp / F.who.maxHp, [{ id: 'defy', label: F.wait > 0 ? fill(tr('Défier dans {0} s'), sec(F.wait)) : tr('Le défier'), aim: true, off: F.wait > 0 }], [[vow(F), '']]]; },
   };
-  const TIP = { gift: () => (F().help >= 2 ? tr('Touchez le volontaire, ou une de vos créatures') : tr('Touchez une de vos créatures')), jar: () => tr('Touchez la route où poser la jarre'), hill: () => tr('Touchez la route sous le nuage'), give: () => tr('Touchez la route où il posera son pied'), defy: () => tr("Touchez la route où l'attendre") };
+  const TIP = { bear: () => tr('Touchez une de vos créatures'), gift: () => (F().help >= 2 ? tr('Touchez le volontaire, ou une de vos créatures') : tr('Touchez une de vos créatures')), jar: () => tr('Touchez la route où poser la jarre'), hill: () => tr('Touchez la route sous le nuage'), give: () => tr('Touchez la route où il posera son pied'), defy: () => tr("Touchez la route où l'attendre") };
   /* What the sheet before the fight says of the challenge: the rule, never the solution. */
   const GOALS = {
+    renvoi: () => [fill(tr('Renvoyez {0} éclairs sur l\'autel de Zeus, devant son Sanctuaire.'), FEATS.renvoi.want), tr('Confiez le bouclier à une de vos créatures. Quand la foudre va tomber sur elle, tournez le bouclier vers le milieu : entre le nuage et l\'autel.'),
+      FEATS.renvoi.reach[world.feat.help] < 0 ? tr('L\'Égide renvoie la foudre de n\'importe où sur la route.') : tr('De votre côté de la rivière, l\'autel est trop loin.'), world.feat.help >= 2 ? tr('Son Sanctuaire ne peut pas être détruit.') : tr('La foudre tue celui qui porte le bronze. Son Sanctuaire ne peut pas être détruit.')],
     serments: () => [fill(tr('Prêtez {0} serments, puis tenez {1} minutes sans en trahir un seul.'), FEATS.serments.n, world.trial.def.hold / 60), tr('Sa balance pèse vos créatures, et Ammit dévore la plus meurtrière.')],
     biere: () => [fill(tr('Faites-lui boire {0} jarres de bière. Sa fureur monte tant qu\'elle a soif.'), FEATS.biere.want), tr('Elle ne boit que ce qui ressemble à du sang.')],
     crosse: () => [tr('Prenez la crosse d\'Osiris sur l\'autel, devant sa pyramide, et rapportez-la à votre Sanctuaire.'), tr('Des sphinx gardent la route, deux par deux. Le plus grand veille derrière l\'autel.'), tr('Sa pyramide ne peut pas être détruite, et son bouclier ne s\'éteint jamais.')].concat(world.feat.help ? [fill(tr('Votre volontaire sait lire : stèles comprises, {0} sur {1}. Envoyez-le devant les sphinx, puis répondez à leur énigme. Celui qui a compris laisse passer toute votre escorte.'), world.feat.help, 4)] : []),
@@ -93,6 +102,10 @@ const Feats3D = (function () {
     el = document.createElement('div'); el.className = 'mft-feat'; el.hidden = true; el.innerHTML = '<ul></ul><div></div>'; extra = el.firstChild; btns = el.lastChild;
     el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && F()) press(b.dataset.feat); }); Trials3D.goalBox().appendChild(el);
     Powers3D.scenery = draw;
+    dial = document.createElement('section'); dial.className = 'mft-gauge mft-mirror'; dial.hidden = true; Trials3D.goalBox().parentNode.appendChild(dial);
+    dial.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); held = true; dial.setPointerCapture(e.pointerId); lead(e); }); dial.addEventListener('pointermove', (e) => { if (held) lead(e); });
+    for (const n of ['pointerup', 'pointercancel']) dial.addEventListener(n, () => { held = false; });
+    dial.addEventListener('keydown', (e) => { const d = { ArrowLeft: -3, ArrowDown: -3, ArrowRight: 3, ArrowUp: 3 }[e.key]; if (!d) return; e.preventDefault(); e.stopPropagation(); hand = Math.max(-60, Math.min(90, (hand == null ? 0 : hand) + d)); });
   }
   function press(id) {
     const f = F(), b = f && LINE[f.kind](f)[3].find((q) => q.id === id); if (!b || b.off) return;
@@ -110,9 +123,15 @@ const Feats3D = (function () {
   const catches = () => !!aiming || drumming() || !!under();
   function tap() {
     const f = F(); if (!f || !catches()) return false; if (hitButtons(MFUI.mx, MFUI.my)) return true;
+    if (aiming === 'bear') return arm(f);
     if (!aiming) { const q = under(); if (q) order({ k: 'feat', a: 'pick', id: q.id }, (r) => { if (r.ok) { Sound.quest('give'); aiming = 'gift' + (f.basket.length - 1); } else if (r.why) refuse(tr(r.why)); }); else send({ a: 'beat' }); return true; }   // gathered: at once in hand
     const g = pickGround(MFUI.nx, MFUI.ny); if (!g) return true; if (aiming.startsWith('gift')) return entrust(f, g); const a = aiming, prey = a === 'hill' && world.units.find((u) => u.id === f.mark), x = prey && Math.abs(prey.x - g.x) < 14 ? prey.x : g.x;
     order({ k: 'feat', a: a, x: x }, (r) => { if (r.ok) { aiming = ''; Sound.quest(a === 'jar' || a === 'dry' ? 'water' : 'plant'); } else if (r.why) refuse(tr(r.why)); }); return true;
+  }
+  /* The creature under the finger, or the closest one, takes the shield. */
+  function arm(f) {
+    const R = FEAT_RULES.renvoi, g = pickGround(MFUI.nx, MFUI.ny); let u = pickEntity(MFUI.nx, MFUI.ny), d = 45; if (!R.takes(u) && g) { u = null; for (const q of world.units) { if (!R.takes(q)) continue; const e = groundDist(q, g.x, g.y); if (e < d) { d = e; u = q; } } }
+    if (!u) { refuse(tr('Touchez une de vos créatures')); return true; } order({ k: 'feat', a: 'bear', u: u.id }, (r) => { if (r.ok) { aiming = ''; Sound.quest('give'); } else if (r.why) refuse(tr(r.why)); }); return true;
   }
   /* The one who takes it: near the finger, the volunteer first. */
   function entrust(f, g) {
@@ -124,6 +143,8 @@ const Feats3D = (function () {
   let joked = null;   // the trial where the next volunteer has already been introduced: the joke is told once
   /* News of the rules, said once each. */
   const NEWS = {
+    sign: () => '', back: (F) => (F.back >= K(F).want ? '' : tr('L\'éclair retourne à Zeus !')), far: () => tr('Trop loin : l\'éclair se perd avant l\'autel. Il faut passer la rivière.'), high: () => tr('Trop haut : l\'éclair passe au-dessus de l\'autel. Tournez davantage vers Zeus.'), low: () => tr('Trop bas : l\'éclair frappe le sol. Tournez moins vers Zeus.'),
+    bearer: () => tr('Le porteur est tombé. Le bouclier revient à votre Sanctuaire.'), shield: () => tr('Le bouclier vous attend près de votre Sanctuaire.'),
     red: () => tr('La bière est rouge : elle vient boire.'), spilt: () => tr('La jarre a séché.'), left: () => tr('Le marteau vous échappe.'),
     right: () => tr('Bonne réponse.'), wrong: (F) => fill(tr('Non : {0}. Ses morts reviennent.'), option({ k: F.news.q }, F.news.good)), snap: (F) => fill(tr('{0} est rompu !'), BOND[F.stage - 1]), tight: () => tr('Vos créatures liées ne sont pas assez fortes.'), less: () => tr('Le ruban tient : il veut mieux.'),
     fell: () => tr('Trop peu de bras : la colline s\'écroule.'), out: () => tr('Le feu meurt de faim.'), sick: () => tr('Il a trop bu : le feu tombe malade et s\'éteint.'), lit: (F) => fill(tr('{0} : il s\'allume.'), HEARTH[FEATS.feux.fires[F.out]]()), wave: () => tr('Une vague sort de chez vous : le feu a mangé.'), dead: () => tr('Un des vôtres est mort : le feu a mangé.'), butter: () => tr('Il boit, et il grandit.'), fat: () => tr('Le beurre le nourrit, et il grandit.'),
@@ -136,15 +157,34 @@ const Feats3D = (function () {
     hit: (F) => fill(tr('{0} : votre champion est blessé, tout recommence.'), WEAPON[F.news.w]()), open: () => tr('Le vœu ne dit rien de ce lieu, ni de cette heure !'), shut: () => tr('Le vœu le protège de nouveau.'),
     held: (F) => ({ retenir: tr('Le marteau est resté !'), pluies: tr('La colline a tenu.'), danses: tr('Danse tenue.'), formes: '' })[F.kind], got: () => '', drunk: () => '',
   };
-  const CHIME = { served: 'won', pure: 'water', soiled: 'water', poor: 'give', got: 'give', held: 'give', right: 'give', snap: 'plant', out: 'water', sick: 'water', drunk: 'water', free: 'won', open: 'open', taken: 'give', crookfell: 'plant', returned: 'open', read: 'open', riddle: 'open', passed: 'won', blank: 'open' };
+  const CHIME = { sign: 'open', back: 'won', far: 'plant', high: 'plant', low: 'plant', shield: 'give', served: 'won', pure: 'water', soiled: 'water', poor: 'give', got: 'give', held: 'give', right: 'give', snap: 'plant', out: 'water', sick: 'water', drunk: 'water', free: 'won', open: 'open', taken: 'give', crookfell: 'plant', returned: 'open', read: 'open', riddle: 'open', passed: 'won', blank: 'open' };
   function sync() {   // every frame, after the line of the trial
-    const f = F(); if (stand && !(world.feat && ['offrandes', 'crosse'].includes(world.feat.kind))) clearStand(); speak(f && f.kind === 'crosse' ? f : null); if (el.hidden === !!f) el.hidden = !f; if (!f) { aiming = ''; return; }
+    const f = F(); if (stand && !(world.feat && ['offrandes', 'crosse', 'renvoi'].includes(world.feat.kind))) clearStand(); speak(f && f.kind === 'crosse' ? f : null); mirror(f && f.kind === 'renvoi' ? f : null); if (el.hidden === !!f) el.hidden = !f; if (!f) { aiming = ''; return; }
     if (f.news && f.news.n !== news) { news = f.news.n; const say = NEWS[f.news.k], text = say && say(f); if (text) { toast(text); MFUI.toastT = Math.max(3, text.length / 16); } if (CHIME[f.news.k]) Sound.quest(CHIME[f.news.k]); if (f.news.k === 'ask') aiming = 'give'; }
     if (aiming.startsWith('gift') && !f.basket[+aiming.slice(4)]) aiming = ''; const L = LINE[f.kind](f), b0 = L[3].find((b) => b.id === aiming); if (aiming && (!b0 || b0.off || !free())) aiming = '';
     const s = JSON.stringify([L[3].map((b) => [b.id, b.label, !!b.off, !!b.on]), L[4] || 0, aiming, MFI18N.getLang()]); if (s === sig) return; sig = s;
     extra.innerHTML = (L[4] || []).map(([a, b]) => `<li>${esc(a)}${b ? ` <b>${esc(b)}</b>` : ''}</li>`).join('') + (aiming ? `<li class="is-tip">${esc(TIP[aiming.replace(/\d+$/, '')]())}</li>` : ''); extra.hidden = !extra.innerHTML;
     const ids = L[3].map((b) => b.id).join(); if (btns.dataset.ids !== ids) { btns.dataset.ids = ids; btns.innerHTML = L[3].map((b) => `<button type="button" data-feat="${b.id}"></button>`).join(''); }   // the buttons stay in place under the finger
     L[3].forEach((b, i) => { const q = btns.children[i]; q.classList.toggle('is-icon', !!b.icon); if (b.icon) { q.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${b.icon}</svg>`; q.title = b.label; q.setAttribute('aria-label', b.label); } else q.textContent = aiming === b.id ? tr('Annuler') : b.label; q.disabled = !!b.off; q.setAttribute('aria-pressed', String(!!b.on || aiming === b.id)); }); btns.hidden = !L[3].length;
+  }
+  /* --- The shield, against Zeus: seen from the side, the cloud on one side and the altar on the other. The hand pulls its face wherever it likes. Angles: degrees from straight up, positive towards the altar. --- */
+  let dial = null, held = false, hand = null, sent = null, parts = null; const CX = 92, CY = 128, on2 = (a, r) => [CX + r * Math.sin(a * Math.PI / 180), CY - r * Math.cos(a * Math.PI / 180)], at2 = (a, r) => on2(a, r).map((v) => v.toFixed(1)).join(' ');
+  function lead(e) { const b = dial.querySelector('svg').getBoundingClientRect(), k = 240 / b.width, x = (e.clientX - b.left) * k - CX, y = CY - (e.clientY - b.top) * k; if (Math.hypot(x, y) < 8) return; hand = Math.max(-60, Math.min(90, Math.atan2(x, y) * 180 / Math.PI)); }
+  function mirror(f) {
+    const R = FEAT_RULES.renvoi, on = !!f && R.raised(f); if (dial.hidden === on) { dial.hidden = !on; held = false; hand = sent = null; if (on) build(f); } if (!on) return;
+    if (hand != null && hand !== sent) { sent = hand; order({ k: 'feat', a: 'aim', v: Math.round(hand * 10) / 10 }, () => {}); }
+    const o = f.bolt, out = R.sent(f), good = Math.abs(out - R.way(f, f.who.x)) <= FEATS.renvoi.ok; parts.shield.setAttribute('transform', `rotate(${f.turn.toFixed(2)} ${CX} ${CY})`); parts.time.style.transform = `scaleX(${Math.max(0, o.left / FEATS.renvoi.raise).toFixed(3)})`;
+    if (parts.ray) { parts.ray.setAttribute('d', `M${at2(f.turn, 9)}L${at2(out, 118)}`); parts.ray.setAttribute('stroke', good ? '#2F8F5B' : '#B8442E'); } dial.setAttribute('aria-valuenow', String(Math.round(f.turn)));
+  }
+  function build(f) {
+    const R = FEAT_RULES.renvoi, o = f.bolt, w = R.way(f, f.who.x), [nx, ny] = on2(o.from, 100), [ax, ay] = on2(w, 112), gold = R.aegis(f);
+    dial.innerHTML = `<svg viewBox="0 0 240 172" aria-hidden="true"><path d="M8 164H232" stroke="#8A6B47" stroke-width="3" stroke-linecap="round"/><path d="M${at2(o.from, 88)}L${at2(o.from, 12)}" stroke="#6E63B8" stroke-width="3" stroke-dasharray="2 8" stroke-linecap="round"/>`
+      + `<g transform="translate(${nx.toFixed(1)} ${ny.toFixed(1)})"><path d="M-22 8a10 10 0 0 1 2-19 14 14 0 0 1 26-3 11 11 0 0 1 15 22z" fill="#4A4470"/><path d="M2 2l-7 10h5l-3 9 10-13H2l4-6z" fill="#FFE08A"/></g>`
+      + `<g transform="translate(${Math.min(218, ax).toFixed(1)} ${ay.toFixed(1)})"><path d="M-13 6h26v6h-26zM-10 -8h20v14h-20zM-14 -13h28v5h-28z" fill="#CDBB9B" stroke="#5B3A22" stroke-width="1.6"/><path d="M0 -15c-6-6 1-9 0-15 7 5 8 11 0 15z" fill="#E8742C"/></g>`
+      + (f.help >= 3 ? '<path class="mft-ray" fill="none" stroke-width="4" stroke-linecap="round"/>' : '') + `<path d="M${CX} 164v-34" stroke="#7A4A2C" stroke-width="9" stroke-linecap="round"/>`
+      + `<g class="mft-turn"><path d="M${CX - 34} ${CY + 5}Q${CX} ${CY - 21} ${CX + 34} ${CY + 5}Q${CX} ${CY - 9} ${CX - 34} ${CY + 5}z" fill="${gold ? '#F2C14E' : '#C98F3C'}" stroke="#5B3A22" stroke-width="2.4" stroke-linejoin="round"/>${gold ? Array.from({ length: 7 }, (_, i) => `<path d="M${CX - 27 + i * 9} ${(CY - 1 - 6 * Math.cos((i - 3) / 3)).toFixed(1)}v11" stroke="#A3271B" stroke-width="2.2" stroke-linecap="round"/>`).join('') : ''}<circle cx="${CX}" cy="${CY - 11}" r="4" fill="#FFF3DC" stroke="#5B3A22" stroke-width="2"/></g></svg>`
+      + `<p>${esc(tr('Tournez le bouclier'))}</p><i class="mft-time" aria-hidden="true"><b></b></i>`;
+    dial.tabIndex = 0; dial.setAttribute('role', 'slider'); dial.setAttribute('aria-label', tr('Tournez le bouclier')); dial.setAttribute('aria-valuemin', '-60'); dial.setAttribute('aria-valuemax', '90'); parts = { shield: dial.querySelector('.mft-turn'), ray: dial.querySelector('.mft-ray'), time: dial.querySelector('.mft-time b') }; if (!MFUI.touch) dial.focus({ preventScroll: true });
   }
   /* --- The sphinxes of Osiris speak (docs/20 « La crosse d'Osiris »): one begins the sentence, the other ends it, and the answers come out of the smoke. No clock: the pair waits. --- */
   /* [what the left one says, what the right one says, the right answer, two others], four for each pair ; the rules only know that 0 is right. */
@@ -193,7 +233,7 @@ const Feats3D = (function () {
     let o = grown.get(id); if (!o) { o = Temple3D.take(kit[lib || 0], name); o.rotation.y = turn || 0; stand.add(o); grown.set(id, o); } o.position.set(x, 0.02, z); o.scale.setScalar(k); o.userData.seen = stand.userData.t; return o;
   }
   function sculptures(F) {
-    if (!asked) { asked = true; Temple3D.sculpted().then((l) => { kit = l; }, () => { asked = false; }); } if (!kit) return false;
+    if (!asked) { asked = true; Temple3D.sculpted().then((l) => { kit = l; }, () => { asked = false; }); } if (!kit || !kit[0]) return false;
     if (!stand) { stand = new THREE.Group(); stand.userData.t = 0; } if (stand.parent !== scene) scene.add(stand); stand.userData.t++; const z = wz(LANE_Y);
     plant('altar', 'autel', wx(F.altar), z, 1.35);
     for (const q of F.finds) { const p = PLANT[q.k]; if (q.k !== 'dattes') plant('f' + q.id, p[0], wx(q.x), wz(q.y), p[1] * 0.75, p[2], q.id * 1.7); }   // dates on the ground are a heap, not a tree
@@ -203,6 +243,8 @@ const Feats3D = (function () {
   }
   /* The stelae of the guard: two for each pair, one for the great sphinx. They look at whoever comes, and at the camera ; the two texts of a pair look at each other. */
   let lore = false;
+  /* Zeus: his altar, the shield of bronze and the Aegis, from Delphi (js3d/delphes3d.js). */
+  let arms = null, armed = false; function armory() { if (!armed) { armed = true; Delphes3D.arms().then((l) => { arms = l; }, () => { armed = false; }); } if (!arms) return false; if (!stand) { stand = new THREE.Group(); stand.userData.t = 0; } if (stand.parent !== scene) scene.add(stand); kit = kit || []; kit[3] = arms; return true; }
   function library() { if (!lore) { lore = true; Promise.all([Temple3D.sculpted(), Temple3D.life()]).then(([l, o]) => { kit = [l[0], l[1], o]; }, () => { lore = false; }); } return !!kit && !!kit[2]; }
   function guard(F, P) {
     if (!library()) return false; if (!stand) { stand = new THREE.Group(); stand.userData.t = 0; } if (stand.parent !== scene) scene.add(stand); stand.userData.t++; const R = FEAT_RULES.crosse, KF = FEATS.crosse;
@@ -214,6 +256,15 @@ const Feats3D = (function () {
     for (const [id, o] of grown) if (o.userData.seen < stand.userData.t - 1) { stand.remove(o); grown.delete(id); } return true;
   }
   const DRAW = {
+    renvoi(F, P) {
+      const R = FEAT_RULES.renvoi, z = wz(LANE_Y), ax = wx(F.altar), T = P.T, gold = R.aegis(F), col = gold ? '#ffcf5a' : '#c98f3c', real = armory(), disc = (x, y, Z, turn, k) => { if (!real) return; const o = plant('shield', gold ? 'egide' : 'bouclier', x, Z, 1.9 * k, 3); o.visible = true; o.position.y = y; o.rotation.set(-1.15, 0, -turn, 'ZXY'); };   // it looks up, towards the cloud, and a little towards the player
+      if (real) { plant('altar', 'foudre', ax, z, 0.95, 3); const o = grown.get('shield'); if (o) o.visible = false; } P.ring(ax, z, 2.6, 0.09, '#b9a8ff', 0.6);
+      for (let i = 0; i < K(F).want; i++) P.put('ico', i < F.back ? '#ffe08a' : '#6a6480', 1, i < F.back ? 'glow' : 'lit', ax + (i - (K(F).want - 1) / 2) * 0.8, 3.2, z, 0.22, 0.22, 0.22);
+      const u = F.who, b = u && P.where(u.id), o = F.bolt, up = R.raised(F); if (b) { const top = b.mid + b.h * 0.5 + 0.35; disc(b.x, top, b.z, up ? F.turn * Math.PI / 180 : 0.25, 1); P.ring(b.x, b.z, b.r * 1.3, 0.12, col, 0.95); if (up) P.lamp(b.x, top + 1, b.z + 1, '#c9b8ff', 0.8, 8); } else if (F.at === 'home') { const X = wx(F.home); disc(X, 1.1 + 0.08 * Math.sin(T * 2), z - 1, 1.2, 1.1); P.ring(X, z - 1, 1.3, 0.1, col, 0.8); }
+      if (o && (F.help >= 1 || up)) { const X = wx(o.x), r = K(F).r * MAP.sx, k = P.cl(o.left / o.all); P.ring(X, z, r, 0.12, '#b9a8ff', 0.85); P.ring(X, z, r * k, 0.2, '#fff3c0', 0.9); P.disc(X, z, r, '#8a7ad0', 0.18, 'add'); }
+      const s = F.shot; if (s && s.t < 0.9) { const X = wx(s.x), a = 1 - s.t / 0.9, y0 = 2.4, y1 = s.good ? 1.9 : s.out > R.way(F, s.x) ? 0.1 : 9, X1 = s.good ? ax : X + (ax - X) * 0.6; let px = X, py = y0; for (let i = 1; i <= 9; i++) { const q = i / 9, nx = X + (X1 - X) * q, ny = y0 + (y1 - y0) * q + (i < 9 ? Math.sin(q * Math.PI) * 1.6 + (P.rnd(i + Math.floor(s.t * 24) * 11) - 0.5) * 1.3 : 0); P.seg(px, py, z, nx, ny, z, 0.2, '#b9a8ff', 0.5 * a, 'add'); P.seg(px, py, z, nx, ny, z, 0.08, '#ffffff', a, 'glow'); px = nx; py = ny; }
+        if (s.good) { P.ring(ax, z, 2 + s.t * 5, 0.3, '#ffe08a', a); P.lamp(ax, 3, z + 2, '#d9ccff', a, 14); } }
+    },
     offrandes(F, P) {
       const K = FEATS.offrandes, z = wz(LANE_Y), ax = wx(F.altar), T = P.T, thing = (k, x, y, Z, s) => {
         const ball = (dx, dy, dz, r, col) => P.put('ball', col, 1, 'lit', x + dx * s, y + dy * s, Z + dz * s, r * s, r * s, r * s);

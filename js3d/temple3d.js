@@ -173,7 +173,7 @@ const Temple3D = (function () {
     render.last = where; free = null;
   }
   function page() {
-    QUEST = Object.keys(QUESTS).filter((id) => QUESTS[id].lessons).find((id) => MFQuests.isOpen(id) && MFQuests.needed(id)) || 'temple';
+    QUEST = Object.keys(QUESTS).filter((id) => QUESTS[id].place === 'temple').find((id) => MFQuests.isOpen(id) && MFQuests.needed(id)) || 'temple';
     return `<div class="mtp" data-at="cour"><div class="mtp-cover"><img src="assets/ui/menus/bg-khemet.jpg" alt="" draggable="false"></div><div class="mtp-spots"></div><div class="mtp-aim" role="slider" tabindex="0" aria-label="${esc(tr('Déplacer le volontaire'))}" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" hidden><b></b><i>${svg(ICON.croix)}</i><u>${svg(line('M9 5l7 7-7 7'))}</u></div><header class="mfm-head">${MFMenu.nav()}<h1>${esc(about().title())}</h1></header><section class="mtp-panel"></section></div>`;
   }
   function painted(stage) { pageEl = stage.querySelector('.mtp'); if (ready) pageEl.classList.add('is-ready'); render(); }
