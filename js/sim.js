@@ -505,12 +505,13 @@ function strikeStone(world, target, dmg, cast) {
   }
   damage(world, target, dmg, 'magie');
 }
+/* A bolt strikes a few creatures at full strength ; under a larger crowd its damage is shared (CFG.strikeCrowd). The introduction and the trials of the gods keep their own difficulty. */
+function crowdShare(world, n) { return fullGame(world) ? Math.min(1, CFG.strikeCrowd / n) : 1; }
 function applyStrike(world, side, x, y, dmg, radius, crit, cast) {
   fxBolt(x, y, crit); addShake(crit ? 7 : 5);
   sfxCombat('thunder', { crit: crit });   // vrai tonnerre, calé sur le flash
-  for (const u of world.units) {
-    if (u.side !== side && !u.dead && SimMath.hypot(u.x - x, u.y - y) <= radius) damage(world, u, dmg, 'magie');
-  }
+  const under = world.units.filter(u => u.side !== side && !u.dead && SimMath.hypot(u.x - x, u.y - y) <= radius), each = dmg * crowdShare(world, under.length);
+  for (const u of under) if (!u.dead) damage(world, u, each, 'magie');
   for (const b of world.buildings) { if (b.side !== side && !b.dead && SimMath.hypot(b.x - x, (b.y - 8) - y) <= radius) strikeStone(world, b, dmg, cast); }
   for (const w of world.walls) if (w.side !== side && !w.dead && Math.abs(w.x - x) <= radius) damage(world, w, dmg, 'magie');
   const sanc = world.players[opposite(side)].sanctuaire;

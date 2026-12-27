@@ -359,11 +359,35 @@ function aiKhemet(world, p, lvl) {
 /* What the AI does with the first powers of each faction, by behavior of the very first one. */
 const AI_MAIN_POWERS = { thorfall: aiHammer, vajra: aiVajra, ra_burn: aiKhemet, foudre: aiZeus };
 
+/* Groups (docs/06 « Vagues »): her dwellings hold their creatures back, then let them all go together, as a player would with the group setting of each dwelling (order `muster`: 0 empties the reserve).
+ * The slowest or the furthest leave first, so that the wave meets the enemy whole. An enemy close to her buildings: everybody out, at once. From `until` on, nobody waits any more: two armies in waves could break on each other for ever. */
+function aiWaves(world, p, lvl, dt) {
+  const G = lvl.waves; if (!G || (p.ai.waveT = (p.ai.waveT || 0) - dt) > 0) return;
+  p.ai.waveT = G.think;
+  const far = (o) => Math.abs(o.x - p.sanctuaire.x), mine = world.buildings.filter(b => !b.dead && owns(p, b)), all = mine.filter(b => b.type === 'recruit');
+  const homes = all.filter(b => b.road == null || b.road === world.road), hold = CFG.muster.maxSize, foes = visibleFoes(world, p);
+  for (const b of all) if (!homes.includes(b)) b.musterSize = 0;   // sent to help an ally (js/war.js): no time to lose
+  const edge = Math.max(0, ...mine.map(far)) + G.guard;
+  if (world.t > G.until || foes.some(u => far(u) < edge)) { p.ai.wave = null; for (const b of homes) b.musterSize = 0; return; }
+  const ready = homes.filter(b => b.reserve > 0), waiting = ready.reduce((n, b) => n + b.reserve, 0);
+  if (!p.ai.wave && waiting && (waiting >= homes.filter(b => !b.paused).length * G.per || ready.some(b => b.reserve >= hold - 1))) {   // hold - 1: a full dwelling would leave alone
+    const meet = Math.max(edge, Math.min(MAP_W * 0.6, ...foes.map(far))), walk = (b) => Math.max(0, meet - far(b)) / recruitStats(world, b).speed, last = Math.max(...ready.map(walk));
+    p.ai.wave = {}; for (const b of ready) p.ai.wave[b.id] = world.t + Math.min(G.stagger, last - walk(b));   // when each dwelling opens its doors
+  }
+  const W = p.ai.wave || {}; let left = 0;
+  for (const b of homes) {
+    const out = W[b.id] != null && b.reserve > 0; if (out) left++;
+    b.musterSize = out && world.t >= W[b.id] ? 0 : hold;
+  }
+  if (!left) p.ai.wave = null;
+}
+
 function updateAI(p, world, dt) {
   if (world.state !== 'playing') return;
   const lvl = aiLevelDef(p.aiLevel);
   if (p.trees) aiSkills(world, p);   // docs/24
 
+  aiWaves(world, p, lvl, dt);
   // Décisions de construction / évolution.
   // Cadence inversement proportionnelle à la difficulté (Mythique = 100 % ; 50 % → ×2 ; 25 % → ×4).
   if (lvl.cast) aiSave(world, p, dt);

@@ -350,6 +350,8 @@ const CFG = {
   // Tsunami (Colère de Poséidon) — vague balayant le couloir. « à équilibrer »
   // reach : part de la route parcourue, par niveau ; seule la vague du dernier niveau touche le Sanctuaire ennemi
   // px/s · demi-épaisseur · dégâts magiques du choc · part de la vie maximale perdue à l'arrivée · étourdissement à l'arrivée (s) · distance d'arrêt devant le Sanctuaire ennemi · écart entre deux rangs emportés · dégâts au Sanctuaire
+  // A bolt of Zeus (Foudre, Orage, Tempête) strikes this many creatures at full strength ; under a larger crowd, the same damage is shared between them all. Not in the introduction nor in the trials of the gods. « à équilibrer »
+  strikeCrowd: 2,
   tsunami: { reach: [0.2, 0.6, 1], speed: 280, thickness: 16, hit: 20, hurt: 0.1, stun: 1, gate: 30, row: 7, sancDmg: 40 },
   // Thor's hammer (docs/05, Asgard): power cost = price of the shortest throw, + farCost at the longest. `radius` of the power = electric arc.
   // Planted: a discharge every sparkMin to sparkMax seconds (random), within sparkR ; its lightning is that of thorchain.
@@ -592,6 +594,8 @@ const CFG = {
  *   castMin    : amas minimal d'unités ennemies pour déclencher le pouvoir divin
  *   castWait   : délai de réessai quand aucune cible (s)
  *   castPad    : délai imposé après un lancer de pouvoir (s)
+ *   waves      : attaque-t-elle par vagues (docs/06 « Vagues ») ? per = créatures retenues par demeure, en moyenne, avant le départ ; stagger = écart maximal (s) entre le premier et le dernier départ ;
+ *                guard = distance de ses bâtiments à laquelle un ennemi fait sortir tout le monde ; think = délai entre deux coups d'œil (s) ; until = instant (s) où elle cesse de retenir, pour que toute partie finisse
  *   points     : points de caractéristique de ses lignées, en part de ceux du joueur (docs/17)
  *   deck       : son deck, dans une partie avec cartes (docs/18) : copies des cartes de rang 1 à 7 pour chacune de ses lignées,
  *                tirées au sort à chaque partie, puis pour sa tour, rangs de son premier prodige, autres pouvoirs (divineRoom cartes au plus), artefacts, Bienfaits et Fléaux de son panthéon ([copies, niveau]). Mêmes règles que le joueur (DECK_RULES).
@@ -615,6 +619,7 @@ const AI_LEVELS = {
     nom: 'Divine', desc: 'Difficulté maximale (100 %) : build soutenu, 1 Légendaire, sorts agressifs.',
     randomFoe: true, difficulty: 1.0, evolve: 7, sanctuary: true, points: 1,
     cast: true, castMin: 4, castWait: 1.5, castPad: 4.0, rhythm: 0.85,
+    waves: { per: 2, stagger: 15, guard: 40, think: 0.25, until: 2400 },
     deck: { lines: [[4, 3, 4, 2, 2, 1, 1], [3, 2, 2, 2, 1], [2, 1, 2, 2], [1, 1]], tower: [3], ranks: 3, powers: 6, artefacts: 1, influence: [2, 2] },
   },
 };
