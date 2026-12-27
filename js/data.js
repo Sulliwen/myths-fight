@@ -3465,6 +3465,8 @@ const Sound = (function () {
   const DECKS_THEME = { src: 'assets/audio/menu-theme-3.mp3' };
   // The temple of Heliopolis (js3d/temple3d.js): two takes of the same theme, one after the other, in a loop.
   const TEMPLE_THEME = { src: 'assets/audio/heliopolis-1.mp3', chain: [{ src: 'assets/audio/heliopolis-2.mp3' }] };
+  // The sanctuary of Delphi (js3d/delphes3d.js): the same principle.
+  const DELPHI_THEME = { src: 'assets/audio/delphes-1.mp3', chain: [{ src: 'assets/audio/delphes-2.mp3' }] };
   // Variantes de thème par faction, choisies en jeu (menu pause). Index 0 = thème par défaut.
   // Une faction absente d'ici garde son repli procédural (TRACKS).
   // `skip` : secondes presque muettes au début du fichier, sautées quand la partie commence (pas quand la liste reboucle).
@@ -3503,6 +3505,7 @@ const Sound = (function () {
     if (name === 'menu') return MENU_THEMES[MFSettings.get('menuTheme')] || MENU_THEMES[1];
     if (name === 'decks') return DECKS_THEME;
     if (name === 'temple') return TEMPLE_THEME;
+    if (name === 'delphes') return DELPHI_THEME;
     return FACTION_THEMES[name] ? FACTION_THEMES[name][themeIdx(name)] : null;
   }
   // Liste de lecture d'une piste : [{ src, vol }]. Une seule entrée = boucle simple ; plusieurs = enchaînement
@@ -3517,7 +3520,7 @@ const Sound = (function () {
     while (d < 0)    { d += len; o--; }
     return tk.root * SEMI(tk.scale[d] + 12 * o);
   }
-  const ROOMS = ['menu', 'decks', 'temple'], left = {};   // menus, cards room and temple: where their music was left, { i, t }, so that going from one to the other does not start it over
+  const ROOMS = ['menu', 'decks', 'temple', 'delphes'], left = {};   // menus, cards room, temple and Delphi: where their music was left, { i, t }, so that going from one to the other does not start it over
   let mus = null, ducked = false, hushed = false;     // piste courante : { name, kind:'proc'|'file', gain, ... }
 
   function applyMusVol() {
@@ -3610,9 +3613,9 @@ const Sound = (function () {
     curFaction = faction || curFaction;
     if (!ensure() || ac.state !== 'running') return;    // attend le 1er geste utilisateur (resume)
     let want = null;
-    if (mode === 'menu' || mode === 'faction' || mode === 'multi' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext' || mode === 'defis' || mode === 'sandbox' || mode === 'profil' || mode === 'empyree' || mode === 'compte' || mode === 'admin' || mode === 'delphes' || mode === 'naimisha') want = 'menu';
+    if (mode === 'menu' || mode === 'faction' || mode === 'multi' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext' || mode === 'defis' || mode === 'sandbox' || mode === 'profil' || mode === 'empyree' || mode === 'compte' || mode === 'admin' || mode === 'naimisha') want = 'menu';
     else if (mode === 'decks' || mode === 'collection' || mode === 'lignee' || mode === 'lots' || mode === 'ways' || mode === 'loot') want = 'decks';
-    else if (mode === 'temple') want = 'temple';
+    else if (mode === 'temple' || mode === 'delphes') want = mode;
     else if (mode === 'play' || mode === 'pause') want = TRACKS[faction] ? faction : 'olympe';
     // 'over' → want = null : on coupe la musique pour laisser sonner le sting de fin.
     ducked = (mode === 'pause');

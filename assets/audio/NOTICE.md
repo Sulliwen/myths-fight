@@ -186,6 +186,14 @@ demande un abonnement Suno payant au moment de la génération : à vérifier.**
 
 Prompt : *Serene ancient Egyptian temple music for a mythology game, instrumental. Dawn in the courtyard of the sun temple of Heliopolis. Slow and contemplative, around 60 BPM, soft double harmonic colours. Solo arched harp playing sparse arpeggios, breathy reed flute with a simple memorable melody, gentle sistrum shimmer, small finger cymbals, very light frame drum, warm low string drone, distant wordless choir like priests humming a morning hymn. Water, incense, sunlight on limestone. Calm, sacred, luminous, steady soft volume from beginning to end, no climax, seamless loop feeling. No lyrics, no lead singer, no war drums, no brass, no modern drums, no synth lead.*
 
+### `delphes-1.mp3` et `delphes-2.mp3` — « Morning at Delphi » (générés par IA, 2026-12-27)
+
+Musique du sanctuaire de Delphes, **générée** par le concepteur avec **Suno**, deux prises du même prompt (3 min 22 et
+3 min 34, -15,0 et -15,4 LUFS). Son non retouché ; étiquettes et pochette retirées des fichiers. **L'usage commercial
+demande un abonnement Suno payant au moment de la génération : à vérifier.**
+
+Prompt : *Ancient Greek sanctuary at dawn, calm and luminous, instrumental. Solo plucked lyre and kithara carry a simple, memorable melody in Dorian mode, answered by a soft double-reed aulos, warm and breathy like a duduk. Light finger-played frame drum and small bronze cymbals, very sparse. Distant mountain wind, a wide airy stone reverb, low sustained strings underneath. Mood: patient, wise, attentive, a hint of a far-off storm. Slow, 72 BPM, steady dynamics from start to end, no build-up, no climax, soft ending that can loop. No vocals, no choir, no war drums, no brass, no epic trailer sound, no modern bouzouki, no synth.*
+
 ### `khemet-dawn.mp3` — « Dawn of Khemet » (généré par IA, 2026-12-21)
 
 Piste **générée**, sans source tierce : modèle **Mureka 9.5** (instrumental) appelé via **fal.ai**
