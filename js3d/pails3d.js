@@ -52,11 +52,13 @@ const Pails3D = (function () {
     const K = JAR, to = +gauge.querySelector('input').value / 1000, t = world.t * K.beat; level += (to - level) * Math.min(1, dt * K.slide);
     shown = level < 0.004 ? 0 : Math.max(0, Math.min(1, level + K.sway * Math.min(1, level * 8) * (Math.sin(t) + 0.6 * Math.sin(t * 2.3 + 1)) / 1.6)); water.setAttribute('transform', `translate(${(8 * Math.sin(t * 1.3)).toFixed(2)} ${(96 - 84 * shown).toFixed(2)})`); gauge.querySelector('button').disabled = !shown;
   }
-  let last = 0;
+  let last = 0, sent = null;
+  /* The volunteer sets out for the first time: said once in a trial. */
+  function leaves() { if (sent === world) return; sent = world; toast(tr('Un pagne, des sandales, une jarre. Il est prêt.')); MFUI.toastT = 3.5; }
   function syncJar() {
     const j = J(), now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; if (j && one.hidden) one.hidden = false; const fills = !!j && j.state === 'fill'; if (!fills && !gauge.hidden) gauge.hidden = true; if (!j) { aiming = false; return; }
     if (!paint) { paint = new Image(); paint.src = PAINT; }
-    if (j.state !== was) { const from = was; was = j.state; if (was === 'fill') Sound.quest('water'); if (was === 'fallen' && from) { toast(tr('Le porteur est mort, et l\'eau est perdue. La jarre revient à votre Sanctuaire.')); MFUI.toastT = 4; Sound.quest('plant'); } if (was === 'set') { toast(tr('Hâpy mesure votre eau.')); MFUI.toastT = 3; Sound.quest('open'); } if (was === 'out') spilt = 0; }
+    if (j.state !== was) { const from = was; was = j.state; if (was === 'fill') Sound.quest('water'); if (was === 'fallen' && from) { toast(tr('Le porteur est mort, et l\'eau est perdue. La jarre revient à votre Sanctuaire.')); MFUI.toastT = 4; Sound.quest('plant'); } if (was === 'set') { toast(tr('Hâpy mesure votre eau.')); MFUI.toastT = 3; Sound.quest('open'); } if (was === 'out') { spilt = 0; if (j.vol && j.tries === 1) leaves(); } }
     if (j.spilt > spilt) { spilt = j.spilt; toast(tr('Un coup reçu : un peu d\'eau est tombée.')); MFUI.toastT = 2.5; Sound.quest('water'); }
     if (fills) { if (gauge.hidden) openGauge(j); pour(dt); } if (aiming && (j.state !== 'home' || MFUI.placing || MFUI.divineMode !== null || MFUI.abilityMode !== null || Cards3D.busy())) aiming = false;
     const s = [j.state, j.stay, aiming, Math.ceil(j.left), MFI18N.getLang()].join('|'); if (s === jsig) return; jsig = s; const [ul, box] = one.children, moves = j.state === 'out' || j.state === 'carry';
@@ -96,7 +98,7 @@ const Pails3D = (function () {
     syncJar();
     const p = P(), off = !p || p.state === 'offer' || p.state === 'set'; if (el.hidden !== off) el.hidden = off;   // on the way to the altar, the two rows only hide the road
     if (show) show.el.hidden = !p && !J(); if (!p) { if (!J() && !one.hidden) one.hidden = true; return; } syncOffer(p); if (!paint) { paint = new Image(); paint.src = PAINT; }
-    if (p.trips > trips) { trips = p.trips; Sound.quest('water'); }
+    if (p.state === 'out' && !p.trips) leaves(); if (p.trips > trips) { trips = p.trips; Sound.quest('water'); }
     const s = [p.state, p.i, p.hold.join(), MFI18N.getLang()].join('|'); if (s === sig) return; sig = s;
     const now = p.state === 'home' || p.state === 'offer' || p.state === 'set' ? '' : p.state === 'pour' ? 'pour' : p.full ? 'fill' : 'empty';   // what he is doing
     pails.forEach((row, i) => {
