@@ -342,7 +342,7 @@ const Temple3D = (function () {
   /* The stela and the crook, also used by the challenge of Osiris. */
   let lifeFile = null; const life = () => lifeFile || (lifeFile = get('decor/osiris.glb').catch((e) => { lifeFile = null; throw e; }));
   /* The ball, the steps and the sand of the water carrier. */
-  const take = (gltf, name) => { const o = gltf.scene.getObjectByName(name).clone(); paint = paint || sculptPaint(); o.traverse((m) => { if (m.isMesh) { m.material = paint; m.castShadow = m.receiveShadow = true; } }); return o; };
+  const take = (gltf, name) => { const o = gltf.scene.getObjectByName(name).clone(); paint = paint || sculptPaint(); o.traverse((m) => { if (m.isMesh) { if (ownPicture(m)) m.material = new THREE.MeshLambertMaterial({ map: m.material.map, side: THREE.DoubleSide, color: new THREE.Color(1.45, 1.45, 1.45) }); else m.material = paint; m.castShadow = m.receiveShadow = true; } }); return o; };
   function load() {
     asked = true; Promise.all([sculpted(), get('creatures/volontaire.glb'), life(), get('decor/porteur.glb')]).then(([l, man, o, p]) => [l[0], l[1], man, o, p]).then((l) => build(...l)).catch((e) => { asked = false; MFReport.send('modele', 'temple', String(e && e.message || e)); if (MFUI.mode !== 'temple') return; MFUI.mode = 'defis'; toast(tr('Le temple n\'a pas pu s\'ouvrir. Vérifiez votre connexion.')); MFUI.toastT = 4; });
   }

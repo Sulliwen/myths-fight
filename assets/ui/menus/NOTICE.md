@@ -10,3 +10,5 @@
 - **Prêtre-lecteur d'Héliopolis** (`pretre.jpg`) : image FLUX 3.1 via fal.ai, recadrée.
 - **La völva d'Uppsala** (`volva.jpg`) et **Loki** (`loki.jpg`) : images générées via fal.ai, recadrées.
 - **Polices** (`fonts/`, sous-ensemble latin de Google Fonts, SIL Open Font License 1.1) : Macondo, Alegreya Sans, Marcellus, Commissioner, et Noto Sans Egyptian Hieroglyphs (`noto-hiero.woff2`, les seuls signes du jeu, refaite par `tools/hiero-font.js`). Texte de la licence : https://openfontlicense.org
+
+`assets/ui/athena/` (2026-12-28) : `salle.jpg`, `fachee.jpg` et `hein.jpg`, générées par IA (FLUX 3.1, via fal.ai) ; la salle d'après un rendu maison, les visages d'après `athena.jpg`.

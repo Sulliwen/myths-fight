@@ -1,7 +1,7 @@
 /* =====================================================================
  * Myths Fight — lessons-olympe.js
  * The lessons of Delphi (docs/20), with the same shape as those of Heliopolis (js/lessons.js): « L'Égide d'Athéna », against Zeus.
- * Numbers: LESSONS (js/data.js). Screen, words and place: js3d/delphes3d.js.
+ * Numbers: LESSONS (js/data.js). Screens, words and places: js3d/delphes3d.js, js3d/athena3d.js.
  * ===================================================================== */
 Object.assign(LESSON_RULES, {
   /* THE WATCH. Storm clouds over the crest. In one of them a light grows and never goes back: the bolt will fall from there. In the others it flickers and dies. The player points at the right one before it falls.
@@ -23,11 +23,11 @@ Object.assign(LESSON_RULES, {
     },
   },
   /* THE FALSE ROUND. Not a lesson: how the pieces of the Aegis are found, each of which opens one (docs/20 « La fausse ronde »). The player sends the trainee from one hiding place to the next, on tiptoe, while Zeus looks elsewhere.
-     Zeus: god 'away' (why: sieste, hera, aigle, feinte), then 'warn', then 'look', for `left` s. Before each look, the player has him throw what he holds ('hide': with his hands full, he throws towards the place, and may miss it) and go back to his round ('round'): both are up to the player. Caught with a piece, he is struck and it flies far away.
-     body: 'round', 'idle', 'sneak', 'search', 'scare', 'stun' ; at: { a, b, u }: on the road from a to b, u from 0 to 1 ; way: the points still to reach ; goal: where he is sent ; hold: the piece in his arms ; items: place -> what is there ; seen: places he knows ; met: pieces he has already held ; toss: { item, to, t, far, from, aim: the place meant, miss } ; caught: what the last look saw ('piece', 'feet', 'air', or nothing) ; got: pieces brought back ; flew: the last one Zeus saw in the air ; eyes: how suspicious Zeus is ; since, calls: s of the present distraction, how many times Hera came (js3d/ronde3d.js). */
+     Zeus: god 'away' (why: sieste, hera, aigle, feinte), then 'warn', then 'look', for `left` s. Before each look, the player has him throw what he holds ('hide': with his hands full, he throws towards the place, and may miss it) and go back to his round ('round'): both are up to the player. Seen with a piece in his arms, or while one flies, the round is lost at once ; seen on tiptoe, only the third time.
+     body: 'round', 'idle', 'sneak', 'search', 'scare', 'stun' ; at: { a, b, u }: on the road from a to b, u from 0 to 1 ; way: the points still to reach ; goal: where he is sent ; hold: the piece in his arms ; items: place -> what is there ; seen: places he knows ; met: pieces he has already held ; toss: { item, to, t, far, from, aim: the place meant, miss } ; caught: what the last look saw ('piece', 'feet', 'air', or nothing) ; got: pieces brought back ; flew: the last one Zeus saw in the air ; eyes: how many times Zeus saw him out of his round ; lost: why the round is lost ('piece', 'air', 'feet'), said as soon as he is struck, `done` once he is over it ; since, calls: s of the present distraction, how many times Hera came (js3d/ronde3d.js). */
   ronde: {
-    start(L, K, rng) { Object.assign(L, { rng: rng, t: 0, god: 'look', why: '', left: 1.6, body: 'round', at: { a: 'w', b: 'c', u: 0.5 }, way: [], goal: '', hold: '', toss: null, eyes: 0, stun: 0, wait: 0, last: '', caught: '', since: 0, calls: 0 }); this.spread(L, K, []); },
-    end(L, K) { L.got = K.pieces.slice(); L.items = {}; L.hold = L.goal = ''; L.toss = null; },
+    start(L, K, rng) { Object.assign(L, { rng: rng, t: 0, god: 'look', why: '', left: 1.6, body: 'round', at: { a: 'w', b: 'c', u: 0.5 }, way: [], goal: '', hold: '', toss: null, eyes: 0, stun: 0, wait: 0, last: '', caught: '', lost: '', since: 0, calls: 0 }); this.spread(L, K, []); },
+    end(L, K) { L.got = K.pieces.slice(); L.items = {}; L.hold = L.goal = ''; L.toss = null; L.lost = ''; },
     /* Hides what is not home yet. */
     spread(L, K, got) {
       L.got = K.pieces.filter((p) => got.indexOf(p) >= 0); L.items = {}; L.seen = {}; L.met = {}; const far = lessonMix(L.rng, K.far); for (const p of K.pieces) if (L.got.indexOf(p) < 0) L.items[far.pop()] = p;
@@ -44,7 +44,7 @@ Object.assign(LESSON_RULES, {
     free(L, K) { return K.hides.filter((h) => !L.items[h] && !(L.toss && L.toss.to === h)); },
     /* He only does what the player asks: run to a place, throw what he holds, go back to his round. */
     act(L, K, what, id) {
-      if (what === 'round') { if (L.body === 'round' || L.body === 'stun' || L.body === 'scare') return ''; L.goal = ''; L.way = []; L.body = 'round'; return L.hold ? lessonSay(L, 'armed') : 'round'; }
+      if (L.lost) return ''; if (what === 'round') { if (L.body === 'round' || L.body === 'stun' || L.body === 'scare') return ''; L.goal = ''; L.way = []; L.body = 'round'; return L.hold ? lessonSay(L, 'armed') : 'round'; }
       if (what !== 'hide' || id !== 'athena' && K.hides.indexOf(id) < 0) return ''; if (L.hold && id !== 'athena') return this.cast(L, K, id); L.goal = id; if (L.god === 'look' || L.body === 'stun') return lessonSay(L, 'wait'); this.leave(L, K); return 'go';
     },
     /* How likely he is to miss a place, from where he stands: he is clumsy, and worse from afar. */
@@ -57,17 +57,19 @@ Object.assign(LESSON_RULES, {
     fling(L, K, to, far) { L.toss = { item: L.hold, to: to, t: 0, far: far, from: this.spot(L, K) }; if (far) L.flew = L.hold; L.hold = ''; },
     /* Zeus looks. What does he see? */
     look(L, K) {
-      L.caught = L.hold ? 'piece' : L.body !== 'round' ? 'feet' : L.toss ? 'air' : ''; if (!L.caught) return; L.goal = ''; L.way = [];
-      if (L.caught === 'piece') { this.land(L); const free = this.free(L, K), far = free.filter((h) => K.far.indexOf(h) >= 0 && this.route(L, K, h).d > 5), l = far.length ? far : free; this.fling(L, K, l[Math.floor(L.rng() * l.length)], true); this.strike(L, K); lessonSay(L, 'caught'); return; }
-      if (L.toss) L.flew = L.toss.item; if (++L.eyes >= K.eyes) { this.strike(L, K); lessonSay(L, 'bolt'); return; }
-      lessonSay(L, L.caught, { again: L.eyes }); if (L.caught === 'feet') { L.body = 'scare'; L.stun = K.scare; }
+      L.caught = L.hold ? 'piece' : L.toss ? 'air' : L.body !== 'round' ? 'feet' : ''; if (!L.caught) return; L.goal = ''; L.way = [];
+      if (L.caught === 'piece') { this.land(L); const free = this.free(L, K), far = free.filter((h) => K.far.indexOf(h) >= 0 && this.route(L, K, h).d > 5), l = far.length ? far : free; this.fling(L, K, l[Math.floor(L.rng() * l.length)], true); this.lose(L, K); lessonSay(L, 'caught'); return; }
+      if (L.caught === 'air') { L.flew = L.toss.item; this.lose(L, K); lessonSay(L, 'air'); return; }
+      if (++L.eyes >= K.eyes) { this.lose(L, K); lessonSay(L, 'bolt'); return; } lessonSay(L, 'feet', { again: L.eyes }); L.body = 'scare'; L.stun = K.scare;
     },
     land(L) { const T = L.toss; if (T) { L.items[T.to] = T.item; L.seen[T.to] = true; L.toss = null; } return T; },
-    strike(L, K) { L.eyes = 0; L.body = 'stun'; L.stun = K.stun; L.left += K.stun; },
+    /* Struck by a small bolt: this round is over. */
+    lose(L, K) { L.lost = L.caught; L.eyes = K.eyes; L.body = 'stun'; L.stun = K.stun; },
     step(L, K, dt) {
       const r = (l) => l[0] + L.rng() * (l[1] - l[0]); L.t += dt;
       if (L.toss && (L.toss.t += dt) >= K.toss) { const T = this.land(L); if (T.aim && L.god !== 'look') lessonSay(L, T.miss ? 'missed' : 'landed', { piece: T.item }); }
-      if (L.stun > 0 && (L.stun -= dt) <= 0) { if (L.body === 'stun' && L.caught === 'piece') lessonSay(L, 'thrown', { piece: L.flew }); L.body = 'round'; }
+      if (L.stun > 0 && (L.stun -= dt) <= 0) { if (L.lost) { L.done = true; L.body = 'idle'; if (L.lost === 'piece') lessonSay(L, 'thrown', { piece: L.flew }); return; } L.body = 'round'; }
+      if (L.lost) return;
       L.left -= dt;
       if (L.left <= 0) {
         if (L.god === 'away') { L.god = 'warn'; L.left = L.why === 'feinte' ? K.feint.warn : K.warn; lessonSay(L, 'warn', { hold: !!L.hold, round: L.body === 'round' }); }
@@ -86,7 +88,7 @@ Object.assign(LESSON_RULES, {
         const g = this.gap(K, A.a, A.b), left = (A.b === to ? 1 - A.u : A.u) * g; if (d < left) { A.u += (A.b === to ? d : -d) / g; return; }
         d -= left; A.u = A.b === to ? 1 : 0; L.way.shift();
       }
-      const id = L.goal; if (id === 'athena') { L.goal = ''; L.body = 'idle'; if (L.hold) { const p = L.hold; L.hold = ''; L.got.push(p); L.eyes = Math.max(0, L.eyes - 1); if (L.got.length >= K.pieces.length) L.done = true; lessonSay(L, 'home', { piece: p }); } else lessonSay(L, 'nothing'); return; }
+      const id = L.goal; if (id === 'athena') { L.goal = ''; L.body = 'idle'; if (L.hold) { const p = L.hold; L.hold = ''; L.got.push(p); if (L.got.length >= K.pieces.length) L.done = true; lessonSay(L, 'home', { piece: p }); } else lessonSay(L, 'nothing'); return; }
       L.body = 'search'; L.wait = K.search;
     },
     find(L, K, id) {
@@ -125,8 +127,28 @@ Object.assign(LESSON_RULES, {
     },
     act(L, K, what, id) { const a = +id; if (what !== 'lead' || !Number.isFinite(a)) return ''; L.on = true; L.aim = Math.max(-60, Math.min(90, a)); return 'lead'; },
   },
+  /* THE DANCE OF THE CURETES. The infant Zeus cries, Cronus listens: the player strikes the shield as a cry goes past it, and lets the bleats of the goat go by.
+     calls: { at: when it goes past the shield, k: 'cri' or 'bee', done: '', 'covered', 'heard', 'struck' or 'passed' } ; hit: when the last blow was struck ; heard: how many times Cronus pricked up his ear in this round. */
+  danse: {
+    start(L, K, rng) { L.rng = rng; L.round = 0; this.again(L, K); },
+    again(L, K) {
+      const R = K.rounds[L.round], r = L.rng; let goats; do goats = lessonMix(r, Array.from({ length: R.n - 1 }, (_, i) => i + 1)).slice(0, R.goats); while (goats.some((i) => goats.indexOf(i + 1) >= 0));   // never the first, never two in a row
+      let t = K.lead + K.fly / 2; Object.assign(L, { t: 0, hit: -9, heard: 0, calls: Array.from({ length: R.n }, (_, i) => { const c = { at: t, k: goats.indexOf(i) >= 0 ? 'bee' : 'cri', done: '' }; t += R.gap[0] + r() * (R.gap[1] - R.gap[0]); return c; }) });
+    },
+    /* How far a sound has gone: 0 at the cradle, half way at the shield, 1 at the ear. */
+    way: (L, K, c) => 0.5 + (L.t - c.at) / K.fly,
+    fault(L, K, k) { if (++L.heard < K.ears) return lessonSay(L, k); this.again(L, K); return lessonSay(L, 'awake'); },
+    step(L, K, dt) {
+      L.t += dt; for (const c of L.calls) if (!c.done && this.way(L, K, c) >= 1) { c.done = c.k === 'cri' ? 'heard' : 'passed'; if (c.k === 'cri') { this.fault(L, K, 'heard'); return; } }
+      if (L.calls.some((c) => !c.done)) return; if (++L.round >= K.rounds.length) { L.done = true; return; } this.again(L, K); lessonSay(L, 'asleep');
+    },
+    act(L, K, what) {
+      if (what !== 'strike' || L.t - L.hit < K.rest) return ''; L.hit = L.t; const c = L.calls.filter((q) => !q.done && Math.abs(q.at - L.t) <= K.near).sort((a, b) => Math.abs(a.at - L.t) - Math.abs(b.at - L.t))[0];
+      if (!c) return 'void'; if (c.k === 'bee') { c.done = 'struck'; return this.fault(L, K, 'goat'); } c.done = 'covered'; return lessonSay(L, 'covered');
+    },
+  },
   /* MEDUSA. He walks backwards and looks at her in the shield. The player turns it to keep her in its middle: out of the ring for too long, he would have to look back, and that is the end of him.
-     hx, hy: where the hand leads the shield ; gx, gy: where she is ; so gx - hx, gy - hy is where she shows, 1 on the edge of the ring ; d: how far he has come, 0 to 1 ; out: s out of the ring ; near: she is within reach, and letting go strikes. */
+     hx, hy: where the hand leads the shield ; gx, gy: how far the heavy shield has drifted ; so gx - hx, gy - hy is where she shows, 1 on the edge of the ring ; d: how near she has come, 0 to 1: she walks towards him (js3d/athena3d.js, prowl) ; out: s out of the ring ; near: she is within reach, and letting go strikes. */
   meduse: {
     start(L, K, rng) { Object.assign(L, { rng: rng, d: 0, mark: 0, on: false }); L.wave = [0, 1, 2, 3].map(() => rng() * Math.PI * 2); this.again(L, K); },
     again(L, K) { Object.assign(L, { d: L.mark, on: false, near: false, hx: 0, hy: 0, tx: 0, ty: 0, out: 0, t: 0, gx: 0, gy: 0 }); },

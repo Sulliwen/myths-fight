@@ -138,6 +138,9 @@ prises par son, choix fait à l'écoute. Même traitement maison (mono, découpe
   `petrify`, `egide`, `mur`, `win`, `lose`.
 - Trois prises en alternance (`_1..3`) : `hit_pierce`, `hit_bite`, `imp_arrow`, `shot_rock`, `imp_rock`, `shot_magic`,
   `death_human`, `death_beast`, `death_monster`, `death_flyer`, `shot_horn`, `shot_bolt`, `bld_destroy`, `sanct_destroy`, `spawn`.
+- Le berceau de Zeus (2026-12-28), trois prises en alternance chacun : `cri_bebe`, `cri_chevre`. Outils et prises : `~/MythFight/temple-athena/sons/`.
+- L'antre de Méduse (2026-12-28) : `me_pas`, `me_grotte`, `me_viperes`, `me_souffle`, `me_torche`, trois prises chacun, toutes jouées. Boucles : `me_grotte` (0,15–12,15 s), `me_viperes`
+  (0,15–4,15 s). Outils et prises : `~/MythFight/temple-athena/sons-meduse/` (`gen.js`, `prep.js`).
 - Évolution de rang, un chœur par palier : `evolve_mortel` (prise 1), `evolve_surnaturel` (prise 3), `evolve_divin` (prise 2). Remplacent
   `ui_evolve` (CC0), retiré du dépôt.
 - Apparition de « Codex » au menu : `codex_reveal`, choisi parmi neuf prises. Prompt : *Divine reveal: tiny golden sparkles gather faster and faster with a

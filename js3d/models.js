@@ -598,6 +598,8 @@ function sculptPaint(o) {
   m.onBeforeCompile = (h) => { h.fragmentShader = h.fragmentShader.replace(/gl_FrontFacing/g, 'true'); };
   return m;
 }
+/* A model that brings its own picture keeps it, whatever paint the place gives to the others (the head on the Aegis). */
+function ownPicture(m) { const p = m.material.map; if (!p) return false; p.encoding = THREE.LinearEncoding; p.anisotropy = 4; return true; }
 /* A building file keeps its plants and stones in one mesh whose material is named `decor` (assets/models/sources/decor/nature.py). */
 let plotPaint = null;
 function paintPlot(root) { root.traverse((o) => { if (o.isMesh && o.material.name === 'decor') o.material = plotPaint = plotPaint || sculptPaint({ name: 'decor' }); }); }

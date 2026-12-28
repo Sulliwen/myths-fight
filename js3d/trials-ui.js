@@ -141,25 +141,26 @@ const Trials3D = (function () {
   }
   /* The quests with lessons: their name, what is said while lessons remain, and once all are learnt. Then the places where they are taught: who speaks there, what stays open, the way in. */
   const TAUGHT = { uppsala: [() => tr('L\'école d\'Uppsala'), () => tr('Une völva apprend à votre porte-serment à tenir parole. Chaque leçon l\'aide face à Thor.'), () => tr('Votre porte-serment ne lâchera plus le marteau. Allez voir Thor.')],
-      egide: [() => tr("L'Égide d'Athéna"), () => tr('L\'Égide est cachée à Delphes, en trois morceaux. Retrouvez-les dans le dos de Zeus : chacun ouvre une leçon d\'Athéna.'), () => tr('L\'Égide est complète, et vous savez la tenir. Allez voir Zeus.')],
+      egide: [() => tr("L'Égide d'Athéna"), () => tr('L\'Égide est cachée à Delphes, en trois morceaux. Retrouvez-les dans le dos de Zeus, puis rejoignez Athéna dans son temple.'), () => tr('L\'Égide est complète, et vous savez la tenir. Allez voir Zeus.')],
       porteur: [() => tr('Le porteur d\'eau'), () => tr('Un prêtre y forme votre volontaire à porter l\'eau. Chaque leçon vous aide face à Hâpy.'), () => tr('Votre volontaire ne renverse plus rien, et il sait mesurer. Allez voir Hâpy.')],
       verites: [() => tr('La salle des Deux Vérités'), () => tr('Thot vous attend, assis sur la balance. Ce que vous y apprendrez vous aide face à Anubis.'), () => tr('Vous savez peser juste. Allez voir Anubis.')],
       ecriture: [() => tr('La Maison de Vie'), () => tr('Un prêtre y enseigne les hiéroglyphes. À chaque leçon, votre volontaire lit une stèle de plus face à Osiris.'), () => tr('Vous lisez les hiéroglyphes. Votre volontaire comprend toutes les stèles d\'Osiris.')],
       feux: [() => tr('Les trois feux'), () => tr('Un conteur vous attend dans la forêt de Naimisha. Chaque leçon vous aide face à Agni.'), () => tr('Vous savez allumer, tracer et nourrir un feu. Allez voir Agni.')],
       temple: [() => tr("Le temple d'Héliopolis"), () => tr('Un prêtre y enseigne comment on sert Rê. Chaque leçon vous aide contre lui.'), () => tr('Vous savez servir Rê. Vos quatre leçons vous aident contre lui.')] };
-  const SCHOOL = { temple: ['pretre', () => tr('Le temple reste ouvert.'), () => tr('Entrer au temple')], delphes: ['athena', () => tr('Le sanctuaire reste ouvert.'), () => tr('Aller à Delphes')], naimisha: ['conteur', () => tr('La forêt reste ouverte.'), () => tr('Aller dans la forêt')], verites: ['../verites/portrait.webp', () => tr('La salle reste ouverte.'), () => tr('Entrer dans la salle')], uppsala: ['volva', () => tr('La halle reste ouverte.'), () => tr('Aller à Uppsala')] };
+  const SCHOOL = { pronaia: ['athena', () => tr('Le temple reste ouvert.'), () => tr('Rejoindre Athéna')], temple: ['pretre', () => tr('Le temple reste ouvert.'), () => tr('Entrer au temple')], delphes: ['athena', () => tr('Le sanctuaire reste ouvert.'), () => tr('Aller à Delphes')], naimisha: ['conteur', () => tr('La forêt reste ouverte.'), () => tr('Aller dans la forêt')], verites: ['../verites/portrait.webp', () => tr('La salle reste ouverte.'), () => tr('Entrer dans la salle')], uppsala: ['volva', () => tr('La halle reste ouverte.'), () => tr('Aller à Uppsala')] };
+  const placeOf = (id) => (id === 'egide' && Athena3D.risen() ? 'pronaia' : QUESTS[id].place), lessonOf = (id, piece) => (LessonPlaces.of(placeOf(id)).NAME[piece] || Delphes3D.NAME.ronde)();   // the Aegis: at Delphi, then in the temple of Athena
   const schoolFace = (s) => `assets/ui/menus/${s}${/\./.test(s) ? '' : '.jpg'}`;
   /* « Le temple d'Héliopolis », against Ra (js3d/temple3d.js): what is learnt there, and the way in. */
   function templeQuest(id) {
     const first = unveiled, l = QUESTS[id].pieces, n = MFQuests.count(id); unveiled = false; const next = l.find((g) => !MFQuests.got(id, g));
-    const W = TAUGHT[id], [face, stays, enter] = SCHOOL[QUESTS[id].place];
+    const W = TAUGHT[id], [face, stays, enter] = SCHOOL[placeOf(id)];
     return `<section class="mfm-quest is-one is-temple${first ? ' is-new' : ''}"><img src="${schoolFace(face)}" alt="" draggable="false"><div><h2>${esc(W[0]())}</h2><p>${esc(W[next ? 1 : 2]())}</p></div>`
-      + `<ul><li${next ? '' : ' class="is-done"'}><b>${esc(fill(tr('Leçons apprises : {0} sur {1}'), n, l.length))}</b><span>${esc(next ? fill(tr('Prochaine leçon : {0}'), LessonPlaces.of(QUESTS[id].place).NAME[next.id]()) : stays())}</span></li></ul><button type="button" class="mfm-play" data-act="place" data-id="${QUESTS[id].place}.${id}">${esc(enter())}</button></section>`;
+      + `<ul><li${next ? '' : ' class="is-done"'}><b>${esc(fill(tr('Leçons apprises : {0} sur {1}'), n, l.length))}</b><span>${esc(next ? fill(tr('Prochaine leçon : {0}'), lessonOf(id, next.id)) : stays())}</span></li></ul><button type="button" class="mfm-play" data-act="place" data-id="${placeOf(id)}.${id}">${esc(enter())}</button></section>`;
   }
   /* A quest once opened never closes (docs/20 « Une quête reste ouverte »): under the trials, the way back to those of this sky that the card above does not show, in the order of their gods. */
   function keptQuests() {
     const l = trialsOf(skyNow()).map((D) => Object.keys(QUESTS).find((id) => QUESTS[id].trial === D.id)).filter((id) => id && QUESTS[id].lessons && MFQuests.isOpen(id) && id !== quests()); if (!l.length) return '';
-    return `<nav class="mfm-kept" aria-label="${esc(tr('Vos quêtes'))}"><b>${esc(tr('Vos quêtes'))}</b>${l.map((id) => `<button type="button" data-act="place" data-id="${QUESTS[id].place}.${id}"><img src="${schoolFace(SCHOOL[QUESTS[id].place][0])}" alt="" draggable="false"><span>${esc(TAUGHT[id][0]())}</span><small>${MFQuests.count(id)} / ${QUESTS[id].pieces.length}</small></button>`).join('')}</nav>`;
+    return `<nav class="mfm-kept" aria-label="${esc(tr('Vos quêtes'))}"><b>${esc(tr('Vos quêtes'))}</b>${l.map((id) => `<button type="button" data-act="place" data-id="${placeOf(id)}.${id}"><img src="${schoolFace(SCHOOL[placeOf(id)][0])}" alt="" draggable="false"><span>${esc(TAUGHT[id][0]())}</span><small>${MFQuests.count(id)} / ${QUESTS[id].pieces.length}</small></button>`).join('')}</nav>`;
   }
   function quest() {
     if (quests() && QUESTS[quests()].lessons) return templeQuest(quests());

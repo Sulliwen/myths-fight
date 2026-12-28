@@ -33,19 +33,21 @@ const Ronde3D = (function () {
       case 'go': return GO[w.why](); case 'warn': return w.hold ? tr('« Il remue ! Jette ça, et à ta ronde ! »') : w.round ? tr('« Il remue ! Continue, marche droit. »') : tr('« Il remue ! À ta ronde ! »'); case 'wait': return tr('« Pas maintenant, il regarde ! Dès qu\'il se détourne. »');
       case 'thrown': return w.piece !== 'meduse' ? pick(LOUD, n) : pick(THROWN, n); case 'landed': return pick(LANDED, n); case 'missed': return pick(MISSED, n); case 'armed': return tr('« Et ça, dans tes bras ? Jette-le d\'abord ! »');
       case 'caught': return tr('« En flagrant délit, l\'Égide dans les bras… Tu fumes. Rien de cassé ? »'); case 'bolt': return tr('« Trois fois qu\'il te trouve louche… Tu fumes. Rien de cassé ? »');
-      case 'feet': return w.again >= K().eyes - 1 ? tr('« Fais attention ! Encore une, et il se fâche. »') : tr('« Il t\'a vu ! C\'est une ronde, pas un ballet. »'); case 'air': return w.again >= K().eyes - 1 ? tr('« Fais attention ! Encore une, et il se fâche. »') : tr('« Il l\'a vu passer. Lance plus tôt ! »');
+      case 'feet': return w.again >= K().eyes - 1 ? tr('« Fais attention ! Encore une fois, et c\'est perdu. »') : tr('« Il t\'a vu ! C\'est une ronde, pas un ballet. »'); case 'air': return tr('« Il l\'a vu passer, juste sous son nez… Tu fumes. Rien de cassé ? »');
       case 'found': return w.again ? pick(AGAIN, n) : w.piece === 'tisser' ? tr('« La frange de serpents ! Tiens-la par le haut. Ils mordent. »') : w.piece === 'reflet' ? tr('« La peau de la chèvre Amalthée ! Elle a nourri mon père. Évite de le lui rappeler. »') : tr('« La tête de Méduse ! Surtout, ne lui ouvre pas les yeux. »');
       case 'sandale': return tr('« Une sandale. Hermès la cherche depuis des siècles. Laisse. »'); case 'fromage': return tr('« Un fromage de chèvre. Déjà entamé. Repose ça. »'); case 'empty': return pick(EMPTY, n); case 'above': return tr('« Il est encore en l\'air. Regarde plus haut. »');
       case 'full': return tr('« Il y a déjà quelque chose ici. Trouve une autre cachette. »'); case 'nothing': return tr('« Et tes mains vides, tu me les offres ? »');
       default: return L.got.length >= K().pieces.length ? tr('« Les trois ! Tu ferais presque un bon garde. »') : tr('« Bien joué. Je le range. Au suivant ! »');
     }
   }
+  /* Why the round is lost: said to the player. */
+  const LOST = { piece: () => tr('Mon père a vu un morceau de l\'Égide dans ses bras.'), air: () => tr('Mon père a vu passer un morceau de l\'Égide. Il faut lancer plus tôt.'), feet: () => tr('Trois fois sur la pointe des pieds : mon père n\'y croit plus.') };
   /* What is heard from the clouds. */
   /* Hera scolds, he denies: Io the heifer, Leda and the swan. */
   const ROW = [[() => tr('Zeus ! Cette génisse, on en parle ?'), () => tr('Quelle génisse ?')], [() => tr('Où étais-tu, hier soir ?'), () => tr('Oui, ma chère…')], [() => tr('Et ce cygne, c\'était qui ?'), () => tr('Un cygne ? Quel cygne ?')]];
   const row = (L) => { const n = Math.floor(L.since / 2.3); return { her: n % 2 === 0, text: ROW[(L.calls + (n >> 1)) % ROW.length][n % 2] }; };
   const HEARD = { sieste: () => tr('Rrrr… pfff…'), aigle: () => tr('Oh, mon bel aigle !'), feinte: () => tr('Bon. Où en étais-je…'), warn: () => tr('Hm ?'), look: [() => tr('Rien à signaler, stagiaire ?'), () => tr('Ça, c\'est une ronde.'), () => tr('Plus haut, la jambe !')], doubt: { reflet: () => tr('J\'ai vu voler une chèvre ?'), tisser: () => tr('J\'ai vu voler des serpents ?'), meduse: () => tr('Une tête vient de passer, non ?') }, feet: () => tr('Pourquoi sur la pointe des pieds ?'), piece: () => tr('QU\'EST-CE QUE TU TIENS LÀ ?'), angry: () => tr('STAGIAIRE !') };
-  function cloudSays(L) { return L.god === 'look' ? (L.body === 'stun' ? (L.caught === 'piece' ? HEARD.piece() : HEARD.angry()) : L.caught === 'feet' ? HEARD.feet() : L.caught === 'air' ? HEARD.doubt[L.flew]() : pick(HEARD.look, Math.floor(L.t / 20))) : L.god === 'warn' ? HEARD.warn() : L.why === 'hera' ? row(L).text() : HEARD[L.why] ? HEARD[L.why]() : ''; }
+  function cloudSays(L) { return L.god === 'look' ? (L.body === 'stun' ? (L.lost === 'piece' ? HEARD.piece() : L.lost === 'air' ? HEARD.doubt[L.flew]() : HEARD.angry()) : L.caught === 'feet' ? HEARD.feet() : pick(HEARD.look, Math.floor(L.t / 20))) : L.god === 'warn' ? HEARD.warn() : L.why === 'hera' ? row(L).text() : HEARD[L.why] ? HEARD[L.why]() : ''; }
 
   /* --- The page --- */
   /* What each place shows: '' for not looked at yet. */
@@ -57,12 +59,12 @@ const Ronde3D = (function () {
   const way = new THREE.CatmullRomCurve3(WAY.map((p) => V3(...p))), smooth = ease;
   let zeus = null, hera = null, things = {}, eagle = null, beam = null, pool = null, on = false, jars = null, S = null, zap = 0, smoke = [];
   const N = { yaw: 0, pitch: 0, roll: 0, up: 0, gx: 0, gy: 0 };
-  function build(scene, put, lib, plants, bird, he, she) {
+  function build(scene, put, lib, plants, bird, he, she, finds) {
     S = scene; const Z = Gods3D.zeus(he), at = Z.g; at.position.set(...SKY); at.scale.setScalar(SIZE); S.add(at); zeus = { at: at, head: Z.head, show: Z.show, pose: Z.pose, clouds: [], mood: 'dort', sorry: 0 };
     [['cloud', 0.1, -3.05, 1.15, 0.30, 0], ['cloud2', -0.9, -3.15, 1.0, 0.24, 5], ['cloud2', -2.4, -2.3, -0.5, 0.36, 1], ['cloud', 2.5, -2.4, -0.4, 0.38, 2], ['cloud2', -4.1, -1.9, 0.5, 0.36, 3], ['cloud', 5.4, -2.3, 0.3, 0.40, 4]].forEach(([n, x, y, z, s, r]) => { const g = new THREE.Group(); g.add(Temple3D.take(plants, n)); g.position.set(x, y, z); g.scale.setScalar(s / SIZE); g.rotation.y = r; g.traverse((o) => { if (o.isMesh) { o.material = sculptPaint({ color: '#dfe6f2', emissive: '#5a6a8a', emissiveIntensity: 0.12 }); o.castShadow = o.receiveShadow = false; } }); at.add(g); zeus.clouds.push({ g: g, x: x, y: y }); });
     { hera = Gods3D.hera(she); hera.near = 0; hera.mood = 'base'; const g = hera.g; g.position.set(...WIFE); g.scale.setScalar(SIZE * 0.92); S.add(g);
       const c = new THREE.Group(); c.add(Temple3D.take(plants, 'cloud')); c.position.set(0, -2.7, 0.5); c.scale.setScalar(0.42 / SIZE); c.traverse((o) => { if (o.isMesh) { o.material = sculptPaint({ color: '#dfe6f2', emissive: '#5a6a8a', emissiveIntensity: 0.12 }); o.castShadow = o.receiveShadow = false; } }); g.add(c); }
-    for (const id in MODEL) { const g = new THREE.Group(), m = Temple3D.take(lib, MODEL[id]); g.add(m); m.scale.setScalar(1.75); S.add(g); things[id] = g; } jars = put(lib, 'jarres', 11.35, 0.8, 5.05, { r: 0.4 });
+    for (const id in MODEL) { const g = new THREE.Group(), m = Temple3D.take(finds.scene.getObjectByName(MODEL[id]) ? finds : lib, MODEL[id]); g.add(m); m.scale.setScalar(1.75); S.add(g); things[id] = g; } jars = put(lib, 'jarres', 11.35, 0.8, 5.05, { r: 0.4 });
     eagle = { g: new THREE.Group(), fly: null }; { const b = THREE.SkeletonUtils.clone(bird.scene), q = new THREE.Box3().setFromObject(b), s = 1.25 / Math.max(0.1, q.max.y - q.min.y); b.scale.multiplyScalar(s); b.traverse((m) => { if (m.isMesh) { m.frustumCulled = false; m.material = m.material.clone(); m.material.side = THREE.DoubleSide; if (m.material.map) m.material.map.encoding = THREE.LinearEncoding; } }); eagle.g.add(b); eagle.mix = new THREE.AnimationMixer(b); eagle.mix.clipAction(bird.animations.find((a) => a.name === 'Walk') || bird.animations[0]).play(); S.add(eagle.g); }
     // his look: a pool of light on the ground, and what leads to it
     const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'), r = c.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,240,180,.9)'); r.addColorStop(0.75, 'rgba(255,225,130,.55)'); r.addColorStop(0.92, 'rgba(255,215,110,.25)'); r.addColorStop(1, 'rgba(255,215,110,0)'); c.fillStyle = r; c.fillRect(0, 0, 128, 128);
@@ -156,5 +158,5 @@ const Ronde3D = (function () {
   function mouth(L) { if (L && L.god === 'away' && L.why === 'hera') return row(L).her ? { at: V3(WIFE[0], WIFE[1] - 4.7, WIFE[2] + 2), side: 0 } : { at: zeus.at.localToWorld(V3(-1.15, -0.1, 0.4)), side: -1 }; return { at: zeus.at.localToWorld(V3(1.12, -0.15, 0.6)), side: 1 }; }
   /* The light of the day: 1 when he watches. */
   const watch = () => (on ? pool.glow || 0 : 0);
-  return { build: build, draw: draw, trainee: trainee, reset: reset, watch: watch, aim: aim, says: says, cloudSays: cloudSays, known: known, places: places, label: LABEL, mouth: mouth, BIG: BIG, PIECE: PIECE, PLACE: PLACE, ICON: ICON, state: () => ({ gest: gest, N: N, mood: zeus && zeus.mood }) };
+  return { build: build, draw: draw, trainee: trainee, reset: reset, watch: watch, aim: aim, says: says, cloudSays: cloudSays, known: known, places: places, label: LABEL, mouth: mouth, BIG: BIG, PIECE: PIECE, PLACE: PLACE, LOST: LOST, ICON: ICON, state: () => ({ gest: gest, N: N, mood: zeus && zeus.mood }) };
 })();
