@@ -2163,7 +2163,7 @@ const LESSONS = {
   heures: { scents: ['resine', 'myrrhe', 'kyphi'], sun: [[0.1, 0.3], [0.45, 0.55], [0.7, 0.9]], ember: 10, want: 5 },
   /* The hieroglyphs. words, groups, kings: the signs themselves are in js3d/glyphs.js. regard: want: right answers, cols: from this one on, two columns. sons: read, again: s the signs stay shown. muets: each word with two wrong meanings. kings: say: the sounds in order ; keys: the buttons. */
   regard: { want: 6, cols: 4, words: ['chat', 'chien', 'lion', 'serpent', 'ounas', 'kheops'] },
-  sons: { groups: [['r', 'n', 'm', 's'], ['ou', 'i', 't', 'p'], ['f', 'kh', 'b', 'k']], read: 12, again: 6 },
+  sons: { groups: [['r', 'n', 'm', 's'], ['ou', 'i', 't', 'p'], ['f', 'kh', 'b', 'k']], read: 18, again: 10 },
   muets: { want: 7, words: { chat: ['barque', 'aller'], chien: ['soleil', 'biere'], soleil: ['serpent', 'sortir'], sortir: ['lion', 'biere'], barque: ['chien', 'soleil'], biere: ['aller', 'chat'], serpent: ['barque', 'soleil'], lion: ['aller', 'barque'], aller: ['serpent', 'biere'] } },
   cartouche: { kings: [{ id: 'pepi', say: ['p', 'p', 'i'], keys: ['p', 'i', 't', 's'] }, { id: 'teti', say: ['t', 't', 'i'], keys: ['t', 'i', 'k', 'r'] }, { id: 'ounas', say: ['oun', 'i', 's'], keys: ['oun', 'i', 's', 'n'] }, { id: 'kheops', say: ['kh', 'ou', 'f', 'ou'], keys: ['kh', 'ou', 'f', 'k', 'r'] }] },
   /* The water carrier. The balance, for the first three: start: the lean at the start, lean: the lean at which the jar falls ; fall: how fast it topples by itself, drag: what slows it ; step, ease: how fast he follows the hand ; calm: s before the first push ; wind: [least, most] strength of a push, gust: s it lasts, every: s between two. tenir: hold: s to keep the jar on the head.
