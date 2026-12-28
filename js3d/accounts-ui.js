@@ -64,7 +64,7 @@ const AccountUI = (function () {
   const PEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg>', FRAME = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M4 15v5h16v-5"/></svg>';
   /* The icon as a button to change it. */
   const faceKey = (act) => `<button type="button" class="mfa-face" data-act="${act}" data-id="icone" title="${esc(tr("Changer d'icône"))}" aria-label="${esc(tr("Changer d'icône"))}">${MFFaces.img(MFAccount.face())}<i aria-hidden="true">${PEN}</i></button>`;
-  const faceName = (id) => ({ hoplite: tr('Hoplite'), gorgone: tr('Gorgone'), cyclope: tr('Cyclope'), chacal: tr('Chacal'), lionne: tr('Lionne'), crocodile: tr('Crocodile'), berserker: tr('Berserker'), loup: tr('Loup'), valkyrie: tr('Valkyrie'), corbeau: tr('Corbeau'), garuda: tr('Garuda'), elephant: tr('Éléphant') })[id] || id;
+  const faceName = (id) => ({ hoplite: tr('Hoplite'), gorgone: tr('Gorgone'), cyclope: tr('Cyclope'), chacal: tr('Chacal'), lionne: tr('Lionne'), crocodile: tr('Crocodile'), berserker: tr('Berserker'), loup: tr('Loup'), valkyrie: tr('Valkyrie'), corbeau: tr('Corbeau'), garuda: tr('Garuda'), elephant: tr('Éléphant'), abeille: tr('Abeille') })[id] || id;
 
   /* --- Pages --- */
   const secret = (id, label, hint, fresh) => `<label for="${id}">${esc(label)}${hint ? ` <small>${esc(hint)}</small>` : ''}<span class="field"><input id="${id}" type="password" autocomplete="${fresh ? 'new' : 'current'}-password" maxlength="200"><button type="button" class="see" data-act="acc-see" data-id="${id}">${esc(tr('Voir'))}</button></span></label>`;

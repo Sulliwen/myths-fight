@@ -5,10 +5,11 @@
  * A value is '' (none chosen: an icon drawn from the name), a name of LIST, or the picture itself as a data address.
  * ===================================================================== */
 const MFFaces = (function () {
-  const LIST = ['hoplite', 'gorgone', 'cyclope', 'chacal', 'lionne', 'crocodile', 'berserker', 'loup', 'valkyrie', 'corbeau', 'garuda', 'elephant'];   // assets/ui/faces/
+  const LIST = ['hoplite', 'gorgone', 'cyclope', 'chacal', 'lionne', 'crocodile', 'berserker', 'loup', 'valkyrie', 'corbeau', 'garuda', 'elephant', 'abeille'];   // assets/ui/faces/
+  const DRAWN = 12;   // the first ones only are given from the name: a longer LIST must not change the icon of those who never chose
   const SIZE = 192, MOST = 24 * 1024, OWN = /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/;   // side of a player's own picture, in pixels ; longest value, in letters ; a JPEG and nothing else: it is shown to other players
   const base = (v) => LIST.indexOf(v) >= 0, own = (v) => typeof v === 'string' && v.length <= MOST && OWN.test(v);
-  const drawn = (name) => { let h = 7; for (const c of String(name).toLowerCase()) h = (h * 31 + c.codePointAt(0)) >>> 0; return LIST[h % LIST.length]; };
+  const drawn = (name) => { let h = 7; for (const c of String(name).toLowerCase()) h = (h * 31 + c.codePointAt(0)) >>> 0; return LIST[h % DRAWN]; };
   return {
     LIST: LIST, SIZE: SIZE, MOST: MOST, base: base, own: own, valid: (v) => base(v) || own(v),
     of: (name, v) => (base(v) || own(v) ? v : drawn(name)),

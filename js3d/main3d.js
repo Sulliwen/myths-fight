@@ -941,10 +941,11 @@ function drawEntityBars(g, rdt) {
     entityBar(g, bar.x, bar.y, bar.ratio, bar.side, bar.platoon ? 42 : 26);   // barre du peloton = plus large (le carré entier)
   }
 }
-/* Barre de progression de recrutement : remplissage = avancement vers le prochain spawn d'une demeure. */
+/* Barre de progression de recrutement : remplissage = avancement vers le prochain spawn d'une demeure. Camp du joueur seulement (docs/04). */
 function drawRecruitProgress(g) {
+  const side = player().side;
   for (const b of world.buildings) {
-    if (b.dead || b.type !== 'recruit' || !(b.interval > 0) || Fog3D.hides(b)) continue;
+    if (b.side !== side || b.dead || b.type !== 'recruit' || !(b.interval > 0) || Fog3D.hides(b)) continue;
     const p = project(b.x, b.y, 3.0); if (!p.vis) continue;
     const prog = Math.max(0, Math.min(1, 1 - b.spawnTimer / b.interval));
     const w = 22, h = 3, x = p.x - w / 2, y = p.y + 8;   // juste sous la barre de vie
@@ -966,20 +967,23 @@ function drawSways(g) {
     g.strokeStyle = M.hi; g.beginPath(); g.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + 6.2832 * Math.max(0, S.left / S.dur)); g.stroke();
   }
 }
-/* Badge « pause » au-dessus des bâtiments de recrutement dont la production est interrompue. */
+/* Badge « pause » au-dessus des bâtiments de recrutement dont la production est interrompue. Camp du joueur seulement (docs/04). */
 function drawPausedBadges(g) {
+  const side = player().side;
   for (const b of world.buildings) {
-    if (!b.paused || b.type !== 'recruit' || Fog3D.hides(b)) continue;
+    if (b.side !== side || !b.paused || b.type !== 'recruit' || Fog3D.hides(b)) continue;
     const p = project(b.x, b.y, 3.6); if (!p.vis) continue;
     g.fillStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.arc(p.x, p.y, 11, 0, 6.2832); g.fill();
     g.fillStyle = '#ffd24a'; g.fillRect(p.x - 4, p.y - 5, 3, 10); g.fillRect(p.x + 1, p.y - 5, 3, 10);
   }
 }
 /* Indicateur de recrutement groupé (« muster », docs/07) : « k/n » + jauge de pastilles au-dessus des
- * demeures dont la sortie groupée est active (musterSize>0). Discret ; coût nul si aucune demeure en muster. */
+ * demeures dont la sortie groupée est active (musterSize>0). Camp du joueur seulement (alliés compris) : les groupes
+ * ennemis restent secrets (docs/04). Discret ; coût nul si aucune demeure en muster. */
 function drawMusterMarkers(g) {
+  const side = player().side;
   for (const b of world.buildings) {
-    if (b.dead || b.type !== 'recruit' || !(b.musterSize > 0) || Fog3D.hides(b)) continue;
+    if (b.side !== side || b.dead || b.type !== 'recruit' || !(b.musterSize > 0) || Fog3D.hides(b)) continue;
     const n = b.musterSize | 0, k = Math.max(0, Math.min(n, b.reserve | 0)), full = k >= n;
     const p = project(b.x, b.y, 4.2); if (!p.vis) continue;
     const label = k + '/' + n;
