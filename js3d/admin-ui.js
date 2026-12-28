@@ -38,9 +38,9 @@ const AdminUI = (function () {
   /* --- Search, filters, order and pages, the same for the three tabs. All of it is done here, on what the server sent (its limits: docs/21). --- */
   const who = (v) => v.name || fill(tr('Anonyme {0}'), v.guest), today = () => new Date().setHours(0, 0, 0, 0), days = (n) => Date.now() - n * 86400000, step = (p) => MFStages.list.findIndex((s) => s.id === MFStages.of(p.steps));
   const present = (rows, of) => rows.map(of).filter((v, i, l) => l.indexOf(v) === i);
-  /* rows ; text: what is searched ; first: name of the order of the server ; cols: [id, name, value, true when the greatest come first] ; only: filters, id: [name, choice of all, [choice, name, test]…]. */
+  /* rows ; text: what is searched ; first: name of the order of the server ; cols: [id, name, value, true when the greatest come first] ; only: filters, id: [name, choice of all, [choice, name, test]…] ; groups: [name, test]…, kept apart whatever the order. */
   const LISTS = {
-    players: () => ({ rows: list || [], ask: tr('Chercher un joueur'), text: (p) => p.id, first: tr("Nouveaux d'abord"),
+    players: () => ({ rows: list || [], ask: tr('Chercher un joueur'), text: (p) => p.id, first: tr("Nouveaux d'abord"), groups: [[tr('Administrateurs'), (p) => !!p.admin], [tr('Joueurs'), (p) => !p.admin]],
       cols: [['name', tr('Joueur'), (p) => p.name], ['step', tr('Avancement'), step, true], ['level', tr('Niveau'), (p) => p.xp, true], ['cards', tr('Cartes'), (p) => p.cards, true], ['embers', tr('Braises'), (p) => p.embers, true], ['created', tr('Inscription'), (p) => p.created, true], ['seen', tr('Dernière visite'), (p) => p.seen, true]],
       only: { state: [tr('Joueurs'), tr('Tous les joueurs'), ['online', tr('En ligne'), (p) => !!p.online], ['fresh', tr('Nouveaux'), (p) => p.fresh], ['blank', tr('Remis à zéro'), (p) => p.blank], ['undo', tr('Progression à rendre'), (p) => p.undo], ['admin', tr('Administrateurs'), (p) => p.admin]],
         step: [tr('Avancement'), tr('Tout avancement'), ...present(list || [], step).sort((a, b) => a - b).map((i) => [MFStages.list[i].id, MFStages.list[i].name(), (p) => step(p) === i])] } }),
@@ -57,13 +57,15 @@ const AdminUI = (function () {
   const look = () => looks[view] || (looks[view] = plain());
   const flat = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const compare = (a, b) => (typeof a === 'string' ? a.localeCompare(b, MFI18N.getLang(), { numeric: true, sensitivity: 'base' }) : a < b ? -1 : a > b ? 1 : 0);
-  /* What a tab shows: { rows: of the page, n: found, from }. A choice that no longer exists (nobody left at that step) filters nothing. */
+  /* What a tab shows: { rows: of the page, n: found, from, groups: [name, rows of the page, found]… }. A choice that no longer exists (nobody left at that step) filters nothing. */
   function sift(L, o) {
     const f = flat(o.find.trim()), tests = Object.keys(L.only).map((k) => L.only[k].slice(2).find((c) => c[0] === o.only[k])).filter(Boolean), col = o.sort && L.cols.find((c) => c[0] === o.sort);
     const l = L.rows.filter((r) => (!f || flat(L.text(r)).indexOf(f) >= 0) && tests.every((c) => c[2](r)));
     if (col) l.sort((a, b) => (o.down ? -1 : 1) * compare(col[2](a), col[2](b)));   // equal lines keep the order of the server
-    o.page = Math.max(0, Math.min(o.page, Math.ceil(l.length / size) - 1));   // fewer lines than before
-    return { rows: l.slice(o.page * size, (o.page + 1) * size), n: l.length, from: o.page * size };
+    const parts = (L.groups || []).map(([name, test]) => [name, l.filter(test)]), all = L.groups ? [].concat(...parts.map((g) => g[1])) : l;
+    o.page = Math.max(0, Math.min(o.page, Math.ceil(all.length / size) - 1));   // fewer lines than before
+    const rows = all.slice(o.page * size, (o.page + 1) * size);
+    return { rows: rows, n: all.length, from: o.page * size, groups: parts.map(([name, g]) => [name, rows.filter((r) => g.indexOf(r) >= 0), g.length]).filter((g) => g[1].length) };
   }
   const narrowed = (L, o) => !!o.find.trim() || Object.keys(L.only).some((k) => L.only[k].slice(2).some((c) => c[0] === o.only[k]));
   const ICON = { up: '<path d="M12 19V6M6 11.5L12 5.5L18 11.5"/>', down: '<path d="M12 5V18M6 12.5L12 18.5L18 12.5"/>', none: '<path d="M8 9.5L12 5.5L16 9.5M8 14.5L12 18.5L16 14.5"/>', start: '<path d="M18 5L11 12L18 19M6 5V19"/>', back: '<path d="M15 5L8 12L15 19"/>', next: '<path d="M9 5L16 12L9 19"/>', end: '<path d="M6 5L13 12L6 19M18 5V19"/>', clear: '<path d="M4 5H20L14 12.5V19L10 17V12.5ZM3 21L21 3"/>' };
@@ -94,7 +96,7 @@ const AdminUI = (function () {
     if (view === 'visits') return (S.n ? `<div class="mfd-rows">${visits(S.rows, heads(L, o))}</div>` : none) + foot(L, o, S);
     /* What is done to all the players is not offered under a list that shows some of them only: it would be taken for those. */
     const all = narrowed(L, o) ? '' : (asked === ALL ? '' : btn('chest', ALL, tr('Débloquer pour tous les joueurs'))) + (asked === ALL ? sure(ALL, fill(tr('Effacer la progression de tous les joueurs ({0}) ?'), number(total))) : btn('ask', ALL, tr('Réinitialiser tous les comptes')));
-    return (S.n ? `<div class="mfd-rows"><table><thead><tr>${heads(L, o)}<td></td></tr></thead><tbody>${S.rows.map(row).join('')}</tbody></table></div>` : none) + foot(L, o, S, all);
+    return (S.n ? `<div class="mfd-rows"><table><thead><tr>${heads(L, o)}<td></td></tr></thead>${S.groups.map(([name, rows, n]) => `<tbody><tr class="mfa-group"><th colspan="8" scope="rowgroup">${esc(name)} <small>${number(n)}</small></th></tr>${rows.map(row).join('')}</tbody>`).join('')}</table></div>` : none) + foot(L, o, S, all);
   }
   const table = () => { const L = LISTS[view](); return L.rows.length ? bar(L, look()) + `<div class="mfa-list">${lines()}</div>` : ''; };
   /* Another choice of lines: a question asked about one of them goes, and the list starts from its top. Where the whole page scrolls (phones), turning a page goes back to the head of the list. */
@@ -206,7 +208,7 @@ const AdminUI = (function () {
   function row(p) {
     const cells = p.blank ? `<td colspan="3" class="is-hint">${esc(tr('Remis à zéro'))}</td>` : [[tr('Niveau'), MFProfile.at(p.xp).level], [tr('Cartes'), p.cards], [tr('Braises'), p.embers]].map(([name, n]) => `<td data-name="${esc(name)}">${number(n)}</td>`).join('');
     const open = log.id === p.id, name = fill(tr('Débloquer pour {0}'), p.name);
-    return `<tr><th scope="row"><button type="button" class="mfa-who" data-act="adm-log" data-id="${esc(p.id)}" aria-expanded="${open}" title="${esc(tr('Voir ses connexions'))}">${esc(p.name)}</button>${p.fresh ? ` <b class="mfa-new">${esc(tr('Nouveau'))}</b>` : ''}${p.online ? ' ' + now(p.online === 'game') : ''}${p.admin ? ` <small>${esc(tr('administrateur'))}</small>` : ''}</th><td class="is-step">${steps(p)}</td>${cells}<td class="is-date">${esc(day(p.created))}</td><td class="is-date">${esc(day(p.seen))}</td>`
+    return `<tr><th scope="row"><button type="button" class="mfa-who" data-act="adm-log" data-id="${esc(p.id)}" aria-expanded="${open}" title="${esc(tr('Voir ses connexions'))}">${esc(p.name)}</button>${p.fresh ? ` <b class="mfa-new">${esc(tr('Nouveau'))}</b>` : ''}${p.online ? ' ' + now(p.online === 'game') : ''}</th><td class="is-step">${steps(p)}</td>${cells}<td class="is-date">${esc(day(p.created))}</td><td class="is-date">${esc(day(p.seen))}</td>`
       + `<td class="is-act">${asked === p.id ? '' : `<button type="button" class="mfa-key" data-act="adm-chest" data-id="${esc(p.id)}" title="${esc(name)}" aria-label="${esc(name)}"${busy ? ' disabled' : ''}>${KEY}</button>`}${asked === p.id && to ? `<span class="mfa-sure" role="alert">${esc(tr('Changer ?'))}</span>${btn('move', p.id, tr('Oui, changer'), 'mfd-yes')}${btn('no', '', tr('Annuler'))}` : asked === p.id ? sure(p.id, tr('Tout effacer ?')) : (p.undo ? btn('undo', p.id, tr('Rendre sa progression')) : '') + (p.blank ? '' : btn('ask', p.id, tr('Réinitialiser')))}</td></tr>`
       + (!open ? '' : `<tr class="mfa-log"><td colspan="8">${!log.visits ? esc(tr('Connexion…')) : !log.visits.length ? esc(tr('Aucune connexion enregistrée.')) : `<p>${esc(fill(log.n > 1 ? tr('{0} visites en un an. Temps connecté : {1}. Temps en jeu : {2}.') : tr('{0} visite en un an. Temps connecté : {1}. Temps en jeu : {2}.'), number(log.n), span(log.time / 1000), span(log.play)))}${log.n > log.visits.length ? ' ' + esc(fill(tr('Les {0} dernières :'), log.visits.length)) : ''}</p>` + visits(log.visits, false)}</td></tr>`);
   }
