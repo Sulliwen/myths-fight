@@ -133,18 +133,25 @@ const Trials3D = (function () {
     return `<section class="mfm-quest is-one is-apple${first ? ' is-new' : ''}">${face}<div><h2>${esc(tr('Le Jugement'))}</h2><p>${esc(id ? W.gives() + ' ' + fill(tr("L'or de la pomme : {0} au départ."), QUESTS.jugement.gold) : tr("Éris s'ennuie, et ses pommes ne tombent pas toujours où elle voudrait. Retournez vous battre dans L'Arène."))}</p></div>`
       + `<ul><li><b>${esc(id ? fill(tr('{0} combat avec vous'), W.name()) : tr('Une pomme d\'or, « à la plus belle »'))}</b><span>${esc(id ? Judgement3D.others(id).map((k) => Judgement3D.who(k).spite()).join(' ') + (again ? ' ' + tr("Pour changer d'avis, regagnez la pomme dans L'Arène.") : '') : tr('Elle tombera au milieu de la route. Tenez le cercle quelques secondes sans ennemi, et elle est à vous.'))}</span></li></ul></section>`;
   }
-  /* « Le temple d'Héliopolis », against Ra (js3d/temple3d.js): what is learnt there, and the way in. */
-  function templeQuest(id) {
-    const first = unveiled, l = QUESTS[id].pieces, n = MFQuests.count(id); unveiled = false; const next = l.find((g) => !MFQuests.got(id, g));
-    const W = { uppsala: [() => tr('L\'école d\'Uppsala'), () => tr('Une völva apprend à votre porte-serment à tenir parole. Chaque leçon l\'aide face à Thor.'), () => tr('Votre porte-serment ne lâchera plus le marteau. Allez voir Thor.')],
+  /* The quests with lessons: their name, what is said while lessons remain, and once all are learnt. Then the places where they are taught: who speaks there, what stays open, the way in. */
+  const TAUGHT = { uppsala: [() => tr('L\'école d\'Uppsala'), () => tr('Une völva apprend à votre porte-serment à tenir parole. Chaque leçon l\'aide face à Thor.'), () => tr('Votre porte-serment ne lâchera plus le marteau. Allez voir Thor.')],
       egide: [() => tr("L'Égide d'Athéna"), () => tr('L\'Égide est cachée à Delphes, en trois morceaux. Retrouvez-les dans le dos de Zeus : chacun ouvre une leçon d\'Athéna.'), () => tr('L\'Égide est complète, et vous savez la tenir. Allez voir Zeus.')],
       porteur: [() => tr('Le porteur d\'eau'), () => tr('Un prêtre y forme votre volontaire à porter l\'eau. Chaque leçon vous aide face à Hâpy.'), () => tr('Votre volontaire ne renverse plus rien, et il sait mesurer. Allez voir Hâpy.')],
       ecriture: [() => tr('La Maison de Vie'), () => tr('Un prêtre y enseigne les hiéroglyphes. À chaque leçon, votre volontaire lit une stèle de plus face à Osiris.'), () => tr('Vous lisez les hiéroglyphes. Votre volontaire comprend toutes les stèles d\'Osiris.')],
       feux: [() => tr('Les trois feux'), () => tr('Un conteur vous attend dans la forêt de Naimisha. Chaque leçon vous aide face à Agni.'), () => tr('Vous savez allumer, tracer et nourrir un feu. Allez voir Agni.')],
-      temple: [() => tr("Le temple d'Héliopolis"), () => tr('Un prêtre y enseigne comment on sert Rê. Chaque leçon vous aide contre lui.'), () => tr('Vous savez servir Rê. Vos quatre leçons vous aident contre lui.')] }[id];
-    const [face, stays, enter] = { temple: ['pretre', () => tr('Le temple reste ouvert.'), () => tr('Entrer au temple')], delphes: ['athena', () => tr('Le sanctuaire reste ouvert.'), () => tr('Aller à Delphes')], naimisha: ['conteur', () => tr('La forêt reste ouverte.'), () => tr('Aller dans la forêt')], uppsala: ['volva', () => tr('La halle reste ouverte.'), () => tr('Aller à Uppsala')] }[QUESTS[id].place];
+      temple: [() => tr("Le temple d'Héliopolis"), () => tr('Un prêtre y enseigne comment on sert Rê. Chaque leçon vous aide contre lui.'), () => tr('Vous savez servir Rê. Vos quatre leçons vous aident contre lui.')] };
+  const SCHOOL = { temple: ['pretre', () => tr('Le temple reste ouvert.'), () => tr('Entrer au temple')], delphes: ['athena', () => tr('Le sanctuaire reste ouvert.'), () => tr('Aller à Delphes')], naimisha: ['conteur', () => tr('La forêt reste ouverte.'), () => tr('Aller dans la forêt')], uppsala: ['volva', () => tr('La halle reste ouverte.'), () => tr('Aller à Uppsala')] };
+  /* « Le temple d'Héliopolis », against Ra (js3d/temple3d.js): what is learnt there, and the way in. */
+  function templeQuest(id) {
+    const first = unveiled, l = QUESTS[id].pieces, n = MFQuests.count(id); unveiled = false; const next = l.find((g) => !MFQuests.got(id, g));
+    const W = TAUGHT[id], [face, stays, enter] = SCHOOL[QUESTS[id].place];
     return `<section class="mfm-quest is-one is-temple${first ? ' is-new' : ''}"><img src="assets/ui/menus/${face}.jpg" alt="" draggable="false"><div><h2>${esc(W[0]())}</h2><p>${esc(W[next ? 1 : 2]())}</p></div>`
-      + `<ul><li${next ? '' : ' class="is-done"'}><b>${esc(fill(tr('Leçons apprises : {0} sur {1}'), n, l.length))}</b><span>${esc(next ? fill(tr('Prochaine leçon : {0}'), LessonPlaces.of(QUESTS[id].place).NAME[next.id]()) : stays())}</span></li></ul><button type="button" class="mfm-play" data-act="place" data-id="${QUESTS[id].place}">${esc(enter())}</button></section>`;
+      + `<ul><li${next ? '' : ' class="is-done"'}><b>${esc(fill(tr('Leçons apprises : {0} sur {1}'), n, l.length))}</b><span>${esc(next ? fill(tr('Prochaine leçon : {0}'), LessonPlaces.of(QUESTS[id].place).NAME[next.id]()) : stays())}</span></li></ul><button type="button" class="mfm-play" data-act="place" data-id="${QUESTS[id].place}.${id}">${esc(enter())}</button></section>`;
+  }
+  /* A quest once opened never closes (docs/20 « Une quête reste ouverte »): under the trials, the way back to those of this sky that the card above does not show, in the order of their gods. */
+  function keptQuests() {
+    const l = trialsOf(skyNow()).map((D) => Object.keys(QUESTS).find((id) => QUESTS[id].trial === D.id)).filter((id) => id && QUESTS[id].lessons && MFQuests.isOpen(id) && id !== quests()); if (!l.length) return '';
+    return `<nav class="mfm-kept" aria-label="${esc(tr('Vos quêtes'))}"><b>${esc(tr('Vos quêtes'))}</b>${l.map((id) => `<button type="button" data-act="place" data-id="${QUESTS[id].place}.${id}"><img src="assets/ui/menus/${SCHOOL[QUESTS[id].place][0]}.jpg" alt="" draggable="false"><span>${esc(TAUGHT[id][0]())}</span><small>${MFQuests.count(id)} / ${QUESTS[id].pieces.length}</small></button>`).join('')}</nav>`;
   }
   function quest() {
     if (quests() && QUESTS[quests()].lessons) return templeQuest(quests());
@@ -233,7 +240,7 @@ const Trials3D = (function () {
     const later = FACTIONS[sky].powers.filter((pw, i) => wonderOf(sky, i) === i && !trialOf(sky, i)), left = all.some((D) => !MFCollection.hasPower(sky, D.power)), help = !!quests();
     const word = left ? fill(tr('Affrontez un dieu de ce ciel avec votre deck {0}. Relevez son défi, et son pouvoir est à vous.'), FACTIONS[sky].nom) + (all.some((d) => d.feat) ? ' ' + tr("Ces défis sont en version d'essai : ils seront retravaillés.") : '') : all.length ? tr('Vous avez relevé tous les défis de ce ciel.') : tr('Les dieux de ce ciel ne vous défient pas encore.');
     return `<div class="mfm-bg"><img src="assets/ui/menus/bg-${sky}.jpg" alt="" draggable="false"></div><div class="mfm-fade"></div><div class="mfm-page"><header class="mfm-head">${MFMenu.nav()}<h1>${esc(tr('Défi des dieux'))}</h1>${MFProgress.decksHidden() || !d ? '' : `<div class="mfm-with"><button type="button" data-act="decks" data-id="${sky}">${esc(fill(tr('Deck : {0}'), MFDecks.lines(d.faction) ? MFDecks.title(d) : tr('deck de départ')))}</button></div>`}</header>${tabs()}`
-      + `<main class="mfm-trio">${cards}${later.map((pw) => shut(pw.nom, tr('Épreuve à venir'))).join('')}</main><footer class="mfm-trials">${help ? quest() : ''}${riddle(sky)}<p>${esc(word)}</p>${later.length ? `<small>${esc(tr('Les pouvoirs sans épreuve sont offerts en attendant, mais ils ne servent pas face à un dieu.'))}</small>` : ''}</footer></div>`;
+      + `<main class="mfm-trio">${cards}${later.map((pw) => shut(pw.nom, tr('Épreuve à venir'))).join('')}</main><footer class="mfm-trials">${help ? quest() : ''}${keptQuests()}${riddle(sky)}<p>${esc(word)}</p>${later.length ? `<small>${esc(tr('Les pouvoirs sans épreuve sont offerts en attendant, mais ils ne servent pas face à un dieu.'))}</small>` : ''}</footer></div>`;
   }
   return {
     goalBox: () => els.goal, init: init, sync: sync, page: page, view: view, questLine: questLine, scene: scene, say: say, unveil: () => { unveiled = true; }, godOf: (id) => SAY[id].god(),

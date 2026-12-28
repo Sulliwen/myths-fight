@@ -7,7 +7,8 @@
  * Drawn by the renderer of the game on its own canvas, under the menu, which is transparent on this page (assets/ui/menus/temple.css).
  * ===================================================================== */
 const Temple3D = (function () {
-  const esc = (s) => MFMenu.esc(s), fill = (s, ...v) => MFMenu.fill(s, ...v), V3 = (x, y, z) => new THREE.Vector3(x, y, z); let QUEST = 'temple';
+  const esc = (s) => MFMenu.esc(s), fill = (s, ...v) => MFMenu.fill(s, ...v), V3 = (x, y, z) => new THREE.Vector3(x, y, z); let QUEST = 'temple', wish = '';   // wish: the quest whose door the player pushed, even long after it was completed
+  function choose(id) { wish = QUESTS[id] && QUESTS[id].place === 'temple' && MFQuests.isOpen(id) ? id : ''; }
   const reads = () => QUEST === 'ecriture', bears = () => QUEST === 'porteur';
   /* What the page says of each quest. gold: at the start of the challenge, for each lesson ; hello, done: the priest, before the first lesson and after the last. */
   const ABOUT = {
@@ -174,7 +175,7 @@ const Temple3D = (function () {
   }
   const notes = () => QUEST === 'ecriture';   // the notebook is for those who learn to read
   function page() {
-    QUEST = Object.keys(QUESTS).filter((id) => QUESTS[id].place === 'temple').find((id) => MFQuests.isOpen(id) && MFQuests.needed(id)) || 'temple';
+    QUEST = wish || Object.keys(QUESTS).filter((id) => QUESTS[id].place === 'temple').find((id) => MFQuests.isOpen(id) && MFQuests.needed(id)) || 'temple';
     return `<div class="mtp" data-at="cour"><div class="mtp-cover"><img src="assets/ui/menus/bg-khemet.jpg" alt="" draggable="false"></div><div class="mtp-spots"></div><div class="mtp-aim" role="slider" tabindex="0" aria-label="${esc(tr('Déplacer le volontaire'))}" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" hidden><b></b><i>${svg(ICON.croix)}</i><u>${svg(line('M9 5l7 7-7 7'))}</u></div><header class="mfm-head">${MFMenu.nav()}<h1>${esc(about().title())}</h1></header>${notes() ? Notebook.html() : ''}<section class="mtp-panel"></section></div>`;
   }
   function painted(stage) { pageEl = stage.querySelector('.mtp'); if (ready) pageEl.classList.add('is-ready'); Notebook.painted(stage); render(); }
@@ -408,5 +409,5 @@ const Temple3D = (function () {
     const o = pageEl.querySelector('.mtp-sky i'); if (o) { const k = L.k, day = k < 0.78, f = day ? k / 0.78 : (k - 0.78) / 0.22; o.parentNode.classList.toggle('is-night', !day); o.style.left = 6 + f * 88 + '%'; o.style.bottom = `calc(10% + (86% - 28px) * ${Math.sin(f * Math.PI).toFixed(3)})`; }
   }
   /* The line of the page of the trials (js3d/trials-ui.js). */
-  return { page: page, painted: painted, act: act, back: back, draw: draw, sculpted: sculpted, life: life, take: take, NAME: NAME, BRINGS: BRINGS, state: () => ({ at: at, phase: phase, L: L, ready: ready, resumed: resumed }) };
+  return { page: page, choose: choose, painted: painted, act: act, back: back, draw: draw, sculpted: sculpted, life: life, take: take, NAME: NAME, BRINGS: BRINGS, state: () => ({ at: at, phase: phase, L: L, ready: ready, resumed: resumed }) };
 })();

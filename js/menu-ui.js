@@ -590,7 +590,7 @@ const MFMenu = (function () {
     else if (name === 'loot-done') { const keys = MFCollection.lootDone(); if (!keys) return; looting = false; MFDeckUI.won(keys); if (id) MFDeckUI.act('col-open', '', ui); }
     else if (name === 'judge' || name === 'judge-give') { if (Judgement3D.act(name, id)) redraw(); }
     else if (name === 'trial-sky') { if (Trials3D.view(id)) redraw(); }
-    else if (name === 'place' && LessonPlaces.of(id)) { Sound.select(); ui.mode = id; }
+    else if (name === 'place') { const [where, quest] = id.split('.'), place = LessonPlaces.of(where); if (!place) return; if (place.choose) place.choose(quest); Sound.select(); ui.mode = where; }
     else if (name === 'tem') LessonPlaces.of(ui.mode).act(id);
     else if (name === 'trial') { const at = id.split('.'); game.trial(at[0], +at[1]); }
     else if (name === 'deck-lesson') game.deckLesson();
