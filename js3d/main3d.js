@@ -1273,11 +1273,11 @@ function updatePlacement3D() {
   placementCursor();
 }
 function placementCursor() {
-  // curseur : flèche de défilement (prioritaire ; horizontale puis verticale) > main fermée sur une carte > crosshair
+  // curseur : flèche de défilement (prioritaire ; horizontale puis verticale) > main fermée sur une carte > celui choisi par le joueur (js3d/cursors3d.js)
   if (MFUI.mode === 'play' && panDir !== 0) hud.style.cursor = CURSOR_PAN[panDir];
   else if (MFUI.mode === 'play' && panDirV !== 0) hud.style.cursor = CURSOR_PAN_V[panDirV];
-  else if (MFUI.mode === 'play' && MFUI.placing) hud.style.cursor = Cards3D.busy() ? 'grabbing' : 'crosshair';   // jamais 'none' : un PC distant (Shadow, Parsec…) capture alors la souris et avale le clic suivant
-  else hud.style.cursor = 'crosshair';
+  else if (MFUI.mode === 'play' && MFUI.placing) hud.style.cursor = Cards3D.busy() ? 'grabbing' : MFCursors.css();   // jamais 'none' : un PC distant (Shadow, Parsec…) capture alors la souris et avale le clic suivant
+  else hud.style.cursor = MFCursors.css();
 }
 
 /* --- Déplacement de la caméra : la souris bute contre un bord de l'écran (façon RTS), ou flèches du clavier --- */

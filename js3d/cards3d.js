@@ -369,19 +369,23 @@ const Cards3D = (function () {
   /* --- HUD --- */
   function choosePile(pile) { if (Tutorial.refuses('pile', pile)) return; order({ k: 'pile', pile: pile }); Sound.select(); }
   const otherPile = () => (cards().next === 'terre' ? 'ciel' : 'terre');
-  /* Where a part of the cards is on the screen, for the introduction: 'hand', 'piles', one pile, the button that sells a card under it ('buy-terre', 'buy-ciel'), or the key of a card (js/decks.js), only the part its neighbour leaves in sight. { l, t, r, b } in px, or null. */
+  /* Where a part of the cards is on the screen, for the introduction: 'hand', 'piles', one pile, the button that sells a card under it ('buy-terre', 'buy-ciel'), or the key of a card (js/decks.js), only the part its neighbour leaves in sight. { l, t, r, b } in px, or null.
+   * The hand is measured at rest: the card under the pointer grows out of it without stretching it ('read' is that card, as drawn). */
   function rect(what) {
     if (!active() || !layout) return null;
     const L = layout, us = hudScale(), px = (l, t, r, b) => ({ l: l * us, t: t * us, r: r * us, b: b * us }), i = CARD_PILES.indexOf(what);
     if (what === 'piles' || i >= 0) { const next = pileStep(L); return px(14 + Math.max(0, i) * next, pileTop(L), 14 + (i < 0 ? 1 : i) * next + L.pw, L.H - 8); }
     if (/^buy-/.test(what)) { const b = buyBox(what.slice(4), L); return L.tucked ? null : px(b.x, b.y, b.x + b.w, b.y + b.h); }
     if (what === 'burn') return L.burn && px(L.burn.x, L.burn.y, L.burn.x + L.burn.w, L.burn.y + L.burn.h);
-    const list = cards().hand.filter((card) => (what === 'read' ? card.uid === (tCard && peek ? peek.uid : hoverUid) : what === 'hand' || cardKey(card) === what)).slice(0, what === 'hand' ? 99 : 1).map((card) => pos.get(card.uid)).filter(Boolean);
+    const list = cards().hand.filter((card) => (what === 'read' ? card.uid === readUid() : what === 'hand' || cardKey(card) === what)).slice(0, what === 'hand' ? 99 : 1).map((card) => pos.get(card.uid)).filter(Boolean);
     if (!list.length) return null;
-    const w = (q) => L.cw * q.s / 2, h = (q) => L.ch * q.s / 2;
-    const after = what === 'hand' || what === 'read' ? null : pos.get((cards().hand[cards().hand.findIndex((card) => cardKey(card) === what) + 1] || {}).uid), edge = after ? after.x - w(after) : Infinity;
+    if (what === 'hand') { const at = L.slots; return at.length ? px(at[0].x - L.cw / 2, Math.min(...at.map((q) => q.y)) - L.ch / 2, at[at.length - 1].x + L.cw / 2, Math.max(...at.map((q) => q.y)) + L.ch / 2) : null; }
+    const w = (q) => L.cw * q.s / 2, h = (q) => L.ch * q.s / 2, top = what !== 'read' && what === readKey();   // the card under the pointer hides its neighbour, whole
+    const after = top || what === 'read' ? null : pos.get((cards().hand[cards().hand.findIndex((card) => cardKey(card) === what) + 1] || {}).uid), edge = after ? after.x - L.cw / 2 : Infinity;
     return px(Math.min(...list.map((q) => q.x - w(q))), Math.min(...list.map((q) => q.y - h(q))), Math.min(edge, Math.max(...list.map((q) => q.x + w(q)))), Math.max(...list.map((q) => q.y + h(q))));
   }
+  const readUid = () => (tCard && peek ? peek.uid : hoverUid);
+  function readKey() { const c = readUid() && cards() ? handCard(player(), readUid()) : null; return c ? cardKey(c) : ''; }   // the card under the pointer
   function backImage() { if (!back) { back = new Image(); back.src = 'assets/ui/menus/card-dos.jpg'; } return back; }
   function paint(g, card, q, off, lit) {
     const w = layout.cw * q.s, h = w * RATIO;
@@ -525,5 +529,5 @@ const Cards3D = (function () {
     else if (!held && kindOf(card).target === 'sol' && !grab.over && !MFEnv.compact) T(g, tr('molette = orienter'), MFUI.mx, L.H - (card.fan ? 96 : 58), '#9fe0ff', 'center', 13, 'normal');
   }
 
-  return { PLATE: { w: PLATE_W, d: PLATE_D }, active, busy, rect, read, face, faceOf, preload, choosePile, otherPile, take, down, move, up, tap, hold, holdIndex, place, spot, cancel, wheel, updateAim, sync, draw, drawFan, reset, state: () => grab, holds: () => !!gone || (!!grab && !grab.fan && grab.mode !== 'press') };
+  return { PLATE: { w: PLATE_W, d: PLATE_D }, active, busy, rect, readKey, read, face, faceOf, preload, choosePile, otherPile, take, down, move, up, tap, hold, holdIndex, place, spot, cancel, wheel, updateAim, sync, draw, drawFan, reset, state: () => grab, holds: () => !!gone || (!!grab && !grab.fan && grab.mode !== 'press') };
 })();

@@ -216,6 +216,7 @@ const MFSettings = (function () {
     gorgonHush: false,      // le cri des Gorgones est coupé, des deux camps (icône dans la fiche de leur Antre, docs/07) : le son seul, jamais l'effet
     harmonyTold: false,     // le joueur a déjà posé un fragment : plus de rappel en début de partie (docs/01)
     hudStyle: 'cartes',     // HUD de la 3D : 'cartes' ou 'bandeau' (js3d/hud-ui.js, docs/07)
+    cursor: 'doree',        // curseur sur le champ de bataille, choisi dans les Options (js3d/cursors3d.js, docs/07)
     graphics: 'auto',       // qualité des graphismes 3D : 'auto' (pas encore choisie par le joueur), 'legere', 'moyenne' ou 'haute' (js3d/graphics3d.js, docs/07)
     resolution: 'auto',     // détails, réglés un par un par le joueur ; 'auto' = selon la qualité. Netteté : 'pleine' ou 'reduite'
     shadows: 'auto',        // ombres : 'nettes', 'simples' ou 'sans'

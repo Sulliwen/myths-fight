@@ -85,7 +85,7 @@ const Tutorial = (function () {
     }
     return out;
   }
-  function awake(w) {   // last lesson: Khemet plays for real, behind a cracked Pyramid
+  function awake(w) {   // last lesson: the dwellings of Khemet produce, behind a cracked Pyramid. It never builds more (aiSleeps): the player wins even without a single order (docs/06)
     const s = w.players.right.sanctuaire; s.hp = Math.round(s.maxHp * CRACKED);
     for (const b of w.buildings) if (b.side === 'right') b.paused = false;
     w.players.left.gold += GIFT;
@@ -149,7 +149,7 @@ const Tutorial = (function () {
     { part: 3, title: () => tr('Tenir la route'), live: true, allow: {}, cam: () => ({ x: 300, zoom: 0.8 }),
       enter: (w) => { mine(w, ARCHERS).spawnTimer = 1; mine(w, HOME).spawnTimer = Math.min(3, mine(w, HOME).spawnTimer); },
       tick: (w, S) => hurry(units(w, 'right'), S.t),
-      text: () => [fill(tr("Regardez-les se battre. Chaque ennemi abattu vous rapporte {0} or."), CFG.bounty[1])], goals: () => [[tr("Repousser l'attaque"), (w) => !units(w, 'right').length]] },
+      text: () => [tr("Regardez-les se battre. Chaque ennemi abattu vous rapporte de l'or : plus il est puissant, plus il en rapporte.")], goals: () => [[tr("Repousser l'attaque"), (w) => !units(w, 'right').length]] },
 
     /* 4. Evolution */
     evolveStep(2, { title: () => tr('Évoluer'), cam: (w) => ({ x: mine(w, HOME).x + 30, y: mine(w, HOME).y, zoom: 0.7 }), enter: () => { MFUI.selected = null; },
@@ -179,7 +179,7 @@ const Tutorial = (function () {
       goals: () => [[tr('Rendre une carte au destin'), (w, S) => hand(w).hand.length < S.had]] },
 
     /* 6. The divine draw and the Lightning */
-    { part: 6, title: () => tr('La pioche divine'), allow: { divine: true, lay: 0 }, spot: () => (DivineUI.holding() ? '.mfh-powers' : DivineUI.isOpen() ? '.mfh-offer' : laidFirst(world) ? null : '.mfh-draw'),
+    { part: 6, title: () => tr('La pioche divine'), allow: { divine: true, lay: 0 }, spot: () => (DivineUI.holding() ? '.mfh-powers' : DivineUI.isOpen() ? boltCard(world) : laidFirst(world) ? null : '.mfh-draw'),
       from: () => (DivineUI.holding() ? 'left' : ''), tap: (w) => (DivineUI.holding() ? '.mfh-powers .is-empty' : DivineUI.isOpen() ? boltCard(w) : laidFirst(w) ? null : '.mfh-draw'),
       enter: (w) => { takeBack(w); MFUI.selected = null; hand(w).divine.t = Math.max(hand(w).divine.t, CFG.cards.divine.at[0]); },
       text: () => [fill(tr("Les pouvoirs divins ont leur propre pioche, à droite. Elle s'ouvre {0} fois par partie, et vous choisissez votre carte."), divineTimes('olympe').length), touch() ? tr("Touchez la pioche, puis la Foudre, puis un emplacement de l'autel.") : tr("Ouvrez la pioche, prenez la Foudre, et posez-la sur un emplacement de l'autel.")],
@@ -255,7 +255,7 @@ const Tutorial = (function () {
   }
   function go(i, w) {
     const s = list[at = i]; seen = -1; S = { t: 0, check: 0, done: [], flip: !!s.right && !tall(), folded: false };   // folded: her sheet is a small bar, until the next step
-    clearHands();
+    clearHands(); if (!i) foldUsed = false;
     if (s.enter) s.enter(w, S);
     if (s.cam) { const c = s.cam(w); const low = window.innerHeight < 540, z = c.width || defaultZoom(window.innerWidth) * Math.max(c.zoom || 1, low ? LOW_SCREEN : window.innerHeight > window.innerWidth ? 1 : 0); fly = { x: c.width ? wx(c.x) : framedPanX(wx(c.x), z), z: low && c.y !== undefined ? wz(c.y) : 0, zoom: z, t: 0 }; }   // y: depth to look at on a low screen, where the dwellings slide under the top bar
   }
@@ -338,9 +338,11 @@ const Tutorial = (function () {
     for (const t of ['pointerdown', 'pointermove']) window.addEventListener(t, (e) => { finger = e.pointerType === 'touch'; }, true);
     document.body.appendChild(root);
   }
-  function fold() { S.folded = !S.folded; Sound.select(); syncFold(); }
+  let foldUsed = false;   // last lesson: the button that folds her sheet glows until the player uses it, to free the view for the battle
+  const foldGlows = () => on && !brief && !past() && step().part === PARTS && !S.folded && !foldUsed;
+  function fold() { if (foldGlows()) foldUsed = true; S.folded = !S.folded; Sound.select(); syncFold(); }
   function syncFold() {
-    const b = els.say.querySelector('.mft-fold'), h = els.say.querySelector('header'); root.classList.toggle('is-folded', S.folded); if (!b) return;
+    const b = els.say.querySelector('.mft-fold'), h = els.say.querySelector('header'); root.classList.toggle('is-folded', S.folded); if (!b) return; b.classList.toggle('is-hot', foldGlows());
     b.title = S.folded ? tr('Rouvrir la fiche') : tr('Réduire la fiche'); b.setAttribute('aria-label', b.title); b.setAttribute('aria-expanded', String(!S.folded));
     if (S.folded) h.dataset.do = 'fold'; else delete h.dataset.do;   // the whole bar opens it again
   }
@@ -370,6 +372,12 @@ const Tutorial = (function () {
     if (!r) return null;
     const m = 8, l = Math.max(4, r.l - m), t = Math.max(4, r.t - m);
     return { l: l, t: t, w: Math.min(window.innerWidth - 4, r.r + m) - l, h: Math.min(window.innerHeight - 4, r.b + m) - t };
+  }
+  /* The card under the pointer grows out of the hand: the frame, and the shade around it, pass behind it. */
+  function behind(sel, r) {
+    const c = Cards3D.rect('read'); if (!c || sel === '#' + Cards3D.readKey()) return '';
+    const far = 9999, x = [c.l - r.l, c.r - r.l].map((v) => v.toFixed(1) + 'px'), y = [c.t - r.t, c.b - r.t].map((v) => v.toFixed(1) + 'px');
+    return `;clip-path:polygon(evenodd,-${far}px -${far}px,${far}px -${far}px,${far}px ${far}px,-${far}px ${far}px,-${far}px -${far}px,${x[0]} ${y[0]},${x[1]} ${y[0]},${x[1]} ${y[1]},${x[0]} ${y[1]},${x[0]} ${y[0]})`;
   }
   /* The small arrows on the buttons to press, also those of the lesson on decks. Each stands on the side of its button where it fits, clear of her sheet; its tip touches the ring of light. */
   const TAP = { w: 36, len: 54 }, SIDES = { top: 0, bottom: 180, right: 90, left: -90 };   // px, as in tutorial.css, bounce included ; degrees
@@ -409,7 +417,7 @@ const Tutorial = (function () {
     const show = old ? !s.goals : !S.check;   // a gesture already made has nothing left to show
     const lit = s.spot && show ? s.spot(world, S) : null, r = lit ? box(lit) : null;
     els.spot.hidden = !r; point(els.taps, old || S.check ? null : tapOf(s, lit, world, S), '', els.say, s.from);
-    if (r) els.spot.style.cssText = `left:${r.l}px;top:${r.t}px;width:${r.w}px;height:${r.h}px`;
+    if (r) els.spot.style.cssText = `left:${r.l}px;top:${r.t}px;width:${r.w}px;height:${r.h}px` + behind(lit, r);
     const a = s.pin && show ? s.pin(world, S) : null, q = a && project(a.x, a.y, a.h);
     els.pin.hidden = !(q && q.vis);
     if (q) els.pin.style.transform = `translate(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px)`;
@@ -420,7 +428,7 @@ const Tutorial = (function () {
     active: () => on, sheet: sheet, box: box, point: point, tapOf: tapOf, touch: touch,
     leave: leave, brief: teach, look: look,
     holdsCamera: () => on && (past() || veiled(list[Math.max(0, at)])),
-    aiSleeps: () => on && !brief && !(at >= 0 && list[at].last),
+    aiSleeps: () => on && !brief,
     // For the tests and the capture tools
     tapSpot: tapSpot, tapSide: tapSide, STEPS: STEPS, camp: camp, troop: troop, awake: awake, guard: guard, step: () => at, seen: () => seen, jump: (i) => go(i, world),
   };

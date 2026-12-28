@@ -68,6 +68,8 @@
 .mft-goal:has(> .mft-oar.is-aiming) > div:first-child { display: none; }   /* and everywhere while a creature is chosen */
 
 /* Folded: a small bar with the title of the step */
+.mft-fold.is-hot { background: var(--fire); animation: mft-fold 1s ease-in-out infinite alternate; } .mft-fold.is-hot svg { stroke: #FFF3DC; stroke-width: 4.5; }   /* last lesson: free the view */
+@keyframes mft-fold { from { box-shadow: 0 0 0 0 rgba(255, 138, 69, .75); } to { box-shadow: 0 0 0 9px rgba(255, 138, 69, .22); transform: scale(1.08); } }
 .mft-fold svg { stroke-linejoin: round; } .is-folded .mft-fold svg { transform: rotate(180deg); }
 .is-folded .mft-text, .is-folded .mft-turn, .is-folded .mft-goals, .is-folded .mft-leave, .is-folded .mft-say small, .is-folded footer:not(:has(.mft-next)) { display: none; }
 .mft.is-folded .mft-say { width: auto; max-width: calc(100vw - 16px); flex-direction: row; align-items: center; gap: 14px; padding: 8px 12px; } .is-folded header { cursor: pointer; }
