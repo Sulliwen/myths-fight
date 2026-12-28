@@ -6,7 +6,7 @@
 - **Cartes des pouvoirs divins** (`assets/ui/cards/pouvoir-*.jpg`) : vingt et une peintures Nano Banana Pro via fal.ai, réduites à 640 px de large (Tāndava recadré).
 - **Cartes Decks et Multijoueur** (`card-decks.jpg`, `card-multi.jpg`) : peintures Nano Banana Pro via fal.ai, retouchées et réduites.
 - **Cartomancienne** (`sortelle.jpg`) : peinture Nano Banana Pro via fal.ai. **Portraits des cartes** (`../cards/{oly,asg,khe,sva}_*.webp`, tours comprises) : rendus des modèles 3D du jeu (`assets/models/NOTICE.md`).
-- **Logo du studio** (`../studio.webp`) et **icônes des joueurs** (`../faces/*.webp`) : images Nano Banana Pro via fal.ai, découpées.
+- **Icônes des joueurs** (`../faces/*.webp`) : images Nano Banana Pro via fal.ai, découpées.
 - **Prêtre-lecteur d'Héliopolis** (`pretre.jpg`) : image FLUX 3.1 via fal.ai, recadrée.
 - **La völva d'Uppsala** (`volva.jpg`) et **Loki** (`loki.jpg`) : images générées via fal.ai, recadrées.
 - **Polices** (`fonts/`, sous-ensemble latin de Google Fonts, SIL Open Font License 1.1) : Macondo, Alegreya Sans, Marcellus, Commissioner, et Noto Sans Egyptian Hieroglyphs (`noto-hiero.woff2`, les seuls signes du jeu, refaite par `tools/hiero-font.js`). Texte de la licence : https://openfontlicense.org

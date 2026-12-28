@@ -18,10 +18,11 @@ const AccountUI = (function () {
   const INVITE = 'compte', GAP = 18, EDGE = 8;   // INVITE: kept in `told` (js/progress.js) ; px between the button and the invitation, and to the edges of the screen
   const invited = () => MFAccount.available() && !MFAccount.last() && MFProgress.unlocked('decks') && !MFProgress.told(INVITE);   // someone signed out has an account already
 
-  /* --- The two notes of the main menu, spoken by the maker of the game (docs/21 « L'invitation »): under the mascot of the studio, not a god. --- */
-  const CREATOR = 'assets/ui/studio.webp', CROSS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18"/></svg>';
+  /* --- The two notes of the main menu, spoken by the maker of the game, not by a god (docs/21 « L'invitation »): words only. --- */
+  const CROSS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18"/></svg>';
   const gifted = () => !!MFAccount.name() && MFProgress.gift();
-  const note = (cls, at, act, title, lines, call, close) => `<aside class="mfm-invite${cls}" role="note" style="--at:${at}s"><button type="button" class="mfm-invite-go" data-act="${act}"><img src="${CREATOR}" alt="" draggable="false"><span><b>${esc(title)}</b>${lines.map((t) => `<span>${esc(t)}</span>`).join('')}<em>${esc(call)}</em></span></button>`
+  const bound = (t) => esc(t).replace(/ (?=[!:😏])/gu, '\u00a0');   // a sign never starts a line
+  const note = (cls, at, act, title, lines, call, close) => `<aside class="mfm-invite${cls}" role="note" style="--at:${at}s"><button type="button" class="mfm-invite-go" data-act="${act}"><span><b>${bound(title)}</b>${lines.map((t) => `<span>${bound(t)}</span>`).join('')}<em>${esc(call)}</em></span></button>`
     + `<button type="button" class="mfm-invite-close" data-act="${close}" aria-label="${esc(tr('Fermer'))}" title="${esc(tr('Fermer'))}">${CROSS}</button><i aria-hidden="true"></i></aside>`;
   const hideNote = () => { document.querySelectorAll('.mfm-invite').forEach((e) => e.remove()); document.querySelectorAll('.is-shown').forEach((e) => e.classList.remove('is-shown')); };
 

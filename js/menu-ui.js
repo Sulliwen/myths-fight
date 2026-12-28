@@ -127,7 +127,7 @@ const MFMenu = (function () {
   const sign = (act, label) => `<button type="button" data-act="${act}" title="${esc(label)}" aria-label="${esc(label)}">${SIGNS[act] ? `<svg aria-hidden="true" viewBox="0 0 24 24">${SIGNS[act]}</svg>` : paintIcon(act)}</button>`;
   const nav = (home) => `<div class="mfm-nav">${sign('back', tr('Retour'))}${home === false ? '' : sign('home', tr('Menu principal'))}</div>`;
 
-  const maker = () => `<p class="mfm-studio"><img src="assets/ui/studio.webp" alt="" draggable="false"><span>${esc(tr('Un jeu de'))}<b>Crouton Interactive</b></span></p>`;   // the studio, on both main menus
+  const maker = () => '<p class="mfm-studio">Crouton Interactive</p>';   // the studio, on both main menus
 
   const toDiscover = () => MFProgress.lessonDue() || !!(game && game.news && game.news());   // the lesson on decks, or a part of them not presented yet
 
