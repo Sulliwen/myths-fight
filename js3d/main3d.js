@@ -932,20 +932,6 @@ function drawEntityBars(g, rdt) {
     entityBar(g, bar.x, bar.y, bar.ratio, bar.side, bar.platoon ? 42 : 26);   // barre du peloton = plus large (le carré entier)
   }
 }
-/* Barre de progression de recrutement : remplissage = avancement vers le prochain spawn d'une demeure. Camp du joueur seulement (docs/04). */
-function drawRecruitProgress(g) {
-  const side = player().side;
-  for (const b of world.buildings) {
-    if (b.side !== side || b.dead || b.type !== 'recruit' || !(b.interval > 0) || Fog3D.hides(b)) continue;
-    const p = project(b.x, b.y, 3.0); if (!p.vis) continue;
-    const prog = Math.max(0, Math.min(1, 1 - b.spawnTimer / b.interval));
-    const w = 22, h = 3, x = p.x - w / 2, y = p.y + 8;   // juste sous la barre de vie
-    g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x - 1, y - 1, w + 2, h + 2);
-    g.fillStyle = '#241a07'; g.fillRect(x, y, w, h);
-    g.fillStyle = b.paused || swayPace(b) === 0 ? '#7c6a3a' : '#ffd24a';   // doré ; grisé quand la production est en pause, ou arrêtée par un Fléau
-    g.fillRect(x, y, Math.round(w * prog), h);
-  }
-}
 /* Boon or bane on a building (docs/18), seen by both players: its picture, in a ring that empties with the time left. Beside the other marks, to the left of the building. */
 function drawSways(g) {
   for (const b of world.buildings) {
@@ -956,37 +942,6 @@ function drawSways(g) {
     if (im) g.drawImage(im, x - 12, y - 12, 24, 24);
     g.lineWidth = 3; g.strokeStyle = M.lo; g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.stroke();
     g.strokeStyle = M.hi; g.beginPath(); g.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + 6.2832 * Math.max(0, S.left / S.dur)); g.stroke();
-  }
-}
-/* Badge « pause » au-dessus des bâtiments de recrutement dont la production est interrompue. Camp du joueur seulement (docs/04). */
-function drawPausedBadges(g) {
-  const side = player().side;
-  for (const b of world.buildings) {
-    if (b.side !== side || !b.paused || b.type !== 'recruit' || Fog3D.hides(b)) continue;
-    const p = project(b.x, b.y, 3.6); if (!p.vis) continue;
-    g.fillStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.arc(p.x, p.y, 11, 0, 6.2832); g.fill();
-    g.fillStyle = '#ffd24a'; g.fillRect(p.x - 4, p.y - 5, 3, 10); g.fillRect(p.x + 1, p.y - 5, 3, 10);
-  }
-}
-/* Indicateur de recrutement groupé (« muster », docs/07) : « k/n » + jauge de pastilles au-dessus des
- * demeures dont la sortie groupée est active (musterSize>0). Camp du joueur seulement (alliés compris) : les groupes
- * ennemis restent secrets (docs/04). Discret ; coût nul si aucune demeure en muster. */
-function drawMusterMarkers(g) {
-  const side = player().side;
-  for (const b of world.buildings) {
-    if (b.side !== side || b.dead || b.type !== 'recruit' || !(b.musterSize > 0) || Fog3D.hides(b)) continue;
-    const n = b.musterSize | 0, k = Math.max(0, Math.min(n, b.reserve | 0)), full = k >= n;
-    const p = project(b.x, b.y, 4.2); if (!p.vis) continue;
-    const label = k + '/' + n;
-    g.font = 'bold 12px monospace'; const tw = g.measureText(label).width;
-    const bw = tw + 10 + 16, bh = 15, bx0 = p.x - bw / 2, by0 = p.y;
-    g.fillStyle = 'rgba(10,12,22,0.72)'; g.fillRect(bx0, by0, bw, bh);
-    g.strokeStyle = full ? '#ffd54a' : '#7a5cff'; g.lineWidth = 1; g.strokeRect(bx0 + 0.5, by0 + 0.5, bw - 1, bh - 1);
-    drawIcon3D(g, 'synaspismos', bx0 + 1, by0 - 1, 17, full ? '#ffe08a' : '#c9b6ff');
-    T(g, label, bx0 + 21, by0 + 11, full ? '#ffe08a' : '#e6edff', 'left', 12, 'bold');
-    // jauge de pastilles (une par unité du bloc) sous le badge
-    const pipW = 4, pipG = 1, totW = n * pipW + (n - 1) * pipG, px0 = p.x - totW / 2, py0 = by0 + bh + 2;
-    for (let i = 0; i < n; i++) { g.fillStyle = i < k ? (full ? '#ffd54a' : '#9a7cff') : 'rgba(120,124,148,0.5)'; g.fillRect(px0 + i * (pipW + pipG), py0, pipW, 3); }
   }
 }
 /* MARQUEURS DE STATUT en jeu (docs/14 §7) — glyphes/particules projetés au-dessus des unités affligées.
@@ -1503,7 +1458,7 @@ function draw(now) {
 
   LessonPlaces.draw('');
   MFReport.stage(2); if (War3D.on()) War3D.sync(gt, sdt, dt); else syncScene(world, gt, sdt); Oar3D.scene(gt); Pails3D.scene(); Judgement3D.scene(gt);
-  Cards3D.sync(MFUI.mode === 'pause' && !net ? 0 : sdt);
+  Cards3D.sync(MFUI.mode === 'pause' && !net ? 0 : sdt); RecruitRim.sync(MFUI.mode === 'pause' && !net ? 0 : sdt);
   updatePlacement3D();
   MFReport.stage(3); Portrait3D.draw(dt); renderScene(); MFReport.stage(4);
 
@@ -1511,7 +1466,7 @@ function draw(now) {
   hctx.clearRect(0, 0, Wpx, Hpx);
   // Les FX/overlays « monde » utilisent project() (px plein écran) → JAMAIS scalés.
   if (MFUI.mode === 'play') Judgement3D.marks(hctx);
-  if (MFUI.mode === 'play' || MFUI.mode === 'over') { drawRaReticle(hctx); drawFXOverlay(hctx); drawEntityBars(hctx, dt); if (War3D.on()) War3D.others(() => drawEntityBars(hctx, dt)); drawStatusMarkers(hctx); drawSquareBadges3D(hctx); drawRecruitProgress(hctx); drawPausedBadges(hctx); drawSways(hctx); drawMusterMarkers(hctx); WarUI.badges(hctx); Oar3D.marks(hctx, gt); Pails3D.marks(hctx); Feats3D.marks(hctx); Harmony3D.marks(hctx); }
+  if (MFUI.mode === 'play' || MFUI.mode === 'over') { drawRaReticle(hctx); drawFXOverlay(hctx); drawEntityBars(hctx, dt); if (War3D.on()) War3D.others(() => drawEntityBars(hctx, dt)); drawStatusMarkers(hctx); drawSquareBadges3D(hctx); drawSways(hctx); WarUI.badges(hctx); Oar3D.marks(hctx, gt); Pails3D.marks(hctx); Feats3D.marks(hctx); Harmony3D.marks(hctx); }
   // HUD/menus agrandis sur petit écran tactile : dessinés dans un espace logique réduit, mis à l'échelle.
   const us = hudScale();
   hctx.save(); if (us !== 1) hctx.scale(us, us);

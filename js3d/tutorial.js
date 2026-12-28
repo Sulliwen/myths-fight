@@ -134,7 +134,7 @@ const Tutorial = (function () {
     { part: 2, title: () => tr("Construire, c'est investir"), pin: (w) => above(mine(w, HOME), 4), cam: (w) => ({ x: mine(w, HOME).x, y: mine(w, HOME).y, zoom: 0.7 }), spot: () => '.mfh-gold',
       text: () => [fill(tr("Vous recevez de l'or toutes les {0} secondes. Le Gymnase ajoute {1} or à chaque versement."), CFG.incomeTick, BUILDING_DEFS[HOME].income), tr("Plus vous avez de demeures, plus vite vous en bâtissez d'autres.")] },
     { part: 2, title: () => tr('Le premier Hoplite'), live: true, allow: {}, pin: (w) => above(mine(w, HOME), 4),
-      text: () => [tr("L'anneau du Gymnase se remplit. Quand il est plein, un Hoplite en sort.")],
+      text: () => [tr("La carte posée sous le Gymnase se dore peu à peu. Quand son cadre est tout doré, un Hoplite en sort.")],
       enter: (w) => { mine(w, HOME).spawnTimer = 4; }, goals: () => [[tr('Attendre un Hoplite'), (w, S) => { if (!units(w, 'left').length) return false; S.seen = S.seen || w.t; return w.t - S.seen > 1.6; }]] },
     { part: 2, title: () => tr('Ils se battent seuls'), pin: (w) => above(units(w, 'left')[0], 3), cam: (w) => ({ x: units(w, 'left')[0].x + 40, zoom: 0.55 }),
       text: () => [tr("Vos créatures marchent vers le Sanctuaire ennemi et combattent sans vous."), tr("Vous ne les dirigez pas. Votre art est de choisir qui sort de vos demeures, et quand.")] },
