@@ -194,6 +194,14 @@ demande un abonnement Suno payant au moment de la génération : à vérifier.**
 
 Prompt : *Ancient Greek sanctuary at dawn, calm and luminous, instrumental. Solo plucked lyre and kithara carry a simple, memorable melody in Dorian mode, answered by a soft double-reed aulos, warm and breathy like a duduk. Light finger-played frame drum and small bronze cymbals, very sparse. Distant mountain wind, a wide airy stone reverb, low sustained strings underneath. Mood: patient, wise, attentive, a hint of a far-off storm. Slow, 72 BPM, steady dynamics from start to end, no build-up, no climax, soft ending that can loop. No vocals, no choir, no war drums, no brass, no epic trailer sound, no modern bouzouki, no synth.*
 
+### `uppsala-1.mp3` et `uppsala-2.mp3` — « Morning at Uppsala » (générés par IA, 2026-12-27)
+
+Musique d'Uppsala, **générée** par le concepteur avec **Suno**, deux prises du même prompt (3 min 33 et 3 min 31,
+-14,9 et -14,6 LUFS). Son non retouché ; étiquettes et pochette retirées des fichiers. **L'usage commercial
+demande un abonnement Suno payant au moment de la génération : à vérifier.**
+
+Prompt : *Serene Viking Age music for a mythology game, instrumental. Early morning at the sanctuary of Old Uppsala, mist over great grass burial mounds, a smithy waking up, an ancient evergreen tree beside a spring. Slow and contemplative, around 62 BPM, dorian mode. Solo plucked wooden lyre with a simple memorable melody, breathy bone flute, soft wooden panpipes, warm low string drone, one distant wooden lur horn call, faint wordless female voices humming far away. Cool air, dew, embers, wisdom. Calm, ancient, welcoming, steady soft volume from beginning to end, no climax, seamless loop feeling. No lyrics, no lead singer, no drums, no war horns, no throat singing, no metal guitars, no synth lead.*
+
 ### `khemet-dawn.mp3` — « Dawn of Khemet » (généré par IA, 2026-12-21)
 
 Piste **générée**, sans source tierce : modèle **Mureka 9.5** (instrumental) appelé via **fal.ai**

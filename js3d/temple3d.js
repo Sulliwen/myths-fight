@@ -32,7 +32,7 @@ const Temple3D = (function () {
     heures: () => tr('La tête de cette règle fait de l\'ombre. Le matin, l\'ombre s\'étend sur la règle. À midi, elle disparaît presque. Le soir, elle tombe de l\'autre côté. Brûlez la résine le matin, la myrrhe à midi, le kyphi le soir.'),
     service: () => tr('Voici les gestes du service, tels qu\'on les fait chaque matin devant le dieu. Je les montre, vous les refaites dans le même ordre.'),
     regard: () => tr('Nos lignes vont dans un sens ou dans l\'autre. Pour savoir où commencer, regardez les bêtes et les gens : ils sont tournés vers le début. Allez à leur rencontre.'),
-    sons: () => tr('Certains signes valent un seul son. Je vous en montre quatre à la fois. Retenez-les : je les cache, puis je vous interroge.') + ' ' + tr('Le carnet, à gauche, est à vous : même les scribes prennent des notes.'),
+    sons: () => tr('Certains signes valent un seul son. Je vous en montre quatre à la fois. Retenez-les : je les cache, puis je vous interroge.'),
     muets: () => tr('Le dernier signe d\'un mot ne se dit pas, il se regarde. Il montre de quoi l\'on parle : deux jambes pour marcher, un soleil pour le jour.'),
     cartouche: () => tr('Une boucle de corde entoure les noms des rois : c\'est le cartouche. Lisez ces quatre noms, son par son. Vous savez tout ce qu\'il faut.'),
   };
@@ -167,19 +167,18 @@ const Temple3D = (function () {
   /* What the page shows depends on this only: it is written again when it changes, never under the finger of the player. */
   const sig = () => [at, phase, resumed, MFI18N.getLang(), MFQuests.count(QUEST), L ? [!hung() && L.word && L.word.n, L.open > 0, L.got, L.wet, L.shaved, L.day > 0 || L.k > 0.5, L.good, L.at, L.show, L.round, L.turn, L.w, L.group, L.queue && L.queue.join('-'), L.hold && L.hold.join('-')].join() : ''].join('|');
   function render() {
-    engrave(); if (!pageEl) return; shown = sig(); const f = document.activeElement, id = f && pageEl.contains(f) ? f.dataset.id : '', where = at + phase;
+    if (!pageEl) return; shown = sig(); const f = document.activeElement, id = f && pageEl.contains(f) ? f.dataset.id : '', where = at + phase;
     pageEl.querySelector('.mtp-panel').innerHTML = panel(); pageEl.querySelector('.mtp-spots').innerHTML = spots(); pageEl.dataset.at = at || 'cour'; pageEl.dataset.phase = phase;
     if (id) { const b = [...pageEl.querySelectorAll('[data-act]')].find((e) => e.dataset.id === id && !e.disabled) || ((where !== render.last || L && L.right >= 0) && pageEl.querySelector('.mtp-panel .mfm-play')); if (b) b.focus({ preventScroll: true }); }
     render.last = where; free = null;
   }
-  const notes = () => QUEST === 'ecriture';   // the notebook is for those who learn to read
   function page() {
     QUEST = Object.keys(QUESTS).filter((id) => QUESTS[id].place === 'temple').find((id) => MFQuests.isOpen(id) && MFQuests.needed(id)) || 'temple';
-    return `<div class="mtp" data-at="cour"><div class="mtp-cover"><img src="assets/ui/menus/bg-khemet.jpg" alt="" draggable="false"></div><div class="mtp-spots"></div><div class="mtp-aim" role="slider" tabindex="0" aria-label="${esc(tr('Déplacer le volontaire'))}" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" hidden><b></b><i>${svg(ICON.croix)}</i><u>${svg(line('M9 5l7 7-7 7'))}</u></div><header class="mfm-head">${MFMenu.nav()}<h1>${esc(about().title())}</h1></header>${notes() ? Notebook.html() : ''}<section class="mtp-panel"></section></div>`;
+    return `<div class="mtp" data-at="cour"><div class="mtp-cover"><img src="assets/ui/menus/bg-khemet.jpg" alt="" draggable="false"></div><div class="mtp-spots"></div><div class="mtp-aim" role="slider" tabindex="0" aria-label="${esc(tr('Déplacer le volontaire'))}" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" hidden><b></b><i>${svg(ICON.croix)}</i><u>${svg(line('M9 5l7 7-7 7'))}</u></div><header class="mfm-head">${MFMenu.nav()}<h1>${esc(about().title())}</h1></header><section class="mtp-panel"></section></div>`;
   }
-  function painted(stage) { pageEl = stage.querySelector('.mtp'); if (ready) pageEl.classList.add('is-ready'); Notebook.painted(stage); render(); }
+  function painted(stage) { pageEl = stage.querySelector('.mtp'); if (ready) pageEl.classList.add('is-ready'); render(); }
   function act(cmd) {
-    if (!ready) return; const [name, id, n] = cmd.split(':'); if (name === 'book') { Notebook.act(id, n); free = null; return; }
+    if (!ready) return; const [name, id] = cmd.split(':');
     if (name === 'go') { if (go(id)) Sound.select(); } else if (name === 'begin') { begin(); Sound.select(); } else if (name === 'court') { court(); Sound.select(); } else if (name === 'again') { resumed = true; Sound.select(); }
     else if (phase === 'play' && resumed) play(name, id);
     render();
@@ -251,11 +250,11 @@ const Temple3D = (function () {
   }
   /* What is cut in each stela: the word of the lesson, or an example of it. */
   function engrave() {
-    if (!ready) return; const W = Glyphs.WORD, king = (s) => '𓍹' + s + '𓍺', show = { regard: [[W.lion[0]], false], sons: [['𓂋𓈖', '𓅓𓋴'], false, 'cells'], muets: [[W.sortir[0]], false], cartouche: [[king(W.kheops[0])], false] };
+    if (!ready) return; const W = Glyphs.WORD, king = (s) => '𓍹' + s + '𓍺', show = { regard: [[W.lion[0]], false], sons: [['𓂋𓈖', '𓅓𓋴'], false], muets: [[W.sortir[0]], false], cartouche: [[king(W.kheops[0])], false] };
     if (L && phase === 'play' && stones[at]) {
       const w = L.w && Glyphs.signs(W[L.w][0]), half = w && Math.ceil(w.length / 2);
       show[at] = at === 'regard' ? [L.cols ? [w.slice(0, half).join(''), w.slice(half).join('')] : [w.join('')], L.way === 'd', L.cols] : at === 'sons' ? [L.open > 0 ? show.sons[0] : [Glyphs.SOUND[L.queue[0]][0]], false] : at === 'muets' ? [[w.join('')], false] : [[king(W[LESSONS.cartouche.kings[L.round].id][0])], L.round === LESSONS.cartouche.kings.length - 1];
-      if (at === 'sons' && L.open > 0) show.sons = [[L.list.slice(0, 2), L.list.slice(2)].map((l) => l.map((k) => Glyphs.SOUND[k][0]).join('')), false, 'cells'];
+      if (at === 'sons' && L.open > 0) show.sons = [[L.list.slice(0, 2), L.list.slice(2)].map((l) => l.map((k) => Glyphs.SOUND[k][0]).join('')), false];
     }
     for (const id in stones) { const s = stones[id], key = JSON.stringify(show[id]); if (s.key === key) continue; if (s.face) { s.g.remove(s.face); s.face.geometry.dispose(); s.face.material.map.dispose(); s.face.material.dispose(); } s.face = Glyphs.face(...show[id]); s.g.add(s.face); s.key = key; }
   }
@@ -348,7 +347,7 @@ const Temple3D = (function () {
   function aim(id) { goal = id; }
   function room() {
     if (free) return free; const W = window.innerWidth, H = window.innerHeight, p = pageEl && pageEl.querySelector('.mtp-panel'), r = p && p.getBoundingClientRect(), h = pageEl && pageEl.querySelector('.mfm-head').getBoundingClientRect();
-    free = { x: 0, y: h ? h.bottom : 0, w: W, h: H, W: W, H: H }; if (r && r.width < W * 0.8) free.w = r.left; free.h = (r && r.width >= W * 0.8 ? r.top : H) - free.y; free.h = Math.max(120, free.h); if (notes()) { free.book = Notebook.isOpen(); const x = Notebook.fit(Math.round(free.y), Math.round(free.h - 12)), up = r && r.width >= W * 0.8; if (at || !up) { free.x = x; free.w = Math.max(100, free.w - x); } if (x && at && up) { const low = Math.min(free.h, free.w * 1.6); free.y += free.h - low; free.h = low; } }   // on a phone, what is shown stands beside the notebook, just above the sheet return free;
+    free = { x: 0, y: h ? h.bottom : 0, w: W, h: H, W: W, H: H }; if (r && r.width < W * 0.8) free.w = r.left; free.h = (r && r.width >= W * 0.8 ? r.top : H) - free.y; free.h = Math.max(120, free.h); return free;
   }
   function frame(dt) {
     const R = room(), upright = R.w < R.h * 0.95, G = goal === 'cour' && reads() ? SCHOOL : goal === 'cour' && bears() ? YARD : SPOT[goal], F = upright && G.tall ? Object.assign({}, G, G.tall) : G, k = Math.tan(cam.fov * Math.PI / 360);
@@ -374,12 +373,12 @@ const Temple3D = (function () {
   }
   /* Every image. on: this page is shown. dt: s since the last one. */
   function draw(on, dt) {
-    if (!on) { if (was) { was = false; pageEl = null; Notebook.leave(); if (ready) court(); at = phase = ''; L = null; } return; }
+    if (!on) { if (was) { was = false; pageEl = null; if (ready) court(); at = phase = ''; L = null; } return; }
     if (!was) { was = true; view = null; if (ready) court(); hctx.clearRect(0, 0, hctx.canvas.width, hctx.canvas.height); if (!ready && !asked) load(); }
-    if (!ready || !pageEl) return; dt = Math.min(dt || 0, 0.1); t += dt; if (window.innerWidth !== (free && free.W) || window.innerHeight !== free.H || notes() && free.book !== Notebook.isOpen()) free = null;
+    if (!ready || !pageEl) return; dt = Math.min(dt || 0, 0.1); t += dt; if (window.innerWidth !== (free && free.W) || window.innerHeight !== free.H) free = null;
     if ((hand || key) && !led()) drop(); if (key && led()) lead(L.to + key * dt * 1.9);
     if (L && !paused() && !L.done) { const n = L.word && L.word.n; stepLesson(L, dt); if (L.word && L.word.n !== n) { if (fault()) { resumed = false; doors = 0; Sound.error(); if (bears()) spill(22); } else if (L.word.k === 'held') Sound.quest('give'); else if (L.word.k === 'more' && at === 'encaisser') Sound.quest('open'); else if (L.word.k === 'hard') { Sound.quest('water'); spill(16); } } if (L.done && bears()) finish(); if (at === 'service') { const b = L.show; if (b !== beat) { beat = b; if (b >= 0) Sound.select(); } } }
-    if (sig() !== shown) render(); house.visible = reads(); for (const id in stones) stones[id].g.visible = id !== FRONT[at];
+    if (sig() !== shown) { engrave(); render(); } house.visible = reads(); for (const id in stones) stones[id].g.visible = id !== FRONT[at];
     if (at === 'service' && L && !L.done) doors = (L.show >= 0 ? L.show >= 3 : L.at >= 4) ? 1 : 0; doorAt += (doors - doorAt) * Math.min(1, dt * 3); parts.g.rotation.y = doorAt * 1.9; parts.d.rotation.y = -doorAt * 1.9; flame.intensity = doorAt * (1.5 + Math.sin(t * 9) * 0.12);
     stir += ((L && hung() && !paused() ? Math.min(1, Math.abs(L.to - L.x) * 12) : 0) - stir) * Math.min(1, dt * 7); const face = at ? SPOT[at].c : null; const road = at === 'marcher' && L && phase !== 'intro' && LESSONS.marcher; stepPerson(her, dt, bears() ? [her.g.position.x + 0.2, 9] : at ? [face[0], face[2]] : [0, 1], road ? Object.assign(along(), { soft: true, pace: paused() || !L.on ? 0 : 0.6 + 1.4 * LESSONS.marcher.grounds[L.g || 'dalle'].pace }) : hung() && L && !her.path.length ? { x: SPOT[at].stand[0] + L.x * amp(), y: 0, z: SPOT[at].stand[1], yaw: 0, soft: true, pace: stir > 0.25 ? 2.4 : 0 } : null); stepPerson(priest, dt, [her.g.position.x, her.g.position.z]);
     for (const r of rings) { const k = r.userData.t += dt; r.scale.setScalar(0.3 + Math.max(0, k) * 1.1); r.material.opacity = k > 0 && k < 1.2 ? 0.7 * (1 - k / 1.2) : 0; } water.position.y = -0.06 + Math.sin(t * 1.3) * 0.008;

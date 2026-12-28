@@ -2072,7 +2072,7 @@ const TRIALS = {
     { id: 're', power: 0, feat: 'offrandes', hold: 360, ai: 'dieu', gold: -2.5, first: 20, every: 30, last: 8, level: 1 },
   ],
   asgard: [
-    { id: 'thor', power: 0, feat: 'retenir', ai: 'dieu', gold: 0, first: 25, every: 14, min: 2, level: 1 },
+    { id: 'thor', power: 0, feat: 'marteau', unbroken: true, ai: 'dieu', gold: 2, first: 25, every: 22, min: 2, level: 1 },
     { id: 'tyr', power: 4, feat: 'liens', ai: 'dieu', gold: 0, first: 25, every: 16, min: 2, level: 1 },
     { id: 'odin', power: 3, feat: 'joute', ai: 'dieu', gold: 3, own: true, level: 1 },
   ],
@@ -2092,7 +2092,10 @@ const TRIALS = {
  * crosse: gates: [place, rank] of each pair ; side: from the middle of the road ; altar, great: from his Sanctuary ; stela: before a pair, where one reads ; far: further back for who cannot ; back, sulk: steps back and seconds after a wrong answer ; read, blank, joke: seconds to say the words, before the great sphinx laughs, before he gives the crook ; riddles: of each pair ;
  *   reach: how close one takes the crook ; home: from the Sanctuary, where it is brought ; wait: seconds on the ground before it goes back to the altar ; stone: share of the blows that hurts a sphinx ; spare: share of theirs that hurts the volunteer ; gold: more at the start for each lesson ; who: the volunteer, like Ra's.
  * biere: want: jars to be drunk ; rise, calm: her anger per second, in % of damage, and what one jar takes off ; dead, r: creatures that must die within r ; last, drink, every, max: life of a jar, time she drinks, delay between two, jars at once.
- * serments: n among list ; rank, lines, homes, gold: the limits sworn. retenir: need: ranks that must hold on, goal: seconds, for each of the three times ; reach, hand: who comes, who holds ; guard: share of the blows they take meanwhile.
+ * serments: n among list ; rank, lines, homes, gold: the limits sworn.
+ * marteau: refs: the lineages that swear ; posts: [x, where across the road, -1 to 1], mirrored one time in two ; lane: from the middle of the road to where 1 is ; wide: how far off the hammer still strikes a pillar ; stay: s the hammer stays planted ; dash: how much faster he runs to it, hand: from how close he seizes it, reach: from how close the horn is picked up ;
+ *   lift: s before it leaves, speed: of its flight, end: how far from the Sanctuary it stops, bare: s bare hands hold on, weak: how little he leans the flight without the belt, step to every: rideLean (js/feats.js) ; dmg, stun, shock: to those it goes through, and around the place where he falls ; down: s before he gets up, heal: share of his life a pillar gives back ;
+ *   guard: share of the blows he takes ; hp: of the first oath-bearer, then of each one who takes over ; wait: s the horn stays on the ground, or before another Raider comes ; calm: s without another hammer.
  * joute: want: right answers ; time: to answer ; back: dead sent back after a wrong one. liens: need: ranks that snap the first bonds, snap: seconds of it ; long: how long the last one waits before it tightens.
  * pluies: want: rains ; r, need: size of the hill, creatures that carry it ; crush: share of life lost under it. feux: at: the three places, dealt at random ; starve: seconds a fire lasts when given nothing ; wild: how fast it starves with grass around it ; back: seconds before one that is out catches again from the others ; heat: share of the damage of the power ; grow: radius won with each meal ; gorge, digest: helpings of butter that make it ill, and what it digests per second ; price, pour: gold for one, seconds between two ; reach: how close to a fire one must tap ;
  *   edge: how far from the flames the disciple stands ; work: seconds to burn a ring around a fire, or to pour all the butter ; gold: more at the start for each lesson ; who: the disciple, like the volunteer of Ra.
@@ -2110,7 +2113,8 @@ const FEATS = {
   crosse: { gates: [[540, 1], [625, 3], [710, 5]], side: 38, altar: 112, great: 62, stela: 24, far: 90, back: 45, sulk: 6, read: 4, blank: 9, joke: 6, riddles: [0, 1, 2, 3], reach: 16, home: 40, wait: 20, stone: 0.5, spare: 0.5, gold: 100, who: { ref: 'khe_bia', home: 50, hp: 600, speed: 22, guard: 0.2, wait: 12 } },
   biere: { want: 7, rise: 0.2, calm: 10, dead: 3, r: 42, last: 45, drink: 2.5, every: 8, max: 2 },
   serments: { n: 3, list: ['tour', 'rang', 'lignees', 'demeures', 'or', 'achat'], rank: 3, lines: 2, homes: 4, gold: 300 },
-  retenir: { need: [2, 3, 5], goal: [3, 4, 5], reach: 90, hand: 36, guard: 0.2 },
+  marteau: { refs: ['asg_berserker', 'asg_valkyrie'], posts: [[590, -0.65], [690, 0.7], [790, -0.35]], bar: 70, push: 90, lane: 14, wide: 0.17, stay: 6, dash: 3, hand: 12, reach: 26, lift: 0.9, speed: 85, end: 34, bare: 1.6, weak: 0.1, step: 1.5, ease: 6, gust: [1.3, 2.1], last: 0.9, every: [0.2, 0.7],
+    dmg: 30, stun: 2, shock: 60, down: 0.8, heal: 0.35, guard: 0.3, hp: [260, 340, 420, 500], home: 50, wait: 12, calm: 5, gold: 100 },
   joute: { first: 40, every: 28, time: 14, want: 5, back: 6 },
   liens: { need: [4, 8], snap: 1.5, long: 14 },
   pluies: { want: 7, r: 36, need: 3, crush: 0.3 },
@@ -2140,6 +2144,8 @@ const QUESTS = {
   ecriture: { trial: 'osiris', lessons: true, place: 'temple', pieces: ['regard', 'sons', 'muets', 'cartouche'].map((id) => ({ id: id, stat: id, n: 1 })) },
   /* « Les trois feux » (js/lessons-svarga.js), against Agni, in the forest of Naimisha. What each lesson brings: FEATS.feux. */
   feux: { trial: 'agni', lessons: true, place: 'naimisha', pieces: ['allumer', 'tracer', 'nourrir'].map((id) => ({ id: id, stat: id, n: 1 })) },
+  /* « Uppsala » (js/lessons-asgard.js), against Thor: what each lesson brings: FEATS.marteau. */
+  uppsala: { trial: 'thor', lessons: true, place: 'uppsala', pieces: ['marais', 'soufflet', 'enclume', 'pre'].map((id) => ({ id: id, stat: id, n: 1 })) },
   temple: { trial: 're', lessons: true, place: 'temple', pieces: ['jardin', 'bassin', 'heures', 'service'].map((id) => ({ id: id, stat: id, n: 1 })) },
 };
 /* The four lessons (js/lessons.js), « à équilibrer ». jardin: good: on the list of Ra ; wrong: not on it ; read, again: s the scroll stays open, at first and after a mistake.
@@ -2163,7 +2169,7 @@ const LESSONS = {
   heures: { scents: ['resine', 'myrrhe', 'kyphi'], sun: [[0.1, 0.3], [0.45, 0.55], [0.7, 0.9]], ember: 10, want: 5 },
   /* The hieroglyphs. words, groups, kings: the signs themselves are in js3d/glyphs.js. regard: want: right answers, cols: from this one on, two columns. sons: read, again: s the signs stay shown. muets: each word with two wrong meanings. kings: say: the sounds in order ; keys: the buttons. */
   regard: { want: 6, cols: 4, words: ['chat', 'chien', 'lion', 'serpent', 'ounas', 'kheops'] },
-  sons: { groups: [['r', 'n', 'm', 's'], ['ou', 'i', 't', 'p'], ['f', 'kh', 'b', 'k']], read: 18, again: 10 },
+  sons: { groups: [['r', 'n', 'm', 's'], ['ou', 'i', 't', 'p'], ['f', 'kh', 'b', 'k']], read: 12, again: 6 },
   muets: { want: 7, words: { chat: ['barque', 'aller'], chien: ['soleil', 'biere'], soleil: ['serpent', 'sortir'], sortir: ['lion', 'biere'], barque: ['chien', 'soleil'], biere: ['aller', 'chat'], serpent: ['barque', 'soleil'], lion: ['aller', 'barque'], aller: ['serpent', 'biere'] } },
   cartouche: { kings: [{ id: 'pepi', say: ['p', 'p', 'i'], keys: ['p', 'i', 't', 's'] }, { id: 'teti', say: ['t', 't', 'i'], keys: ['t', 'i', 'k', 'r'] }, { id: 'ounas', say: ['oun', 'i', 's'], keys: ['oun', 'i', 's', 'n'] }, { id: 'kheops', say: ['kh', 'ou', 'f', 'ou'], keys: ['kh', 'ou', 'f', 'k', 'r'] }] },
   /* The water carrier. The balance, for the first three: start: the lean at the start, lean: the lean at which the jar falls ; fall: how fast it topples by itself, drag: what slows it ; step, ease: how fast he follows the hand ; calm: s before the first push ; wind: [least, most] strength of a push, gust: s it lasts, every: s between two. tenir: hold: s to keep the jar on the head.
@@ -2183,6 +2189,12 @@ const LESSONS = {
   tisser: { rows: [{ beads: 'hbhbhb' }, { beads: 'hhbbhhbb' }, { beads: 'hbbhbhhb', swing: 0.25 }, { beads: 'bhbhhbbhb', swing: 0.4 }], r: 0.17, beat: 1.5, speed: 0.5, flat: 0.22 },
   reflet: { hold: 2, lose: 0.4, ok: 8, ease: 9, beat: 0.7, rounds: [{ sun: -40, way: 82 }, { sun: -15, way: 60 }, { sun: -35, way: 74, drift: 14 }, { sun: -25, way: 52, drift: 10, cloud: 4 }, { sun: -30, way: 82, drift: 22, cloud: 3.4 }] },
   meduse: { pace: 0.045, sway: [1, 1.8], beat: 0.8, soft: 2, ease: 12, grace: 0.9, marks: [0.35, 0.7, 1], blow: 0.55, reach: 5 },
+  /* Uppsala (js/lessons-asgard.js). marais: want: iron pools among the pools ; ore: among the lumps under the turf. soufflet: want: s of hot fire, hot, dead: heats ; cool, blow: heat lost per s, won per blow ; gap: s before the bellows is full again ; bites: after how many hot seconds, sting: s each one lasts, sore: share of a blow meanwhile, swat: heat lost by chasing the fly ; grace: s to light the fire.
+   * enclume: right: the heats at which the iron takes a blow ; heat, cool: per s, thin: how much sooner it cools with each blow, chill: heat taken by a blow, burnt: blows lost when it burns, from: its heat at first. pre: at: where the stakes stand, off: how far across, wide: how far off they still fall ; pace: length towed per s, one for each run ; the rest: rideLean (js/feats.js). */
+  marais: { pools: 6, want: 3, lumps: 5, ore: 2 },
+  soufflet: { want: 22, hot: 0.5, dead: 0.06, cool: 0.13, blow: 0.14, gap: 0.42, grace: 4, bites: [4, 10, 16], sting: 2.6, sore: 0.8, swat: 0.4 },
+  enclume: { want: 14, right: [0.54, 0.77], heat: 0.3, cool: 0.14, thin: 0.06, chill: 0.02, gap: 0.28, burnt: 3, from: 0.15 },
+  pre: { long: 10, at: [3.2, 5.9, 8.6], off: [0.35, 0.75], wide: 0.3, pace: [1.7, 2.1, 2.6], step: 1.5, ease: 6, gust: [0.6, 1], last: 0.9, every: [0.2, 0.7] },
   service: { order: ['torche', 'encens', 'sceau', 'verrou', 'hymne', 'lin', 'huile', 'pas'], rounds: [3, 5, 8], show: 1.1 },
 };
 /* Players from before the trials lose the power of their starter deck ; this Sky card takes its place (js/decks.js). */
@@ -3137,7 +3149,7 @@ const POWER_SFX = {
 /* Other powers and creature abilities with their own bank, played by the simulation when the effect lands (Sound.power). */
 const ABILITY_SFX = { tsunami: 'tsunami', shore: 'ts_arrivee', cri: 'cri_gorgones', petrify: 'petrify', aegis: 'egide', wall: 'mur' };
 /* Quests (docs/20): who arrives (id of the quest), then its steps. Generated banks only, and no synthesised fallback: silence is better. */
-const QUEST_SFX = { porteur: ['codex_reveal', 0.45], feux: ['codex_reveal', 0.45], temple: ['codex_reveal', 0.45], ecriture: ['codex_reveal', 0.45], jugement: ['mj_vol', 0.6], egide: ['egide', 0.6], rame: ['evolve_surnaturel', 0.45], open: ['codex_reveal', 0.45], give: ['spawn', 0.5], plant: ['imp_rock', 0.55], won: ['win', 0.8], water: ['vj_eaux', 0.4], stone: ['petrify', 0.6] };
+const QUEST_SFX = { porteur: ['codex_reveal', 0.45], feux: ['codex_reveal', 0.45], temple: ['codex_reveal', 0.45], ecriture: ['codex_reveal', 0.45], jugement: ['mj_vol', 0.6], egide: ['egide', 0.6], rame: ['evolve_surnaturel', 0.45], open: ['codex_reveal', 0.45], give: ['spawn', 0.5], plant: ['imp_rock', 0.55], won: ['win', 0.8], water: ['vj_eaux', 0.4], stone: ['petrify', 0.6], uppsala: ['codex_reveal', 0.45], souffle: ['mj_vol', 0.16], fer: ['hit_pierce', 0.4] };
 
 /* Rank evolution (docs/07 §Audio): the bank follows the tier of the rank just reached (docs/03: 1-2, 3-4, 5-6, 7). */
 function evolveBank(rank) { const n = rankNum(rank || 1); return n >= 7 ? 'evolve_divin' : n >= 3 ? 'evolve_surnaturel' : 'evolve_mortel'; }
@@ -3467,6 +3479,8 @@ const Sound = (function () {
   const TEMPLE_THEME = { src: 'assets/audio/heliopolis-1.mp3', chain: [{ src: 'assets/audio/heliopolis-2.mp3' }] };
   // The sanctuary of Delphi (js3d/delphes3d.js): the same principle.
   const DELPHI_THEME = { src: 'assets/audio/delphes-1.mp3', chain: [{ src: 'assets/audio/delphes-2.mp3' }] };
+  // Uppsala (js3d/uppsala3d.js): two takes of its theme too, `vol` brings them to the loudness of the temple.
+  const UPPSALA_THEME = { src: 'assets/audio/uppsala-1.mp3', vol: 0.93, chain: [{ src: 'assets/audio/uppsala-2.mp3', vol: 0.9 }] };
   // Variantes de thème par faction, choisies en jeu (menu pause). Index 0 = thème par défaut.
   // Une faction absente d'ici garde son repli procédural (TRACKS).
   // `skip` : secondes presque muettes au début du fichier, sautées quand la partie commence (pas quand la liste reboucle).
@@ -3506,6 +3520,7 @@ const Sound = (function () {
     if (name === 'decks') return DECKS_THEME;
     if (name === 'temple') return TEMPLE_THEME;
     if (name === 'delphes') return DELPHI_THEME;
+    if (name === 'uppsala') return UPPSALA_THEME;
     return FACTION_THEMES[name] ? FACTION_THEMES[name][themeIdx(name)] : null;
   }
   // Liste de lecture d'une piste : [{ src, vol }]. Une seule entrée = boucle simple ; plusieurs = enchaînement
@@ -3520,7 +3535,7 @@ const Sound = (function () {
     while (d < 0)    { d += len; o--; }
     return tk.root * SEMI(tk.scale[d] + 12 * o);
   }
-  const ROOMS = ['menu', 'decks', 'temple', 'delphes'], left = {};   // menus, cards room, temple and Delphi: where their music was left, { i, t }, so that going from one to the other does not start it over
+  const ROOMS = ['menu', 'decks', 'temple', 'delphes', 'uppsala'], left = {};   // menus, cards room, temple, Delphi and Uppsala: where their music was left, { i, t }, so that going from one to the other does not start it over
   let mus = null, ducked = false, hushed = false;     // piste courante : { name, kind:'proc'|'file', gain, ... }
 
   function applyMusVol() {
@@ -3615,7 +3630,7 @@ const Sound = (function () {
     let want = null;
     if (mode === 'menu' || mode === 'faction' || mode === 'multi' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext' || mode === 'defis' || mode === 'sandbox' || mode === 'profil' || mode === 'empyree' || mode === 'compte' || mode === 'admin' || mode === 'naimisha') want = 'menu';
     else if (mode === 'decks' || mode === 'collection' || mode === 'lignee' || mode === 'lots' || mode === 'ways' || mode === 'loot') want = 'decks';
-    else if (mode === 'temple' || mode === 'delphes') want = mode;
+    else if (mode === 'temple' || mode === 'delphes' || mode === 'uppsala') want = mode;
     else if (mode === 'play' || mode === 'pause') want = TRACKS[faction] ? faction : 'olympe';
     // 'over' → want = null : on coupe la musique pour laisser sonner le sting de fin.
     ducked = (mode === 'pause');

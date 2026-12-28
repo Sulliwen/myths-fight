@@ -3650,7 +3650,7 @@ function updateWorld(world, dt) {
         // Composante Y BORNÉE au résidu à parcourir (anti-oscillation sur les blocs de Phalange : on ne dépasse jamais
         //   le Y de la cible, donc pas de va-et-vient quand séparation + steering se disputent le même pas).
         u.y += clamp((dy / d) * step, -Math.abs(dy), Math.abs(dy));
-      } else {
+      } else if (!u.held) {   // held: the pillars of Thor bar the road (js/feats.js)
         // rien en vue → avance sur le chemin central vers la base ennemie + recentrage doux sur le couloir (inchangé)
         const dir = u.side === 'left' ? 1 : -1;
         u.x += dir * spd * dt;
@@ -3689,7 +3689,7 @@ function updateWorld(world, dt) {
       //   brace à l'arrêt. Renderer : fallback shieldWalk → walk si le clip manque → rien ne casse en attendant l'asset.
       u.anim = (inRange || !canMove(u)) ? 'brace' : 'shieldWalk';
     }
-    else if (inRange || !canMove(u) || gripping || (u.errand && SimMath.hypot(u.errand.x - u.x, u.errand.y - u.y) < 0.5)) u.anim = (u.formation && u.formCount > 0) ? 'brace' : 'idle';
+    else if (inRange || !canMove(u) || gripping || (u.held && !tgt && !u.errand) || (u.errand && SimMath.hypot(u.errand.x - u.x, u.errand.y - u.y) < 0.5)) u.anim = (u.formation && u.formCount > 0) ? 'brace' : 'idle';
     else u.anim = 'walk';
   }
 

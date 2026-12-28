@@ -409,6 +409,7 @@ hud.addEventListener('touchstart', e => {
     const t = e.touches[0]; touchPt(t);
     tStart = { x: t.clientX, y: t.clientY, time: performance.now() }; tMoved = false;
     tPanLast = t.clientX; tPanLastY = t.clientY;
+    if (Feats3D.riding()) { Feats3D.point(); tStart = null; e.preventDefault(); return; }   // the finger leans the flight (docs/20)
     if (Cards3D.down() || Harmony3D.down()) { tCard = true; tStart = null; e.preventDefault(); return; }   // le doigt tient une carte
     if (startPull() || drumTap()) { tStart = null; e.preventDefault(); return; }
     startTouchHold({ clientX: t.clientX, clientY: t.clientY });   // amorce l'appui maintenu (tooltip)
@@ -417,6 +418,7 @@ hud.addEventListener('touchstart', e => {
 }, { passive: false });
 hud.addEventListener('touchmove', e => {
   if (bestiaireOpen()) return;
+  if (Feats3D.riding() && e.touches.length === 1) { touchPt(e.touches[0]); Feats3D.point(); e.preventDefault(); return; }
   if (tCard) { touchPt(e.touches[0]); Cards3D.move(); Harmony3D.move(); e.preventDefault(); return; }
   if (e.touches.length === 1) {
     const t = e.touches[0];
@@ -1344,6 +1346,7 @@ function cameraScroll(dt) {
   const panH = canPan(), panV = canPanV();
   let kx = 0, ky = 0;
   for (const code of panKeys) { kx += PAN_KEYS[code][0]; ky += PAN_KEYS[code][1]; }   // deux flèches opposées s'annulent
+  if (Feats3D.riding()) { Feats3D.steer(ky * dt * 2.2); return; }   // the hammer of Thor carries the view along, and the keys lean its flight
   if (!panH) kx = 0;
   if (!panV) ky = 0;
   const at = MFUI.overHud ? MFUI.hudAt : MFUI, E = MFUI.overHud ? EDGE_HUD_PX : EDGE_SCROLL_PX;

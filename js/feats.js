@@ -25,6 +25,16 @@ function featShuffle(world, list) { const l = list.slice(); for (let i = l.lengt
 /* What just happened, for the screen: `n` counts, so that the same news twice is still seen. */
 function featNews(F, k, own) { F.news = Object.assign({ k: k, n: F.news ? F.news.n + 1 : 1 }, own); }
 
+/* Someone towed at full speed, by the hammer of Thor or by a horse (js/lessons-asgard.js). y: where he is across the road, -1 to 1 ; to: where the player leads him ; gusts push him to one side, then to the other, and never by a jolt.
+ * K: step: how fast he goes across, ease: how soon ; gust: [least, most] strength, last: s it lasts, every: [least, most] s between two. power: 1, or less for someone who can hardly steer ; sway: 1, or less for someone steady. */
+const rideNew = (rng) => ({ y: 0, to: 0, gust: 0, blow: 0, wind: 0.3 + rng() * 0.3 });
+function rideLean(R, K, power, sway, dt, rng) {
+  const r = (l) => l[0] + rng() * (l[1] - l[0]);
+  if (R.gust > 0) R.gust -= dt; else if ((R.wind -= dt) <= 0) { R.gust = K.last; R.blow = r(K.gust) * (R.y > 0.6 ? -1 : R.y < -0.6 ? 1 : rng() < 0.5 ? -1 : 1); R.wind = r(K.every); }
+  const push = R.gust > 0 ? R.blow * SimMath.sin(Math.min(1, R.gust / K.last) * Math.PI) : 0, step = K.step * power * dt, d = (R.to - R.y) * Math.min(1, K.ease * power * dt);
+  R.y = clamp(R.y + clamp(d, -step, step) + push * sway * dt, -1, 1);
+}
+
 /* Day, dusk, night and dawn over the challenge of Brahma. */
 function featHour(world) { const H = FEATS.voeu.hours; let t = world.trial.t % (H[0] + H[1] + H[2] + H[3]), i = 0; while (t >= H[i]) t -= H[i++]; return { i: i, left: H[i] - t, k: t / H[i] }; }
 const FEAT_PLACE = { riviere: (x) => Math.abs(x - MAP_W / 2) <= FEATS.voeu.river, rive: (x) => { const d = Math.abs(x - MAP_W / 2); return d > FEATS.voeu.river && d <= FEATS.voeu.bank; } };
@@ -234,21 +244,75 @@ const FEAT_RULES = {
       const i = F.oaths.indexOf(o.id); if (i >= 0) F.oaths.splice(i, 1); else if (F.oaths.length < K.n) F.oaths.push(o.id); else return FEAT_NO('Trois serments, pas un de plus'); return FEAT_OK;
     },
   },
-  /* THOR. Once the hammer is planted, the player's creatures may seize its handle: if enough of them hold on under the lightning, it cannot leave. */
-  retenir: {
-    start(world, F) { Object.assign(F, { held: 0, grip: 0, weight: 0, on: false }); },
-    step(world, F, dt) {
-      const K = FEATS.retenir, h = featPower(world, 'thorfall'), stuck = h && h.phase === 'stuck'; F.need = K.need[F.held]; F.goal = K.goal[F.held]; F.stuck = !!stuck;
-      if (!stuck) { if (F.on) this.free(world, F); if (F.grip) featNews(F, 'left'); F.grip = 0; F.weight = 0; return ''; }
-      const all = featNear(featUnits(world, 'left'), h.x, K.reach); if (F.on) this.seize(F, h, all);
-      F.weight = featRanks(F.on ? all.filter((u) => u.grips && groundDist(u, h.x, h.y) <= K.hand) : []); if (F.on && featRanks(all) >= F.need) h.left = Math.max(h.left, 0.6);   // enough of them hold on, or are about to
-      if (F.weight < F.need) return '';
-      F.grip += dt; if (F.grip < F.goal) return '';
-      F.held++; F.grip = 0; h.left = 0; this.free(world, F); featNews(F, 'held'); return F.held >= K.goal.length ? 'won' : '';
+  /* THOR. Three iron pillars on the road to his Sanctuary, that nothing breaks but his own hammer. A warrior who swore on the horn (the oath-bearer, F.who) seizes the planted hammer: Thor calls it back, and it flies home with him.
+   * The player leans the flight up or down, to strike a pillar on the way: he falls there, and runs back to his own. Three pillars, three flights. When he dies the horn falls: the next bear-warrior or shield-maiden who passes picks it up.
+   * `help`: lessons learnt in Uppsala (docs/20), in this order: 1 the bog (neither the blow nor the lightning of the hammer touches him), 2 the bellows (iron gloves: he does not let go), 3 the anvil (a belt of strength: he leans the flight far better), 4 the meadow (the hammer sways half as much, and its line is seen).
+   * F.state, the oath-bearer: 'free' (he fights like the others) → 'run' → 'ride' → 'back'. F.horn: null in the hand of the player, or where it lies. */
+  marteau: {
+    start(world, F, again, help) {
+      const K = FEATS.marteau, side = world.rng() < 0.5 ? 1 : -1;
+      Object.assign(F, { help: help || 0, posts: K.posts.map(([x, y]) => ({ x: x, y: y * side, down: false })), who: null, state: '', falls: 0, horn: null, left: 0, ride: null, h: null, able: this.able(world) }); world.players.left.gold += K.gold * F.help;
+      if (!F.able) this.raider(world, F);
     },
-    seize(F, h, list) { list.forEach((u, i) => { if (!u.grips) { u.grips = true; u.bears = FEATS.retenir.guard; } const a = u.id * 2.4; u.errand = { x: h.x + SimMath.cos(a) * 12, y: LANE_Y + SimMath.sin(a) * 9 }; }); },
-    free(world, F) { F.on = false; for (const u of world.units) if (u.grips) { u.grips = false; u.bears = 0; u.errand = null; } },
-    act(world, F, o) { if (o.a !== 'grab') return FEAT_NO(); if (!F.stuck) return FEAT_NO('Le marteau n\'est pas planté'); if (F.on) this.free(world, F); else F.on = true; return FEAT_OK; },
+    /* Does the deck of the player hold one of the two lineages that swear? */
+    able(world) { const p = world.players.left; return !p.cards || p.cards.deck.some((l) => FEATS.marteau.refs.includes(l.ref)); },
+    raider(world, F) { const K = FEATS.marteau, u = featSpawn(world, 'left', K.refs[0], 1, world.players.left.sanctuaire.x + K.home); this.swear(world, F, u); },
+    takes(u) { return !!u && !u.dead && u.side === 'left' && !u.type && !u.spectral && !u.bears && FEATS.marteau.refs.some((r) => BUILDING_DEFS[r].creatureId === u.creatureId); },
+    swear(world, F, u) {
+      const K = FEATS.marteau, hp = K.hp[Math.min(F.falls, K.hp.length - 1)]; if (u.maxHp < hp) u.maxHp = hp; u.hp = u.maxHp; F.who = u; F.state = 'free'; F.horn = null; featNews(F, F.falls ? 'relay' : 'sworn', { x: u.x, y: u.y });
+    },
+    hammer: (world) => { const h = featPower(world, 'thorfall'); return h && h.phase === 'stuck' ? h : null; },
+    free(F) { const u = F.who; F.state = 'free'; if (u) { u.bears = 0; u.errand = null; if (F.pace) u.speed = F.pace; } F.pace = 0; },
+    /* On the ground, among the others: the shock keeps those around him still, for a moment. */
+    land(world, F) {
+      const K = FEATS.marteau, u = F.who, R = F.ride; F.ride = null; F.state = 'back'; u.x = R.x; u.y = LANE_Y + R.y * K.lane; u.bears = K.guard; u.errand = { x: u.x, y: LANE_Y }; F.left = K.down;
+      for (const q of featNear(featUnits(world, 'right'), u.x, K.shock)) applyStatus(q, { tag: 'pilier', kind: 'etourdi', rooted: true, disarmed: true, dur: K.stun });
+    },
+    step(world, F, dt) {
+      this.bar(world, F, dt); const K = FEATS.marteau, T = world.trial, h = this.hammer(world); if (h && F.h !== h) { F.h = h; h.left = K.stay; } if (!h) F.h = null;
+      if (F.who && (F.who.dead || !world.units.includes(F.who))) this.fallen(world, F); const u = F.who;
+      if (!u) {
+        const at = F.horn; if (!F.able) { if ((F.left -= dt) <= 0) this.raider(world, F); return ''; } if (!at) return '';
+        const q = featUnits(world, 'left').find((v) => this.takes(v) && groundDist(v, at.x, at.y) <= K.reach); if (q) this.swear(world, F, q); else if ((F.left -= dt) <= 0) { F.horn = null; featNews(F, 'hornback'); } return '';
+      }
+      if (F.help >= 1 && u.statuses) u.statuses = u.statuses.filter((s) => s.tag !== 'thorfall');
+      if (F.state === 'run') { if (!h) { this.free(F); featNews(F, 'late'); } else { u.errand = { x: h.x, y: LANE_Y }; if (groundDist(u, h.x, LANE_Y) <= K.hand) this.seize(world, F, h); } return ''; }
+      if (F.state === 'back') { if ((F.left -= dt) > 0) return ''; const home = this.front(world, F); u.errand = { x: home, y: LANE_Y }; if (u.x <= home + 4) this.free(F); return ''; }
+      if (F.state !== 'ride') return '';
+      T.strike = Math.max(T.strike, K.calm); return this.fly(world, F, dt);   // no other hammer while this one flies
+    },
+    /* The first pillar still standing bars the road: the player's creatures stop before it, so that the hammer always falls on this side of it. */
+    bar(world, F, dt) {
+      const K = FEATS.marteau, p = F.posts.find((q) => !q.down); if (!p) return; const x = p.x - K.bar;
+      for (const u of featUnits(world, 'left')) { if (u === F.who && F.state !== 'free') { u.held = false; continue; } u.held = u.x >= x - 1; if (u.x > x) u.x = Math.max(x, u.x - K.push * dt); if (u.held && !F.told) { F.told = true; featNews(F, 'barred'); } }
+    },
+    /* Where his own fight: he runs back to them, or to his side of the river. */
+    front(world, F) { const mine = featUnits(world, 'left').filter((q) => q !== F.who && q.x < F.who.x).map((q) => q.x).sort((a, b) => b - a); return Math.max(world.players.left.sanctuaire.x + FEATS.marteau.home, Math.min(MAP_W / 2, mine[Math.min(1, mine.length - 1)] || 0)); },
+    seize(world, F, h) { const K = FEATS.marteau, u = F.who; featDrop(world, h); F.h = null; F.state = 'ride'; F.ride = Object.assign(rideNew(world.rng), { x: h.x, t: 0, struck: {} }); u.bears = 0; u.errand = null; if (F.pace) u.speed = F.pace; F.pace = 0; world.trial.strike = K.calm; featNews(F, 'gone', { x: h.x }); },
+    fly(world, F, dt) {
+      const K = FEATS.marteau, R = F.ride, u = F.who, end = world.players.right.sanctuaire.x - K.end, was = R.x; R.t += dt;
+      rideLean(R, K, F.help >= 3 ? 1 : K.weak, F.help >= 4 ? 0.5 : 1, dt, world.rng); if (R.t > K.lift) R.x += K.speed * Math.min(1, (R.t - K.lift) / 0.5) * dt;
+      u.x = R.x; u.y = LANE_Y + R.y * K.lane; applyStatus(u, { tag: 'emporte', kind: 'etourdi', rooted: true, disarmed: true, dur: 0.2 });
+      for (const q of featUnits(world, 'right')) if (!R.struck[q.id] && q.x >= was - 8 && q.x <= R.x + 8 && Math.abs(q.y - u.y) < K.lane) { R.struck[q.id] = true; damage(world, q, K.dmg, 'contondant'); if (!q.dead) applyStatus(q, { tag: 'pilier', kind: 'etourdi', rooted: true, disarmed: true, dur: K.stun / 2 }); }
+      const p = F.posts.find((q) => !q.down && was < q.x && R.x >= q.x);
+      if (p) { if (Math.abs(R.y - p.y) <= K.wide) { p.down = true; this.land(world, F); featNews(F, 'broken', { x: p.x, y: LANE_Y + p.y * K.lane, of: F.posts.filter((q) => q.down).length }); u.hp = Math.min(u.maxHp, u.hp + Math.round(u.maxHp * K.heal)); return F.posts.every((q) => q.down) ? 'won' : ''; } R.near = Math.abs(R.y - p.y) - K.wide; }
+      if (F.help < 2 && R.t >= K.bare) { this.land(world, F); featNews(F, 'slipped'); } else if (R.x >= end) { this.land(world, F); featNews(F, 'missed'); } return '';
+    },
+    fallen(world, F) {
+      const K = FEATS.marteau, u = F.who; F.who = F.ride = null; F.state = ''; F.pace = 0; F.falls++; F.left = K.wait; if (F.able) F.horn = { x: clamp(u.x, 40, MAP_W - 40), y: LANE_Y }; featNews(F, F.able ? 'hornfell' : 'raiderfell', { x: u.x });
+    },
+    act(world, F, o) {
+      const K = FEATS.marteau, u = F.who;
+      if (o.a === 'oath') { if (u) return FEAT_NO('Un serment suffit : il est déjà prêté'); if (F.horn) return FEAT_NO('La corne est tombée sur la route'); const q = world.units.find((v) => v.id === o.u); if (!this.takes(q)) return FEAT_NO('Seuls les guerriers-ours et les vierges au bouclier prêtent ce serment'); this.swear(world, F, q); return FEAT_OK; }
+      if (o.a === 'grab') {
+        const h = this.hammer(world); if (!u) return FEAT_NO('Personne n\'a prêté serment'); if (!h) return FEAT_NO('Le marteau n\'est pas planté'); if (F.state !== 'free') return FEAT_NO(); if (hasStatus(u, 'rooted')) return FEAT_NO('Il est encore étourdi');
+        if (groundDist(u, h.x, LANE_Y) > u.speed * K.dash * h.left + K.hand) return FEAT_NO('Il est trop loin du marteau'); F.state = 'run'; F.pace = u.speed; u.speed *= K.dash; u.bears = K.guard; return FEAT_OK;
+      }
+      if (o.a === 'lean') { const y = +o.y; if (!F.ride || !isFinite(y)) return FEAT_NO(); F.ride.to = clamp(y, -1, 1); return FEAT_OK; }
+      return FEAT_NO();
+    },
+    /* Nothing but Mjollnir breaks what is his. In flight nobody reaches the oath-bearer ; hardened, he feels neither the blow nor the lightning (they come from nobody). */
+    hurt(world, F, target, attacker) { const u = F.who; return target === world.players.right.sanctuaire ? 0 : target !== u ? 1 : F.state === 'ride' || (F.help >= 1 && !attacker) ? 0 : u.bears ? 1 : FEATS.marteau.guard; },
   },
   /* ODIN. He asks about the battle under way ; a wrong answer, or none, sends his dead back to the fight. */
   joute: {

@@ -31,34 +31,24 @@ const Glyphs = (function () {
   ];
   const signs = (s) => [...s];
   let asked = null; const ready = () => asked || (asked = document.fonts.load(`40px "${FONT}"`, '𓂋').then(() => true, () => false));
-  /* A sign alone on a page is lifted or lowered, so that what is seen of it is in the middle. In em. */
-  let pen = null; const lifts = {};
-  function lift(c) {
-    if (c in lifts) return lifts[c]; if (!document.fonts.check(`40px "${FONT}"`, c)) return 0; pen = pen || document.createElement('canvas').getContext('2d'); pen.font = `200px "${FONT}"`; const m = pen.measureText(c);
-    return (lifts[c] = +((m.actualBoundingBoxAscent - m.actualBoundingBoxDescent - m.fontBoundingBoxAscent + m.fontBoundingBoxDescent) / 400).toFixed(3));
-  }
   /* A line on a page. o.right: it looks to the right, and is read from there ; o.lit(i): this sign is lit ; o.cols: in two columns ; o.frame: a cartouche. */
   function html(text, o) {
-    o = o || {}; const all = signs(text), up = all.length === 1 ? lift(text) : 0, l = all.map((c, i) => `<i${o.lit && o.lit(i) ? ' class="is-lit"' : ''}${up ? ` style="transform:translateY(${up}em)"` : ''}>${c}</i>`), half = Math.ceil(l.length / 2);
+    o = o || {}; const l = signs(text).map((c, i) => `<i${o.lit && o.lit(i) ? ' class="is-lit"' : ''}>${c}</i>`), half = Math.ceil(l.length / 2);
     return `<span class="hie${o.right ? ' is-right' : ''}${o.cols ? ' is-cols' : ''}${o.frame ? ' is-king' : ''}" aria-hidden="true">${o.cols ? `<span>${l.slice(0, half).join('')}</span><span>${l.slice(half).join('')}</span>` : l.join('')}</span>`;
   }
   /* Painted on the plaster of a stela: lines of signs, drawn in black on a light ground.
-   * lines: strings ; right: seen in a mirror ; cols: each line is a column, or 'cells': each sign in its own cell. */
+   * lines: strings ; right: seen in a mirror. */
   function texture(lines, right, cols) {
     const w = 512, h = 528, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), t = new THREE.CanvasTexture(c); t.anisotropy = 4;
     ready().then(() => {
       g.fillStyle = '#ecdcb6'; g.fillRect(0, 0, w, h); g.strokeStyle = '#b5452c'; g.lineWidth = 7; g.strokeRect(8, 8, w - 16, h - 16); g.lineJoin = g.lineCap = 'round';
-      const font = (v) => { g.font = `${v}px "${FONT}"`; }, ink = (s) => { const m = g.measureText(s), l = m.actualBoundingBoxLeft, r = m.actualBoundingBoxRight, u = m.actualBoundingBoxAscent, d = m.actualBoundingBoxDescent; return { w: l + r, h: u + d, x: (l - r) / 2, y: (u - d) / 2 }; };
-      const cut = (s, x, y) => { const b = ink(s); g.fillStyle = g.strokeStyle = '#2b1a12'; g.lineWidth = 5; g.fillText(s, x + b.x, y + b.y); g.strokeText(s, x + b.x, y + b.y); };   // x, y: the middle of what is seen, not of the box of the font, where a flat sign lies low
-      const rule = (x, y, a, b) => { g.fillStyle = 'rgba(74,47,28,.55)'; g.fillRect(x, y, a, b); };
-      if (right) { g.translate(w, 0); g.scale(-1, 1); } g.textBaseline = 'alphabetic'; g.textAlign = 'left';
-      /* Each thing to cut, and the cell it is in: a whole line, or one sign (in columns, the first one on the side the signs look at ; 'cells': in rows, all in line with each other). */
-      const n = Math.max(...lines.map((s) => signs(s).length)), wide = w - 40, high = h - 40, cells = lines.flatMap((s, i) => (cols === 'cells' ? signs(s).map((c, j, l) => [c, (j + 0.5) / l.length, (i + 0.5) / lines.length]) : cols ? signs(s).map((c, j) => [c, (i + 0.5) / lines.length, (j + 0.5) / n]) : [[s, 0.5, (i + 0.5) / lines.length]]));
-      const cw = wide / (cols === 'cells' ? n : cols ? lines.length : 1), ch = high / (cols && cols !== 'cells' ? n : lines.length); let size = cols && cols !== 'cells' ? Math.min(210, ch * 0.8) : Math.min(230, ch * 0.8); font(size);
-      const k = Math.min(1, ...cells.map(([c]) => { const b = ink(c); return Math.min((cw - 28) / b.w, (ch - 24) / b.h); })); font(size * k);
-      for (const [c, x, y] of cells) cut(c, 20 + x * wide, 20 + y * high);
-      for (let i = 1; i < lines.length; i++) if (cols && cols !== 'cells') rule(20 + i * cw - 1.5, 14, 3, h - 28); else rule(14, 20 + i * ch - 1.5, w - 28, 3);
-      t.needsUpdate = true;
+      const cut = (s, x, y) => { g.fillStyle = g.strokeStyle = '#2b1a12'; g.lineWidth = 5; g.fillText(s, x, y); g.strokeText(s, x, y); };
+      if (right) { g.translate(w, 0); g.scale(-1, 1); } g.textBaseline = 'middle'; g.textAlign = 'left'; if (cols) {   // one column for each line, the first one on the side the signs look at
+        g.textAlign = 'center'; const n = Math.max(...lines.map((s) => signs(s).length)), step = h / n; const px = (v) => { g.font = `${v}px "${FONT}"`; }; let v = Math.min(210, step * 0.8); px(v); const wide = Math.max(...lines.flatMap(signs).map((ch) => g.measureText(ch).width)), room = w / lines.length - 44; if (wide > room) px(v *= room / wide); lines.forEach((s, i) => { signs(s).forEach((ch, j) => cut(ch, (i + 0.5) * w / lines.length, (j + 0.5) * step)); if (i) { g.fillStyle = 'rgba(74,47,28,.55)'; g.fillRect(i * w / lines.length - 1.5, 10, 3, h - 20); } }); t.needsUpdate = true; return;
+      }
+      const row = h / lines.length; let size = Math.min(230, row * 0.72); g.font = `${size}px "${FONT}"`;
+      const long = Math.max(...lines.map((s) => g.measureText(s).width)); if (long > w - 64) { size *= (w - 64) / long; g.font = `${size}px "${FONT}"`; }
+      lines.forEach((s, i) => { const x = 20 + (w - 40 - g.measureText(s).width) / 2, y = (i + 0.5) * row; cut(s, x, y); if (i) { g.fillStyle = 'rgba(74,47,28,.55)'; g.fillRect(14, i * row - 1.5, w - 28, 3); } }); t.needsUpdate = true;
     }); return t;
   }
   /* The front of a stela (osiris.glb): its words, to lay on the stone. */

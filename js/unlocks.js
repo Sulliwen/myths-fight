@@ -33,7 +33,7 @@ const MFUnlocks = (function () {
     for (const D of trialsOf(sky)) item('dieu-' + D.id, () => tr(FACTIONS[sky].powers[D.power].nom), own({ won: { [sky]: [D.power] } }));
   }
 
-  const QUEST = { egide: () => tr("L'Égide d'Athéna"), rame: () => tr("La Rame d'Ulysse"), jugement: () => tr('Le Jugement'), temple: () => tr("Le temple d'Héliopolis"), ecriture: () => tr('La Maison de Vie'), porteur: () => tr('Le porteur d\'eau') };
+  const QUEST = { egide: () => tr("L'Égide d'Athéna"), rame: () => tr("La Rame d'Ulysse"), jugement: () => tr('Le Jugement'), temple: () => tr("Le temple d'Héliopolis"), ecriture: () => tr('La Maison de Vie'), porteur: () => tr('Le porteur d\'eau'), uppsala: () => tr('Uppsala') };
   group('quetes', () => tr('Quêtes terminées'));
   for (const id in QUESTS) item('quete-' + id, QUEST[id] || (() => id), { quests: { [id]: Object.assign({ open: true, told: true }, all(QUESTS[id].pieces.map((g) => g.stat), (k) => QUESTS[id].pieces.find((g) => g.stat === k).n), QUESTS[id].goddesses ? { due: true } : {}) } });   // due: the player still chooses who has the apple
   group('profil', () => tr('Profil'));

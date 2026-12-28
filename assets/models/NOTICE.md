@@ -29,6 +29,8 @@ Le jeu (`js3d/render3d.js`) ne charge que `*/creatures/*.glb`, `*/buildings/*.gl
 - Temple d'Héliopolis (`khemet/decor/temple.glb` : cour, chapelle, bassin, autel, plantes, offrandes) : création originale Myths Fight, sculptée par script dans Blender 4.5 (`sources/decor/temple.py`), sans texture ni modèle tiers ou généré.
 - Sanctuaire de Delphes (`olympe/decor/delphes.glb` : temples, trésor, salle peinte, métier à tisser, trépieds, montagnes) et armes du défi de Zeus (`olympe/decor/egide.glb` : bouclier, Égide, autel) : créations originales Myths Fight, sculptées par script dans Blender 4.5 (`sources/decor/delphes.py`), sans texture ni modèle tiers ou généré.
 - Sable, marches et balle du porteur d'eau (`khemet/decor/porteur.glb`) : création originale Myths Fight, sculptée par script dans Blender 4.5 (`sources/decor/porteur.py`), sans texture ni modèle tiers.
+- Uppsala (`asgard/decor/uppsala.glb` : halle, forge, marais, pré, arbre et source) : création originale Myths Fight, sculptée par script dans Blender 4.5 (`sources/decor/uppsala.py`), sans texture ni modèle tiers ou généré.
+- Cheval fjord d'Uppsala (`asgard/decor/cheval_fjord.glb`) : le cheval du jeu (`olympe/creatures/cheval.glb`, mêmes os, mêmes clips), corps lissé, robe, crinière et queue faites par script (`sources/decor/cheval_fjord.py`).
 - Stèle et crosse d'Osiris (`khemet/decor/osiris.glb`) : création originale Myths Fight, sculptée par script dans Blender 4.5 (`sources/decor/osiris.py`), sans texture ni modèle tiers.
 
 ### Objets des pouvoirs divins des quatre panthéons (2026-12-25)
