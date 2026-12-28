@@ -234,7 +234,7 @@ const FEAT_RULES = {
   },
   /* ANUBIS. Before the fight the player swears three oaths out of six, words of the Book of the Dead, then has to live by them. */
   serments: {
-    start(world, F) { Object.assign(F, { oaths: [], broke: '' }); },
+    start(world, F, again, help) { Object.assign(F, { oaths: [], broke: '' }); if (again || help >= FEATS.serments.scales) world.trial.last = FEATS.serments.short; },
     step(world, F) {
       const K = FEATS.serments, p = world.players.left; for (const id of K.list) if (F.oaths.length < K.n && !F.oaths.includes(id)) F.oaths.push(id);
       F.broke = F.oaths.find((id) => FEAT_OATHS[id](world, p)) || ''; return F.broke ? 'lost' : world.trial.t >= world.trial.def.hold ? 'won' : '';

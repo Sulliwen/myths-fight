@@ -56,10 +56,10 @@ function godAim(world, idx) {
 }
 /* A power that stays lit (the flood of Hapy): paid by nobody, for `last` seconds, then again after `every`. */
 function floodOn(world) {
-  const T = world.trial, D = T.def, god = world.players.right, lit = !!god.toggles[D.power];
+  const T = world.trial, D = T.def, god = world.players.right, lit = !!god.toggles[D.power], last = T.last || D.last;   // T.last: shorter, after a lesson (Anubis)
   if (T.strike > 0) { god.faveur = lit ? faveurMax(god) : 0; return; }
   const at = !lit && powerDef(god, D.power).targeted ? godAim(world, D.power) : null; if (!lit && powerDef(god, D.power).targeted && !at) { T.strike = TRIAL_RETRY; T.seeks = true; return; }
-  T.seeks = false; god.faveur = lit ? 0 : faveurMax(god); toggleDivine(world, god, D.power, at ? at.x : null, LANE_Y); T.strike = lit ? D.every - D.last : D.last; if (!lit) T.casts++;
+  T.seeks = false; god.faveur = lit ? 0 : faveurMax(god); toggleDivine(world, god, D.power, at ? at.x : null, LANE_Y); T.strike = lit ? D.every - last : last; if (!lit) T.casts++;
 }
 /* A power that never goes out: the shield of Osiris, the anger of Sekhmet. */
 function keepLit(world) { const god = world.players.right, i = world.trial.def.power; god.faveur = faveurMax(god); if (!god.toggles[i]) toggleDivine(world, god, i); }

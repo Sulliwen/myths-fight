@@ -2092,7 +2092,7 @@ const TRIALS = {
  * crosse: gates: [place, rank] of each pair ; side: from the middle of the road ; altar, great: from his Sanctuary ; stela: before a pair, where one reads ; far: further back for who cannot ; back, sulk: steps back and seconds after a wrong answer ; read, blank, joke: seconds to say the words, before the great sphinx laughs, before he gives the crook ; riddles: of each pair ;
  *   reach: how close one takes the crook ; home: from the Sanctuary, where it is brought ; wait: seconds on the ground before it goes back to the altar ; stone: share of the blows that hurts a sphinx ; spare: share of theirs that hurts the volunteer ; gold: more at the start for each lesson ; who: the volunteer, like Ra's.
  * biere: want: jars to be drunk ; rise, calm: her anger per second, in % of damage, and what one jar takes off ; dead, r: creatures that must die within r ; last, drink, every, max: life of a jar, time she drinks, delay between two, jars at once.
- * serments: n among list ; rank, lines, homes, gold: the limits sworn.
+ * serments: n among list ; rank, lines, homes, gold: the limits sworn ; scales: lessons learnt from which his Weighing lasts only `short` seconds. No gold for the lessons: it would break an oath.
  * marteau: refs: the lineages that swear ; posts: [x, where across the road, -1 to 1], mirrored one time in two ; lane: from the middle of the road to where 1 is ; wide: how far off the hammer still strikes a pillar ; stay: s the hammer stays planted ; dash: how much faster he runs to it, hand: from how close he seizes it, reach: from how close the horn is picked up ;
  *   lift: s before it leaves, speed: of its flight, end: how far from the Sanctuary it stops, bare: s bare hands hold on, weak: how little he leans the flight without the belt, step to every: rideLean (js/feats.js) ; dmg, stun, shock: to those it goes through, and around the place where he falls ; down: s before he gets up, heal: share of his life a pillar gives back ;
  *   guard: share of the blows he takes ; hp: of the first oath-bearer, then of each one who takes over ; wait: s the horn stays on the ground, or before another Raider comes ; calm: s without another hammer.
@@ -2112,7 +2112,7 @@ const FEATS = {
     who: { ref: 'khe_bia', home: 50, hp: 500, speed: 22, guard: 0.12, bath: 4, stain: 0.35, wait: 12 } },
   crosse: { gates: [[540, 1], [625, 3], [710, 5]], side: 38, altar: 112, great: 62, stela: 24, far: 90, back: 45, sulk: 6, read: 4, blank: 9, joke: 6, riddles: [0, 1, 2, 3], reach: 16, home: 40, wait: 20, stone: 0.5, spare: 0.5, gold: 100, who: { ref: 'khe_bia', home: 50, hp: 600, speed: 22, guard: 0.2, wait: 12 } },
   biere: { want: 7, rise: 0.2, calm: 10, dead: 3, r: 42, last: 45, drink: 2.5, every: 8, max: 2 },
-  serments: { n: 3, list: ['tour', 'rang', 'lignees', 'demeures', 'or', 'achat'], rank: 3, lines: 2, homes: 4, gold: 300 },
+  serments: { n: 3, list: ['tour', 'rang', 'lignees', 'demeures', 'or', 'achat'], rank: 3, lines: 2, homes: 4, gold: 300, scales: 1, short: 12 },
   marteau: { refs: ['asg_berserker', 'asg_valkyrie'], posts: [[590, -0.65], [690, 0.7], [790, -0.35]], bar: 70, push: 90, lane: 14, wide: 0.17, stay: 6, dash: 3, hand: 12, reach: 26, lift: 0.9, speed: 85, end: 34, bare: 1.6, weak: 0.1, step: 1.5, ease: 6, gust: [1.3, 2.1], last: 0.9, every: [0.2, 0.7],
     dmg: 30, stun: 2, shock: 60, down: 0.8, heal: 0.35, guard: 0.3, hp: [260, 340, 420, 500], home: 50, wait: 12, calm: 5, gold: 100 },
   joute: { first: 40, every: 28, time: 14, want: 5, back: 6 },
@@ -2140,6 +2140,8 @@ const QUESTS = {
   /* place: where its lessons are taught, a page of its own (LessonPlaces, js/menu-ui.js). */
   /* « Le porteur d'eau » (js/lessons.js), against Hapy: one volunteer learns to carry water. What each lesson brings: js/pails.js. */
   porteur: { trial: 'hapy', lessons: true, place: 'temple', pieces: ['tenir', 'marcher', 'encaisser', 'mesurer'].map((id) => ({ id: id, stat: id, n: 1 })) },
+  /* « La salle des Deux Vérités » (js/lessons-verites.js), against Anubis, in a painted hall. Three more lessons to come (docs/20) ; what each one brings: FEATS.serments. */
+  verites: { trial: 'anubis', lessons: true, place: 'verites', pieces: ['balance'].map((id) => ({ id: id, stat: id, n: 1 })) },
   /* « La Maison de Vie » (js/lessons.js), against Osiris: learn to read. Each lesson opens one more inscription of his guard (FEATS.crosse). */
   ecriture: { trial: 'osiris', lessons: true, place: 'temple', pieces: ['regard', 'sons', 'muets', 'cartouche'].map((id) => ({ id: id, stat: id, n: 1 })) },
   /* « Les trois feux » (js/lessons-svarga.js), against Agni, in the forest of Naimisha. What each lesson brings: FEATS.feux. */
@@ -2164,6 +2166,8 @@ const LESSONS = {
       else { const R = r * Math.SQRT2, m = 29; for (let i = 0; i < m; i++) l.push([f.x + R * Math.cos(Math.PI + i / m * Math.PI), f.y + R * Math.sin(Math.PI + i / m * Math.PI)]); for (let i = 0; i < n - m; i++) l.push([f.x + R - i / (n - m) * 2 * R, f.y]); } return l;
     } },
   nourrir: { turn: 2.5, lip: 0.15, deep: 0.5, gain: 3, size: 3, upright: 0.08, scoop: 1.4, lose: 0.6, rounds: [{ hold: 4, band: [0.35, 1.05] }, { hold: 6, band: [0.4, 0.9] }, { hold: 8, band: [0.45, 0.8] }] },
+  /* balance: three puzzles of weighing (js/lessons-verites.js). wax: the weights the lump may have, none of them reached without putting a weight beside it ; n pebbles, tries: weighings, both: the false one may be lighter too ; nag: seconds on this puzzle after which the baboon speaks, the last time to say how hard it is and grant the victory ; letters: answers from the dead, from then on ; swing: degrees per deben, max: at most ; fall: degrees when pebbles are weighed, show: seconds it stays so, before the beam is tied again ; demo: when the baboon plays, seconds before the pebbles are placed, then weighed ; pull, drag: how it comes to rest. */
+  balance: { rounds: [{ kind: 'cire', wax: [5, 6, 7], ducks: [1, 3, 9] }, { kind: 'caillou', n: 9, tries: 2 }, { kind: 'caillou', n: 12, tries: 3, both: true, nag: [180, 240, 300, 360], letters: 4 }], swing: 2.2, max: 11, fall: 8, show: 4, demo: [0.9, 2.6], pull: 26, drag: 3.4 },
   jardin: { good: ['raisin', 'miel', 'dattes', 'figues', 'lotus'], wrong: ['laitue', 'poisson', 'ished'], read: 9, again: 4 },
   bassin: { days: 10, late: 2, razor: 2, day: [2.4, 4] },
   heures: { scents: ['resine', 'myrrhe', 'kyphi'], sun: [[0.1, 0.3], [0.45, 0.55], [0.7, 0.9]], ember: 10, want: 5 },
@@ -3159,7 +3163,7 @@ const POWER_SFX = {
 /* Other powers and creature abilities with their own bank, played by the simulation when the effect lands (Sound.power). */
 const ABILITY_SFX = { tsunami: 'tsunami', shore: 'ts_arrivee', cri: 'cri_gorgones', petrify: 'petrify', aegis: 'egide', wall: 'mur' };
 /* Quests (docs/20): who arrives (id of the quest), then its steps. Generated banks only, and no synthesised fallback: silence is better. */
-const QUEST_SFX = { porteur: ['codex_reveal', 0.45], feux: ['codex_reveal', 0.45], temple: ['codex_reveal', 0.45], ecriture: ['codex_reveal', 0.45], jugement: ['mj_vol', 0.6], egide: ['egide', 0.6], rame: ['evolve_surnaturel', 0.45], open: ['codex_reveal', 0.45], give: ['spawn', 0.5], plant: ['imp_rock', 0.55], won: ['win', 0.8], water: ['vj_eaux', 0.4], stone: ['petrify', 0.6], uppsala: ['codex_reveal', 0.45], souffle: ['mj_vol', 0.16], fer: ['hit_pierce', 0.4] };
+const QUEST_SFX = { verites: ['codex_reveal', 0.45], porteur: ['codex_reveal', 0.45], feux: ['codex_reveal', 0.45], temple: ['codex_reveal', 0.45], ecriture: ['codex_reveal', 0.45], jugement: ['mj_vol', 0.6], egide: ['egide', 0.6], rame: ['evolve_surnaturel', 0.45], open: ['codex_reveal', 0.45], give: ['spawn', 0.5], plant: ['imp_rock', 0.55], won: ['win', 0.8], water: ['vj_eaux', 0.4], stone: ['petrify', 0.6], uppsala: ['codex_reveal', 0.45], souffle: ['mj_vol', 0.16], fer: ['hit_pierce', 0.4] };
 
 /* Rank evolution (docs/07 §Audio): the bank follows the tier of the rank just reached (docs/03: 1-2, 3-4, 5-6, 7). */
 function evolveBank(rank) { const n = rankNum(rank || 1); return n >= 7 ? 'evolve_divin' : n >= 3 ? 'evolve_surnaturel' : 'evolve_mortel'; }
@@ -3641,6 +3645,7 @@ const Sound = (function () {
     if (mode === 'menu' || mode === 'faction' || mode === 'multi' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext' || mode === 'defis' || mode === 'sandbox' || mode === 'profil' || mode === 'empyree' || mode === 'compte' || mode === 'admin' || mode === 'naimisha') want = 'menu';
     else if (mode === 'decks' || mode === 'collection' || mode === 'lignee' || mode === 'lots' || mode === 'ways' || mode === 'loot') want = 'decks';
     else if (mode === 'temple' || mode === 'delphes' || mode === 'uppsala') want = mode;
+    else if (mode === 'verites') want = 'temple';
     else if (mode === 'play' || mode === 'pause') want = TRACKS[faction] ? faction : 'olympe';
     // 'over' → want = null : on coupe la musique pour laisser sonner le sting de fin.
     ducked = (mode === 'pause');

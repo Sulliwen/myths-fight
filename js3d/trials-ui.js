@@ -85,6 +85,11 @@ const Trials3D = (function () {
     () => tr('Vos soldats savent tenir une lance. Une jarre, c\'est autre chose : elle penche, elle déborde, et personne ne remplit quatre litres à l\'œil.'),
     () => tr('À Héliopolis, un prêtre forme des porteurs d\'eau. Un volontaire vous attend déjà dans la cour.'),
     () => tr('Tenir, marcher, encaisser, mesurer : apprenez-le-lui, puis retournez voir Hâpy.'),
+  ] }, verites: { who: () => tr('Thot'), face: () => 'assets/ui/cards/artefact-thot.jpg', last: () => tr('Entrer dans la salle'), lines: [
+    (held) => fill(tr('Je suis Thot, le scribe des dieux. J\'ai noté votre combat : {0} face à Anubis.'), held),
+    () => tr('Vous avez juré, et il a pesé. Il pèse tout ce qui passe devant lui. C\'est son métier.'),
+    () => tr('Sa balance est dans la salle des Deux Vérités. J\'y suis aussi, assis tout en haut, en babouin. On voit très bien, de là.'),
+    () => tr('Venez apprendre à peser juste. C\'est plus difficile qu\'il n\'y paraît. Puis retournez voir Anubis.'),
   ] }, ecriture: { who: () => tr('Thot'), face: () => 'assets/ui/cards/artefact-thot.jpg', last: () => tr('Aller à la Maison de Vie'), lines: [
     (held) => fill(tr('Je suis Thot, le scribe des dieux. J\'ai noté votre combat : {0} face à Osiris, et beaucoup de lances brisées sur ses sphinx.'), held),
     () => tr('Regardez à leurs pieds. Il y a des stèles, et sur ces stèles, les mots qu\'ils attendent qu\'on leur dise.'),
@@ -137,21 +142,23 @@ const Trials3D = (function () {
   const TAUGHT = { uppsala: [() => tr('L\'école d\'Uppsala'), () => tr('Une völva apprend à votre porte-serment à tenir parole. Chaque leçon l\'aide face à Thor.'), () => tr('Votre porte-serment ne lâchera plus le marteau. Allez voir Thor.')],
       egide: [() => tr("L'Égide d'Athéna"), () => tr('L\'Égide est cachée à Delphes, en trois morceaux. Retrouvez-les dans le dos de Zeus : chacun ouvre une leçon d\'Athéna.'), () => tr('L\'Égide est complète, et vous savez la tenir. Allez voir Zeus.')],
       porteur: [() => tr('Le porteur d\'eau'), () => tr('Un prêtre y forme votre volontaire à porter l\'eau. Chaque leçon vous aide face à Hâpy.'), () => tr('Votre volontaire ne renverse plus rien, et il sait mesurer. Allez voir Hâpy.')],
+      verites: [() => tr('La salle des Deux Vérités'), () => tr('Thot vous attend, assis sur la balance. Ce que vous y apprendrez vous aide face à Anubis.'), () => tr('Vous savez peser juste. Allez voir Anubis.')],
       ecriture: [() => tr('La Maison de Vie'), () => tr('Un prêtre y enseigne les hiéroglyphes. À chaque leçon, votre volontaire lit une stèle de plus face à Osiris.'), () => tr('Vous lisez les hiéroglyphes. Votre volontaire comprend toutes les stèles d\'Osiris.')],
       feux: [() => tr('Les trois feux'), () => tr('Un conteur vous attend dans la forêt de Naimisha. Chaque leçon vous aide face à Agni.'), () => tr('Vous savez allumer, tracer et nourrir un feu. Allez voir Agni.')],
       temple: [() => tr("Le temple d'Héliopolis"), () => tr('Un prêtre y enseigne comment on sert Rê. Chaque leçon vous aide contre lui.'), () => tr('Vous savez servir Rê. Vos quatre leçons vous aident contre lui.')] };
-  const SCHOOL = { temple: ['pretre', () => tr('Le temple reste ouvert.'), () => tr('Entrer au temple')], delphes: ['athena', () => tr('Le sanctuaire reste ouvert.'), () => tr('Aller à Delphes')], naimisha: ['conteur', () => tr('La forêt reste ouverte.'), () => tr('Aller dans la forêt')], uppsala: ['volva', () => tr('La halle reste ouverte.'), () => tr('Aller à Uppsala')] };
+  const SCHOOL = { temple: ['pretre', () => tr('Le temple reste ouvert.'), () => tr('Entrer au temple')], delphes: ['athena', () => tr('Le sanctuaire reste ouvert.'), () => tr('Aller à Delphes')], naimisha: ['conteur', () => tr('La forêt reste ouverte.'), () => tr('Aller dans la forêt')], verites: ['../verites/portrait.webp', () => tr('La salle reste ouverte.'), () => tr('Entrer dans la salle')], uppsala: ['volva', () => tr('La halle reste ouverte.'), () => tr('Aller à Uppsala')] };
+  const schoolFace = (s) => `assets/ui/menus/${s}${/\./.test(s) ? '' : '.jpg'}`;
   /* « Le temple d'Héliopolis », against Ra (js3d/temple3d.js): what is learnt there, and the way in. */
   function templeQuest(id) {
     const first = unveiled, l = QUESTS[id].pieces, n = MFQuests.count(id); unveiled = false; const next = l.find((g) => !MFQuests.got(id, g));
     const W = TAUGHT[id], [face, stays, enter] = SCHOOL[QUESTS[id].place];
-    return `<section class="mfm-quest is-one is-temple${first ? ' is-new' : ''}"><img src="assets/ui/menus/${face}.jpg" alt="" draggable="false"><div><h2>${esc(W[0]())}</h2><p>${esc(W[next ? 1 : 2]())}</p></div>`
+    return `<section class="mfm-quest is-one is-temple${first ? ' is-new' : ''}"><img src="${schoolFace(face)}" alt="" draggable="false"><div><h2>${esc(W[0]())}</h2><p>${esc(W[next ? 1 : 2]())}</p></div>`
       + `<ul><li${next ? '' : ' class="is-done"'}><b>${esc(fill(tr('Leçons apprises : {0} sur {1}'), n, l.length))}</b><span>${esc(next ? fill(tr('Prochaine leçon : {0}'), LessonPlaces.of(QUESTS[id].place).NAME[next.id]()) : stays())}</span></li></ul><button type="button" class="mfm-play" data-act="place" data-id="${QUESTS[id].place}.${id}">${esc(enter())}</button></section>`;
   }
   /* A quest once opened never closes (docs/20 « Une quête reste ouverte »): under the trials, the way back to those of this sky that the card above does not show, in the order of their gods. */
   function keptQuests() {
     const l = trialsOf(skyNow()).map((D) => Object.keys(QUESTS).find((id) => QUESTS[id].trial === D.id)).filter((id) => id && QUESTS[id].lessons && MFQuests.isOpen(id) && id !== quests()); if (!l.length) return '';
-    return `<nav class="mfm-kept" aria-label="${esc(tr('Vos quêtes'))}"><b>${esc(tr('Vos quêtes'))}</b>${l.map((id) => `<button type="button" data-act="place" data-id="${QUESTS[id].place}.${id}"><img src="assets/ui/menus/${SCHOOL[QUESTS[id].place][0]}.jpg" alt="" draggable="false"><span>${esc(TAUGHT[id][0]())}</span><small>${MFQuests.count(id)} / ${QUESTS[id].pieces.length}</small></button>`).join('')}</nav>`;
+    return `<nav class="mfm-kept" aria-label="${esc(tr('Vos quêtes'))}"><b>${esc(tr('Vos quêtes'))}</b>${l.map((id) => `<button type="button" data-act="place" data-id="${QUESTS[id].place}.${id}"><img src="${schoolFace(SCHOOL[QUESTS[id].place][0])}" alt="" draggable="false"><span>${esc(TAUGHT[id][0]())}</span><small>${MFQuests.count(id)} / ${QUESTS[id].pieces.length}</small></button>`).join('')}</nav>`;
   }
   function quest() {
     if (quests() && QUESTS[quests()].lessons) return templeQuest(quests());
@@ -161,7 +168,7 @@ const Trials3D = (function () {
   /* One line for the end screens: a piece just found, or how far the quest is. */
   function questLine(w) {
     if (!w.quest || !w.questId) return '';
-    if (QUESTS[w.questId].lessons) { const n = MFQuests.count(w.questId), all = QUESTS[w.questId].pieces.length; return n < all ? fill(w.questId === 'uppsala' ? tr('Uppsala, leçons apprises : {0} sur {1}') : w.questId === 'egide' ? tr("Égide d'Athéna, leçons apprises : {0} sur {1}") : w.questId === 'porteur' ? tr('Porteur d\'eau, leçons apprises : {0} sur {1}') : w.questId === 'ecriture' ? tr('Maison de Vie, leçons apprises : {0} sur {1}') : tr("Temple d'Héliopolis, leçons apprises : {0} sur {1}"), n, all) : ''; }
+    if (QUESTS[w.questId].lessons) { const n = MFQuests.count(w.questId), all = QUESTS[w.questId].pieces.length; return n < all ? fill(w.questId === 'uppsala' ? tr('Uppsala, leçons apprises : {0} sur {1}') : w.questId === 'egide' ? tr("Égide d'Athéna, leçons apprises : {0} sur {1}") : w.questId === 'porteur' ? tr('Porteur d\'eau, leçons apprises : {0} sur {1}') : w.questId === 'verites' ? tr('Salle des Deux Vérités, leçons apprises : {0} sur {1}') : w.questId === 'ecriture' ? tr('Maison de Vie, leçons apprises : {0} sur {1}') : tr("Temple d'Héliopolis, leçons apprises : {0} sur {1}"), n, all) : ''; }
     if (w.questId === 'jugement') { const a = w.apple; return w.quest.length ? tr("La pomme d'or est à vous. Trois déesses la réclament.") : w.trial && w.trial.judged ? tr("Regagnez la pomme d'or dans L'Arène pour choisir une autre déesse.") : a && a.far > 0 ? tr("La pomme d'or vous a échappé. Éris la relancera à votre prochaine partie.") : ''; }
     if (w.questId === 'rame') { const o = w.oar; return w.quest.length ? tr("La Rame d'Ulysse est à vous : allez défier Poséidon.") : !o || !o.quest ? '' : o.far > 0 ? fill(tr("Rame d'Ulysse : portée sur {0} % du chemin"), Math.floor(o.far * 100)) : tr("La Rame d'Ulysse attend toujours près de votre Sanctuaire."); }
     return '';
