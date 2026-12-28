@@ -10,6 +10,7 @@
  *   spot   selector of the element lit up         allow  (action, id) → true for the clicks the lesson accepts (data-act of the menu)
  *   tap    what the small arrows show, the button to press: as in js3d/tutorial.js. By default, the spot of a step with goals
  *   wide   large sheet in the middle                part   how much of the deck screen is shown (MFDeckUI.reveal): it is built piece by piece, one idea at a time
+ * Sheets already seen can be read again (look), each on its own screen ; « Reprendre » goes back to the step under way, as it was left.
  * What the first deck does not need (points, trees, fusion, loot, lots, powers, artefacts, boons and banes) is not told here: see NEWS. Each is left out of the screens (MFProgress.told) until it first serves,
  * then presented on one sheet, on the real deck and cards, one per visit.
  * main3d.js calls: init, start (from js/menu-ui.js), sync (after the menu), refuses (from js/menu-ui.js), key.
@@ -19,7 +20,7 @@ const DeckLesson = (function () {
   let line = '', rank = 1, fresh = false;   // lineage shown, the one that climbs highest ; rank of the card taken out then put back ; fresh: the Arena is not open yet, this is the first deck
   const CHECK_T = 0.9, LEAVE_MS = 500;   // LEAVE_MS: real time, a click meant for the step before must not leave the lesson
   const fill = (s, ...v) => MFMenu.fill(s, ...v), card = (key) => MFDecks.copies(MFDecks.cur(), key);
-  let on = false, at = -1, S = null;
+  let on = false, at = -1, S = null, seen = -1, kept = '';   // seen: the past step being read again, -1 for none ; kept: the lineage shown when it was opened
 
   const NUMERALS = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII'], deck = () => MFDecks.cur(), key1 = () => line + '.' + rank;
   function practice() {
@@ -113,8 +114,16 @@ const DeckLesson = (function () {
   }
 
   /* --- Progress of the lesson --- */
+  const past = () => on && seen >= 0, shownStep = () => steps[past() ? seen : at];
+  /* As in js3d/tutorial.js: one sheet back or forward among those already seen, or back to the step under way. */
+  function look(d) {
+    if (!on || topic) return false;
+    const i = d ? (past() ? seen : at) + d : at; if (i < 0 || i > at || (i === at && !past())) return false;
+    if (!past()) kept = MFDeckUI.tab();
+    seen = i === at ? -1 : i; MFDeckUI.show(past() ? line : kept); MFUI.mode = shownStep().mode || 'decks'; MFUI.toastT = 0; Sound.select(); MFMenu.refresh(); return true;
+  }
   function go(i) {
-    const s = steps[at = i]; S = { born: Date.now(), check: 0, done: [], did: false, came: false };
+    const s = steps[at = i]; seen = -1; S = { born: Date.now(), check: 0, done: [], did: false, came: false };
     if (topic && s.enter) s.enter();
     if (!topic) MFDeckUI.reveal(s.part);
     if (document.activeElement) document.activeElement.blur();   // its ring would look like the target
@@ -126,7 +135,7 @@ const DeckLesson = (function () {
     on = used = true; fresh = !MFProgress.unlocked('ia'); MFProgress.lessonSeen(); practice(); MFDeckUI.show(line); go(0);
   }
   function stop() {
-    if (topic) { on = false; at = -1; topic = ''; steps = STEPS; return; }
+    seen = -1; if (topic) { on = false; at = -1; topic = ''; steps = STEPS; return; }
     on = false; at = -1; MFDecks.practice(null); MFCollection.practice(null); MFDeckUI.show(line); MFDeckUI.reveal(0); MFMenu.refresh();
   }
   /* Left before the end: the whole deck screen. Over: the menu, where the Arena has just opened, the first time. */
@@ -137,18 +146,21 @@ const DeckLesson = (function () {
     if (!due) { if (learnt) MFProgress.lessonOver(); return; }
     if (['decks', 'faction', 'defis', 'collection', 'lignee'].indexOf(MFUI.mode) >= 0) { MFDeckUI.spoils(); MFUI.mode = 'lots'; }
   }
-  function next() { if (steps[at].goals) return;   // second click on a "Continuer" that a slow frame had not yet erased
+  function next() { if (past() || steps[at].goals) return;   // second click on a "Continuer" that a slow frame had not yet erased
     if (at === steps.length - 1) { quit(true); return; } Sound.select(); go(at + 1); }
   /* A click in the menu: true (and says why) when the lesson does not accept it. */
   function refuses(name, id) {
     if (!on) return false;
+    if (past()) { refuse(tr("Reprenez d'abord la leçon en cours")); return true; }
     const s = steps[at]; if (!S.check && s.allow && s.allow(name, id)) { S.did = true; return false; }
     refuse(topic ? tr("Écoutez d'abord Athéna") : tr("Suivez d'abord la leçon d'Athéna")); return true;
   }
   /* Keys: true when the lesson used the key. */
   function key(e) {
     if (!on) return false;
-    if (e.key === 'Escape') { quit(); return true; }
+    if (e.key === 'Escape') { if (!look()) quit(); return true; }   // from a past sheet, first back to the lesson
+    const way = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0; if (way && !topic) { if (!e.repeat) look(way); return true; }
+    if (past() && (e.key === 'Enter' || e.key === ' ') && !root.contains(document.activeElement)) { if (!e.repeat) look(); return true; }
     if ((e.key !== 'Enter' && e.key !== ' ') || steps[at].goals || root.contains(document.activeElement)) return false;
     if (!e.repeat) next();
     return true;
@@ -165,15 +177,15 @@ const DeckLesson = (function () {
     root.addEventListener('pointerdown', () => Sound.resume());
     root.addEventListener('click', (e) => {
       const b = e.target.closest('[data-do]'), d = b && b.dataset.do; if (!d) return;
-      if (d === 'next') next(); else if (d === 'all') { MFProgress.tell(); quit(); MFMenu.refresh(); } else if (Date.now() - S.born > LEAVE_MS) quit();
+      if (d === 'next') next(); else if (d === 'back') look(-1); else if (d === 'on') look(1); else if (d === 'resume') look(); else if (d === 'all') { MFProgress.tell(); quit(); MFMenu.refresh(); } else if (Date.now() - S.born > LEAVE_MS) quit();
     });
     window.addEventListener('resize', () => { aim = ''; });
     document.body.append(root);
   }
   function render(s) {
-    els.say.innerHTML = Tutorial.sheet({ sub: topic ? tr('Nouveauté') : fill(tr('Les decks, {0} sur {1}'), at + 1, STEPS.length), title: s.title(), text: s.text(), goals: s.goals && s.goals(), next: s.goals ? '' : s.next ? s.next() : tr('Continuer'),
-      links: topic ? [['all', tr('Tout afficher')]] : at < STEPS.length - 1 ? [['quit', tr('Passer cette leçon')]] : [], close: true });
-    root.classList.toggle('is-wide', !!s.wide); root.classList.toggle('is-veiled', !s.goals); if (s.wide) root.classList.remove('is-flip');
+    els.say.innerHTML = Tutorial.sheet({ sub: topic ? tr('Nouveauté') : fill(tr('Les decks, {0} sur {1}'), (past() ? seen : at) + 1, STEPS.length), title: s.title(), text: s.text(), goals: s.goals && s.goals(), next: s.goals ? '' : s.next ? s.next() : tr('Continuer'),
+      links: topic ? [['all', tr('Tout afficher')]] : at < STEPS.length - 1 ? [['quit', tr('Passer cette leçon')]] : [], close: true, back: !topic && (past() ? seen : at) > 0, past: past() });
+    root.classList.toggle('is-wide', !!s.wide); root.classList.toggle('is-veiled', past() || !s.goals); if (s.wide) root.classList.remove('is-flip');
     els.say.style.animation = 'none'; void els.say.offsetWidth; els.say.style.animation = '';
   }
   /* Brings the target into view (the screens scroll on a phone), then puts the sheet on the side where it hides less of it. */
@@ -189,26 +201,26 @@ const DeckLesson = (function () {
   function sync(dt) {   // after the menu, every frame
     if (!on && MFUI.mode === 'decks' && MFProgress.lessonDue() && !MFCollection.firstDue() && !MFCollection.reward() && !MFCollection.arrival()) start();   // first visit with a deck
     if (!on) { watch(dt); if (on) return; }   // the screen is drawn again first, with its new part
-    if (on && (topic ? !here(topic, MFUI.mode) : MFUI.mode !== (STEPS[at].mode || 'decks') && MFUI.mode !== STEPS[at].to)) stop();   // the player left
+    if (on && (topic ? !here(topic, MFUI.mode) : MFUI.mode !== (shownStep().mode || 'decks') && (past() || MFUI.mode !== STEPS[at].to))) stop();   // the player left
     if (root.hidden === on) root.hidden = !on;
     if (!on) { shown = ''; return; }
-    const s = steps[at]; if (!S.came) S.came = arrive(s);
-    if (s.goals) {
+    const old = past(), s = shownStep(); if (!old && !S.came) S.came = arrive(s);
+    if (s.goals && !old) {
       S.done = s.goals().map(([, met], i) => S.done[i] || !!met());
       if (S.done.every(Boolean)) { if (!S.check) Sound.upgrade(); S.check += dt; if (s.to || S.check > CHECK_T) { if (topic) stop(); else go(at + 1); return; } }
     }
-    const sig = topic + at + '|' + MFI18N.getLang() + '|' + Tutorial.touch(), sel = s.spot && !S.check ? s.spot() : '';
+    const sig = topic + at + '|' + seen + '|' + MFI18N.getLang() + '|' + Tutorial.touch(), show = old ? !s.goals : !S.check, sel = s.spot && show ? s.spot() : '';
     if (sig !== shown) { shown = sig; aim = ''; render(s); }
-    const near = sel || (S.check ? '' : s.clear || ''); if (near && near !== aim) { aim = near; place(near); }
-    els.say.querySelectorAll('.mft-goals li').forEach((li, i) => li.classList.toggle('is-done', !!S.done[i]));
+    const near = sel || (show ? s.clear || '' : ''); if (near && near !== aim) { aim = near; place(near); }
+    els.say.querySelectorAll('.mft-goals li').forEach((li, i) => li.classList.toggle('is-done', old || !!S.done[i]));
     const r = sel ? Tutorial.box(sel, '.mfm ') : null; els.spot.hidden = !r;
-    Tutorial.point(els.taps, S.check ? null : Tutorial.tapOf(s, sel), '.mfm ', els.say, s.from);
+    Tutorial.point(els.taps, old || S.check ? null : Tutorial.tapOf(s, sel), '.mfm ', els.say, s.from);
     if (r) els.spot.style.cssText = `left:${r.l}px;top:${r.t}px;width:${r.w}px;height:${r.h}px`;
   }
 
   return {
     init: init, start: start, sync: sync, refuses: refuses, key: key, active: () => on, learning: () => on && !topic, waiting: waiting, guard: guard,   // learning: the lesson itself, on a copy of the cards
     // For the tests and the capture tools
-    STEPS: STEPS, NEWS: NEWS, topic: () => topic, step: () => at, next: next, quit: quit, state: () => S,
+    STEPS: STEPS, NEWS: NEWS, topic: () => topic, step: () => at, next: next, quit: quit, look: look, seen: () => seen, state: () => S,
   };
 })();

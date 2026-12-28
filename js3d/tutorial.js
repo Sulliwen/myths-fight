@@ -15,6 +15,7 @@
  *   aloft  what the arrow shows floats: her sheet keeps clear of its tip, not of the ground below
  *   One thing to do at a time: with a card or a power to take first, the arrow over the world waits until it is in hand.
  *   right  her sheet starts on the right; it changes side by itself when it hides the target (`at`, else `pin`)
+ * Sheets already seen can be read again (look): time stands still, no order is accepted, nothing is played again ; « Reprendre » goes back to the step under way, exactly as it was left.
  *   board  large sheet in the middle                     enter / tick   what happens in the world      draws  the free draw runs
  * The player has the starter deck (docs/18). The lesson chooses the opening hand, OPENING, and holds the draws until it explains them.
  * main3d.js calls: start, reset, tick (before the simulation), sync (after the HUD), refuses, key.
@@ -59,6 +60,14 @@ const Tutorial = (function () {
     const c = w.players.left.cards; for (const k of c.hand.splice(0)) c.piles[cardPile(k)].push(k);
     c.piles.ciel = c.piles.ciel.filter((k) => k.kind !== 'artefact'); deal(w, OPENING);
   }
+  /* Fills the hand for the lesson on full hands, with ranks no building of the player is ready for ; those still there go back under the pile when it is over. */
+  function lend(w) {
+    const c = w.players.left.cards, sky = c.piles.ciel, idle = (k) => k.kind === 'rang' && k.rank >= 3 && k.ref !== HOME, out = [];
+    while (c.hand.length < CFG.cards.handMax && sky.length) { const i = Math.max(0, sky.findIndex(idle)), k = sky.splice(i, 1)[0]; c.hand.push(k); out.push(k); }
+    return (lent = out);
+  }
+  function takeBack(w) { const c = w.players.left.cards; for (const k of lent) { const i = c.hand.indexOf(k); if (i >= 0) c.piles.ciel.push(c.hand.splice(i, 1)[0]); } lent = []; }
+  let lent = [];
   /* Khemet's camp: built for good, but its dwellings sleep until the last lesson. */
   function camp(w) {
     const p = w.players.right; p.cards = null;   // the foe of the lessons follows a script, without a deck
@@ -154,20 +163,25 @@ const Tutorial = (function () {
 
     /* 5. Draw piles */
     { part: 5, title: () => tr('Vos deux pioches'), spot: () => '#piles', enter: () => { MFUI.selected = null; },
-      text: () => [tr("La Terre donne les rangs I et II, pour bâtir. Le Ciel donne les suivants, pour évoluer."), fill(tr("Une carte gratuite arrive toutes les {0} secondes."), CFG.cards.drawEvery)] },
+      text: () => [tr("La Terre donne les rangs I et II, pour bâtir. Le Ciel donne les suivants, pour évoluer."), fill(tr("Une carte gratuite arrive toutes les {0} secondes, de la pioche que vous avez choisie."), CFG.cards.drawEvery)] },
     { part: 5, title: () => tr('Choisir sa pioche'), live: true, draws: true, allow: { pile: 'ciel' }, spot: (w) => (hand(w).next === 'ciel' ? null : '#ciel'),
       enter: (w, S) => { hand(w).next = 'terre'; S.had = hand(w).hand.length; },
       tick: (w, S) => { const c = hand(w); if (S.chosen) return; S.chosen = c.next === 'ciel'; c.drawT = S.chosen ? FIRST_DRAW : CFG.cards.drawEvery; },
-      text: () => [tr("Le cadre doré montre d'où viendra la prochaine carte."), touch() ? tr('Touchez le Ciel pour y piocher.') : tr('Cliquez sur le Ciel pour y piocher.')],
+      text: () => [touch() ? tr('Touchez le Ciel : son cadre devient doré.') : tr('Cliquez sur le Ciel : son cadre devient doré.'), tr("Désormais, chaque carte gratuite viendra du Ciel, et seulement du Ciel, jusqu'à ce que vous choisissiez la Terre.")],
       goals: () => [[tr('Choisir le Ciel'), (w, S) => !!S.chosen], [tr('Recevoir une carte'), (w, S) => hand(w).hand.length > S.had]] },
     { part: 5, title: () => tr('Acheter une carte'), allow: { draw: true }, spot: () => '#piles', tap: () => ['#buy-terre', '#buy-ciel'], gold: () => cardBuyCost(world.players.left), enter: (w, S) => { S.had = hand(w).bought; },
-      text: () => [tr("Pressé ? Le bouton sous chaque pioche vend une carte tout de suite. Son prix monte à chaque achat.")],
+      text: () => [tr("Pressé ? Le bouton sous chaque pioche vend tout de suite une carte de cette pioche. Son prix monte à chaque achat.")],
       goals: () => [[tr('Acheter une carte'), (w, S) => hand(w).bought > S.had]] },
+    { part: 5, title: () => tr('Main pleine'), allow: { card: (key) => idleCard(key), burn: true }, spot: () => (Cards3D.busy() ? '#burn' : '#hand'), tap: (w, S) => (Cards3D.busy() ? '#burn' : S.lent.length ? '#' + cardKey(S.lent[0]) : '#hand'),
+      enter: (w, S) => { S.lent = lend(w); S.had = hand(w).hand.length; },
+      text: () => [fill(tr("Votre main tient {0} cartes. Pleine, elle n'en reçoit plus aucune, ni gratuite ni achetée. Je vous en prête quelques-unes pour vous le montrer."), CFG.cards.handMax),
+        fill(touch() ? tr("Pour libérer une place, touchez une carte inutile, puis « Rendre au destin ». Elle part à la défausse, et vous récupérez {0} % de son prix.") : tr("Pour libérer une place, cliquez sur une carte inutile, puis sur « Rendre au destin ». Elle part à la défausse, et vous récupérez {0} % de son prix."), Math.round(CFG.cards.burnRefund * 100))],
+      goals: () => [[tr('Rendre une carte au destin'), (w, S) => hand(w).hand.length < S.had]] },
 
     /* 6. The divine draw and the Lightning */
     { part: 6, title: () => tr('La pioche divine'), allow: { divine: true, lay: 0 }, spot: () => (DivineUI.holding() ? '.mfh-powers' : DivineUI.isOpen() ? '.mfh-offer' : laidFirst(world) ? null : '.mfh-draw'),
       from: () => (DivineUI.holding() ? 'left' : ''), tap: (w) => (DivineUI.holding() ? '.mfh-powers .is-empty' : DivineUI.isOpen() ? boltCard(w) : laidFirst(w) ? null : '.mfh-draw'),
-      enter: (w) => { MFUI.selected = null; hand(w).divine.t = Math.max(hand(w).divine.t, CFG.cards.divine.at[0]); },
+      enter: (w) => { takeBack(w); MFUI.selected = null; hand(w).divine.t = Math.max(hand(w).divine.t, CFG.cards.divine.at[0]); },
       text: () => [fill(tr("Les pouvoirs divins ont leur propre pioche, à droite. Elle s'ouvre {0} fois par partie, et vous choisissez votre carte."), divineTimes('olympe').length), touch() ? tr("Touchez la pioche, puis la Foudre, puis un emplacement de l'autel.") : tr("Ouvrez la pioche, prenez la Foudre, et posez-la sur un emplacement de l'autel.")],
       goals: () => [[tr('Ouvrir la pioche divine'), (w) => DivineUI.isOpen() || laidFirst(w)], [tr('Poser la Foudre'), (w) => laidFirst(w)]] },
     { part: 6, title: () => tr('La Foudre de Zeus'), allow: { power: 0, cast: aimHelp }, no: () => tr('Visez les ennemis'),
@@ -184,6 +198,8 @@ const Tutorial = (function () {
     { part: 7, title: () => tr('Abattre la Grande Pyramide'), live: true, last: true, allow: true, enter: awake, cam: () => ({ x: 130, zoom: 1 }),
       text: (w, S) => [tip(w, S)], goals: () => [[tr('Détruire le Sanctuaire de Khemet'), (w) => w.state === 'over']] },
   ];
+  /* Lesson on full hands: only a card that cannot be played now may be taken, so that none is spent by mistake. */
+  function idleCard(key) { const p = world.players.left; return p.cards.hand.some((k) => cardKey(k) === key && !!cardBlocked(world, p, k)); }
   /* The Lightning is on the altar. */
   function laidFirst(w) { return w.players.left.unlocked[0]; }
   /* The Lightning, among the cards the divine pile offers. */
@@ -223,23 +239,32 @@ const Tutorial = (function () {
 
   /* --- Progress of the lesson --- */
   const esc = (s) => MFMenu.esc(s);
-  let on = false, at = -1, S = null, fly = null;
+  let on = false, at = -1, S = null, fly = null, seen = -1;   // seen: the past step being read again, -1 for none
   let list = STEPS, brief = null;   // steps under way ; brief: { steps, sub, skip, done }, a short lesson in the middle of a match (js3d/harmony3d.js). It touches nothing but time, orders and the view
   const step = () => (on ? list[at] : null);
   const veiled = (s) => !s.goals;   // she speaks: the game takes no order
   const goalsOf = (s) => (s.goals ? s.goals() : []);
+  const past = () => on && seen >= 0;
+  function clearHands() { cancelPlacing(); if (Cards3D.busy()) Cards3D.cancel(); while (DivineUI.back()); MFUI.divineMode = null; MFUI.buildMenu = false; MFUI.toastT = 0; }
+  /* One sheet back (-1) or forward (1) among those already seen ; no argument: back to the step under way. False when there is none that way. */
+  function look(d) {
+    if (!on || at < 0) return false;
+    const i = d ? (past() ? seen : at) + d : at; if (i < 0 || i > at || (i === at && !past())) return false;
+    if (!past()) clearHands();
+    seen = i === at ? -1 : i; S.folded = false; Sound.select(); return true;
+  }
   function go(i, w) {
-    const s = list[at = i]; S = { t: 0, check: 0, done: [], flip: !!s.right && !tall(), folded: false };   // folded: her sheet is a small bar, until the next step
-    cancelPlacing(); if (Cards3D.busy()) Cards3D.cancel(); while (DivineUI.back()); MFUI.divineMode = null; MFUI.buildMenu = false; MFUI.toastT = 0;
+    const s = list[at = i]; seen = -1; S = { t: 0, check: 0, done: [], flip: !!s.right && !tall(), folded: false };   // folded: her sheet is a small bar, until the next step
+    clearHands();
     if (s.enter) s.enter(w, S);
     if (s.cam) { const c = s.cam(w); const low = window.innerHeight < 540, z = c.width || defaultZoom(window.innerWidth) * Math.max(c.zoom || 1, low ? LOW_SCREEN : window.innerHeight > window.innerWidth ? 1 : 0); fly = { x: c.width ? wx(c.x) : framedPanX(wx(c.x), z), z: low && c.y !== undefined ? wz(c.y) : 0, zoom: z, t: 0 }; }   // y: depth to look at on a low screen, where the dwellings slide under the top bar
   }
-  function next() { if (on && at < list.length - 1) { Sound.select(); go(at + 1, world); } }
+  function next() { if (on && !past() && at < list.length - 1) { Sound.select(); go(at + 1, world); } }
   function teach(o) { on = true; brief = o; list = o.steps; go(0, world); }
   function endBrief() { const b = brief; reset(false); MFUI.overHud = false; b.done(); }
   /* The player has seen enough: same reward as the end of the last lesson, then the main menu. */
   function leave() { if (!on) return; Sound.select(); if (brief) { endBrief(); return; } MFProgress.finishIntro(); reset(false); MFUI.overHud = false; MFUI.mode = world.fromCodex ? 'codex' : 'menu'; }
-  function reset(start) { on = !!start; at = -1; S = null; fly = null; brief = null; list = STEPS; shown = ''; }
+  function reset(start) { on = !!start; at = seen = -1; S = null; fly = null; brief = null; list = STEPS; shown = ''; }
   function flyOn(dt) {
     if (!fly) return;
     if (fly.set && !veiled(list[at]) && (Math.abs(panX - fly.set[0]) > 0.01 || Math.abs(zoom - fly.set[1]) > 0.01)) { fly = null; return; }   // the player took the view
@@ -251,6 +276,7 @@ const Tutorial = (function () {
   function tick(w, dt) {
     if (!on) return true;
     if (at < 0) { w.players.left.lesson = true; openingHand(w); go(0, w); }   // `lesson`: the MAX button of the debug mode has no effect here (spellsDebug, sim.js)
+    if (past()) return false;
     const s = list[at], p = w.players.left;
     flyOn(dt); S.t += dt;
     if (!brief) {
@@ -268,7 +294,8 @@ const Tutorial = (function () {
   }
   /* An order of the player: true (and says why) when the lesson does not accept it now. */
   function refuses(kind, arg) {
-    const s = step(); if (!s || s.allow === true) return false;
+    const s = step(); if (s && past()) { refuse(tr("Reprenez d'abord la leçon en cours")); return true; }
+    if (!s || s.allow === true) return false;
     const a = s.allow && s.allow[kind];
     if (!S.check && a != null && (a === true || a === arg || (typeof a === 'function' && a(arg, S)))) return false;
     refuse(s.no && kind === 'cast' ? s.no() : tr("Suivez d'abord la leçon d'Athéna")); return true;
@@ -276,7 +303,9 @@ const Tutorial = (function () {
   /* Keys: true when the lesson used the key, or keeps it from the game. */
   function key(e) {
     const s = step(); if (!s) return false;
-    const go_ = e.key === 'Enter' || e.key === ' ';
+    const go_ = e.key === 'Enter' || e.key === ' ', way = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+    if (past()) { if (!e.repeat && (go_ || way)) look(way); return true; }
+    if (veiled(s) && way) { if (!e.repeat) look(way); return true; }   // while she only speaks, the arrows do not move the view
     if (veiled(s)) { if (go_ && !e.repeat) next(); return true; }
     if (s.free && e.key === 'Enter') { if (!e.repeat) next(); return true; }
     if (s.allow === true) return false;
@@ -286,7 +315,7 @@ const Tutorial = (function () {
   /* --- On screen --- */
   const tall = () => window.innerWidth / window.innerHeight < 0.8, CLEAR = 30, COVERED = 0.15;   // CLEAR: px kept free around the target ; COVERED: part of a lit element her sheet may hide
   function uncover(s) {   // once per target: her sheet goes to the other side of the screen when it hides what the player must see
-    const sel = (s.spot && s.spot(world, S)) || ''; if (fly || S.check || S.swapped === sel || S.folded) return;
+    const sel = (s.spot && s.spot(world, S)) || ''; if (fly || (S.check && !past()) || S.swapped === sel || S.folded) return;
     const r = els.say.getBoundingClientRect(), t = sel && box(sel);
     if (t && Math.max(0, Math.min(r.right, t.l + t.w) - Math.max(r.left, t.l)) * Math.max(0, Math.min(r.bottom, t.t + t.h) - Math.max(r.top, t.t)) > t.w * t.h * COVERED) { if (MFPanels.moved(els.say)) { MFPanels.home(els.say); return; } S.flip = !S.flip; S.swapped = sel; return; }
     const a = s.at ? s.at(world, S) : s.pin && s.pin(world, S); if (!a) return;
@@ -304,7 +333,7 @@ const Tutorial = (function () {
     root.addEventListener('mousedown', (e) => e.preventDefault());   // the keyboard stays with the game
     root.addEventListener('contextmenu', (e) => e.preventDefault());
     root.addEventListener('pointerdown', () => Sound.resume());
-    root.addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (!b) return; const d = b.dataset.do; if (d === 'next') next(); else if (d === 'leave') { if (S.t > LEAVE_T) leave(); } else if (d === 'fold') fold(); else MFUI.mode = 'pause'; });
+    root.addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (!b) return; const d = b.dataset.do; if (d === 'next') next(); else if (d === 'back') look(-1); else if (d === 'on') look(1); else if (d === 'resume') look(); else if (d === 'leave') { if (S.t > LEAVE_T) leave(); } else if (d === 'fold') fold(); else MFUI.mode = 'pause'; });
     for (const t of ['pointerover', 'pointerout']) els.say.addEventListener(t, () => { MFUI.overHud = t === 'pointerover'; MFUI.mx = MFUI.my = -9999; });
     for (const t of ['pointerdown', 'pointermove']) window.addEventListener(t, (e) => { finger = e.pointerType === 'touch'; }, true);
     document.body.appendChild(root);
@@ -317,20 +346,21 @@ const Tutorial = (function () {
   }
   const glue = (t) => t.replace(/ ([:;!?»])/g, '\u00A0$1').replace(/« /g, '«\u00A0');   // French punctuation stays on its line
   const paragraph = (t) => (Array.isArray(t) ? `<p class="mft-${t[0]}">${esc(glue(t[1]))}</p>` : `<p>${esc(glue(t))}</p>`);
-  /* Athena's sheet, also that of the lesson on decks. o: { sub, title, text, goals, next, links: [[action, label]], fold, close, board } */
-  const CROSS = 'M6 6L18 18M18 6L6 18', BARS = 'M8 5V19M16 5V19';
+  /* Athena's sheet, also that of the lesson on decks. o: { sub, title, text, goals, next, links: [[action, label]], fold, close, board, back, past } ; back: there is a sheet before ; past: a sheet read again */
+  const CROSS = 'M6 6L18 18M18 6L6 18', BARS = 'M8 5V19M16 5V19', TURN = { back: 'M15 5L8 12L15 19', on: 'M9 5L16 12L9 19' };
+  const turn = (act, label, off) => `<button type="button" data-do="${act}" title="${esc(label)}" aria-label="${esc(label)}"${off ? ' disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${TURN[act]}"/></svg></button>`;
   function sheet(o) {
-    return `<header><img src="${o.face || 'assets/ui/menus/athena.jpg'}" alt=""><div><small>${esc(o.who || tr('Athéna'))} · ${esc(o.sub)}</small><h2>${esc(o.title)}</h2></div>`
+    return `<header><img src="${o.face || 'assets/ui/menus/athena.jpg'}" alt=""><div><small>${esc(o.past ? tr('Relecture') : o.who || tr('Athéna'))} · ${esc(o.sub)}</small><h2>${esc(o.title)}</h2></div>`
       + (!o.fold ? '' : '<button type="button" class="mft-fold" data-do="fold"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15L12 8L19 15"/></svg></button>')
       + `<button type="button" class="mft-pause" data-do="${o.close ? 'quit' : 'pause'}" aria-label="${esc(o.close ? tr('Quitter la leçon') : tr('Pause'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${o.close ? CROSS : BARS}"/></svg></button></header>`
       + (o.board || '') + `<div class="mft-text">${o.text.map(paragraph).join('')}</div>`
-      + (o.goals ? `<ul class="mft-goals">${o.goals.map(([label]) => `<li>${esc(label)}</li>`).join('')}</ul>` : '')
-      + `<footer><div>${o.links.map(([act, label]) => `<button type="button" class="mft-leave" data-do="${act}">${esc(label)}</button>`).join('')}</div>${o.next ? `<button type="button" class="mft-next" data-do="next">${esc(o.next)}</button>` : ''}</footer>`;
+      + (o.goals ? `<ul class="mft-goals">${o.goals.map(([label]) => `<li${o.past ? ' class="is-done"' : ''}>${esc(label)}</li>`).join('')}</ul>` : '')
+      + `<footer>${o.back || o.past ? `<nav class="mft-turn">${turn('back', tr('Fiche précédente'), !o.back)}${o.past ? turn('on', tr('Fiche suivante')) : ''}</nav>` : ''}<div>${(o.past ? [] : o.links).map(([act, label]) => `<button type="button" class="mft-leave" data-do="${act}">${esc(label)}</button>`).join('')}</div>${o.past ? `<button type="button" class="mft-next" data-do="resume">${esc(tr('Reprendre'))}</button>` : o.next ? `<button type="button" class="mft-next" data-do="next">${esc(o.next)}</button>` : ''}</footer>`;
   }
   function render(s) {
     els.say.innerHTML = sheet({ sub: brief ? brief.sub() : fill(tr('Leçon {0} sur {1}'), s.part, PARTS), title: s.title(), text: s.text(world, S), goals: s.goals && goalsOf(s), next: !s.goals || s.free ? (s.next ? s.next() : tr('Continuer')) : '',
-      links: [['leave', brief ? brief.skip() : tr("Terminer l'introduction")]], fold: !s.wide, board: s.board && s.board() });
-    root.classList.toggle('is-wide', !!s.wide); root.classList.toggle('is-veiled', veiled(s));
+      links: [['leave', brief ? brief.skip() : tr("Terminer l'introduction")]], fold: !s.wide, board: s.board && s.board(), back: (past() ? seen : at) > 0, past: past() });
+    root.classList.toggle('is-wide', !!s.wide); root.classList.toggle('is-veiled', past() || veiled(s));
     syncFold();
     els.say.style.animation = 'none'; void els.say.offsetWidth; els.say.style.animation = '';
   }
@@ -367,19 +397,20 @@ const Tutorial = (function () {
   /* What the arrows of a step show: nothing when she only speaks. */
   const tapOf = (s, spot, ...a) => (!s.goals ? null : s.tap ? s.tap(...a) : spot);
   function sync() {   // after the HUD, every frame
-    const s = MFUI.mode === 'play' && modelsReady() ? step() : null;
+    const old = past(), s = MFUI.mode === 'play' && modelsReady() ? (old ? list[seen] : step()) : null;
     document.body.classList.toggle('is-lesson', !!s);
     if (root.hidden === !!s) root.hidden = !s;
     if (!s) return;
-    const sig = at + '|' + MFI18N.getLang() + '|' + touch();
+    const sig = at + '|' + seen + '|' + MFI18N.getLang() + '|' + touch();
     if (sig !== shown) { shown = sig; render(s); }
     if (s.last) { const t = tip(world, S), p = els.say.querySelector('.mft-text p'); if (p.textContent !== glue(t)) p.textContent = glue(t); }
-    root.classList.toggle('is-flip', S.flip); uncover(s); root.classList.toggle('is-flip', S.flip);   // measured on this step's side
-    els.say.querySelectorAll('.mft-goals li').forEach((li, i) => li.classList.toggle('is-done', !!S.done[i]));
-    const lit = s.spot && !S.check ? s.spot(world, S) : null, r = lit ? box(lit) : null;
-    els.spot.hidden = !r; point(els.taps, S.check ? null : tapOf(s, lit, world, S), '', els.say, s.from);
+    root.classList.toggle('is-flip', S.flip); if (!old || !s.goals) uncover(s); root.classList.toggle('is-flip', S.flip);   // measured on this step's side
+    els.say.querySelectorAll('.mft-goals li').forEach((li, i) => li.classList.toggle('is-done', old || !!S.done[i]));
+    const show = old ? !s.goals : !S.check;   // a gesture already made has nothing left to show
+    const lit = s.spot && show ? s.spot(world, S) : null, r = lit ? box(lit) : null;
+    els.spot.hidden = !r; point(els.taps, old || S.check ? null : tapOf(s, lit, world, S), '', els.say, s.from);
     if (r) els.spot.style.cssText = `left:${r.l}px;top:${r.t}px;width:${r.w}px;height:${r.h}px`;
-    const a = s.pin && !S.check ? s.pin(world, S) : null, q = a && project(a.x, a.y, a.h);
+    const a = s.pin && show ? s.pin(world, S) : null, q = a && project(a.x, a.y, a.h);
     els.pin.hidden = !(q && q.vis);
     if (q) els.pin.style.transform = `translate(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px)`;
   }
@@ -387,10 +418,10 @@ const Tutorial = (function () {
   return {
     init: init, reset: reset, tick: tick, sync: sync, refuses: refuses, key: key,
     active: () => on, sheet: sheet, box: box, point: point, tapOf: tapOf, touch: touch,
-    leave: leave, brief: teach,
-    holdsCamera: () => on && veiled(list[Math.max(0, at)]),
+    leave: leave, brief: teach, look: look,
+    holdsCamera: () => on && (past() || veiled(list[Math.max(0, at)])),
     aiSleeps: () => on && !brief && !(at >= 0 && list[at].last),
     // For the tests and the capture tools
-    tapSpot: tapSpot, tapSide: tapSide, STEPS: STEPS, camp: camp, troop: troop, awake: awake, guard: guard, step: () => at, jump: (i) => go(i, world),
+    tapSpot: tapSpot, tapSide: tapSide, STEPS: STEPS, camp: camp, troop: troop, awake: awake, guard: guard, step: () => at, seen: () => seen, jump: (i) => go(i, world),
   };
 })();
