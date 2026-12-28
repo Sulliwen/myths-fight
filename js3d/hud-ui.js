@@ -124,15 +124,20 @@ const HUD3D = (function () {
   };
 
   /* --- Treasure --- */
+  /* The income: two branches of laurel around the coin, turning gold leaf by leaf from the foot to the top. Coin and branches share one centre, whatever the size. */
+  const LEAF = 'M0 0C3.4 -5.4 10.5 -5.8 17 -.6C10.8 4.8 3.6 4.6 0 0Z';
+  const branch = (draw) => [-1, 1].map((s) => `<g transform="scale(${s} 1)">${draw}</g>`).join(''), STEM = '<path class="is-stem" d="M4 36.8A37 37 0 0 0 14.5 -34"/>';
+  const leaves = branch(Array.from({ length: 10 }, (_, i) => { const a = 12 + i * 15, r = a * Math.PI / 180; return `<path style="--i:${i}" d="${LEAF}" transform="translate(${(36.5 * Math.sin(r)).toFixed(1)} ${(36.5 * Math.cos(r)).toFixed(1)}) rotate(${(i % 2 ? -26 : 27) - a})"/>`; }).join(''));
+  const WREATH = `<svg class="mfh-wreath" aria-hidden="true" viewBox="-50 -50 100 100"><defs><linearGradient id="mfh-leaf" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#FFF3BF"/><stop offset=".5" stop-color="#F2BE3E"/><stop offset="1" stop-color="#A86C14"/></linearGradient></defs><g class="is-off">${branch(STEM)}${leaves}</g><g class="is-lit">${leaves}</g><image href="${paintSrc('gold')}" x="-29.1" y="-29.5" width="60" height="60"/></svg>`;
   const gold = {
     key: () => 'x',
-    html: () => `<p class="mfh-sum" tabindex="-1" data-b="purse"><i class="mfh-ring" data-b="bar">${COIN}</i><strong data-b="sum"></strong></p><p class="mfh-next" data-b="next"></p>`,
+    html: () => `<p class="mfh-sum" tabindex="-1" data-b="purse"><i class="mfh-ring" data-b="bar">${WREATH}</i><span><strong data-b="sum"></strong><small data-b="next"></small></span></p>`,
     live: (b) => {
       const p = player(), inf = free(p);
       put(b.sum, 'text', inf ? '∞' : num(Math.floor(p.gold)));
       put(b.bar, '--k', (1 - Math.max(0, p.incomeTimer) / CFG.incomeTick).toFixed(3));
-      put(b.next, 'text', inf ? tr('Or illimité') : fill(tr('+{0} or dans {1} s'), num(p.income), Math.max(1, Math.ceil(p.incomeTimer))));
-      put(b.purse, 'data-tip', tr('Or') + (inf ? '' : '\n' + fill(tr('L’anneau de la pièce se remplit : plein, il verse {0} or.'), num(p.income)) + '\n' + tr('Chaque demeure ajoute à ce revenu.')));
+      put(b.next, 'text', inf ? '' : '+' + num(p.income) + '  ·  ' + Math.max(1, Math.ceil(p.incomeTimer)) + ' s');
+      put(b.purse, 'data-tip', tr('Or') + (inf ? '' : '\n' + fill(tr('Le laurier se dore feuille par feuille : complet, il verse {0} or.'), num(p.income)) + '\n' + tr('Chaque demeure ajoute à ce revenu.')));
     },
   };
 
@@ -545,7 +550,7 @@ const HUD3D = (function () {
   function layout(p) {
     const W = window.innerWidth, H = window.innerHeight, us = hudScale(), lw = W / us;
     const hand = !p.cards ? 0 : (lw < 700 ? 108 : Math.max(151, Math.max(82, Math.min(112, lw * 0.075)) * 1.5 + 6)) * us;
-    put(root, '--hand', Math.round(hand) + 'px'); put(root, '--piles', Math.round((lw < 700 ? 88 : 146) * us) + 'px'); put(root, '--rest', Math.round((lw < 700 ? 104 : 143) * us) + 'px');
+    put(root, '--hand', Math.round(hand) + 'px'); put(root, '--piles', Math.round((lw < 700 ? 88 : 160) * us) + 'px'); put(root, '--rest', Math.round((lw < 700 ? 86 : 138) * us) + 'px');
     const key = [W, H, dress].join('|'); if (key === measured) return;
     const top = parts.duel.box.getBoundingClientRect().bottom, dock = p.cards ? H - 150 * us : style() === 'cartes' ? parts.slots.box.getBoundingClientRect().top + 20 : els.dock.getBoundingClientRect().top;
     if (MFUI.selected || MFUI.placing) return;   // measured at rest, so that selecting never moves the view

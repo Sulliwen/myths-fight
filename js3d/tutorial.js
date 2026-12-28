@@ -163,7 +163,7 @@ const Tutorial = (function () {
 
     /* 5. Draw piles */
     { part: 5, title: () => tr('Vos deux pioches'), spot: () => '#piles', enter: () => { MFUI.selected = null; },
-      text: () => [tr("La Terre donne les rangs I et II, pour bâtir. Le Ciel donne les suivants, pour évoluer."), fill(tr("Une carte gratuite arrive toutes les {0} secondes, de la pioche que vous avez choisie."), CFG.cards.drawEvery)] },
+      text: () => [tr("La Terre, en ocre, donne les rangs I et II, pour bâtir. Le Ciel, en bleu, donne les suivants, pour évoluer."), fill(tr("Une carte gratuite arrive toutes les {0} secondes, de la pioche que vous avez choisie : son cadre se dore en attendant."), CFG.cards.drawEvery)] },
     { part: 5, title: () => tr('Choisir sa pioche'), live: true, draws: true, allow: { pile: 'ciel' }, spot: (w) => (hand(w).next === 'ciel' ? null : '#ciel'),
       enter: (w, S) => { hand(w).next = 'terre'; S.had = hand(w).hand.length; },
       tick: (w, S) => { const c = hand(w); if (S.chosen) return; S.chosen = c.next === 'ciel'; c.drawT = S.chosen ? FIRST_DRAW : CFG.cards.drawEvery; },

@@ -91,7 +91,7 @@ const Cards3D = (function () {
     const right = Math.max(narrow ? 14 : side, lying ? 178 / hudScale() : 0, narrow || lying || !HUD3D.altarWidth() ? 0 : HUD3D.altarWidth() / hudScale() + 40), room = W - side - right, step = n > 1 ? Math.min(cw * 0.9, (room - cw) / (n - 1)) : 0;
     const tucked = DivineUI.isOpen() || (grab && grab.mode !== 'press') || MFUI.divineMode !== null || MFUI.abilityMode !== null;
     const cx = narrow || lying ? side + room / 2 : Math.max(side + (cw + (n - 1) * step) / 2, Math.min(W / 2, W - right - (cw + (n - 1) * step) / 2)), top = H - (tucked ? 46 : ch * 0.99);
-    layout = { W: W, H: H, cw: cw, ch: ch, top: top, tucked: tucked, narrow: narrow, pw: narrow ? 40 : 66, slots: [] };
+    layout = { W: W, H: H, cw: cw, ch: ch, top: top, tucked: tucked, narrow: narrow, pw: narrow ? 40 : 72, slots: [] };
     for (let i = 0; i < n; i++) { const k = i - (n - 1) / 2; layout.slots.push({ x: cx + k * step, y: top + ch / 2 + k * k * 1.2, r: k * 0.028 }); }
     const w = narrow ? 100 : 148, h = w * FateWheel.ratio;
     layout.burn = { x: W - w - (narrow ? 8 : 14) - (MFUI.touch ? 62 : 0), y: H - h - (MFEnv.compact ? 60 : 12), w: w, h: h };   // left of the touch back button
@@ -373,8 +373,8 @@ const Cards3D = (function () {
   function rect(what) {
     if (!active() || !layout) return null;
     const L = layout, us = hudScale(), px = (l, t, r, b) => ({ l: l * us, t: t * us, r: r * us, b: b * us }), i = CARD_PILES.indexOf(what);
-    if (what === 'piles' || i >= 0) { const next = L.pw + (L.narrow ? 8 : 14); return px(14 + Math.max(0, i) * next, L.tucked ? L.H - 46 : L.H - L.pw * RATIO - 44, 14 + (i < 0 ? 1 : i) * next + L.pw, L.H - 8); }
-    if (/^buy-/.test(what)) { const x = 14 + CARD_PILES.indexOf(what.slice(4)) * (L.pw + (L.narrow ? 8 : 14)); return L.tucked ? null : px(x - 3, L.H - 36, x + L.pw + 3, L.H - 6); }   // as in drawPile
+    if (what === 'piles' || i >= 0) { const next = pileStep(L); return px(14 + Math.max(0, i) * next, pileTop(L), 14 + (i < 0 ? 1 : i) * next + L.pw, L.H - 8); }
+    if (/^buy-/.test(what)) { const b = buyBox(what.slice(4), L); return L.tucked ? null : px(b.x, b.y, b.x + b.w, b.y + b.h); }
     if (what === 'burn') return L.burn && px(L.burn.x, L.burn.y, L.burn.x + L.burn.w, L.burn.y + L.burn.h);
     const list = cards().hand.filter((card) => (what === 'read' ? card.uid === (tCard && peek ? peek.uid : hoverUid) : what === 'hand' || cardKey(card) === what)).slice(0, what === 'hand' ? 99 : 1).map((card) => pos.get(card.uid)).filter(Boolean);
     if (!list.length) return null;
@@ -395,46 +395,72 @@ const Cards3D = (function () {
   function rimOf(g, y, h) { const m = g.createLinearGradient(0, y, 0, y + h); GOLD_RIM.forEach((c, i) => m.addColorStop(i / 2, c)); return m; }
   function box(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
   const say = (g, s, x, y, size, color) => { g.font = '800 ' + size + 'px ' + HUD_FONT; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color; coinText(g, s, x, y); };
-  /* One pile (docs/07 « Pioches »): the back of a card, with what it gives painted on it. The chosen one is raised, lit and rimmed with gold, and the
-   * bar at its foot fills until the next free card ; the other one is in the shade, with the cards it has left. Its button sells one card more. */
-  function drawPile(g, pile, x, L) {
-    const p = player(), c = p.cards, on = c.next === pile, w = L.pw, h = w * RATIO, full = c.hand.length >= CFG.cards.handMax, small = L.narrow, r = small ? 5 : 7;
-    const y = L.tucked ? L.H - 46 : L.H - h - 44, name = pile === 'terre' ? tr('Terre') : tr('Ciel'), left = cardsLeft(p, pile), im = backImage(), foot = small ? 13 : 20;
-    const over = MFUI.mx >= x && MFUI.mx <= x + w && MFUI.my >= y && MFUI.my <= y + h, seen = L.tucked ? 50 : h;
-    g.save();
-    if (!L.tucked && left > 1) for (const k of [2, 1]) { box(g, x + k * 2, y - k * 2, w, h, r); g.fillStyle = k === 2 ? '#1a0f18' : '#3a2230'; g.fill(); }   // a pile, not a single card
-    g.shadowColor = on ? 'rgba(255,196,64,0.85)' : 'rgba(10,4,8,0.5)'; g.shadowBlur = on ? 16 : 8; box(g, x, y, w, h, r); g.fillStyle = ENAMEL; g.fill(); g.shadowBlur = 0; g.shadowColor = 'transparent';
-    g.clip();
-    if (im.complete && im.naturalWidth) g.drawImage(im, x, y, w, h);
-    if (!on) { g.fillStyle = over ? 'rgba(20,10,18,0.2)' : 'rgba(20,10,18,0.52)'; g.fillRect(x, y, w, h); }
-    const sign = paintImage(pile === 'terre' ? 'earth' : 'sky'), sz = L.tucked ? 24 : w * (on ? 0.74 : 0.62), top = small ? 13 : 19;
-    if (sign) { g.globalAlpha = on || over ? 1 : 0.8; g.drawImage(sign, x + (w - sz) / 2, L.tucked ? y + 21 : y + top + (h - top - foot - sz) / 2, sz, sz); g.globalAlpha = 1; }
-    g.fillStyle = on ? rimOf(g, y, top * 2) : 'rgba(24,14,22,0.88)'; g.fillRect(x, y, w, top);
-    say(g, name, x + w / 2, y + top / 2 + 1, small ? 11 : 15, on ? ENAMEL : '#E9DEC8');
-    if (!L.tucked) {
-      g.fillStyle = 'rgba(24,14,22,0.88)'; g.fillRect(x, y + h - foot, w, foot);
-      if (on && !full && left) { const k = Math.max(0, Math.min(1, 1 - c.drawT / CFG.cards.drawEvery)); g.fillStyle = '#a8690f'; g.fillRect(x, y + h - foot, w * k, foot); }
-      say(g, on ? (full ? tr('pleine') : Math.ceil(c.drawT) + ' s') : '×' + left, x + w / 2, y + h - foot / 2 + 1, small ? 11 : 15, on && full ? '#ffb0a0' : '#FFF3DC');
-    }
+  /* The two piles (docs/07 « Bourse et pioches »): the back of the cards, in the colour of what they give, its sign in the lozenge. */
+  const PILE_LOOK = { terre: { sign: 'earth', tint: '#a8642a', glow: '255,190,96' }, ciel: { sign: 'sky', tint: '#2f7fc4', glow: '150,212,255' } }, pileFaces = {};
+  const pileStep = (L) => L.pw + (L.narrow ? 8 : 16), pileX = (pile, L) => 14 + CARD_PILES.indexOf(pile) * pileStep(L), pileTop = (L) => (L.tucked ? L.H - 46 : L.H - L.pw * RATIO - (L.narrow ? 24 : 28));
+  function pileFace(pile, L) {
+    const look = PILE_LOOK[pile], im = backImage(), sign = paintImage(look.sign), k = pile + L.pw; if (pileFaces[k]) return pileFaces[k];
+    if (!im.complete || !im.naturalWidth || !sign) return null;
+    const cv = document.createElement('canvas'), w = cv.width = L.pw * 3, h = cv.height = Math.round(w * RATIO), g = cv.getContext('2d'), cy = h * 0.465, sz = w * 0.6;
+    g.imageSmoothingQuality = 'high'; g.beginPath(); g.roundRect(0, 0, w, h, w * 0.075); g.clip(); g.drawImage(im, 0, 0, w, h);
+    g.globalCompositeOperation = 'color'; g.globalAlpha = 0.72; g.fillStyle = look.tint; g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = 'soft-light'; g.globalAlpha = 0.55; g.fillStyle = '#fff2d8'; g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+    const m = g.createRadialGradient(w / 2, cy, 0, w / 2, cy, w * 0.42); m.addColorStop(0, 'rgba(' + look.glow + ',0.75)'); m.addColorStop(0.55, 'rgba(' + look.glow + ',0.22)'); m.addColorStop(1, 'rgba(' + look.glow + ',0)'); g.fillStyle = m; g.fillRect(0, 0, w, h);
+    g.shadowColor = 'rgba(12,5,10,0.8)'; g.shadowBlur = w * 0.05; g.shadowOffsetY = w * 0.02; g.drawImage(sign, (w - sz) / 2, cy - sz / 2, sz, sz); g.shadowColor = 'transparent';
+    const e = w * 0.02; g.lineWidth = e * 2; g.strokeStyle = rimOf(g, 0, h); g.beginPath(); g.roundRect(e, e, w - e * 2, h - e * 2, w * 0.06); g.stroke();
+    return (pileFaces[k] = cv);
+  }
+  /* The rim of a card, from the middle of its top and clockwise, drawn up to the share k: gold, with a spark at its tip. */
+  function traceRim(g, x, y, w, h, r, k, glow, size) {
+    const m = x + w / 2, all = 2 * (w + h) - (8 - 2 * Math.PI) * r, at = all * k;
+    const path = () => { g.beginPath(); g.moveTo(m, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.lineTo(m, y); };
+    g.save(); g.lineCap = 'round'; g.shadowColor = 'rgba(' + glow + ',0.95)'; g.shadowBlur = 9;
+    path(); if (k < 1) g.setLineDash([at, all]); g.lineWidth = size; g.strokeStyle = rimOf(g, y, h); g.stroke();
+    if (k < 1 && at > 1) { path(); g.setLineDash([0.1, all * 2]); g.lineDashOffset = -at; g.lineWidth = size * 1.7; g.strokeStyle = '#FFFBE6'; g.shadowBlur = 12; g.stroke(); g.stroke(); }
     g.restore();
-    box(g, x, y, w, seen, r); g.lineWidth = on ? 3 : 1.5; g.strokeStyle = on ? rimOf(g, y, seen) : over ? '#e0a526' : '#8C6A66'; g.stroke();
+  }
+  let lastWait = 1e9, givenAt = -1e9;   // the moment the last free card was given: its pile lights up
+  /* The pile of the next free card: its rim turns gold all around while it waits, the seconds written at its head. The other pile rests in the shade. */
+  function drawPile(g, pile, L) {
+    const p = player(), c = p.cards, on = c.next === pile, x = pileX(pile, L), y = pileTop(L), w = L.pw, h = w * RATIO, r = w * 0.075, full = c.hand.length >= CFG.cards.handMax;
+    const name = pile === 'terre' ? tr('Terre') : tr('Ciel'), left = cardsLeft(p, pile), im = pileFace(pile, L), over = MFUI.mx >= x && MFUI.mx <= x + w && MFUI.my >= y && MFUI.my <= y + h;
+    const card = (cx, cy, dark, glow) => {
+      g.save(); g.shadowColor = glow || 'rgba(10,4,8,0.55)'; g.shadowBlur = glow ? 18 : 9; g.shadowOffsetY = glow ? 0 : 3; box(g, cx, cy, w, h, r); g.fillStyle = ENAMEL; g.fill(); g.restore();
+      if (im) { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(im, cx, cy, w, h); }
+      if (dark) { box(g, cx, cy, w, h, r); g.fillStyle = 'rgba(16,8,16,' + dark + ')'; g.fill(); }
+    };
+    const deep = L.tucked ? 0 : Math.min(3, Math.ceil(left / 6) - 1);   // a thick pile, then a thin one
+    for (let k = deep; k > 0; k--) { box(g, x + k * 1.6, y + k * 1.6, w, h, r); g.fillStyle = k % 2 ? '#6d4a1c' : '#2a1822'; g.fill(); }
+    if (left) card(x, y, on ? 0 : over ? 0.12 : 0.42, on ? 'rgba(' + PILE_LOOK[pile].glow + ',0.45)' : '');
+    if (left && on) {
+      const now = performance.now(); if (c.drawT > lastWait + 1 && !full) givenAt = now; lastWait = c.drawT;
+      const lit = 1 - (now - givenAt) / 600, k = full ? 0 : Math.max(0, Math.min(1, 1 - c.drawT / CFG.cards.drawEvery)), size = L.narrow ? 2.5 : 3.5, e = size / 2;
+      box(g, x + e, y + e, w - e * 2, h - e * 2, r); g.lineWidth = size; g.strokeStyle = '#3a2420'; g.stroke();   // the part still to come
+      if (k > 0) traceRim(g, x + e, y + e, w - e * 2, h - e * 2, r, k, PILE_LOOK[pile].glow, size);
+      if (lit > 0) { g.save(); g.globalAlpha = lit * 0.6; box(g, x, y, w, h, r); g.fillStyle = '#FFF3C4'; g.fill(); g.restore(); }
+      if (!L.tucked) { const s = full ? tr('pleine') : Math.ceil(c.drawT) + ' s'; g.save(); g.shadowColor = 'rgba(14,6,10,1)'; g.shadowBlur = 5; for (let i = 0; i < 3; i++) say(g, s, x + w / 2, y + (L.narrow ? 11 : 17), L.narrow ? 12 : 17, full ? '#ffb0a0' : '#FFF4E2'); g.restore(); }
+    }
+    if (!left) { box(g, x, y, w, h, r); g.fillStyle = 'rgba(24,14,22,0.45)'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = 'rgba(224,165,38,0.45)'; g.stroke(); }
     registerButton({ x: x, y: y, w: w, h: L.tucked ? 40 : h, action: () => choosePile(pile),
       tooltip: tr('Pioche') + ' ' + name + '  ·  ' + left + ' ' + tr('cartes') + '\n' + (pile === 'terre' ? (influencesFor(p.faction).length ? tr('Lignées, tours, Bienfaits et Fléaux') : tr('Lignées et tours')) : tr('Rangs et artefacts')) + '\n' + (on ? tr('La prochaine carte gratuite vient d’ici') : tr('Cliquer pour y prendre la prochaine carte')) + '  ·  [' + keyLabel(Keybinds.get('build')) + ']' });
-    if (!L.tucked) drawBuy(g, pile, name, x - 3, L.H - 36, w + 6, 30, left, full);
+    if (!L.tucked) drawBuy(g, pile, name, buyBox(pile, L), left, full);
   }
-  /* Buys a card at once: enamel and gold like the price of a card, which turns red the same way when the gold is missing. */
-  function drawBuy(g, pile, name, x, y, w, h, left, full) {
-    const p = player(), cost = cardBuyCost(p), dear = p.gold < cost, shut = full || !left, dis = shut || dear, hot = !dis && MFUI.mx >= x && MFUI.mx <= x + w && MFUI.my >= y && MFUI.my <= y + h;
-    g.save(); g.shadowColor = 'rgba(10,4,8,0.55)'; g.shadowBlur = 6; g.shadowOffsetY = 2; box(g, x, y, w, h, h / 2); g.fillStyle = hot ? rimOf(g, y, h) : ENAMEL; g.fill(); g.restore();
-    box(g, x + 1, y + 1, w - 2, h - 2, h / 2 - 1); g.lineWidth = 2; g.strokeStyle = dis ? '#6b5560' : rimOf(g, y, h); g.stroke();
-    say(g, '+◆' + cost, x + w / 2, y + h / 2 + 1, w < 60 ? 12 : 17, hot ? ENAMEL : shut ? '#9c8b8f' : dear ? '#ff8a78' : '#FFD54A');
+  /* Buys a card at once: the price hangs at the foot of the pile, on a plate pointed at both ends. It turns red when the gold is missing. */
+  const buyBox = (pile, L) => { const h = L.narrow ? 24 : 30, w = L.narrow ? L.pw + 6 : 64; return { x: pileX(pile, L) + (L.pw - w) / 2, y: L.H - h - 8, w: w, h: h }; };
+  function tagShape(g, x, y, w, h) { const d = h * 0.32, m = y + h / 2; g.beginPath(); g.moveTo(x, m); g.quadraticCurveTo(x + d * 0.8, m - h * 0.1, x + d, y); g.lineTo(x + w - d, y); g.quadraticCurveTo(x + w - d * 0.8, m - h * 0.1, x + w, m); g.quadraticCurveTo(x + w - d * 0.8, m + h * 0.1, x + w - d, y + h); g.lineTo(x + d, y + h); g.quadraticCurveTo(x + d * 0.8, m + h * 0.1, x, m); g.closePath(); }
+  function drawBuy(g, pile, name, b, left, full) {
+    const p = player(), cost = cardBuyCost(p), dear = p.gold < cost, shut = full || !left, dis = shut || dear, x = b.x, y = b.y, w = b.w, h = b.h, hot = !dis && MFUI.mx >= x && MFUI.mx <= x + w && MFUI.my >= y && MFUI.my <= y + h;
+    g.save(); g.shadowColor = hot ? 'rgba(255,205,100,0.9)' : 'rgba(10,4,8,0.7)'; g.shadowBlur = hot ? 12 : 7; g.shadowOffsetY = hot ? 0 : 2; tagShape(g, x, y, w, h); g.fillStyle = dis ? '#6b5560' : rimOf(g, y, h); g.fill(); g.restore();
+    tagShape(g, x + 3, y + 2, w - 6, h - 4); g.fillStyle = hot ? '#4a2a34' : ENAMEL; g.fill();
+    say(g, '◆' + cost, x + w / 2, y + h / 2 + 1, w < 60 ? 13 : 17, shut ? '#9c8b8f' : dear ? '#ff8a78' : '#FFD54A');
     registerButton({ x: x, y: y, w: w, h: h, disabled: dis, tooltip: tr('Acheter une carte') + ' (' + name + ')\n' + (full ? tr('Main pleine') : !left ? tr('Pioche vide') : dear ? tr("Pas assez d'or") : tr('Le prix monte à chaque achat')),
       action: () => { if (Tutorial.refuses('draw', pile)) return; order({ k: 'draw', pile: pile }, (r) => { if (r.ok) Sound.select(); else refuse(tr(r.why)); }); } });
   }
   let lastDraw = 0;
   function draw(g, W, H) {
     const p = player(), c = p.cards, now = performance.now(), dt = Math.min(0.05, (now - lastDraw) / 1000), L = measure(W, H); lastDraw = now;
-    drawPile(g, 'terre', 14, L); drawPile(g, 'ciel', 14 + L.pw + (L.narrow ? 8 : 14), L);
+    for (const pile of CARD_PILES) drawPile(g, pile, L);
     const under = reading(), over = under || (!grab ? cardAt(MFUI.mx, MFUI.my) : null); document.body.classList.toggle('is-reading', !!under); if (!hoverUid) noteAt = now; hoverUid = over ? over.uid : 0;
     for (const uid of pos.keys()) if (!handCard(p, uid)) pos.delete(uid);
     let hovered = null, dragged = null;
