@@ -5044,6 +5044,7 @@
     "Votre nom à lui donner : {0}": "Your name to give them: {0}",
     "Votre partie en cours s’arrêtera si vous jouez avec cet ami.": "Your current game will end if you play with this friend.",
     "Vous avez atteint le nombre maximum d'amis.": "You have reached the maximum number of friends.",
+    "Profil, amis et compte": "Profile, friends and account",
     /* DICT_EN_END */
   });
 
@@ -9995,6 +9996,7 @@
     "Votre nom à lui donner : {0}": "告诉对方你的名字：{0}",
     "Votre partie en cours s’arrêtera si vous jouez avec cet ami.": "如果你和这位好友一起玩，当前对局将会结束。",
     "Vous avez atteint le nombre maximum d'amis.": "你的好友数已达上限。",
+    "Profil, amis et compte": "个人资料、好友和账号",
     /* DICT_ZH_END */
   });
 

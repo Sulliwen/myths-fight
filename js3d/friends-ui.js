@@ -1,6 +1,6 @@
 /* =====================================================================
  * Myths Fight 3D — friends-ui.js
- * « Vos amis » (docs/26): the page, the plate of the main menu, the friends to invite in the online lobby and in a room, and the invitation that shows over the menus. What is known of them is in js/friends.js.
+ * « Vos amis » (docs/26): the page, the friends to invite in the online lobby and in a room, and the invitation that shows over the menus. What is known of them is in js/friends.js.
  * Shown by js/menu-ui.js (screen 'amis'), which sends here the actions 'fr-…'. News arrives every few seconds: only the pieces marked data-fr-part are drawn again, so that nobody loses what they are typing.
  * ===================================================================== */
 const FriendsUI = (function () {
@@ -31,10 +31,14 @@ const FriendsUI = (function () {
   const waits = () => `<p role="status">${esc(MFFriends.failed() ? tr('Impossible de joindre le serveur.') : tr('Chargement…'))}</p>`;
   const go = (text) => `<button type="button" class="mfm-second" data-act="fr-open">${SIGN}${esc(text)}</button>`;
 
+  /* In a few words, for the portrait of the main menu. `asks`: how many wait for an answer. */
+  function state() {
+    const o = MFFriends.get(), n = o.asks.length, on = o.friends.filter((f) => f.on).length;
+    return { asks: n, text: !MFFriends.known() ? '' : n ? (n > 1 ? fill(tr('{0} demandes'), n) : tr('1 demande')) : on ? fill(tr('{0} en ligne'), on) : o.friends.length ? tr('Personne en ligne') : '' };
+  }
+
   /* --- Pieces drawn again when something changes --- */
   const PARTS = {
-    state: () => { const o = MFFriends.get(), n = o.asks.length, on = o.friends.filter((f) => f.on).length;
-      return `<small${n ? ' class="has-dot"' : ''}>${esc(!MFFriends.known() ? tr('Jouer ensemble') : n ? (n > 1 ? fill(tr('{0} demandes'), n) : tr('1 demande')) : on ? fill(tr('{0} en ligne'), on) : o.friends.length ? tr('Personne en ligne') : tr('Jouer ensemble'))}</small>`; },
     said: () => `<p class="${bad ? 'is-bad' : ''}" role="status">${esc(said)}</p>`,
     asks: () => { const o = MFFriends.get();
       return (o.asks.length ? `<h2>${esc(tr('Demandes reçues'))}</h2>${list(o.asks.map((p) => row(p, tr('Veut être votre ami'), key('fr-yes', p.name, fill(tr('Accepter {0}'), p.name), CHECK, 'is-go') + key('fr-no', p.name, fill(tr('Refuser {0}'), p.name), CROSS))).join(''))}` : '')
@@ -51,8 +55,9 @@ const FriendsUI = (function () {
     pick: () => { const l = sorted(); if (!code || !l.length) return '';
       return `<button type="button" class="mfm-second mfo-open" data-act="fr-pick" aria-expanded="${open}" data-tip="${esc(tr('Inviter un ami'))}" aria-label="${esc(tr('Inviter un ami'))}">${SIGN}</button>${open ? list(l.map((f) => friend(f)).join('')) : ''}`; },
   };
-  const part = (id, tag) => `<${tag || 'div'} class="mfo-${id}" data-fr-part="${id}">${PARTS[id]()}</${tag || 'div'}>`;
+  const part = (id) => `<div class="mfo-${id}" data-fr-part="${id}">${PARTS[id]()}</div>`;
   function draw() {
+    MeUI.update();
     document.querySelectorAll('[data-fr-part]').forEach((e) => {
       const html = PARTS[e.dataset.frPart](); if (e.frWas === html || (e.frWas === undefined && e.innerHTML === html)) return;
       const a = e.contains(document.activeElement) ? document.activeElement.dataset : null, top = (e.querySelector('.mfo-list') || {}).scrollTop || 0; e.innerHTML = e.frWas = html;
@@ -112,10 +117,8 @@ const FriendsUI = (function () {
       if (!r && queue.length) { queue = []; draw(); }
       call();
     },
-    open: function (mode) { from = ['profil', 'multi'].indexOf(mode) >= 0 ? mode : 'menu'; said = ''; sure = ''; MFFriends.look(); }, from: () => from,
-    plate: () => (MFFriends.available() ? `<button type="button" class="mfm-join" data-act="fr-open">${SIGN}<span><b>${esc(tr('Amis'))}</b>${part('state', 'span')}</span></button>` : ''),
-    link: () => (MFFriends.available() ? `<button type="button" class="mfm-tosky" data-act="fr-open" title="${esc(tr('Vos amis'))}" aria-label="${esc(tr('Vos amis'))}">${SIGN}</button>` : ''),
-    button: () => (MFFriends.available() ? `<button type="button" class="mff-go" data-act="fr-open" title="${esc(tr('Vos amis'))}" aria-label="${esc(tr('Vos amis'))}">${SIGN}</button>` : ''),
+    open: function (mode) { from = mode === 'multi' ? mode : 'menu'; said = ''; sure = ''; MFFriends.look(); }, from: () => from,
+    state: state,
     lobby: () => (MFAccount.available() ? `<section class="mfm-panel mfo-panel"><h2>${esc(tr('Inviter un ami'))}</h2>${part('lobby')}</section>` : ''),
     /* `full`: every place is taken. */
     pick: (full) => (full || !MFFriends.available() ? '' : part('pick')),
@@ -130,7 +133,7 @@ const FriendsUI = (function () {
     },
     page: function () {
       const name = MFAccount.name(), head = `<div class="mfm-bg"><img src="assets/ui/menus/bg-compte.jpg" alt="" draggable="false"></div><div class="mfm-page"><header class="mfm-head">${MFMenu.nav()}<h1>${esc(tr('Vos amis'))}</h1></header><main class="mff">`;
-      if (!name) return head + `<section class="mfm-panel">${PARTS.lobby()}</section></main></div>`;
+      if (!name) return head.replace('class="mff"', 'class="mff is-alone"') + `<section class="mfm-panel">${PARTS.lobby()}</section></main></div>`;
       return head + `<section class="mfm-panel mfo-ask"><h2>${esc(tr('Ajouter un ami'))}</h2><form class="mfo-add" novalidate><label for="mfo-name">${esc(tr('Son nom de joueur'))}</label><div><input type="text" id="mfo-name" data-act="fr-name" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(typed)}"><button class="mfm-play" title="${esc(tr('Envoyer la demande'))}" aria-label="${esc(tr('Envoyer la demande'))}">${PLUS}</button></div></form>${part('said')}`
         + `<p>${fill(esc(tr('Votre nom à lui donner : {0}')), `<b class="mfo-me">${esc(name)}</b>`)}</p>${part('asks')}<p class="is-hint">${esc(tr('Vos amis voient votre nom, votre icône, et si vous êtes en ligne ou en partie.'))}</p></section>`
         + `<section class="mfm-panel mfo-pals-box"><h2>${esc(tr('Vos amis'))}</h2>${part('pals')}</section></main></div>`;

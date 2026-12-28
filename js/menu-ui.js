@@ -95,8 +95,7 @@ const MFMenu = (function () {
     return `<button type="button" class="mfm-codex${due ? ' has-dot' : ''}${magic ? ' is-magic' : ''}"${magic ? ` style="--at:${magic}s"` : ''} data-act="codex"${due ? ` aria-label="${esc(tr('Codex, à découvrir'))}"` : ''}>${magic ? wisps() : ''}<span>${esc(tr('Codex'))}</span></button>`;
   }
 
-  const adminLink = () => (game && MFAccount.admin() ? `<button type="button" data-act="adm-open" aria-label="${esc(tr('Administration'))}">${esc(tr('Admin'))}</button>` : '');   // js3d/admin-ui.js
-  const profileLink = () => (game ? `<button type="button" data-act="profile">${esc(tr('Profil'))}</button>` : '');   // js3d/profile-ui.js
+  const portrait = () => (game ? MeUI.button() : '');   // profile, friends, account: js3d/me-ui.js
 
   const skyLink = () => (game && MFAccount.available() ? `<button type="button" class="mfm-tosky" data-act="emp-open" title="${esc(tr("Voir l'Empyrée, le classement des dieux"))}" aria-label="${esc(tr('Empyrée'))}">${paintIcon('gate')}</button>` : '');   // js3d/empyrean-ui.js
 
@@ -129,7 +128,6 @@ const MFMenu = (function () {
 
   const maker = () => '<p class="mfm-studio">Crouton Interactive</p>';   // the studio, on both main menus
 
-  const palsLink = () => (game ? FriendsUI.link() : '');   // js3d/friends-ui.js
   const toDiscover = () => MFProgress.lessonDue() || !!(game && game.news && game.news());   // the lesson on decks, or a part of them not presented yet
 
   /* --- Cards --- */
@@ -142,8 +140,8 @@ const MFMenu = (function () {
     }).join('');
     return `<div class="mfm-bg">${img('bg-home.jpg')}</div><div class="mfm-fade"></div>`
       + `<h1 class="mfm-title">Myths<br>Fight</h1><nav class="mfm-modes" aria-label="${esc(tr('Modes de jeu'))}">${cards}</nav>`
-      + `<nav class="mfm-links" aria-label="${esc(tr('Menu'))}">${adminLink()}${profileLink()}${codexLink()}<button type="button" data-act="options">${esc(tr('Options'))}</button>${langWidget()}</nav>`
-      + maker() + `<button type="button" class="mfm-switch" data-act="style" data-id="fresque" aria-label="${esc(tr('Passer au menu Fresque'))}">${paintIcon('fresco')}${esc(tr('Fresque'))}</button>` + (game ? `<div class="mfm-plates">${EmpyreanUI.plate()}${FriendsUI.plate()}${AccountUI.button()}</div>` : '');
+      + `<nav class="mfm-links" aria-label="${esc(tr('Menu'))}">${codexLink()}<button type="button" data-act="options">${esc(tr('Options'))}</button>${langWidget()}</nav>`
+      + maker() + `<button type="button" class="mfm-switch" data-act="style" data-id="fresque" aria-label="${esc(tr('Passer au menu Fresque'))}">${paintIcon('fresco')}${esc(tr('Fresque'))}</button>` + (game ? `<div class="mfm-plates">${EmpyreanUI.plate()}${AccountUI.button()}</div>` : '') + portrait();
   }
   /* « Sous quel ciel ? » is a wheel: the chosen sky at the centre, as many cards on each side. An even number of skies is completed by the first one to come. */
   const FILL = FACTION_MENU_IDS.length % 2 ? 0 : 1;
@@ -176,8 +174,8 @@ const MFMenu = (function () {
     const arena = duel ? `${levels()}<p class="mfm-note"></p>${fog()}<div class="mfm-chips">${foeChip()}${deckChip()}</div><button type="button" class="mfm-play" data-act="play">${esc(tr("Entrer dans l'Arène"))}</button>`
       : learnt ? `<p>${esc(unarmed() ? tr('Recevez votre premier deck pour défier un dieu rival.') : tr('Suivez la leçon des decks pour défier un dieu rival.'))}</p><button type="button" class="mfm-play" data-act="mode" data-id="decks">${esc(tr('Voir mes decks'))}</button>`
       : `<p>${esc(tr("Terminez l'introduction pour défier un dieu rival."))}</p><button type="button" class="mfm-play" data-act="mode" data-id="intro">${esc(tr("Commencer l'introduction"))}</button>`;
-    return `${bands}<header class="mfm-top"><h1>Myths Fight</h1><nav class="mfm-tabs" aria-label="${esc(tr('Modes de jeu'))}">${nav}</nav>`
-      + `<nav class="mfm-links" aria-label="${esc(tr('Menu'))}">${game ? AccountUI.button(true) : ''}${adminLink()}${profileLink()}${palsLink()}${skyLink()}${codexLink()}<button type="button" data-act="options">${esc(tr('Options'))}</button>${langWidget()}</nav></header>`
+    return `${bands}<header class="mfm-top"><div class="mfm-brand">${portrait()}<h1>Myths Fight</h1></div><nav class="mfm-tabs" aria-label="${esc(tr('Modes de jeu'))}">${nav}</nav>`
+      + `<nav class="mfm-links" aria-label="${esc(tr('Menu'))}">${game ? AccountUI.button(true) : ''}${skyLink()}${codexLink()}<button type="button" data-act="options">${esc(tr('Options'))}</button>${langWidget()}</nav></header>`
       + `<section class="mfm-arena"><h2></h2><p class="mfm-line"></p><div class="mfm-open">${arena}</div><p class="mfm-closed">${esc(tr('En développement'))}</p><button type="button" class="mfm-play mfm-shop" data-act="lot-sky">${esc(tr('Chez la Cartomancienne') + (unarmed() ? '' : ' : ' + price()))}</button></section>`
       + maker() + `<button type="button" class="mfm-switch" data-act="style" data-id="cartes">${paintIcon('toCards')}${esc(tr('Menu cartes'))}</button>`;
   }
@@ -574,6 +572,8 @@ const MFMenu = (function () {
   function act(name, id, el) {
     if (game && game.refuses(name, id)) return;   // lesson on decks (js3d/deck-lesson.js)
     if (name !== 'rebind') ui.rebinding = null;
+    if (name === 'me') { MeUI.toggle(); if (langOpen) { langOpen = false; built = ''; } return; }
+    if (game) MeUI.close();
     if (name === 'lang') { langOpen = !langOpen; built = ''; return; }
     langOpen = false;
     if (name === 'foe') { foeOpen = !foeOpen; paint(); return; }
@@ -687,10 +687,10 @@ const MFMenu = (function () {
       root.addEventListener('click', (e) => {
         const b = e.target.closest('[data-act]');
         if (b && (b.tagName === 'INPUT' || b.tagName === 'SELECT')) return;   // see 'input' below
-        if (b && !b.disabled && b.getAttribute('aria-disabled') !== 'true') act(b.dataset.act, b.dataset.id, b); else if (langOpen) { langOpen = false; built = ''; } else if (foeOpen) { foeOpen = false; paint(); }
+        if (b && !b.disabled && b.getAttribute('aria-disabled') !== 'true') act(b.dataset.act, b.dataset.id, b); else if (game && !e.target.closest('.mfm-me-box') && MeUI.close()) return; else if (langOpen) { langOpen = false; built = ''; } else if (foeOpen) { foeOpen = false; paint(); }
       });
       const tabName = (e) => e.target.dataset && e.target.dataset.act === 'deck-name' && e.target.dataset.id === 'tab';   // see deckTab (js3d/decks-ui.js)
-      root.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tabName(e)) MFDeckUI.named(e.target, true); });
+      root.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tabName(e)) MFDeckUI.named(e.target, true); else if (e.key === 'Escape' && game && MeUI.close(true)) e.stopPropagation(); });
       root.addEventListener('focusout', (e) => { if (tabName(e)) setTimeout(() => { if (document.activeElement !== e.target) MFDeckUI.named(e.target); }, 0); });
       root.addEventListener('input', (e) => {
         if (/^(deck|lot)-/.test(e.target.dataset.act)) { if (MFDeckUI.input(e.target, root)) redraw(); return; }
