@@ -1177,7 +1177,7 @@ const FACTIONS = {
   },
   asgard: {
     nom: 'Asgard', accent: '#9fe0ff', banner: '#cfe8ff', sanctuaire: 'Valhalla', locked: false,
-    specialty: { nom: "Peuple sans peur de la mort", desc: "Tuée au corps à corps, une créature rend un dernier coup à celle qui l'abat.", lastBlow: true },   // docs/05, « à équilibrer »
+    specialty: { nom: "Peuple sans peur de la mort", desc: "Ses créatures mortelles, aux rangs I et II, font {0} % de dégâts d'attaque en plus. Tuée au corps à corps, une créature rend un dernier coup à celle qui l'abat.", lastBlow: true, brawn: 0.2, brawnTo: 2 },   // docs/05, « à équilibrer »
     powers: [{ id: 'thorfall', nom: 'Marteau de Thor', cost: 60, cooldown: 12, radius: 34, dmg: 36, unlock: 0, behavior: 'thorfall', up: { dmgStep: 0.35 }, desc: "Le marteau tombe du ciel : il blesse et étourdit 1 s les ennemis touchés, reste planté 3 s en foudroyant autour de lui, puis remonte." },
       // Second and third ranks of the wonder of Mjöllnir (docs/05), like Zeus' Storm and Tempest.
       { id: 'thorchain', nom: 'Foudre de Mjöllnir', cost: 110, cooldown: 35, radius: 34, dmg: 60, unlock: 700, wonder: 0, rank: 2, behavior: 'thorchain', up: { dmgStep: 0.5 }, desc: "Le marteau tombe du ciel et étourdit. Planté 3 s, il lance une foudre plus forte, qui saute d'ennemi en ennemi, jusqu'à cinq fois." },
@@ -1576,9 +1576,10 @@ function resolveGauges(c, rank, caps) {
 }
 
 /* Calcul des stats finales : base × rang (docs/03). `rank` : 1..7, ou un palier historique (son premier rang). */
-function computeStats(cid, rank) {
+/* plain: without the strength of its people (docs/05), as in the trials of the gods and the introduction. */
+function computeStats(cid, rank, plain) {
   const c = CREATURES[cid];
-  const m = RANK_MULT[rankNum(rank)];
+  const m = RANK_MULT[rankNum(rank)], S = (FACTIONS[c.faction] || {}).specialty, brawn = !plain && S && S.brawn && rankNum(rank) <= S.brawnTo ? 1 + S.brawn : 1;
   // base effective = base de lignée + override PAR RANG éventuel (rankBase[rank]). Permet à une lignée d'ajuster
   // ses stats par rang (ex. Hoplite d'Olympe : armure 'plaque' au Légendaire ; Serpent : meleeImpactFrac par rang),
   // voire de changer de profil de combat. La méta projectile (projKind/projColor/projWindup) peut aussi y être surchargée.
@@ -1590,7 +1591,7 @@ function computeStats(cid, rank) {
   const gauges = resolveGauges(c, rank, capacites);
   return {
     hp: Math.round(eb.hp * m),
-    dmg: Math.round(eb.dmg * m),
+    dmg: Math.round(eb.dmg * m * brawn),
     range: eb.range,
     speed: eb.speed,
     atkSpeed: eb.atkSpeed,
@@ -1649,7 +1650,7 @@ function demeureParams(cid, rank) {
 }
 
 /* The specialty of a people, in one sentence (docs/05). */
-function specialtyText(faction) { const s = FACTIONS[faction].specialty; return tr(s.desc).replace('{0}', Math.round(100 * (s.evolve || s.solid || s.zeal || 0))); }
+function specialtyText(faction) { const s = FACTIONS[faction].specialty; return tr(s.desc).replace('{0}', Math.round(100 * (s.evolve || s.solid || s.zeal || s.brawn || 0))); }
 
 /* Stats d'une TOUR à un rang donné, améliorations comprises (docs/04 §2). */
 function towerScale(rank) { return 1 + CFG.tower.scaleStep * (rankNum(rank) - 1); }

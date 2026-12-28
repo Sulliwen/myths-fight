@@ -2139,7 +2139,7 @@ function boostStats(st, statUp, artefacts) {
 }
 /* Stats of the creature a dwelling sends out: its rank, the upgrades bought, the artefacts of its lineage (BEFORE hp/maxHp are fixed). Also read by the HUD. */
 function recruitStats(world, b, artefacts) {
-  const rank = rankNum(b.rankNum || b.rank), p = ownerOf(world, b), ids = p.trees ? bornSkills(p, b.creatureId, rank) : null, st = boostStats(computeStats(b.creatureId, rank), b.statUp, artefacts || artefactsOf(world, b.side, b.creatureId));
+  const rank = rankNum(b.rankNum || b.rank), p = ownerOf(world, b), ids = p.trees ? bornSkills(p, b.creatureId, rank) : null, st = boostStats(computeStats(b.creatureId, rank, !fullGame(world)), b.statUp, artefacts || artefactsOf(world, b.side, b.creatureId));
   return ids ? skillStats(st, b.creatureId, ids) : st;
 }
 /* --- Vagues --- */
@@ -2287,7 +2287,7 @@ function recomputeLiveUnits(world) {
   for (const u of world.units) {
     if (u.dead || u.hp <= 0 || !u.creatureId) continue;
     if (u.furyBase) endFury(u);   // le profil normal d'abord, sinon la fin de la fureur rendrait les anciens chiffres
-    const st = computeStats(u.creatureId, u.rankNum || u.rank);
+    const st = computeStats(u.creatureId, u.rankNum || u.rank, !fullGame(world));
     boostStats(st, u.statUp, u.artefacts); if (u.skills) skillStats(st, u.creatureId, u.skills);   // améliorations de demeure, artefacts et compétences, à l'identique du spawn
     const frac = u.maxHp > 0 ? u.hp / u.maxHp : 1;   // conserve le pourcentage de vie courant
     u.maxHp = Math.round(st.hp);
