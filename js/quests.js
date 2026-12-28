@@ -43,6 +43,8 @@ const MFQuests = (function () {
     has: has, find: function (id, piece) { if (!s[id].open || has(id, piece)) return false; s[id].found.push(piece); save(); return true; },
     /* A lesson of the temple, learnt. */
     learn: function (id, piece) { const g = QUESTS[id].pieces.find((p) => p.id === piece); if (!s[id].open || !g || got(id, g)) return false; s[id][g.stat] = g.n; save(); return true; },
+    /* Alpha: the whole quest at once, for those that are played in the Arena (QuickQuests). */
+    finish: function (id) { if (!s[id].open) return false; if (QUESTS[id].goddesses) { if (!this.wants(id)) return false; this.apple(id); return true; } if (QUESTS[id].pieces.every((g) => got(id, g))) return false; for (const g of QUESTS[id].pieces) s[id][g.stat] = g.n; save(); return true; },
     /* The end of a game: `tally` is what the player did in it (makePlayer, js/sim.js). Returns the pieces it completed. */
     record: function (id, tally) {
       const won = []; if (!s[id].open || QUESTS[id].lessons) return won;   // lessons are learnt, not won
@@ -55,3 +57,11 @@ const MFQuests = (function () {
     },
   };
 })();
+/* Alpha (ALPHA.quickQuests, docs/20 « Finir une quête d'un clic »): words that can be clicked. attrs: what makes a paragraph such a one ; tip: what the click does. Look: .mfq (assets/ui/menus/menus.css) ; keyboard: js/menu-ui.js. */
+const QuickQuests = {
+  attrs: (act, id, tip) => (ALPHA.quickQuests && id ? ` class="mfq" role="button" tabindex="0" data-act="${act}" data-id="${id}" title="${tip}"` : ''),
+  /* What a teacher says. id: the order given to the place by a click (LessonPlaces) ; none: words only. */
+  say: (html, id) => `<p aria-live="polite"${QuickQuests.attrs('tem', id, id === 'quick' ? tr('Cliquez pour terminer la leçon') : tr('Cliquez pour continuer'))}>${html}</p>`,
+  /* The sheet of a lesson learnt: its button does the same, for the keyboard. */
+  sheet: () => (ALPHA.quickQuests ? '<div class="mtp-sheet" data-act="tem" data-id="court">' : '<div class="mtp-sheet">'),
+};

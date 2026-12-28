@@ -595,6 +595,7 @@ const MFMenu = (function () {
     else if (name === 'judge' || name === 'judge-give') { if (Judgement3D.act(name, id)) redraw(); }
     else if (name === 'trial-sky') { if (Trials3D.view(id)) redraw(); }
     else if (name === 'place') { const [where, quest] = id.split('.'), place = LessonPlaces.of(where); if (!place) return; if (place.choose) place.choose(quest); Sound.select(); ui.mode = where; }
+    else if (name === 'quest-end') { if (ALPHA.quickQuests && MFQuests.finish(id)) { Sound.quest('won'); redraw(); } }   // alpha: QuickQuests, js/quests.js
     else if (name === 'tem') LessonPlaces.of(ui.mode).act(id);
     else if (name === 'trial') { const at = id.split('.'); game.trial(at[0], +at[1]); }
     else if (name === 'deck-lesson') game.deckLesson();
@@ -686,6 +687,7 @@ const MFMenu = (function () {
       root.addEventListener('contextmenu', (e) => { e.preventDefault(); if (['faction', 'sandbox', 'multi', 'options', 'codex', 'codextext', 'decks', 'collection', 'lignee', 'lots', 'defis', ...LessonPlaces.ids, 'compte', 'profil', 'empyree', 'amis', 'admin'].indexOf(ui.mode) >= 0 && !(game && game.refuses('back'))) goBack(); });
       root.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.classList.contains('mfo-add')) FriendsUI.submit(); else AccountUI.submit(); });   // the only forms are those of the account and of the friends
       root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.closest('.mfa, .mfo-add')) e.stopPropagation(); });   // there, Enter sends the form
+      root.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('mfq')) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) e.target.click(); } });   // words that are clicked (QuickQuests) are not buttons
       root.addEventListener('click', (e) => {
         const b = e.target.closest('[data-act]');
         if (b && (b.tagName === 'INPUT' || b.tagName === 'SELECT')) return;   // see 'input' below

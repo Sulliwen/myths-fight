@@ -117,7 +117,7 @@ const Trials3D = (function () {
   function scene(held) {
     spoken = 0; speaker = MFQuests.waiting() || speaker; viewed = skyOf(QUESTS[speaker].trial);
     return `<div class="mfm-bg"><img src="assets/ui/menus/bg-${skyNow()}.jpg" alt="" draggable="false"></div><div class="mfm-fade"></div><i class="mfm-shade"></i><div class="mfm-page"><main class="mfm-scene is-${speaker}"><img src="${S().face()}" alt="" draggable="false">`
-      + `<section><h1>${esc(S().who())}</h1><p aria-live="polite">${esc(S().lines[0](held))}</p><footer><span aria-hidden="true">${dots()}</span><button type="button" class="mfm-play" data-act="athena">${esc(label())}</button></footer></section></main></div>`;
+      + `<section><h1>${esc(S().who())}</h1><p aria-live="polite"${QuickQuests.attrs('athena', speaker, tr('Cliquez pour continuer'))}>${esc(S().lines[0](held))}</p><footer><span aria-hidden="true">${dots()}</span><button type="button" class="mfm-play" data-act="athena">${esc(label())}</button></footer></section></main></div>`;
   }
   /* Her next line, in place. False once she has said everything. */
   function say(stage) {
@@ -126,16 +126,17 @@ const Trials3D = (function () {
     stage.querySelector('.mfm-scene footer span').innerHTML = dots(); stage.querySelector('.mfm-scene button').textContent = label(); return true;
   }
   const oarGift = () => fill(tr("Votre rame est prête. Plantée, elle brise les vagues, qui emportent les troupes de Poséidon tout autour. Entre deux vagues, faites-la porter plus loin. Vous avez aussi {0} or de plus au départ."), QUESTS.rame.gold);
+  const ends = (id) => QuickQuests.attrs('quest-end', id, tr('Cliquez pour terminer la quête'));   // alpha
   function oarQuest() {
     const got = MFQuests.count('rame') > 0, first = unveiled; unveiled = false;
-    return `<section class="mfm-quest is-one${first ? ' is-new' : ''}"><img src="${SEER}" alt="" draggable="false"><div><h2>${esc(tr("La Rame d'Ulysse"))}</h2><p>${esc(got ? oarGift() : tr("« Portez-la là où nul ne sait ce que c'est. »"))}</p></div>`
+    return `<section class="mfm-quest is-one${first ? ' is-new' : ''}"><img src="${SEER}" alt="" draggable="false"><div><h2>${esc(tr("La Rame d'Ulysse"))}</h2><p${got ? '' : ends('rame')}>${esc(got ? oarGift() : tr("« Portez-la là où nul ne sait ce que c'est. »"))}</p></div>`
       + `<ul><li${got ? ' class="is-done"' : ''}><b>${esc(got ? tr('Elle vous attend contre Poséidon') : tr("Elle est dans L'Arène, près de votre Sanctuaire"))}</b><span>${esc(got ? tr('Trouvée') : tr("Confiez-la à une créature : elle marche sans se battre, et Hermès, qui protège les voyageurs, réduit de moitié les coups reçus. Si elle meurt, la rame revient au Sanctuaire. Plantez-la avant : une autre qui passe pourra la saisir."))}</span></li></ul></section>`;
   }
   /* « Le Jugement », against Eris (js3d/judgement3d.js): the apple to win, then the goddess who has it. */
   function appleQuest() {
     const id = MFQuests.pick('jugement'), W = id && Judgement3D.who(id), first = unveiled, again = id && MFQuests.wants('jugement');
     unveiled = false; const face = !id ? `<img src="${powerArt(FACTIONS.olympe.powers.find((pw) => pw.id === 'discorde'))}" alt="" draggable="false">` : `<span class="mfj-face">${W.face}</span>`;
-    return `<section class="mfm-quest is-one is-apple${first ? ' is-new' : ''}">${face}<div><h2>${esc(tr('Le Jugement'))}</h2><p>${esc(id ? W.gives() + ' ' + fill(tr("L'or de la pomme : {0} au départ."), QUESTS.jugement.gold) : tr("Éris s'ennuie, et ses pommes ne tombent pas toujours où elle voudrait. Retournez vous battre dans L'Arène."))}</p></div>`
+    return `<section class="mfm-quest is-one is-apple${first ? ' is-new' : ''}">${face}<div><h2>${esc(tr('Le Jugement'))}</h2><p${MFQuests.wants('jugement') ? ends('jugement') : ''}>${esc(id ? W.gives() + ' ' + fill(tr("L'or de la pomme : {0} au départ."), QUESTS.jugement.gold) : tr("Éris s'ennuie, et ses pommes ne tombent pas toujours où elle voudrait. Retournez vous battre dans L'Arène."))}</p></div>`
       + `<ul><li><b>${esc(id ? fill(tr('{0} combat avec vous'), W.name()) : tr('Une pomme d\'or, « à la plus belle »'))}</b><span>${esc(id ? Judgement3D.others(id).map((k) => Judgement3D.who(k).spite()).join(' ') + (again ? ' ' + tr("Pour changer d'avis, regagnez la pomme dans L'Arène.") : '') : tr('Elle tombera au milieu de la route. Tenez le cercle quelques secondes sans ennemi, et elle est à vous.'))}</span></li></ul></section>`;
   }
   /* The quests with lessons: their name, what is said while lessons remain, and once all are learnt. Then the places where they are taught: who speaks there, what stays open, the way in. */

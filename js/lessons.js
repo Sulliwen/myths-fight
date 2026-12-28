@@ -173,5 +173,7 @@ const LESSON_RULES = {
 /* rng: a function that gives numbers from 0 to 1. */
 function startLesson(id, rng) { const L = { id: id, done: false, word: null }; LESSON_RULES[id].start(L, LESSONS[id], rng); return L; }
 function stepLesson(L, dt) { if (!L.done) LESSON_RULES[L.id].step(L, LESSONS[L.id], dt); }
+/* Alpha (QuickQuests, js/quests.js): learnt at once, without playing. end: what a lesson leaves behind, if it shows. */
+function endLesson(L) { const R = LESSON_RULES[L.id]; if (R.end) R.end(L, LESSONS[L.id]); L.done = true; }
 /* What it did ('' = nothing). */
 function actLesson(L, what, id) { return L.done ? '' : LESSON_RULES[L.id].act(L, LESSONS[L.id], what, id); }

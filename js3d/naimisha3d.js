@@ -63,6 +63,8 @@ const Naimisha3D = (function () {
   function begin() { L = startLesson(at, rng); phase = 'play'; }
   function sheet() { phase = 'sheet'; }
   /* The lesson is won at its last gesture, whatever the player does next. */
+  /* Alpha: a click on the words of the teacher (QuickQuests, js/quests.js). */
+  function quick() { if (!ALPHA.quickQuests || phase !== 'intro' && phase !== 'play') return; if (!L) begin(); endLesson(L); finish(); }
   function finish() { phase = 'done'; drop(); Sound.quest(MFQuests.learn(QUEST, at) ? 'won' : 'open'); }
 
   /* --- The page --- */
@@ -80,12 +82,12 @@ const Naimisha3D = (function () {
   const FLOW = 1.5;   // the flow at the end of its gauge
   function trialButton() { const l = trialsOf(SKY), i = l.findIndex((D) => D.id === QUESTS[QUEST].trial); return MFCollection.trialOpen(SKY, i) ? `<button type="button" class="mfm-play" data-act="trial" data-id="${SKY}.${i}">${esc(tr('Défier Agni'))}</button>` : ''; }
   function panel() {
-    const n = MFQuests.count(QUEST), all = ids().length, head = (x) => `<header><img src="assets/ui/menus/conteur.jpg" alt="" draggable="false"><div><small>${esc(tr('Ugrashravas, le conteur'))}</small><h2>${esc(x)}</h2></div></header>`, say = (x) => `<p aria-live="polite">${esc(x)}</p>`;
-    if (!at) return head(n ? fill(tr('{0} leçons sur {1}'), n, all) : tr('Bienvenue')) + say(n === 0 ? tr('Je raconte ici les longues histoires, pendant que brûlent les trois feux. Narada m\'a dit que ceux d\'Agni vous résistent. Apprenez à les connaître. Touchez la première leçon.') : n < all ? fill(tr('Vous apprenez vite. Prochaine leçon : « {0} ».'), NAME[nextOne()]()) : tr('Vous savez faire naître un feu, lui donner sa forme et le nourrir. Vous savez donc aussi l\'affamer. Retournez voir Agni.')) + (n === all ? trialButton() : '');
-    if (phase === 'intro') return head(NAME[at]()) + say(INTRO[at]()) + main('begin', tr('Commencer'));
-    if (phase === 'done') return head(NAME[at]()) + say(DONE[at]()) + main('sheet', tr('Continuer'));
-    if (phase === 'sheet') return head(tr('Leçon apprise')) + `<div class="mtp-sheet"><h3>${esc(tr('Face à Agni'))}</h3><p>${esc(BRINGS[at]() + ' ' + fill(tr('Et {0} or de plus au départ.'), FEATS.feux.gold))}</p><h3>${esc(tr('Ce que l\'on sait'))}</h3><p>${esc(SHEET[at][0]())}</p><h3>${esc(tr('Ce que le jeu invente'))}</h3><p>${esc(SHEET[at][1]())}</p></div>` + main('court', tr('Retour à la clairière'));
-    return head(NAME[at]()) + say(says()) + board();
+    const n = MFQuests.count(QUEST), all = ids().length, head = (x) => `<header><img src="assets/ui/menus/conteur.jpg" alt="" draggable="false"><div><small>${esc(tr('Ugrashravas, le conteur'))}</small><h2>${esc(x)}</h2></div></header>`, say = (x, id) => QuickQuests.say(esc(x), id);
+    if (!at) return head(n ? fill(tr('{0} leçons sur {1}'), n, all) : tr('Bienvenue')) + say(n === 0 ? tr('Je raconte ici les longues histoires, pendant que brûlent les trois feux. Narada m\'a dit que ceux d\'Agni vous résistent. Apprenez à les connaître. Touchez la première leçon.') : n < all ? fill(tr('Vous apprenez vite. Prochaine leçon : « {0} ».'), NAME[nextOne()]()) : tr('Vous savez faire naître un feu, lui donner sa forme et le nourrir. Vous savez donc aussi l\'affamer. Retournez voir Agni.'), n < all ? 'go:' + nextOne() : '') + (n === all ? trialButton() : '');
+    if (phase === 'intro') return head(NAME[at]()) + say(INTRO[at](), 'quick') + main('begin', tr('Commencer'));
+    if (phase === 'done') return head(NAME[at]()) + say(DONE[at](), 'sheet') + main('sheet', tr('Continuer'));
+    if (phase === 'sheet') return head(tr('Leçon apprise')) + QuickQuests.sheet() + `<h3>${esc(tr('Face à Agni'))}</h3><p>${esc(BRINGS[at]() + ' ' + fill(tr('Et {0} or de plus au départ.'), FEATS.feux.gold))}</p><h3>${esc(tr('Ce que l\'on sait'))}</h3><p>${esc(SHEET[at][0]())}</p><h3>${esc(tr('Ce que le jeu invente'))}</h3><p>${esc(SHEET[at][1]())}</p></div>` + main('court', tr('Retour à la clairière'));
+    return head(NAME[at]()) + say(says(), 'quick') + board();
   }
   const sig = () => [at, phase, MFI18N.getLang(), MFQuests.count(QUEST), L ? [L.word && L.word.n, L.phase, L.r, L.n].join() : ''].join('|');
   function render() {
@@ -98,7 +100,7 @@ const Naimisha3D = (function () {
   function painted(stage) { pageEl = stage.querySelector('.mtp'); if (ready) pageEl.classList.add('is-ready'); render(); }
   function act(cmd) {
     if (!ready) return; const [name, id] = cmd.split(':');
-    if (name === 'go') { if (go(id)) Sound.select(); } else if (name === 'begin') { begin(); Sound.select(); } else if (name === 'court') { court(); Sound.select(); } else if (name === 'sheet') { sheet(); Sound.select(); }
+    if (name === 'go') { if (go(id)) Sound.select(); } else if (name === 'begin') { begin(); Sound.select(); } else if (name === 'court') { court(); Sound.select(); } else if (name === 'quick') quick(); else if (name === 'sheet') { sheet(); Sound.select(); }
     render();
   }
   function back() { Sound.select(); if (at) { court(); render(); } else MFUI.mode = 'defis'; }

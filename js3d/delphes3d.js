@@ -55,6 +55,8 @@ const Delphes3D = (function () {
   const rng = () => Math.random();
   const whole = () => home().length >= QUESTS[QUEST].finds.length;   // the Aegis is found: the round can be played again, for the fun of it, with its three pieces hidden anew
   function begin() { L = startLesson(at, rng); phase = 'play'; resumed = true; if (at === 'ronde') { LESSON_RULES.ronde.spread(L, LESSONS.ronde, whole() ? [] : home()); Ronde3D.reset(); her.g.position.set(...LESSON_RULES.ronde.spot(L, LESSONS.ronde)); } }
+  /* Alpha: a click on the words of the teacher (QuickQuests, js/quests.js). */
+  function quick() { if (!ALPHA.quickQuests || phase !== 'intro' && phase !== 'play') return; if (!L) begin(); resumed = true; endLesson(L); hand = null; if (at === 'ronde') for (const id of QUESTS[QUEST].finds) MFQuests.find(QUEST, id); finish(); }
   function finish() { phase = 'sheet'; if (at === 'ronde') { Sound.quest('won'); return; } const first = MFQuests.learn(QUEST, at); Sound.quest(first ? 'won' : 'open'); }
 
   /* --- The page --- */
@@ -80,12 +82,12 @@ const Delphes3D = (function () {
   function trialButton() { const l = trialsOf(SKY), i = l.findIndex((D) => D.id === QUESTS[QUEST].trial); return MFCollection.trialOpen(SKY, i) ? `<button type="button" class="mfm-play" data-act="trial" data-id="${SKY}.${i}">${esc(tr('Défier Zeus'))}</button>` : ''; }
   const says = () => { if (at === 'ronde') return Ronde3D.says(L); const w = L.word, s = w && WORD[at][w.k]; return s ? s(w) : PLAY[at](); };
   function panel() {
-    const n = MFQuests.count(QUEST), all = ids().length, head = (t) => `<header><img src="assets/ui/menus/athena.jpg" alt="" draggable="false"><div><small>${esc(tr('Athéna'))}</small><h2>${esc(t)}</h2></div></header>`, say = (t) => `<p aria-live="polite">${esc(tie(t))}</p>`;
-    if (!at) return head(n ? fill(tr('{0} leçons sur {1}'), n, all) : tr('Bienvenue')) + say(n === 0 && !home().length ? tr('J\'ai caché mon bouclier ici, à Delphes, en trois morceaux. Mon père surveille d\'en haut. Pour les récupérer, on m\'a envoyé un garde : le stagiaire.') : n < all ? (open(nextOne()) ? fill(n ? tr('Vous apprenez vite. Prochaine leçon : « {0} ».') : tr('Première leçon : « {0} ».'), NAME[nextOne()]()) : fill(tr('Pour la leçon suivante, il manque {0}. Le stagiaire attend vos ordres.'), Ronde3D.PIECE[nextOne()]())) : tr('L\'Égide est complète, et vous savez la tenir. Allez rendre sa foudre à mon père.')) + (n === all ? trialButton() : '');
-    if (phase === 'intro') return head(NAME[at]()) + say(INTRO[at]()) + main('begin', tr('Commencer'));
-    if (phase === 'sheet') return head(at === 'ronde' ? tr('L\'Égide retrouvée') : tr('Leçon apprise')) + `<div class="mtp-sheet">${at === 'ronde' ? '' : `<h3>${esc(tr('Face à Zeus'))}</h3>`}<p>${esc(BRINGS[at]() + (at === 'ronde' ? '' : ' ' + fill(tr('Et {0} or de plus au départ.'), FEATS.renvoi.gold)))}</p><h3>${esc(tr('Ce que l\'on sait'))}</h3><p>${esc(SHEET[at][0]())}</p><h3>${esc(tr('Ce que le jeu invente'))}</h3><p>${esc(SHEET[at][1]())}</p></div>` + main('court', tr('Retour au sanctuaire'));
-    if (!resumed) return head(NAME[at]()) + say(says()) + main('again', tr('Recommencer'));
-    return head(NAME[at]()) + say(says()) + (L.done ? '' : board());
+    const n = MFQuests.count(QUEST), all = ids().length, head = (t) => `<header><img src="assets/ui/menus/athena.jpg" alt="" draggable="false"><div><small>${esc(tr('Athéna'))}</small><h2>${esc(t)}</h2></div></header>`, say = (t, id) => QuickQuests.say(esc(tie(t)), id);
+    if (!at) return head(n ? fill(tr('{0} leçons sur {1}'), n, all) : tr('Bienvenue')) + say(n === 0 && !home().length ? tr('J\'ai caché mon bouclier ici, à Delphes, en trois morceaux. Mon père surveille d\'en haut. Pour les récupérer, on m\'a envoyé un garde : le stagiaire.') : n < all ? (open(nextOne()) ? fill(n ? tr('Vous apprenez vite. Prochaine leçon : « {0} ».') : tr('Première leçon : « {0} ».'), NAME[nextOne()]()) : fill(tr('Pour la leçon suivante, il manque {0}. Le stagiaire attend vos ordres.'), Ronde3D.PIECE[nextOne()]())) : tr('L\'Égide est complète, et vous savez la tenir. Allez rendre sa foudre à mon père.'), n < all ? 'go:' + (open(nextOne()) ? nextOne() : 'ronde') : '') + (n === all ? trialButton() : '');
+    if (phase === 'intro') return head(NAME[at]()) + say(INTRO[at](), 'quick') + main('begin', tr('Commencer'));
+    if (phase === 'sheet') return head(at === 'ronde' ? tr('L\'Égide retrouvée') : tr('Leçon apprise')) + QuickQuests.sheet() + `${at === 'ronde' ? '' : `<h3>${esc(tr('Face à Zeus'))}</h3>`}<p>${esc(BRINGS[at]() + (at === 'ronde' ? '' : ' ' + fill(tr('Et {0} or de plus au départ.'), FEATS.renvoi.gold)))}</p><h3>${esc(tr('Ce que l\'on sait'))}</h3><p>${esc(SHEET[at][0]())}</p><h3>${esc(tr('Ce que le jeu invente'))}</h3><p>${esc(SHEET[at][1]())}</p></div>` + main('court', tr('Retour au sanctuaire'));
+    if (!resumed) return head(NAME[at]()) + say(says(), 'quick') + main('again', tr('Recommencer'));
+    return head(NAME[at]()) + say(says(), 'quick') + (L.done ? '' : board());
   }
   const sig = () => [at, phase, resumed, MFI18N.getLang(), MFQuests.count(QUEST), L ? [L.word && L.word.n, L.good, L.row, at === 'reflet' && L.round, L.near, L.done, at === 'ronde' && [L.god, L.body, L.hold, L.goal, L.eyes, Object.keys(L.seen).join('.'), Object.keys(L.items).join('.')].join()].join() : ''].join('|');
   function render() {
@@ -98,7 +100,7 @@ const Delphes3D = (function () {
   function painted(stage) { pageEl = stage.querySelector('.mtp'); if (ready) pageEl.classList.add('is-ready'); render(); }
   function act(cmd) {
     if (!ready) return; const [name, id] = cmd.split(':');
-    if (name === 'go') { if (go(id)) Sound.select(); } else if (name === 'begin') { begin(); Sound.select(); } else if (name === 'court') { court(); Sound.select(); } else if (name === 'again') { resumed = true; Sound.select(); }
+    if (name === 'go') { if (go(id)) Sound.select(); } else if (name === 'begin') { begin(); Sound.select(); } else if (name === 'court') { court(); Sound.select(); } else if (name === 'quick') quick(); else if (name === 'again') { resumed = true; Sound.select(); }
     else if (phase === 'play' && resumed) actLesson(L, name, id);
     render();
   }

@@ -29,6 +29,7 @@ Object.assign(LESSON_RULES, {
   /* THE THREE HEARTHS. A rope tied to a stake draws them on the ground: round for the house, square for the offerings, half-moon for the ancestors, all of the same area. First each one along its marks, then the storyteller only names a fire: where is it, and what is its shape?
      want: the fire to draw ; marked: its marks are shown ; hit: which points of the outline are drawn ; at: the last one, -1 when the rope is slack ; on: the figure under the hand, '' when it is up. */
   tracer: {
+    end(L, K) { L.drawn = K.figures.map((f) => f.id); L.on = ''; },
     start(L, K, rng) { L.r = 0; L.list = K.figures.map((f) => f.id).concat(lessonMix(rng, K.figures.map((f) => f.id))); L.drawn = []; this.next(L, K); },
     next(L, K) { L.want = L.list[L.r]; L.marked = L.r < K.figures.length; L.hit = K.shape(L.want).map(() => false); L.at = -1; L.on = ''; if (L.r === K.figures.length) L.drawn = []; }, step() {},
     act(L, K, what, id) {

@@ -2130,6 +2130,8 @@ const FEATS = {
     weapons: [['trident', 'perce'], ['disque', 'tranchant'], ['lance', 'perce'], ['arc', 'perce'], ['foudre', 'magie'], ['baton', 'contondant'], ['epee', 'tranchant'], ['hache', 'tranchant']] },
   voeu: { who: 'sva_rakshasa', rank: 4, hp: 380, hours: [26, 12, 20, 12], river: 26, bank: 60, every: 5, vows: [['riviere', 'crepuscule'], ['rive', 'crepuscule'], ['riviere', 'nuit'], ['rive', 'nuit']] },
 };
+/* Alpha version (docs/20 « Finir une quête d'un clic »). quickQuests: a click on what someone says ends the lesson, or the quest played in the Arena. Set it to false and every quest must be played again. */
+const ALPHA = { quickQuests: true };
 /* « L'Égide d'Athéna » (docs/20, js/quests.js, js/lessons-olympe.js): the quest that lets a beginner beat Zeus, learnt in Delphi. pieces: what each one asks, `n` in all, or in a single game (`best`) ; finds: lessons that wait for a piece of the Aegis (LESSONS.ronde).
  * What each one brings against him: FEATS.renvoi. « à équilibrer » */
 const QUESTS = {

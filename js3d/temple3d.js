@@ -119,6 +119,8 @@ const Temple3D = (function () {
   function finish() {
     phase = 'sheet'; const first = MFQuests.learn(QUEST, at); Sound.quest(first ? 'won' : 'open'); if (at === 'bassin') { her.linen = true; walk(her, SPOT.bassin.stand); }
   }
+  /* Alpha: a click on the words of the teacher (QuickQuests, js/quests.js). */
+  function quick() { if (!ALPHA.quickQuests || phase !== 'intro' && phase !== 'play') return; if (!L) begin(); resumed = true; endLesson(L); if (at === 'service') doors = 1; finish(); }
   /* A tap of the player inside a lesson. */
   function play(what, id) {
     const had = L.word && L.word.n, done = actLesson(L, what, id); if (!done) return;
@@ -158,12 +160,12 @@ const Temple3D = (function () {
   }
   function trialButton() { const l = trialsOf('khemet'), i = l.findIndex((D) => D.id === QUESTS[QUEST].trial); return MFCollection.trialOpen('khemet', i) ? `<button type="button" class="mfm-play" data-act="trial" data-id="khemet.${i}">${esc(about().defy())}</button>` : ''; }
   function panel() {
-    const n = MFQuests.count(QUEST), all = ids().length, head = (title) => `<header><img src="assets/ui/menus/pretre.jpg" alt="" draggable="false"><div><small>${esc(tr('Le prêtre-lecteur'))}</small><h2>${esc(title)}</h2></div></header>`, say = (t) => `<p aria-live="polite">${esc(t)}</p>`;
-    if (!at) return head(n ? fill(tr('{0} leçons sur {1}'), n, all) : tr('Bienvenue')) + say(n === 0 ? about().hello() : n < all ? fill(tr('Vous apprenez vite. Prochaine leçon : « {0} ».'), NAME[nextOne()]()) : about().done()) + (n === all ? trialButton() : '');
-    if (phase === 'intro') return head(NAME[at]()) + say(INTRO[at]()) + main('begin', tr('Commencer'));
-    if (phase === 'sheet') return head(tr('Leçon apprise')) + `<div class="mtp-sheet"><h3>${esc(about().face())}</h3><p>${esc(BRINGS[at]() + ' ' + fill(tr('Et {0} or de plus au départ.'), about().gold()))}</p><h3>${esc(tr('Ce que l\'on sait'))}</h3><p>${esc(SHEET[at][0]())}</p><h3>${esc(tr('Ce que le jeu invente'))}</h3><p>${esc(SHEET[at][1]())}</p></div>` + main('court', tr('Retour à la cour'));
-    if (!resumed) return head(NAME[at]()) + say(fault()) + main('again', at === 'bassin' || bears() ? tr('Recommencer') : at === 'service' ? tr('Revoir les gestes') : at === 'cartouche' ? tr('Relire ce nom') : tr('Continuer'));
-    return head(NAME[at]()) + say(at === 'jardin' && L.open > 0 && !L.word ? tr('Voici ce que Rê reçoit. Retenez tout.') : answer(L)) + board();
+    const n = MFQuests.count(QUEST), all = ids().length, head = (title) => `<header><img src="assets/ui/menus/pretre.jpg" alt="" draggable="false"><div><small>${esc(tr('Le prêtre-lecteur'))}</small><h2>${esc(title)}</h2></div></header>`, say = (t, id) => QuickQuests.say(esc(t), id);
+    if (!at) return head(n ? fill(tr('{0} leçons sur {1}'), n, all) : tr('Bienvenue')) + say(n === 0 ? about().hello() : n < all ? fill(tr('Vous apprenez vite. Prochaine leçon : « {0} ».'), NAME[nextOne()]()) : about().done(), n < all ? 'go:' + nextOne() : '') + (n === all ? trialButton() : '');
+    if (phase === 'intro') return head(NAME[at]()) + say(INTRO[at](), 'quick') + main('begin', tr('Commencer'));
+    if (phase === 'sheet') return head(tr('Leçon apprise')) + QuickQuests.sheet() + `<h3>${esc(about().face())}</h3><p>${esc(BRINGS[at]() + ' ' + fill(tr('Et {0} or de plus au départ.'), about().gold()))}</p><h3>${esc(tr('Ce que l\'on sait'))}</h3><p>${esc(SHEET[at][0]())}</p><h3>${esc(tr('Ce que le jeu invente'))}</h3><p>${esc(SHEET[at][1]())}</p></div>` + main('court', tr('Retour à la cour'));
+    if (!resumed) return head(NAME[at]()) + say(fault(), 'quick') + main('again', at === 'bassin' || bears() ? tr('Recommencer') : at === 'service' ? tr('Revoir les gestes') : at === 'cartouche' ? tr('Relire ce nom') : tr('Continuer'));
+    return head(NAME[at]()) + say(at === 'jardin' && L.open > 0 && !L.word ? tr('Voici ce que Rê reçoit. Retenez tout.') : answer(L), 'quick') + board();
   }
   /* What the page shows depends on this only: it is written again when it changes, never under the finger of the player. */
   const sig = () => [at, phase, resumed, MFI18N.getLang(), MFQuests.count(QUEST), L ? [!hung() && L.word && L.word.n, L.open > 0, L.got, L.wet, L.shaved, L.day > 0 || L.k > 0.5, L.good, L.at, L.show, L.round, L.turn, L.w, L.group, L.queue && L.queue.join('-'), L.hold && L.hold.join('-')].join() : ''].join('|');
@@ -181,7 +183,7 @@ const Temple3D = (function () {
   function painted(stage) { pageEl = stage.querySelector('.mtp'); if (ready) pageEl.classList.add('is-ready'); Notebook.painted(stage); render(); }
   function act(cmd) {
     if (!ready) return; const [name, id, n] = cmd.split(':'); if (name === 'book') { Notebook.act(id, n); free = null; return; }
-    if (name === 'go') { if (go(id)) Sound.select(); } else if (name === 'begin') { begin(); Sound.select(); } else if (name === 'court') { court(); Sound.select(); } else if (name === 'again') { resumed = true; Sound.select(); }
+    if (name === 'go') { if (go(id)) Sound.select(); } else if (name === 'begin') { begin(); Sound.select(); } else if (name === 'court') { court(); Sound.select(); } else if (name === 'quick') quick(); else if (name === 'again') { resumed = true; Sound.select(); }
     else if (phase === 'play' && resumed) play(name, id);
     render();
   }
