@@ -3011,7 +3011,7 @@ function codexGuide() {
 
 // Overlay des deux galeries : iframe plein écran (viewer.html, la Galerie 3D, ou art.html, la Galerie d'art) par-dessus le canvas du jeu.
 // Partagé par les deux rendus (2D/3D) — la page viewer est autonome. Au Retour : revient au Codex.
-/* target: what to show first, as a link of viewer.html ('oly_hoplite@3', 'asg_thorfall') ; from: page of the Codex to come back to, '' for its first page ; page: 'art.html' for the art gallery. */
+/* target: what to show first, as a link of viewer.html ('oly_hoplite@3', 'asg_thorfall') ; from: page of the Codex to come back to, '' for its first page, 'defis' for the trials of the gods ; page: 'art.html' for the art gallery. */
 let _galleryFrom = '', _galleryPage = 'viewer.html';
 function openBestiaireOverlay(target, from, page) {
   _galleryFrom = from || ''; _galleryPage = page || 'viewer.html';
@@ -3035,7 +3035,7 @@ function openBestiaireOverlay(target, from, page) {
   const frame = document.getElementById('mf-bestiaire-frame');
   // Rafraîchit les libellés à CHAQUE ouverture (la langue a pu changer à chaud entre deux ouvertures,
   // l'overlay étant créé une seule fois) → les deux boutons suivent la langue active.
-  frame.title = _galleryPage === 'art.html' ? tr("Galerie d'art") : tr('Galerie 3D');
+  frame.title = _galleryPage === 'art.html' ? tr("Galerie d'art") : _galleryPage === 'sheets.html' ? tr('Fiches complètes') : tr('Galerie 3D');
   const back = document.getElementById('mf-bestiaire-back');
   if (back) back.innerHTML = MFMenu.nav();
   // (re)charge le viewer à chaque ouverture (état frais)
@@ -3048,6 +3048,7 @@ function bestiaireOpen() {
   return !!ov && ov.style.display !== 'none';
 }
 const openArtGallery = () => openBestiaireOverlay('', '', 'art.html'), artGalleryOpen = () => bestiaireOpen() && _galleryPage === 'art.html';
+const openSheets = (from) => openBestiaireOverlay('', from, 'sheets.html'), sheetsOpen = () => bestiaireOpen() && _galleryPage === 'sheets.html';   // js3d/sheets-page.js
 /* The art gallery plays its own music: that of the game is silent meanwhile (js3d/art-gallery.js). */
 function galleryHush(on) { Sound.hush(on); }
 function closeBestiaireOverlay() {
@@ -3060,7 +3061,7 @@ function closeBestiaireOverlay() {
     if (frame) frame.src = 'about:blank';   // libère le contexte WebGL du viewer
   }
   // de retour à la page du Codex d'où l'on vient, sinon à son accueil, quel que soit le rendu
-  if (typeof MFUI !== 'undefined') { MFUI.mode = _galleryFrom ? 'codextext' : 'codex'; if (_galleryFrom) MFUI.codexPage = _galleryFrom; }
+  if (typeof MFUI !== 'undefined') { MFUI.mode = _galleryFrom === 'defis' ? 'defis' : _galleryFrom ? 'codextext' : 'codex'; if (MFUI.mode === 'codextext') MFUI.codexPage = _galleryFrom; }
 }
 
 /* --- Palette / direction artistique (docs/07) --- */

@@ -220,6 +220,7 @@
 .mfm-quest li { display: flex; flex-direction: column; gap: 2px; font-size: max(13px, calc(var(--u) * 17)); line-height: 1.2; } .mfm-quest li > i { display: block; height: 6px; margin-top: auto; border-radius: 3px; background: #C6B596; overflow: hidden; } .mfm-quest li > i b { display: block; height: 100%; background: #C9822B; transform-origin: 0 50%; }
 .mfm-quest .is-done span { color: #3E6B2F; font-weight: 700; } .mfm-quest .is-done > i b { background: #3E6B2F; }
 .is-defis .is-won .mfm-card { box-shadow: 0 0 0 calc(var(--u) * 5) #F6C453, 0 calc(var(--u) * 16) calc(var(--u) * 34) rgba(24, 10, 22, .55); }
+.mfm-trials .mfm-second { display: inline-flex; align-items: center; gap: 10px; } .mfm-trials .mfm-second .mf-paint { flex: none; width: 1.5em; height: 1.5em; }
 .mfm-trials { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; } .mfm-trials p { font-size: max(15px, calc(var(--u) * 27)); text-wrap: balance; } .mfm-trials small { font-size: max(12px, calc(var(--u) * 20)); color: #E6D3BE; text-wrap: balance; }
 .is-pause .mfm-page > h1 { text-align: center; font: 400 calc(var(--u) * 92)/1 var(--title); color: #FFF3DC; }
 .is-pause .mfm-trio { gap: calc(var(--u) * 58); }

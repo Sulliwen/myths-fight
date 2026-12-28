@@ -6,6 +6,7 @@
  * New player: only the introduction is open. Finishing it opens the decks ; their lesson leads to the fortune teller, and the deck she gives opens the Arena (duel against the AI) ; the first game finished in the Arena, won or lost, opens the trials of the gods and the online duel ; HARD_WINS wins against
  * the hardest AI open the sandbox, EDITOR_WINS win the map editor (still to come: the wins already count). Someone who already played before this file existed keeps everything open.
  * In the Arena, the first level of the AI is open ; a win against one level opens the next (NEXT).
+ * Whoever has beaten every god has finished the game: the complete sheets open (ended ; js3d/sheets-page.js), and stay open even if new gods come.
  * The first visit to the decks starts their lesson (js3d/deck-lesson.js). The Codex is the present of whoever creates an account (js/menu-ui.js, codexDue) ; those who had it before keep it.
  * `?joueur=nouveau` and `?joueur=ancien` in the address set either state, to test the menu.
  * ===================================================================== */
@@ -27,10 +28,10 @@ const MFProgress = (function () {
   function openArena() { if (s.arena) return; s.arena = true; s.opened.push('ia'); save(); }
   function load() {
     const asked = typeof location !== 'undefined' && (/[?&]joueur=(nouveau|ancien)\b/.exec(location.search) || [])[1];
-    if (asked) { s = asked === 'nouveau' ? fresh() : veteran(); if (s.arena) openTrials(); save(); return; }
+    if (asked) { s = asked === 'nouveau' ? fresh() : veteran(); if (asked === 'ancien') s.end = 1; if (s.arena) openTrials(); save(); return; }
     try {
       const raw = JSON.parse(localStorage.getItem(KEY));
-      if (raw) { s = { intro: !!raw.intro, wins: Math.max(0, raw.wins | 0), opened: Array.isArray(raw.opened) ? raw.opened : [], decks: raw.decks | 0, codex: raw.codex | 0, trials: raw.trials | 0,
+      if (raw) { s = { intro: !!raw.intro, wins: Math.max(0, raw.wins | 0), opened: Array.isArray(raw.opened) ? raw.opened : [], decks: raw.decks | 0, codex: raw.codex | 0, trials: raw.trials | 0, end: raw.end ? 1 : 0,
           arena: raw.arena === undefined ? !!raw.intro : !!raw.arena, multi: raw.multi === undefined ? raw.arena === undefined ? !!raw.intro : !!raw.arena : !!raw.multi, gift: raw.gift ? 1 : 0,
           told: Array.isArray(raw.told) ? raw.told : (raw.decks | 0) > 1 ? TOPICS.slice() : [] };   // saved before these were earned one by one: what was open stays open
         for (const level of Object.values(NEXT)) s[level] = raw[level] === undefined ? s.arena : !!raw[level];   // had the Arena when every level was open
@@ -88,6 +89,11 @@ const MFProgress = (function () {
     giftSeen: function () { if (s.gift) { s.gift = 0; save(); } },
     codexNew: function () { return s.codex < 3; },
     codexVisited: function () { s.codex = 3; s.gift = 0; save(); },
+    /* Every god beaten: the game is finished. */
+    ended: function () {
+      if (!s.end) { const G = MFCollection.gods(); if (G.all && G.won >= G.all) { s.end = 1; save(); } }
+      return !!s.end || !!MFSettings.get('allCards');
+    },
     stamp: function () { return +s.intro + '.' + +s.arena + +(s.trials > 0) + +s.multi + +s.mortelle + +s.mythique + '.' + Math.min(EDITOR_WINS, s.wins); },
     load: load,   // reads the browser again (another account, tests)
     fresh: fresh,

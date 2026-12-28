@@ -249,6 +249,7 @@ const MFCollection = (function () {
     rewardSeen: function () { s.rewards.shift(); save(); },
     named: (sky) => lineages(sky).filter(discovered),   // lineages a chosen lot may name
     /* For the profile (js/profile.js): powers really won ; wins against the AI ; different cards owned, out of all those with a rank. */
+    gods: () => { const l = [].concat(...SKIES.map((sky) => trialsOf(sky).map((t) => ((kept || s).won[sky] || []).indexOf(t.power) >= 0))); return { won: l.filter(Boolean).length, all: l.length }; },   // beaten, out of all those who defy the player
     powersWon: () => Object.values((kept || s).won).reduce((a, l) => a + l.length, 0), wins: () => (kept || s).wins,
     album: function () { const c = kept || s, all = SKIES.reduce((a, sky) => a.concat(cardsOf(sky).filter(hasRank)), []); return { has: all.filter((k) => c.own[k.key]).length, of: all.length }; },
     gift: function (n) { reread(); s.embers += n; save(); },   // embers of a new level

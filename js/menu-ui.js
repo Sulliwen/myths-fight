@@ -331,7 +331,7 @@ const MFMenu = (function () {
     const T = w.trial, pw = FACTIONS[T.sky].powers[T.def.power], won = w.winner === game.player().side, god = Trials3D.godOf(T.def.id);
     return `<div class="mfm-bg">${img(SKY_ART[T.sky])}</div><div class="mfm-fade"></div><i class="mfm-shade"></i><div class="mfm-page is-trialover ${won ? 'is-won' : 'is-lost'}">`
       + `<div class="mfm-fall" aria-hidden="true"><div class="mfm-card is-winner"><span class="mfm-pic">${img('../cards/pouvoir-' + pw.id + '.jpg')}</span><b>${esc(god)}</b><small>${esc(pw.nom)}</small></div></div>`
-      + `<main class="mfm-verdict">${verdictSign(won)}<h1>${esc(won ? tr('Épreuve gagnée') : tr('Épreuve perdue'))}</h1><p>${esc(won ? fill(tr('{0} reconnaît votre valeur.'), god) : T.fallen ? (T.def.feat ? Feats3D.lost() : Pails3D.lost()) : tr('Votre Sanctuaire est tombé.'))}</p>${questNote(w)}${ProfileUI.gain(w.xp)}${LineageUI.gained(w)}<p class="${w.watched ? 'mfm-watched' : 'mfm-recap'}">${esc(won ? duration(T.t) : w.watched ? tr("Quelqu'un a suivi le combat.") : tr("Rien n'est perdu : une épreuve se rejoue autant de fois que vous voulez."))}</p>`
+      + `<main class="mfm-verdict">${verdictSign(won)}<h1>${esc(won ? tr('Épreuve gagnée') : tr('Épreuve perdue'))}</h1><p>${esc(won ? fill(tr('{0} reconnaît votre valeur.'), god) : T.fallen ? (T.def.feat ? Feats3D.lost() : Pails3D.lost()) : tr('Votre Sanctuaire est tombé.'))}</p>${won && T.first && MFProgress.ended() && MFCollection.gods().won === MFCollection.gods().all ? `<p class="mfm-gain">${esc(tr('Tous les dieux sont vaincus ! Les fiches complètes des créatures et des pouvoirs vous sont ouvertes.'))}</p>` : ''}${questNote(w)}${ProfileUI.gain(w.xp)}${LineageUI.gained(w)}<p class="${w.watched ? 'mfm-watched' : 'mfm-recap'}">${esc(won ? duration(T.t) : w.watched ? tr("Quelqu'un a suivi le combat.") : tr("Rien n'est perdu : une épreuve se rejoue autant de fois que vous voulez."))}</p>`
       + `<div>${won ? `<button type="button" class="mfm-play" data-act="mode" data-id="defi">${esc(T.first ? tr('Recevoir son pouvoir') : tr('Continuer'))}</button>` : w.watched ? `<button type="button" class="mfm-play" data-act="mode" data-id="defi">${esc(tr('Continuer'))}</button>` : `<button type="button" class="mfm-play" data-act="restart">${esc(tr('Recommencer'))}</button><button type="button" class="mfm-second" data-act="mode" data-id="defi">${esc(tr('Défi des dieux'))}</button>`}</div></main></div>`;
   }
   /* Several roads (js/war.js): no stake, no loot. */
@@ -624,7 +624,7 @@ const MFMenu = (function () {
     else if (name === 'level') { ui.difficulty = id; paint(); }
     else if (name === 'play' && MFProgress.unlocked('ia') && !factionLocked(god) && !shut(god)) start(god, ui.difficulty, AI_LEVELS[ui.difficulty].randomFoe ? '' : foe);
     // Inner screens (3D)
-    else if (name === 'entry') { if (id === 'bestiaire') openBestiaireOverlay(); else if (id === 'art') openArtGallery(); else { if (ui.mode === 'codex') { page = 0; CodexUI.reset(); } ui.codexPage = id; ui.mode = 'codextext'; } }
+    else if (name === 'entry') { if (id === 'bestiaire') openBestiaireOverlay(); else if (id === 'art') openArtGallery(); else if (id === 'fiches') { if (MFProgress.ended()) openSheets(ui.mode === 'defis' ? 'defis' : ''); } else { if (ui.mode === 'codex') { page = 0; CodexUI.reset(); } ui.codexPage = id; ui.mode = 'codextext'; } }
     else if (name === 'film') MFIntro.replay();
     else if (name === 'page') { page += +id; paint(); }
     else if (name === 'goto') { page = +id; paint(); }

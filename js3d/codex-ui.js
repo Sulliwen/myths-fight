@@ -1,6 +1,6 @@
 /* =====================================================================
  * Myths Fight 3D — codex-ui.js
- * The Codex (docs/07 « Codex »): its first page and the guide. The story stays in js/menu-ui.js ; creatures, buildings and powers are in the 3D gallery (js3d/gallery.js).
+ * The Codex (docs/07 « Codex »): its first page and the guide. The story stays in js/menu-ui.js ; creatures, buildings and powers are in the 3D gallery (js3d/gallery.js), and complete sheets of them wait for whoever has beaten every god (js3d/sheets-page.js).
  * Everything is chosen as a card. It describes the rules, it does not hold them: every number is read from js/data.js.
  * js/menu-ui.js shows these pages (MFMenu) and sends here every action whose name starts with 'codex-', then redraws.
  * Look & sizes: assets/ui/menus/codex.css.
@@ -18,11 +18,15 @@ const CodexUI = (function () {
   const frame = (bg, title, more, main) => `<div class="mfm-bg is-dim">${img(ART + bg)}</div><div class="mfm-fade"></div><div class="mfm-page">${head(title, more)}${main}</div>`;
 
   /* --- First page --- */
+  function sheets(card) {   // face down until every god is beaten
+    if (MFProgress.ended()) return card('entry', 'fiches', 'card-olympe.jpg', tr('Fiches'), tr('Tout sur chaque créature et chaque pouvoir')); const G = MFCollection.gods();
+    return `<button type="button" class="mfm-big" disabled><span class="mfm-card is-back">${img(ART + 'card-dos.jpg')}<span class="mfm-label"><b>${esc(tr('Fiches'))}</b><small>${esc(fill(tr('Battez tous les dieux ({0} / {1})'), G.won, G.all))}</small></span></span></button>`;
+  }
   function hub() {   // cards of one size: what is looked at and read, then what is played again
     const card = (act, id, art, name, note) => `<button type="button" class="mfm-big" data-act="${act}" data-id="${id}"><span class="mfm-card"><span class="mfm-pic">${img(ART + art)}</span><b>${esc(name)}</b><small>${esc(note)}</small></span></button>`;
     return `<div class="mfm-bg">${img(ART + 'bg-codex.jpg')}</div><div class="mfm-fade"></div><div class="mfm-page">${head(tr('Codex'))}<main class="mfm-trio mfx-hub">`
       + card('entry', 'bestiaire', 'card-galerie.jpg', tr('Galerie 3D'), tr('Créatures, bâtiments et pouvoirs')) + card('entry', 'art', 'card-art.jpg', tr("Galerie d'art"), tr('Esquisses, peintures et musiques')) + card('entry', 'histoire', 'card-histoire.jpg', tr('Histoire'), tr('Le monde et le choc des panthéons'))
-      + card('entry', 'guide', 'card-guide.jpg', tr('Guide'), tr('Les règles, les cartes et les commandes')) + card('film', '', 'card-film.jpg', tr('Prologue'), tr("Le film d'ouverture"))
+      + card('entry', 'guide', 'card-guide.jpg', tr('Guide'), tr('Les règles, les cartes et les commandes')) + card('film', '', 'card-film.jpg', tr('Prologue'), tr("Le film d'ouverture")) + sheets(card)
       + (MFProgress.inMenu('intro') ? '' : card('mode', 'intro', 'card-intro.jpg', tr('Introduction'), tr("Rejouer la leçon d'Athéna"))) + '</main></div>';   // the lesson has left the main menu
   }
 

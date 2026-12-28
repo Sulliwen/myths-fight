@@ -60,22 +60,13 @@
 
   /* --- What a creature beats and fears --- */
   const duel = (title, type, rows, pic) => `<div><h3>${statIcon(pic)}${esc(title)} <b>${esc(type)}</b></h3>${rows.filter((r) => r[1].length).map(([label, list]) => `<p><span>${esc(label)}</span> ${esc(list.join(', '))}</p>`).join('')}</div>`;
-  // For the powers whose data has no text of its own.
-  const POWER = {
-    foudre: () => tr("Un éclair frappe l'endroit visé et blesse les ennemis autour."),
-    orage: () => tr("Trois éclairs tombent autour de l'endroit visé, puis un dernier, critique, en plein centre."),
-    tempete: () => tr('Douze éclairs balaient une zone immense, puis treize autres, tous critiques, tombent ensemble.'),
-    mjolnir: () => tr("Vous lancez le marteau au loin : il frappe à l'aller, reste planté en lançant une foudre qui saute d'ennemi en ennemi, puis frappe encore en revenant."),
-    ra_burn: () => tr("Un rayon de soleil part du Sanctuaire et brûle l'ennemi qui s'approche. Il ne coûte de la Faveur que lorsqu'il tire."),
-    osiris_ward: () => tr("Le roi des morts étend sa protection : vos bâtiments et votre Sanctuaire encaissent mieux les coups."),
-  };
 
   /* --- The sheet, on the right --- */
   const stat = GallerySheets.stats, title = (name, sub, tier) => `<header><h2>${esc(name)}</h2><p>${esc(sub.filter(Boolean).join(' · '))}${tier ? ` · <span class="mfg-tier">${tierIcon(tier)}${esc(tierName(tier))}</span>` : ''}</p></header>`;
   const tierName = (r) => (r === 7 ? tr('Divin') : r > 4 ? tr('Mythologique') : r > 2 ? tr('Surnaturel') : tr('Mortel'));
   function sheet() {
     if (!ref) return title(tr('Cartes à découvrir'), [FACTIONS[sky].nom]) + `<p class="mfx-lore">${esc(MFCollection.open(sky) ? tr('Un modèle se dévoile quand sa carte rejoint votre collection.') : tr('Ce ciel s\'ouvre chez la Cartomancienne. Ses cartes se dévoileront une à une.'))}</p>`;
-    if (kind === 'pouvoirs') { const P = powerNow(); return title(P.nom, [tr('Pouvoir divin'), FACTIONS[sky].nom]) + `<p class="mfx-lore">${esc(P.desc || POWER[P.behavior]())}</p>` + GallerySheets.power(sky, FACTIONS[sky].powers.indexOf(P), Trials3D.godOf); }
+    if (kind === 'pouvoirs') { const P = powerNow(); return title(P.nom, [tr('Pouvoir divin'), FACTIONS[sky].nom]) + `<p class="mfx-lore">${esc(P.desc || GallerySheets.about(P))}</p>` + GallerySheets.power(sky, FACTIONS[sky].powers.indexOf(P), Trials3D.godOf); }
     if (EXTRAS[ref]) return title(EXTRAS[ref].name, [tr('Atelier')]);
     if (kind === 'batiments' && !isTower(ref)) {
       if (ref.startsWith('sanc_')) return title(FACTIONS[sky].sanctuaire, [tr('Sanctuaire'), FACTIONS[sky].nom]) + `<p class="mfx-lore">${esc(getInfo({ kind: 'sanctuaire', faction: sky, hp: 1, maxHp: 1, armor: 'batiment' }).lore)}</p>`;

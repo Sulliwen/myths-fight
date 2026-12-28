@@ -109,7 +109,7 @@ const AdminUI = (function () {
   const DURING = () => ({ jeu: '{0}', attente: tr('{0} (chargement)'), pause: tr('{0} (en pause)'), fin: tr('{0} (écran de fin)') });
   const PLACES = () => ({ accueil: tr('Menu principal'), fresque: tr('Menu principal'), choix: tr("Salon de l'Arène"), multi: tr('Salon multijoueur'), sable: tr('Salon du Bac à sable'), defis: tr('Page Défi des dieux'), temple: tr("Au temple d'Héliopolis"), verites: tr('Dans la salle des Deux Vérités'), delphes: tr('Au sanctuaire de Delphes'), naimisha: tr('Dans la forêt de Naimisha'), uppsala: tr('À Uppsala'),
     decks: tr('Dans Decks'), collection: tr('Dans la Collection'), lignee: tr('Arbre de compétences'), sortelle: tr('Chez la Cartomancienne'), facons: tr('Leçon des decks'), lecon: tr('Leçon des decks'),
-    codex: tr('Dans le Codex'), histoire: tr('Codex : Histoire'), guide: tr('Codex : Guide'), galerie: tr('Dans la Galerie 3D'), art: tr("Dans la Galerie d'art"), film: tr("Vidéo d'introduction"),
+    codex: tr('Dans le Codex'), histoire: tr('Codex : Histoire'), guide: tr('Codex : Guide'), galerie: tr('Dans la Galerie 3D'), art: tr("Dans la Galerie d'art"), fiches: tr('Dans les fiches complètes'), film: tr("Vidéo d'introduction"),
     profil: tr('Page Profil'), empyree: tr("À l'Empyrée"), amis: tr('Page Amis'), compte: tr('Page du compte'), options: tr('Dans les Options'), admin: tr('Administration'),
     recompense: tr('Découvre une récompense'), arrivee: tr('Découvre une lignée'), butin: tr('Pioche son butin'), guet: tr('Voit ses cartes prises'), vol: tr('Voit ses cartes prises'),
     athena: tr('Écoute une quête'), jugement: tr('Choisit une déesse'), reprise: tr('Partie à reprendre'), absent: tr('Onglet caché') });

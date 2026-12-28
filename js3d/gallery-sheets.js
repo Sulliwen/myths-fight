@@ -25,20 +25,26 @@ const GallerySheets = (function () {
   }
   const priceOf = (id, r) => evolveCost(makePlayer('left', false, BUILDING_DEFS[id].faction), id, r);
   /* Under the six characteristics: what it costs and what it brings. */
-  function worth(id, r) {
+  function worthOf(id, r) {   // [name, figure, icon, short name for the tables of js3d/sheets-page.js]
     const st = computeStats(id, r), D = demeureParams(id, r), dps = st.dmg * st.atkSpeed;
-    return costs([[tr('Dégâts par seconde'), num(dps, dps < 20 ? 1 : 0), 'game/fury'], [tr('Recrutement'), sec(D.interval), 'game/birth'], [r === 1 ? tr('Prix de la demeure') : tr('Monter à ce rang'), num(priceOf(id, r)), 'game/gold'],
-      [fill(tr('Revenu toutes les {0} s'), CFG.incomeTick), '+' + D.income, 'game/income'], [tr('Or pour qui la tue'), num(bountyOf({ creatureId: id, rankNum: r })), 'game/kills'], [tr('Demeures au plus'), num(rankQuota(r)), 'game/quota']]);
+    return [[tr('Dégâts par seconde'), num(dps, dps < 20 ? 1 : 0), 'game/fury', tr('Dégâts par seconde')], [tr('Recrutement'), sec(D.interval), 'game/birth', tr('Recrutement')], [r === 1 ? tr('Prix de la demeure') : tr('Monter à ce rang'), num(priceOf(id, r)), 'game/gold', tr('Prix, en or')],
+      [fill(tr('Revenu toutes les {0} s'), CFG.incomeTick), '+' + D.income, 'game/income', fill(tr('Revenu toutes les {0} s'), CFG.incomeTick)], [tr('Or pour qui la tue'), num(bountyOf({ creatureId: id, rankNum: r })), 'game/kills', tr('Or pour qui la tue')], [tr('Demeures au plus'), num(rankQuota(r)), 'game/quota', tr('Demeures au plus')]];
   }
-  /* sees(key): has the player ever had this card? */
-  function creature(id, r, sees) {
-    const u = born(id, r), caps = creatureCaps(u).map((c) => {
+  const worth = (id, r) => costs(worthOf(id, r));
+  /* Lists for `facts`: abilities ; artefacts it can carry (sees(key): has the player ever had this card?). */
+  function caps(id, r) {
+    const u = born(id, r); return creatureCaps(u).map((c) => {
       const more = [c.type === 'passive' ? tr('Permanente') : c.type === 'activable' ? tr('Vous la lancez') : tr('Se lance seule')], G = c.gauge && u.gauges && u.gauges[c.gauge];
       if (c.portee) more.push(fill(tr('portée {0}'), num(c.portee, 0))); if (c.def.cooldown) more.push(fill(tr('recharge {0} s'), num(c.def.cooldown))); if (c.cost && G && G.regen) more.push(fill(tr('jauge pleine en {0} s'), num(c.cost / G.regen)));
       return [tr(c.nom), c.desc, more.join(', ')];
     });
-    const worn = Object.keys(ARTEFACTS).filter((a) => canCarry(a, id) && sees('artefact.' + a)).map((a) => [tr(ARTEFACTS[a].nom), artefactText(a).slice(1).map((t) => t.replace(/[.。]$/, '')).join(MFI18N.getLang() === 'zh' ? '。' : '. ') + (MFI18N.getLang() === 'zh' ? '。' : '.')]);
-    return block(tr('Capacités'), caps.length && facts(caps)) + block(tr('Compétences au choix à ce rang'), skillsAt(id, [r])) + block(tr('Artefacts qu\'elle peut porter'), worn.length && facts(worn));
+  }
+  function worn(id, sees) {
+    return Object.keys(ARTEFACTS).filter((a) => canCarry(a, id) && sees('artefact.' + a)).map((a) => [tr(ARTEFACTS[a].nom), artefactText(a).slice(1).map((t) => t.replace(/[.。]$/, '')).join(MFI18N.getLang() === 'zh' ? '。' : '. ') + (MFI18N.getLang() === 'zh' ? '。' : '.')]);
+  }
+  function creature(id, r, sees) {
+    const can = caps(id, r), bears = worn(id, sees);
+    return block(tr('Capacités'), can.length && facts(can)) + block(tr('Compétences au choix à ce rang'), skillsAt(id, [r])) + block(tr('Artefacts qu\'elle peut porter'), bears.length && facts(bears));
   }
   function skillsAt(id, ranks, branch) {
     const T = LINEAGE_SKILLS[id]; if (!T) return '';
@@ -81,6 +87,16 @@ const GallerySheets = (function () {
     durga: (d) => { const U = CFG.durga; return { cast: tr('Un clic sur une de vos créatures. Sans alliée proche, rien n\'est payé.'), zone: fill(tr('Les alliées à moins de {0}.'), d.radius), who: own(), dmg: quiet(), rows: [[tr('Durée du don'), ...by(U.last, sec)]], notes: [fill(tr('Chaque alliée en prière, {0} au plus, lui donne {1} % de sa force et retire {2} % aux dégâts qu\'elle reçoit.'), U.givers, whole(U.gift), whole(U.guard))] }; },
     brahma: () => ({ cast: tr('Un clic sur une de vos créatures.'), zone: tr('Une seule créature.'), who: own(), dmg: quiet(), rows: [[tr('Durée du vœu'), ...by(CFG.brahma.last, sec)]] }),
   };
+  /* For the powers whose data has no text of its own. */
+  const POWER = {
+    foudre: () => tr("Un éclair frappe l'endroit visé et blesse les ennemis autour."),
+    orage: () => tr("Trois éclairs tombent autour de l'endroit visé, puis un dernier, critique, en plein centre."),
+    tempete: () => tr('Douze éclairs balaient une zone immense, puis treize autres, tous critiques, tombent ensemble.'),
+    mjolnir: () => tr("Vous lancez le marteau au loin : il frappe à l'aller, reste planté en lançant une foudre qui saute d'ennemi en ennemi, puis frappe encore en revenant."),
+    ra_burn: () => tr("Un rayon de soleil part du Sanctuaire et brûle l'ennemi qui s'approche. Il ne coûte de la Faveur que lorsqu'il tire."),
+    osiris_ward: () => tr("Le roi des morts étend sa protection : vos bâtiments et votre Sanctuaire encaissent mieux les coups."),
+  };
+  const about = (P) => (POWER[P.behavior] ? POWER[P.behavior]() : '');
   function power(sky, i, godOf) {
     const F = FACTIONS[sky], d = F.powers[i], S = POWERS[d.behavior](d, F), p = makePlayer('left', false, sky), toggle = d.mode === 'toggle', far = d.behavior === 'mjolnir' ? CFG.mjolnir.farCost : 0;
     p.faveurLvl = CFG.faveurUp.maxLvl;   // the full price: a small reserve would cut it short
@@ -94,5 +110,5 @@ const GallerySheets = (function () {
       + block(tr('Niveau du pouvoir'), levels(rows)) + say(S.notes || []) + block(tr('Niveau de la carte'), levels(card)) + say([tr('La carte monte de niveau quand vous la jouez, d\'une partie à l\'autre.')])
       + (god ? block(tr('Origine'), say([fill(n ? tr('Gagné avec {1}, dans le défi de ce dieu : {0}.') : tr('Gagné dans le défi de ce dieu : {0}.'), god, F.powers[line[0]].nom)].concat(n ? [fill(tr('Sa carte se pose sur celle de ce pouvoir, et la remplace : {0}.'), F.powers[line[n - 1]].nom)] : []))) : '');
   }
-  return { stats, worth, creature, lineage, power, POWERS };
+  return { stats, block, facts, table, num, worth, worthOf, creature, caps, worn, skillsAt, lineage, power, about, POWERS };
 })();
