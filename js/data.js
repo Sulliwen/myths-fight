@@ -628,6 +628,9 @@ const AI_TOWERS_PRESSED = 2;   // tours qu'une IA débordée pose avant toute au
 const AI_CARD_RESERVE = 100;   // or qu'une IA avec cartes garde après une carte payée. « à équilibrer »
 const AI_LEVEL_IDS = Object.keys(AI_LEVELS);
 const AI_LEVEL_ICONS = { debutant: 'skills/kneel', mortelle: 'creatures', mythique: 'trial' };   // a mortal, a creature, a god (paintIcon)
+/* The four tiers of a creature, by first rank: the same pictures, and between the mortal and the creature a face that is no longer quite human. */
+const TIER_ICONS = { 1: 'skills/kneel', 3: 'skills/mask', 5: 'creatures', 7: 'trial' };
+function tierIcon(rank) { return paintIcon(TIER_ICONS[rank > 6 ? 7 : rank > 4 ? 5 : rank > 2 ? 3 : 1], 'is-tier'); }
 /* How a god plays his cards in « Défi des dieux » (TRIALS): a profile of his own, absent from the menu, so that the levels above can change without touching the trials. */
 const AI_GOD = {
   difficulty: 0.5, evolve: 4, sanctuary: true, points: 0.75,

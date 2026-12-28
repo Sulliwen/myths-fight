@@ -5,6 +5,7 @@
  * Addresses: viewer.html#oly_hoplite@3 (creature or tower, at a rank), #sanc_olympe, #asg_thorfall (power).
  * `?atelier=1` is for those who make the models: everything is face up, with the file, its size and all its animations,
  * and the models that are not in the game yet (EXTRAS), whose own address opens the workshop too.
+ * The figures and the rules written on the sheets come from js3d/gallery-sheets.js.
  * ===================================================================== */
 (function () {
   const ART = 'assets/ui/menus/', RANKS = [1, 2, 3, 4, 5, 6, 7], $ = (s) => root.querySelector(s), root = document.getElementById('gallery');
@@ -17,7 +18,7 @@
   const POWER_LEVELS = { foudre: [1, 3], osiris_ward: [1, 2, 3] };   // levels at which a power changes its look
   const KINDS = [['creatures', () => tr('Créatures')], ['batiments', () => tr('Bâtiments')], ['pouvoirs', () => tr('Pouvoirs')]];
   const GESTURES = { idle: () => tr('Repos'), walk: () => tr('Marche'), attack: () => tr('Attaque'), throw: () => tr('Lancer'), brace: () => tr('Garde'), braceWalkF: () => tr('Marche en garde'), shieldWalk: () => tr('Bouclier levé'), rally: () => tr('Appel aux armes'), death: () => tr('Mort') };
-  let sky = 'olympe', kind = 'creatures', ref = '', rank = 1, line = false, gesture = 'idle', level = 0, power = null, note = '', shown = '';
+  let sky = 'olympe', kind = 'creatures', ref = '', rank = 1, line = false, gesture = 'idle', level = 0, power = null, tall = false, shown = '';
 
   /* --- What the player may see --- */
   const sees = (key, s) => workshop || MFCollection.known(key, s || sky), isTower = (id) => !!BUILDING_DEFS[id] && BUILDING_DEFS[id].type === 'tower';
@@ -57,11 +58,7 @@
   }
   const specs = () => (kind === 'batiments' ? [placeSpec(ref, rank)] : line ? ranksOf(ref).map((r) => unitSpec(ref, r)) : [unitSpec(ref, rank)]);
 
-  /* --- What a creature beats and fears, and what it can do --- */
-  function abilities(st) {
-    const own = st.capacites.map((c) => ({ nom: tr(c.nom), desc: capText(c), how: c.type === 'activable' ? tr('Vous la lancez') : tr('Se lance seule') }));
-    return own.concat(creaturePassives(st).map((p) => ({ nom: p.nom, desc: p.desc, how: tr('Permanente') })));
-  }
+  /* --- What a creature beats and fears --- */
   const duel = (title, type, rows, pic) => `<div><h3>${statIcon(pic)}${esc(title)} <b>${esc(type)}</b></h3>${rows.filter((r) => r[1].length).map(([label, list]) => `<p><span>${esc(label)}</span> ${esc(list.join(', '))}</p>`).join('')}</div>`;
   // For the powers whose data has no text of its own.
   const POWER = {
@@ -70,27 +67,30 @@
     tempete: () => tr('Douze éclairs balaient une zone immense, puis treize autres, tous critiques, tombent ensemble.'),
     mjolnir: () => tr("Vous lancez le marteau au loin : il frappe à l'aller, reste planté en lançant une foudre qui saute d'ennemi en ennemi, puis frappe encore en revenant."),
     ra_burn: () => tr("Un rayon de soleil part du Sanctuaire et brûle l'ennemi qui s'approche. Il ne coûte de la Faveur que lorsqu'il tire."),
+    osiris_ward: () => tr("Le roi des morts étend sa protection : vos bâtiments et votre Sanctuaire encaissent mieux les coups."),
   };
 
   /* --- The sheet, on the right --- */
-  const stat = (rows) => `<dl class="mfx-stats is-plain">${rows.map(([t, v, pic]) => `<div><dt>${pic ? statIcon(pic) : ''}${esc(t)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`, title = (name, sub) => `<header><h2>${esc(name)}</h2><p>${esc(sub.filter(Boolean).join(' · '))}</p></header>`;
+  const stat = GallerySheets.stats, title = (name, sub, tier) => `<header><h2>${esc(name)}</h2><p>${esc(sub.filter(Boolean).join(' · '))}${tier ? ` · <span class="mfg-tier">${tierIcon(tier)}${esc(tierName(tier))}</span>` : ''}</p></header>`;
   const tierName = (r) => (r === 7 ? tr('Divin') : r > 4 ? tr('Mythologique') : r > 2 ? tr('Surnaturel') : tr('Mortel'));
   function sheet() {
     if (!ref) return title(tr('Cartes à découvrir'), [FACTIONS[sky].nom]) + `<p class="mfx-lore">${esc(MFCollection.open(sky) ? tr('Un modèle se dévoile quand sa carte rejoint votre collection.') : tr('Ce ciel s\'ouvre chez la Cartomancienne. Ses cartes se dévoileront une à une.'))}</p>`;
-    if (kind === 'pouvoirs') { const [name, ...lines] = note ? note.split('\n') : [powerNow().nom]; return title(name, [tr('Pouvoir divin'), FACTIONS[sky].nom]) + (POWER[powerNow().behavior] ? `<p class="mfx-lore">${esc(POWER[powerNow().behavior]())}</p>` : '') + lines.map((l) => `<p>${esc(l)}</p>`).join(''); }
+    if (kind === 'pouvoirs') { const P = powerNow(); return title(P.nom, [tr('Pouvoir divin'), FACTIONS[sky].nom]) + `<p class="mfx-lore">${esc(P.desc || POWER[P.behavior]())}</p>` + GallerySheets.power(sky, FACTIONS[sky].powers.indexOf(P), Trials3D.godOf); }
     if (EXTRAS[ref]) return title(EXTRAS[ref].name, [tr('Atelier')]);
     if (kind === 'batiments' && !isTower(ref)) {
       if (ref.startsWith('sanc_')) return title(FACTIONS[sky].sanctuaire, [tr('Sanctuaire'), FACTIONS[sky].nom]) + `<p class="mfx-lore">${esc(getInfo({ kind: 'sanctuaire', faction: sky, hp: 1, maxHp: 1, armor: 'batiment' }).lore)}</p>`;
       const P = demeureParams(ref, 1); return title(BUILDING_DEFS[ref].nom, [tr('Demeure'), lineOf(ref).lignee]) + `<p class="mfx-lore">${esc(tale(lineOf(ref)))}</p>` + stat([[tr('Prix, en or'), P.cost], [tr('Revenu'), '+' + P.income + ' → +' + demeureParams(ref, RANK_MAX).income], [tr('Vague'), P.interval.toLocaleString(MFI18N.getLang()) + ' s']]);
     }
     const tower = isTower(ref), st = tower ? towerStats(ref, rank) : computeStats(ref, rank), who = tower ? towerIdentity(ref, rank) : null, L = tower ? null : lineOf(ref);
-    if (line) return title(L.lignee, [tr('Toute la lignée'), FACTIONS[sky].nom]) + `<p class="mfx-lore">${esc(tale(L))}</p><p class="is-hint">${esc(tr('Chaque rang garde ici sa taille de la partie. Touchez un chiffre pour le voir seul.'))}</p>`;
+    if (line) return title(L.lignee, [tr('Toute la lignée'), FACTIONS[sky].nom]) + `<p class="mfx-lore">${esc(tale(L))}</p><p class="is-hint">${esc(tr('Chaque rang garde ici sa taille de la partie. Touchez un chiffre pour le voir seul.'))}</p>` + GallerySheets.lineage(ref, ranksOf(ref));
     const rows = [[tr('PV'), st.hp, 'hp'], [tr('Dégâts'), st.dmg, 'dmg'], [tr('Cadence'), st.atkSpeed.toLocaleString(MFI18N.getLang(), { maximumFractionDigits: 2 }) + ' /s', 'atkSpeed'], [tr('Portée'), st.range, 'range']].concat(tower ? [] : [[tr('Vitesse'), st.speed, 'speed'], [tr('Vision'), st.vision, 'vision']]);
-    const atk = tower ? BUILDING_DEFS[ref].attack : st.attack, arm = tower ? 'batiment' : st.armor, skills = tower ? [] : abilities(st);
-    return title(tower ? who.nom : creatureName(ref, rank), [tower ? tr('Tour') : L.lignee, fill(tr('Rang {0}'), CardFace.NUMERALS[rank]), tierName(rank)]) + `<p class="mfx-lore">${esc(tower ? who.lore : rankContent(L.rankLore, rank) || L.lore)}</p>` + stat(rows)
+    const atk = tower ? BUILDING_DEFS[ref].attack : st.attack, arm = tower ? 'batiment' : st.armor;
+    return title(tower ? who.nom : creatureName(ref, rank), [tower ? tr('Tour') : L.lignee, fill(tr('Rang {0}'), CardFace.NUMERALS[rank])], rank) + `<p class="mfx-lore">${esc(tower ? who.lore : rankContent(L.rankLore, rank) || L.lore)}</p>` + stat(rows) + (tower ? '' : GallerySheets.worth(ref, rank))
       + `<div class="mfx-duel">${duel(tr('Attaque'), ATK_LABELS[atk], [[tr('Forte contre'), strongAgainst(atk, true)], [tr('Faible contre'), strongAgainst(atk, false)]], attackIcon(atk))}${duel(tr('Armure'), ARM_LABELS[arm], [[tr('Craint'), facingArmor(arm, true)], [tr('Résiste à'), facingArmor(arm, false)]], armorIcon(arm))}</div>`
-      + (skills.length ? `<h3>${esc(tr('Capacités'))}</h3><dl class="mfx-abilities">${skills.map((p) => `<div><dt>${esc(p.nom)} <small>${esc(p.how)}</small></dt><dd>${esc(p.desc)}</dd></div>`).join('')}</dl>` : '');
+      + (tower ? '' : GallerySheets.creature(ref, rank, sees));
   }
+  /* On a phone held upright, the sheet is a strip at the bottom: this button gives it most of the screen. */
+  const grow = () => `<button type="button" class="mfg-grow" data-act="grow" data-id="" aria-expanded="${tall}" aria-label="${esc(tr('Agrandir la fiche'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15l7-7 7 7"/></svg></button>`;
   function facts() {   // workshop only
     const f = workshop && kind !== 'pouvoirs' && GalleryStage.facts(); if (!f) return '';
     const s = specs()[0], lost = Object.entries(s.clips || {}).filter(([, n]) => f.clips.indexOf(n) < 0).map(([k, n]) => k + ' → ' + n);
@@ -126,7 +126,7 @@
     $('.is-kinds').innerHTML = KINDS.map(([k, name]) => `<button type="button" data-act="kind" data-id="${k}" aria-pressed="${k === kind}">${esc(name())}</button>`).join('');
     const all = items(), box = $('.mfg-cards'); box.style.setProperty('--rows', Math.ceil(all.length / 2));
     box.innerHTML = all.map((it) => (it.seen ? CardFace.html({ act: 'ref', id: it.id, on: it.id === ref, css: it.css, art: it.art, name: it.name }) : CardFace.html({ act: 'hidden', id: it.id, back: tr('Carte à découvrir') }))).join('');
-    $('.mfg-below').innerHTML = hand(); $('.is-gestures').innerHTML = gestures(); $('.mfg-sheet').innerHTML = sheet() + facts(); $('.mfg-sheet').scrollTop = 0; fit();
+    $('.mfg-below').innerHTML = hand(); $('.is-gestures').innerHTML = gestures(); $('.mfg-sheet').innerHTML = grow() + sheet() + facts(); $('.mfg-sheet').scrollTop = 0; fit();
   }
   function backdrop() {
     const src = `${ART}bg-${sky}.jpg`, [a, b] = root.querySelectorAll('.mfm-bg img'), next = a.classList.contains('is-on') ? b : a, old = next === a ? b : a; if (old.classList.contains('is-on') && old.getAttribute('src') === src) return;
@@ -151,14 +151,14 @@
 
   /* --- Divine powers: the game itself, without its interface, plays them in a frame (js3d/power-demo.js) --- */
   function playPower() {
-    const id = sky + '.' + ref; note = '';
+    const id = sky + '.' + ref;
     if (power) { power.contentWindow.postMessage({ mfPowerPlay: id, level: level }, location.origin); return; }
     say(tr('Chargement…')); power = document.createElement('iframe'); power.title = powerNow().nom; power.tabIndex = -1; power.src = 'index.html?pouvoir=' + id + (level ? '&niveau=' + level : ''); $('canvas').after(power);
   }
-  function stopPower() { if (power) { power.remove(); power = null; note = ''; } }
+  function stopPower() { if (power) { power.remove(); power = null; } }
   addEventListener('message', (e) => {
     if (!power || e.source !== power.contentWindow || !e.data || !e.data.mfPowerText) return;
-    power.classList.add('is-on'); say(''); if (note !== e.data.mfPowerText) { note = e.data.mfPowerText; $('.mfg-sheet').innerHTML = sheet(); }
+    power.classList.add('is-on'); say('');
   });
 
   /* --- Choices --- */
@@ -170,6 +170,7 @@
     if (act === 'sky') { sky = id; show(); } else if (act === 'kind') { kind = id; show(); } else if (act === 'ref') { ref = id; show(); }
     else if (act === 'rank') { rank = +id; line = false; show(); } else if (act === 'line') { line = !line; show(); } else if (act === 'level') { level = +id; show(); }
     else if (act === 'gesture') pickGesture(id); else if (act === 'clip') GalleryStage.play(id);
+    else if (act === 'grow') { tall = !tall; root.classList.toggle('is-tall', tall); b.setAttribute('aria-expanded', tall); fit(); }
     else if (act === 'spin') { GalleryStage.spin(!GalleryStage.spin()); $('.is-gestures').innerHTML = gestures(); }
   });
   addEventListener('keydown', (e) => {
