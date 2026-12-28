@@ -1345,7 +1345,7 @@ function drawRaReticle(g) {
 // Tous les écrans de menu sont en HTML au-dessus du canvas (js/menu-ui.js, docs/07).
 MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, giveUp: giveUp, sandbox: startSandbox, tutorial: startTutorial, trial: startTrialGame, refuses: DeckLesson.refuses, deckLesson: DeckLesson.start, news: DeckLesson.waiting, guard: DeckLesson.guard,
   resume: resumeGame, leave: MFResume.drop, preload: (faction) => requestModels([faction], 1), loading: () => (modelsReady() ? (Duel.waiting() ? 1 : null) : modelsProgress()), graphics: Graphics3D } });
-AccountUI.init(); FriendsUI.init(); HUD3D.init(); Tutorial.init(); Trials3D.init(); Oar3D.init(); Pails3D.init(); Judgement3D.init(); Feats3D.init(); DeckLesson.init(); MFPanels.init();
+AccountUI.init(); FriendsUI.init(); HUD3D.init(); Tutorial.init(); Trials3D.init(); Oar3D.init(); Pails3D.init(); Judgement3D.init(); Feats3D.init(); DeckLesson.init(); Surprise.init(); MFPanels.init();
 const TRY = (/[?&]essai=(\w+)/.exec(location.search) || [])[1];   // ?essai=asgard : straight into a duel with a pantheon still locked in the menu (docs/06)
 const DEMO = window.PowerDemo;   // ?pouvoir=asgard.thorfall : one divine power, over and over, for the 3D gallery
 if (DEMO) DEMO.launch(); else if (Duel.resume() || Duel.invited() || (MFResume.asked() && MFResume.waiting() && resumeGame())) {} else if (FACTIONS[TRY]) startGame(TRY, 'debutant', TRY === 'olympe' ? 'khemet' : 'olympe'); else MFIntro.launch();   // opening film, over the menu
@@ -1454,7 +1454,7 @@ function draw(now) {
   syncPull();
   syncAbilityAim();      // Trait d'Atalante : arc BANDÉ figé sur le tireur source pendant la visée (flag client, purement visuel)
 
-  if (MFUI.mode !== 'play' && MFUI.mode !== 'pause' && MFUI.mode !== 'over') { HUD3D.sync(); Tutorial.sync(); Trials3D.sync(); Oar3D.sync(); Judgement3D.sync(); MFMenu.sync(); DeckLesson.sync(dt); if (!MFMenu.asking()) LessonPlaces.draw(MFUI.mode, lap); return; }   // these menus are opaque: no scene to draw behind them
+  if (MFUI.mode !== 'play' && MFUI.mode !== 'pause' && MFUI.mode !== 'over') { HUD3D.sync(); Tutorial.sync(); Trials3D.sync(); Oar3D.sync(); Judgement3D.sync(); MFMenu.sync(); DeckLesson.sync(dt); Surprise.sync(); if (!MFMenu.asking()) LessonPlaces.draw(MFUI.mode, lap); return; }   // these menus are opaque: no scene to draw behind them
 
   LessonPlaces.draw('');
   MFReport.stage(2); if (War3D.on()) War3D.sync(gt, sdt, dt); else syncScene(world, gt, sdt); Oar3D.scene(gt); Pails3D.scene(); Judgement3D.scene(gt);
@@ -1482,7 +1482,7 @@ function draw(now) {
   hctx.restore();
 
   MFReport.stage(5); if (!DEMO) HUD3D.sync();
-  Harmony3D.sync(); Tutorial.sync(); Trials3D.sync(); Oar3D.sync(); Pails3D.sync(); Judgement3D.sync(); Feats3D.sync(); MFMenu.sync(); DeckLesson.sync(dt);
+  Harmony3D.sync(); Tutorial.sync(); Trials3D.sync(); Oar3D.sync(); Pails3D.sync(); Judgement3D.sync(); Feats3D.sync(); MFMenu.sync(); DeckLesson.sync(dt); Surprise.sync();
 }
 requestAnimationFrame(frame);
 

@@ -7,11 +7,12 @@
 const MFFaces = (function () {
   const LIST = ['hoplite', 'gorgone', 'cyclope', 'chacal', 'lionne', 'crocodile', 'berserker', 'loup', 'valkyrie', 'corbeau', 'garuda', 'elephant', 'abeille'];   // assets/ui/faces/
   const DRAWN = 12;   // the first ones only are given from the name: a longer LIST must not change the icon of those who never chose
+  const RARE = ['coquillette'], DAY = [Date.UTC(2026, 11, 28, 23), Date.UTC(2026, 11, 29, 23)];   // RARE: only for the accounts created on that DAY (from, to: 29 December 2026 in Paris), who get it at once (server/accounts.mjs, js3d/surprise.js)
   const SIZE = 192, MOST = 24 * 1024, OWN = /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/;   // side of a player's own picture, in pixels ; longest value, in letters ; a JPEG and nothing else: it is shown to other players
-  const base = (v) => LIST.indexOf(v) >= 0, own = (v) => typeof v === 'string' && v.length <= MOST && OWN.test(v);
+  const base = (v) => LIST.indexOf(v) >= 0 || RARE.indexOf(v) >= 0, own = (v) => typeof v === 'string' && v.length <= MOST && OWN.test(v);
   const drawn = (name) => { let h = 7; for (const c of String(name).toLowerCase()) h = (h * 31 + c.codePointAt(0)) >>> 0; return LIST[h % DRAWN]; };
   return {
-    LIST: LIST, SIZE: SIZE, MOST: MOST, base: base, own: own, valid: (v) => base(v) || own(v),
+    LIST: LIST, RARE: RARE, DAY: DAY, earned: (created) => created >= DAY[0] && created < DAY[1], SIZE: SIZE, MOST: MOST, base: base, own: own, valid: (v) => base(v) || own(v),
     of: (name, v) => (base(v) || own(v) ? v : drawn(name)),
     src: (v) => (base(v) ? 'assets/ui/faces/' + v + '.webp' : own(v) ? v : ''),
     /* '' for anything that is not an icon: a value may come from another player. */
