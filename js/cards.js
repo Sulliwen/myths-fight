@@ -207,6 +207,19 @@ function cardBlocked(world, p, card) {
   return cardTooDear(p, card) ? "Pas assez d'or" : null;
 }
 
+/* What this card would give if it were played now, for the player who reads it in the hand (js3d/hud-ui.js): the building at the rank of the card, not in the world, and the stats of its creature, or its own for a tower. Points, skills and artefacts included. Null for a card without a rank. */
+function cardPreview(world, p, card) {
+  if (!hasRank(card)) return null;
+  const def = BUILDING_DEFS[card.ref], rank = card.rank || 1, b = { type: def.type, defId: card.ref, side: p.side, rankNum: rank, rank: tierOfRank(rank), statUp: {} };
+  if (p.seat != null) b.seat = p.seat;
+  for (const s of def.type === 'tower' ? CFG.tower.stats : CFG.statUpgrade.stats) b.statUp[s] = 0;
+  placePoints(p, b); b.solid = 1 + (fullGame(world) && FACTIONS[p.faction].specialty.solid || 0);
+  if (def.type === 'tower') { b.hp = b.maxHp = 0; applyTowerStats(b); return { b: b, stats: { hp: b.maxHp, dmg: b.dmg, atkSpeed: b.atkSpeed, range: b.range } }; }
+  const ep = demeureParams(card.ref, rank); b.creatureId = def.creatureId; b.interval = ep.interval; b.income = ep.income;
+  b.hp = b.maxHp = (fullGame(world) ? Math.round(CFG.dwelling.hp * b.solid) : CFG.dwelling.short) + (rank - 1) * Math.round(CFG.dwelling.perRank * b.solid);
+  return { b: b, stats: recruitStats(world, b) };
+}
+
 /* A power, an artefact, a boon or a bane has served in this game: its card gains mastery at the end (js/decks.js). */
 function laid(p, card) { p.tally.laid[card.kind + '.' + card.ref] = 1; }
 

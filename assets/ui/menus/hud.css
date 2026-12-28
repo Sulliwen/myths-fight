@@ -342,3 +342,19 @@
 
 /* The icon of a player, in the place of their Sanctuary (js/faces.js) */
 .mfh-camp .mf-face { box-shadow: inset 0 0 0 2px #C9992E, 0 0 0 max(2px, calc(var(--u) * 2.5)) #C9992E; }
+
+/* A card of the hand, read before it is played (js3d/hud-ui.js « cardSheet »): the sheet of a building, a little wider for the text of the abilities. Under a finger, Athena's sheet leaves it the place. On a phone on its side: beside the card (« fitCard », which also shrinks a text that is too long). */
+.mfh-sheet:has(.is-card) > * { zoom: var(--fit, 1); }
+.mfh-sheet:has(.is-card), .mfh-sheet:has(.is-card) * { pointer-events: none !important; }
+.mfh .mfh-sheet .is-card { width: calc(var(--u) * 372); } .mfh .is-card > .mfh-need { min-height: 0; padding: calc(var(--u) * 8); } .mfh .is-card > .mfh-need b { font-size: max(13px, calc(var(--u) * 17)); } .is-card > .mfh-need small:empty { display: none; } .is-card > .is-no small { color: #A32A1B; font-weight: 700; }
+.mfh .is-card .mfh-stats > span { flex-wrap: wrap; align-content: center; row-gap: 0; min-height: calc(var(--u) * 52); } .is-card .mfh-stats small { flex-basis: 100%; text-align: center; font-size: max(11px, calc(var(--u) * 13)); line-height: 1.1; font-weight: 600; color: var(--soft); }
+.mfh-does { display: flex; flex-direction: column; gap: calc(var(--u) * 7); margin: 0; padding: 0; list-style: none; } .mfh-does li { display: flex; align-items: flex-start; gap: calc(var(--u) * 8); } .mfh-does li > :first-child { flex: none; width: calc(var(--u) * 28); height: calc(var(--u) * 28); }
+.mfh-does p { font-size: max(12px, calc(var(--u) * 15)); line-height: 1.25; } .mfh-does b { font-weight: 800; } .mfh-does svg { overflow: visible; } .mfh-does svg :is(.halo, .pick) { display: none; }
+@media (max-aspect-ratio: 4/5) { .mfh.is-float .mfh-sheet:has(.is-card) { top: 8px !important; transform: none !important; z-index: 6; } .mfh .mfh-sheet .is-card { width: auto; } }
+.is-reading :is(.mft, .mfh-faith, .mfh-back, .mfh-gold) { opacity: 0; }
+@media (max-height: 540px) and (min-aspect-ratio: 4/5) {
+  .mfh.is-float .mfh-sheet:has(.is-card) { display: block !important; z-index: 6; top: 6px !important; left: var(--from) !important; right: var(--to) !important; width: auto !important; transform: none !important; padding: 0 !important; background: none; box-shadow: none; } .mfh-sheet:has(.is-card) .mfh-card { display: none; }
+  .mfh .mfh-sheet .is-card { width: auto; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 10px; background: var(--ground); box-shadow: 0 10px 24px rgba(20, 10, 14, .45); }
+  .mfh .is-card > header { min-height: 0 !important; margin: 0; padding: 0 !important; } .mfh .is-card > .mfh-need { align-self: stretch; padding: 4px 8px; } .mfh .is-card .mfh-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; } .mfh .is-card .mfh-stats > span { min-height: 34px !important; } .mfh .is-card .mfh-stats .mf-ico { width: 20px; height: 20px; }
+  .is-card .mfh-does { gap: 4px; } .is-card .mfh-does li > :first-child { width: 22px; height: 22px; } .is-card .mfh-does p { font-size: 12px; line-height: 1.2; }
+}

@@ -121,7 +121,7 @@ const Tutorial = (function () {
     { part: 2, title: () => tr('Votre main'), spot: () => '#hand', cam: () => ({ x: 130, zoom: 0.8 }),
       text: () => [tr("Voici vos premières cartes. Le prix en or est écrit sur chacune."), tr("Une carte de rang I construit un bâtiment, le plus souvent une demeure. Une demeure produit toujours la même lignée de créatures, sans s'arrêter.")] },
     buildStep(HOME, { part: 2, title: () => tr('Votre première demeure'), at: (w) => freeSpot(w, HOME, 170, 132),
-      text: () => [touch() ? tr("Glissez la carte du Gymnase vers votre camp, sur l'herbe, puis lâchez-la.") : tr("Cliquez sur la carte du Gymnase, puis sur l'herbe de votre camp. Vous pouvez aussi l'y glisser.")] }),
+      text: () => [touch() ? tr("Glissez la carte du Gymnase vers votre camp, sur l'herbe, puis lâchez-la.") : tr("Cliquez sur la carte du Gymnase, puis sur l'herbe de votre camp. Vous pouvez aussi l'y glisser."), touch() ? tr("Un doigt posé un instant sur une carte montre ce qu'elle fait.") : tr("Passez la souris sur une carte pour lire ce qu'elle fait.")] }),
     { part: 2, title: () => tr("Construire, c'est investir"), pin: (w) => above(mine(w, HOME), 4), cam: (w) => ({ x: mine(w, HOME).x, y: mine(w, HOME).y, zoom: 0.7 }), spot: () => '.mfh-gold',
       text: () => [fill(tr("Vous recevez de l'or toutes les {0} secondes. Le Gymnase ajoute {1} or à chaque versement."), CFG.incomeTick, BUILDING_DEFS[HOME].income), tr("Plus vous avez de demeures, plus vite vous en bâtissez d'autres.")] },
     { part: 2, title: () => tr('Le premier Hoplite'), live: true, allow: {}, pin: (w) => above(mine(w, HOME), 4),

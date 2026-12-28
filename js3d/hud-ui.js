@@ -149,7 +149,7 @@ const HUD3D = (function () {
   function buildTip(def) {
     const why = buildBlocked(world, player(), def.id), out = [def.nom];
     if (why) out.push(tr(why.why));
-    if (def.type === 'recruit') out.push(fill(tr('{0}, toutes les {1} s'), CREATURES[def.creatureId].nom.mortel, num(def.interval, 1)) + '  ·  ' + (ROLE_LBL[def.recruitRole] || def.role), fill(tr('Rapporte {0} or par versement'), def.income));
+    if (def.type === 'recruit') out.push(fill(tr('{0}, toutes les {1} s'), CREATURES[def.creatureId].nom.mortel, num(def.interval, 1)) + '  ·  ' + roleName(def.recruitRole || def.role), fill(tr('Rapporte {0} or par versement'), def.income));
     else out.push(tr('Tour de défense') + '  ·  ' + tr('Peut se poser sur la route'));
     return out.concat('', def.lore || '').join('\n');
   }
@@ -294,7 +294,7 @@ const HUD3D = (function () {
   const statsOf = (e) => (e.type === 'recruit' ? recruitStats(world, e) : { hp: e.maxHp, dmg: e.dmg, atkSpeed: e.atkSpeed, range: e.range, speed: e.speed, vision: e.vision });
   const statKeys = (e) => (e.type === 'tower' ? CFG.tower.stats : CFG.statUpgrade.stats);
   const statValue = (k, v) => (k === 'hp' ? num(Math.round(v)) : num(v, k === 'atkSpeed' ? 2 : v < 10 ? 1 : 0));
-  const statName = (k) => STAT_UP_LIST.find((s) => s.key === k).label;
+  const statName = (k) => ({ hp: tr('Points de vie'), dmg: tr('Dégâts'), atkSpeed: tr('Cadence'), range: tr('Portée'), speed: tr('Vitesse'), vision: tr('Vision') })[k];   // read at each call: the language can change
   // When the next creature comes out (docs/07 « Jauge de naissance »). Own dwellings only: the enemy's timing is not shown.
   /* The boon or the bane on a dwelling, or its rest after a bane: [name and time left, what it does], or null (docs/18). */
   const swayNote = (e) => (e.sway ? [fill(tr('{0} : encore {1} s'), INFLUENCES[e.sway.ref].nom, Math.ceil(e.sway.left)), influenceText(e.sway.ref, e.sway.lv)[1]] : e.ward > 0 ? [fill(tr('Protégée : encore {0} s'), Math.ceil(e.ward)), tr('Elle sort d’un Fléau : aucun autre ne peut la frapper pour l’instant.')] : null);
@@ -354,6 +354,40 @@ const HUD3D = (function () {
         + (selectedBuildings(MFUI).length && !player().cards ? evolveBtn() : '') + (selectedDemeures(MFUI).length ? `<div class="mfh-row">${pauseBtn()}${WarUI.sendBtns()}</div>` : '');
     },
   };
+  /* The sheet of a card must fit whole: nothing can be scrolled under a hand that holds the card. Phone on its side: beside the card, on the wider side ; upright: above it. A text that is too long shrinks. */
+  const low = window.matchMedia('(max-height: 540px) and (min-aspect-ratio: 4/5)'), tall = window.matchMedia('(max-aspect-ratio: 4/5)');
+  let fitted = '';
+  function fitCard() {
+    const box = parts.sheet.box, r = Cards3D.rect('read'), W = window.innerWidth, H = window.innerHeight; if (!r) return;
+    if (low.matches) { const right = W - r.r > r.l; put(root, '--from', Math.round(right ? r.r + 8 : Math.max(8, r.l - 468)) + 'px'); put(root, '--to', Math.round(right ? Math.max(8, W - r.r - 468) : W - r.l + 8) + 'px'); }
+    const bottom = tall.matches ? r.t - 28 : H - 6, key = [parts.sheet.sig, W, H, Math.round(bottom / 10), low.matches && Math.round(r.l / 10)].join('|'); if (key === fitted) return;
+    fitted = key; let k = 1; box.style.setProperty('--fit', k);
+    for (const top = Math.min(box.getBoundingClientRect().top, H * 0.3), el = box.querySelector('.is-card'); k > 0.6 && Math.max(box.offsetHeight, el.getBoundingClientRect().height) > bottom - top;) { k -= 0.04; box.style.setProperty('--fit', k.toFixed(2)); }
+  }
+  /* --- A card of the hand, read before it is played (docs/18 « Lire une carte »): the sheet of the building it would give, at its rank. Nothing can be pressed on it, the pointer is on the card: what a tip would say is written. --- */
+  const cardSheet = {
+    key: (c) => { const e = hasRank(c) ? cardPreview(world, player(), c).b : null; return ['card', cardKey(c), c.lv, e && e.creatureId ? relicsOf(e).join() + LineageUI.skillsFor(e).join() : ''].join('|'); },
+    does: (list) => `<ul class="mfh-does">${list.map(([icon, name, text]) => `<li>${icon}<p>${name ? `<b>${esc(name)}</b> ` : ''}${esc(text)}</p></li>`).join('')}</ul>`,
+    lay: (where) => `<p class="mfh-need" data-b="lay"><b>${esc(where)}</b><small data-b="why"></small></p>`,
+    html: (c) => {
+      const p = player(), pic = '<div class="mfh-card" data-b="face" aria-hidden="true"></div>', wrap = (html) => pic + `<div class="mfh-in is-card">${html}</div>`;
+      if (c.kind === 'influence') { const t = influenceText(c.ref, c.lv); return wrap(heading(INFLUENCES[c.ref].nom, [esc(influenceKind(c.ref))]) + cardSheet.lay(t[0]) + cardSheet.does([[paintIcon(influenceIcon(c.ref)), '', t[1]]])); }
+      if (c.kind === 'artefact') {
+        const [who, gain, rule] = artefactText(c.ref), kin = FACTIONS[p.faction].lineages.filter((l) => canCarry(c.ref, l.creatureId)).map((l) => BUILDING_DEFS[l.creatureId].nom);
+        return wrap(heading(ARTEFACTS[c.ref].nom, [esc(tr('Artefact')), esc(who)]) + cardSheet.lay(fill(tr('À poser sur : {0}'), kin.join(', '))) + cardSheet.does([[statIcon(ARTEFACTS[c.ref].stat), '', gain], [paintIcon('relics'), '', rule]]));
+      }
+      const { b: e, stats } = cardPreview(world, p, c), def = BUILDING_DEFS[c.ref], tower = e.type === 'tower', name = tower ? towerIdentity(c.ref, e.rankNum).nom : def.nom;
+      const under = tower ? towerIdentity(c.ref, e.rankNum - 1).nom : def.nom, where = e.rankNum > 1 ? fill(tr('À poser sur : {0}, rang {1}'), under, CardFace.NUMERALS[e.rankNum - 1]) : tower ? tr('Peut se poser sur la route') : tr('À poser dans votre camp');
+      const made = tower ? tr('Tour de défense') : creatureName(e.creatureId, e.rankNum) + ', ' + fill(tr('toutes les {0} s'), num(e.interval, 1));
+      const cells = `<div class="mfh-stats">${statKeys(e).map((k) => `<span>${statIcon(k)}<b>${statValue(k, stats[k])}</b><small>${esc(statName(k))}</small></span>`).join('')}</div>`;
+      const can = tower ? [] : stats.capacites.map((a) => [capIcon(abilityIcon(a)), tr(a.nom), capText(a)]).concat(creaturePassives(stats).map((a) => [capIcon(a.icon), a.nom, a.desc])).concat(LineageUI.written(e)).filter((a) => a[2]);
+      return wrap(heading(name, [esc(rankLabel(e.rankNum) + ' · ' + made), esc(tr('PV') + ' ' + num(e.maxHp)) + (tower ? '' : '  ·  ' + flow(e.income))]) + cardSheet.lay(where) + cells + (can.length ? cardSheet.does(can) : '') + (tower ? '' : relicsOf(e).length ? relicNote(relicsOf(e)) : ''));
+    },
+    live: (b, c) => {
+      const f = Cards3D.face(c), why = cardBlocked(world, player(), c); if (b.face.firstChild !== f) b.face.replaceChildren(f);   // drawn again once its picture is loaded
+      put(b.why, 'text', why ? tr(why) : ''); put(b.lay, '.is-no', !!why); fitCard();
+    },
+  };
   function liveEvolve(b) {
     if (b.need) {
       const e = selectedBuildings(MFUI)[0], c = e && nextRankCard(world, player(), e); if (!e) return;
@@ -381,6 +415,7 @@ const HUD3D = (function () {
   const isFolded = (k) => !unfolded && FOLDS.indexOf(k) >= 0 && root.classList.contains('is-float') && MFEnv.compact && !document.body.classList.contains('is-lesson');   // Athena explains the whole sheet
   // The sheet is a column on the right (docs/07). It opens on the left when it would hide what has just been selected; then it stays there.
   function pickSide() {
+    if (Cards3D.read()) { sidedFor = null; put(root, '.is-left', false); return; }   // always at its usual place
     const e = MFUI.selected; if (!e) { sidedFor = null; unfolded = false; return; }
     if (sidedFor === e) return; sidedFor = e;
     const u = Math.max(0.78, Math.min(window.innerWidth / 1600, window.innerHeight / 900)), at = project(e.x, e.y, 0);
@@ -388,12 +423,14 @@ const HUD3D = (function () {
   }
   const sheet = {
     key: () => {
+      const read = Cards3D.read(); if (read) return cardSheet.key(read);
       const k = kindOf(); if (!k) return '';
       const e = MFUI.selected, p = player();
       return [Harmony3D.sign(e), k, k === 'group' ? shown().map(uid).join('.') : uid(e), e.rankNum, k === 'temple' ? p.unlocked.join() + p.powerLvls.join() : '', k === 'home' ? relicsOf(e).join() : '', k === 'home' || k === 'unit' ? LineageUI.skillsFor(e).join() : '', k === 'unit' ? creatureCaps(e).map((c) => c.def.id).join() : '', debugOn()].join('|');
     },
-    html: () => { const k = kindOf(), e = MFUI.selected; return (k !== 'group' && e.type ? '<div class="mfh-card" data-b="card" aria-hidden="true"></div>' : '') + `<div class="mfh-in is-${k}" data-b="in">` + VIEW[k](e) + '</div>' + corner(hasStory(k), FOLDS.indexOf(k) >= 0); },
+    html: () => { const read = Cards3D.read(); if (read) return cardSheet.html(read); const k = kindOf(), e = MFUI.selected; return (k !== 'group' && e.type ? '<div class="mfh-card" data-b="card" aria-hidden="true"></div>' : '') + `<div class="mfh-in is-${k}" data-b="in">` + VIEW[k](e) + '</div>' + corner(hasStory(k), FOLDS.indexOf(k) >= 0); },
     live: (b) => {
+      const read = Cards3D.read(); if (read) { cardSheet.live(b, read); return; }
       const k = kindOf(), e = MFUI.selected, p = player();
       const folded = isFolded(k); put(b.in, 'data-act', folded ? 'fold' : null); if (b.fold) put(b.fold, 'aria-expanded', String(!folded));
       if (b.frag) { const t = Harmony3D.tip(e); put(b.frag, 'data-tip', t); put(b.frag, 'aria-label', t.split('\n')[0]); put(b.frag, '.is-on', Harmony3D.sign(e) === 'f' && !!e.type); }
@@ -460,14 +497,14 @@ const HUD3D = (function () {
     },
   };
   const lore = {   // the story, on demand: the sheet itself is for commands and values
-    key: () => (loreOpen && hasStory(kindOf()) ? uid(MFUI.selected) + '|' + MFUI.selected.rankNum : ''),
+    key: () => (loreOpen && !Cards3D.read() && hasStory(kindOf()) ? uid(MFUI.selected) + '|' + MFUI.selected.rankNum : ''),
     html: () => `<p>${esc(loreText(MFUI.selected))}</p>`, live: () => {},
   };
 
   /* --- Parts and frame loop --- */
   const parts = { duel, roads: WarUI.map, tools, aside, gold, homes, slots, faith, choice: DivineUI.fan, sheet, lore, tree: LineageUI.hud, book: LineageUI.book };
   function refresh() {
-    Cards3D.preload(); pickSide(); put(root, '.is-folded', isFolded(kindOf()));
+    Cards3D.preload(); pickSide(); put(root, '.is-folded', !Cards3D.read() && isFolded(kindOf()));
     for (const n in parts) {
       const p = parts[n], k = p.key();
       if (k !== p.sig) {
@@ -479,7 +516,7 @@ const HUD3D = (function () {
       if (k !== '') p.live(p.b);
     }
   }
-  const canCancel = () => !!(DivineUI.holding() || MFUI.placing || MFUI.divineMode !== null || MFUI.abilityMode || Cards3D.busy());
+  const canCancel = () => !!(DivineUI.holding() || MFUI.placing || MFUI.divineMode !== null || MFUI.abilityMode || (Cards3D.busy() && !Cards3D.read()));
   function sync() {
     const on = MFUI.mode === 'play';
     if (root.hidden === on) { root.hidden = !on; if (on) lastRefresh = 0; else { hideTip(); MFUI.overHud = false; } }
@@ -495,8 +532,8 @@ const HUD3D = (function () {
     put(root, '.is-through', !!(MFUI.aim || MFUI.pull || Marquee3D.pending || orbiting || card));
     put(root, '.is-carrying', (card && g.mode === 'drag') || Cards3D.holds());   // the wheel of the stars takes the place of the powers
     DivineUI.sync(p); put(root, '.is-aiming', canCancel()); put(root, '.is-choosing', DivineUI.isOpen());
-    put(root, '.is-picked', !!MFUI.selected); put(root, '.has-picks', !!parts.tree.box.querySelector('.mfh-picks')); put(root, '.has-book', !parts.book.box.hidden); put(root, '.is-up', MFUI.buildMenu);
-    if (now - lastRefresh >= REFRESH_MS || lastSel !== MFUI.selected) { lastRefresh = now; lastSel = MFUI.selected; refresh(); layout(p); }
+    const read = Cards3D.read(); put(root, '.is-picked', !!(MFUI.selected || read)); put(root, '.has-picks', !!parts.tree.box.querySelector('.mfh-picks')); put(root, '.has-book', !parts.book.box.hidden); put(root, '.is-up', MFUI.buildMenu);
+    if (now - lastRefresh >= REFRESH_MS || lastSel !== (read || MFUI.selected)) { lastRefresh = now; lastSel = read || MFUI.selected; refresh(); layout(p); }
     const hint = MFUI.placing && !card && !(g && g.over) ? (!keyboard.matches ? tr('Toucher = placer') + '  ·  ' + tr('maintenir et glisser = orienter') : tr('Clic = placer') + '  ·  ' + tr('maintenir et glisser = orienter') + '  ·  ' + tr('clic droit / Échap = annuler')) : '';
     const msg = MFUI.toastT > 0 ? MFUI.toastMsg : '';
     put(els.toast, 'text', msg || hint); put(els.toast, '.is-alert', !!msg); put(els.toast, 'hidden', msg || hint ? null : '');

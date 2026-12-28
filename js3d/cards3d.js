@@ -10,9 +10,11 @@
  *
  * The building cards of the "cartes" HUD (js3d/hud-ui.js, any match without a deck) follow the same gesture: the
  * "fan" grab. They are not in a hand: they cost gold only, and stay available once built.
+ * A card of the hand says what it does before it is played: the pointer over it, or a finger resting on it, opens the sheet of its building (js3d/hud-ui.js, docs/18 « Lire une carte »).
  * main3d.js calls: active, down/move/up/tap/wheel/cancel (input), draw (HUD), updateAim and sync (scene).
  * ===================================================================== */
 const Cards3D = (function () {
+  const READ_MS = 450, NOTE_MS = 250;       // a finger resting that long on a card reads it, and does not take it ; the pointer waits that long before the first sheet
   const RATIO = CardFace.RATIO, DRAG_PX = 6, CLICK_PX = 80, DROP_PX = 28, CLICK_MS = 350;            // card height / width (same as assets/ui/menus/card-dos.jpg) ; drag threshold ; a shorter or quicker gesture that ends over the hand is still a click ; from DROP_PX on, a slow one with a place under it is a drop (phone on its side: the road is just above the hand)
   const FACE_K = 1.5;                       // pixels per unit of a card face (256 × 384 units, js3d/card-face.js)
   const PLATE_W = 3.3, PLATE_D = PLATE_W * RATIO;   // card lying on the ground, in world units (footprint: 4.4 × 4.3)
@@ -22,6 +24,7 @@ const Cards3D = (function () {
   const BORN_T = 1.15, RANK_T = 0.7, BURN_T = 1.3, GONE_T = 0.7;
 
   let grab = null;        // { uid, fan (building card of the HUD, or null), mode: 'press'|'drag'|'held', x, y, t0, far, facing, ground, spot, target, stick, over, placed (held, through the usual placement) }
+  let peek = null, noteAt = 0;   // { uid, t0 }: the card pressed ; when the pointer came over the hand
   let hoverUid = 0, lastSnap = '', deckOf = null, gameOf = null;
   const pos = new Map();  // uid → displayed { x, y, s, a } of a hand card (eased towards its slot)
   const faces = new Map(), textures = new Map();
@@ -140,10 +143,12 @@ const Cards3D = (function () {
   const floats = () => !!grab && (grab.mode === 'drag' || (grab.mode === 'held' && !!layout && (!!MFUI.aim || inBurn(MFUI.mx, MFUI.my) || (MFUI.mx >= 0 && MFUI.my <= layout.H - HAND_PX))));
   const refused = (card) => Tutorial.refuses('card', cardKey(card));   // introduction: only the card of the lesson
   function down() {
+    peek = null;
     if (active() && !MFUI.aim && grab && grab.mode === 'held' && inBurn(MFUI.mx, MFUI.my)) { const card = grabbed(); cancel(); if (card) burn(card); return true; }
     if (!active() || MFUI.aim || (grab && grab.mode === 'held' && floats())) return false;
     const card = cardAt(MFUI.mx, MFUI.my);
     if (!card) return false;
+    peek = { uid: card.uid, t0: performance.now() };   // reading is always allowed
     if (refused(card)) return true;
     if (grab && grab.mode === 'held' && grab.uid === card.uid) { cancel(); return true; }
     start(card, 'press'); return true;
@@ -151,9 +156,16 @@ const Cards3D = (function () {
   function move() {
     if (!grab || grab.mode === 'held') return;
     grab.far = Math.max(grab.far, Math.hypot(MFUI.mx - grab.x, MFUI.my - grab.y));
-    if (grab.mode === 'press' && grab.far > DRAG_PX) { grab.mode = 'drag'; Sound.select(); }
+    if (grab.mode === 'press' && grab.far > (tCard ? TAP_MOVE : DRAG_PX)) { grab.mode = 'drag'; Sound.select(); }
   }
-  function up() {
+  /* The card read by a finger that rests on it, or null. tCard (main3d.js): a finger holds a card, not the mouse. */
+  const reading = () => (tCard && peek && cards() && performance.now() - peek.t0 >= READ_MS && (!grab || (grab.mode === 'press' && grab.uid === peek.uid)) ? handCard(player(), peek.uid) : null);
+  function unread() { peek = null; document.body.classList.remove('is-reading'); }
+  /* The card whose sheet is open, or null. */
+  const read = () => (active() ? reading() || (!grab && hoverUid && performance.now() - noteAt >= NOTE_MS ? handCard(player(), hoverUid) : null) : null);
+  function up(finger) {
+    const done = finger && peek && performance.now() - peek.t0 >= READ_MS && (!grab || (grab.mode === 'press' && !grab.fan)); unread();
+    if (done) { grab = null; return true; }   // it was read: it stays in the hand
     if (!grab || grab.mode === 'held') return false;
     if (grab.fan) move();
     aim(); if (!grab) return true;
@@ -209,7 +221,7 @@ const Cards3D = (function () {
     } else if (MFUI.my < layout.H - layout.ch) { const why = cardBlocked(world, p, card); refuse(why ? tr(why) : kindOf(card).target === 'sol' ? tr('Emplacement invalide') : tr('Choisissez une cible')); }
     if (q) { q.x = MFUI.mx; q.y = MFUI.my; }   // the card flies back to the hand from where it was released
   }
-  function cancel() { if (!grab) return false; const placing = MFUI.placing; grab = null; if (placing) cancelPlacing(); hideGhost(); return true; }
+  function cancel() { unread(); if (!grab) return false; const placing = MFUI.placing; grab = null; if (placing) cancelPlacing(); hideGhost(); return true; }
   /* Wheel while dragging a ground card: turns the front by an eighth of a turn. */
   function wheel(dir) {
     const card = grabbed();
@@ -364,10 +376,10 @@ const Cards3D = (function () {
     if (what === 'piles' || i >= 0) { const next = L.pw + (L.narrow ? 8 : 14); return px(14 + Math.max(0, i) * next, L.tucked ? L.H - 46 : L.H - L.pw * RATIO - 44, 14 + (i < 0 ? 1 : i) * next + L.pw, L.H - 8); }
     if (/^buy-/.test(what)) { const x = 14 + CARD_PILES.indexOf(what.slice(4)) * (L.pw + (L.narrow ? 8 : 14)); return L.tucked ? null : px(x - 3, L.H - 36, x + L.pw + 3, L.H - 6); }   // as in drawPile
     if (what === 'burn') return L.burn && px(L.burn.x, L.burn.y, L.burn.x + L.burn.w, L.burn.y + L.burn.h);
-    const list = cards().hand.filter((card) => what === 'hand' || cardKey(card) === what).slice(0, what === 'hand' ? 99 : 1).map((card) => pos.get(card.uid)).filter(Boolean);
+    const list = cards().hand.filter((card) => (what === 'read' ? card.uid === (tCard && peek ? peek.uid : hoverUid) : what === 'hand' || cardKey(card) === what)).slice(0, what === 'hand' ? 99 : 1).map((card) => pos.get(card.uid)).filter(Boolean);
     if (!list.length) return null;
     const w = (q) => L.cw * q.s / 2, h = (q) => L.ch * q.s / 2;
-    const after = what === 'hand' ? null : pos.get((cards().hand[cards().hand.findIndex((card) => cardKey(card) === what) + 1] || {}).uid), edge = after ? after.x - w(after) : Infinity;
+    const after = what === 'hand' || what === 'read' ? null : pos.get((cards().hand[cards().hand.findIndex((card) => cardKey(card) === what) + 1] || {}).uid), edge = after ? after.x - w(after) : Infinity;
     return px(Math.min(...list.map((q) => q.x - w(q))), Math.min(...list.map((q) => q.y - h(q))), Math.min(edge, Math.max(...list.map((q) => q.x + w(q)))), Math.max(...list.map((q) => q.y + h(q))));
   }
   function backImage() { if (!back) { back = new Image(); back.src = 'assets/ui/menus/card-dos.jpg'; } return back; }
@@ -419,20 +431,11 @@ const Cards3D = (function () {
     registerButton({ x: x, y: y, w: w, h: h, disabled: dis, tooltip: tr('Acheter une carte') + ' (' + name + ')\n' + (full ? tr('Main pleine') : !left ? tr('Pioche vide') : dear ? tr("Pas assez d'or") : tr('Le prix monte à chaque achat')),
       action: () => { if (Tutorial.refuses('draw', pile)) return; order({ k: 'draw', pile: pile }, (r) => { if (r.ok) Sound.select(); else refuse(tr(r.why)); }); } });
   }
-  /* What an artefact, a boon or a bane does, above its card: its painting does not say it. */
-  function drawRule(g, lines, x, bottom, L, kind) {
-    const M = CardFace.KINDS[kind];
-    const size = 14, step = 20; g.font = '600 ' + size + 'px ' + HUD_FONT;
-    const max = Math.min(340, L.W - 40), rows = []; for (const line of lines) { let row = ''; for (const word of line.split(/(?<=[ ，。：])/)) { if (row && g.measureText(row + word).width > max) { rows.push(row); row = ''; } row += word; } rows.push(row); }
-    const w = Math.max(...rows.map((r) => g.measureText(r).width)) + 24, h = rows.length * step + 14, left = Math.max(8, Math.min(L.W - w - 8, x - w / 2));
-    g.fillStyle = M.enamel; g.globalAlpha = 0.94; g.fillRect(left, bottom - h, w, h); g.globalAlpha = 1; g.strokeStyle = M.mid; g.lineWidth = 1.5; g.strokeRect(left + 0.5, bottom - h + 0.5, w - 1, h - 1);
-    g.textAlign = 'left'; g.textBaseline = 'alphabetic'; rows.forEach((r, i) => { g.fillStyle = i ? '#FFF3DC' : M.hi; g.fillText(r, left + 12, bottom - h + 21 + i * step); });
-  }
   let lastDraw = 0;
   function draw(g, W, H) {
     const p = player(), c = p.cards, now = performance.now(), dt = Math.min(0.05, (now - lastDraw) / 1000), L = measure(W, H); lastDraw = now;
     drawPile(g, 'terre', 14, L); drawPile(g, 'ciel', 14 + L.pw + (L.narrow ? 8 : 14), L);
-    const over = !grab ? cardAt(MFUI.mx, MFUI.my) : null; hoverUid = over ? over.uid : 0;
+    const under = reading(), over = under || (!grab ? cardAt(MFUI.mx, MFUI.my) : null); document.body.classList.toggle('is-reading', !!under); if (!hoverUid) noteAt = now; hoverUid = over ? over.uid : 0;
     for (const uid of pos.keys()) if (!handCard(p, uid)) pos.delete(uid);
     let hovered = null, dragged = null;
     c.hand.forEach((card, i) => {
@@ -448,9 +451,8 @@ const Cards3D = (function () {
     });
     if (hovered) {
       const why = cardBlocked(world, p, hovered), q = pos.get(hovered.uid); paint(g, hovered, q, blockedIcon(why), true);
-      const y = q.y - L.ch * q.s / 2 - 10; T(g, why ? tr(why) : tr('Glisser pour jouer'), q.x, y, why ? '#ffb0a0' : '#ffe39a', 'center', 13);
-      if (hovered.kind === 'artefact') drawRule(g, artefactText(hovered.ref), q.x, y - 22, L, 'artefact');
-      if (hovered.kind === 'influence') drawRule(g, influenceText(hovered.ref, hovered.lv), q.x, y - 22, L, CardFace.kindOf(hovered));
+      const say = why ? tr(why) : tr('Glisser pour jouer'), size = L.narrow ? 10 : 13; g.font = 'bold ' + Math.round(size * 1.15) + 'px ' + HUD_FONT; const mid = g.measureText(say).width / 2 + 8;
+      T(g, say, Math.max(mid, Math.min(L.W - mid, q.x)), q.y - L.ch * q.s / 2 - 10, why ? '#ffb0a0' : '#ffe39a', 'center', size);
     }
     drawBurn(g, L, dt);
     if (dragged) drawDragged(g, dragged, dt, L); else if (grab) grab.stick = 0;
@@ -497,5 +499,5 @@ const Cards3D = (function () {
     else if (!held && kindOf(card).target === 'sol' && !grab.over && !MFEnv.compact) T(g, tr('molette = orienter'), MFUI.mx, L.H - (card.fan ? 96 : 58), '#9fe0ff', 'center', 13, 'normal');
   }
 
-  return { active, busy, rect, faceOf, preload, choosePile, otherPile, take, down, move, up, tap, hold, holdIndex, place, spot, cancel, wheel, updateAim, sync, draw, drawFan, reset, state: () => grab, holds: () => !!gone || (!!grab && !grab.fan && grab.mode !== 'press') };
+  return { active, busy, rect, read, face, faceOf, preload, choosePile, otherPile, take, down, move, up, tap, hold, holdIndex, place, spot, cancel, wheel, updateAim, sync, draw, drawFan, reset, state: () => grab, holds: () => !!gone || (!!grab && !grab.fan && grab.mode !== 'press') };
 })();

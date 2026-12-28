@@ -101,7 +101,7 @@ const CardFace = (function () {
     const x = 120, y = 48, im = paintImage(id);
     g.fillStyle = '#2A1822'; g.strokeStyle = '#FFF3DC'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 34, 0, 7); g.fill(); g.stroke();
     if (im) g.drawImage(im, x - 27, y - 27, 54, 54);
-    if (rank && /^no(Dwelling|Tower)$/.test(id)) { g.font = '400 34px ' + TITLE; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 7; g.strokeStyle = '#2A1822'; g.strokeText(NUMERALS[rank], x + 25, y + 25); g.fillStyle = '#FFD54A'; g.fillText(NUMERALS[rank], x + 25, y + 25); }
+    if (rank > 0 && /^no(Dwelling|Tower)$/.test(id)) { g.font = '400 34px ' + TITLE; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 7; g.strokeStyle = '#2A1822'; g.strokeText(NUMERALS[rank], x + 25, y + 25); g.fillStyle = '#FFD54A'; g.fillText(NUMERALS[rank], x + 25, y + 25); }
   }
   /* A whole card. o: { kind (its frame), wall (its background, of WALLS), image (or null), cover (the image fills the card), rank, cost, name, label, off (cannot be played: 'gold' = only gold is missing, or the icon of blockedIcon), dear (not enough gold, alone or with another reason: red cost), lit (off, but under the pointer: lighter) } ; k: pixels per unit. */
   function draw(o, k) {

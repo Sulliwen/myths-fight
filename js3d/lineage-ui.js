@@ -186,6 +186,8 @@ const LineageUI = (function () {
   const treeBtn = (r) => `<button type="button" class="mfh-seetree" data-act="tree" data-id="${r}" aria-label="${esc(tr("Voir l'arbre"))}" data-tip="${esc(tr("Voir l'arbre"))}">${TREE}</button>`;
   const treeOf = (e) => (e.type === 'recruit' && isMine(e) && trees().indexOf(e.creatureId) >= 0 ? treeBtn(e.creatureId) : '');
   const note = (e) => { const l = skillsFor(e); return l.length ? `<div class="mfh-skills" role="group" aria-label="${esc(tr('Compétences'))}">${l.map((id) => `<span tabindex="0" data-tip="${esc(skillsOf(e.creatureId)[id].nom() + '\n' + skillText(e.creatureId, id))}">${TreeArt.medal(skillsOf(e.creatureId)[id].icon, SKILL_TREE[id].rank, 'own')}</span>`).join('')}</div>` : ''; };
+  /* The same skills in full, for a sheet no tip can open on (a card of the hand): [medal, name, what it does]. */
+  const written = (e) => skillsFor(e).map((id) => [TreeArt.medal(skillsOf(e.creatureId)[id].icon, SKILL_TREE[id].rank, 'own'), skillsOf(e.creatureId)[id].nom(), skillText(e.creatureId, id)]);
   /* The end of a match: what the lineages have learnt, and the powers, artefacts, boons and banes laid. */
   const gained = (w) => {
     const lines = w.mastery || [], cards = w.learnt || [], all = lines.concat(cards), name = (m) => (m.ref ? nameOf(m.ref) : MFDeckUI.playedName(m.key, m.sky)), up = (l) => l.filter((m) => m.to > m.from), sway = (m) => /^influence/.test(m.key), relics = up(cards).filter((m) => !sway(m)), sways = up(cards).filter(sway); if (!all.length) return '';
@@ -196,5 +198,5 @@ const LineageUI = (function () {
     return `<p class="mfm-gain mfl-gain">${out.map(esc).join('<br>')}</p>`;
   };
   TreeArt.init();
-  return { show: (r) => { ref = r; tab = 'arbre'; at = 'A1'; }, page: page, painted: painted, arrival: arrival, act: act, hud: hud, book: book, trees: trees, leaf: LEAF, tree: TREE, treeOf: treeOf, consult: consult, look: (id) => { on = id; Sound.select(); }, reading: () => !!big, close: () => { const was = !!big; big = ''; return was; }, pick: pick, turn: (r) => { if (r !== big) show(r); }, fold: (r) => { if (r && r !== asked) { asked = r; shut = false; } else shut = !shut; }, skillsFor: skillsFor, note: note, gained: gained, link: link, brief: brief, from: () => back };
+  return { show: (r) => { ref = r; tab = 'arbre'; at = 'A1'; }, page: page, written: written, painted: painted, arrival: arrival, act: act, hud: hud, book: book, trees: trees, leaf: LEAF, tree: TREE, treeOf: treeOf, consult: consult, look: (id) => { on = id; Sound.select(); }, reading: () => !!big, close: () => { const was = !!big; big = ''; return was; }, pick: pick, turn: (r) => { if (r !== big) show(r); }, fold: (r) => { if (r && r !== asked) { asked = r; shut = false; } else shut = !shut; }, skillsFor: skillsFor, note: note, gained: gained, link: link, brief: brief, from: () => back };
 })();

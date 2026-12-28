@@ -437,7 +437,7 @@ hud.addEventListener('touchmove', e => {
 }, { passive: false });
 hud.addEventListener('touchend', e => {
   if (bestiaireOpen()) return;
-  if (tCard) { tCard = false; Cards3D.up(); Harmony3D.up(); MFUI.mx = MFUI.my = -9999; e.preventDefault(); return; }   // plus de doigt = plus de survol
+  if (tCard) { tCard = false; Cards3D.up(true); Harmony3D.up(); MFUI.mx = MFUI.my = -9999; e.preventDefault(); return; }   // plus de doigt = plus de survol
   if (MFUI.pull) { endPull(); MFUI.mx = MFUI.my = -9999; e.preventDefault(); return; }
   if (e.touches.length === 0) {
     // fin du dernier doigt : un contact court et quasi-immobile = TAP (= clic primaire).
@@ -606,15 +606,6 @@ function tryDivineMode(idx) {
   MFUI.divineMode = (MFUI.divineMode === idx) ? null : idx;
 }
 
-/* Caractéristiques achetables par demeure (clé sim → libellé FR court/long pour les boutons d'amélioration). */
-const STAT_UP_LIST = [
-  { key: 'hp',       icon: 'hp',    short: tr('PV'),      label: tr('Points de vie') },
-  { key: 'dmg',      icon: 'dmg',   short: tr('Dégâts'),  label: tr('Dégâts') },
-  { key: 'atkSpeed', icon: 'rate',  short: tr('Cadence'), label: tr('Cadence') },
-  { key: 'range',    icon: 'range', short: tr('Portée'),  label: tr('Portée') },
-  { key: 'speed',    icon: 'speed', short: tr('Vitesse'), label: tr('Vitesse') },
-  { key: 'vision',   icon: 'vision',short: tr('Vision'),  label: tr('Vision') },
-];
 /* Raccourcis clavier d'amélioration de stat d'une demeure sélectionnée (lettre → clé sim) : H=PV, D=Dégâts, C=Cadence, T=Portée, S=Vitesse, V=Vision. ([U] = Évoluer, géré à part ; T plutôt que R pour ne pas masquer le 4ᵉ pouvoir.) */
 const BUILDING_STAT_KEYS = { h: 'hp', d: 'dmg', c: 'atkSpeed', t: 'range', s: 'speed', v: 'vision' };
 /* Indice « [X] » de la touche d'amélioration pour une stat (chaîne vide si non mappée), pour les tooltips. */
@@ -1135,7 +1126,7 @@ function drawGuardRing3D(g, ent, puls) {
   g.strokeStyle = 'rgba(143,192,240,' + (0.4 + 0.3 * puls).toFixed(2) + ')'; g.lineWidth = 1.5;
   g.beginPath(); g.ellipse(pg.x, pg.y, rr, rr * 0.42, 0, 0, 6.2832); g.stroke();
 }
-const ROLE_LBL = { tank: tr('Tank'), melee: tr('Mêlée'), ranged: tr('Distance'), fast: tr('Rapide'), aoe: tr('Zone'), flyer: tr('Volant'), heavy: tr('Siège') };
+const roleName = (role) => ({ tank: tr('Tank'), melee: tr('Mêlée'), ranged: tr('Distance'), fast: tr('Rapide'), aoe: tr('Zone'), flyer: tr('Volant'), heavy: tr('Siège') }[role] || role);   // read again each time: the language can change without reloading the page
 // Vignettes des bâtiments (rendus du vrai modèle 3D, fond transparent) — chargées paresseusement, en cache.
 const buildIcons = {};
 function buildIcon(id) {
