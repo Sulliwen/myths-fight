@@ -198,5 +198,5 @@ const VeritesUI = (function () {
     if (!was) { was = true; court(); if (pageEl) { dress(); render(); } } if (!pageEl) return; dt = Math.min(dt || 0, 0.1); t += dt; if (hand && !playing()) hand = null;
     if (L && phase === 'play') { const n = L.nag, m = L.demo && L.demo.n + (L.demo.end ? 9 : 0); stepLesson(L, dt); if (L.demo && L.demo.n + (L.demo.end ? 9 : 0) !== m) Sound.quest(L.demo.end ? 'give' : 'water'); if (L.nag !== n) { Sound.quest('open'); truth = LESSON_RULES[at].granted(L); if (truth) { MFQuests.learn(QUEST, at); Sound.quest('won'); } } } if (sig() !== shown) render(); place(dt);
   }
-  return { page: page, painted: painted, act: act, back: back, draw: draw, NAME: NAME, BRINGS: BRINGS, state: () => ({ at: at, phase: phase, L: L }) };
+  return { page: page, painted: painted, act: act, back: back, draw: draw, NAME: NAME, BRINGS: BRINGS, state: () => ({ at: at, phase: phase, L: L, won: !!L && (truth || !!(L.demo && L.demo.end) || !!L.right && L.round === LESSONS[at].rounds.length - 1) }) };
 })();

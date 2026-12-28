@@ -134,7 +134,7 @@ const Athena3D = (function () {
   for (const n of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(n, (e) => { if (grip && (n === 'blur' || grip.id === e.pointerId)) grip = null; if (!grip && pageEl) delete pageEl.dataset.grip; });
   function blow() { const r = actLesson(L, 'strike'); if (!r) return; rung = 1; Sound.quest('gong'); }
   window.addEventListener('pointerdown', (e) => {
-    if (!playing() || hand || e.button > 0 || !e.target.closest || e.target.closest('.mfm-head')) return;
+    if (!playing() || hand || e.button > 0 || !e.target.closest || e.target.closest('.mfm-head, .mfq')) return;
     if (at === 'reflet') { held = e.pointerId; blow(); return; } if (e.target.closest('[data-act]')) return; held = e.pointerId; hand = { id: e.pointerId, x: e.clientX, y: e.clientY };
     if (at === 'tisser') { const a = flat(thread(0, 0)), b = flat(thread(1, 1)); Object.assign(hand, { w: b[0] - a[0], h: a[1] - b[1], bx: L.x, by: L.y }); } else { const a = flat(mirrorAt(0)), b = flat(mirrorAt(1)); Object.assign(hand, { w: Math.max(30, Math.hypot(b[0] - a[0], b[1] - a[1])), bx: L.tx, by: L.ty }); }
   });

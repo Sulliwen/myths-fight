@@ -14,7 +14,9 @@
 const LessonPlaces = (function () {
   const ALL = { temple: () => Temple3D, delphes: () => Delphes3D, pronaia: () => Athena3D, naimisha: () => Naimisha3D, uppsala: () => Uppsala3D, verites: () => VeritesUI };   // js3d/temple3d.js, js3d/delphes3d.js, js3d/athena3d.js, js3d/naimisha3d.js, js3d/uppsala3d.js, js3d/verites-ui.js
   const ids = Object.keys(ALL), of = (id) => (ids.indexOf(id) >= 0 ? ALL[id]() : null);
-  return { ids: ids, of: of, pages: () => ids.reduce((o, id) => { o[id] = [id, () => of(id).page()]; return o; }, {}), draw: (mode, dt) => { for (const id of ids) of(id).draw(mode === id, dt); } };
+  return { ids: ids, of: of, pages: () => ids.reduce((o, id) => { o[id] = [id, () => of(id).page()]; return o; }, {}), draw: (mode, dt) => { for (const id of ids) of(id).draw(mode === id, dt); },
+    /* Something is left to skip: the lesson is not won already (won: its last words are being said). */
+    skips: (id) => { const s = of(id).state(); return !(s.L && s.L.done) && !s.won; } };
 })();
 const MFMenu = (function () {
   const ART = 'assets/ui/menus/';
@@ -571,6 +573,19 @@ const MFMenu = (function () {
     ui.rebinding = null; if (ui.mode === 'multi') Duel.leave(); if (screen() === 'compte' && !AccountUI.leave()) return;
     ui.mode = 'menu';
   }
+  /* A question over the page, which stands still meanwhile (js3d/main3d.js). Only the button `yes` does it ; « Annuler », Escape or a right click change nothing. */
+  let asked = null;
+  function ask(text, yes, then) {
+    if (asked) return;
+    const box = asked = document.createElement('dialog'), close = () => { asked = null; box.close(); box.remove(); };
+    box.className = 'mfm-ask'; box.setAttribute('aria-labelledby', 'mfm-ask');
+    box.innerHTML = `<p id="mfm-ask">${esc(text)}</p><footer><button type="button" class="mfm-second" autofocus>${esc(tr('Annuler'))}</button><button type="button" class="mfm-play">${esc(yes)}</button></footer>`;
+    for (const k of ['keydown', 'pointerdown', 'click', 'contextmenu']) box.addEventListener(k, (e) => e.stopPropagation());   // nothing reaches the page, nor the keys of the game
+    box.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; close(); if (b.classList.contains('mfm-play')) then(); else Sound.select(); });
+    box.addEventListener('keyup', (e) => { if (e.key === ' ') e.stopPropagation(); });   // a place that keeps the space bar for itself would take it from the buttons ; it must know of the other keys let go
+    box.addEventListener('contextmenu', (e) => { e.preventDefault(); close(); }); box.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
+    root.appendChild(box); box.showModal(); Sound.select();
+  }
   function act(name, id, el) {
     if (game && game.refuses(name, id)) return;   // lesson on decks (js3d/deck-lesson.js)
     if (name !== 'rebind') ui.rebinding = null;
@@ -595,8 +610,8 @@ const MFMenu = (function () {
     else if (name === 'judge' || name === 'judge-give') { if (Judgement3D.act(name, id)) redraw(); }
     else if (name === 'trial-sky') { if (Trials3D.view(id)) redraw(); }
     else if (name === 'place') { const [where, quest] = id.split('.'), place = LessonPlaces.of(where); if (!place) return; if (place.choose) place.choose(quest); Sound.select(); ui.mode = where; }
-    else if (name === 'quest-end') { if (ALPHA.quickQuests && MFQuests.finish(id)) { Sound.quest('won'); redraw(); } }   // alpha: QuickQuests, js/quests.js
-    else if (name === 'tem') LessonPlaces.of(ui.mode).act(id);
+    else if (name === 'quest-end') { if (ALPHA.quickQuests) ask(tr('Êtes-vous sûr de vouloir sauter cette quête ?'), tr('Sauter'), () => { if (MFQuests.finish(id)) { Sound.quest('won'); redraw(); } }); }   // alpha: QuickQuests, js/quests.js
+    else if (name === 'tem') { const place = LessonPlaces.of(ui.mode); if (id === 'quick' && LessonPlaces.skips(ui.mode)) ask(tr('Êtes-vous sûr de vouloir sauter cette épreuve ?'), tr('Sauter'), () => place.act(id)); else place.act(id); }
     else if (name === 'trial') { const at = id.split('.'); game.trial(at[0], +at[1]); }
     else if (name === 'deck-lesson') game.deckLesson();
     else if (/^(deck|col|lot|loot)-/.test(name)) { if (MFDeckUI.act(name, id, ui)) redraw(); }
@@ -664,7 +679,7 @@ const MFMenu = (function () {
   return {
     esc: esc, fill: fill,   // also used by the HUD (js3d/hud-ui.js)
     burst: burst, nav: nav, fogSwitch: fogSwitch,
-    back: goBack,
+    back: goBack, asking: () => !!asked,
     screen: screen,
     refresh: function () { built = ''; },   // the same screen has something else to show
     recheck: function () { held = undefined; },   // a game has just been kept (js/resume.js)
