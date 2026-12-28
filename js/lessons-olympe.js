@@ -22,6 +22,77 @@ Object.assign(LESSON_RULES, {
       const to = L.to; if (++L.good >= K.rounds.length) { L.done = true; L.hit = to; return lessonSay(L, 'good'); } this.ask(L, K); L.hit = to; return lessonSay(L, 'good');
     },
   },
+  /* THE FALSE ROUND. Not a lesson: how the pieces of the Aegis are found, each of which opens one (docs/20 « La fausse ronde »). The player sends the trainee from one hiding place to the next, on tiptoe, while Zeus looks elsewhere.
+     Zeus: god 'away' (why: sieste, hera, aigle, feinte), then 'warn', then 'look', for `left` s. Before each look, the player has him throw what he holds ('hide': with his hands full, he throws towards the place, and may miss it) and go back to his round ('round'): both are up to the player. Caught with a piece, he is struck and it flies far away.
+     body: 'round', 'idle', 'sneak', 'search', 'scare', 'stun' ; at: { a, b, u }: on the road from a to b, u from 0 to 1 ; way: the points still to reach ; goal: where he is sent ; hold: the piece in his arms ; items: place -> what is there ; seen: places he knows ; met: pieces he has already held ; toss: { item, to, t, far, from, aim: the place meant, miss } ; caught: what the last look saw ('piece', 'feet', 'air', or nothing) ; got: pieces brought back ; flew: the last one Zeus saw in the air ; eyes: how suspicious Zeus is ; since, calls: s of the present distraction, how many times Hera came (js3d/ronde3d.js). */
+  ronde: {
+    start(L, K, rng) { Object.assign(L, { rng: rng, t: 0, god: 'look', why: '', left: 1.6, body: 'round', at: { a: 'w', b: 'c', u: 0.5 }, way: [], goal: '', hold: '', toss: null, eyes: 0, stun: 0, wait: 0, last: '', caught: '', since: 0, calls: 0 }); this.spread(L, K, []); },
+    /* Hides what is not home yet. */
+    spread(L, K, got) {
+      L.got = K.pieces.filter((p) => got.indexOf(p) >= 0); L.items = {}; L.seen = {}; L.met = {}; const far = lessonMix(L.rng, K.far); for (const p of K.pieces) if (L.got.indexOf(p) < 0) L.items[far.pop()] = p;
+      const free = lessonMix(L.rng, K.hides.filter((h) => !L.items[h])); for (const j of K.junk) L.items[free.pop()] = j;
+    },
+    gap(K, a, b) { const p = K.map[a], q = K.map[b]; return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); },
+    next(K, a) { return K.roads.map((r) => r.split(' ')).filter((r) => r.indexOf(a) >= 0).map((r) => (r[0] === a ? r[1] : r[0])); },
+    /* From where he is to a place: { d: how far, way: the points to go through }. */
+    route(L, K, to) {
+      const walk = (a, from) => { if (a === to) return { d: 0, way: [a] }; for (const b of this.next(K, a)) if (b !== from) { const r = walk(b, a); if (r) return { d: r.d + this.gap(K, a, b), way: [a].concat(r.way) }; } return null; };   // the roads have no loop
+      const A = L.at, g = this.gap(K, A.a, A.b), l = [[A.a, A.b, A.u * g], [A.b, A.a, (1 - A.u) * g]].map(([e, o, d]) => { const r = walk(e, null); return { d: r.d + d, way: r.way, on: e, off: o }; }); return l[0].d <= l[1].d ? l[0] : l[1];
+    },
+    spot(L, K) { const p = K.map[L.at.a], q = K.map[L.at.b]; return p.map((v, i) => v + (q[i] - v) * L.at.u); },
+    free(L, K) { return K.hides.filter((h) => !L.items[h] && !(L.toss && L.toss.to === h)); },
+    /* He only does what the player asks: run to a place, throw what he holds, go back to his round. */
+    act(L, K, what, id) {
+      if (what === 'round') { if (L.body === 'round' || L.body === 'stun' || L.body === 'scare') return ''; L.goal = ''; L.way = []; L.body = 'round'; return L.hold ? lessonSay(L, 'armed') : 'round'; }
+      if (what !== 'hide' || id !== 'athena' && K.hides.indexOf(id) < 0) return ''; if (L.hold && id !== 'athena') return this.cast(L, K, id); L.goal = id; if (L.god === 'look' || L.body === 'stun') return lessonSay(L, 'wait'); this.leave(L, K); return 'go';
+    },
+    /* How likely he is to miss a place, from where he stands: he is clumsy, and worse from afar. */
+    odds(L, K, id) { const p = this.spot(L, K), q = K.map[id]; const d = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); return d < 0.8 ? 0 : Math.min(K.miss.most, K.miss.base + K.miss.far * d); },
+    cast(L, K, id) {
+      if (L.toss || L.god === 'look' || L.body === 'stun') return ''; if (L.seen[id] && L.items[id]) return lessonSay(L, 'full'); const free = this.free(L, K), l = free.filter((h) => h !== id).sort((a, b) => this.gap(K, id, a) - this.gap(K, id, b)).slice(0, K.miss.near), miss = L.rng() < this.odds(L, K, id) || free.indexOf(id) < 0;
+      this.fling(L, K, miss ? l[Math.floor(L.rng() * l.length)] : id, false); L.toss.aim = id; L.toss.miss = miss; L.goal = ''; L.way = []; if (L.body !== 'round') L.body = 'idle'; return 'toss';
+    },
+    leave(L, K) { L.way = this.route(L, K, L.goal).way; L.body = 'sneak'; L.wait = 0; },
+    fling(L, K, to, far) { L.toss = { item: L.hold, to: to, t: 0, far: far, from: this.spot(L, K) }; if (far) L.flew = L.hold; L.hold = ''; },
+    /* Zeus looks. What does he see? */
+    look(L, K) {
+      L.caught = L.hold ? 'piece' : L.body !== 'round' ? 'feet' : L.toss ? 'air' : ''; if (!L.caught) return; L.goal = ''; L.way = [];
+      if (L.caught === 'piece') { this.land(L); const free = this.free(L, K), far = free.filter((h) => K.far.indexOf(h) >= 0 && this.route(L, K, h).d > 5), l = far.length ? far : free; this.fling(L, K, l[Math.floor(L.rng() * l.length)], true); this.strike(L, K); lessonSay(L, 'caught'); return; }
+      if (L.toss) L.flew = L.toss.item; if (++L.eyes >= K.eyes) { this.strike(L, K); lessonSay(L, 'bolt'); return; }
+      lessonSay(L, L.caught, { again: L.eyes }); if (L.caught === 'feet') { L.body = 'scare'; L.stun = K.scare; }
+    },
+    land(L) { const T = L.toss; if (T) { L.items[T.to] = T.item; L.seen[T.to] = true; L.toss = null; } return T; },
+    strike(L, K) { L.eyes = 0; L.body = 'stun'; L.stun = K.stun; L.left += K.stun; },
+    step(L, K, dt) {
+      const r = (l) => l[0] + L.rng() * (l[1] - l[0]); L.t += dt;
+      if (L.toss && (L.toss.t += dt) >= K.toss) { const T = this.land(L); if (T.aim && L.god !== 'look') lessonSay(L, T.miss ? 'missed' : 'landed', { piece: T.item }); }
+      if (L.stun > 0 && (L.stun -= dt) <= 0) { if (L.body === 'stun' && L.caught === 'piece') lessonSay(L, 'thrown', { piece: L.flew }); L.body = 'round'; }
+      L.left -= dt;
+      if (L.left <= 0) {
+        if (L.god === 'away') { L.god = 'warn'; L.left = L.why === 'feinte' ? K.feint.warn : K.warn; lessonSay(L, 'warn', { hold: !!L.hold, round: L.body === 'round' }); }
+        else if (L.god === 'warn') { L.god = 'look'; L.left = r(K.look); this.look(L, K); }
+        else {
+          L.god = 'away'; const feint = L.got.length > 0 && L.why !== 'feinte' && L.rng() < K.feint.odds, l = Object.keys(K.away).filter((w) => w !== L.last); L.why = feint ? 'feinte' : l[Math.floor(L.rng() * l.length)]; if (!feint) L.last = L.why;
+          L.left = feint ? K.feint.away : r(K.away[L.why]); lessonSay(L, 'go', { why: L.why }); if (L.goal && L.body === 'round') this.leave(L, K);
+        }
+      }
+      if (L.body === 'search' && (L.wait -= dt) <= 0) this.find(L, K, L.at.u ? L.at.b : L.at.a);
+      else if (L.body === 'sneak') this.move(L, K, (L.hold ? K.load : K.speed) * dt);
+    },
+    move(L, K, d) {
+      while (L.way.length) {
+        const to = L.way[0], A = L.at; if (A.a !== to && A.b !== to) { const here = A.u ? A.b : A.a; L.at = { a: here, b: to, u: 0 }; continue; }   // he stands on a point: the next road
+        const g = this.gap(K, A.a, A.b), left = (A.b === to ? 1 - A.u : A.u) * g; if (d < left) { A.u += (A.b === to ? d : -d) / g; return; }
+        d -= left; A.u = A.b === to ? 1 : 0; L.way.shift();
+      }
+      const id = L.goal; if (id === 'athena') { L.goal = ''; L.body = 'idle'; if (L.hold) { const p = L.hold; L.hold = ''; L.got.push(p); L.eyes = Math.max(0, L.eyes - 1); if (L.got.length >= K.pieces.length) L.done = true; lessonSay(L, 'home', { piece: p }); } else lessonSay(L, 'nothing'); return; }
+      L.body = 'search'; L.wait = K.search;
+    },
+    find(L, K, id) {
+      const it = L.items[id] || ''; L.goal = ''; L.body = 'idle'; L.seen[id] = true;
+      if (!it) { lessonSay(L, L.toss && L.toss.to === id ? 'above' : 'empty'); return; } delete L.items[id]; if (K.junk.indexOf(it) >= 0) lessonSay(L, it); else { L.hold = it; lessonSay(L, 'found', { piece: it, again: !!L.met[it] }); L.met[it] = true; }
+    },
+  },
   /* THE LOOM. The player leads the wool across the threads, each of which carries a bead shaped like a drop: on the side its tip points at. A bead passed on the wrong side, and the row is undone.
      x: how far across, 0 to 1, never backwards ; y: -1 to 1 ; tx, ty: where the hand is ; beads: { x, up: 1 to pass above it, -1 below, y0 } ; next: the first one still to pass ; trail: the points of the wool. */
   tisser: {

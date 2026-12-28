@@ -1,20 +1,21 @@
 /* =====================================================================
  * Myths Fight 3D — delphes3d.js
  * The sanctuary of Delphi (docs/20 « Le sanctuaire de Delphes »): the place where the quests of Olympus are learnt, outside of any match. Same shape as the temple of Heliopolis (js3d/temple3d.js), whose page it shares (assets/ui/menus/temple.css).
- * Here, « L'Égide d'Athéna », against Zeus: Athena teaches a volunteer to watch for the bolt, to weave, to turn a shield, and to look at Medusa without dying of it.
+ * Here, « L'Égide d'Athéna », against Zeus: a trainee gathers its three pieces while the god looks elsewhere (« La fausse ronde », js3d/ronde3d.js), and each one opens a lesson of Athena: to weave, to turn a shield, to look at Medusa without dying of it. The first one, to watch for the bolt, needs none.
  * Rules of the lessons: js/lessons-olympe.js ; numbers: LESSONS ; what they bring: FEATS.renvoi (js/data.js). Models: assets/models/sources/decor/delphes.py.
  * ===================================================================== */
 const Delphes3D = (function () {
   const esc = (s) => MFMenu.esc(s), fill = (s, ...v) => MFMenu.fill(s, ...v), V3 = (x, y, z) => new THREE.Vector3(x, y, z), QUEST = 'egide', SKY = 'olympe', RAD = Math.PI / 180, clamp01 = (v) => Math.max(0, Math.min(1, v));
-  const ids = () => QUESTS[QUEST].pieces.map((g) => g.id), learnt = (id) => MFQuests.got(QUEST, QUESTS[QUEST].pieces.find((g) => g.id === id)), nextOne = () => ids().find((id) => !learnt(id)) || '', open = (id) => { const l = ids(), i = l.indexOf(id); return i === 0 || i > 0 && learnt(l[i - 1]); };
+  const ids = () => QUESTS[QUEST].pieces.map((g) => g.id), learnt = (id) => MFQuests.got(QUEST, QUESTS[QUEST].pieces.find((g) => g.id === id)), nextOne = () => ids().find((id) => !learnt(id)) || '', open = (id) => { const l = ids(), i = l.indexOf(id); return (i === 0 || i > 0 && learnt(l[i - 1])) && MFQuests.has(QUEST, id); }, home = () => QUESTS[QUEST].finds.filter((id) => MFQuests.has(QUEST, id));   // home: the pieces of the Aegis already brought back
 
   /* --- Words --- */
-  const NAME = { guetter: () => tr('Guetter'), tisser: () => tr('Tisser'), reflet: () => tr('Le reflet'), meduse: () => tr('Méduse') };
+  const NAME = { ronde: () => tr('La fausse ronde'), guetter: () => tr('Guetter'), tisser: () => tr('Tisser'), reflet: () => tr('Le reflet'), meduse: () => tr('Méduse') };
   const INTRO = {
+    ronde: () => tr('Ce garde débute, et il est un peu maladroit. Touchez une cachette : il y court sur la pointe des pieds. S\'il porte un morceau, il l\'y lance. Quand mon père remue, faites-lui tout jeter et reprendre sa ronde, avant d\'être pris sur le fait.'),
     guetter: () => tr('Avant de tomber, la foudre choisit son nuage. Sa lueur y grandit sans jamais faiblir. Les autres nuages ne font que trembler. Touchez le bon avant l\'éclair.'),
     tisser: () => tr('C\'est moi qui ai donné le métier à tisser aux femmes d\'Athènes. Faites glisser la laine entre les fils. La pointe de chaque perle montre de quel côté passer.'),
     reflet: () => tr('La lumière repart du bouclier comme elle est venue, de l\'autre côté. Faites-le tourner, et gardez le soleil sur le trépied.'),
-    meduse: () => tr('Qui la regarde devient pierre. Persée n\'a regardé que son reflet, dans le bronze. Votre volontaire recule vers elle : gardez-la au milieu du bouclier, et quand elle est toute proche, relâchez pour frapper.'),
+    meduse: () => tr('Qui la regarde devient pierre. Persée n\'a regardé que son reflet, dans le bronze. Le stagiaire recule vers elle : gardez-la au milieu du bouclier, et quand elle est toute proche, relâchez pour frapper.'),
   };
   const PLAY = {
     guetter: () => tr('Cherchez la lueur qui ne faiblit jamais.'), tisser: () => tr('Passez du côté que montre la pointe de chaque perle.'), reflet: () => tr('Tournez le bouclier, et tenez la lumière sur le trépied.'), meduse: () => tr('Faites glisser son reflet vers le milieu.'),
@@ -26,66 +27,73 @@ const Delphes3D = (function () {
     meduse: { stone: () => tr('Il l\'a perdue de vue, et il s\'est retourné. Le voilà de pierre. Reprenons d\'un peu plus loin.'), mark: () => tr('Bien. Continuez, elle bouge davantage.'), near: () => tr('Elle est à portée. Quand elle est au milieu, relâchez.'), missed: () => tr('Trop loin du milieu. Ramenez-la, puis relâchez.') },
   };
   const BRINGS = {
+    ronde: () => tr('Les trois morceaux de l\'Égide sont à l\'abri dans mon temple. Chacun ouvre sa leçon.'),
     guetter: () => tr('Vous verrez où la foudre va tomber, sept secondes avant.'), tisser: () => tr('L\'Égide remplace le bouclier de bronze. Son porteur survit à la foudre, et sa main ne tremble plus.'),
     reflet: () => tr('Le trajet de l\'éclair renvoyé sera dessiné.'), meduse: () => tr('L\'Égide renverra la foudre de n\'importe où sur la route, et l\'éclair pétrifiera ceux qu\'il survole.'),
   };
   /* What is known, then what the game invents. Sources: docs/20. */
   const SHEET = {
+    ronde: [() => tr('L\'Iliade décrit l\'Égide avec ses franges et la tête de la Gorgone. Un auteur tardif raconte que Zeus la tailla dans la peau de la chèvre Amalthée, qui l\'avait nourri. Dans l\'Iliade aussi, Héra détourne l\'attention de Zeus, puis il s\'endort. Et l\'aigle est bien son oiseau.'), () => tr('Tout le reste. Athéna n\'a jamais caché l\'Égide en morceaux, et aucun texte ne parle d\'un stagiaire à Delphes.')],
     guetter: [() => tr('À Athènes, des prêtres guettaient l\'éclair depuis l\'autel de Zeus Astrapaios, « qui lance l\'éclair ». Trois jours et trois nuits par mois, pendant trois mois. S\'ils le voyaient du côté d\'un lieu nommé Harma, la cité envoyait un sacrifice à Delphes. C\'est Strabon qui le raconte.'), () => tr('La lueur qui grandit dans un seul nuage. Et ce guet se faisait à Athènes, pas à Delphes.')],
     tisser: [() => tr('Selon l\'Iliade, cent franges d\'or bien tressées pendent à l\'Égide. Hérodote y voyait le souvenir de lanières de cuir, sur les vêtements des femmes de Libye. Sur les métiers grecs, des poids de terre cuite tendaient les fils.'), () => tr('Les perles, et l\'idée de tisser l\'Égide. Les auteurs ne sont pas d\'accord sur qui l\'a faite : Héphaïstos, Zeus ou une déesse.')],
     reflet: [() => tr('Dans l\'Iliade, même la foudre de Zeus ne vient pas à bout de l\'Égide. Et quand les Perses marchèrent sur Delphes, Hérodote raconte que la foudre tomba sur eux, près du temple d\'Athéna.'), () => tr('Renvoyer la foudre : aucun texte ancien ne le dit. L\'Égide y résiste, c\'est tout. Un bouclier de bronze bombé ne ferait pas non plus un aussi bon miroir.')],
-    meduse: [() => tr('Persée regardait Méduse dans un bouclier de bronze, et Athéna guidait sa main. La déesse plaça ensuite la tête au milieu de son bouclier. C\'est un livre attribué à Apollodore qui le dit.'), () => tr('Votre volontaire, qui n\'est pas Persée. Et cette histoire se passe au bord de l\'Océan, loin de Delphes.')],
+    meduse: [() => tr('Persée regardait Méduse dans un bouclier de bronze, et Athéna guidait sa main. La déesse plaça ensuite la tête au milieu de son bouclier. C\'est un livre attribué à Apollodore qui le dit.'), () => tr('Le stagiaire, qui n\'est pas Persée. Et cette histoire se passe au bord de l\'Océan, loin de Delphes.')],
   };
   const line = (d, w) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w || 2}" stroke-linecap="round" stroke-linejoin="round"/>`, svg = (s) => `<svg viewBox="0 0 24 24" aria-hidden="true">${s}</svg>`;
   const ICON = {
     guetter: line('M6 13a4 4 0 0 1 0-8 6 6 0 0 1 11-1 4.500 4.500 0 0 1 1 9M13 9l-4 6h5l-3 6'), tisser: line('M4 3h16M6 3v18M10 3v18M14 3v18M18 3v18M3 10c3-3 4 3 7 0s4 3 7 0 3 0 4 0'), reflet: line('M3 4l8 11 10-8M17 6l4 1-1 4M5 18c4-4 10-4 14 0'), meduse: line('M12 8a5 5 0 1 0 .1 0zM8 10C4 10 5 6 3 5M10 8c-2-2 0-4-2-6M14 8c2-2 0-4 2-6M16 10c4 0 3-4 5-5M10 12.500v.5M14 12.500v.5M10.500 16h3'),
-    lock: line('M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3'), done: line('M4 13l5 5L20 6', 3), glisser: line('M8 7l-5 5 5 5M16 7l5 5-5 5M4 12h16', 2.4),
+    lock: line('M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3'), done: line('M4 13l5 5L20 6', 3), glisser: line('M8 7l-5 5 5 5M16 7l5 5-5 5M4 12h16', 2.4), lancer: line('M4 19C5 7 15 4 20 13M20 7v6h-6', 2.4),
   };
 
   /* --- State --- */
   let at = '', phase = '', L = null, resumed = true, pageEl = null, was = false, shown = '', result = 0;   // at: the lesson one is in, '' in the sanctuary ; phase: intro, play, sheet ; result: s the end of a lesson stays in sight before its sheet
-  const led = () => typeof MFUI !== 'undefined' && MFUI.mode === 'delphes' && phase === 'play' && resumed && L && !L.done && at !== 'guetter';
-  function go(id) { if (!open(id)) return false; at = id; phase = 'intro'; L = null; resumed = true; walk(SPOT[id].stand); goal = id; if (id === 'tisser') { L = startLesson(id, rng); L.idle = true; } return true; }
-  function court() { at = phase = ''; L = null; resumed = true; hand = null; walk(HOME); goal = 'cour'; }
+  const led = () => typeof MFUI !== 'undefined' && MFUI.mode === 'delphes' && phase === 'play' && resumed && L && !L.done && at !== 'guetter' && at !== 'ronde', rounds = () => typeof MFUI !== 'undefined' && MFUI.mode === 'delphes' && at === 'ronde' && phase === 'play' && L && !L.done;
+  function go(id) { if (id === 'ronde' ? home().length >= QUESTS[QUEST].finds.length : !open(id)) return false; leave(); at = id; phase = 'intro'; L = null; resumed = true; if (id === 'ronde') { goal = id; her.to = null; her.g.scale.setScalar(Ronde3D.BIG * (upright() ? 1.25 : 1)); return true; } walk(SPOT[id].stand); goal = id; if (id === 'tisser') { L = startLesson(id, rng); L.idle = true; } return true; }
+  /* Back from the terraces above: the walk home is not shown. */
+  function leave() { if (at !== 'ronde') return; Ronde3D.reset(); her.g.scale.setScalar(1); her.g.position.set(HOME[0], 0, HOME[1]); her.g.rotation.y = 0; for (const [m, c] of her.cloth) m.color.copy(c); }
+  function court() { leave(); at = phase = ''; L = null; resumed = true; hand = null; walk(HOME); goal = 'cour'; }
   const rng = () => Math.random();
-  function begin() { L = startLesson(at, rng); phase = 'play'; resumed = true; }
-  function finish() { phase = 'sheet'; const first = MFQuests.learn(QUEST, at); Sound.quest(first ? 'won' : 'open'); }
+  function begin() { L = startLesson(at, rng); phase = 'play'; resumed = true; if (at === 'ronde') { LESSON_RULES.ronde.spread(L, LESSONS.ronde, home()); Ronde3D.reset(); her.g.position.set(...LESSON_RULES.ronde.spot(L, LESSONS.ronde)); } }
+  function finish() { phase = 'sheet'; if (at === 'ronde') { Sound.quest('won'); return; } const first = MFQuests.learn(QUEST, at); Sound.quest(first ? 'won' : 'open'); }
 
   /* --- The page --- */
   const btn = (act, inner, cls, more) => `<button type="button" data-act="tem" data-id="${act}"${cls ? ` class="${cls}"` : ''}${more || ''}>${inner}</button>`, main = (act, text) => btn(act, esc(text), 'mfm-play');
   const pips = (n, all) => `<div class="mtp-pips" role="img" aria-label="${esc(fill(tr('{0} sur {1}'), n, all))}">${Array.from({ length: all }, (_, i) => `<i${i < n ? ' class="is-on"' : ''}></i>`).join('')}</div>`;
   function spots() {
-    if (!at) return ids().map((id, i) => { const ok = learnt(id), can = open(id), why = can ? '' : fill(tr('Après « {0} »'), NAME[ids()[i - 1]]());
+    if (!at) return (home().length < QUESTS[QUEST].finds.length ? btn('go:ronde', `<i>${svg(Ronde3D.ICON.ronde)}</i><b>${esc(NAME.ronde())}</b>`, 'mtp-place is-next', ' data-spot="ronde"') : '') + ids().map((id, i) => { const ok = learnt(id), can = open(id), why = can ? '' : i && !learnt(ids()[i - 1]) ? fill(tr('Après « {0} »'), NAME[ids()[i - 1]]()) : fill(tr('Il manque {0}'), Ronde3D.PIECE[id]());
       return btn('go:' + id, `<i>${svg(ICON[ok ? 'done' : can ? id : 'lock'])}</i><b>${esc(NAME[id]())}</b>${why ? `<small>${esc(why)}</small>` : ''}`, 'mtp-place' + (ok ? ' is-done' : can ? ' is-next' : ''), ` data-spot="${id}"${can ? '' : ' disabled'}`); }).join('');
+    if (at === 'ronde' && phase === 'play' && !L.done) return Ronde3D.places().map((h) => { const k = h === 'athena' ? 'home' : Ronde3D.known(L, h), name = Ronde3D.PLACE[h]() + (k === 'none' ? ', ' + tr('rien') : Ronde3D.PIECE[k] ? ', ' + Ronde3D.PIECE[k]() : ''); return btn('hide:' + h, `<i>${svg(Ronde3D.ICON[k || 'ask'])}</i>`, 'mtp-hide' + (k ? ' is-' + (Ronde3D.PIECE[k] ? 'piece' : k) : '') + (L.goal === h ? ' is-goal' : '') + (h === 'athena' && L.hold ? ' is-called' : ''), ` data-spot="h-${h}" aria-label="${esc(name)}" title="${esc(name)}"`); }).join('');
     if (at === 'guetter' && phase === 'play') return Array.from({ length: LESSONS.guetter.clouds }, (_, i) => btn('point:' + i, '', 'mtp-cloud', ` data-spot="c${i}" aria-label="${esc(fill(tr('Nuage {0}'), i + 1))}"`)).join('');
     return '';
   }
+  const tie = (t) => t.replace(/ ([?!:;»])/g, '\u00a0$1').replace(/« /g, '«\u00a0');   // French punctuation never starts a line
   const slider = (text) => `<div class="mtp-hand" role="slider" tabindex="0" aria-label="${esc(text)}" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">${svg(ICON.glisser)}<span>${esc(text)}</span></div>`;
   function board() {
     const K = LESSONS[at];
+    if (at === 'ronde') { const next = nextOne(), eyes = fill(tr('Méfiance de Zeus : {0} sur {1}'), L.eyes, K.eyes); return `<div class="mtp-watch"><div class="mtp-found">${K.pieces.map((p) => `<i class="${L.got.indexOf(p) >= 0 ? 'is-on' : L.hold === p ? 'is-held' : ''}" title="${esc(Ronde3D.PIECE[p]())}">${svg(Ronde3D.ICON[p])}</i>`).join('')}</div><div class="mtp-eyes" role="img" aria-label="${esc(eyes)}" title="${esc(eyes)}">${Array.from({ length: K.eyes }, (_, i) => `<i${i < L.eyes ? ' class="is-on"' : ''}>${svg(Ronde3D.ICON.eye)}</i>`).join('')}</div></div>` + `<div class="mtp-cast${L.hold ? '' : ' is-off'}">${svg(ICON.lancer)}<span>${esc(tr('Touchez une cachette pour lancer'))}</span></div>` + btn('round', svg(Ronde3D.ICON.ronde) + `<span>${esc(tr('À ta ronde !'))}</span>`, 'mfm-play mtp-round' + (L.god === 'warn' ? ' is-urgent' : ''), L.body === 'round' || L.body === 'stun' || L.body === 'scare' ? ' disabled' : '') + (L.word && L.word.k === 'home' && next && open(next) && next !== 'guetter' ? btn('go:' + next, esc(fill(tr('Leçon : {0}'), NAME[next]())), 'mtp-later') : ''); }
     if (at === 'guetter') return pips(L.good, K.rounds.length);
     if (at === 'tisser') return pips(L.row, K.rows.length) + slider(tr('Glissez pour passer la laine'));
     if (at === 'reflet') return pips(L.round, K.rounds.length) + '<div class="mtp-bar is-ember"><b></b></div>' + slider(tr('Glissez autour du bouclier'));
     return '<div class="mtp-bar"><b></b></div>' + (L.near ? '' : slider(tr('Glissez pour la ramener au milieu')));
   }
   function trialButton() { const l = trialsOf(SKY), i = l.findIndex((D) => D.id === QUESTS[QUEST].trial); return MFCollection.trialOpen(SKY, i) ? `<button type="button" class="mfm-play" data-act="trial" data-id="${SKY}.${i}">${esc(tr('Défier Zeus'))}</button>` : ''; }
-  const says = () => { const w = L.word, s = w && WORD[at][w.k]; return s ? s(w) : PLAY[at](); };
+  const says = () => { if (at === 'ronde') return Ronde3D.says(L); const w = L.word, s = w && WORD[at][w.k]; return s ? s(w) : PLAY[at](); };
   function panel() {
-    const n = MFQuests.count(QUEST), all = ids().length, head = (t) => `<header><img src="assets/ui/menus/athena.jpg" alt="" draggable="false"><div><small>${esc(tr('Athéna'))}</small><h2>${esc(t)}</h2></div></header>`, say = (t) => `<p aria-live="polite">${esc(t)}</p>`;
-    if (!at) return head(n ? fill(tr('{0} leçons sur {1}'), n, all) : tr('Bienvenue')) + say(n === 0 ? tr('Voici Delphes, et ma terrasse. Mon père frappe d\'en haut, et vite. Un bouclier peut lui répondre, si celui qui le porte sait regarder. Touchez la première leçon.') : n < all ? fill(tr('Vous apprenez vite. Prochaine leçon : « {0} ».'), NAME[nextOne()]()) : tr('L\'Égide est complète, et vous savez la tenir. Allez rendre sa foudre à mon père.')) + (n === all ? trialButton() : '');
+    const n = MFQuests.count(QUEST), all = ids().length, head = (t) => `<header><img src="assets/ui/menus/athena.jpg" alt="" draggable="false"><div><small>${esc(tr('Athéna'))}</small><h2>${esc(t)}</h2></div></header>`, say = (t) => `<p aria-live="polite">${esc(tie(t))}</p>`;
+    if (!at) return head(n ? fill(tr('{0} leçons sur {1}'), n, all) : tr('Bienvenue')) + say(n === 0 && !home().length ? tr('J\'ai caché mon bouclier ici, à Delphes, en trois morceaux. Mon père surveille d\'en haut. Pour les récupérer, on m\'a envoyé un garde : le stagiaire.') : n < all ? (open(nextOne()) ? fill(n ? tr('Vous apprenez vite. Prochaine leçon : « {0} ».') : tr('Première leçon : « {0} ».'), NAME[nextOne()]()) : fill(tr('Pour la leçon suivante, il manque {0}. Le stagiaire attend vos ordres.'), Ronde3D.PIECE[nextOne()]())) : tr('L\'Égide est complète, et vous savez la tenir. Allez rendre sa foudre à mon père.')) + (n === all ? trialButton() : '');
     if (phase === 'intro') return head(NAME[at]()) + say(INTRO[at]()) + main('begin', tr('Commencer'));
-    if (phase === 'sheet') return head(tr('Leçon apprise')) + `<div class="mtp-sheet"><h3>${esc(tr('Face à Zeus'))}</h3><p>${esc(BRINGS[at]() + ' ' + fill(tr('Et {0} or de plus au départ.'), FEATS.renvoi.gold))}</p><h3>${esc(tr('Ce que l\'on sait'))}</h3><p>${esc(SHEET[at][0]())}</p><h3>${esc(tr('Ce que le jeu invente'))}</h3><p>${esc(SHEET[at][1]())}</p></div>` + main('court', tr('Retour au sanctuaire'));
+    if (phase === 'sheet') return head(at === 'ronde' ? tr('L\'Égide retrouvée') : tr('Leçon apprise')) + `<div class="mtp-sheet">${at === 'ronde' ? '' : `<h3>${esc(tr('Face à Zeus'))}</h3>`}<p>${esc(BRINGS[at]() + (at === 'ronde' ? '' : ' ' + fill(tr('Et {0} or de plus au départ.'), FEATS.renvoi.gold)))}</p><h3>${esc(tr('Ce que l\'on sait'))}</h3><p>${esc(SHEET[at][0]())}</p><h3>${esc(tr('Ce que le jeu invente'))}</h3><p>${esc(SHEET[at][1]())}</p></div>` + main('court', tr('Retour au sanctuaire'));
     if (!resumed) return head(NAME[at]()) + say(says()) + main('again', tr('Recommencer'));
     return head(NAME[at]()) + say(says()) + (L.done ? '' : board());
   }
-  const sig = () => [at, phase, resumed, MFI18N.getLang(), MFQuests.count(QUEST), L ? [L.word && L.word.n, L.good, L.row, at === 'reflet' && L.round, L.near, L.done].join() : ''].join('|');
+  const sig = () => [at, phase, resumed, MFI18N.getLang(), MFQuests.count(QUEST), L ? [L.word && L.word.n, L.good, L.row, at === 'reflet' && L.round, L.near, L.done, at === 'ronde' && [L.god, L.body, L.hold, L.goal, L.eyes, Object.keys(L.seen).join('.'), Object.keys(L.items).join('.')].join()].join() : ''].join('|');
   function render() {
     if (!pageEl) return; shown = sig(); const f = document.activeElement, id = f && pageEl.contains(f) ? f.dataset.id || f.className : '', where = at + phase, hold = pageEl.querySelector('.mtp-spots'), s = spots();
     pageEl.querySelector('.mtp-panel').innerHTML = panel(); if (hold.dataset.s !== s) { hold.dataset.s = ''; hold.innerHTML = s; hold.dataset.s = s; } pageEl.dataset.at = at || 'cour'; pageEl.dataset.phase = phase;
     if (id) { const b = [...pageEl.querySelectorAll('[data-act], .mtp-hand')].find((e) => (e.dataset.id || e.className) === id && !e.disabled) || (where !== render.last && pageEl.querySelector('.mtp-hand, .mtp-cloud, .mtp-panel .mfm-play')); if (b) b.focus({ preventScroll: true }); }
     render.last = where; free = null;
   }
-  const page = () => `<div class="mtp is-delphes" data-at="cour"><div class="mtp-cover"><img src="assets/ui/menus/bg-olympe.jpg" alt="" draggable="false"></div><div class="mtp-spots"></div><header class="mfm-head">${MFMenu.nav()}<h1>${esc(tr('Delphes'))}</h1></header><section class="mtp-panel"></section></div>`;
+  const page = () => `<div class="mtp is-delphes" data-at="cour"><div class="mtp-cover"><img src="assets/ui/menus/bg-olympe.jpg" alt="" draggable="false"></div><div class="mtp-spots"></div><p class="mtp-cry" aria-hidden="true"></p><header class="mfm-head">${MFMenu.nav()}<h1>${esc(tr('Delphes'))}</h1></header><section class="mtp-panel"></section></div>`;
   function painted(stage) { pageEl = stage.querySelector('.mtp'); if (ready) pageEl.classList.add('is-ready'); render(); }
   function act(cmd) {
     if (!ready) return; const [name, id] = cmd.split(':');
@@ -96,6 +104,7 @@ const Delphes3D = (function () {
   function back() { Sound.select(); if (at) { court(); render(); } else MFUI.mode = 'defis'; }
   /* What the rules have just said, heard and shown. */
   function heard(k) {
+    if (at === 'ronde') { if (k === 'home') { MFQuests.find(QUEST, L.word.piece); Sound.quest('give'); } else if (k === 'missed') Sound.quest('jugement'); else if (k === 'caught' || k === 'bolt') Sound.thunder(); else if (k === 'landed') Sound.quest('plant'); else if (k === 'found') Sound.quest('open'); else if (k === 'full' || k === 'nothing' || k === 'armed' || k === 'feet' || k === 'air') Sound.error(); return; }
     if (k === 'good' || k === 'late' || k === 'wrong') strike(L.hit); if (k === 'good' || k === 'row' || k === 'lit' || k === 'mark') Sound.quest('give'); else if (k === 'near') Sound.quest('open'); else if (k === 'stone') Sound.quest('stone'); else Sound.error();
     if (k === 'snag') { hand = null; } if (k === 'stone') { hand = null; resumed = false; stone = 1; }
   }
@@ -105,6 +114,10 @@ const Delphes3D = (function () {
   window.addEventListener('click', (e) => { if (e.timeStamp < calm && e.detail) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);   // the lesson may end under the finger: lifting it presses nothing
   const flat = (v) => { const p = v.project(cam); return [(p.x + 1) / 2 * window.innerWidth, (1 - p.y) / 2 * window.innerHeight]; };
   function lead(x, y) { actLesson(L, 'lead', at === 'reflet' ? '' + x : x + ',' + y); }
+  /* The round: with a piece in his arms, the place under the mouse, or under the keyboard, is where he would throw it. */
+  function aiming() {
+    const b = rounds() && L.hold && L.god !== 'look' && pageEl.querySelector(window.matchMedia('(hover: hover)').matches ? '.mtp-hide:hover, .mtp-hide:focus-visible' : '.mtp-hide:focus-visible'), id = b ? b.dataset.spot.slice(2) : ''; Ronde3D.aim(id !== 'athena' && id && LESSON_RULES.ronde.odds(L, LESSONS.ronde, id) > 0 ? id : '');
+  }
   window.addEventListener('pointerdown', (e) => {
     if (hand || e.button > 0 || !e.target.closest || e.target.closest('.mfm-head, [data-act]') || !led()) return; held = e.pointerId; hand = { id: e.pointerId, x: e.clientX, y: e.clientY };
     if (at === 'tisser') { const a = flat(wool(0, 0)), b = flat(wool(1, 1)); Object.assign(hand, { w: b[0] - a[0], h: a[1] - b[1], bx: L.x, by: L.y }); } else if (at === 'meduse') { const a = flat(mirrorAt(0, 0)), b = flat(mirrorAt(1, 0)); Object.assign(hand, { w: Math.max(30, Math.hypot(b[0] - a[0], b[1] - a[1])), bx: L.tx, by: L.ty }); } else turnTo(e);
@@ -118,7 +131,7 @@ const Delphes3D = (function () {
   for (const n of ['pointerup', 'pointercancel']) window.addEventListener(n, (e) => { if (held === e.pointerId) { held = null; calm = e.timeStamp + 350; } if (!hand || hand.id !== e.pointerId) return; hand = null; if (n === 'pointerup' && at === 'meduse' && led()) actLesson(L, 'strike'); if (at === 'tisser' && led()) lead(L.x, L.y); });
   window.addEventListener('blur', () => { hand = null; keys = {}; }); window.addEventListener('contextmenu', (e) => { if (hand) e.preventDefault(); });
   let keys = {};   // on a keyboard: the arrows lead, the space bar strikes
-  window.addEventListener('keydown', (e) => { if (!led()) return; if (/^Arrow/.test(e.key)) keys[e.key] = 1; else if (e.key === ' ' && at === 'meduse') actLesson(L, 'strike'); else return; e.preventDefault(); }); window.addEventListener('keyup', (e) => { delete keys[e.key]; });
+  window.addEventListener('keydown', (e) => { if (e.key === ' ' && at === 'ronde' && phase === 'play' && L && !L.done && MFUI.mode === 'delphes') { e.preventDefault(); if (!e.repeat) act('round'); return; } if (!led()) return; if (/^Arrow/.test(e.key)) keys[e.key] = 1; else if (e.key === ' ' && at === 'meduse') actLesson(L, 'strike'); else return; e.preventDefault(); }); window.addEventListener('keyup', (e) => { delete keys[e.key]; });
   function typed(dt) {
     const x = (keys.ArrowRight || 0) - (keys.ArrowLeft || 0), y = (keys.ArrowUp || 0) - (keys.ArrowDown || 0); if (!x && !y || !led()) return;
     if (at === 'reflet') lead(L.aim + (x - y) * 45 * dt); else if (at === 'tisser') lead(L.x + Math.max(0, x) * 0.05, L.y + y * 1.6 * dt * 3); else lead(L.tx - x * 2.6 * dt, L.ty - y * 2.6 * dt);
@@ -131,6 +144,7 @@ const Delphes3D = (function () {
   /* c: middle of what must be seen ; w, h: half sizes across and up the picture ; from: where the camera looks from ; tall: on a screen held upright ; near: how far in front of the middle things begin to be drawn. */
   const SPOT = {
     cour: { c: [-1.4, 1.3, 0], w: 11.6, h: 6.6, from: [-0.42, 0.72, 1], tall: { c: [-3.7, 1.3, 1.2], w: 9.4, h: 9, from: [-0.24, 1.05, 1] } },
+    ronde: { c: [0.1, 4.5, -2.4], w: 13.2, h: 8.9, from: [-0.08, 0.54, 1], tall: { c: [0.9, 3.6, -2], w: 13, h: 10, from: [-0.05, 0.72, 1] }, label: [-0.1, 2.7, -1.6] },
     guetter: { c: [-46, 8.6, -2], w: 12, h: 8, from: [36, -5.6, 7.5], near: 34.5, tall: { w: 7.4, h: 10, from: [36, -5.6, 7.5], near: 34.5 }, stand: [-12.1, 5.3], face: [-46, -2], label: [-11.4, 2.2, 5] },
     tisser: { c: [LOOM[0], 1.12, LOOM[1] + 0.3], w: 1.35, h: 1.08, from: [0.05, 0.1, 1], near: 1.6, stand: [LOOM[0] - 1.65, LOOM[1] + 0.7], face: [LOOM[0], LOOM[1]], label: [LOOM[0], 2.55, LOOM[1]] },
     reflet: { c: [0.7, 2.0, SHIELD[2]], w: 5.4, h: 2.5, from: [0.02, 0.14, 1], tall: { c: [0.9, 2.2, SHIELD[2]], w: 4.9, h: 3, from: [0.02, 0.2, 1] }, stand: [SHIELD[0] - 0.62, SHIELD[2] - 0.35], face: [6, 4.4], label: [EASEL[0], 1.95, EASEL[1]] },
@@ -139,13 +153,13 @@ const Delphes3D = (function () {
   let S = null, cam = null, sun = null, sky = null, ready = false, asked = false, free = null, her = null, view = null, goal = 'cour', t = 0, clouds = [], bolt = null, flash = 0, storm = 0, shade = 0;
   let near = [], shield = null, easel = null, loomKit = null, beams = null, prizes = null, glass = null, gorgon = null, target = null, eye = null, stone = 0, hits = [];
   const box = V3(), LOOK = V3();
-  function build(place, arms, plants, man, medusa) {
+  function build(place, arms, plants, man, medusa, round, bird, he, she) {
     S = new THREE.Scene(); cam = new THREE.PerspectiveCamera(32, 1, 0.5, 260); sky = new THREE.HemisphereLight('#dbe8fb', '#8a7a58', 0.6); sun = new THREE.DirectionalLight('#ffe9c4', 0.85); sun.castShadow = true; sun.position.set(-15, 26, 20);
     sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.025; const c = sun.shadow.camera; c.left = c.bottom = -17; c.right = c.top = 17; c.near = 1; c.far = 80; S.add(sky, sun, sun.target); S.background = new THREE.Color('#b9d8ec'); S.fog = new THREE.Fog('#b9d8ec', 45, 190);
     const take = Temple3D.take, put = (lib, name, x, y, z, o) => { const m = take(lib, name), k = Object.assign({ r: 0, s: 1 }, o), g = new THREE.Group(); g.add(m); g.position.set(x, y, z); g.rotation.y = k.r; g.scale.setScalar(k.s); (k.in || S).add(g); return g; };
     const far = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), new THREE.MeshLambertMaterial({ color: '#8d9a63' })); far.rotation.x = -Math.PI / 2; far.position.y = -15.2; S.add(far);
     put(place, 'pente', 0, 0, 0); near = [put(place, 'terrasses', 0, 0, 0), put(place, 'athena', -9.7, 0, 1.7)]; put(place, 'apollon', -4.7, 1.6, -8.4); put(place, 'salle', 7.6, 1.6, -9.6); put(place, 'tresor', 8.8, 0.8, 1.4); put(place, 'omphalos', 0.6, 1.6, -5.4); put(place, 'autel', 3.4, 1.6, -5.2); put(place, 'crete', -62, -14.8, -46, { r: 0.9, s: 1.15 });
-    put(place, 'trepied', -7.6, 0, -0.6, { s: 1.1 }); put(place, 'trepied', 2.1, 1.6, -3.7); put(place, 'trepied', 5.8, 0.8, 4.9);
+    put(place, 'trepied', -7.6, 0, -0.6, { s: 1.1 }); put(place, 'trepied', 2.1, 1.6, -7); put(place, 'trepied', 5.8, 0.8, 4.9);
     put(place, 'metier', LOOM[0], 0, LOOM[1]); easel = put(place, 'chevalet', EASEL[0], 0, EASEL[1]); arsenal(arms);
     for (const [n, x, y, z, s] of [['olive', -11.9, 0, -0.5, 1.15], ['olive2', -3.2, 0, -1.7, 1.2], ['cypress', -7.4, 0, 6.9, 1], ['cypress', 12.2, 0.8, 5.2, 1.05], ['cypress', 12.3, 0.8, -0.6, 0.95], ['olive', 5.9, 0.8, -0.8, 1], ['cypress', 12.4, 1.6, -4, 1.1], ['cypress', -0.6, 1.6, -12.2, 1.25], ['cypress', 1.3, 1.6, -12.4, 1.1], ['olive2', 2.5, 1.6, -11, 1.2], ['oleander', -2.9, 0, 6.9, 0.8], ['oleander', 3.4, 0, 6.8, 0.8], ['oleander', 3.3, 0, 0.8, 0.7], ['lavender', -5.9, 0, 7, 0.9], ['lavender', -9.5, 0, 7, 0.9], ['oleander', 6.3, 1.6, -4, 0.8], ['lavender', 9, 1.6, -3.7, 1]]) put(plants, n, x, y, z, { s: s, r: x * 3 + z });
     for (const [n, x, y, z, s] of [['olive', -16, -4.2, 6, 1.3], ['olive2', -17, -3.7, 0, 1.3], ['cypress', -18.5, -5, -6, 1.4], ['olive', -5, -4.4, 11.5, 1.3], ['olive2', 9, -3.4, 10, 1.3], ['cypress', 17, -2, 3, 1.4], ['olive', 18, -1.6, -5, 1.3]]) put(plants, n, x, y, z, { s: s, r: x });
@@ -167,7 +181,7 @@ const Delphes3D = (function () {
     const disc = new THREE.BufferGeometry(); disc.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); disc.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); disc.setIndex(I);
     glass = new THREE.Group(); const rim = take(arms, 'bouclier'); glass.add(rim); glass.face = new THREE.Mesh(disc, new THREE.MeshBasicMaterial({ map: target.texture, color: '#ffdf9e', side: THREE.DoubleSide, fog: false })); glass.add(glass.face);
     glass.ring = new THREE.Mesh(new THREE.TorusGeometry(RING, 0.0065, 8, 64), new THREE.MeshBasicMaterial({ color: '#ffe08a', fog: false })); glass.ring.position.z = 0.19; glass.add(glass.ring); glass.dot = new THREE.Mesh(new THREE.TorusGeometry(RING * LESSONS.meduse.blow, 0.005, 8, 48), new THREE.MeshBasicMaterial({ color: '#fff6dc', transparent: true, fog: false })); glass.dot.position.z = 0.205; glass.add(glass.dot); glass.scale.setScalar(1.3); S.add(glass);
-    her = person(man, HOME, 0, 1.1); her.body = Pails3D.limbs(her.g.children[0]); view = null; ready = true; court(); if (pageEl) pageEl.classList.add('is-ready'); render();
+    Ronde3D.build(S, put, round, plants, bird, he, she); her = person(man, HOME, 0, 1.1); her.g.children[0].position.y = Trainee3D.GROUND * TALL; her.body = Trainee3D.limbs(her.g.children[0]); her.p = 0; view = null; ready = true; court(); if (pageEl) pageEl.classList.add('is-ready'); render();
   }
   const RING = 0.23;   // radius of the ring on the bronze, before its own scale
   /* The shield on its easel, or in the hands of the volunteer: bronze, then the Aegis once the last lesson is learnt. */
@@ -175,17 +189,18 @@ const Delphes3D = (function () {
   function person(gltf, to, yaw, tall) {
     const body = THREE.SkeletonUtils.clone(gltf.scene), g = new THREE.Group(), cloth = []; body.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(body); body.scale.multiplyScalar(tall === 1.1 ? TALL : tall / Math.max(0.1, b.max.y - b.min.y));
     body.traverse((m) => { if (!m.isMesh) return; m.castShadow = true; m.frustumCulled = false; m.material = m.material.clone(); m.material.side = THREE.DoubleSide; if (m.material.userData.mfDisplayTexture && m.material.map) m.material.map.encoding = THREE.LinearEncoding; cloth.push([m.material, m.material.color.clone(), m.material.emissive && m.material.emissive.clone()]); });
-    g.add(body); g.position.set(to[0], 0, to[1]); g.rotation.y = yaw; S.add(g); const mix = new THREE.AnimationMixer(body), clip = (n) => mix.clipAction(gltf.animations.find((a) => a.name === n)), p = { g: g, mix: mix, idle: clip('Idle'), walk: clip('Walk'), to: null, on: null, cloth: cloth }; p.on = p.idle; p.idle.play(); mix.update(0.1); return p;
+    g.add(body); g.position.set(to[0], 0, to[1]); g.rotation.y = yaw; S.add(g); const mix = new THREE.AnimationMixer(body), clip = (n) => mix.clipAction(gltf.animations.find((a) => a.name === n)); if (tall === 1.1) return { g: g, to: null, cloth: cloth };   // the trainee: js3d/trainee3d.js poses him
+    const p = { g: g, mix: mix, idle: clip('Idle'), walk: clip('Walk'), to: null, on: null, cloth: cloth }; p.on = p.idle; p.idle.play(); mix.update(0.1); return p;
   }
   function walk(to) { if (her) her.to = to; }
   const angle = (d) => { d %= Math.PI * 2; return d > Math.PI ? d - Math.PI * 2 : d < -Math.PI ? d + Math.PI * 2 : d; };
   function stepHer(dt) {
-    const q = her.g.position, back = at === 'meduse' && L && phase !== 'intro' && !her.to; let yaw = null, want = her.idle, pace = 1.7;
-    if (her.to) { const dx = her.to[0] - q.x, dz = her.to[1] - q.z, d = Math.hypot(dx, dz), go = 3.4 * dt; if (d <= go) { q.x = her.to[0]; q.z = her.to[1]; her.to = null; } else { q.x += dx / d * go; q.z += dz / d * go; yaw = Math.atan2(dx, dz); want = her.walk; } }
-    else { const f = at ? SPOT[at].face : [q.x - 2, 12]; yaw = Math.atan2(f[0] - q.x, f[1] - q.z); }
-    if (back) { const z = ROW.z0 + (ROW.z1 - ROW.z0) * L.d, go = z - q.z; q.z += go * Math.min(1, dt * 6); if (L.on && resumed && !L.near && !L.done) { want = her.walk; pace = -0.55; } }
-    her.g.rotation.y += angle(yaw - her.g.rotation.y) * Math.min(1, dt * 9); if (want !== her.on) { want.reset().play(); want.crossFadeFrom(her.on, 0.2); her.on = want; } her.walk.timeScale = pace; her.mix.update(stone > 0.3 ? 0 : dt); her.g.updateMatrixWorld(true);
-    if (at === 'reflet' && !her.to || back) Pails3D.carry(her.body, her.g.rotation.y, null, { reach: at === 'reflet' ? [0.55, 0.42] : [0.6, 0.3] }); else Pails3D.carry(her.body, her.g.rotation.y, null, {});
+    if (at === 'ronde' && L && phase !== 'intro') { Ronde3D.trainee(L, her, dt, t); return; }
+    const q = her.g.position, back = at === 'meduse' && L && phase !== 'intro' && !her.to; let yaw = null, name = 'stand';
+    if (her.to) { const dx = her.to[0] - q.x, dz = her.to[1] - q.z, d = Math.hypot(dx, dz), go = 2.7 * dt; her.p += go / 1.05; name = 'march'; if (d <= go) { q.x = her.to[0]; q.z = her.to[1]; her.to = null; } else { q.x += dx / d * go; q.z += dz / d * go; yaw = Math.atan2(dx, dz); } }
+    else { const f = at && SPOT[at].face || [q.x - 2, 12]; yaw = Math.atan2(f[0] - q.x, f[1] - q.z); }
+    if (back) { const z = ROW.z0 + (ROW.z1 - ROW.z0) * L.d, go = z - q.z; q.z += go * Math.min(1, dt * 6); if (L.on && resumed && !L.near && !L.done) her.p += dt * 0.7; }
+    her.g.rotation.y += angle(yaw - her.g.rotation.y) * Math.min(1, dt * 9); if (at === 'reflet' && !her.to || back) name = 'shield'; Trainee3D.pose(her.body, name, stone > 0.3 ? 0 : dt, { p: her.p, back: back, reach: at === 'reflet' ? [0.55, 0.42] : [0.6, 0.3] }); her.g.updateMatrixWorld(true);
     stone = !resumed && at === 'meduse' ? Math.min(1, stone + dt * 3) : Math.max(0, stone - dt * 4); for (const [m, c, e] of her.cloth) { m.color.copy(c).lerp(GREY, stone * 0.8); if (e) m.emissive.copy(e).lerp(GREY, stone * 0.35); }
   }
   const GREY = new THREE.Color('#8f8d88');
@@ -235,7 +250,7 @@ const Delphes3D = (function () {
   /* The shield, the Aegis and the altar of the god, also used by his challenge (js3d/feats3d.js). */
   let armsFile = null; const arms = () => armsFile || (armsFile = get('olympe/decor/egide.glb').catch((e) => { armsFile = null; throw e; }));
   function load() {
-    asked = true; Promise.all([get('olympe/decor/delphes.glb'), arms(), get('olympe/decor/decor.glb'), get('khemet/creatures/volontaire.glb'), get('olympe/creatures/meduse.glb')]).then((l) => build(...l)).catch((e) => { asked = false; MFReport.send('modele', 'delphes', String(e && e.message || e)); if (MFUI.mode !== 'delphes') return; MFUI.mode = 'defis'; toast(tr('Delphes n\'a pas pu s\'ouvrir. Vérifiez votre connexion.')); MFUI.toastT = 4; });
+    asked = true; Promise.all([get('olympe/decor/delphes.glb'), arms(), get('olympe/decor/decor.glb'), get('olympe/creatures/hoplite_citoyen.glb'), get('olympe/creatures/meduse.glb'), get('olympe/decor/ronde.glb'), get('khemet/creatures/aigle.glb'), get('olympe/decor/zeus.glb'), get('olympe/decor/hera.glb')]).then((l) => build(...l)).catch((e) => { asked = false; MFReport.send('modele', 'delphes', String(e && e.message || e)); if (MFUI.mode !== 'delphes') return; MFUI.mode = 'defis'; toast(tr('Delphes n\'a pas pu s\'ouvrir. Vérifiez votre connexion.')); MFUI.toastT = 4; });
   }
 
   /* --- The camera, as in the temple: what must be seen fits in the part of the screen that the panel leaves free --- */
@@ -250,11 +265,12 @@ const Delphes3D = (function () {
     cam.position.set(view[3], view[4], view[5]); cam.aspect = R.W / R.H; cam.setViewOffset(R.W, R.H, -view[6], -view[7], R.W, R.H); cam.lookAt(view[0], view[1], view[2]); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
   }
   function pin() {
-    const R = room(); for (const b of pageEl.querySelectorAll('[data-spot]')) { const id = b.dataset.spot; if (SPOT[id]) box.set(...SPOT[id].label); else { cloudAt(+id.slice(1)); } box.project(cam); b.style.transform = `translate(-50%, -50%) translate(${((box.x + 1) / 2 * R.W).toFixed(1)}px, ${((1 - box.y) / 2 * R.H).toFixed(1)}px)`; }
+    const R = room(); for (const b of pageEl.querySelectorAll('[data-spot]')) { const id = b.dataset.spot; if (SPOT[id]) box.set(...SPOT[id].label); else if (id[1] === '-') box.copy(Ronde3D.label(id.slice(2))); else { cloudAt(+id.slice(1)); } box.project(cam); b.style.transform = `translate(-50%, -50%) translate(${((box.x + 1) / 2 * R.W).toFixed(1)}px, ${((1 - box.y) / 2 * R.H).toFixed(1)}px)`; }
+    const cry = pageEl.querySelector('.mtp-cry'), high = upright() ? 46 : 0, text = at === 'ronde' && L && phase === 'play' ? Ronde3D.cloudSays(L) : ''; if (cry.textContent !== text) cry.textContent = text; if (text) { const M = Ronde3D.mouth(L), w = cry.offsetWidth; box.copy(M.at).project(cam); const x = (box.x + 1) / 2 * R.W - (M.side < 0 ? w : M.side ? 0 : w / 2); cry.dataset.side = M.side; cry.style.transform = `translate(0, -50%) translate(${Math.max(R.x + 8, Math.min(R.x + R.w - w - 8, x)).toFixed(1)}px, ${Math.max(R.y + 18, (1 - box.y) / 2 * R.H - (M.side ? high : 0)).toFixed(1)}px)`; }
   }
   const DAY = new THREE.Color('#b9d8ec'), DARK = new THREE.Color('#4d566e'), FLASH = new THREE.Color('#cfd3ee');
   function shine() {
-    S.background.copy(DAY).lerp(DARK, storm * 0.92).lerp(FLASH, flash * 0.35 * storm); S.fog.color.copy(S.background); sun.intensity = 0.72 * (1 - storm * 0.6) * (1 - shade * 0.55); sky.intensity = 0.55 * (1 - storm * 0.2) * (1 - shade * 0.25) + flash * storm * 0.3;
+    S.background.copy(DAY).lerp(DARK, storm * 0.92).lerp(FLASH, flash * 0.35 * storm); S.fog.color.copy(S.background); sun.intensity = 0.72 * (1 - storm * 0.6) * (1 - shade * 0.55); sky.intensity = 0.55 * (1 - storm * 0.2) * (1 - shade * 0.25) + flash * storm * 0.3; const w = Ronde3D.watch(), r = at === 'ronde' ? 1 : 0; sun.intensity *= 1 - 0.18 * r + 0.30 * w;
   }
   function gauges() {
     if (!L || phase !== 'play') return; const b = pageEl.querySelector('.mtp-bar b'), k = at === 'reflet' ? L.held / LESSONS.reflet.hold : at === 'meduse' ? L.d : 0; if (b) b.style.transform = `scaleX(${clamp01(k).toFixed(3)})`; const s = pageEl.querySelector('.mtp-hand'); if (s) s.setAttribute('aria-valuenow', Math.round(at === 'reflet' ? L.turn : at === 'tisser' ? L.x * 100 : (L.gx - L.hx) * 100));
@@ -264,12 +280,12 @@ const Delphes3D = (function () {
     if (!on) { if (was) { was = false; pageEl = null; if (ready) court(); at = phase = ''; L = null; } return; }
     if (!was) { was = true; view = null; if (ready) court(); hctx.clearRect(0, 0, hctx.canvas.width, hctx.canvas.height); if (!ready && !asked) load(); }
     if (!ready || !pageEl) return; dt = Math.min(dt || 0, 0.1); t += dt; if (window.innerWidth !== (free && free.W) || window.innerHeight !== free.H) free = null;
-    if (hand && !led()) hand = null; typed(dt);
+    if (hand && !led()) hand = null; aiming(); typed(dt);
     if (L && phase === 'play' && resumed) {
-      if (L.done) { if ((result -= dt) <= 0) finish(); } else { stepLesson(L, dt); if (L.done) { result = 1.4; hand = null; } }
+      if (L.done) { if ((result -= dt) <= 0) finish(); } else { stepLesson(L, dt); if (L.done) { result = at === 'ronde' ? 2.4 : 1.4; hand = null; } }
       const n = L.word ? L.word.n : 0; if (n !== (L.told || 0)) { L.told = n; heard(L.word.k); }
     }
-    if (sig() !== shown) render(); stepHer(dt); watching(dt); weaving(); mirroring(dt); gazing(dt); shine(); frame(dt); pin(); gauges(); reflect(); renderer.render(S, cam);
+    if (sig() !== shown) render(); stepHer(dt); Ronde3D.draw(at === 'ronde', phase === 'intro' ? null : L, her, (at === 'ronde' && L ? L.got : home()).filter((id) => at === 'ronde' || !learnt(id)), dt, t); watching(dt); weaving(); mirroring(dt); gazing(dt); shine(); frame(dt); pin(); gauges(); reflect(); renderer.render(S, cam);
   }
-  return { page: page, painted: painted, act: act, back: back, draw: draw, arms: arms, NAME: NAME, BRINGS: BRINGS, state: () => ({ at: at, phase: phase, L: L, ready: ready, resumed: resumed }) };
+  return { page: page, painted: painted, act: act, back: back, draw: draw, arms: arms, NAME: NAME, BRINGS: BRINGS, state: () => ({ her: her && her.g.position.toArray().concat(her.g.scale.x, her.name), at: at, phase: phase, L: L, ready: ready, resumed: resumed }) };
 })();

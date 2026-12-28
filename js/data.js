@@ -2126,10 +2126,10 @@ const FEATS = {
     weapons: [['trident', 'perce'], ['disque', 'tranchant'], ['lance', 'perce'], ['arc', 'perce'], ['foudre', 'magie'], ['baton', 'contondant'], ['epee', 'tranchant'], ['hache', 'tranchant']] },
   voeu: { who: 'sva_rakshasa', rank: 4, hp: 380, hours: [26, 12, 20, 12], river: 26, bank: 60, every: 5, vows: [['riviere', 'crepuscule'], ['rive', 'crepuscule'], ['riviere', 'nuit'], ['rive', 'nuit']] },
 };
-/* « L'Égide d'Athéna » (docs/20, js/quests.js, js/lessons-olympe.js): the quest that lets a beginner beat Zeus, learnt in Delphi. pieces: what each one asks, `n` in all, or in a single game (`best`).
+/* « L'Égide d'Athéna » (docs/20, js/quests.js, js/lessons-olympe.js): the quest that lets a beginner beat Zeus, learnt in Delphi. pieces: what each one asks, `n` in all, or in a single game (`best`) ; finds: lessons that wait for a piece of the Aegis (LESSONS.ronde).
  * What each one brings against him: FEATS.renvoi. « à équilibrer » */
 const QUESTS = {
-  egide: { trial: 'zeus', lessons: true, place: 'delphes', pieces: ['guetter', 'tisser', 'reflet', 'meduse'].map((id) => ({ id: id, stat: id, n: 1 })) },
+  egide: { trial: 'zeus', lessons: true, place: 'delphes', finds: ['tisser', 'reflet', 'meduse'], pieces: ['guetter', 'tisser', 'reflet', 'meduse'].map((id) => ({ id: id, stat: id, n: 1 })) },
   /* « La Rame d'Ulysse » (js/oar.js), against Poseidon. home: from the Sanctuary, where the oar waits ; foot: from the enemy Sanctuary, where it is delivered: the edge of the enemy's camp ; nearer: added after each game in which it was carried and lost, up to footMax: the people come to meet it ; guard: share of the damage its bearer takes ; reach: how close a creature must be to take it once planted ;
    * river: half width ; hp: once planted ; splash: the wave that breaks falls back on the creatures of the god, up to `r` from the oar: share of their life, seconds of stun ; gold: more at the start of the trial. */
   rame: { trial: 'poseidon', gold: 300, home: 60, foot: 230, nearer: 60, footMax: 410, guard: 0.5, reach: 60, river: 26, hp: 900, splash: { r: 110, hurt: 1, stun: 2 }, pieces: [{ id: 'rame', stat: 'oar', n: 1, best: true }] },
@@ -2185,6 +2185,16 @@ const LESSONS = {
    * tisser: rows: one letter for each bead, h: pass above it, b: below ; swing: how far they swing, beat: how fast ; r: how much room a bead needs ; speed: of the wool, flat: how much a step up or down counts.
    * reflet: hold: s of light on the tripod, lose: s lost per second off it ; ok: degrees of error ; rounds: sun, way: degrees, drift: of the sun, cloud: s between two clouds.
    * meduse: pace: share of the way per second ; sway: how far she drifts, at first and at the end, in radii of the ring ; grace: s out of the ring ; marks: where one starts again from ; blow: how close to the middle she must be for the blow ; soft: s before she really moves. */
+  /* « La fausse ronde » (js/lessons-olympe.js, js3d/ronde3d.js): the trainee looks for the three pieces of the Aegis in Delphi while Zeus looks elsewhere.
+   * map: where he can go, [x, floor, z] ; roads: from one to the other ; hides: where something can be hidden, `far`: where the pieces are at first, and where they fly when he is struck.
+   * speed, load: steps per second, without and with a piece ; search: s to look behind something ; toss: s a piece flies ; warn: s between the first sign and the look: enough to throw, then to go back to the round ; miss: how likely he is to miss a place: base, far: more per step of distance, most ; near: it then lands in one of the n nearest ; scare: s he stays frozen when seen on tiptoe ;
+   * away: s Zeus is busy, by reason ; look: s he watches ; feint: chance that he looks back at once, once a piece is home ; eyes: how many odd things he sees before a small bolt ; stun: s to recover from it. */
+  ronde: {
+    speed: 3.3, load: 2.7, search: 0.8, toss: 0.9, warn: 3.4, miss: { base: 0.12, far: 0.035, most: 0.6, near: 3 }, scare: 1.1, away: { sieste: [9, 12], hera: [6.5, 8.5], aigle: [5, 6.5] }, look: [3, 4.2], feint: { odds: 0.22, away: 1.6, warn: 2.6 }, eyes: 3, stun: 2.4,
+    map: { athena: [-9.7, 0, 5.2], w: [-6.4, 0, 3.2], c: [-1.2, 0, 2.7], s0: [-0.1, 0, 0.3], s1: [-0.1, 1.6, -3.1], b: [5.3, 1.6, -3.9], r0: [3.65, 0, 2.4], r1: [5.4, 0.8, 2.4], metier: [-6.6, 0, 1.6], cypres: [-6.7, 0, 6.3], olivier: [-3.3, 0, -0.6], lauriers: [2.7, 0, 6.2], trepied: [6.4, 0.8, 4.4], jarres: [10.5, 0.8, 4.7], omphalos: [-0.4, 1.6, -5.5], autel: [5, 1.6, -5.3], salle: [7.6, 1.6, -6.2], verger: [1.6, 1.6, -9.9] },
+    roads: ['athena w', 'w cypres', 'w metier', 'w c', 'c olivier', 'c lauriers', 'c s0', 'c r0', 's0 s1', 'r0 r1', 'r1 trepied', 'trepied jarres', 's1 omphalos', 's1 b', 'b autel', 'b salle', 'omphalos verger'],
+    hides: ['metier', 'cypres', 'olivier', 'lauriers', 'trepied', 'jarres', 'omphalos', 'autel', 'salle', 'verger'], far: ['jarres', 'autel', 'salle', 'verger', 'trepied'], pieces: ['tisser', 'reflet', 'meduse'], junk: ['sandale', 'fromage'],
+  },
   guetter: { clouds: 5, rounds: [{ all: 6, decoys: 2 }, { all: 5.5, decoys: 4 }, { all: 5, decoys: 6 }, { all: 4.5, decoys: 7 }, { all: 4, decoys: 8 }], flick: [0.8, 1.5], top: [0.35, 0.8], rest: 1.2 },
   tisser: { rows: [{ beads: 'hbhbhb' }, { beads: 'hhbbhhbb' }, { beads: 'hbbhbhhb', swing: 0.25 }, { beads: 'bhbhhbbhb', swing: 0.4 }], r: 0.17, beat: 1.5, speed: 0.5, flat: 0.22 },
   reflet: { hold: 2, lose: 0.4, ok: 8, ease: 9, beat: 0.7, rounds: [{ sun: -40, way: 82 }, { sun: -15, way: 60 }, { sun: -35, way: 74, drift: 14 }, { sun: -25, way: 52, drift: 10, cloud: 4 }, { sun: -30, way: 82, drift: 22, cloud: 3.4 }] },

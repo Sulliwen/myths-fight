@@ -70,9 +70,9 @@ const Trials3D = (function () {
   const SPEECH = { egide: { who: () => tr('Athéna'), face: () => 'assets/ui/menus/athena.jpg', last: () => tr('Aller à Delphes'), lines: [
     (held) => fill(tr("J'ai tout vu depuis les nuées. {0} sous la foudre de mon père : peu de mortels peuvent en dire autant."), held),
     () => tr("Votre Sanctuaire est tombé. Votre courage, non. C'est pour cela que je suis descendue."),
-    () => tr("Un bouclier de bronze renvoie sa foudre, et tue celui qui le porte. Le mien, l'Égide, y résiste."),
-    () => tr("L'Égide ne se donne pas. Elle se mérite, à Delphes, dans mon sanctuaire. Un volontaire vous y attend déjà."),
-    () => tr("Guetter, tisser, renvoyer la lumière, regarder Méduse : apprenez-le-lui, puis retournez voir mon père."),
+    () => tr("On ne gagne pas contre la foudre de Zeus : on la lui renvoie. Un seul bouclier le peut, l'Égide, le mien."),
+    () => tr("Mon père ne me pardonnerait pas de vous la donner. Je l'ai donc cachée à Delphes, en trois morceaux."),
+    () => tr("J'ai demandé un garde d'élite pour les récupérer dans son dos. On m'a envoyé le stagiaire. Faites pour le mieux."),
   ] }, rame: { who: () => tr('Tirésias, le devin'), face: () => SEER, last: () => tr('Emporter la rame'), lines: [
     (held) => fill(tr("Je suis Tirésias, le devin. Mes yeux ne voient plus, mais j'ai suivi votre combat : {0} face à Poséidon."), held),
     () => tr("Il a poursuivi Ulysse pendant dix ans. Je sais comment Ulysse a fait la paix avec lui."),
@@ -137,7 +137,7 @@ const Trials3D = (function () {
   function templeQuest(id) {
     const first = unveiled, l = QUESTS[id].pieces, n = MFQuests.count(id); unveiled = false; const next = l.find((g) => !MFQuests.got(id, g));
     const W = { uppsala: [() => tr('L\'école d\'Uppsala'), () => tr('Une völva apprend à votre porte-serment à tenir parole. Chaque leçon l\'aide face à Thor.'), () => tr('Votre porte-serment ne lâchera plus le marteau. Allez voir Thor.')],
-      egide: [() => tr("L'Égide d'Athéna"), () => tr('Athéna vous attend à Delphes. Chaque leçon aide votre porteur de bouclier face à Zeus.'), () => tr('L\'Égide est complète, et vous savez la tenir. Allez voir Zeus.')],
+      egide: [() => tr("L'Égide d'Athéna"), () => tr('L\'Égide est cachée à Delphes, en trois morceaux. Retrouvez-les dans le dos de Zeus : chacun ouvre une leçon d\'Athéna.'), () => tr('L\'Égide est complète, et vous savez la tenir. Allez voir Zeus.')],
       porteur: [() => tr('Le porteur d\'eau'), () => tr('Un prêtre y forme votre volontaire à porter l\'eau. Chaque leçon vous aide face à Hâpy.'), () => tr('Votre volontaire ne renverse plus rien, et il sait mesurer. Allez voir Hâpy.')],
       ecriture: [() => tr('La Maison de Vie'), () => tr('Un prêtre y enseigne les hiéroglyphes. À chaque leçon, votre volontaire lit une stèle de plus face à Osiris.'), () => tr('Vous lisez les hiéroglyphes. Votre volontaire comprend toutes les stèles d\'Osiris.')],
       feux: [() => tr('Les trois feux'), () => tr('Un conteur vous attend dans la forêt de Naimisha. Chaque leçon vous aide face à Agni.'), () => tr('Vous savez allumer, tracer et nourrir un feu. Allez voir Agni.')],

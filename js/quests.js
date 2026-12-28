@@ -12,13 +12,13 @@ const MFQuests = (function () {
   function load() {
     s = {}; let raw = null; try { raw = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
     beaten = raw && Array.isArray(raw.beaten) ? raw.beaten.filter((id) => typeof id === 'string') : [];
-    for (const id in QUESTS) { const r = (raw && raw[id]) || {}; s[id] = { open: !!r.open, told: !!r.told, held: Math.max(0, r.held | 0), tries: Math.max(0, r.tries | 0) }; if (QUESTS[id].goddesses) { s[id].pick = QUESTS[id].goddesses[r.pick] ? r.pick : ''; s[id].due = !!r.open && !!r.due; s[id].again = !!r.again && !!s[id].pick; } for (const g of QUESTS[id].pieces) s[id][g.stat] = r.open ? Math.min(g.n, Math.max(0, r[g.stat] | 0)) : 0; }
+    for (const id in QUESTS) { const r = (raw && raw[id]) || {}; s[id] = { open: !!r.open, told: !!r.told, held: Math.max(0, r.held | 0), tries: Math.max(0, r.tries | 0) }; if (QUESTS[id].goddesses) { s[id].pick = QUESTS[id].goddesses[r.pick] ? r.pick : ''; s[id].due = !!r.open && !!r.due; s[id].again = !!r.again && !!s[id].pick; } if (QUESTS[id].finds) s[id].found = r.open && Array.isArray(r.found) ? QUESTS[id].finds.filter((f) => r.found.indexOf(f) >= 0) : []; for (const g of QUESTS[id].pieces) s[id][g.stat] = r.open ? Math.min(g.n, Math.max(0, r[g.stat] | 0)) : 0; }
     for (const id in OLD) { const r = raw && raw[id], l = QUESTS[id].pieces; if (r && !l.some((g) => r[g.stat] !== undefined)) l.slice(0, OLD[id].filter(([k, n]) => r[k] >= n).length).forEach((g) => { s[id][g.stat] = g.n; }); }
   }
   /* Before Delphi, the Aegis was found in three pieces, won in games ; each one found is worth a lesson, from the first one on. « à équilibrer » */
   const OLD = { egide: [['kills', 100], ['towers', 3], ['rank', 3]] };
   function save() { try { localStorage.setItem(KEY, JSON.stringify(Object.assign({ beaten: beaten }, s))); } catch (e) {} }
-  const got = (id, g) => s[id][g.stat] >= g.n;
+  const got = (id, g) => s[id][g.stat] >= g.n, has = (id, piece) => (QUESTS[id].finds || []).indexOf(piece) < 0 || s[id].found.indexOf(piece) >= 0 || got(id, QUESTS[id].pieces.find((g) => g.id === piece));   // a lesson already learnt: its piece was found, before there was any to find
   load();
   return {
     load: load,
@@ -39,6 +39,8 @@ const MFQuests = (function () {
     needed: (id) => Object.keys(TRIALS).some((sky) => trialsOf(sky).some((D) => D.id === QUESTS[id].trial && !MFCollection.hasPower(sky, D.power))),
     at: (id, g) => s[id][g.stat], got: got,
     count: (id) => QUESTS[id].pieces.filter((g) => got(id, g)).length,
+    /* What must be brought back before a lesson opens (« La fausse ronde »). */
+    has: has, find: function (id, piece) { if (!s[id].open || has(id, piece)) return false; s[id].found.push(piece); save(); return true; },
     /* A lesson of the temple, learnt. */
     learn: function (id, piece) { const g = QUESTS[id].pieces.find((p) => p.id === piece); if (!s[id].open || !g || got(id, g)) return false; s[id][g.stat] = g.n; save(); return true; },
     /* The end of a game: `tally` is what the player did in it (makePlayer, js/sim.js). Returns the pieces it completed. */
