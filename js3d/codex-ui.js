@@ -106,6 +106,7 @@ const CodexUI = (function () {
     ].map(([t, d]) => `<dt>${esc(t)}</dt><dd>${esc(d)}</dd>`).join('')}</dl>` },
     { art: 'card-guide.jpg', at: 9, title: () => tr('Commandes'), body: () => list([
       tr('Clic gauche : jouer une carte, sélectionner, viser. Clic droit ou Échap : annuler.'),
+      tr('Clic droit sur une carte de la main : la rendre au destin.'),
       tr('Molette : zoom. Souris au bord ou flèches : se déplacer. Molette enfoncée : tourner la vue.')])
       + `<dl class="mfx-keys">${KEYBIND_DEFS.map((k) => `<div><dt>${esc(k.label)}</dt><dd><kbd>${esc(keyLabel(Keybinds.get(k.id)))}</kbd></dd></div>`).join('')}</dl>` },
   ];

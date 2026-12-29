@@ -175,7 +175,7 @@ const Tutorial = (function () {
     { part: 5, title: () => tr('Main pleine'), allow: { card: (key) => idleCard(key), burn: true }, spot: () => (Cards3D.busy() ? '#burn' : '#hand'), tap: (w, S) => (Cards3D.busy() ? '#burn' : S.lent.length ? '#' + cardKey(S.lent[0]) : '#hand'),
       enter: (w, S) => { S.lent = lend(w); S.had = hand(w).hand.length; },
       text: () => [fill(tr("Votre main tient {0} cartes. Pleine, elle n'en reçoit plus aucune, ni gratuite ni achetée. Je vous en prête quelques-unes pour vous le montrer."), CFG.cards.handMax),
-        fill(touch() ? tr("Pour libérer une place, touchez une carte inutile, puis « Rendre au destin ». Elle part à la défausse, et vous récupérez {0} % de son prix.") : tr("Pour libérer une place, cliquez sur une carte inutile, puis sur « Rendre au destin ». Elle part à la défausse, et vous récupérez {0} % de son prix."), Math.round(CFG.cards.burnRefund * 100))],
+        fill(touch() ? tr("Pour libérer une place, touchez une carte inutile, puis « Rendre au destin ». Elle part à la défausse, et vous récupérez {0} % de son prix.") : tr("Pour libérer une place, faites un clic droit sur une carte inutile, ou cliquez dessus, puis sur « Rendre au destin ». Elle part à la défausse, et vous récupérez {0} % de son prix."), Math.round(CFG.cards.burnRefund * 100))],
       goals: () => [[tr('Rendre une carte au destin'), (w, S) => hand(w).hand.length < S.had]] },
 
     /* 6. The divine draw and the Lightning */

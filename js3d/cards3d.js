@@ -7,6 +7,7 @@
  * card taken with a click uses the usual placement (press to fix, drag to orient, release to build), with
  * the magnet. Either way the card floats beside a red ghost, or lies on the ground under a valid one.
  * « Rendre au destin » (to the discard, « burn » in the code) takes a card both ways too, even one that cannot be played: a click takes it only to burn it.
+ * A right click on a card of the hand does it at once, when nothing is held.
  *
  * The building cards of the "cartes" HUD (js3d/hud-ui.js, any match without a deck) follow the same gesture: the
  * "fan" grab. They are not in a hand: they cost gold only, and stay available once built.
@@ -208,6 +209,13 @@ const Cards3D = (function () {
     if (Tutorial.refuses('burn')) return;
     const q = pos.get(card.uid); if (q) gone = { card: card, q: Object.assign({}, q), t: 0 };
     sendCard({ k: 'burn', uid: card.uid }, (r) => { if (!r.ok) { gone = null; return; } Sound.upgrade(); toast(tr('Carte rendue au destin') + '  +' + MFMenu.fill(tr('{0} or'), burnGain(card, player()))); pos.delete(card.uid); });
+  }
+  /* Right click on a card of the hand: returned to fate at once. With a card in hand, a right click only cancels (main3d.js).
+   * While one falls in the wheel, nothing more: the next card slides under the pointer, and a double click would lose it too. */
+  function toss() {
+    const card = active() && !grab ? cardAt(MFUI.mx, MFUI.my) : null; if (!card) return false;
+    if (!gone && !refused(card)) burn(card);
+    return true;
   }
   function drop() {
     const card = grabbed(), g = grab; grab = null; hideGhost();
@@ -529,5 +537,5 @@ const Cards3D = (function () {
     else if (!held && kindOf(card).target === 'sol' && !grab.over && !MFEnv.compact) T(g, tr('molette = orienter'), MFUI.mx, L.H - (card.fan ? 96 : 58), '#9fe0ff', 'center', 13, 'normal');
   }
 
-  return { PLATE: { w: PLATE_W, d: PLATE_D }, active, busy, rect, readKey, read, face, faceOf, preload, choosePile, otherPile, take, down, move, up, tap, hold, holdIndex, place, spot, cancel, wheel, updateAim, sync, draw, drawFan, reset, state: () => grab, holds: () => !!gone || (!!grab && !grab.fan && grab.mode !== 'press') };
+  return { PLATE: { w: PLATE_W, d: PLATE_D }, active, busy, rect, readKey, read, face, faceOf, preload, choosePile, otherPile, take, down, move, up, tap, hold, holdIndex, place, spot, cancel, toss, wheel, updateAim, sync, draw, drawFan, reset, state: () => grab, holds: () => !!gone || (!!grab && !grab.fan && grab.mode !== 'press') };
 })();
