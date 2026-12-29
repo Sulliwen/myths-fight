@@ -14,8 +14,8 @@ const MFProgress = (function () {
   const KEY = 'mythfight_progress', HARD_LEVEL = 'mythique', HARD_WINS = 3, EDITOR_WINS = 6, NEXT = { debutant: 'mortelle', mortelle: 'mythique' };
   /* What the deck screens leave out until it is presented, when it first serves (docs/06 « Une nouveauté à la fois », js3d/deck-lesson.js): loot, lots, deck points, skill trees, uniting cards, powers, artefacts, boons and banes. */
   const TOPICS = ['butin', 'lots', 'points', 'arbre', 'reunion', 'pouvoirs', 'artefacts', 'influences'];
-  const fresh = () => ({ intro: false, arena: false, multi: false, wins: 0, opened: [], decks: 0, codex: 0, gift: 0, trials: 0, mortelle: false, mythique: false, told: [] });   // told: TOPICS already presented, and 'harmonie' once Athena has explained it in a match (js3d/harmony3d.js), 'compte' once the player has seen the invitation to create an account (js3d/accounts-ui.js) ; mortelle, mythique: that level of the AI is open (ids of AI_LEVELS, js/data.js: shown as « Mythique » and « Divine ») ; arena: the Arena is open ; multi: the online duel is ; trials: 1 once the trials of the gods are open ; opened: modes just unlocked, whose card has not turned over yet ; decks: 0 not in the menu yet, 1 card turned over, 2 lesson seen ; codex: 0 closed, 1 open, 2 appeared in the menu, 3 visited ; gift: 1 while the note that comes with it is on screen
-  const veteran = () => ({ intro: true, arena: true, multi: true, wins: HARD_WINS, opened: [], decks: 0, codex: 3, gift: 0, trials: 0, mortelle: true, mythique: true, told: TOPICS.slice() });
+  const fresh = () => ({ intro: false, arena: false, multi: false, wins: 0, opened: [], decks: 0, codex: 0, gift: 0, trials: 0, mortelle: false, mythique: false, told: [], notes: [] });   // notes: modes whose card has turned over, and that Athena has yet to explain (js3d/accounts-ui.js) ; told: TOPICS already presented, and 'harmonie' once Athena has explained it in a match (js3d/harmony3d.js), 'compte' once the player has seen the invitation to create an account (js3d/accounts-ui.js) ; mortelle, mythique: that level of the AI is open (ids of AI_LEVELS, js/data.js: shown as « Mythique » and « Divine ») ; arena: the Arena is open ; multi: the online duel is ; trials: 1 once the trials of the gods are open ; opened: modes just unlocked, whose card has not turned over yet ; decks: 0 not in the menu yet, 1 card turned over, 2 lesson seen ; codex: 0 closed, 1 open, 2 appeared in the menu, 3 visited ; gift: 1 while the note that comes with it is on screen
+  const veteran = () => ({ intro: true, arena: true, multi: true, wins: HARD_WINS, opened: [], decks: 0, codex: 3, gift: 0, trials: 0, mortelle: true, mythique: true, told: TOPICS.slice(), notes: [] });
   let s = null;
 
   function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
@@ -32,7 +32,7 @@ const MFProgress = (function () {
     try {
       const raw = JSON.parse(localStorage.getItem(KEY));
       if (raw) { s = { intro: !!raw.intro, wins: Math.max(0, raw.wins | 0), opened: Array.isArray(raw.opened) ? raw.opened : [], decks: raw.decks | 0, codex: raw.codex | 0, trials: raw.trials | 0, end: raw.end ? 1 : 0,
-          arena: raw.arena === undefined ? !!raw.intro : !!raw.arena, multi: raw.multi === undefined ? raw.arena === undefined ? !!raw.intro : !!raw.arena : !!raw.multi, gift: raw.gift ? 1 : 0,
+          arena: raw.arena === undefined ? !!raw.intro : !!raw.arena, multi: raw.multi === undefined ? raw.arena === undefined ? !!raw.intro : !!raw.arena : !!raw.multi, gift: raw.gift ? 1 : 0, notes: Array.isArray(raw.notes) ? raw.notes : [],
           told: Array.isArray(raw.told) ? raw.told : (raw.decks | 0) > 1 ? TOPICS.slice() : [] };   // saved before these were earned one by one: what was open stays open
         for (const level of Object.values(NEXT)) s[level] = raw[level] === undefined ? s.arena : !!raw[level];   // had the Arena when every level was open
         if (raw.arena === undefined && s.decks > 1) s.codex = Math.max(1, s.codex);   // and so does the Codex, which the lesson used to open
@@ -46,6 +46,7 @@ const MFProgress = (function () {
   load();
 
   function unlocked(mode) { return mode === 'decks' ? s.intro : mode === 'ia' ? s.arena : mode === 'defi' ? s.trials > 0 : mode === 'multi' ? s.multi : s.wins >= goal(mode); }
+  function explain(mode) { if (s.notes.indexOf(mode) < 0) s.notes.push(mode); save(); }
   function goal(mode) { return mode === 'sandbox' ? HARD_WINS : mode === 'editeur' ? EDITOR_WINS : 0; }   // wins against the hardest AI
   return {
     HARD_LEVEL: HARD_LEVEL, HARD_WINS: HARD_WINS, EDITOR_WINS: EDITOR_WINS,
@@ -70,7 +71,10 @@ const MFProgress = (function () {
     },
     /* The menu turns the card of a new mode over, once. */
     isNew: function (mode) { return mode === 'decks' ? s.intro && s.decks < 1 : s.opened.indexOf(mode) >= 0; },
-    shown: function (mode) { if (mode === 'decks') { if (s.decks < 1) { s.decks = 1; save(); } return; } const i = s.opened.indexOf(mode); if (i >= 0) { s.opened.splice(i, 1); save(); } },
+    shown: function (mode) { if (mode === 'decks') { if (s.decks < 1) { s.decks = 1; explain(mode); } return; } const i = s.opened.indexOf(mode); if (i >= 0) { s.opened.splice(i, 1); explain(mode); } },
+    /* The mode Athena explains now, one at a time ('' without any) ; explained, or visited. */
+    note: () => s.notes[0] || '',
+    noteSeen: function (mode) { const i = s.notes.indexOf(mode); if (i >= 0) { s.notes.splice(i, 1); save(); } return i >= 0; },
     /* Decks: card still to turn over ; lesson still to be seen. */
     decksHidden: function () { return s.decks < 1; },
     lessonDue: function () { return s.decks < 2; },

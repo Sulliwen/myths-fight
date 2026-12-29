@@ -18,12 +18,21 @@ const AccountUI = (function () {
   const INVITE = 'compte', GAP = 18, EDGE = 8;   // INVITE: kept in `told` (js/progress.js) ; px between the button and the invitation, and to the edges of the screen
   const invited = () => MFAccount.available() && !MFAccount.last() && MFProgress.unlocked('decks') && !MFProgress.told(INVITE);   // someone signed out has an account already
 
-  /* --- The two notes of the main menu, spoken by the maker of the game, not by a god (docs/21 « L'invitation »): words only. --- */
+  /* --- The notes of the main menu. Athena explains each mode that opens (docs/06 « Déblocage des modes ») ; the maker of the game speaks of the account and of the Codex, in words only (docs/21 « L'invitation »). A note on something new points at it and never leads there. --- */
+  const MODES = {
+    decks: () => tr('Recevez votre premier deck et choisissez les cartes avec lesquelles vous combattrez.'),
+    ia: () => tr("Affrontez l'IA avec votre deck et gagnez de nouvelles cartes."),
+    defi: () => tr('Obtenez des pouvoirs divins en affrontant les dieux.'),
+    multi: () => tr('Affrontez un ami en ligne, ou formez des équipes à plusieurs.'),
+    sandbox: () => tr("Essayez tout : vous jouez les deux camps, avec de l'or sans limite."),
+  };
   const CROSS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18"/></svg>';
   const gifted = () => !!MFAccount.name() && MFProgress.gift();
   const bound = (t) => esc(t).replace(/ (?=[!:😏])/gu, '\u00a0');   // a sign never starts a line
-  const note = (cls, at, act, title, lines, call, close) => `<aside class="mfm-invite${cls}" role="note" style="--at:${at}s"><button type="button" class="mfm-invite-go" data-act="${act}"><span><b>${bound(title)}</b>${lines.map((t) => `<span>${bound(t)}</span>`).join('')}<em>${esc(call)}</em></span></button>`
-    + `<button type="button" class="mfm-invite-close" data-act="${close}" aria-label="${esc(tr('Fermer'))}" title="${esc(tr('Fermer'))}">${CROSS}</button><i aria-hidden="true"></i></aside>`;
+  /* o: { cls, at, title, lines, close: act of the cross, id: the mode explained, face ; act, call: the whole note is a button, with these words } */
+  const note = (o) => { const words = `${o.face ? `<img src="${o.face}" alt="${esc(tr('Athéna'))}" draggable="false">` : ''}<span><b>${bound(o.title)}</b>${o.lines.map((t) => `<span>${bound(t)}</span>`).join('')}${o.call ? `<em>${esc(o.call)}</em>` : ''}</span>`;
+    return `<aside class="mfm-invite${o.cls || ''}" role="note" data-mode="${o.id || ''}" style="--at:${o.at}s">${o.act ? `<button type="button" class="mfm-invite-go" data-act="${o.act}">${words}</button>` : `<div class="mfm-invite-go">${words}</div>`}`
+    + `<button type="button" class="mfm-invite-close" data-act="${o.close}" data-id="${o.id || ''}" aria-label="${esc(tr('Fermer'))}" title="${esc(tr('Fermer'))}">${CROSS}</button><i aria-hidden="true"></i></aside>`; };
   const hideNote = () => { document.querySelectorAll('.mfm-invite').forEach((e) => e.remove()); document.querySelectorAll('.is-shown').forEach((e) => e.classList.remove('is-shown')); };
 
   /* --- The player's own picture (docs/21 « L'icône du joueur »): moved and resized under a circle, then cut to MFFaces.SIZE. Nothing leaves the browser but that small square. --- */
@@ -142,16 +151,19 @@ const AccountUI = (function () {
       if (link) return `<button type="button" class="mfm-tojoin" data-act="account">${esc(tr('Rejoindre les Dieux'))}</button>`;
       return `<button type="button" class="mfm-join" data-act="account">${LAUREL}<span><b>${esc(tr('Rejoindre les Dieux'))}</b><small data-acc-state>${esc(state())}</small></span></button>`;
     },
-    /* Points at that button once the introduction is over (docs/21): without an account, the progress is only kept here. Until it is closed, or the account opened. Then, with the account, points at the Codex: the present. `at`: s before it shows. */
-    invite: (at) => (gifted() ? note(' is-gift', at, 'codex', tr('Votre petit cadeau comme promis ! :D'), [], tr('Ouvrir le Codex'), 'acc-thanks')
-      : !invited() ? '' : note('', at, 'account', tr('Gardez votre progression'), [tr("Elle n'est enregistrée que dans ce navigateur. Avec un compte, elle est sauvegardée et vous suit sur tous vos appareils."),
-        MFProgress.codexOpen() ? tr('(En plus vous ferez plaisir au créateur du jeu !)') : tr('(En plus vous ferez plaisir au créateur du jeu ! Et accessoirement vous aurez droit à un petit cadeau 😏)')], tr('Créer un compte'), 'acc-later')),   // whoever has the Codex already is not promised it
-    /* Beside the button (on its left, or on its right when there is no room), under it when it is at the top of the screen, above it when it is at the bottom. The fresco of a small screen leaves the button out: the portrait then leads to the account. */
+    /* Points at that button once the introduction is over (docs/21): without an account, the progress is only kept here. Until it is closed, or the account opened. Then, with the account, points at the Codex: the present. The modes just opened come first. One note at a time. `at`: s before it shows. */
+    invite: (at) => { const mode = MFProgress.note(); return MODES[mode] ? note({ at: at, id: mode, face: 'assets/ui/menus/athena.jpg', title: tr(GAME_MODES.find((m) => m.id === mode).nom), lines: [MODES[mode]()], close: 'acc-told' })
+      : gifted() ? note({ cls: ' is-gift', at: at, title: tr('Votre petit cadeau comme promis ! :D'), lines: [tr('Le Codex raconte les mythes, montre vos créatures en 3D et explique les règles du jeu.')], close: 'acc-thanks' })
+      : !invited() ? '' : note({ at: at, act: 'account', title: tr('Gardez votre progression'), lines: [tr("Elle n'est enregistrée que dans ce navigateur. Avec un compte, elle est sauvegardée et vous suit sur tous vos appareils."),
+        MFProgress.codexOpen() ? tr('(En plus vous ferez plaisir au créateur du jeu !)') : tr('(En plus vous ferez plaisir au créateur du jeu ! Et accessoirement vous aurez droit à un petit cadeau 😏)')], call: tr('Créer un compte'), close: 'acc-later' }); },   // whoever has the Codex already is not promised it
+    /* The player closes the note on a mode, or goes there: the next one, if any, takes its place. */
+    explained: function (mode) { const box = document.querySelector('.mfm-invite'); if (!MFProgress.noteSeen(mode) || !box) return; const stage = box.parentNode; hideNote(); stage.insertAdjacentHTML('beforeend', this.invite(0.3)); this.point(stage); },
+    /* Above the card of a mode, if there is room: the other cards stay in sight. Otherwise beside the button (on its left, or on its right when there is no room), under it when it is at the top of the screen, above it when it is at the bottom. The fresco of a small screen leaves the button out: the portrait then leads to the account. */
     point: function (stage) {
       const box = stage.querySelector('.mfm-invite'); if (!box) return;
-      const to = (box.classList.contains('is-gift') ? ['.mfm-codex'] : ['.mfm-join[data-act="account"]', '.mfm-tojoin', '.mfm-me > button']).map((q) => stage.querySelector(q)).find((e) => e && e.offsetWidth); box.hidden = !to; if (!to) return;   // the menu is built before it is shown: called again then
+      const mode = box.dataset.mode, to = (mode ? [`[data-act="mode"][data-id="${mode}"]`] : box.classList.contains('is-gift') ? ['.mfm-codex'] : ['.mfm-join[data-act="account"]', '.mfm-tojoin', '.mfm-me > button']).map((q) => stage.querySelector(q)).find((e) => e && e.offsetWidth); box.hidden = !to; if (!to) return;   // the menu is built before it is shown: called again then
       const W = stage.clientWidth, H = stage.clientHeight, o = stage.getBoundingClientRect(), r = to.getBoundingClientRect(), x = r.left - o.left, y = r.top - o.top, w = box.offsetWidth, h = box.offsetHeight, fit = (v, size, room) => Math.max(EDGE, Math.min(room - size - EDGE, v));
-      const low = y > H * 0.2, before = low && x - w - GAP >= EDGE, after = low && !before && x + r.width + GAP + w + EDGE <= W, beside = before || after, above = !beside && y + r.height + GAP + h + EDGE > H, left = before ? x - w - GAP : after ? x + r.width + GAP : fit(x + r.width / 2 - w / 2, w, W), tip = y + r.height * 0.3, top = beside ? fit(tip + 34 - h, h, H) : above ? y - GAP - h : y + r.height + GAP;   // beside: upwards, over the painting rather than the cards
+      const low = y > H * 0.2, over = !!mode && low && y - GAP - h >= EDGE, before = low && !over && x - w - GAP >= EDGE, after = low && !over && !before && x + r.width + GAP + w + EDGE <= W, beside = before || after, above = over || !beside && y + r.height + GAP + h + EDGE > H, left = before ? x - w - GAP : after ? x + r.width + GAP : fit(x + r.width / 2 - w / 2, w, W), tip = y + r.height * 0.3, top = beside ? fit(tip + 34 - h, h, H) : above ? y - GAP - h : y + r.height + GAP;   // beside: upwards, over the painting rather than the cards
       box.classList.toggle('is-under', !beside && !above); box.classList.toggle('is-above', above); box.classList.toggle('is-after', after); box.style.left = left + 'px'; box.style.top = top + 'px';
       box.style.setProperty('--tip', (beside ? tip - top : x + r.width / 2 - left) + 'px'); to.classList.add('is-shown');
     },
@@ -181,6 +193,7 @@ const AccountUI = (function () {
     act: function (name, id, el) {
       if (shut && name !== 'acc-see') return;
       if (name === 'acc-later') { MFProgress.tell(INVITE); hideNote(); }
+      else if (name === 'acc-told') this.explained(id);
       else if (name === 'acc-thanks') { MFProgress.giftSeen(); hideNote(); }
       else if (name === 'acc-face' || name === 'acc-cut') { const face = name === 'acc-cut' ? cut() : id; run(() => MFAccount.setFace(face)).then((r) => { if (refused(r)) return; shot = null; show(name === 'acc-cut' ? 'compte' : 'icone'); toast(tr('Icône changée')); }); }
       else if (name === 'acc-go') { const n = document.getElementById('mfa-name'); if (n) typed = n.value.trim(); if (id === 'donnees') from = page; show(id); }

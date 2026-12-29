@@ -527,6 +527,7 @@ const MFMenu = (function () {
     const home = s === 'accueil' || s === 'fresque'; news = home ? fresh() : [];
     magic = !home || !codexDue() ? 0 : s === 'accueil' && news.length ? MAGIC_LATE + (news.length - 1) * TURN_NEXT + 1.5 : MAGIC_AT;
     stage.innerHTML = VIEW_OF[s](); if (magic) MFProgress.codexShown();
+    news.forEach((m) => MFProgress.shown(m.id));   // each card turns over once, then Athena explains it: before the notes
     if (home && game && !MFIntro.playing()) stage.insertAdjacentHTML('beforeend', AccountUI.invite(magic ? magic + INVITE_AFTER : s === 'accueil' && news.length ? TURN_AT + (news.length - 1) * TURN_NEXT + INVITE_AFTER : MAGIC_AT));
     if (magic) { setTimeout(() => { if (screen() === s) Sound.appear(MAGIC_IN); }, magic * 1000); }
     paint(); if (game) AccountUI.point(stage);
@@ -539,7 +540,6 @@ const MFMenu = (function () {
     if (s === 'vol') stage.querySelector('.mfm-play').focus({ preventScroll: true });
     if (s === 'lignee') LineageUI.painted(stage); if (s === 'compte') AccountUI.painted(stage);
     if (s === 'recompense' || s === 'arrivee') { chime(s); stage.querySelector('.mfm-play').focus({ preventScroll: true }); }   // Enter goes on
-    news.forEach((m) => MFProgress.shown(m.id));   // each card turns over once
     if (had) { const b = s === 'compte' ? AccountUI.first(stage) : stage.querySelector('button:not([disabled])'); if (b) b.focus({ preventScroll: true }); }   // keyboard users keep their place
     if (!preloaded) {   // the next screen's pictures, once this one is on its way
       preloaded = true;
@@ -626,7 +626,7 @@ const MFMenu = (function () {
     else if (name.startsWith('acc-')) AccountUI.act(name, id, el);
     else if (name === 'options') { ui.optionsFrom = ui.mode === 'pause' ? 'pause' : 'menu'; ui.mode = 'options'; }
     else if (name === 'mode') {
-      if (!MFProgress.unlocked(id)) return;
+      if (!MFProgress.unlocked(id)) return; if (game) AccountUI.explained(id);
       if (id === 'defi') { if (game) ui.mode = 'defis'; else window.MF_toggleRenderer(); }   // 3D only, as the introduction
       else if (id === 'intro') { if (game) game.tutorial(); else window.MF_toggleRenderer(); }   // the introduction is a 3D match
       else if (id === 'sandbox') { ui.controlledSide = 'left'; ui.mode = 'sandbox'; }
@@ -638,7 +638,7 @@ const MFMenu = (function () {
     else if (name === 'home') goHome();
     else if (name === 'god') { god = id; paint(); }
     else if (name === 'level') { ui.difficulty = id; paint(); }
-    else if (name === 'play' && MFProgress.unlocked('ia') && !factionLocked(god) && !shut(god)) start(god, ui.difficulty, AI_LEVELS[ui.difficulty].randomFoe ? '' : foe);
+    else if (name === 'play' && MFProgress.unlocked('ia') && !factionLocked(god) && !shut(god)) { MFProgress.noteSeen('ia'); start(god, ui.difficulty, AI_LEVELS[ui.difficulty].randomFoe ? '' : foe); }
     // Inner screens (3D)
     else if (name === 'entry') { if (id === 'bestiaire') openBestiaireOverlay(); else if (id === 'art') openArtGallery(); else if (id === 'fiches') { if (MFProgress.ended()) openSheets(ui.mode === 'defis' ? 'defis' : ''); } else { if (ui.mode === 'codex') { page = 0; CodexUI.reset(); } ui.codexPage = id; ui.mode = 'codextext'; } }
     else if (name === 'film') MFIntro.replay();
