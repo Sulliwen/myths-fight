@@ -330,6 +330,7 @@ function setHaze(dist, near, far) {
 }
 // fait pivoter la caméra (radians) autour de la cible ; angles bornés pour garder le couloir lisible
 function orbitCamera(dYaw, dPitch) {
+  War3D.release();
   camYaw += dYaw;   // rotation est-ouest LIBRE (360°) — sin/cos gèrent n'importe quel angle
   camPitch = clamp(camPitch + dPitch, CAM_PITCH_MIN, CAM_PITCH_MAX);
   fitCamera();

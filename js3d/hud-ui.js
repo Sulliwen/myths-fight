@@ -102,7 +102,8 @@ const HUD3D = (function () {
     key: () => (TalksUI.tool() ? 'm' : '') + (Duel.eyes() ? 'e' : '') + (world.duel ? 'd' : 'x') + (timed() ? 'h' : '') + (LineageUI.trees().length ? 't' : ''),
     html: () => {
       const cards = style() === 'cartes', other = cards ? tr('Bandeau') : tr('Cartes'), talk = TalksUI.tool();
-      return (talk ? `<button type="button" class="mfh-talk" data-act="talks" data-b="talk">${talk.icon}<i data-b="unread"></i></button>` : '')   // first: the others do not move when it comes
+      return `<button type="button" class="mfh-compass" data-act="level" data-b="compass" aria-label="${esc(tr('Redresser la vue'))}" hidden>${COMPASS}</button>`   // first, as the next one: the others do not move when it comes
+        + (talk ? `<button type="button" class="mfh-talk" data-act="talks" data-b="talk">${talk.icon}<i data-b="unread"></i></button>` : '')
         + (Duel.eyes() ? `<p class="mfh-time mfh-eyes" data-b="eyesBox">${EYE}<span data-b="eyes"></span></p>` : '')
         + (timed() ? `<p class="mfh-time" role="timer" aria-label="${esc(tr('Temps de partie'))}" data-tip="${esc(tr('Temps de partie') + (world.duel ? '' : '\n' + tr('Il suit la vitesse de jeu et s’arrête en pause.')))}">${paintIcon('time')}<span data-b="time"></span></p>` : '')
         + (LineageUI.trees().length ? `<button type="button" class="mfh-leaf" data-act="tree" data-id="" data-b="tree" aria-label="${esc(tr('Arbres de compétences'))}" data-tip="${esc(tr('Arbres de compétences') + '\n' + tr('Voir vos arbres en entier. Le combat continue.'))}">${LineageUI.tree}</button>` : '')
@@ -115,6 +116,12 @@ const HUD3D = (function () {
   function livePace(b) {
     const now = MFSettings.get('gameSpeed') || 1; put(b.paceNow, 'text', pace(now)); put(b.speed, 'aria-label', paceTip() + ' : ' + pace(now)); put(b.speed, 'aria-expanded', String(paceOpen)); put(b.speed, 'data-tip', paceOpen ? null : paceTip());
     put(b.paces, 'hidden', !paceOpen); SPEED_STEPS.forEach((v, i) => put(b['pace' + i], 'aria-pressed', String(v === now)));
+  }
+  /* A compass, only while the view is turned or tilted: its needle points to the far side of the road, and a click straightens the view (docs/07). */
+  const COMPASS = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><circle cx="12" cy="12" r="10.6"/><g><path class="is-far" d="M12 3.6L15.4 12H8.6Z"/><path class="is-near" d="M12 20.4L8.6 12H15.4Z"/></g></svg>';
+  function liveCompass(el) {
+    if (!el) return; const off = War3D.tilted(); put(el, 'hidden', !off); if (!off) { if (tipOwner === el) hideTip(); return; }
+    put(el, '--turn', camYaw.toFixed(3) + 'rad'); put(el, 'data-tip', tr('Redresser la vue') + (keyboard.matches && Keybinds.get('levelView') ? '  ·  ' + keyLabel(Keybinds.get('levelView')) + '\n' + tr('Ou un clic de la molette, sans glisser') : ''));
   }
   const canDebug = () => MFAccount.tests() && !world.duel && !player().lesson;   // testers and administrators (docs/21) ; no effect in the introduction nor against a god (spellsDebug, js/sim.js)
   const debugOn = () => canDebug() && !!MFSettings.get('debugTools');   // shows MAX, and « Sortir maintenant » in the sheet of a dwelling
@@ -538,6 +545,7 @@ const HUD3D = (function () {
       for (const n in parts) parts[n].sig = null;
     }
     // While something is dragged (building being turned, selection box, card, camera), the panels let the pointer through.
+    if (parts.tools.b) liveCompass(parts.tools.b.compass);   // every image: the needle turns with the view
     const g = Cards3D.state(), card = !!g && (g.mode === 'drag' || g.mode === 'press');
     put(root, '.is-through', !!(MFUI.aim || MFUI.pull || Marquee3D.pending || orbiting || card || WorkshopUI.busy()));
     put(root, '.is-carrying', (card && g.mode === 'drag') || Cards3D.holds());   // the wheel of the stars takes the place of the powers
@@ -605,6 +613,7 @@ const HUD3D = (function () {
     else if (name === 'talks') { hideTip(); TalksUI.toggle(); }
     else if (name === 'speed') { paceOpen = !paceOpen; hideTip(); }
     else if (name === 'pace') MFSettings.set('gameSpeed', +id);
+    else if (name === 'level') { hideTip(); levelView(); }
     else if (name === 'pause') MFUI.mode = 'pause';
     else if (name === 'back') backOrCancel();
     else if (name === 'side') toggleControlledSide();

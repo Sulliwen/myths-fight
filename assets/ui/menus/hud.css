@@ -59,6 +59,7 @@
 .is-cartes .mfh-camp img { width: calc(var(--u) * 68); height: calc(var(--u) * 68); } .is-cartes .mfh-camp b { font-size: calc(var(--u) * 25); } .is-cartes .mfh-camp strong { font-size: calc(var(--u) * 21); font-weight: 800; }
 
 /* Corner buttons */
+.mfh-compass g { transform: rotate(var(--turn, 0rad)); transform-origin: 12px 12px; } .mfh-compass path { stroke: none; } .mfh-compass .is-far { fill: #C2411C; } .mfh-compass .is-near { fill: currentColor; opacity: .55; } .mfh-tools .mfh-compass svg { width: calc(var(--u) * 34); height: calc(var(--u) * 34); }
 .mfh-tools, .mfh-aside { position: absolute; top: calc(var(--u) * 16); display: flex; gap: calc(var(--u) * 8); } .mfh-tools { right: calc(var(--u) * 20); } .mfh-aside { left: calc(var(--u) * 20); }
 .mfh-tools button, .mfh-aside button { min-width: calc(var(--u) * 52); height: calc(var(--u) * 52); display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 8); border-radius: var(--r); background: var(--ground); font-size: max(13px, calc(var(--u) * 18)); font-weight: 700; box-shadow: 0 4px 12px rgba(20, 14, 16, .3); white-space: nowrap; }
 .mfh-tools svg, .mfh-aside svg { width: calc(var(--u) * 24); height: calc(var(--u) * 24); } .mfh-tools .mfh-swap svg { width: calc(var(--u) * 36); height: calc(var(--u) * 30); }

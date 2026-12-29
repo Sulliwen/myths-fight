@@ -107,7 +107,7 @@ const CodexUI = (function () {
     { art: 'card-guide.jpg', at: 9, title: () => tr('Commandes'), body: () => list([
       tr('Clic gauche : jouer une carte, sélectionner, viser. Clic droit ou Échap : annuler.'),
       tr('Clic droit sur une carte de la main : la rendre au destin.'),
-      tr('Molette : zoom. Souris au bord ou flèches : se déplacer. Molette enfoncée : tourner la vue.')])
+      tr('Molette : zoom. Souris au bord ou flèches : se déplacer. Molette enfoncée : tourner la vue ; un simple clic la redresse.')])
       + `<dl class="mfx-keys">${KEYBIND_DEFS.map((k) => `<div><dt>${esc(k.label)}</dt><dd><kbd>${esc(keyLabel(Keybinds.get(k.id)))}</kbd></dd></div>`).join('')}</dl>` },
   ];
   function go(act, id, label, mode) { return !mode || (MFProgress.unlocked(mode) && !MFProgress.decksHidden()) ? `<p class="mfx-go">${btn(act, id, label)}</p>` : ''; }   // a way to the screen the chapter speaks of, once it is open

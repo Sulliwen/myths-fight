@@ -350,7 +350,7 @@ const WorkshopUI = (function () {
       if (c === 'Space') { if (!e.repeat && !HUD3D.focused()) DO.stop(); return !HUD3D.focused(); }
       if (c === 'Delete' || c === 'Backspace') { remove(); return true; }
       if (c === Keybinds.get('sandboxSide')) { DO.side(opposite(side())); return true; }
-      return !/^(Arrow|Escape|Tab|Enter)/.test(c) && !e.ctrlKey && !e.metaKey && c !== Keybinds.get('mute');   // no key builds, casts nor raises a rank here
+      return !/^(Arrow|Escape|Tab|Enter)/.test(c) && !e.ctrlKey && !e.metaKey && c !== Keybinds.get('mute') && c !== Keybinds.get('levelView');   // no key builds, casts nor raises a rank here
     },
     words: { of: wordOf, WORDS: WORDS, HIDDEN: HIDDEN, BLOCKS: BLOCKS, ABILITY: ABILITY, numbers: numbers, gifts: gifts, rules: RULES },
   };

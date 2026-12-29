@@ -7,7 +7,7 @@
  * Loaded after powers3d.js and skills3d.js ; `world`, `MFUI` come from main3d.js.
  * ===================================================================== */
 const War3D = (function () {
-  let war = null, seat = 0, focus = 0, list = [], first = null, glide = null, me = null;
+  let war = null, seat = 0, focus = 0, list = [], first = null, glide = null, tilt = null, me = null;   // glide: where the camera is going ; tilt: the angle it leans back to (« level »)
   const on = () => !!war, wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
   const turn = (x, z, a) => ({ x: x * Math.cos(a) + z * Math.sin(a), z: z * Math.cos(a) - x * Math.sin(a) });   // as rotation.y
   const toMap = (p, x, z) => { const q = turn(x, z, p.a); return { x: q.x + p.x, z: q.z + p.z }; }, toRoad = (p, x, z) => turn(x - p.x, z - p.z, -p.a);
@@ -29,7 +29,7 @@ const War3D = (function () {
     lay(); back();
   }
   function stop() {
-    glide = null; if (!war) return; war.hook = null;
+    glide = tilt = null; if (!war) return; war.hook = null;
     for (const c of list) { stage.remove(c.root); c.root.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); }
     war = me = null; list = []; roadMatrix = null; roadAside = false; MFUI.seat = null; use(first); scene = stage;
   }
@@ -76,6 +76,16 @@ const War3D = (function () {
   }
   /* The player moves the view while it glides: it stops going there, but a turn begun is always finished. */
   function free() { if (glide) glide.x = null; }
+  /* Back to the first angle: the road level, the usual tilt (docs/01). The view keeps its zoom and what it looks at, or slides just enough to stay within the map as that angle shows it. */
+  const LOOSE = 0.05;   // rad: below that, the view is not worth straightening
+  const tilted = () => Math.abs(wrap(camYaw)) > LOOSE || Math.abs(camPitch - CAM_PITCH_DEF) > LOOSE;
+  function level() {
+    const x = panX, z = panZ, p = camPitch, way = glide && glide.x != null ? glide : null;
+    camYaw = wrap(camYaw); camPitch = CAM_PITCH_DEF; fitCamera(); clampPan(); const to = { x: panX, z: panZ }; panX = x; panZ = z; camPitch = p; fitCamera();
+    glide = way || { x: Math.hypot(to.x - x, to.z - z) > 0.01 ? to.x : null, z: to.z, yaw: 0 }; glide.yaw = 0; tilt = CAM_PITCH_DEF;
+  }
+  /* The player turns the view by hand: whatever was turning it stops. */
+  function release() { glide = tilt = null; }
   /* The camera hangs over a spot of the map at once, turned as it is. */
   function seek(X, Z) { free(); const q = war ? toRoad(list[focus].place, X, Z) : { x: X, z: Z }; panX = q.x; panZ = q.z; clampPan(); fitCamera(); }
   /* How far the camera may go: the whole map. */
@@ -95,12 +105,13 @@ const War3D = (function () {
     if (go && !me.views[focus]) look(me.held[0], true);
   }
   function drift(rdt) {
-    if (!glide) return; const k = 1 - Math.exp(-6 * rdt), far = glide.x == null ? 0 : Math.abs(glide.x - panX) + Math.abs(glide.z - panZ); if (glide.x != null) { panX += (glide.x - panX) * k; panZ += (glide.z - panZ) * k; } camYaw += (glide.yaw - camYaw) * k;
-    if (far + Math.abs(glide.yaw - camYaw) * 20 < 0.05) glide = null; fitCamera();
+    const k = 1 - Math.exp(-6 * rdt); if (tilt != null) { camPitch += (tilt - camPitch) * k; if (Math.abs(tilt - camPitch) < 0.0025) { camPitch = tilt; tilt = null; } fitCamera(); }
+    if (!glide) return; const far = glide.x == null ? 0 : Math.abs(glide.x - panX) + Math.abs(glide.z - panZ); if (glide.x != null) { panX += (glide.x - panX) * k; panZ += (glide.z - panZ) * k; } camYaw += (glide.yaw - camYaw) * k;
+    if (far + Math.abs(glide.yaw - camYaw) * 20 < 0.05) { camYaw = glide.yaw; glide = null; } fitCamera();
   }
   /* Every road drawn, the one in focus last: it leaves its own objects in place for the rest of the image. */
   function sync(t, dt, rdt) {
-    if (glide) drift(rdt); else follow();
+    if (glide || tilt != null) drift(rdt); else follow();
     for (let r = 0; r < list.length; r++) if (r !== focus) one(r, t, dt);
     one(focus, t, dt); back();
   }
@@ -124,5 +135,5 @@ const War3D = (function () {
     if (!war || (Math.abs(wz(y)) < MAP_WORLD_D_HALF + 1 && Math.abs(wx(x)) < MAP_WORLD_W / 2)) return -1;
     const t = toMap(list[focus].place, wx(x), wz(y)); return list.findIndex((c, r) => { const q = toRoad(c.place, t.x, t.z); return r !== focus && Math.abs(q.z) < MAP_WORLD_D_HALF && Math.abs(q.x) < MAP_WORLD_W / 2; });
   }
-  return { on, sit, mine, point, yaw: () => (war ? camYaw + list[focus].place.a : 0), start, stop, look, seek, sync, step, others, each, clampView, roadAt, lay, war: () => war, seat: () => seat, me: () => me, focus: () => focus, halt: free, drift, heading: () => (glide ? glide.yaw : camYaw) + (war ? list[focus].place.a : 0), home: () => { if (war) look(me.held.find((r) => !war.roads[r].shut) != null ? me.held.find((r) => !war.roads[r].shut) : me.held[0], false); } };
+  return { on, sit, mine, point, level, tilted, release, yaw: () => (war ? camYaw + list[focus].place.a : 0), start, stop, look, seek, sync, step, others, each, clampView, roadAt, lay, war: () => war, seat: () => seat, me: () => me, focus: () => focus, halt: free, drift, heading: () => (glide ? glide.yaw : camYaw) + (war ? list[focus].place.a : 0), home: () => { if (war) look(me.held.find((r) => !war.roads[r].shut) != null ? me.held.find((r) => !war.roads[r].shut) : me.held[0], false); } };
 })();

@@ -320,7 +320,8 @@ function drumTap() {
   return true;
 }
 function strikeDrum(i) { order({ k: 'cast', i: i }, (r) => { if (r.missed) Sound.error(); }); }   // a good beat is heard through Sound.powers
-let orbiting = false, orbLastX = 0, orbLastY = 0;   // clic molette glissé = changer l'angle caméra
+let orbiting = false, orbTurned = false, orbLastX = 0, orbLastY = 0;   // wheel button dragged = turn the view ; pressed and released on the spot (orbTurned false) = back to the first angle
+function levelView() { if (MFUI.mode !== 'play' || Tutorial.holdsCamera()) return; if (War3D.tilted()) Sound.select(); War3D.level(); }
 /* --- Sélection RTS au cliqué-glissé (marquee), souris/desktop seulement (docs/01) ---
  * Le glissé gauche (l'orbite caméra est sur le clic molette, le pan sur les bords) arme un
  * marquee : pending au mousedown, glissé au-delà du seuil, résolution au mouseup (pickInMarquee :
@@ -341,6 +342,7 @@ function resolveMarquee3D() {
 hud.addEventListener('mousemove', e => {
   if (orbiting && !(e.buttons & 4)) orbiting = false;   // molette relâchée hors de la fenêtre : le mouseup n'est jamais arrivé
   if (orbiting) {
+    if (!orbTurned) { if (Math.hypot(e.clientX - orbLastX, e.clientY - orbLastY) <= MARQUEE_DRAG_3D) return; orbTurned = true; orbLastX = e.clientX; orbLastY = e.clientY; return; }   // a hand that shakes still clicks
     orbitCamera((e.clientX - orbLastX) * 0.005, -(e.clientY - orbLastY) * 0.005);   // droite → pivote à droite ; haut → plus en plongée
     orbLastX = e.clientX; orbLastY = e.clientY; return;
   }
@@ -351,7 +353,7 @@ hud.addEventListener('mousemove', e => {
   }
 });
 window.addEventListener('mouseup', e => {
-  if (e.button === 1) { if (orbiting) { orbiting = false; setMouse(e); } return; }
+  if (e.button === 1) { if (orbiting) { orbiting = false; setMouse(e); if (!orbTurned) levelView(); } return; }
   if (e.button === 0 && WorkshopUI.busy()) { setMouse(e); WorkshopUI.up(); return; }
   if (e.button === 0 && Cards3D.busy() && !MFUI.aim) { setMouse(e); if (Cards3D.up()) return; }
   if (e.button === 0 && Harmony3D.busy()) { setMouse(e); if (Harmony3D.up()) return; }
@@ -366,7 +368,7 @@ window.addEventListener('mouseup', e => {
 hud.addEventListener('mousedown', e => {
   if (e.button === 1) {   // orbite caméra ; preventDefault : sinon le navigateur lance son défilement automatique
     e.preventDefault(); Sound.resume();
-    if (MFUI.mode === 'play') { orbiting = true; orbLastX = e.clientX; orbLastY = e.clientY; }
+    if (MFUI.mode === 'play') { orbiting = true; orbTurned = false; orbLastX = e.clientX; orbLastY = e.clientY; }
     return;
   }
   if (e.button !== 0) return;
@@ -525,6 +527,7 @@ window.addEventListener('keydown', e => {
   if (MFUI.mode !== 'play') { if ((e.key === 'Enter' || e.key === ' ') && MFUI.mode === 'menu' && !MFMenu.focused()) { if (MFProgress.unlocked('ia')) MFUI.mode = 'faction'; else if (MFProgress.unlocked('decks')) MFUI.mode = 'decks'; else startTutorial(); } return; }
   if (Trials3D.key(e)) { e.preventDefault(); return; }   // épreuve : Entrée ou Espace commence
   if (Tutorial.key(e)) { e.preventDefault(); return; }   // introduction : Entrée ou Espace continue
+  if (e.code === Keybinds.get('levelView')) { e.preventDefault(); if (!e.repeat) levelView(); return; }
   // Flèches : défilement de la caméra tant que la touche est tenue (cameraScroll), sauf si le joueur a donné cette touche à une action.
   if (PAN_KEYS[e.code] && !Keybinds.actionForCode(e.code)) { panKeys.add(e.code); e.preventDefault(); return; }
   // [Suppr] : sacrifie l'unité/bâtiment allié sélectionné (le Sanctuaire est protégé).

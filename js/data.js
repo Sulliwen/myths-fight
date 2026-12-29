@@ -260,13 +260,16 @@ const KEYBIND_DEFS = [
   { id: 'pauseProd',   label: 'Pause de production',      def: 'Space' },
   { id: 'raAim',       label: 'Visée manuelle de Rê',     def: 'KeyA' },
   { id: 'sandboxSide', label: 'Camp contrôlé (bac à sable)', def: 'Tab' },
+  { id: 'levelView',   label: 'Redresser la vue',         def: 'KeyN' },
   { id: 'mute',        label: 'Couper le son',            def: 'KeyM' },
 ];
 const Keybinds = (function () {
   const KEY = 'mythfight_keybinds';
+  // an action newer than what was saved gives way when the player already uses its key for something else
+  const later = (o) => { for (const a in def) if (!(a in o) && Object.keys(o).some((b) => o[b] === def[a])) s[a] = null; };
   const def = {}; for (const a of KEYBIND_DEFS) def[a.id] = a.def;
   let s = Object.assign({}, def);
-  try { const raw = localStorage.getItem(KEY); if (raw) s = Object.assign(s, JSON.parse(raw)); } catch (e) {}
+  try { const raw = localStorage.getItem(KEY); if (raw) { const o = JSON.parse(raw); s = Object.assign(s, o); later(o); } } catch (e) {}
   function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
   return {
     get: function (id) { return s[id]; },
@@ -3037,7 +3040,7 @@ function codexGuide() {
     "",
     { h: tr('Contrôles') },
     tr("Clic gauche : poser, sélectionner, cibler. Clic droit ou Échap : annuler."),
-    tr("Molette : zoom. Souris au bord ou flèches du clavier : défilement. Molette enfoncée et glissée : angle de vue."),
+    tr("Molette : zoom. Souris au bord ou flèches du clavier : défilement. Molette enfoncée et glissée : angle de vue. Clic molette : vue redressée."),
     tpl("Touche « {0} » : couper le son. Échap : pause.", kl((typeof Keybinds !== 'undefined') ? Keybinds.get('mute') : 'KeyM')),
   ];
 }
