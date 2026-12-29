@@ -858,7 +858,7 @@ const FACTIONS = {
     nom: 'Olympe', accent: '#88d6ff', banner: '#ffd54a', sanctuaire: 'Parthénon',
     specialty: { nom: "Peuple de héros", desc: "Monter une demeure d'un rang coûte {0} % d'or en moins.", evolve: 0.1 },   // docs/05, « à équilibrer »
     powers: [
-      { id: 'foudre', nom: 'Foudre de Zeus', cost: 110, cooldown: 45, radius: 34, dmg: 80, unlock: 0, behavior: 'foudre', whole: true, baseCap: { sanctuary: 0.06, building: 0.25 }, up: { dmgStep: 0.075 } },
+      { id: 'foudre', nom: 'Foudre de Zeus', cost: 110, cooldown: 75, radius: 34, dmg: 80, unlock: 0, behavior: 'foudre', whole: true, baseCap: { sanctuary: 0.06, building: 0.25 }, up: { dmgStep: 0.075 } },
       // baseCap = most one cast may take from the Sanctuary and from each building, as a share of their maximum health (docs/04). « à équilibrer »
       // Prodige de la Foudre (docs/04) : `wonder` = indice du premier rang, `rank` = rang dans le prodige. La carte se pose sur celle du rang précédent, et le remplace.
       // `dmg` = dégâts PAR ÉCLAIR.
