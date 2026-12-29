@@ -248,6 +248,9 @@
   .is-cartes .mfh-slot { left: calc(var(--d) * min(var(--u) * 126, 8.6vw) - var(--u) * 79); } .is-float .mfh-lore { left: 50%; top: auto; bottom: calc(var(--u) * 300); transform: translateX(-50%); }
 }
 
+.mfh-tools .mfh-talk { position: relative; } .mfh-talk i { position: absolute; right: -7px; top: -7px; min-width: 24px; box-sizing: border-box; padding: 3px 6px; border-radius: 12px; background: #C2411C; color: #FFF3DC; font-size: 15px; line-height: 18px; text-align: center; } .mfh-talk i:empty { display: none; } .mfh-tools .mfh-talk[aria-expanded="true"] { background: var(--ink); color: var(--ground); }   /* messages: how many are unread ; dark while they are open */
+@media (max-aspect-ratio: 4/5) and (max-width: 480px) { .mfh:has(.mfh-aside:not([hidden])) .mfh-talk { position: absolute; right: 0; top: calc(100% + 8px); } }   /* beside « Debug » the row is full: under the pause */
+
 /* The sheet as a column on the right, between the corner buttons and the powers: the middle of the screen stays free. .is-left: what was
  * clicked is under it. On a low screen the column shrinks more than the rest, to stay above the powers. */
 @media (min-aspect-ratio: 4/5) and (min-height: 541px) {

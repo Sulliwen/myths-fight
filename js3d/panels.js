@@ -1,19 +1,24 @@
 /* =====================================================================
  * Myths Fight 3D — panels.js
- * The sheets shown during a match can be moved (docs/07 « Boîtes déplaçables »): drag one by any place that is not a button.
+ * The sheets shown during a match, and the messages (js3d/talks-ui.js), can be moved (docs/07 « Boîtes déplaçables »): drag one by any place that is not a button.
  * Its place is kept on this device; a double click sends it back to its own. A sheet never leaves the screen.
  *
  * Only the CSS property `translate` is written: the style sheets go on deciding where a sheet opens by itself.
  * ===================================================================== */
 const MFPanels = (function () {
   const KEY = 'mythfight_panels', FAR = 6, EDGE = 4;   // px before a press becomes a drag ; px kept from the edges of the screen
-  const PANELS = ['.mfh-sheet', '.mfh-lore', '.mfh-book', '.mft-say'], ALL = PANELS.join(), IDLE = 'button, a, input, select, textarea, [data-do], [data-act]:not(.mfh-in)';
+  const PANELS = ['.mfh-sheet', '.mfh-lore', '.mfh-book', '.mft-say', '.mfy'], ALL = PANELS.join(), IDLE = 'button, a, input, select, textarea, [data-do], [data-act]:not(.mfh-in)';
   let places = {}, hold = null; const seen = new Set();
   try { places = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(places)); } catch (e) {} };
   const keyOf = (el) => PANELS.find((s) => el.matches(s)).slice(1) + (el.closest('.is-wide') ? '-wide' : '');   // Athena's large sheets have their own place
   const scrolls = (el) => el.scrollHeight > el.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(el).overflowY);
 
+  /* The panel that a press there would move. The messages keep their own: a text is selected, a list scrolls, with its bar too ; the bare paper around them moves the panel. */
+  function grip(t) {
+    const el = t.closest && t.closest(ALL); if (!el || t.closest(IDLE)) return null; const list = el.matches('.mfy') && t.closest('.mfy-scroll');
+    return list && (t !== list || scrolls(list)) ? null : el;
+  }
   /* Its rectangle once its entrance is over. */
   function resting(el) {
     const l = el.getAnimations().filter((a) => a.playState === 'running'), t = l.map((a) => a.currentTime); l.forEach((a) => { a.currentTime = a.effect.getComputedTiming().endTime; });
@@ -28,8 +33,8 @@ const MFPanels = (function () {
     if (!at) { delete el.dataset.west; return; }
     const west = !!at.west; if (side) { if (west) el.dataset.west = ''; else delete el.dataset.west; }
     const c = side && side.getBoundingClientRect(), left = c ? Math.max(0, r.left - c.left) : 0, right = c ? Math.max(0, c.right - r.right) : 0;   // its buttons are outside
-    const fit = (v, size, room, a, b) => Math.max(EDGE + a, Math.min(room - size - EDGE - b, v));
-    el.style.translate = `${Math.round(fit(at.x * W, r.width, W, left, right) - r.left)}px ${Math.round(fit(at.y * H, r.height, H, 0, 0) - r.top)}px`;
+    const fit = (v, size, room, a, b, own) => (size + 2 * EDGE > room ? own : Math.max(EDGE + a, Math.min(room - size - EDGE - b, v)));   // as large as the screen, on a phone: it stays where it is
+    el.style.translate = `${Math.round(fit(at.x * W, r.width, W, left, right, r.left) - r.left)}px ${Math.round(fit(at.y * H, r.height, H, 0, 0, r.top) - r.top)}px`;
   }
   /* The story follows its sheet as long as it has not been moved itself. */
   function beside(el, r) {
@@ -42,7 +47,7 @@ const MFPanels = (function () {
 
   function down(e) {
     if (!e.isPrimary && hold && !hold.on) hold = null;   // two fingers move the view, not a panel
-    if (e.button || !e.isPrimary || hold || !e.target.closest) return; const el = e.target.closest(ALL); if (!el || e.target.closest(IDLE)) return;
+    if (e.button || !e.isPrimary || hold) return; const el = grip(e.target); if (!el) return;
     if ((el.matches('.mfh-book') || (e.pointerType === 'touch' && scrolls(el))) && !e.target.closest('header')) return;   // the rest of it scrolls
     const r = el.getBoundingClientRect(); hold = { el: el, id: e.pointerId, x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, on: false };
   }
@@ -69,8 +74,9 @@ const MFPanels = (function () {
     const size = new ResizeObserver((l) => l.forEach((x) => settle(x.target)));   // opened, or its content has changed: before it is seen
     document.querySelectorAll(ALL).forEach((el) => { seen.add(el); size.observe(el); });
     window.addEventListener('resize', all);
-    window.addEventListener('pointerdown', down); window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
-    window.addEventListener('dblclick', (e) => { const el = e.target.closest && e.target.closest(ALL); if (el && !e.target.closest(IDLE)) { home(el); if (el.matches('.mfh-sheet')) all(); } });
+    window.addEventListener('pointerdown', down, true);   // before the messages keep it for themselves
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+    window.addEventListener('dblclick', (e) => { const el = grip(e.target); if (el) { home(el); if (el.matches('.mfh-sheet')) all(); } });
   }
   return { init: init, all: all, home: home, moved: (el) => !!places[keyOf(el)] };
 })();

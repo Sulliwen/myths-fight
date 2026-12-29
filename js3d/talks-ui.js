@@ -85,7 +85,7 @@ const TalksUI = (function () {
     },
     rings: () => ringing().map((i) => { const c = MFTalks.call(i); return `<div class="mfy-ring" role="alert">${faces(i)}<p><b>${esc(isGroup(i) ? nameOf(i) : i.slice(1))}</b><small>${esc(isGroup(i) ? fill(tr('{0} appelle le groupe'), c.who[0].name) : tr('vous appelle'))}</small></p>${key('tk-call', i, tr('Répondre'), PHONE, 'is-live')}${key('tk-no', i, tr('Pas maintenant'), DOWN, 'is-bad')}</div>`; }).join(''),
     news: () => (news ? `<button type="button" class="mfy-news" data-act="tk-open" data-id="${esc(news.id)}">${MFFaces.img(face(news.line.by, MFTalks.find(news.id)))}<span><b>${esc(news.line.by + (isMatch(news.id) ? ' · ' + (news.line.friends ? tr('amis seulement') : tr('à tous')) : isGroup(news.id) ? ' · ' + nameOf(news.id) : ''))}</b><small>${esc(news.line.text)}</small></span></button>` : ''),
-    tab: () => { const n = MFTalks.unread(); return view || !(n || MFVoice.on() || MFTalks.find(MFTalks.MATCH) || (MFUI.mode === 'play' && pals().length)) ? '' : `<button type="button" class="mfy-tab" data-act="tk-tab" title="${esc(tr('Messages'))}" aria-label="${esc(tr('Messages') + (n ? ' · ' + unreadText(n) : ''))}">${TALK}${n ? `<i>${n > 99 ? '99+' : n}</i>` : ''}</button>`; },
+    tab: () => { const n = MFTalks.unread(); return view || MFUI.mode === 'play' || !(n || MFVoice.on() || MFTalks.find(MFTalks.MATCH)) ? '' : `<button type="button" class="mfy-tab" data-act="tk-tab" title="${esc(tr('Messages'))}" aria-label="${esc(tr('Messages') + (n ? ' · ' + unreadText(n) : ''))}">${TALK}${n ? `<i>${n > 99 ? '99+' : n}</i>` : ''}</button>`; },
   };
   const unreadText = (n) => (n > 1 ? fill(tr('{0} non lus'), n) : tr('1 non lu'));
 
@@ -105,7 +105,12 @@ const TalksUI = (function () {
     }
     const w = view === 'thread' && panel.querySelector('textarea'); if (w && w.placeholder !== prompt()) { w.placeholder = prompt(); w.setAttribute('aria-label', prompt()); }
     if (seen()) MFTalks.read(id);
-    dock.hidden = !free(); for (const e of dock.children) put(e, LIVE[e.dataset.dock]()); MeUI.update(); FriendsUI.retitle();
+    dock.hidden = !free(); for (const e of dock.children) put(e, LIVE[e.dataset.dock]()); place(); MeUI.update(); FriendsUI.retitle();
+  }
+  /* During a game the button is one of the HUD's, at the top right: calls and new messages come under it, beside the sheet or the map when they are there. */
+  function place() {
+    const under = MFUI.mode === 'play' && !view; dock.classList.toggle('is-under', under); if (!under) { dock.style.top = dock.style.right = ''; return; }
+    if (!dock.querySelector('.mfy-live, .mfy-ring, .mfy-news')) return; const at = HUD3D.under(dock.offsetWidth); dock.style.top = at.top + 'px'; dock.style.right = at.right + 'px';
   }
   const seen = () => view === 'thread' && !document.hidden;
   function open(v, i) { if (!view) focusWas = document.activeElement; view = v; if (i !== undefined) id = i; said = ''; bad = false; sure = ''; if (v === 'thread') { MFTalks.load(id); if (news && news.id === id) news = null; } draw(); const f = panel.querySelector(v === 'thread' ? 'textarea' : 'header button'); if (f && !matchMedia('(pointer: coarse)').matches) f.focus(); grow(panel.querySelector('textarea')); }
@@ -189,12 +194,16 @@ const TalksUI = (function () {
         for (const k of ['wheel', 'pointerdown', 'mousedown', 'touchstart']) e.addEventListener(k, (ev) => ev.stopPropagation(), { passive: true });   // the game under it stays still
         e.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && view) { ev.preventDefault(); if (view === 'list' || isMatch(id)) close(); else open('list'); } else if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.target.tagName === 'TEXTAREA') { ev.preventDefault(); say(); } ev.stopPropagation(); });   // isComposing: Enter chooses a Chinese character
       }
+      panel.addEventListener('mousedown', (e) => { if (e.target.closest('header') && !e.target.closest('button')) e.preventDefault(); });   // moved by its head (js3d/panels.js): the message under way keeps the keyboard
       panel.addEventListener('submit', (e) => { e.preventDefault(); submit(e.target.dataset.form); });
       panel.addEventListener('input', (e) => { const t = e.target; if (t.tagName === 'TEXTAREA') { drafts.set(id, t.value); grow(t); if (said) tell(''); else draw(); } else if (t.dataset.pick) { picked = picked.filter((n) => n !== t.dataset.pick); if (t.checked) picked.push(t.dataset.pick); } else title = t.value; });
       document.addEventListener('visibilitychange', tick);
       MFVoice.init({ changed: draw, ended: ended }); MFTalks.init({ server: Duel.http(), heard: heard }); setInterval(tick, 250); setInterval(listen, 80);
     },
     act: act, draw: draw, shown: () => view,
+    /* The button of the HUD (js3d/hud-ui.js): null when there is nobody to write to. */
+    tool: () => { const n = MFTalks.available() && free() ? MFTalks.unread() : -1; return n < 0 || !(n || MFVoice.on() || MFTalks.find(MFTalks.MATCH) || pals().length) ? null : { count: n ? (n > 99 ? '99+' : String(n)) : '', text: tr('Messages') + (n ? ' · ' + unreadText(n) : ''), icon: TALK }; },
+    toggle: () => { if (view) close(); else act('tk-tab'); },
     /* Enter, during an online match: writes to its players. */
     chat: () => { if (!MFTalks.available() || !MFTalks.find(MFTalks.MATCH) || !free()) return false; open('thread', MFTalks.MATCH); return true; },
     /* In a few words, for the portrait of the main menu. */
