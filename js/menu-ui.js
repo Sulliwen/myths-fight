@@ -16,7 +16,7 @@ const LessonPlaces = (function () {
   const ids = Object.keys(ALL), of = (id) => (ids.indexOf(id) >= 0 ? ALL[id]() : null);
   return { ids: ids, of: of, pages: () => ids.reduce((o, id) => { o[id] = [id, () => of(id).page()]; return o; }, {}), draw: (mode, dt) => { for (const id of ids) of(id).draw(mode === id, dt); },
     /* Something is left to skip: the lesson is not won already (won: its last words are being said). */
-    skips: (id) => { const s = of(id).state(); return !(s.L && s.L.done) && !s.won; } };
+    skips: (id) => { const s = of(id).state(); return !(s.L && s.L.done && !s.L.lost) && !s.won; } };
 })();
 const MFMenu = (function () {
   const ART = 'assets/ui/menus/';
@@ -704,7 +704,6 @@ const MFMenu = (function () {
       root.addEventListener('contextmenu', (e) => { e.preventDefault(); if (['faction', 'sandbox', 'multi', 'options', 'codex', 'codextext', 'decks', 'collection', 'lignee', 'lots', 'defis', ...LessonPlaces.ids, 'compte', 'profil', 'empyree', 'amis', 'admin'].indexOf(ui.mode) >= 0 && !(game && game.refuses('back'))) goBack(); });
       root.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.classList.contains('mfo-add')) FriendsUI.submit(); else AccountUI.submit(); });   // the only forms are those of the account and of the friends
       root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.closest('.mfa, .mfo-add')) e.stopPropagation(); });   // there, Enter sends the form
-      root.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('mfq')) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) e.target.click(); } });   // words that are clicked (QuickQuests) are not buttons
       root.addEventListener('click', (e) => {
         const b = e.target.closest('[data-act]');
         if (b && (b.tagName === 'INPUT' || b.tagName === 'SELECT')) return;   // see 'input' below

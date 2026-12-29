@@ -149,7 +149,7 @@ const Athena3D = (function () {
   function haste() { if (phase === 'tale' && mood === 'read') feel('cross'); }
   function fuse() { at = ''; L = null; phase = 'fuse'; since = 0; lit = false; Sound.quest('open'); }
   function begin() { lunge = null; place = -1; grab = false; L = startLesson(endless ? 'frange' : RULE[at], rng); phase = 'play'; resumed = true; }
-  /* Alpha: a click on the words of Athena (QuickQuests, js/quests.js). */
+  /* Alpha: the link « Terminer l'épreuve » (QuickQuests, js/quests.js). */
   function quick() { if (!ALPHA.quickQuests || endless || phase !== 'intro' && phase !== 'play') return; if (!L) begin(); lunge = null; hand = null; resumed = true; endLesson(L); finish(); }
   function finish() { if (endless) { phase = 'score'; best = MFQuests.beat(QUEST, 'franges', L.row); Sound.quest(best ? 'won' : 'open'); return; } phase = 'sheet'; Sound.quest(MFQuests.learn(QUEST, at) ? 'won' : 'open'); }
 
@@ -179,27 +179,27 @@ const Athena3D = (function () {
   function trialButton() { const l = trialsOf(SKY), i = l.findIndex((D) => D.id === QUESTS[QUEST].trial); return MFCollection.trialOpen(SKY, i) ? `<button type="button" class="mfm-play" data-act="trial" data-id="${SKY}.${i}">${esc(tr('Défier Zeus'))}</button>` : ''; }
   const says = () => { const s = L.word && WORD[at][L.word.k]; return s ? s(L.word) : PLAY[at](); };   // in the song, a line done well has nothing to say but the next one
   function panel() {
-    const head = (t) => `<header><img src="assets/ui/menus/athena.jpg" alt="" draggable="false"><div><small>${esc(tr('Athéna'))}</small><h2>${esc(t)}</h2></div></header>`, say = (t, id) => QuickQuests.say(esc(tie(t)), id), sheet = (id) => `<h3>${esc(tr('Ce que l\'on sait'))}</h3><p>${esc(SHEET[id][0]())}</p><h3>${esc(tr('Ce que le jeu invente'))}</h3><p>${esc(SHEET[id][1]())}</p>`;
+    const head = (t) => `<header><img src="assets/ui/menus/athena.jpg" alt="" draggable="false"><div><small>${esc(tr('Athéna'))}</small><h2>${esc(t)}</h2></div></header>`, say = (t) => `<p aria-live="polite">${esc(tie(t))}</p>`, sheet = (id) => `<h3>${esc(tr('Ce que l\'on sait'))}</h3><p>${esc(SHEET[id][0]())}</p><h3>${esc(tr('Ce que le jeu invente'))}</h3><p>${esc(SHEET[id][1]())}</p>`;
     if (phase === 'tale') {
       if (mood === 'read') return `<h2>${esc(tr('L\'histoire d\'Athéna'))}</h2><div class="mta-tale" tabindex="0" role="region" aria-label="${esc(tr('L\'histoire d\'Athéna'))}">${TALE().map((t) => `<p>${esc(tie(t))}</p>`).join('')}</div>` + btn('hurry', `<span>${esc(tr('Continuer'))}</span><span class="mta-no">${svg(ICON.interdit)}${esc(tr('N\'interrompez pas la déesse'))}</span>`, 'mfm-play mta-wait', ' aria-disabled="true"');
-      if (mood === 'gift') return head(tr('L\'Égide')) + say(GIFT(), 'hall') + main('hall', tr('Continuer'));
+      if (mood === 'gift') return head(tr('L\'Égide')) + say(GIFT()) + main('hall', tr('Continuer'));
       return `<p class="mta-line is-${mood}" aria-live="assertive">${esc(tie(CROSS[mood]()))}</p>` + (mood === 'scold' ? main('sorry', tr('Pardon, déesse')) : '');
     }
     if (!ready || phase === 'fuse') return '';   // not ready: where she is in her story is known only once the hall is open
     if (phase === 'whole') return head(tr('L\'Égide d\'Athéna')) + say(tr('La voici entière. Elle est à moi, je vous la prête. Allez rendre sa foudre à mon père.')) + `<div class="mtp-sheet">${sheet('fuse')}</div>` + trialButton() + `<div class="mta-again"><small>${esc(tr('Revivre un mythe'))}</small>${ids().map((id) => btn('go:' + id, svg(Ronde3D.ICON[id]), '', ` aria-label="${esc(NAME[id]())}" title="${esc(NAME[id]())}"`)).join('')}</div>`;
-    if (!at) { const n = nextOne(); return head(fill(tr('{0} morceaux sur {1}'), ids().filter(learnt).length, ids().length)) + say(n === 'tisser' ? tr('Commençons par la frange. Ce n\'est pas l\'ordre des événements, c\'est celui où ils me reviennent.') : n === 'reflet' ? tr('La frange se souvient. Voyons la peau de la chèvre. Elle a connu mon père avant tout le monde.') : tr('Il ne reste que la tête. Ne la regardez pas dans les yeux. Pas encore.'), 'go:' + n) + main('go:' + n, NAME[n]()); }
+    if (!at) { const n = nextOne(); return head(fill(tr('{0} morceaux sur {1}'), ids().filter(learnt).length, ids().length)) + say(n === 'tisser' ? tr('Commençons par la frange. Ce n\'est pas l\'ordre des événements, c\'est celui où ils me reviennent.') : n === 'reflet' ? tr('La frange se souvient. Voyons la peau de la chèvre. Elle a connu mon père avant tout le monde.') : tr('Il ne reste que la tête. Ne la regardez pas dans les yeux. Pas encore.')) + main('go:' + n, NAME[n]()); }
     const more = at === 'tisser' && learnt(at) ? btn('endless', esc(tr('Tresser sans fin')) + (MFQuests.top(QUEST, 'franges') ? ` <small>${esc(fill(tr('Record : {0}'), MFQuests.top(QUEST, 'franges')))}</small>` : ''), 'mtp-later') : '';
-    if (phase === 'intro') return head(NAME[at]()) + say(INTRO[at](), 'quick') + main('begin', tr('Commencer')) + more;
+    if (phase === 'intro') return head(NAME[at]()) + say(INTRO[at]()) + main('begin', tr('Commencer')) + more;
     if (phase === 'score') return head(fill(tr('Franges : {0}'), L.row)) + say(VERDICT.find(([n]) => L.row >= n)[1]()) + `<p class="mta-count">${esc(best ? tr('C\'est votre nouveau record.') : fill(tr('Record : {0}'), MFQuests.top(QUEST, 'franges')))}</p>` + main('endless', tr('Encore une')) + btn('hall', esc(tr('Continuer')), 'mtp-later');
-    if (phase === 'sheet') return head(tr('Le morceau se souvient')) + QuickQuests.sheet() + `<h3>${esc(tr('Face à Zeus'))}</h3><p>${esc(BRINGS[at]() + ' ' + fill(tr('Et {0} or de plus au départ.'), FEATS.renvoi.gold))}</p>${sheet(at)}</div>` + main('hall', !nextOne() && !whole() ? tr('Réunir les trois morceaux') : tr('Continuer')) + more;
-    if (!resumed) return head(NAME[at]()) + say(says(), 'quick') + main('again', tr('Recommencer'));
-    if (L.done && at === 'reflet') return head(tr('Capella, la petite chèvre')) + say(says(), 'quick') + main('sky', tr('Continuer'));
-    return head(NAME[at]()) + say(says(), endless || at === 'tisser' && L.tied ? '' : 'quick') + (L.done ? '' : board());
+    if (phase === 'sheet') return head(tr('Le morceau se souvient')) + `<div class="mtp-sheet"><h3>${esc(tr('Face à Zeus'))}</h3><p>${esc(BRINGS[at]() + ' ' + fill(tr('Et {0} or de plus au départ.'), FEATS.renvoi.gold))}</p>${sheet(at)}</div>` + main('hall', !nextOne() && !whole() ? tr('Réunir les trois morceaux') : tr('Continuer')) + more;
+    if (!resumed) return head(NAME[at]()) + say(says()) + main('again', tr('Recommencer'));
+    if (L.done && at === 'reflet') return head(tr('Capella, la petite chèvre')) + say(says()) + main('sky', tr('Continuer'));
+    return head(NAME[at]()) + say(says()) + (L.done ? '' : board());
   }
   const sig = () => [at, phase, resumed, mood, MFI18N.getLang(), MFQuests.count(QUEST), whole(), L ? [L.word && L.word.n, L.row, L.verse, L.line, L.idle, L.faults, L.near, L.done].concat(L.knots ? [L.knots.length, L.oxen, L.tied, L.ruin > 0, !!L.tip] : []).join() : ''].join('|');
   function render() {
     if (!pageEl) return; shown = sig(); const f = document.activeElement, id = f && pageEl.contains(f) ? f.dataset.id || f.className : '', where = at + phase + mood, hold = pageEl.querySelector('.mtp-spots'), s = spots(), p = pageEl.querySelector('.mtp-panel');
-    p.innerHTML = panel(); p.hidden = !ready || phase === 'fuse'; if (hold.dataset.s !== s) { hold.innerHTML = s; hold.dataset.s = s; } pageEl.dataset.at = at || 'cour'; pageEl.dataset.phase = phase || 'hall'; pageEl.dataset.mood = phase === 'tale' ? mood : '';
+    p.innerHTML = panel() + QuickQuests.lesson(phase, L, endless || at === 'tisser' && !!L && L.tied); p.hidden = !ready || phase === 'fuse'; if (hold.dataset.s !== s) { hold.innerHTML = s; hold.dataset.s = s; } pageEl.dataset.at = at || 'cour'; pageEl.dataset.phase = phase || 'hall'; pageEl.dataset.mood = phase === 'tale' ? mood : '';
     if (id) { const b = [...pageEl.querySelectorAll('[data-act], .mtp-hand')].find((e) => (e.dataset.id || e.className) === id && !e.disabled) || (where !== render.last && pageEl.querySelector('.mtp-hand, .mtp-panel .mfm-play')); if (b) b.focus({ preventScroll: true }); }
     render.last = where; free = null;
   }
@@ -251,7 +251,7 @@ const Athena3D = (function () {
     if (L.tied || L.ruin > 0) return; const dir = key === 'ArrowLeft' ? -1 : key === 'ArrowRight' ? 1 : 0; if (!dir) { if (place < 0) place = 0; else grab = key === ' ' ? !grab : key === 'ArrowDown'; return; }
     if (!grab) { place = place < 0 ? (dir > 0 ? 0 : L.s.length - 1) : Math.max(0, Math.min(L.s.length - 1, place + dir)); return; } const r = actLesson(L, 'cross', place + ',' + dir); if (r === 'bite') bitten(); if (r === 'knot') place += dir; else if (r) grab = false;
   }
-  let press = null;   // the finger is on a button or on her words: they stay where they are until it is lifted
+  let press = null;   // the finger is on a button: it stays where it is until it is lifted
   window.addEventListener('pointerdown', (e) => {
     if (!playing() || hand || e.button > 0 && !(at === 'reflet' && e.button === 2) || !e.target.closest || e.target.closest('.mfm-head')) return;
     const b = e.target.closest('[data-act]'); if (b && !/^strike/.test(b.dataset.id)) { press = e.pointerId; return; } if (at === 'reflet') { held.add(e.pointerId); blow(b ? b.dataset.id.split(':')[1] : zone(e)); return; } if (b) return; held.add(e.pointerId); hand = { id: e.pointerId, x: e.clientX, y: e.clientY };

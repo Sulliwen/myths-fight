@@ -61,11 +61,10 @@ const MFQuests = (function () {
     },
   };
 })();
-/* Alpha (ALPHA.quickQuests, docs/20 « Finir une quête d'un clic »): words that can be clicked. attrs: what makes a paragraph such a one ; tip: what the click does. Look: .mfq (assets/ui/menus/menus.css) ; keyboard: js/menu-ui.js. */
+/* Alpha (ALPHA.quickQuests, docs/20 « Terminer sans jouer »): the small grey link that ends a lesson, or a quest played in the Arena. The question asked first: act, js/menu-ui.js. Look: .mfq (assets/ui/menus/menus.css). */
 const QuickQuests = {
-  attrs: (act, id, tip) => (ALPHA.quickQuests && id ? ` class="mfq" role="button" tabindex="0" data-act="${act}" data-id="${id}" title="${tip}"` : ''),
-  /* What a teacher says. id: the order given to the place by a click (LessonPlaces) ; none: words only. */
-  say: (html, id) => `<p aria-live="polite"${QuickQuests.attrs('tem', id, id === 'quick' ? tr('Cliquez pour terminer la leçon') : tr('Cliquez pour continuer'))}>${html}</p>`,
-  /* The sheet of a lesson learnt: its button does the same, for the keyboard. */
-  sheet: () => (ALPHA.quickQuests ? '<div class="mtp-sheet" data-act="tem" data-id="court">' : '<div class="mtp-sheet">'),
+  link: (act, id, text) => (ALPHA.quickQuests ? `<button type="button" class="mfq" data-act="${act}" data-id="${id}">${text}</button>` : ''),
+  /* At the foot of the sheet of a teacher, before and during a lesson, and once a round is lost. won: nothing is left to skip. */
+  lesson: (phase, L, won) => (phase === 'intro' || phase === 'lost' || phase === 'play' && !won && !(L && L.done) ? QuickQuests.link('tem', 'quick', tr('Terminer l\'épreuve')) : ''),
+  quest: (id) => QuickQuests.link('quest-end', id, tr('Terminer la quête')),
 };

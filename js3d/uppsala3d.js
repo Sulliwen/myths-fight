@@ -58,7 +58,7 @@ const Uppsala3D = (function () {
   function court() { at = phase = ''; L = null; resumed = true; walk(her, HOME); walk(volva, DESK); aim('cour'); drop(); }
   function begin() { L = startLesson(at, Math.random); phase = 'play'; resumed = true; for (const p of pools) p.t = p.k = 0; heave = 9; swing = 9; }
   function finish() { phase = 'sheet'; drop(); Sound.quest(MFQuests.learn(QUEST, at) ? 'won' : 'open'); walk(her, SPOT[at].stand, SPOT[at].via); }
-  /* Alpha: a click on the words of the teacher (QuickQuests, js/quests.js). */
+  /* Alpha: the link « Terminer l'épreuve » (QuickQuests, js/quests.js). */
   function quick() { if (!ALPHA.quickQuests || phase !== 'intro' && phase !== 'play') return; if (!L) begin(); resumed = true; endLesson(L); finish(); }
   /* A gesture of the player inside a lesson. */
   function play(what, id) {
@@ -94,18 +94,18 @@ const Uppsala3D = (function () {
   }
   function trialButton() { const l = trialsOf('asgard'), i = l.findIndex((D) => D.id === QUESTS[QUEST].trial); return MFCollection.trialOpen('asgard', i) ? `<button type="button" class="mfm-play" data-act="trial" data-id="asgard.${i}">${esc(tr('Défier Thor'))}</button>` : ''; }
   function panel() {
-    const n = MFQuests.count(QUEST), all = ids().length, head = (title) => `<header><img src="assets/ui/menus/volva.jpg" alt="" draggable="false"><div><small>${esc(tr('La völva'))}</small><h2>${esc(title)}</h2></div></header>`, say = (t, id) => QuickQuests.say(esc(t), id);
-    if (!at) return head(n ? fill(tr('{0} leçons sur {1}'), n, all) : tr('La corne est levée')) + say(n === 0 ? tr('Hier soir, ce jeune Raider a levé la corne et juré, devant toute la halle, de ne pas lâcher le marteau de Thor. Belle promesse. Voyons s\'il sait la tenir. Touchez le marais.') : n < all ? fill(tr('Il tient encore debout, c\'est un bon début. Prochaine leçon : « {0} ».'), NAME[nextOne()]()) : tr('Il a tout appris, et il a toujours sa langue. Donnez-lui la corne, et allez voir Thor.'), n < all ? 'go:' + nextOne() : '') + (n === all ? trialButton() : '');
-    if (phase === 'intro') return head(NAME[at]()) + say(INTRO[at](), 'quick') + main('begin', tr('Commencer'));
-    if (phase === 'sheet') return head(tr('Leçon apprise')) + QuickQuests.sheet() + `<h3>${esc(tr('Face à Thor'))}</h3><p>${esc(BRINGS[at]() + ' ' + fill(tr('Et {0} or de plus au départ.'), FEATS.marteau.gold))}</p><h3>${esc(tr('Ce que l\'on sait'))}</h3><p>${esc(SHEET[at][0]())}</p><h3>${esc(tr('Ce que le jeu invente'))}</h3><p>${esc(SHEET[at][1]())}</p></div>` + main('court', tr('Retour à Uppsala'));
-    if (!resumed) return head(NAME[at]()) + say(fault(), 'quick') + main('again', tr('Recommencer'));
-    return head(NAME[at]()) + say(answer(L), 'quick') + board();
+    const n = MFQuests.count(QUEST), all = ids().length, head = (title) => `<header><img src="assets/ui/menus/volva.jpg" alt="" draggable="false"><div><small>${esc(tr('La völva'))}</small><h2>${esc(title)}</h2></div></header>`, say = (t) => `<p aria-live="polite">${esc(t)}</p>`;
+    if (!at) return head(n ? fill(tr('{0} leçons sur {1}'), n, all) : tr('La corne est levée')) + say(n === 0 ? tr('Hier soir, ce jeune Raider a levé la corne et juré, devant toute la halle, de ne pas lâcher le marteau de Thor. Belle promesse. Voyons s\'il sait la tenir. Touchez le marais.') : n < all ? fill(tr('Il tient encore debout, c\'est un bon début. Prochaine leçon : « {0} ».'), NAME[nextOne()]()) : tr('Il a tout appris, et il a toujours sa langue. Donnez-lui la corne, et allez voir Thor.')) + (n === all ? trialButton() : '');
+    if (phase === 'intro') return head(NAME[at]()) + say(INTRO[at]()) + main('begin', tr('Commencer'));
+    if (phase === 'sheet') return head(tr('Leçon apprise')) + `<div class="mtp-sheet"><h3>${esc(tr('Face à Thor'))}</h3><p>${esc(BRINGS[at]() + ' ' + fill(tr('Et {0} or de plus au départ.'), FEATS.marteau.gold))}</p><h3>${esc(tr('Ce que l\'on sait'))}</h3><p>${esc(SHEET[at][0]())}</p><h3>${esc(tr('Ce que le jeu invente'))}</h3><p>${esc(SHEET[at][1]())}</p></div>` + main('court', tr('Retour à Uppsala'));
+    if (!resumed) return head(NAME[at]()) + say(fault()) + main('again', tr('Recommencer'));
+    return head(NAME[at]()) + say(answer(L)) + board();
   }
   /* What the page shows depends on this only: it is written again when it changes, never under the finger of the player. */
   const sig = () => [at, phase, resumed, MFI18N.getLang(), MFQuests.count(QUEST), L ? at === 'marais' ? [L.at, L.good, L.roll >= 1, L.pools.map((p) => +p.seen).join(''), L.lumps.map((q) => +q.gone).join('')].join() : at === 'soufflet' ? !!L.bite : at === 'enclume' ? L.fire : L.r : ''].join('|');
   function render() {
     if (!pageEl) return; shown = sig(); const f = document.activeElement, id = f && pageEl.contains(f) ? f.dataset.id || f.dataset.tap : '', where = at + phase + resumed;
-    pageEl.querySelector('.mtp-panel').innerHTML = panel(); pageEl.querySelector('.mtp-spots').innerHTML = spots(); pageEl.dataset.at = at || 'cour'; pageEl.dataset.phase = phase;
+    pageEl.querySelector('.mtp-panel').innerHTML = panel() + QuickQuests.lesson(phase, L); pageEl.querySelector('.mtp-spots').innerHTML = spots(); pageEl.dataset.at = at || 'cour'; pageEl.dataset.phase = phase;
     if (id) { const b = [...pageEl.querySelectorAll('[data-id], [data-tap]')].find((e) => (e.dataset.id || e.dataset.tap) === id && !e.disabled) || (where !== render.last && pageEl.querySelector('.mtp-panel .mfm-play')); if (b) b.focus({ preventScroll: true }); }
     render.last = where; free = null;
   }
