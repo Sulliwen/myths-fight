@@ -65,7 +65,7 @@
   const stat = GallerySheets.stats, title = (name, sub, tier) => `<header><h2>${esc(name)}</h2><p>${esc(sub.filter(Boolean).join(' · '))}${tier ? ` · <span class="mfg-tier">${tierIcon(tier)}${esc(tierName(tier))}</span>` : ''}</p></header>`;
   const tierName = (r) => (r === 7 ? tr('Divin') : r > 4 ? tr('Mythologique') : r > 2 ? tr('Surnaturel') : tr('Mortel'));
   function sheet() {
-    if (!ref) return title(tr('Cartes à découvrir'), [FACTIONS[sky].nom]) + `<p class="mfx-lore">${esc(MFCollection.open(sky) ? tr('Un modèle se dévoile quand sa carte rejoint votre collection.') : tr('Ce ciel s\'ouvre chez la Cartomancienne. Ses cartes se dévoileront une à une.'))}</p>`;
+    if (!ref) return title(tr('Cartes à découvrir'), [FACTIONS[sky].nom]) + `<p class="mfx-lore">${esc(MFCollection.open(sky) ? tr('Un modèle se dévoile quand sa carte rejoint votre collection.') : tr('Ce peuple se débloque chez la Cartomancienne. Ses cartes se dévoileront une à une.'))}</p>`;
     if (kind === 'pouvoirs') { const P = powerNow(); return title(P.nom, [tr('Pouvoir divin'), FACTIONS[sky].nom]) + `<p class="mfx-lore">${esc(P.desc || GallerySheets.about(P))}</p>` + GallerySheets.power(sky, FACTIONS[sky].powers.indexOf(P), Trials3D.godOf); }
     if (EXTRAS[ref]) return title(EXTRAS[ref].name, [tr('Atelier')]);
     if (kind === 'batiments' && !isTower(ref)) {
@@ -107,7 +107,7 @@
   /* --- The page --- */
   function build() {
     document.title = 'Myths Fight — ' + tr('Galerie 3D'); if (parent !== window) root.classList.add('is-inside');
-    root.innerHTML = `<div class="mfm-bg"><img alt=""><img alt=""></div><i class="mfg-veil"></i><canvas></canvas><i class="mfg-veil is-front"></i><div class="mfg-feet"></div><div class="mfm-page mfg-page"><header class="mfm-head"><h1>${esc(tr('Galerie 3D'))}</h1><nav class="mfm-gods" aria-label="${esc(tr('Panthéon'))}"></nav></header>`
+    root.innerHTML = `<div class="mfm-bg"><img alt=""><img alt=""></div><i class="mfg-veil"></i><canvas></canvas><i class="mfg-veil is-front"></i><div class="mfg-feet"></div><div class="mfm-page mfg-page"><header class="mfm-head"><h1>${esc(tr('Galerie 3D'))}</h1><nav class="mfm-gods" aria-label="${esc(tr('Peuple'))}"></nav></header>`
       + `<main><section class="mfg-left"><nav class="mfg-pills is-kinds" aria-label="${esc(tr('À voir'))}"></nav><div class="mfg-cards"></div></section><section class="mfg-mid"><div class="mfg-hole" role="status"></div><nav class="mfg-pills is-gestures" aria-label="${esc(tr('Animations'))}"></nav><div class="mfg-below"></div></section><section class="mfm-panel mfx-sheet mfg-sheet" tabindex="0"></section></main></div>`;
     GalleryStage.init($('canvas'), matchMedia('(prefers-reduced-motion: reduce)').matches);
   }

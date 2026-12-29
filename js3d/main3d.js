@@ -207,10 +207,8 @@ function backOrCancel() {
   if (MFUI.mode === 'faction') { MFUI.mode = 'menu'; return true; }
   if (MFUI.mode === 'compte' || MFUI.mode === 'profil' || MFUI.mode === 'empyree' || MFUI.mode === 'amis' || MFUI.mode === 'admin') { MFMenu.back(); return true; }
   if (MFUI.mode === 'multi') { Duel.leave(); MFUI.mode = 'menu'; return true; }
-  if (MFUI.mode === 'sandbox' || MFUI.mode === 'decks' || MFUI.mode === 'defis') { MFUI.mode = 'menu'; return true; }
+  if (['sandbox', 'decks', 'defis', 'lots', 'collection', 'lignee'].indexOf(MFUI.mode) >= 0) { MFMenu.back(); return true; }   // same way back as the button
   if (LessonPlaces.of(MFUI.mode)) { LessonPlaces.of(MFUI.mode).back(); return true; }
-  if (MFUI.mode === 'lots' || MFUI.mode === 'collection') { MFUI.mode = MFCollection.firstDue() ? 'menu' : 'decks'; return true; }
-  if (MFUI.mode === 'lignee') { MFUI.mode = LineageUI.from(); return true; }
   if (MFUI.mode === 'options') { MFUI.mode = MFUI.optionsFrom || 'menu'; return true; }
   if (MFUI.mode === 'codextext') { MFMenu.back(); return true; }   // from a chapter, to its table first
   if (MFUI.mode === 'codex') { MFUI.mode = 'menu'; return true; }

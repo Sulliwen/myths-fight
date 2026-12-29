@@ -69,7 +69,7 @@ const DeckLesson = (function () {
     pouvoirs: { at: ['decks'], due: () => own('pouvoir').length > 0, enter: () => MFDeckUI.show('autres'), spot: () => '.mfd-table [data-id="autres"]', arrive: [['.mfd-table [data-id="autres"]', 0, 'translateX(-50px)'], ['.mfd-pile.is-divin', 0, 'none'], ['.mfd-slot', 70, 'translateY(40px)']],
       title: () => tr('Votre premier pouvoir'), text: () => [fill(tr('« {0} » est à vous. Les pouvoirs ont leur propre pioche, à part des 40 cartes.'), MFDeckUI.playedName(own('pouvoir')[0].key, deck().faction)), tr("En partie, vous en choisissez un quand cette pioche s'ouvre, et vous le posez sur l'autel.")] },
     lots: { at: ['decks', 'lots'], due: () => MFUI.mode === 'lots' || MFCollection.embers() >= LOTS.any, spot: () => (MFUI.mode === 'lots' ? '.mfd-asks' : '.mfd-head [data-act="deck-lots"]'), arrive: [['[data-act="deck-lots"], .mfd-ask', 80, 'translateY(-50px)']],
-      title: () => tr('Chez la Cartomancienne'), text: () => [fill(tr('Contre des Braises, elle vous donne des lots de {0} cartes. Un lot coûte {1} Braises, et vous en avez {2}.'), LOTS.cards, LOTS.any, MFCollection.embers()), tr('Chaque combat en rapporte.')] },
+      title: () => tr('Chez la Cartomancienne'), text: () => [fill(tr('Contre {1} Braises, elle vous donne {0} cartes. Vous avez {2} Braises, et chaque combat en rapporte.'), LOTS.cards, LOTS.any, MFCollection.embers()), fill(tr("Une première carte ouvre toute sa lignée. {0} cartes identiques en donnent une plus forte."), LOTS.fuse)] },
     points: { at: ['decks'], due: () => MFProfile.level().level > 1 && MFDecks.unplaced(deck()) > 0 && !!MFDeckUI.pointable(), enter: () => { S.had = MFDecks.unplaced(deck()); const key = MFDeckUI.pointable(); MFDeckUI.show(RANK_KEY.exec(key)[1]); MFDeckUI.act('deck-spot', key, MFUI); }, spot: () => '.mfd-points', tap: () => '.mfd-points [data-act="deck-point"][data-id$="/1"]:not([aria-disabled])', arrive: [['.mfd-points, .mfd-pile.is-points', 0, 'translateY(40px)']],
       allow: (name, id) => name === 'deck-point' && /\/1$/.test(id),
       title: () => tr('Des points à placer'), text: () => [fill(tr('Un deck a autant de points que le niveau de votre profil. Le vôtre : {0}.'), MFDecks.budget()), tr("Chaque point renforce une carte. Une carte en reçoit au plus autant que son niveau.")],
@@ -130,7 +130,9 @@ const DeckLesson = (function () {
     if (!topic) MFUI.mode = s.mode || 'decks'; MFUI.toastT = 0; MFMenu.refresh();
     if (!topic && s.enter) s.enter();
   }
-  function start() {
+  /* id: only that novelty, told again (the owl of the fortune teller) ; else the whole lesson. */
+  function start(id) {
+    if (NEWS[id]) { if (!on && !MFDeckUI.busy()) present(id); return; }
     if (on || MFCollection.firstDue()) return;
     on = used = true; fresh = !MFProgress.unlocked('ia'); MFProgress.lessonSeen(); practice(); MFDeckUI.show(line); go(0);
   }

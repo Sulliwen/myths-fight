@@ -234,7 +234,7 @@ const Trials3D = (function () {
   const skyNow = () => viewed || (viewed = MFDecks.cur().faction);
   function view(sky) { if (SKIES.indexOf(sky) < 0 || sky === skyNow()) return false; viewed = sky; return true; }
   function tabs() {
-    return `<nav class="mfm-gods" aria-label="${esc(tr('Panthéon'))}">${SKIES.map((sky) => { const all = trialsOf(sky), won = all.filter((D) => MFCollection.hasPower(sky, D.power)).length;
+    return `<nav class="mfm-gods" aria-label="${esc(tr('Peuple'))}">${SKIES.map((sky) => { const all = trialsOf(sky), won = all.filter((D) => MFCollection.hasPower(sky, D.power)).length;
       return `<button type="button" data-act="trial-sky" data-id="${sky}" aria-pressed="${sky === skyNow()}">${esc(FACTIONS[sky].nom)}${all.length ? `<small>${won} / ${all.length}</small>` : ''}</button>`; }).join('')}</nav>`;
   }
   function page() {
@@ -246,7 +246,7 @@ const Trials3D = (function () {
       return `<button type="button" class="mfm-big${won ? ' is-won' : ''}" data-act="trial" data-id="${sky}.${i}"><span class="mfm-card"><span class="mfm-pic">${img(powerArt(pw))}</span><b>${esc(W.god())}</b><small>${esc(won ? fill(tr('{0} : gagné'), pw.nom) : W.short())}</small></span></button>`;
     }).join('');
     const later = FACTIONS[sky].powers.filter((pw, i) => wonderOf(sky, i) === i && !trialOf(sky, i)), left = all.some((D) => !MFCollection.hasPower(sky, D.power)), help = !!quests();
-    const word = left ? fill(tr('Affrontez un dieu de ce ciel avec votre deck {0}. Relevez son défi, et son pouvoir est à vous.'), FACTIONS[sky].nom) + (all.some((d) => d.feat) ? ' ' + tr("Ces défis sont en version d'essai : ils seront retravaillés.") : '') : all.length ? tr('Vous avez relevé tous les défis de ce ciel.') : tr('Les dieux de ce ciel ne vous défient pas encore.');
+    const word = left ? fill(tr('Affrontez un dieu de ce peuple avec votre deck {0}. Relevez son défi, et son pouvoir est à vous.'), FACTIONS[sky].nom) + (all.some((d) => d.feat) ? ' ' + tr("Ces défis sont en version d'essai : ils seront retravaillés.") : '') : all.length ? tr('Vous avez relevé tous les défis de ce peuple.') : tr('Les dieux de ce peuple ne vous défient pas encore.');
     return `<div class="mfm-bg"><img src="assets/ui/menus/bg-${sky}.jpg" alt="" draggable="false"></div><div class="mfm-fade"></div><div class="mfm-page"><header class="mfm-head">${MFMenu.nav()}<h1>${esc(tr('Défi des dieux'))}</h1>${MFProgress.decksHidden() || !d ? '' : `<div class="mfm-with"><button type="button" data-act="decks" data-id="${sky}">${esc(fill(tr('Deck : {0}'), MFDecks.lines(d.faction) ? MFDecks.title(d) : tr('deck de départ')))}</button></div>`}</header>${tabs()}`
       + `<main class="mfm-trio">${cards}${later.map((pw) => shut(pw.nom, tr('Épreuve à venir'))).join('')}</main><footer class="mfm-trials">${help ? quest() : ''}${keptQuests()}${riddle(sky)}<p>${esc(word)}</p>${MFProgress.ended() ? `<button type="button" class="mfm-second" data-act="entry" data-id="fiches">${paintIcon('book')}${esc(tr('Fiches complètes'))}</button>` : ''}${later.length ? `<small>${esc(tr('Les pouvoirs sans épreuve sont offerts en attendant, mais ils ne servent pas face à un dieu.'))}</small>` : ''}</footer></div>`;
   }

@@ -93,10 +93,10 @@ const Duel = (function () {
   function stakeBar(sky) {
     if (room && room.war) return ' ';   // no stake with more than two players (docs/06 §2bis)
     if (MFCollection.firstDue()) return tr('Deck prêté : il ne peut pas être mis en jeu.');
-    const foe = room && room.peer && room.peer.faction; if (FACTIONS[foe] && !MFCollection.open(foe)) return MFMenu.fill(tr("Pour miser, il faut avoir ouvert le ciel de l'adversaire : {0}."), FACTIONS[foe].nom);   // its cards could not be taken
+    const foe = room && room.peer && room.peer.faction; if (FACTIONS[foe] && !MFCollection.open(foe)) return MFMenu.fill(tr("Pour miser, il faut avoir débloqué le peuple de l'adversaire : {0}."), FACTIONS[foe].nom);   // its cards could not be taken
     const l = MFDecks.lines(sky); if (!l || !MFCollection.holds(l)) return tr('Deck incomplet : il ne peut pas être mis en jeu.');
     const s = MFCollection.stakeable(sky); if (!s.short) return '';
-    return MFMenu.fill(s.short > 1 ? tr('Pour miser, il faut {0} cartes de ce ciel : il vous en manque {1}.') : tr('Pour miser, il faut {0} cartes de ce ciel : il vous en manque une.'), STAKE_MIN, s.short)
+    return MFMenu.fill(s.short > 1 ? tr('Pour miser, il faut {0} cartes de ce peuple : il vous en manque {1}.') : tr('Pour miser, il faut {0} cartes de ce peuple : il vous en manque une.'), STAKE_MIN, s.short)
       + (s.over ? ' ' + MFMenu.fill(tr("Au-delà de {0} exemplaires, une même carte ne compte plus."), DECK_RULES.copies) : '');
   }
   const canStake = (sky) => !stakeBar(sky);

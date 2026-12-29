@@ -38,7 +38,7 @@ const EmpyreanUI = (function () {
     if (error && !sky) return `<p role="alert">${esc(error)}</p><button type="button" class="mfm-link" data-act="emp-again">${esc(tr('Réessayer'))}</button>`;
     if (!sky) return `<p role="status">${esc(tr('Chargement…'))}</p>`;
     if (!sky.gods.length) return `<p>${esc(tr("L'Empyrée est encore vide. Le premier siège sera peut-être le vôtre."))}</p>`;
-    const head = [[tr('Place'), 'mff-rank'], [tr('Dieu'), ''], [tr('Panthéon favori'), 'is-sky'], [tr('Victoires'), ''], [tr('Gloire'), 'is-glory']];
+    const head = [[tr('Place'), 'mff-rank'], [tr('Dieu'), ''], [tr('Peuple favori'), 'is-sky'], [tr('Victoires'), ''], [tr('Gloire'), 'is-glory']];
     return `${error ? `<p role="alert">${esc(error)}</p>` : ''}<div class="mfd-rows" tabindex="0"><table><thead><tr>${head.map(([t, c]) => `<th scope="col"${c ? ` class="${c}"` : ''}>${esc(t)}</th>`).join('')}</tr></thead><tbody>${sky.gods.map(row).join('')}</tbody></table></div>`
       + (sky.total > sky.gods.length ? `<p class="is-hint">${esc(fill(tr('Les {0} plus glorieux, sur {1}.'), number(sky.gods.length), number(sky.total)))}</p>` : '');
   }

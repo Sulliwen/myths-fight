@@ -58,7 +58,7 @@ const CodexUI = (function () {
       + list([tr('La carte du rang suivant se pose sur la demeure. Il faut toujours la carte exacte.'), tr('Les places comptent toutes vos lignées ensemble. Les tours n\'en prennent pas.'),
         fill(tr('Olympe, peuple de héros, paie {0} % de moins pour ses demeures.'), pct(FACTIONS.olympe.specialty.evolve))])
       + table(tr('Rang'), RANKS.map((r) => NUMERALS[r]), [[tr('Demeures au plus'), RANKS.map((r) => cell(CFG.rankQuota[r]))], [tr("Prix de l'évolution, en or"), RANKS.map((r) => cell(CFG.evolve[r] || '—'))]]) },
-    { art: 'card-multi.jpg', title: () => tr('Composer un deck'), body: () => `<p>${esc(tr('Un deck ne sert qu\'un ciel, et chaque peuple a sa spécialité.'))}</p><dl>${FACTION_MENU_IDS.map((id) => `<dt>${esc(FACTIONS[id].nom)} · ${esc(tr(FACTIONS[id].specialty.nom))}</dt><dd>${esc(specialtyText(id))}</dd>`).join('')}</dl>` + list([
+    { art: 'card-multi.jpg', title: () => tr('Composer un deck'), body: () => `<p>${esc(tr('Un deck ne sert qu\'un peuple, et chacun a sa spécialité.'))}</p><dl>${FACTION_MENU_IDS.map((id) => `<dt>${esc(FACTIONS[id].nom)} · ${esc(tr(FACTIONS[id].specialty.nom))}</dt><dd>${esc(specialtyText(id))}</dd>`).join('')}</dl>` + list([
       fill(tr('Un deck compte {0} cartes : {1} de Terre et {1} de Ciel.'), DECK_RULES.pile * 2, DECK_RULES.pile),
       fill(tr("Une carte y figure {0} fois au plus. Un deck n'a qu'une carte de rang VII. Un artefact y figure une fois par niveau de sa carte, et un deck en compte {1} au plus."), DECK_RULES.copies, DECK_RULES.artefacts),
       fill(tr('Bienfaits et Fléaux vont dans la Terre : {0} de chaque carte, et {1} en tout au plus.'), DECK_RULES.influence, DECK_RULES.influences),
@@ -74,14 +74,14 @@ const CodexUI = (function () {
       tr("Sa carte s'ouvre depuis vos decks ou votre collection : vous y préparez votre voie."),
       tr("Chaque lignée a son arbre : quinze compétences sur trois branches. À gauche on attaque, au milieu on gêne l'ennemi, à droite on tient.")]) + go('decks', '', tr('Decks'), 'decks') },
     { art: 'sortelle.jpg', at: 40, title: () => tr('Obtenir des cartes'), body: () => list([
-      fill(tr("Battre l'IA : vous piochez {0} à {1} cartes de rang I ou II dans son deck, selon l'ampleur de la victoire, si vous avez ouvert son ciel."), LOTS.loot[0], LOTS.loot[2]),
-      fill(tr("L'IA {0} ne laisse prendre ses cartes que tant que vous n'avez ouvert qu'un ciel."), AI_LEVELS.debutant.nom),
-      fill(tr('Battre un joueur : si vos deux decks sont en jeu, le gagnant pioche dans celui du perdant. Pour miser, il faut {0} cartes du ciel joué, et avoir ouvert le ciel adverse.'), STAKE_MIN),
+      fill(tr("Battre l'IA : vous piochez {0} à {1} cartes de rang I ou II dans son deck, selon l'ampleur de la victoire, si vous avez débloqué son peuple."), LOTS.loot[0], LOTS.loot[2]),
+      fill(tr("L'IA {0} ne laisse prendre ses cartes que tant que vous n'avez débloqué qu'un peuple."), AI_LEVELS.debutant.nom),
+      fill(tr('Battre un joueur : si vos deux decks sont en jeu, le gagnant pioche dans celui du perdant. Pour miser, il faut {0} cartes du peuple joué, et avoir débloqué le peuple adverse.'), STAKE_MIN),
       fill(tr('La Cartomancienne : {0} cartes pour {1} Braises au hasard, ou pour {2} dans la lignée de votre choix.'), LOTS.cards, LOTS.any, LOTS.chosen),
       fill(tr('{0} cartes identiques et libres en font une du rang suivant, ou la même, un niveau plus haut.'), LOTS.fuse),
-      fill(tr('Un nouveau panthéon coûte {0} Braises et arrive avec son deck. Chaque niveau de votre profil offre {1} Braises.'), LOTS.faction, XP.embers),
+      fill(tr('Un nouveau peuple coûte {0} Braises et arrive avec son deck. Chaque niveau de votre profil offre {1} Braises.'), LOTS.faction, XP.embers),
       fill(tr("Dans L'Arène, l'adversaire est tiré au hasard parmi les autres peuples. Vous pouvez aussi le choisir, votre propre peuple compris, sauf contre l'IA {0}."), AI_LEVELS[LOTS.conquest.level].nom),
-      fill(tr("Battre un peuple {0} fois contre l'IA {1} ouvre aussi son ciel, sans rien payer."), LOTS.conquest.wins, AI_LEVELS[LOTS.conquest.level].nom)])
+      fill(tr("Battre un peuple {0} fois contre l'IA {1} le débloque aussi, sans rien payer."), LOTS.conquest.wins, AI_LEVELS[LOTS.conquest.level].nom)])
       + table(tr('Rang'), [1, 2, 3, 4, 5, 6].map((r) => NUMERALS[r]), [[tr('Lot du hasard'), LOTS.odds.any.map((v) => cell(v + ' %'))], [tr('Lot par lignée'), LOTS.odds.chosen.map((v) => cell(v + ' %'))]]) + go('codex-lots', '', tr('Cartomancienne'), 'decks') },
     { art: 'card-duel.jpg', title: () => tr('Attaques et armures'), body: () => `<p>${esc(tr("Une attaque blesse plus ou moins selon l'armure qu'elle rencontre."))}</p>`
       + table(tr('Attaque ↓ Armure →'), Object.values(ARM_LABELS), Object.keys(ATK_LABELS).map((a) => [ATK_LABELS[a], Object.keys(ARM_LABELS).map((r) => { const m = typeMult(a, r); return `<td class="${m > 1 ? 'is-good' : m < 1 ? 'is-bad' : ''}">${pct(m)} %</td>`; })]), 'is-types', [Object.keys(ARM_LABELS).map(armorIcon), Object.keys(ATK_LABELS).map(attackIcon)]) },
@@ -100,7 +100,7 @@ const CodexUI = (function () {
       fill(tr('Chaque niveau de sa carte rend un pouvoir {0} % moins cher en Faveur et plus rapide à revenir. Chaque niveau d\'un artefact permet un exemplaire de plus, pour une autre lignée.'), pct(CFG.cards.powerLevel))]) + go('codex-powers', '', tr('Voir les pouvoirs')) },
     { art: 'card-sable.jpg', title: () => tr('Modes de jeu'), body: () => `<dl>${[
       [tr("L'Arène"), tr("Un duel contre l'IA, à trois niveaux de difficulté. Battre un niveau ouvre le suivant.")],
-      [tr('Défi des dieux'), tr('Un dieu armé de son pouvoir affronte votre deck du même ciel. Relevez son défi, et ce pouvoir est à vous.') + ' ' + tr("Après une première défaite, une quête peut s'ouvrir : elle vous aide à prendre votre revanche.")],
+      [tr('Défi des dieux'), tr('Un dieu armé de son pouvoir affronte votre deck du même peuple. Relevez son défi, et ce pouvoir est à vous.') + ' ' + tr("Après une première défaite, une quête peut s'ouvrir : elle vous aide à prendre votre revanche.")],
       [tr('Multijoueur'), tr('Un duel en ligne avec un ami, grâce à un code. Vous pouvez y mettre vos decks en jeu. À plusieurs, deux ou trois routes : chacun tient la sienne, les alliés partagent la vie de leurs Sanctuaires, et l’IA tient les places vides.')],
       [tr('Bac à sable'), fill(tr("Les deux camps à la main et l'or sans limite. Il s'ouvre après {0} victoires contre l'IA {1}."), MFProgress.HARD_WINS, AI_LEVELS[MFProgress.HARD_LEVEL].nom)],
     ].map(([t, d]) => `<dt>${esc(t)}</dt><dd>${esc(d)}</dd>`).join('')}</dl>` },

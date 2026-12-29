@@ -16,7 +16,7 @@
   const title = (t, lead) => `<h2>${esc(t)}</h2>${lead ? `<p class="mfart-lead">${esc(lead)}</p>` : ''}`;
   const plain = (html) => `<section><div class="mfart-in">${html}</div></section>`;
   /* A room of one sky, on its colour. A closed sky says so, and shows nothing. */
-  const ofSky = (sky, html, name) => `<section class="is-${sky}"><div class="mfart-in"><h2>${esc(open(sky) && name ? name : FACTIONS[sky].nom)}</h2>${open(sky) ? html() : `<div class="mfart-closed">${back()}<p>${esc(tr('Ce ciel est encore fermé. Ses œuvres se dévoileront avec lui.'))}</p></div>`}</div></section>`;
+  const ofSky = (sky, html, name) => `<section class="is-${sky}"><div class="mfart-in"><h2>${esc(open(sky) && name ? name : FACTIONS[sky].nom)}</h2>${open(sky) ? html() : `<div class="mfart-closed">${back()}<p>${esc(tr('Ce peuple n\'est pas encore débloqué. Ses œuvres se dévoileront avec lui.'))}</p></div>`}</div></section>`;
   const skies = (html, name) => FACTION_MENU_IDS.map((s) => ofSky(s, () => html(s), name && name[s])).join('');
   const TIERS = [tr('Mortel'), tr('Surnaturel'), tr('Mythologique'), tr('Divin')];
 
@@ -92,7 +92,7 @@
 
   /* --- Cards --- */
   const GROUND = { olympe: tr('Le fond d’argile, et les cadres des quatre paliers.'), khemet: tr('Le fond turquoise, comme la faïence égyptienne.'), asgard: tr('Le fond bleu glace.'), svarga: tr('Le fond safran.') };
-  const cards = () => plain(title(tr('Cartes'), tr('La couleur du fond dit le ciel, le cadre dit le palier. Un pouvoir se dévoile quand vous l’avez gagné à son dieu.')) + grid([pic(M + 'card-dos.jpg', tr('Le dos des cartes'), '', 'is-tall')], 'is-small'))
+  const cards = () => plain(title(tr('Cartes'), tr('La couleur du fond dit le peuple, le cadre dit le palier. Un pouvoir se dévoile quand vous l’avez gagné à son dieu.')) + grid([pic(M + 'card-dos.jpg', tr('Le dos des cartes'), '', 'is-tall')], 'is-small'))
     + skies((s) => pic(`${A}cartes/${s}.webp`, tr('Les quatre paliers'), GROUND[s], 'is-wide') + `<h3>${esc(tr('Pouvoirs divins'))}</h3>` + grid(FACTIONS[s].powers.map((p, i) => (sees('pouvoir.' + i, s) ? pic(powerArt(p), p.nom, '', 'is-tall') : back('is-tall'))), 'is-small'));
 
   /* --- Artefacts --- */
@@ -108,7 +108,7 @@
   };
   const deeds = () => `<h3>${esc(tr('Bienfaits et Fléaux'))}</h3><div class="mfart-relics">${Object.keys(INFLUENCES).map((id) => { const o = INFLUENCES[id], [myth, source] = DEEDS[id]; return sees('influence.' + id, o.from) ? `<article>${pic(influenceArt(id), tr(o.nom), '', 'is-tall')}<div><h3>${esc(tr(o.nom))}</h3><small>${esc(FACTIONS[o.from].nom)}</small><p>${esc(myth)}</p><p class="is-source">${esc(source)}</p></div></article>` : `<article>${back('is-tall')}<div><p>${esc(tr('Cette carte se dévoile quand la Cartomancienne vous la donne.'))}</p></div></article>`; }).join('')}</div>`;
   const relics = () => plain(title(tr('Artefacts'), tr('Des objets de légende, peints d’après les textes anciens.'))
-    + `<div class="mfart-relics">${Object.keys(ARTEFACTS).map((id) => { const o = ARTEFACTS[id], [myth, source] = MYTHS[id]; return open(o.from) ? `<article>${pic(artefactArt(id), o.nom, '', 'is-tall')}<div><h3>${esc(o.nom)}</h3><small>${esc(FACTIONS[o.from].nom)}</small><p>${esc(myth)}</p><p class="is-source">${esc(source)}</p></div></article>` : `<article>${back('is-tall')}<div><p>${esc(tr('Ce ciel est encore fermé. Ses œuvres se dévoileront avec lui.'))}</p></div></article>`; }).join('')}</div>` + deeds());
+    + `<div class="mfart-relics">${Object.keys(ARTEFACTS).map((id) => { const o = ARTEFACTS[id], [myth, source] = MYTHS[id]; return open(o.from) ? `<article>${pic(artefactArt(id), o.nom, '', 'is-tall')}<div><h3>${esc(o.nom)}</h3><small>${esc(FACTIONS[o.from].nom)}</small><p>${esc(myth)}</p><p class="is-source">${esc(source)}</p></div></article>` : `<article>${back('is-tall')}<div><p>${esc(tr('Ce peuple n\'est pas encore débloqué. Ses œuvres se dévoileront avec lui.'))}</p></div></article>`; }).join('')}</div>` + deeds());
 
   /* --- Lands --- */
   const LANDS = {

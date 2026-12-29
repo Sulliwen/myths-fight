@@ -34,7 +34,7 @@ const MFDeckUI = (function () {
   }[ref] || BUILDING_DEFS[ref].nom);
   /* Choice of the pantheon, in the header of the three screens, once there are two. */
   const people = (id) => fill(tr('{0}. {1}'), tr(FACTIONS[id].specialty.nom), specialtyText(id));   // its specialty (docs/05)
-  const skies = () => { const l = MFCollection.skies(); return l.length < 2 ? '' : `<div class="mfd-skies" role="group" aria-label="${esc(tr('Panthéon'))}">${l.map((id) => `<button type="button" data-act="deck-sky" data-id="${id}" aria-pressed="${id === sky()}" aria-label="${esc(FACTIONS[id].nom)}" title="${esc(FACTIONS[id].nom + ' · ' + people(id))}">${img(ART + 'card-' + id + '.jpg')}</button>`).join('')}</div>`; };
+  const skies = () => { const l = MFCollection.skies(); return l.length < 2 ? '' : `<div class="mfd-skies" role="group" aria-label="${esc(tr('Peuple'))}">${l.map((id) => `<button type="button" data-act="deck-sky" data-id="${id}" aria-pressed="${id === sky()}" aria-label="${esc(FACTIONS[id].nom)}" title="${esc(FACTIONS[id].nom + ' · ' + people(id))}">${img(ART + 'card-' + id + '.jpg')}</button>`).join('')}</div>`; };
   const lineages = (d) => FACTIONS[d.faction].lineages.map((l) => l.creatureId).concat(towersOf(d.faction));   // one tab, one row: the tower too
   const total = (d) => { const t = MFDecks.count(d); return t.terre + t.ciel; };
   const btn = (act, id, label, cls, off) => `<button type="button"${cls ? ` class="${cls}"` : ''} data-act="${act}" data-id="${id}"${off ? ' aria-disabled="true"' : ''}>${esc(label)}</button>`;
@@ -50,7 +50,7 @@ const MFDeckUI = (function () {
   const swaysShelf = () => swaysShown() || (influencesFor(sky()).length > 0 && has('lots'));
   const noArtefact = () => !cardsOf(sky()).some((c) => c.kind === 'artefact' && MFCollection.copies(c.key, sky()) > 0);
   const relicsShown = () => has('artefacts') || (MFProgress.unlocked('defi') && noArtefact());
-  const noPower = () => (!powersShown() || cardsOf(sky()).some((c) => c.kind === 'pouvoir' && MFCollection.copies(c.key, sky()) > 0) ? '' : `<p class="mfd-nopower"><span><b>${esc(tr("Aucun pouvoir divin pour l'instant."))}</b> ${esc(tr('Affrontez les dieux de ce ciel pour gagner les leurs.'))}</span>${toTrials()}</p>`);
+  const noPower = () => (!powersShown() || cardsOf(sky()).some((c) => c.kind === 'pouvoir' && MFCollection.copies(c.key, sky()) > 0) ? '' : `<p class="mfd-nopower"><span><b>${esc(tr("Aucun pouvoir divin pour l'instant."))}</b> ${esc(tr('Affrontez les dieux de ce peuple pour gagner les leurs.'))}</span>${toTrials()}</p>`);
 
   /* Choice of the order of the cards, kept from one visit to the next (MFSettings). Keys 1, 2, 3...: see sortKey (js/menu-ui.js). */
   const sortOf = (key) => (DeckLesson.learning() ? 'lignee' : MFSettings.get(key));   // the lesson speaks of lineages
@@ -244,10 +244,10 @@ const MFDeckUI = (function () {
 
   /* --- Fortune teller --- */
   // She is mute (docs/15): these lines tell what she does, never what she says.
-  const gesture = () => (giving() ? (first && first.shown ? tr('Elle retourne vos quarante cartes, et les pousse vers vous.') : first ? tr('Elle glisse ces cartes vers vous, et attend un signe.') : tr('Elle pose ses ciels devant vous, face visible. Lequel sera le vôtre ?')) : said === 1 ? tr('Elle retourne vos cartes, et les pousse vers vous.') : said === 5 ? tr('Vos cartes ont rejoint votre collection.') : said === 2 ? tr('Elle étale cinq paquets, et attend votre main.') : said === 3 ? tr("Elle tend la paume : les Braises d'abord.")
+  const gesture = () => (giving() ? (first && first.shown ? tr('Elle retourne vos quarante cartes, et les pousse vers vous.') : first ? tr('Elle glisse ces cartes vers vous, et attend un signe.') : tr('Elle pose ses cartes devant vous, face visible. Quel peuple sera le vôtre ?')) : said === 1 ? tr('Elle retourne vos cartes, et les pousse vers vous.') : said === 5 ? tr('Vos cartes ont rejoint votre collection.') : said === 2 ? tr('Elle étale cinq paquets, et attend votre main.') : said === 3 ? tr("Elle tend la paume : les Braises d'abord.")
     : said === 4 ? fill(tr('Elle recompte, et secoue la tête : il vous manque {0} Braises. Chaque combat en rapporte.'), num(lack))
-      : step === 'skies' ? (ask ? tr('Elle tapote la carte restée de dos : ce ciel est encore fermé.') : tr('Elle pose une carte par ciel, et attend votre choix.'))
-        : step === 'lineages' ? tr('Elle étale les lignées de ce ciel. Laquelle voulez-vous ?') : tr('La Cartomancienne ne dit pas un mot. Ses cartes parlent pour elle.'));
+      : step === 'skies' ? (ask ? tr('Elle tapote la carte restée de dos : ce peuple n\'est pas encore débloqué.') : tr('Elle pose une carte par peuple, et attend votre choix.'))
+        : step === 'lineages' ? tr('Elle étale les lignées de ce peuple. Laquelle voulez-vous ?') : tr('La Cartomancienne ne dit pas un mot. Ses cartes parlent pour elle.'));
   const EMBER = paintIcon('ember');
   const num = (n) => n.toLocaleString(MFI18N.getLang());
   const purse = (icon, n, name) => `<span class="mfd-purse">${icon}<strong>${num(n)}</strong>${esc(name)}</span>`;
@@ -337,8 +337,8 @@ const MFDeckUI = (function () {
         : `<span class="mfm-card is-back">${img(ART + 'card-dos.jpg')}<span class="mfm-label"><b>${esc(F.nom)}</b><small>${esc(fill(tr('{0} Braises'), num(LOTS.faction)))}<br>${esc(fill(tr('ou {0} / {1} victoires, IA {2}'), MFCollection.beaten(id), LOTS.conquest.wins, AI_LEVELS[LOTS.conquest.level].nom))}</small></span></span>`;
       return `<button type="button" class="${id === going ? 'is-going' : id === ask ? 'is-asked' : ''}" style="--i:${i}" data-act="lot-table" data-id="${id}" aria-pressed="${id === (going || ask)}">${id === going ? MFMenu.burst() : ''}${inner}</button>`;
     };
-    return `<div class="mfd-skycards" role="group" aria-label="${esc(tr('Choisissez un ciel'))}">${ids.map(card).join('')}</div>`
-      + (ask ? `<div class="mfd-open"><p><b>${esc(FACTIONS[ask].nom)}</b> ${esc(tr('Un panthéon, avec son deck de départ.'))}<br>${esc(people(ask))}</p>${pay('faction', LOTS.faction, tr('Ouvrir ce ciel'))}</div>`
+    return `<div class="mfd-skycards" role="group" aria-label="${esc(tr('Choisissez un peuple'))}">${ids.map(card).join('')}</div>`
+      + (ask ? `<div class="mfd-open"><p>${fill(esc(tr('{0}, avec son deck de départ.')), `<b>${esc(FACTIONS[ask].nom)}</b>`)}<br>${esc(people(ask))}</p>${pay('faction', LOTS.faction, tr('Débloquer ce peuple'))}</div>`
         : `<ul class="mfd-later" aria-label="${esc(tr('À venir'))}">${UPCOMING_SKIES.map((u) => `<li>${img(ART + 'card-dos.jpg')}<span><b>${esc(u.nom)}</b><small>${esc(tr('À venir'))}</small></span></li>`).join('')}</ul>`);   // the purchase takes the place of the pantheons to come
   }
   // Lineages known to the player ; those of a lot not shown yet stay a secret.
@@ -350,7 +350,7 @@ const MFDeckUI = (function () {
   }
   function table() {
     const cards = laid.length > 0, n = cards ? 0 : step === 'skies' ? FACTION_MENU_IDS.length : step === 'lineages' ? MFCollection.lineages().length : PACKS;
-    const links = cards ? btn('lot-take', 'all', tr('Recueillir'), 'mfd-pay is-plain') : step === 'lineages' && !held ? btn('lot-skies', '', tr('Changer de ciel')) : '';
+    const links = cards ? btn('lot-take', 'all', tr('Recueillir'), 'mfd-pay is-plain') : step === 'lineages' && !held ? btn('lot-skies', '', tr('Changer de peuple')) : '';
     return `<section class="mfd-stand mfd-stage${n ? dealt(n) : ''}${going || (held && held.ref) ? ' is-leaving' : ''}${cards && settled ? ' is-settled' : ''}" aria-label="${esc(tr('Sa table'))}">${cards ? gained() : step === 'skies' ? skyCards() : step === 'lineages' ? piles() : packs()}${links ? `<div class="mfd-links">${links}</div>` : ''}</section>`;
   }
   const cue = (text) => `<p class="mfd-cue">${esc(text)}</p>`;
@@ -358,8 +358,8 @@ const MFDeckUI = (function () {
   function requests() {
     const locked = step === 'lineages' && !!want && known().indexOf(want) < 0, n = LOTS.cards;
     const one = (kind, on, title, note, foot) => `<article class="mfd-ask${on ? ' is-on' : ''}"><h2>${esc(title)}${on ? '' : `<i class="mfd-price">${EMBER}${num(LOTS[kind])}</i>`}</h2><p>${esc(note)}</p>${odds(kind)}${on ? foot : `<button type="button" class="mfd-pay mfd-go" data-act="lot-kind" data-id="${kind}"${held ? ' aria-disabled="true"' : ''} aria-label="${esc(tr('Voir ce lot') + ' : ' + title)}">${esc(tr('Voir ce lot'))}</button>`}</article>`;
-    const named = step === 'skies' ? cue(tr('Choisissez un ciel')) : !want ? cue(tr('Choisissez une lignée')) : pay('chosen', LOTS.chosen, fill(tr('Tirer {0} cartes au hasard de cette lignée'), n), locked ? tr("Débloquez cette lignée contre l'IA ou un joueur") : '');
-    return `<div class="mfd-asks">${one('any', !step, tr('Lot du hasard'), fill(tr('{0} cartes, de tous vos ciels. Plus de chances de hauts rangs.'), n) + (MFCollection.swaysLeft() ? ' ' + glue(fill(tr('Chaque carte a {0} % de chances d’être un Bienfait ou un Fléau.'), LOTS.influence)) : ''), held && !held.ref ? cue(tr('Choisissez un paquet')) : pay('any', LOTS.any, fill(tr('Tirer {0} cartes au hasard'), n)))}`
+    const named = step === 'skies' ? cue(tr('Choisissez un peuple')) : !want ? cue(tr('Choisissez une lignée')) : pay('chosen', LOTS.chosen, fill(tr('Tirer {0} cartes au hasard de cette lignée'), n), locked ? tr("Débloquez cette lignée contre l'IA ou un joueur") : '');
+    return `<div class="mfd-asks">${one('any', !step, tr('Lot du hasard'), fill(tr('{0} cartes, de tous vos peuples. Plus de chances de hauts rangs.'), n) + (MFCollection.swaysLeft() ? ' ' + glue(fill(tr('Chaque carte a {0} % de chances d’être un Bienfait ou un Fléau.'), LOTS.influence)) : ''), held && !held.ref ? cue(tr('Choisissez un paquet')) : pay('any', LOTS.any, fill(tr('Tirer {0} cartes au hasard'), n)))}`
       + `${one('chosen', !!step, tr('Lot par lignée'), locked ? tr('Une seule carte de cette lignée suffit. Un lot du hasard peut aussi la donner.') : fill(tr("{0} cartes d'une même lignée. Plus de chances de rangs Mortels."), n), named)}</div>`;
   }
   /* --- The first deck (docs/17 « Le premier deck »). Once: a player who has no pantheon yet chooses one of her skies, all face up, and she gives 40 cards of it. They are the player's from that click on, seen or not. --- */
@@ -368,7 +368,7 @@ const MFDeckUI = (function () {
   const GIFT_TURN = 0.95;   // s, as in decks.css: before the first of these cards shows its face
   function heavens() {
     const rise = first && first.n, on = first && first.sky;
-    return `<div class="mfd-skycards" role="group" aria-label="${esc(tr('Choisissez un ciel'))}">${FACTION_MENU_IDS.filter((id) => CARD_DECKS[id]).map((id, i) => `<button type="button" class="${id !== on ? '' : rise ? 'is-going' : 'is-asked is-mine'}" style="--i:${i}" data-act="lot-heaven" data-id="${id}" aria-pressed="${id === on}">${id === on && rise ? MFMenu.burst() : ''}<span class="mfm-card"><span class="mfm-pic">${img(ART + 'card-' + id + '.jpg')}</span><b>${esc(FACTIONS[id].nom)}</b><small>${esc(FACTIONS[id].divine.nom)}</small></span></button>`).join('')}</div>`;
+    return `<div class="mfd-skycards" role="group" aria-label="${esc(tr('Choisissez un peuple'))}">${FACTION_MENU_IDS.filter((id) => CARD_DECKS[id]).map((id, i) => `<button type="button" class="${id !== on ? '' : rise ? 'is-going' : 'is-asked is-mine'}" style="--i:${i}" data-act="lot-heaven" data-id="${id}" aria-pressed="${id === on}">${id === on && rise ? MFMenu.burst() : ''}<span class="mfm-card"><span class="mfm-pic">${img(ART + 'card-' + id + '.jpg')}</span><b>${esc(FACTIONS[id].nom)}</b><small>${esc(FACTIONS[id].divine.nom)}</small></span></button>`).join('')}</div>`;
   }
   /* The forty cards, lineage by lineage: one of each, with its number of copies. */
   function forty() {
@@ -379,8 +379,8 @@ const MFDeckUI = (function () {
   const kin = (towers) => { const top = (ref) => [1, 2, 3, 4, 5, 6].filter((r) => first.n[ref + '.' + r]).length; return MFCollection.lineages(first.sky).filter((ref) => first.n[ref + '.1'] && (towers || !isTower(ref))).sort((a, b) => isTower(a) - isTower(b) || top(b) - top(a)); };
   function boon() {
     const total = DECK_RULES.pile * 2, F = first && FACTIONS[first.sky], box = (title, body) => `<section class="mfd-boon"><h2>${esc(title)}</h2>${body}</section>`, p = (s) => `<p>${esc(s)}</p>`;
-    if (!first) return box(tr('Votre premier deck'), p(fill(tr("Choisissez un ciel. Vous recevrez {0} de ses cartes, tirées au hasard. C'est offert, une seule fois."), total)) + p(fill(tr("Les autres ciels s'ouvriront plus tard, pour {0} Braises chacun."), num(LOTS.faction))));
-    if (!first.n) return box(F.nom, p(people(first.sky)) + `<div class="mfd-kin">${F.lineages.map((L) => `<figure><img src="${portrait(L.creatureId, 1)}" alt="" draggable="false"><figcaption>${esc(lineage(L.creatureId))}</figcaption></figure>`).join('')}</div>` + p(fill(tr('Le hasard choisira {0} de ces lignées pour votre deck.'), FIRST_DECK.tops.length)) + btn('lot-gift', '', fill(tr('Choisir ce ciel et recevoir {0} cartes'), total), 'mfd-pay'));
+    if (!first) return box(tr('Votre premier deck'), p(fill(tr("Choisissez un peuple. Vous recevrez {0} de ses cartes, tirées au hasard. C'est offert, une seule fois."), total)) + p(fill(tr("Les autres peuples se débloqueront plus tard, pour {0} Braises chacun."), num(LOTS.faction))));
+    if (!first.n) return box(F.nom, p(people(first.sky)) + `<div class="mfd-kin">${F.lineages.map((L) => `<figure><img src="${portrait(L.creatureId, 1)}" alt="" draggable="false"><figcaption>${esc(lineage(L.creatureId))}</figcaption></figure>`).join('')}</div>` + p(fill(tr('Le hasard choisira {0} de ces lignées pour votre deck.'), FIRST_DECK.tops.length)) + btn('lot-gift', '', fill(tr('Choisir ce peuple et recevoir {0} cartes'), total), 'mfd-pay'));
     if (!first.shown) return box(F.nom, p(tr('Votre premier deck')));
     return box(tr('Votre deck est prêt'), p(fill(tr('{0} cartes de niveau 1 : {1}, et des tours.'), total, kin().map(lineage).join(', '))) + p(tr('Vous pourrez le modifier quand vous voulez, dans « Decks ».')) + btn('lot-deck', '', tr('Voir mon deck'), 'mfd-pay'));
   }
@@ -391,7 +391,7 @@ const MFDeckUI = (function () {
   }
   function sortelle() {
     if (giving()) return firstVisit();
-    return `<div class="mfm-bg">${img(ART + 'bg-codex.jpg')}</div><i class="mfd-dim"></i><div class="mfd-keeper">${img(ART + 'sortelle.jpg')}</div><div class="mfm-page mfd-shop"><header class="mfm-head mfd-head">${MFMenu.nav()}<h1>${esc(tr('Cartomancienne'))}</h1>${purse(EMBER, MFCollection.embers(), tr('Braises'))}<button type="button" class="mfd-bag" data-act="col-open" data-id="">${img(ART + 'card-dos.jpg')}<span>${esc(tr('Collection'))}</span><em${stored ? '' : ' hidden'}>+${stored}</em></button></header>`
+    return `<div class="mfm-bg">${img(ART + 'bg-codex.jpg')}</div><i class="mfd-dim"></i><div class="mfd-keeper">${img(ART + 'sortelle.jpg')}</div><div class="mfm-page mfd-shop"><header class="mfm-head mfd-head">${MFMenu.nav()}<h1>${esc(tr('Cartomancienne'))}</h1>${purse(EMBER, MFCollection.embers(), tr('Braises'))}<button type="button" class="mfd-bag" data-act="col-open" data-id="">${img(ART + 'card-dos.jpg')}<span>${esc(tr('Collection'))}</span><em${stored ? '' : ' hidden'}>+${stored}</em></button><button type="button" class="mfd-owl" data-act="deck-lesson" data-id="lots" aria-label="${esc(tr('À quoi sert la Cartomancienne ?'))}" title="${esc(tr('À quoi sert la Cartomancienne ?'))}">${SIGN.lesson}</button></header>`
       + `<main class="mfd-stall"><section class="mfd-her"><p role="status">${esc(gesture().replace(/ (?=[?!;:])/g, '\u00a0'))}</p></section><div class="mfd-trade">${table()}${requests()}</div></main></div>`;
   }
 
@@ -522,7 +522,7 @@ const MFDeckUI = (function () {
   }
   function loot() {
     const l = MFCollection.loot(), left = l.n - l.got.length, F = FACTIONS[l.sky].nom, open = MFCollection.open(l.sky);
-    const say = left > 1 ? fill(l.due ? tr('Encore {0} cartes à piocher.') : tr('Encore {0} cartes de Terre à piocher.'), left) : left ? (l.due ? tr('Encore une carte à piocher.') : tr('Encore une carte de Terre à piocher.')) : open ? tr('Ces cartes ont rejoint votre collection.') : fill(tr("Ces cartes sont à vous. Elles serviront quand {0} vous ouvrira son ciel."), F);
+    const say = left > 1 ? fill(l.due ? tr('Encore {0} cartes à piocher.') : tr('Encore {0} cartes de Terre à piocher.'), left) : left ? (l.due ? tr('Encore une carte à piocher.') : tr('Encore une carte de Terre à piocher.')) : open ? tr('Ces cartes ont rejoint votre collection.') : fill(tr("Ces cartes sont à vous. Elles serviront quand vous aurez débloqué ce peuple : {0}."), F);
     return `<div class="mfm-bg">${img(ART + 'bg-' + l.sky + '.jpg')}</div><i class="mfd-dim"></i><div class="mfm-page mfd-loot"><header><h1>${esc(fill(tr('Deck adverse : {0}'), F))}</h1><p role="status">${esc(say + (left && Duel.live() ? ' ' + tr('Votre adversaire peut suivre vos gestes en direct.') : ''))}</p></header>`
       + '<main>' + spreadOut(l, 'data-act="loot-draw"')
       + `<footer${left ? ' class="is-waiting"' : ''}><button type="button" class="mfm-play" data-act="loot-done" data-id=""${left ? ' disabled' : ''}>${esc(tr('Continuer'))}</button>${open ? `<button type="button" class="mfm-second" data-act="loot-done" data-id="collection"${left ? ' disabled' : ''}>${esc(tr('Voir la collection'))}</button>` : ''}</footer></main></div>`;
@@ -633,5 +633,7 @@ const MFDeckUI = (function () {
   const busy = () => giving() || !!held || !!going || laid.some(Boolean);
   /* From the end of a match: to the fortune teller, to spend the embers just won. */
   function spoils() { enter(); }
-  return { playedName: (key, F) => nameOf(cardsOf(F).find((c) => c.key === key), F), skies: skies, lineage: lineage, holding: () => !!held, resume: resume, won: unveiled, spoils: spoils, decks: decks, collection: collection, sortelle: sortelle, loot: loot, watch: watch, turns: turns, follow: follow, look: look, ways: ways, lost: lost, fullName: (key) => { const { c, sky } = cardOf(key); return fullName(c, sky); }, act: act, input: input, named: named, show: show, tab: () => tab, spot: () => spot, ripe: ready, pointable: pointable, busy: busy, reveal: (n) => { part = n; } };
+  /* Back at her table from the collection: laid out afresh, on the same closed sky if one was asked for. What she was doing stopped when the player left. */
+  function back() { enter(step === 'skies' ? ask : ''); }
+  return { playedName: (key, F) => nameOf(cardsOf(F).find((c) => c.key === key), F), skies: skies, lineage: lineage, holding: () => !!held, resume: resume, won: unveiled, spoils: spoils, back: back, decks: decks, collection: collection, sortelle: sortelle, loot: loot, watch: watch, turns: turns, follow: follow, look: look, ways: ways, lost: lost, fullName: (key) => { const { c, sky } = cardOf(key); return fullName(c, sky); }, act: act, input: input, named: named, show: show, tab: () => tab, spot: () => spot, ripe: ready, pointable: pointable, busy: busy, reveal: (n) => { part = n; } };
 })();

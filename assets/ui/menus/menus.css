@@ -116,6 +116,10 @@
 .mfm-god .mfm-label b { font-size: calc(var(--u) * 36); }
 .mfm-god[aria-pressed="true"] .mfm-card { transform: translateY(calc(var(--u) * -18)) rotate(-1.5deg); box-shadow: 0 0 0 calc(var(--u) * 5) var(--fire), 0 calc(var(--u) * 30) calc(var(--u) * 50) rgba(10, 4, 8, .6); }
 .mfm-god:not([aria-pressed="true"]) small { font-size: max(14px, calc(var(--u) * 21)); } .mfm-god:is([data-slot="2"], [data-slot="-2"]) small { font-size: max(16px, calc(var(--u) * 24)); }
+/* Face down, one to open or one still to come: the first has its padlock and its colours, the second is grey and is no button. */
+.mfm-god.is-soon .mfm-card { filter: grayscale(.85) brightness(.72); } .mfm-god.is-soon .mfm-label { line-height: 1.2; }
+.mfm-choice footer { align-items: flex-end; } .mfm-cap { margin: 0 0 calc(var(--u) * 10); font-size: max(14px, calc(var(--u) * 23)); font-weight: 700; line-height: 1.2; text-shadow: 0 0 3px var(--night), 0 2px 10px var(--night); } .mfm-go .mfm-cap { max-width: calc(var(--u) * 340); text-align: center; text-wrap: balance; }
+.is-choix .mfm-levels small strong { display: block; } .is-choix .mfm-set { min-height: calc(var(--u) * 116); align-items: center; }
 .is-choix .mfm-soon { grid-template-columns: repeat(3, auto); justify-content: center; column-gap: calc(var(--u) * 90); }
 @media (hover: hover) { .mfm-god:not(:disabled):not([aria-pressed="true"]):hover .mfm-card { transform: translateY(calc(var(--u) * -14)) scale(1.04); } }
 /* Pantheons to come: small cards, face down */
@@ -125,7 +129,7 @@
 .mfm-soon b { font: 400 max(13px, calc(var(--u) * 28))/1.1 var(--title); color: #FFF3DC; } .mfm-soon small { margin-top: calc(var(--u) * 4); font-size: max(12px, calc(var(--u) * 19)); }
 .is-sable .mfm-soon img { width: calc(var(--u) * 50); height: calc(var(--u) * 75); } .is-sable .mfm-soon { margin-bottom: calc(var(--u) * 14); }
 .is-choix .mfm-levels { display: flex; gap: calc(var(--u) * 14); }
-.is-choix .mfm-levels button { width: calc(var(--u) * 240); height: calc(var(--u) * 116); min-height: 44px; padding: 0 calc(var(--u) * 18); border: 2px solid #8C6A66; border-radius: calc(var(--u) * 10); background: #3A2230; text-align: left; }
+.is-choix .mfm-levels button { width: calc(var(--u) * 240); height: calc(var(--u) * 138); min-height: 44px; padding: 0 calc(var(--u) * 18); border: 2px solid #8C6A66; border-radius: calc(var(--u) * 10); background: #3A2230; text-align: left; }
 .is-choix .mfm-levels b { font: 400 max(15px, calc(var(--u) * 30))/1.1 var(--title); } .is-choix .mfm-levels small { margin-top: calc(var(--u) * 4); font-size: max(12px, calc(var(--u) * 18)); }
 .mfm-page .mfm-levels [aria-disabled="true"] { opacity: .66; } .mfm-padlock { width: 1em; height: 1em; margin-right: .2em; vertical-align: -.12em; } .is-choix .mfm-levels button { position: relative; } .is-choix .mfm-padlock { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; margin: 0; }
 .is-choix .mfm-levels button[aria-pressed="true"] { border-color: var(--paper); background: var(--paper); color: var(--ink); }
@@ -678,3 +682,7 @@
 .mfm-bar.is-eyes { margin-bottom: calc(var(--u) * 14); min-height: max(44px, calc(var(--u) * 64)); } .mfm-bar.is-eyes b { font: 700 1.2em/1 Consolas, monospace; letter-spacing: .14em; user-select: all; }
 .mfm-bar.is-eyes p { margin-left: auto; white-space: nowrap; } .mfm-verdict.is-watched h1 { font-size: min(calc(var(--u) * 84), 13vw); white-space: nowrap; }
 @media (max-aspect-ratio: 4/5) { .is-multi footer:has(> .is-eyes) { flex-flow: row wrap; justify-content: center; } .is-multi footer:has(> .is-eyes) > :is(.mfm-hand, .mfm-play, p) { flex: 1 0 100%; } }
+/* « Choisissez votre peuple »: the padlock of a people to open ; upright phone: one line for the title, the whole width for the button. */
+.mfm.is-choix .mfm-god .mfm-padlock { top: calc(var(--u) * 6); right: calc(var(--u) * 6); width: calc(var(--u) * 38); height: calc(var(--u) * 38); }
+@media (max-aspect-ratio: 4/5) { .mfm-choice h1 { font-size: calc(var(--u) * 36); } .mfm-choice footer { align-items: stretch; } .mfm-choice footer .mfm-set { align-self: center; min-height: 0; } .mfm-go .mfm-cap { max-width: none; } .mfm .mfm-god.is-soon b { font-size: calc(var(--u) * 44); line-height: 1; text-wrap: balance; } .mfm .mfm-god.is-soon small { font-size: calc(var(--u) * 34); } .mfm.is-choix .mfm-god .mfm-padlock { top: auto; bottom: 100%; right: 50%; width: calc(var(--u) * 80); height: calc(var(--u) * 80); transform: translate(50%, 12%); } }
+@media (max-height: 540px) and (min-aspect-ratio: 4/5) { .is-choix .mfm-cap { margin-bottom: 4px; font-size: 13px; } .is-choix .mfm-levels small { display: block; grid-column: 2; font-size: 0; } .is-choix .mfm-levels small strong { font-size: 12px; } }
