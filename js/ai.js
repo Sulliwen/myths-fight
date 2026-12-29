@@ -345,7 +345,7 @@ function aiKhemet(world, p, lvl) {
   const lit = [pes, crue, sek, osi].filter(i => p.toggles[i]).length;
   if (p.ai.castT > 0 || p.faveur < max * 0.6 || ((near || lit) && !spare) || lit > 1) return;
   p.ai.castT = lvl.castWait;
-  if (powerUnlocked(p, pes) && !p.toggles[pes]) {
+  if (powerUnlocked(p, pes) && !p.toggles[pes] && p.powerCd[pes] <= 0) {
     const R = powerDef(p, pes).radius, crowd = u => foes.filter(o => groundDist(o, u.x, LANE_Y) <= R).length;
     let best = null, n = 0; for (const u of foes) { const c = crowd(u); if (c > n) { n = c; best = u; } }
     if (n >= lvl.castMin) { toggleDivine(world, p, pes, best.x, LANE_Y); return; }

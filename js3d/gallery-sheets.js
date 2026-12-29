@@ -103,9 +103,9 @@ const GallerySheets = (function () {
     const at = (level, card, f) => { p.powerLvls[i] = level - 1; p.powerCards[i] = card; const v = f(); p.powerLvls[i] = 0; p.powerCards[i] = 1; return v; };
     const drain = () => num(toggleDrain(p, i)), cost = () => { const c = divineCost(p, i); return far ? num(c, 0) + ' – ' + num(c + far, 0) : num(c, 0); }, wait = () => num(divineCooldownVal(p, i), 0) + '\u00a0s';
     const rows = S.rows.concat([[tr('Prix du niveau, en or'), '–', ...[1, 2].map((l) => num(at(l, 1, () => powerUpCost(p, i))))]], toggle ? [[tr('Faveur par seconde'), ...L3.map((l) => at(l, 1, drain))]] : []);
-    const card = toggle ? [[tr('Faveur par seconde'), ...L3.map((c) => at(1, c, drain))]] : [[tr('Faveur'), ...L3.map((c) => at(1, c, cost))], [tr('Recharge'), ...L3.map((c) => at(1, c, wait))]];
+    const card = [toggle ? [tr('Faveur par seconde'), ...L3.map((c) => at(1, c, drain))] : [tr('Faveur'), ...L3.map((c) => at(1, c, cost))]].concat(d.cooldown ? [[tr('Recharge'), ...L3.map((c) => at(1, c, wait))]] : []);
     const line = wonderRanks(sky, wonderOf(sky, i)), n = line.indexOf(i), T = trialsOf(sky).find((t) => t.power === line[0]), god = T && godOf(T.id);
-    return stats([toggle ? [tr('Faveur par seconde'), at(1, 1, drain), 'game/favor'] : [tr('Faveur'), at(1, 1, cost), 'game/favor'], [tr('Recharge'), toggle ? tr('Aucune') : at(1, 1, wait), 'game/recharge']])
+    return stats([toggle ? [tr('Faveur par seconde'), at(1, 1, drain), 'game/favor'] : [tr('Faveur'), at(1, 1, cost), 'game/favor'], [tr('Recharge'), d.cooldown ? at(1, 1, wait) : tr('Aucune'), 'game/recharge']])
       + facts([[tr('Geste'), S.cast], [tr('Zone'), S.zone], [tr('Qui est touché'), S.who], [tr('Dégâts'), S.dmg]])
       + block(tr('Niveau du pouvoir'), levels(rows)) + say(S.notes || []) + block(tr('Niveau de la carte'), levels(card)) + say([tr('La carte monte de niveau quand vous la jouez, d\'une partie à l\'autre.')])
       + (god ? block(tr('Origine'), say([fill(n ? tr('Gagné avec {1}, dans le défi de ce dieu : {0}.') : tr('Gagné dans le défi de ce dieu : {0}.'), god, F.powers[line[0]].nom)].concat(n ? [fill(tr('Sa carte se pose sur celle de ce pouvoir, et la remplace : {0}.'), F.powers[line[n - 1]].nom)] : []))) : '');

@@ -238,7 +238,7 @@ const HUD3D = (function () {
         tr('Étirez la souris à l’opposé de la cible, puis relâchez'), tr('Un second clic le rappelle. Il frappe à l’aller et au retour.'),
         tr('Planté, il foudroie autour de lui') + ' : ' + Math.max(1, Math.round(dmg * CFG.thorchain.sparkFrac)) + ' ' + tr('magique') + ' ' + tr('toutes les 0,2 à 1 s'),
         fill(tr('Cette foudre saute d’ennemi en ennemi, jusqu’à {0} fois'), CFG.thorchain.jumps));
-    } else out.push(...strikeText(pw, lvl), ...does, toggle ? tr('Drain') + ' : ' + powerDrain(p, i) + ' ' + tr('Faveur') + '/s' : tr('Recharge') + wait + '  ·  ' + tr('Coût') + ' : ' + favour + ' ' + tr('Faveur'));
+    } else out.push(...strikeText(pw, lvl), ...does, toggle ? tr('Drain') + ' : ' + powerDrain(p, i) + ' ' + tr('Faveur') + '/s' + (pw.cooldown ? '  ·  ' + tr('Recharge') + wait : '') : tr('Recharge') + wait + '  ·  ' + tr('Coût') + ' : ' + favour + ' ' + tr('Faveur'));
     if (plain) return out.join('\n');
     if (!powerUnlocked(p, i)) out.push(tr('Verrouillé') + ' : ' + fill(tr('{0} or'), pw.unlock));
     else {
@@ -277,7 +277,7 @@ const HUD3D = (function () {
         const cell = b['p' + i] || b['e' + n]; if (!cell) return;
         put(cell, '.is-target', !!fits && fits.indexOf(n) >= 0); put(cell, '.is-aside', !!fits && fits.indexOf(n) < 0);
         if (i < 0) { put(cell, 'data-tip', tr('Emplacement libre') + '\n' + tr('Une carte de la pioche divine se pose ici')); return; }
-        const pw = powersOf(p)[i], el = cell, open = powerUnlocked(p, i), toggle = pw.mode === 'toggle', on = toggle && !!p.toggles[i], armed = MFUI.divineMode === i, cd = toggle ? 0 : p.powerCd[i], key = powerKey(i);
+        const pw = powersOf(p)[i], el = cell, open = powerUnlocked(p, i), toggle = pw.mode === 'toggle', on = toggle && !!p.toggles[i], armed = MFUI.divineMode === i, cd = p.powerCd[i], key = powerKey(i);
         const next = secondStep(world, p, i);   // running: the button plays its second step
         const ready = next ? !next.busy : open && (on || (p.faveur >= divineCost(p, i) && cd <= 0));
         put(el, '.is-ready', ready && !toggle); put(el, '.is-poor', open && !toggle && !next && cd <= 0 && !ready); put(el, '.is-wait', open && cd > 0 && !next && !armed); put(el, '.is-on', on || armed); put(el, 'aria-disabled', open && !ready && !armed ? 'true' : null);

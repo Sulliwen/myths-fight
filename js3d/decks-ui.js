@@ -142,7 +142,7 @@ const MFDeckUI = (function () {
   /* What a higher level of the card of a power, or one more copy of an artefact, brings (docs/18). */
   function moreHtml(c, faction) {
     const pw = c.kind === 'pouvoir' && FACTIONS[faction].powers[c.ref], cut = Math.round(CFG.cards.powerLevel * 100);
-    const say = pw ? fill(pw.mode === 'toggle' ? tr('Carte de niveau 2 : {0} % de Faveur en moins. De niveau 3 : {1} %.') : tr('Carte de niveau 2 : {0} % de Faveur et de recharge en moins. De niveau 3 : {1} %.'), cut, cut * 2)
+    const say = pw ? fill(pw.mode === 'toggle' && !pw.cooldown ? tr('Carte de niveau 2 : {0} % de Faveur en moins. De niveau 3 : {1} %.') : tr('Carte de niveau 2 : {0} % de Faveur et de recharge en moins. De niveau 3 : {1} %.'), cut, cut * 2)
       : FACTIONS[faction].lineages.filter((L) => canCarry(c.ref, L.creatureId)).length > 1 ? tr('Un exemplaire de plus équipe une autre lignée.') : tr('Une seule lignée peut le porter : un exemplaire de plus sert si sa demeure tombe.');
     return `<p>${esc(glue(say))}</p>`;
   }

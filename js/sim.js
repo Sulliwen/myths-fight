@@ -2007,20 +2007,27 @@ function raTargetPoint(world, p) {
   return best ? { x: best.x, y: best.y } : null;
 }
 
+/* A toggle goes out, whatever the reason: the player, no Favour left, the power lost. One with a `cooldown` (the Weighing) recharges before it can be lit again. */
+function putOut(p, idx) {
+  p.toggles[idx] = false;
+  if (powerDef(p, idx).cooldown && !costless(p)) p.powerCd[idx] = divineCooldownVal(p, idx);
+}
+
 /* Bascule d'un pouvoir mode:'toggle'. (x, y) = point visé, pour un pouvoir `targeted` seulement. Renvoie { ok, active, why? }.
- * Refuse l'ALLUMAGE si le pouvoir est verrouillé ou si la Faveur ne couvre pas ~1 s de drain
+ * Refuse l'ALLUMAGE si le pouvoir est verrouillé, en recharge (putOut) ou si la Faveur ne couvre pas ~1 s de drain
  * (sauf debug). L'extinction est toujours permise. L'UI lit ensuite p.toggles[idx]. */
 function toggleDivine(world, p, idx, x, y) {
   idx = idx | 0;
   const d = powerDef(p, idx);
   if (!d || d.mode !== 'toggle') return { ok: false, why: "Pouvoir non bascule" };
   if (p.toggles[idx]) {   // extinction libre
-    p.toggles[idx] = false;
+    putOut(p, idx);
     if (d.behavior === 'ra_burn') { p.raPhase = 'idle'; p.raPhaseT = 0; }
     return { ok: true, active: false };
   }
   if (!powerUnlocked(p, idx)) return { ok: false, active: false, why: 'Pouvoir verrouillé' };
   const dbg = costless(p);
+  if (!dbg && p.powerCd[idx] > 0) return { ok: false, active: false, why: 'Pouvoir en recharge' };
   if (!dbg && p.faveur < toggleFloor(p, idx)) return { ok: false, active: false, why: 'Pas assez de Faveur' };   // au moins ~1 s de drain
   const own = TWO_STEP[d.behavior];
   if (own && d.targeted && x == null) return { ok: false, active: false, why: 'Choisissez une cible' };
@@ -2040,13 +2047,13 @@ function updateToggles(world, p, dt) {
   for (let i = 0; i < powers.length; i++) {
     const d = powers[i];
     if (d.mode !== 'toggle' || !p.toggles[i]) continue;
-    if (!powerUnlocked(p, i)) { p.toggles[i] = false; continue; }   // pouvoir redevenu indisponible (ex. perte) → coupe proprement
+    if (!powerUnlocked(p, i)) { putOut(p, i); continue; }   // pouvoir redevenu indisponible (ex. perte) → coupe proprement
     if (d.behavior === 'ra_burn') { raTick(world, p, i, dt, dbg); continue; }   // Rê : drain conditionnel géré dans raTick
     // Autres bascules (ex. Osiris) : drain de Faveur continu tant qu'actif, auto-coupure à 0.
     if (!dbg) {
       p.faveur -= toggleDrain(p, i) * dt;
       if (p.faveur <= 0) {   // auto-désactivation
-        p.faveur = 0; p.toggles[i] = false;
+        p.faveur = 0; putOut(p, i);
         for (const o of world.powers) if (o.side === p.side && o.seat === p.seat && o.kind === d.behavior && !o.closed) o.starved = true;
         continue;
       }
