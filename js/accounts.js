@@ -6,7 +6,7 @@
  * Loaded after js/gifts.js, and before js/progress.js and the others, which may rewrite an old save as they read it: `untouched` remembers that nothing was played since.
  * ===================================================================== */
 const MFAccount = (function () {
-  const KEY = 'mythfight_account', PARTS = { progress: 'mythfight_progress', collection: 'mythfight_collection', decks: 'mythfight_decks', quests: 'mythfight_quests', stakes: 'mythfight_stakes', profile: 'mythfight_profile' };
+  const KEY = 'mythfight_account', PARTS = { progress: 'mythfight_progress', collection: 'mythfight_collection', decks: 'mythfight_decks', quests: 'mythfight_quests', stakes: 'mythfight_stakes', profile: 'mythfight_profile', mutes: 'mythfight_mutes' };
   const EVERY = 10000, PATIENCE = 12000, ROUNDS = 600000;   // ms between two looks at the progress ; ms before giving up on an answer ; rounds of PBKDF2
   let server = '', acc = read();   // { name, token ('' : signed out by the server), face, faced: the icon of the player and when it changed (js/faces.js), rev, sum: what the server has, tries: sums sent without an answer, stamp: changes when the progress is replaced }
   let two = null, busy = false, ask = true, offline = false, idle = () => true, heard = () => {};   // two: the other progress, while the player chooses ; ask: see if another device has saved

@@ -3575,11 +3575,11 @@ const Sound = (function () {
     return tk.root * SEMI(tk.scale[d] + 12 * o);
   }
   const ROOMS = ['menu', 'decks', 'temple', 'delphes', 'uppsala'], left = {};   // menus, cards room, temple, Delphi and Uppsala: where their music was left, { i, t }, so that going from one to the other does not start it over
-  let mus = null, ducked = false, hushed = false;     // piste courante : { name, kind:'proc'|'file', gain, ... }
+  let mus = null, ducked = false, hushed = false, talking = false;     // piste courante : { name, kind:'proc'|'file', gain, ... }
 
   function applyMusVol() {
     if (!musBus) return;
-    const target = muted || hushed ? 0 : (ducked ? MUSIC_VOL * 0.4 : MUSIC_VOL);
+    const target = muted || hushed ? 0 : (ducked ? MUSIC_VOL * 0.4 : MUSIC_VOL) * (talking ? 0.35 : 1);
     musBus.gain.setTargetAtTime(target, now(), 0.15);
   }
   /* The themes of a match all begin 5 to 9 dB under their own average: they are lifted at first, then brought back as they grow. À équilibrer. */
@@ -3702,6 +3702,7 @@ const Sound = (function () {
     isMuted: function () { return muted; },
     setVolume: setVolume,
     hush: function (on) { hushed = !!on; applyMusVol(); },   // silences the music only, whatever the settings
+    talk: function (on) { if (talking === !!on) return; talking = !!on; if (ac) applyMusVol(); },   // a voice call: the music steps back (à équilibrer)
     getVolume: function () { return vol; },
     musicFor: musicFor,
     // Rejoue immédiatement la musique de menu (après changement de thème dans Options).

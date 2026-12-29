@@ -622,6 +622,7 @@ const MFMenu = (function () {
     else if (name.startsWith('codex-')) { if (CodexUI.act(name, id, ui)) redraw(); }
     else if (name.startsWith('adm-')) { if (name === 'adm-open') ui.mode = 'admin'; if (AdminUI.act(name, id)) redraw(); }
     else if (name.startsWith('emp-')) { if (name === 'emp-open') { EmpyreanUI.open(ui.mode); ui.mode = 'empyree'; } else EmpyreanUI.act(name); }
+    else if (name.startsWith('tk-')) TalksUI.act(name, id);   // js3d/talks-ui.js
     else if (name.startsWith('fr-')) { if (name === 'fr-open') { FriendsUI.open(ui.mode); ui.mode = 'amis'; } else FriendsUI.act(name, id, ui.mode === 'multi' ? warKind : ''); }
     else if (name.startsWith('acc-')) AccountUI.act(name, id, el);
     else if (name === 'options') { ui.optionsFrom = ui.mode === 'pause' ? 'pause' : 'menu'; ui.mode = 'options'; }

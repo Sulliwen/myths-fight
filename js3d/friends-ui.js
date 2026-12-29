@@ -25,7 +25,7 @@ const FriendsUI = (function () {
     const c = code && MFFriends.get().called.find((o) => o.name === f.name && o.code === code), going = queue.indexOf(f.name) >= 0;
     if (keep && sure === f.name) return row(f, fill(tr('Retirer {0} de vos amis ?'), f.name), key('fr-remove', f.name, tr('Retirer'), CHECK, 'is-bad') + key('fr-keep', f.name, tr('Garder'), CROSS), 'is-sure');
     const can = code || MFProgress.unlocked('multi'), call = !can ? '' : c || going ? '' : key('fr-invite', f.name, fill(tr('Inviter {0}'), f.name), SEND, 'is-go');
-    return row(f, c && c.no ? tr('Pas disponible') : c || going ? tr('Invitation envoyée') : there(f), call + (keep ? key('fr-ask', f.name, fill(tr('Retirer {0}'), f.name), CROSS) : ''), f.on ? 'is-' + f.on : '');
+    return row(f, c && c.no ? tr('Pas disponible') : c || going ? tr('Invitation envoyée') : there(f), (keep ? TalksUI.keys(f) : '') + call + (keep ? key('fr-ask', f.name, fill(tr('Retirer {0}'), f.name), CROSS) : ''), f.on ? 'is-' + f.on : '');
   }
   const list = (html) => `<ul class="mfo-list" tabindex="0">${html}</ul>`;
   const waits = () => `<p role="status">${esc(MFFriends.failed() ? tr('Impossible de joindre le serveur.') : tr('Chargement…'))}</p>`;
@@ -100,7 +100,7 @@ const FriendsUI = (function () {
     box.innerHTML = `${MFFaces.img(MFFriends.face(f))}<p><b>${esc(invites(c))}</b>${inGame() ? `<small>${esc(tr('Votre partie en cours s’arrêtera si vous jouez avec cet ami.'))}</small>` : ''}</p><button type="button" class="mfo-join" data-yes="1">${esc(tr('Rejoindre'))}</button><button type="button" class="mfo-key" title="${esc(tr('Pas maintenant'))}" aria-label="${esc(tr('Pas maintenant'))}">${CROSS}</button>`;
   }
   const NAME = document.title;
-  const title = () => { const c = document.hidden && MFFriends.get().calls[0]; document.title = c ? invites(c) + ' · ' + NAME : NAME; };   // seen on the tab, from another one
+  const title = () => { const c = document.hidden && MFFriends.get().calls[0], t = c ? invites(c) : document.hidden ? TalksUI.title() : '', now = t ? t + ' · ' + NAME : NAME; if (document.title !== now) document.title = now; };   // seen on the tab, from another one
 
   return {
     init: function () {
@@ -118,7 +118,7 @@ const FriendsUI = (function () {
       call();
     },
     open: function (mode) { from = mode === 'multi' ? mode : 'menu'; said = ''; sure = ''; MFFriends.look(); }, from: () => from,
-    state: state,
+    state: state, retitle: title,
     lobby: () => (MFAccount.available() ? `<section class="mfm-panel mfo-panel"><h2>${esc(tr('Inviter un ami'))}</h2>${part('lobby')}</section>` : ''),
     /* `full`: every place is taken. */
     pick: (full) => (full || !MFFriends.available() ? '' : part('pick')),
@@ -136,7 +136,7 @@ const FriendsUI = (function () {
       if (!name) return head.replace('class="mff"', 'class="mff is-alone"') + `<section class="mfm-panel">${PARTS.lobby()}</section></main></div>`;
       return head + `<section class="mfm-panel mfo-ask"><h2>${esc(tr('Ajouter un ami'))}</h2><form class="mfo-add" novalidate><label for="mfo-name">${esc(tr('Son nom de joueur'))}</label><div><input type="text" id="mfo-name" data-act="fr-name" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(typed)}"><button class="mfm-play" title="${esc(tr('Envoyer la demande'))}" aria-label="${esc(tr('Envoyer la demande'))}">${PLUS}</button></div></form>${part('said')}`
         + `<p>${fill(esc(tr('Votre nom à lui donner : {0}')), `<b class="mfo-me">${esc(name)}</b>`)}</p>${part('asks')}<p class="is-hint">${esc(tr('Vos amis voient votre nom, votre icône, et si vous êtes en ligne ou en partie.'))}</p></section>`
-        + `<section class="mfm-panel mfo-pals-box"><h2>${esc(tr('Vos amis'))}</h2>${part('pals')}</section></main></div>`;
+        + `<section class="mfm-panel mfo-pals-box"><h2>${esc(tr('Vos amis'))}${TalksUI.head()}</h2>${part('pals')}</section></main></div>`;
     },
   };
 })();
