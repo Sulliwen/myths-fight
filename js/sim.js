@@ -67,7 +67,7 @@ function inBuildZone(side, x, y, type, world) {
 }
 function canPlaceBuilding(world, p, type, x, y, facing) {
   if (p.guest) return ALLY_ROAD;
-  if (!inBuildZone(p.side, x, y, type, world) || (world.strip && y < LANE_Y - CFG.separation.laneHalf)) return { ok: false, why: 'Hors de ta zone' };
+  if (!inBuildZone(p.side, x, y, type, world)) return { ok: false, why: 'Hors de ta zone' };
   // une tour posée entre les deux zones (sur la route) ne doit pas entrer dans le Sanctuaire
   if (!inBuildZone(p.side, x, y) && Math.abs(x - p.sanctuaire.x) < CFG.tower.sancClearX) return { ok: false, why: 'Trop proche du Sanctuaire' };
   const span = buildingSpan(facing);

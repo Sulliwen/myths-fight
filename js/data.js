@@ -215,6 +215,8 @@ const MFSettings = (function () {
     menuStyle: 'cartes',    // look du menu principal : 'cartes' ou 'fresque' (js/menu-ui.js, docs/07)
     gorgonHush: false,      // le cri des Gorgones est coupé, des deux camps (icône dans la fiche de leur Antre, docs/07) : le son seul, jamais l'effet
     harmonyTold: false,     // le joueur a déjà posé un fragment : plus de rappel en début de partie (docs/01)
+    mapSize: 1,             // taille de la petite carte (js3d/war-ui.js, docs/06)
+    mapFold: true,          // petite carte repliée : seule sa barre se voit, jusqu'à ce que le joueur la déplie
     hudStyle: 'cartes',     // HUD de la 3D : 'cartes' ou 'bandeau' (js3d/hud-ui.js, docs/07)
     cursor: 'doree',        // curseur sur le champ de bataille, choisi dans les Options (js3d/cursors3d.js, docs/07)
     graphics: 'auto',       // qualité des graphismes 3D : 'auto' (pas encore choisie par le joueur), 'legere', 'moyenne' ou 'haute' (js3d/graphics3d.js, docs/07)
@@ -2292,7 +2294,13 @@ function aimAt(ui, x, y) {
   const dx = (x - ui.aim.x) / BUILD_MIN_DX, dy = (y - ui.aim.y) / BUILD_MIN_DY;
   if (Math.hypot(dx, dy) >= AIM_MIN) ui.facing = Math.atan2(dy, dx);
 }
-function buildZonesFor(side, defId, world) { return BUILDING_DEFS[defId] && BUILDING_DEFS[defId].type === 'tower' ? towerZones(side, world) : BUILD_ZONE[side]; }
+/* `world.strip` (js/war.js): only the outer side of the road is built on, road included for a tower. */
+const STRIP_ZONE = {};
+function buildZonesFor(side, defId, world) {
+  const tower = !!BUILDING_DEFS[defId] && BUILDING_DEFS[defId].type === 'tower', all = tower ? towerZones(side, world) : BUILD_ZONE[side]; if (!world || !world.strip) return all;
+  const key = side + (tower ? '+' : '');
+  return STRIP_ZONE[key] || (STRIP_ZONE[key] = all.filter((z) => z.y1 > LANE_Y).map((z) => Object.assign({}, z, { y0: Math.max(z.y0, LANE_Y - CFG.separation.laneHalf) })));
+}
 
 /* --- Modes de jeu (docs/06). `available: false` = à venir. --- */
 const GAME_MODES = [

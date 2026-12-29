@@ -40,6 +40,8 @@ const Cards3D = (function () {
   const busy = () => !!grab;
   const kindOf = (card) => CARD_KINDS[card.kind];
   const rankOf = (card) => (hasRank(card) ? card.rank || 1 : 0);
+  /* Why a card cannot be played now, or null. Several roads: another road of the player may take it, even if the one in focus does not. */
+  const stuck = (card) => { const why = cardBlocked(world, player(), card); return why && War3D.mine().some((o) => o.world !== world && !cardBlocked(o.world, o.view, card)) ? null : why; };
   const ease = (k, dt) => 1 - Math.exp(-k * dt);
 
   /* --- Card faces (canvas, js3d/card-face.js): the same picture serves the HUD and the ground --- */
@@ -180,7 +182,7 @@ const Cards3D = (function () {
   }
   /* Takes a card with a click or a key [1-7]: the next click plays it. */
   function hold(card) {
-    const why = cardBlocked(world, player(), card);
+    const why = stuck(card);
     start(card, 'held');
     if (why) refuse(tr(why)); else { toPlace(card); Sound.select(); }   // cannot be played now: it can still be burnt
   }
@@ -191,7 +193,7 @@ const Cards3D = (function () {
     if (!grab || grab.mode !== 'held' || MFUI.placing) return false;
     if (hitButtons(MFUI.mx, MFUI.my)) return true;
     aim(); if (!grab) return true;
-    const why = cardBlocked(world, player(), grabbed()); if (why) { cancel(); refuse(tr(why)); return true; }   // back to the hand
+    const why = stuck(grabbed()); if (why) { cancel(); refuse(tr(why)); return true; }   // back to the hand
     if (grab.target) drop(); else refuse(tr('Choisissez une cible'));
     return true;
   }
@@ -226,7 +228,7 @@ const Cards3D = (function () {
       const done = (r) => { if (r.ok) { pos.delete(card.uid); if (g.spot) Sound.build(); else if (!r.sway) Sound.evolve(r.b && r.b.rankNum); } else refuse(tr(r.why)); };
       if (card.fan) order({ k: 'build', ref: card.ref, x: g.spot.x, y: g.spot.y, facing: g.facing }, done);
       else sendCard(g.spot ? { k: 'card', uid: card.uid, x: g.spot.x, y: g.spot.y, facing: g.facing } : { k: 'card', uid: card.uid, b: g.target.type ? g.target.id : null }, done);
-    } else if (MFUI.my < layout.H - layout.ch) { const why = cardBlocked(world, p, card); refuse(why ? tr(why) : kindOf(card).target === 'sol' ? tr('Emplacement invalide') : tr('Choisissez une cible')); }
+    } else if (MFUI.my < layout.H - layout.ch) { const why = stuck(card); refuse(why ? tr(why) : kindOf(card).target === 'sol' ? tr('Emplacement invalide') : tr('Choisissez une cible')); }
     if (q) { q.x = MFUI.mx; q.y = MFUI.my; }   // the card flies back to the hand from where it was released
   }
   function cancel() { unread(); if (!grab) return false; const placing = MFUI.placing; grab = null; if (placing) cancelPlacing(); hideGhost(); return true; }
@@ -241,6 +243,7 @@ const Cards3D = (function () {
   /* --- Aim: what the grabbed card would be played on --- */
   function aim() {
     const card = grabbed(); if (!card) { grab = null; return; }
+    if (grab.mode !== 'press') War3D.point();   // the road under the pointer, if it is another one of mine
     grab.ground = null; grab.spot = null; grab.target = null; grab.over = grab.mode !== 'press' && !MFUI.aim && inBurn(MFUI.mx, MFUI.my);
     if (grab.over || cardBlocked(world, player(), card)) return;
     if (!floats() || (layout && MFUI.my > layout.H - HAND_PX && !MFUI.aim)) return;   // back over the hand, or over a panel
@@ -363,12 +366,12 @@ const Cards3D = (function () {
       plate.scale.setScalar(card.fan ? FAN_PLATE : 1); plate.position.set(wx(at.x), 0.16 + (1 - grab.stick) * 2.2, wz(at.y) + low); plate.material.opacity = Math.min(1, grab.stick * 1.3);
     }
     let n = 0;
-    if (card && grab.mode !== 'press' && kindOf(card).target !== 'sol' && !cardBlocked(world, player(), card)) {
-      const pulse = 0.55 + 0.35 * Math.sin(gt * 6);
-      for (const e of kindOf(card).target === 'batiment' ? cardTargets(world, player(), card) : [player().sanctuaire]) {
+    if (card && grab.mode !== 'press' && kindOf(card).target !== 'sol' && !stuck(card)) {
+      const pulse = 0.55 + 0.35 * Math.sin(gt * 6), onHomes = kindOf(card).target === 'batiment', lots = onHomes && War3D.on() ? War3D.mine() : [{ world: world, view: player(), x: 0, z: 0, a: 0 }];   // several roads: on each of mine
+      for (const o of lots) for (const e of !onHomes ? [player().sanctuaire] : cardBlocked(o.world, o.view, card) ? [] : cardTargets(o.world, o.view, card)) {
         if (!rings[n]) { const m = new THREE.Mesh(new THREE.RingGeometry(2.35, 2.75, 40), light('#ffd24a', 1)); m.rotation.x = -Math.PI / 2; m.renderOrder = 4; scene.add(m); rings.push(m); }
         rings[n].material.color.set(card.kind === 'influence' ? CardFace.KINDS[CardFace.kindOf(card)].mid : '#ffd24a');
-        const r = rings[n++], hot = grab.target === e; r.visible = true; r.material.opacity = hot ? 1 : pulse; r.scale.setScalar((hot ? 1.12 : 1) * (e.kind === 'sanctuaire' ? 2.6 : 1)); r.position.set(wx(e.x), 0.15, wz(e.y));
+        const r = rings[n++], hot = grab.target === e; r.visible = true; r.material.opacity = hot ? 1 : pulse; r.scale.setScalar((hot ? 1.12 : 1) * (e.kind === 'sanctuaire' ? 2.6 : 1)); const x = wx(e.x), z = wz(e.y), c = Math.cos(o.a), s = Math.sin(o.a); r.position.set(o.x + x * c + z * s, 0.15, o.z + z * c - x * s);
       }
     }
     hideRings(n);
@@ -485,16 +488,16 @@ const Cards3D = (function () {
       const ty = hot ? H - L.ch * 1.55 / 2 - 8 : slot.y - (up ? L.ch * 0.3 : 0);
       q.x += (slot.x - q.x) * k; q.y += (ty - q.y) * k; q.s += (s - q.s) * k; q.a = 1; q.r = hot ? 0 : slot.r;
       if (hot) { hovered = card; return; }
-      paint(g, card, q, blockedIcon(cardBlocked(world, p, card)));
+      paint(g, card, q, blockedIcon(stuck(card)));
     });
     if (hovered) {
-      const why = cardBlocked(world, p, hovered), q = pos.get(hovered.uid); paint(g, hovered, q, blockedIcon(why), true);
+      const why = stuck(hovered), q = pos.get(hovered.uid); paint(g, hovered, q, blockedIcon(why), true);
       const say = why ? tr(why) : tr('Glisser pour jouer'), size = L.narrow ? 10 : 13; g.font = 'bold ' + Math.round(size * 1.15) + 'px ' + HUD_FONT; const mid = g.measureText(say).width / 2 + 8;
       T(g, say, Math.max(mid, Math.min(L.W - mid, q.x)), q.y - L.ch * q.s / 2 - 10, why ? '#ffb0a0' : '#ffe39a', 'center', size);
     }
     drawBurn(g, L, dt);
     if (dragged) drawDragged(g, dragged, dt, L); else if (grab) grab.stick = 0;
-    if (grab && grab.mode === 'held' && !MFUI.placing && !grab.target && !grab.over && dragged && !cardBlocked(world, p, dragged)) { const q = pos.get(dragged.uid); T(g, tr('Choisissez une cible'), q.x, q.y - L.ch * q.s / 2 - 10, '#ffd24a', 'center', 13); }
+    if (grab && grab.mode === 'held' && !MFUI.placing && !grab.target && !grab.over && dragged && !stuck(dragged)) { const q = pos.get(dragged.uid); T(g, tr('Choisissez une cible'), q.x, q.y - L.ch * q.s / 2 - 10, '#ffd24a', 'center', 13); }
   }
   /* The card taken from the HUD: only what follows the pointer, the others are HTML. */
   function drawFan(g) {
@@ -530,12 +533,12 @@ const Cards3D = (function () {
     if (grab.over) { const m = FateWheel.middle(L.burn); tx += (m.x - tx) * 0.65; ty += (m.y - ty) * 0.65; }   // drawn in, and small: the ribbon stays readable
     const px = q.x; q.x += (tx - q.x) * ease(30, dt); q.y += (ty - q.y) * ease(30, dt); q.s += ((grab.over ? (L.narrow ? 0.62 : 0.46) : 1.12 - 0.5 * s) - q.s) * ease(16, dt); q.a = Math.max(0, 1 - s * 1.35);
     q.r = Math.max(-0.35, Math.min(0.35, (q.x - px) * 0.02));   // leans with the movement
-    const why = cardBlocked(world, player(), card);
+    const why = stuck(card);
     if (q.a > 0.02) paint(g, card, q, grab.over ? '' : blockedIcon(why));
     q.a = 1;
     if (why && !grab.over) T(g, tr(why), q.x, q.y - L.ch * q.s / 2 - 10, '#ffb0a0', 'center', 13);
     else if (!held && kindOf(card).target === 'sol' && !grab.over && !MFEnv.compact) T(g, tr('molette = orienter'), MFUI.mx, L.H - (card.fan ? 96 : 58), '#9fe0ff', 'center', 13, 'normal');
   }
 
-  return { PLATE: { w: PLATE_W, d: PLATE_D }, active, busy, rect, readKey, read, face, faceOf, preload, choosePile, otherPile, take, down, move, up, tap, hold, holdIndex, place, spot, cancel, leave: () => { cancel(); pos.clear(); hoverUid = 0; }, toss, wheel, updateAim, sync, draw, drawFan, reset, state: () => grab, holds: () => !!gone || (!!grab && !grab.fan && grab.mode !== 'press') };
+  return { stuck, PLATE: { w: PLATE_W, d: PLATE_D }, active, busy, rect, readKey, read, face, faceOf, preload, choosePile, otherPile, take, down, move, up, tap, hold, holdIndex, place, spot, cancel, leave: () => { cancel(); pos.clear(); hoverUid = 0; }, toss, wheel, updateAim, sync, draw, drawFan, reset, state: () => grab, holds: () => !!gone || (!!grab && !grab.fan && grab.mode !== 'press') };
 })();

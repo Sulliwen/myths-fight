@@ -393,7 +393,7 @@ const HUD3D = (function () {
       return wrap(heading(name, [esc(rankLabel(e.rankNum) + ' · ' + made), esc(tr('PV') + ' ' + num(e.maxHp)) + (tower ? '' : '  ·  ' + flow(e.income))]) + cardSheet.lay(where) + cells + (can.length ? cardSheet.does(can) : '') + (tower ? '' : relicsOf(e).length ? relicNote(relicsOf(e)) : ''));
     },
     live: (b, c) => {
-      const f = Cards3D.face(c), why = cardBlocked(world, player(), c); if (b.face.firstChild !== f) b.face.replaceChildren(f);   // drawn again once its picture is loaded
+      const f = Cards3D.face(c), why = Cards3D.stuck(c); if (b.face.firstChild !== f) b.face.replaceChildren(f);   // drawn again once its picture is loaded
       put(b.why, 'text', why ? tr(why) : ''); put(b.lay, '.is-no', !!why); fitCard();
     },
   };
@@ -428,7 +428,7 @@ const HUD3D = (function () {
     const e = MFUI.selected; if (!e) { sidedFor = null; unfolded = false; return; }
     if (sidedFor === e) return; sidedFor = e;
     const u = Math.max(0.78, Math.min(window.innerWidth / 1600, window.innerHeight / 900)), at = project(e.x, e.y, 0);
-    put(root, '.is-left', !MFPanels.moved(parts.sheet.box) && !document.body.classList.contains('is-lesson') && at.x > window.innerWidth - 440 * u);   // 24 of margin, 292 of column, 52 of buttons, and half a building
+    put(root, '.is-left', !MFPanels.moved(parts.sheet.box) && !document.body.classList.contains('is-lesson') && at.x > window.innerWidth - 440 * u - Math.max(0, beside));   // 24 of margin, 292 of column, 52 of buttons, and half a building
   }
   const sheet = {
     key: () => {
@@ -512,7 +512,7 @@ const HUD3D = (function () {
 
   /* --- Parts and frame loop --- */
   const parts = { duel, roads: WarUI.map, tools, aside, gold, homes, slots, faith, choice: DivineUI.fan, sheet, lore, tree: LineageUI.hud, book: LineageUI.book, lab: WorkshopUI.panel, labsheet: WorkshopUI.sheet, labtime: WorkshopUI.time };
-  const LAB = ['lab', 'labsheet', 'labtime'], NOT_LAB = ['aside', 'gold', 'homes', 'slots', 'faith', 'choice', 'sheet', 'lore', 'tree', 'book'];   // the mode « Rééquilibrage » (js3d/workshop-ui.js) has its own panels
+  const LAB = ['lab', 'labsheet', 'labtime'], NOT_LAB = ['roads', 'aside', 'gold', 'homes', 'slots', 'faith', 'choice', 'sheet', 'lore', 'tree', 'book'];   // the mode « Rééquilibrage » (js3d/workshop-ui.js) has its own panels
   function refresh() {
     const lab = WorkshopUI.on(); Cards3D.preload(); if (!lab) pickSide(); put(root, '.is-folded', !lab && !Cards3D.read() && isFolded(kindOf()));
     for (const n in parts) {
@@ -551,11 +551,13 @@ const HUD3D = (function () {
     if (tipOwner && !els.tip.hidden) { if (tipOwner.isConnected) fillTip(); else hideTip(); }
   }
   // Tells the camera which edges are covered, and the panels how much room the hand of cards takes (docs/18).
-  let measured = '';
+  let measured = '', beside = -1;
   function layout(p) {
     const W = window.innerWidth, H = window.innerHeight, us = hudScale(), lw = W / us;
     const hand = !p.cards ? 0 : (lw < 700 ? 108 : Math.max(151, Math.max(82, Math.min(112, lw * 0.075)) * 1.5 + 6)) * us;
     put(root, '--hand', Math.round(hand) + 'px'); put(root, '--piles', Math.round((lw < 700 ? 88 : 160) * us) + 'px'); put(root, '--rest', Math.round((lw < 700 ? 86 : 138) * us) + 'px');
+    const m = parts.roads.box, aside = m.hidden || MFPanels.moved(m) ? 0 : m.offsetWidth + Math.round(8 * us);   // the sheets open beside the small map, not on it
+    if (aside !== beside) { beside = aside; put(root, '--map', aside + 'px'); MFPanels.all(); }
     const key = [W, H, dress].join('|'); if (key === measured) return;
     const top = parts.duel.box.getBoundingClientRect().bottom, dock = WorkshopUI.on() ? H : p.cards ? H - 150 * us : style() === 'cartes' ? parts.slots.box.getBoundingClientRect().top + 20 : els.dock.getBoundingClientRect().top;
     if (MFUI.selected || MFUI.placing) return;   // measured at rest, so that selecting never moves the view
@@ -614,7 +616,7 @@ const HUD3D = (function () {
       if (powerUnlocked(p, +id)) tryDivineMode(+id); else { cancelPlacing(); MFUI.divineMode = null; MFUI.abilityMode = null; setSelection(MFUI, [p.sanctuaire]); Sound.select(); }
     }
     else if (name === 'divine') DivineUI.toggle();
-    else if (name === 'road') WarUI.go(+id); else if (name === 'camp') WarUI.goCamp(+id);
+    else if (name === 'road') WarUI.go(+id); else if (name === 'camp') WarUI.goCamp(+id); else if (name === 'map-size') WarUI.grow(+id); else if (name === 'map-fold') WarUI.fold();
     else if (name === 'send') WarUI.send(+id);
     else if (name === 'skill') LineageUI.pick(id);
     else if (name === 'skills') LineageUI.fold(id);

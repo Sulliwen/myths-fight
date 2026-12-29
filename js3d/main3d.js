@@ -255,7 +255,7 @@ function handlePrimaryTap(dbl) {
   if (Cards3D.tap()) return;   // carte de rang ou de pouvoir en main → jouée sur la cible
   if (MFUI.placing) {
     if (hitButtons(MFUI.mx, MFUI.my)) return;          // tap palette = change de bâtiment
-    const g = Cards3D.spot() || pickGround(MFUI.nx, MFUI.ny);   // carte tenue : l'aimant choisit l'emplacement
+    War3D.point(); const g = Cards3D.spot() || pickGround(MFUI.nx, MFUI.ny);   // carte tenue : l'aimant choisit l'emplacement
     if (g) beginPlacement(g.x, g.y);                   // construit au relâchement (commitPlacement)
     return;
   }
@@ -269,14 +269,15 @@ function handlePrimaryTap(dbl) {
   }
   if (MFUI.divineMode !== null) {
     if (hitButtons(MFUI.mx, MFUI.my) || pullMode()) return;
-    const g = pickGround(MFUI.nx, MFUI.ny);
+    War3D.point(); const g = pickGround(MFUI.nx, MFUI.ny);
     if (g && !Tutorial.refuses('cast', g)) { const i = MFUI.divineMode; order({ k: 'cast', i: i, x: g.x, y: g.y }, (r) => { if (r.ok) { if (r.behavior !== 'foudre' && r.behavior !== 'orage') Sound.cast(powerDef(player(), i).behavior); const more = secondStep(world, player(), i); if (!(more && more.placing) && !WorkshopUI.keepsAim()) { if (MFUI.divineMode === i) MFUI.divineMode = null; } if (r.behavior === 'tandava') toast(tr('Cliquez quand le cercle clair touche les flammes')); } else refuse(tr(r.why)); }); }
     return;
   }
   if (dbl) { doubleTapSelect(MFUI, world); Sound.select(); return; }
   if (hitButtons(MFUI.mx, MFUI.my)) return;
   MFUI.buildMenu = false;   // éventail de cartes : rabattu
-  tapSelect(MFUI, pickEntity(MFUI.nx, MFUI.ny), MFUI.mx, MFUI.my, performance.now());
+  let e = pickEntity(MFUI.nx, MFUI.ny); if (!e && War3D.on()) { War3D.point(true); e = pickEntity(MFUI.nx, MFUI.ny); }   // something on another road
+  tapSelect(MFUI, e, MFUI.mx, MFUI.my, performance.now());
 }
 
 /* ---------- Souris (desktop) ---------- */
@@ -412,7 +413,7 @@ function startTouchHold(t) {
     tHoldTimer = 0;
     if (tMoved || !tStart) return;          // a glissé entre-temps → ce n'était pas un appui maintenu
     touchPt(t);                              // pose le curseur logique sous le doigt → registerButton détecte le survol
-    if (MFUI.placing && !buttonAt(MFUI.mx, MFUI.my)) { const g = Cards3D.spot() || pickGround(MFUI.nx, MFUI.ny); if (g) beginPlacement(g.x, g.y); tHeld = true; return; }   // pose : maintenir puis glisser oriente
+    if (MFUI.placing && !buttonAt(MFUI.mx, MFUI.my)) { War3D.point(); const g = Cards3D.spot() || pickGround(MFUI.nx, MFUI.ny); if (g) beginPlacement(g.x, g.y); tHeld = true; return; }   // pose : maintenir puis glisser oriente
     MFUI.touchHold = true;                   // affiche le tooltip immédiatement (court-circuite le délai de survol)
     tHeld = true;                            // le relâchement suivant ne déclenchera pas l'action (cf. touchend)
   }, LONG_PRESS_MS);
@@ -1289,6 +1290,7 @@ function drawSelMarker(g, e) {
 /* --- Placement : positionne le bâtiment fantôme sous le curseur --- */
 function updatePlacement3D() {
   if (WorkshopUI.ghost()) return;
+  if (MFUI.mode === 'play' && (MFUI.placing || MFUI.divineMode !== null)) War3D.point();
   if (Cards3D.updateAim()) return;   // une carte tenue ou glissée pilote le fantôme et le curseur
   if (MFUI.mode === 'play' && MFUI.placing && (!MFUI.overHud || MFUI.aim)) {
     setGhost(MFUI.placing);
@@ -1489,7 +1491,7 @@ function draw(now) {
   if (MFUI.mode !== 'play' && MFUI.mode !== 'pause' && MFUI.mode !== 'over') { HUD3D.sync(); Tutorial.sync(); Trials3D.sync(); Oar3D.sync(); Judgement3D.sync(); MFMenu.sync(); DeckLesson.sync(dt); if (!MFMenu.asking()) LessonPlaces.draw(MFUI.mode, lap); return; }   // these menus are opaque: no scene to draw behind them
 
   LessonPlaces.draw('');
-  MFReport.stage(2); if (War3D.on()) War3D.sync(gt, sdt, dt); else syncScene(world, gt, sdt); Oar3D.scene(gt); Pails3D.scene(); Judgement3D.scene(gt);
+  MFReport.stage(2); if (War3D.on()) War3D.sync(gt, sdt, dt); else { War3D.drift(dt); syncScene(world, gt, sdt); } Oar3D.scene(gt); Pails3D.scene(); Judgement3D.scene(gt);
   Cards3D.sync(MFUI.mode === 'pause' && !net ? 0 : sdt); RecruitRim.sync(MFUI.mode === 'pause' && !net ? 0 : sdt);
   updatePlacement3D();
   MFReport.stage(3); Portrait3D.draw(dt); renderScene(); MFReport.stage(4);

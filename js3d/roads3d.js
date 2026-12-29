@@ -29,7 +29,7 @@ const War3D = (function () {
     lay(); back();
   }
   function stop() {
-    if (!war) return; war.hook = null;
+    glide = null; if (!war) return; war.hook = null;
     for (const c of list) { stage.remove(c.root); c.root.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); }
     war = me = null; list = []; roadMatrix = null; roadAside = false; MFUI.seat = null; use(first); scene = stage;
   }
@@ -42,23 +42,42 @@ const War3D = (function () {
 
   /* Another road in focus. The camera keeps looking at the same spot ; `go`: then it glides to the road, and to `x` along it when given. */
   function look(r, go, x) {
-    if (!war || !list[r]) return;
+    if (!war && go) { camYaw = wrap(camYaw); glide = { x: framedPanX(x || 0, zoom), z: 0, yaw: 0 }; }   // one road: only the camera moves
+    if (!war || !list[r]) return; camYaw = wrap(camYaw);
     if (r !== focus) {
       const a = list[focus].place, b = list[r].place, t = toMap(a, panX, panZ), q = toRoad(b, t.x, t.z);
-      camYaw = wrap(camYaw + a.a - b.a); panX = q.x; panZ = q.z; focus = r; lay(); back(); fitCamera();
+      camYaw = wrap(camYaw + a.a - b.a); panX = q.x; panZ = q.z; focus = r; lay(); back(); fitCamera(); placeCamera();
       const s = MFUI.selected; if (s && !war.roads[r].buildings.includes(s) && !war.roads[r].units.includes(s)) { MFUI.selected = null; MFUI.group = null; }
       MFUI.abilityMode = null; Harmony3D.cancel(); MFUI.aim = null; hideGhost(); if (raHand) raHand = null;
     }
     const v = me.views[r], turned = Math.abs(camYaw) > 0.4;
     glide = go ? { x: x != null ? framedPanX(x, zoom) : war.map.siege || war.map.double != null || turned ? framedPanX(v ? wx(v.sanctuaire.x) : 0, zoom) : panX, z: 0, yaw: 0 } : null;
   }
+  /* The roads this player builds on, still open: [{ r, world, view, x, z, a }], the last three being where the road lies, seen from the one in focus. */
+  const mine = () => (!war ? [] : me.held.filter((r) => !war.roads[r].shut).map((r) => { const g = list[r].root; return { r: r, world: war.roads[r], view: me.views[r], x: g.position.x, z: g.position.z, a: g.rotation.y }; }));
+  /* The road under the pointer takes the focus, and the view does not move: a card, a power or a click goes to any road in sight, not only to the one the camera hangs over.
+   * `all`: the roads of the others too (to look at what stands there) ; else those where this player may act. */
+  function point(all) {
+    if (!war || MFUI.aim || MFUI.pull || MFUI.overHud) return; const g = pickGround(MFUI.nx, MFUI.ny); if (!g) return;
+    const t = toMap(list[focus].place, wx(g.x), wz(g.y)), open = (r) => (all || me.views[r]) && !war.roads[r].shut, far = (r) => { const q = toRoad(list[r].place, t.x, t.z); return Math.hypot(Math.max(0, Math.abs(q.x) - SANCTUARY_PAN), q.z); };
+    let best = focus, bd = open(focus) ? far(focus) - 0.5 : Infinity; list.forEach((_, r) => { if (r === focus || !open(r)) return; const d = far(r); if (d < bd) { bd = d; best = r; } });
+    if (best === focus) return;
+    const way = glide, a = list[focus].place, b = list[best].place; look(best, false); list[best].root.updateMatrixWorld(true);   // read by pickEntity before the next image
+    if (way) { const m = toMap(a, way.x || 0, way.z), q = toRoad(b, m.x, m.z); glide = { x: way.x == null ? null : q.x, z: q.z, yaw: camYaw + wrap(way.yaw + a.a - b.a - camYaw) }; }   // a move under way goes on
+  }
+  /* What is selected keeps its road in focus as long as it is on the screen. */
+  function watched() { const s = MFUI.selected; if (!s || s.x == null) return false; const p = project(s.x, s.y, 1); return p.vis && p.x > 0 && p.x < VW && p.y > 0 && p.y < VH; }
   /* The road the camera hangs over takes the focus by itself. */
   function follow() {
-    if (glide || Harmony3D.busy() || MFUI.aim || MFUI.pull || MFUI.placing) return;
+    if (glide || Harmony3D.busy() || MFUI.aim || MFUI.pull || MFUI.placing || MFUI.divineMode !== null || Cards3D.busy() || watched()) return;
     const t = toMap(list[focus].place, panX, panZ), far = (c) => { const q = toRoad(c.place, t.x, t.z); return Math.hypot(Math.max(0, Math.abs(q.x) - SANCTUARY_PAN), q.z); };
     let best = focus, bd = far(list[focus]) - 2; list.forEach((c, r) => { const d = far(c); if (d < bd) { bd = d; best = r; } });
     if (best !== focus) look(best, false);
   }
+  /* The player moves the view while it glides: it stops going there, but a turn begun is always finished. */
+  function free() { if (glide) glide.x = null; }
+  /* The camera hangs over a spot of the map at once, turned as it is. */
+  function seek(X, Z) { free(); const q = war ? toRoad(list[focus].place, X, Z) : { x: X, z: Z }; panX = q.x; panZ = q.z; clampPan(); fitCamera(); }
   /* How far the camera may go: the whole map. */
   function clampView(maxX, maxZ) {
     const f = list[focus].place, t = toMap(f, panX, panZ);
@@ -75,12 +94,13 @@ const War3D = (function () {
     if (!war || !war.seats[s]) return; seat = s; me = war.seats[s]; MFUI.seat = s; list.forEach((c, r) => { const v = me.views[r]; c.side = v ? v.side : 'left'; }); back();
     if (go && !me.views[focus]) look(me.held[0], true);
   }
+  function drift(rdt) {
+    if (!glide) return; const k = 1 - Math.exp(-6 * rdt), far = glide.x == null ? 0 : Math.abs(glide.x - panX) + Math.abs(glide.z - panZ); if (glide.x != null) { panX += (glide.x - panX) * k; panZ += (glide.z - panZ) * k; } camYaw += (glide.yaw - camYaw) * k;
+    if (far + Math.abs(glide.yaw - camYaw) * 20 < 0.05) glide = null; fitCamera();
+  }
   /* Every road drawn, the one in focus last: it leaves its own objects in place for the rest of the image. */
   function sync(t, dt, rdt) {
-    if (glide) {
-      const k = 1 - Math.exp(-6 * rdt); panX += (glide.x - panX) * k; panZ += (glide.z - panZ) * k; camYaw += (glide.yaw - camYaw) * k;
-      if (Math.abs(glide.x - panX) + Math.abs(glide.z - panZ) + Math.abs(glide.yaw - camYaw) * 20 < 0.05) glide = null; fitCamera();
-    } else follow();
+    if (glide) drift(rdt); else follow();
     for (let r = 0; r < list.length; r++) if (r !== focus) one(r, t, dt);
     one(focus, t, dt); back();
   }
@@ -104,5 +124,5 @@ const War3D = (function () {
     if (!war || (Math.abs(wz(y)) < MAP_WORLD_D_HALF + 1 && Math.abs(wx(x)) < MAP_WORLD_W / 2)) return -1;
     const t = toMap(list[focus].place, wx(x), wz(y)); return list.findIndex((c, r) => { const q = toRoad(c.place, t.x, t.z); return r !== focus && Math.abs(q.z) < MAP_WORLD_D_HALF && Math.abs(q.x) < MAP_WORLD_W / 2; });
   }
-  return { on, sit, yaw: () => (war ? camYaw + list[focus].place.a : 0), start, stop, look, sync, step, others, each, clampView, roadAt, lay, war: () => war, seat: () => seat, me: () => me, focus: () => focus, halt: () => { glide = null; }, home: () => { if (war) look(me.held.find((r) => !war.roads[r].shut) != null ? me.held.find((r) => !war.roads[r].shut) : me.held[0], false); } };
+  return { on, sit, mine, point, yaw: () => (war ? camYaw + list[focus].place.a : 0), start, stop, look, seek, sync, step, others, each, clampView, roadAt, lay, war: () => war, seat: () => seat, me: () => me, focus: () => focus, halt: free, drift, heading: () => (glide ? glide.yaw : camYaw) + (war ? list[focus].place.a : 0), home: () => { if (war) look(me.held.find((r) => !war.roads[r].shut) != null ? me.held.find((r) => !war.roads[r].shut) : me.held[0], false); } };
 })();

@@ -7,11 +7,11 @@
  * ===================================================================== */
 const MFPanels = (function () {
   const KEY = 'mythfight_panels', FAR = 6, EDGE = 4;   // px before a press becomes a drag ; px kept from the edges of the screen
-  const PANELS = ['.mfh-sheet', '.mfh-lore', '.mfh-book', '.mft-say', '.mfy'], ALL = PANELS.join(), IDLE = 'button, a, input, select, textarea, [data-do], [data-act]:not(.mfh-in)';
+  const PANELS = ['.mfh-sheet', '.mfh-lore', '.mfh-book', '.mft-say', '.mfh-roads', '.mfy'], ALL = PANELS.join(), IDLE = 'button, a, input, select, textarea, [data-do], [data-act]:not(.mfh-in), .mfh-land';
   let places = {}, hold = null; const seen = new Set();
   try { places = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(places)); } catch (e) {} };
-  const keyOf = (el) => PANELS.find((s) => el.matches(s)).slice(1) + (el.closest('.is-wide') ? '-wide' : '');   // Athena's large sheets have their own place
+  const keyOf = (el) => (el.matches('.mfh-roads') ? 'mfh-map' : PANELS.find((s) => el.matches(s)).slice(1)) + (el.closest('.is-wide') ? '-wide' : '');   // Athena's large sheets have their own place
   const scrolls = (el) => el.scrollHeight > el.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(el).overflowY);
 
   /* The panel that a press there would move. The messages keep their own: a text is selected, a list scrolls, with its bar too ; the bare paper around them moves the panel. */
@@ -68,6 +68,8 @@ const MFPanels = (function () {
     h.el.classList.remove('is-moved'); keep();
     const stop = (c) => { c.stopPropagation(); c.preventDefault(); }; window.addEventListener('click', stop, true); setTimeout(() => window.removeEventListener('click', stop, true), 0);   // a drag is not a click
   }
+  /* Its size changes, its right edge stays: the button just pressed is still under the pointer. */
+  function pin(el, change) { const r = el.getBoundingClientRect().right, at = places[keyOf(el)]; change(); if (at) { at.x = (r - el.offsetWidth) / window.innerWidth; keep(); settle(el); } }
   function home(el) { delete places[keyOf(el)]; keep(); settle(el); }
 
   function init() {
@@ -78,5 +80,5 @@ const MFPanels = (function () {
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
     window.addEventListener('dblclick', (e) => { const el = grip(e.target); if (el) { home(el); if (el.matches('.mfh-sheet')) all(); } });
   }
-  return { init: init, all: all, home: home, moved: (el) => !!places[keyOf(el)] };
+  return { init: init, all: all, home: home, pin: pin, moved: (el) => !!places[keyOf(el)] };
 })();

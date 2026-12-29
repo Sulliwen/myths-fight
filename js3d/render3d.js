@@ -1168,19 +1168,19 @@ const ghostMatBad = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff444
 
 function ensureZonePlanes(side, defId) {
   side = BUILD_ZONE[side] ? side : 'left';   // Bac à sable : la zone affichée suit le camp contrôlé (player().side)
-  const all = buildZonesFor(side, defId, world), zones = all.filter((z) => !world.strip || z.y1 > LANE_Y), key = side + (all === BUILD_ZONE[side] ? '' : '+route') + (world.strip ? '+bord' : '') + (world.lakes ? '+lac' + (world.lakes.up ? 1 : 0) + (world.lakes.down ? 1 : 0) : '');   // tour : route comprise, jusqu'au pont
+  const lots = War3D.on() ? War3D.mine().map((o) => ({ at: o, zones: buildZonesFor(o.view.side, defId, o.world) })) : [{ at: { x: 0, z: 0, a: 0 }, zones: buildZonesFor(side, defId, world) }], key = JSON.stringify(lots.map((l) => [l.at.x, l.at.z, l.at.a, l.zones]));   // several roads: the grounds of this player on each of them ; tour : route comprise, jusqu'au pont
   if (zonePlanes && zonePlanesKey === key) return;
-  if (zonePlanes) { for (const m of zonePlanes) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } }
+  if (zonePlanes) { for (const m of zonePlanes) { scene.remove(m.parent); m.geometry.dispose(); m.material.dispose(); } }
   zonePlanes = []; zonePlanesKey = key;
   // Remplissage + LISERÉ (4 bandes) : le liseré reste lisible sur tous les biomes (sable clair de Khemet compris).
   const fillMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#7fd2ff'), transparent: true, opacity: 0.2, depthWrite: false });
   const edgeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#bdeaff'), transparent: true, opacity: 0.9, depthWrite: false });
-  const add = function (w, d, x, z, m) {
+  let lot = null; const add = function (w, d, x, z, m) {
     const p = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m);
     p.rotation.x = -Math.PI / 2; p.position.set(x, 0.11, z); p.renderOrder = 2;
-    p.visible = false; scene.add(p); zonePlanes.push(p);
+    p.visible = false; lot.add(p); zonePlanes.push(p);
   };
-  for (const z of zones) {
+  for (const { at, zones } of lots) { lot = new THREE.Group(); lot.position.set(at.x, 0, at.z); lot.rotation.y = at.a; scene.add(lot); for (const z of zones) {
     const W = (z.x1 - z.x0) * MAP.sx, D = (z.y1 - z.y0) * MAP.sz, cx = wx((z.x0 + z.x1) / 2), cz = wz((z.y0 + z.y1) / 2), e = 0.16;
     add(W, D, cx, cz, fillMat);
     add(W, e, cx, cz - D / 2, edgeMat); add(W, e, cx, cz + D / 2, edgeMat);
@@ -1188,7 +1188,7 @@ function ensureZonePlanes(side, defId) {
       const o = zones.find((q) => q !== z && (q.x0 === x || q.x1 === x) && q.y0 < z.y1 && q.y1 > z.y0), side = (a, b) => { if (b > a) add(e, (b - a) * MAP.sz, wx(x), wz((a + b) / 2), edgeMat); };
       if (o) { side(z.y0, o.y0); side(o.y1, z.y1); } else side(z.y0, z.y1);
     }
-  }
+  } }
 }
 function setGhost(type) {
   if (type === ghostType) return;
@@ -1221,6 +1221,17 @@ function showGhost(simx, simy, valid, side, facing) {
 function hideGhost() { if (ghostGroup) ghostGroup.visible = false; if (zonePlanes) for (const m of zonePlanes) m.visible = false; }
 
 /* --- Rendu (avec screen shake caméra) --- */
+/* Puts the camera where fitCamera wants it at once, for whoever reads the ground before the next image. */
+function placeCamera() { camera.position.copy(_camBase); camera.lookAt(_camTarget); camera.updateMatrixWorld(); }
+/* What the camera shows: the four corners of the screen on the ground, in world units, clockwise from the top left. Near or above the horizon, a corner stops at SIGHT times the height of the camera. */
+const SIGHT = 8;
+function viewCorners() {
+  const o = camera.position;
+  return [[-1, 1], [1, 1], [1, -1], [-1, -1]].map((c) => {
+    _ndc.set(c[0], c[1]); _ray.setFromCamera(_ndc, camera); const d = _ray.ray.direction, h = Math.hypot(d.x, d.z) || 1e-6, far = o.y * (d.y < 0 ? Math.min(SIGHT, -h / d.y) : SIGHT);
+    return { x: o.x + d.x / h * far, z: o.z + d.z / h * far };
+  });
+}
 function renderScene() {
   const sh = FX.shake * 0.05;
   camera.position.set(_camBase.x + (fxr() - 0.5) * sh, _camBase.y + (fxr() - 0.5) * sh, _camBase.z + (fxr() - 0.5) * sh);

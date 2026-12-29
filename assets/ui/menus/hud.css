@@ -12,7 +12,7 @@
 .mfh button[aria-disabled="true"] { cursor: default; }
 .mfh button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .mfh i { font-style: normal; display: block; }
-.mfh-duel, .mfh-tools > *, .mfh-aside > *, .mfh-gold, .mfh-homes, .mfh-slots > *, .mfh-faith, .mfh-sheet, .mfh-lore, .mfh-back, .mfh.is-docked .mfh-dock { pointer-events: auto; }
+.mfh-duel, .mfh-tools > *, .mfh-aside > *, .mfh-roads, .mfh-gold, .mfh-homes, .mfh-slots > *, .mfh-faith, .mfh-sheet, .mfh-lore, .mfh-back, .mfh.is-docked .mfh-dock { pointer-events: auto; }
 .mfh.is-through *, .mfh.is-through { pointer-events: none !important; }
 /* While something is being placed, the panels without buttons let the click reach the ground behind them */
 .is-aiming .mfh-gold, .is-aiming .mfh-homes, .is-aiming .mfh-duel { pointer-events: none; } .is-float.is-aiming .mfh-gold { opacity: .55; }
@@ -254,7 +254,7 @@
 /* The sheet as a column on the right, between the corner buttons and the powers: the middle of the screen stays free. .is-left: what was
  * clicked is under it. On a low screen the column shrinks more than the rest, to stay above the powers. */
 @media (min-aspect-ratio: 4/5) and (min-height: 541px) {
-  .is-float .mfh-sheet, .is-float .mfh-sheet:has(.mfh-card) { display: block; left: auto; right: calc(var(--u) * 24); top: calc(var(--u) * 80); transform: none; width: auto; padding: 0; background: none; box-shadow: none; }
+  .is-float .mfh-sheet, .is-float .mfh-sheet:has(.mfh-card) { display: block; left: auto; right: calc(var(--u) * 24 + var(--map, 0px)); top: calc(var(--u) * 80); transform: none; width: auto; padding: 0; background: none; box-shadow: none; }
   .is-float .mfh-sheet > * { --u: min(max(.78px, calc(100vw / 1600)), calc(100vh / 900)); }
   .is-float .mfh-in { width: calc(var(--u) * 292); display: flex; flex-direction: column; gap: calc(var(--u) * 10); padding: calc(var(--u) * 14); border-radius: calc(var(--r) * 1.6); background: var(--ground); box-shadow: 0 calc(var(--u) * 10) calc(var(--u) * 26) rgba(20, 10, 14, .45); }
   .is-float .mfh-in > * { flex: none; } .is-float .mfh-in > .mfh-note { align-self: center; } .is-float .mfh-in > .mfh-need { align-self: stretch; } :is(.is-home, .is-tower) > header ~ * { order: 1; } :is(.is-home, .is-tower) > header ~ :is(.mfh-birth, .mfh-need, .mfh-evolve) { order: 0; }
@@ -264,7 +264,7 @@
   .is-float .mfh-skills { margin: 0; } .is-float .is-temple header img { width: calc(var(--u) * 50); height: calc(var(--u) * 50); } .is-float :is(.mfh-ups, .mfh-unlocks) { gap: calc(var(--u) * 4); } .is-float .is-temple { gap: calc(var(--u) * 8); } .is-float :is(.mfh-ups, .mfh-unlocks) button { min-height: calc(var(--u) * 34) !important; line-height: 1; } .is-float .mfh-unlocks img { width: calc(var(--u) * 30); height: calc(var(--u) * 30); } .is-float .mfh-chips { grid-template-columns: 1fr; }
   .is-float .mfh-row { gap: calc(var(--u) * 6); } .is-float .mfh-row > * { padding: 0 2px; font-size: max(11px, calc(var(--u) * 16)); } .is-float .mfh-row [data-act="release"] { flex-basis: calc(var(--u) * 32); } .is-float .mfh-step button { width: calc(var(--u) * 28); }
   .is-float .mfh-corner { left: auto; right: calc(100% + var(--u) * 8); }
-  .is-float .mfh-lore { left: auto; right: calc(var(--u) * 384); top: calc(var(--u) * 80); bottom: auto; transform: none; width: calc(var(--u) * 380); }
+  .is-float .mfh-lore { left: auto; right: calc(var(--u) * 384 + var(--map, 0px)); top: calc(var(--u) * 80); bottom: auto; transform: none; width: calc(var(--u) * 380); }
   .is-bandeau.is-float .mfh-sheet, .is-bandeau.is-float .mfh-lore { top: calc(var(--u) * 112); }   /* its top bar is wider */
   .is-float.is-left .mfh-sheet { right: auto; left: calc(var(--u) * 24); } .is-float.is-left .mfh-corner, .is-float .mfh-sheet[data-west] .mfh-corner { right: auto; left: calc(100% + var(--u) * 8); } .is-float .mfh-sheet:not([data-west])[style*="translate"] .mfh-corner { left: auto; right: calc(100% + var(--u) * 8); } .is-float.is-left .mfh-lore { right: auto; left: calc(var(--u) * 384); }
 }
@@ -337,13 +337,20 @@
 
 /* Several roads (js3d/war-ui.js, docs/06): the small map: every road is a button, and every Sanctuary, ringed with the colour of its creatures */
 .mfh-roads { position: absolute; right: calc(var(--u) * 20); top: calc(var(--u) * 80); } .mfh-roads:empty { display: none; }
-.mfh-map { position: relative; width: calc(var(--u) * var(--w) * 1.1); height: calc(var(--u) * var(--h) * 1.1); box-sizing: content-box; padding: calc(var(--u) * 14); border-radius: var(--r); background: rgba(34, 20, 32, .88); box-shadow: 0 4px 12px rgba(20, 14, 16, .3); }
-.mfh-map > div { position: relative; width: 100%; height: 100%; } .mfh-map canvas { display: block; width: 100%; height: 100%; }
+/* Moved by the bar at the top (js3d/panels.js) ; a press on the land moves the camera (js3d/war-ui.js) ; --k: the size chosen by the player, never larger than the screen */
+.mfh-map { position: relative; border-radius: var(--r); background: rgba(34, 20, 32, .88); box-shadow: 0 4px 12px rgba(20, 14, 16, .3); overflow: hidden; }
+.mfh-map > div { position: relative; width: min(calc(var(--u) * var(--w) * 1.1 * var(--k, 1)), calc(100vw - 24px), calc((100vh - 120px) * var(--w) / var(--h))); aspect-ratio: var(--w) / var(--h); margin: 0 auto; } .mfh-land, .mfh .mfh-land button { cursor: crosshair; } .mfh .mfh-land .is-camp { cursor: pointer; } .mfh-map canvas { display: block; width: 100%; height: 100%; }
+.mfh-map > p { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 calc(var(--u) * 6); color: #FFF3DC; background: rgba(255, 243, 220, .12); cursor: grab; } .mfh-map > p i { flex: 1; max-width: 64px; height: 8px; background: radial-gradient(circle, rgba(255, 243, 220, .55) 1.5px, transparent 2px) 0 0 / 8px 4px; }   /* dots: it can be held here */
+.mfh .mfh-map > p button { position: static; display: grid; place-items: center; width: max(30px, calc(var(--u) * 32)); height: max(30px, calc(var(--u) * 32)); border-radius: var(--r); } .mfh-map > p svg { width: 60%; height: 60%; } .mfh-map > p [aria-disabled="true"] { opacity: .3; } .is-touch .mfh-map > p button { width: 40px; height: 40px; }
+@media (hover: hover) { .mfh-map > p button:not([aria-disabled="true"]):hover { background: rgba(255, 243, 220, .16); } }
 .mfh-map button { position: absolute; margin: 0; }
-.mfh-map .is-camp { width: max(28px, calc(var(--u) * 36)); height: max(28px, calc(var(--u) * 36)); padding: 2px; transform: translate(-50%, -50%); border-radius: 50%; background: rgba(24, 14, 22, .92); box-shadow: 0 0 0 2px var(--c); }
+.mfh-map .is-camp { --s: max(28px, calc(var(--u) * (22 + 14 * var(--k, 1)))); width: var(--s); height: var(--s); padding: 2px; transform: translate(-50%, -50%); border-radius: 50%; background: rgba(24, 14, 22, .92); box-shadow: 0 0 0 2px var(--c); transition: transform .12s, box-shadow .12s; }
+@media (hover: hover) { .mfh-map .is-camp:hover { transform: translate(-50%, -50%) scale(1.14); box-shadow: 0 0 0 2px var(--c), 0 0 0 5px #FFF3DC; z-index: 1; } }
+.mfh-map .is-fold svg { transition: transform .15s; } .mfh-map.is-folded .is-fold svg { transform: rotate(180deg); } .mfh .mfh-map.is-folded :is(.mfh-land, [data-act="map-size"]) { display: none; } .mfh-map.is-folded > p i { width: 48px; }
 .mfh-map .is-road { height: calc(var(--u) * 12); padding: 0; border-radius: calc(var(--u) * 6); background: none; } .mfh-map .is-road::before { content: ''; position: absolute; inset: calc(var(--u) * -8) 0; }
 .mfh-map button img { display: block; width: 100%; height: 100%; object-fit: contain; } .mfh-map .is-road[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--gold); } .mfh-map button.is-shut { opacity: .35; }
 .mfh-map button.is-danger { animation: mfh-danger 1s ease-in-out infinite; } @keyframes mfh-danger { 50% { box-shadow: 0 0 0 5px #E5533D, 0 0 16px 6px rgba(229, 83, 61, .7); } }
+@media (max-aspect-ratio: 4/5) { .mfh-roads { top: calc(68px + var(--u) * 58); right: 8px; } }   /* a phone held upright: under the time and the pause */
 @media (prefers-reduced-motion: reduce) { .mfh-map button.is-danger { animation: none; box-shadow: 0 0 0 4px #E5533D; } }
 
 /* The icon of a player, in the place of their Sanctuary (js/faces.js) */
