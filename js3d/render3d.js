@@ -337,7 +337,7 @@ function orbitCamera(dYaw, dPitch) {
 // How far the view may slide along the road: up to a Sanctuary in the middle of the screen. Near the widest zoom, where
 // both bases already fit, the reach shrinks steadily to 0 so that zooming out brings the whole map back without a jump.
 const SANCTUARY_PAN = wx(MAP_W - 20);
-function maxPanX() { return clamp((ZOOM_MAX - _visW) * 2, 0, SANCTUARY_PAN); }
+function maxPanX() { return clamp((ZOOM_MAX - _visW) * 2, 0, SANCTUARY_PAN) + (typeof WorkshopUI !== 'undefined' && WorkshopUI.on() ? _visW * 0.25 : 0); }   // « Rééquilibrage »: its panels cover both ends
 const zoomMax = () => ZOOM_MAX * (War3D.on() ? 1.35 : 1);   // several roads: a wider view
 const zoomMin = () => Math.min(ZOOM_MIN, laneWidth() * PORTRAIT_NEAR);
 // Where a view of width `z` stops when it is framed FOR the player (start of a match, lessons): it looks at `x` but shows

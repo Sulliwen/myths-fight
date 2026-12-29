@@ -33,7 +33,7 @@ init3D(sceneCanvas); Graphics3D.apply();
 // `opts.sandbox` → mode Bac à sable (or illimité, deux camps humains) ; `opts.rightFaction` fige la
 // faction adverse (sinon aléatoire ≠ joueur). Nettoie les objets 3D et réinitialise l'état d'édition.
 function newGame(faction, level, opts) {
-  opts = opts || {}; if (!opts.world) MFResume.drop(); MFReport.note('partie'); MFSettings.set('debugSpells', false); MFSettings.set('debugTools', false);   // Debug, then MAX, are chosen again in each game: one where it served does not count
+  opts = opts || {}; Workshop.close(); if (!opts.world) MFResume.drop(); MFReport.note('partie'); MFSettings.set('debugSpells', false); MFSettings.set('debugTools', false);   // Debug, then MAX, are chosen again in each game: one where it served does not count
   War3D.stop(); for (const o of U3.values()) scene.remove(o.group); U3.clear();
   while (DEAD3.length) finishDeath(0);   // corps en train de mourir (mort jouée, render3d) de la partie précédente
   for (const o of B3.values()) scene.remove(o.group); B3.clear();
@@ -51,7 +51,7 @@ function newGame(faction, level, opts) {
   else if (D) { world = makeWorld(D.seed, D.left, D.right, level, { duel: true, cards: D.cards, rightCards: D.rightCards, points: D.points, rightPoints: D.rightPoints, trees: D.trees, rightTrees: D.rightTrees, fog: D.fog }); world.tick = 0; }
   else if (opts.world) world = opts.world;   // taken up again (js/resume.js)
   else world = makeWorld((Math.random() * 1e9) | 0, faction, ai, level, { sandbox: !!opts.sandbox, cards: cards, points: mine ? MFDecks.limits(faction) : null, trees: opts.tutorial ? null : MFCollection.lineLevels(faction), fog: !opts.tutorial && !opts.trial && MFSettings.get('fogOfWar') });
-  const plain = !opts.war;
+  const plain = !opts.war; if (opts.workshop) Workshop.start(world);
   world.tutorial = !!opts.tutorial; if (opts.tutorial) for (const s of ['left', 'right']) world.players[s].evolveCut = world.players[s].zeal = 0;
   Tutorial.reset(world.tutorial);
   if (opts.trial) { const def = trialsOf(ai)[opts.trial.index], quest = Object.keys(QUESTS).find((id) => QUESTS[id].trial === def.id); startTrial(world, def, quest ? MFQuests.count(quest) : 0, (i) => MFCollection.wonPower(faction, i), MFCollection.hasPower(ai, def.power), quest ? MFQuests.pick(quest) : ''); world.trial.sky = ai; world.trial.index = opts.trial.index; }   // docs/20
@@ -79,7 +79,7 @@ function startWarGame(W) { newGame(W.players[W.you].faction, 'debutant', { right
 // Relance la partie en cours avec les mêmes panthéons (et le même niveau d'IA).
 function restartGame() {
   const l = world.players.left, r = world.players.right;
-  if (world.trial) startTrialGame(world.trial.sky, world.trial.index); else if (world.tutorial) startTutorial(); else if (world.sandbox) startSandbox(l.faction, r.faction); else startGame(l.faction, r.aiLevel, AI_LEVELS[r.aiLevel].randomFoe && world.state === 'over' ? '' : r.faction);   // a new game against the Divine AI is a new draw (docs/06)
+  if (world.workshop) startWorkshop(); else if (world.trial) startTrialGame(world.trial.sky, world.trial.index); else if (world.tutorial) startTutorial(); else if (world.sandbox) startSandbox(l.faction, r.faction); else startGame(l.faction, r.aiLevel, AI_LEVELS[r.aiLevel].randomFoe && world.state === 'over' ? '' : r.faction);   // a new game against the Divine AI is a new draw (docs/06)
 }
 /* « Abandonner », in the pause: against the AI, a defeat, with its end screen. The other games have nobody to win them, or a server to say so: false, they are just left. */
 function giveUp() {
@@ -98,6 +98,13 @@ function startSandbox(leftFaction, rightFaction) {
   MFUI.controlledSide = 'left';
   newGame(leftFaction, MFUI.difficulty, { sandbox: true, rightFaction: rightFaction });
   MFUI.mode = 'play';
+}
+// « Rééquilibrage » (js/workshop.js, js3d/workshop-ui.js, docs/06 §1quater) : un bac à sable où tout se place et se règle. Administrateurs seulement.
+function startWorkshop() {
+  if (!WorkshopUI.allowed()) return;
+  const again = !!world.workshop; MFUI.controlledSide = 'left';
+  newGame(again ? world.players.left.faction : 'olympe', MFUI.difficulty, { sandbox: true, rightFaction: again ? world.players.right.faction : 'asgard', workshop: true });
+  WorkshopUI.open(); MFUI.mode = 'play';
 }
 // Bascule J1 ↔ J2 (Bac à sable) : change le camp contrôlé, recadre la caméra, nettoie l'état d'édition.
 function toggleControlledSide() {
@@ -169,6 +176,7 @@ function resize() {
 function backOrCancel() {
   if (typeof Marquee3D !== 'undefined' && Marquee3D.pending) { cancelMarquee3D(); return true; }   // marquee en cours → annule le rectangle
   if (MFUI.mode === 'play' && HUD3D.closePace()) return true;   // the list of speeds
+  if (WorkshopUI.cancel()) return true;   // ce qu'on allait placer ou déplacer (js3d/workshop-ui.js)
   if (Harmony3D.cancel()) return true;   // fragment en main (docs/01)
   if (!MFUI.aim && Cards3D.cancel()) return true;   // carte saisie → retour en main
   if (MFUI.mode === 'play' && DivineUI.back()) return true;   // pouvoir en main, puis pioche divine ouverte
@@ -226,6 +234,7 @@ function doubleTapNow3D() { return isDoubleTap(MFUI, MFUI.mx, MFUI.my, DOUBLE_TA
 // `dbl` : ce contact est le second d'un double clic sur une entité → il ne doit PAS cliquer la fiche que le premier vient d'ouvrir.
 function handlePrimaryTap(dbl) {
   if (MFUI.mode !== 'play') return;   // menus : HTML au-dessus du canvas (js/menu-ui.js)
+  if (WorkshopUI.tap()) return;   // ce qu'on place (js3d/workshop-ui.js)
   if (Pails3D.aiming()) { Pails3D.tap(); return; }   // the jar of Hapy, to entrust (js3d/pails3d.js)
   if (Feats3D.catches()) { Feats3D.tap(); return; }   // the challenge of a god (js3d/feats3d.js)
   if (Oar3D.aiming()) { if (!hitButtons(MFUI.mx, MFUI.my)) Oar3D.tap(); return; }   // the oar of Odysseus, to entrust (js3d/oar3d.js)
@@ -248,7 +257,7 @@ function handlePrimaryTap(dbl) {
   if (MFUI.divineMode !== null) {
     if (hitButtons(MFUI.mx, MFUI.my) || pullMode()) return;
     const g = pickGround(MFUI.nx, MFUI.ny);
-    if (g && !Tutorial.refuses('cast', g)) { const i = MFUI.divineMode; order({ k: 'cast', i: i, x: g.x, y: g.y }, (r) => { if (r.ok) { if (r.behavior !== 'foudre' && r.behavior !== 'orage') Sound.cast(powerDef(player(), i).behavior); const more = secondStep(world, player(), i); if (!(more && more.placing)) { if (MFUI.divineMode === i) MFUI.divineMode = null; } if (r.behavior === 'tandava') toast(tr('Cliquez quand le cercle clair touche les flammes')); } else refuse(tr(r.why)); }); }
+    if (g && !Tutorial.refuses('cast', g)) { const i = MFUI.divineMode; order({ k: 'cast', i: i, x: g.x, y: g.y }, (r) => { if (r.ok) { if (r.behavior !== 'foudre' && r.behavior !== 'orage') Sound.cast(powerDef(player(), i).behavior); const more = secondStep(world, player(), i); if (!(more && more.placing) && !WorkshopUI.keepsAim()) { if (MFUI.divineMode === i) MFUI.divineMode = null; } if (r.behavior === 'tandava') toast(tr('Cliquez quand le cercle clair touche les flammes')); } else refuse(tr(r.why)); }); }
     return;
   }
   if (dbl) { doubleTapSelect(MFUI, world); Sound.select(); return; }
@@ -313,6 +322,7 @@ function marqueeArmable3D() {
 }
 function resolveMarquee3D() {
   const r = { x0: Math.min(Marquee3D.x0, Marquee3D.x1), y0: Math.min(Marquee3D.y0, Marquee3D.y1), x1: Math.max(Marquee3D.x0, Marquee3D.x1), y1: Math.max(Marquee3D.y0, Marquee3D.y1) };
+  if (WorkshopUI.on()) { setSelection(MFUI, WorkshopUI.within(r)); if (MFUI.selected) Sound.select(); return; }
   const hit = pickInMarquee(world, r, MFUI.controlledSide, u => project(u.x, u.y, 0)), own = hit.filter(isMine); setSelection(MFUI, own.length ? own : hit.slice(0, 1));   // project rend des px plein écran (vis gérée)
   if (MFUI.selected) Sound.select();
 }
@@ -322,7 +332,7 @@ hud.addEventListener('mousemove', e => {
     orbitCamera((e.clientX - orbLastX) * 0.005, -(e.clientY - orbLastY) * 0.005);   // droite → pivote à droite ; haut → plus en plongée
     orbLastX = e.clientX; orbLastY = e.clientY; return;
   }
-  setMouse(e); trackAim(); Cards3D.move(); Harmony3D.move();
+  setMouse(e); trackAim(); Cards3D.move(); Harmony3D.move(); WorkshopUI.move();
   if (Marquee3D.pending) {
     Marquee3D.x1 = e.clientX; Marquee3D.y1 = e.clientY;
     if (!Marquee3D.drag && (Math.abs(Marquee3D.x1 - Marquee3D.x0) > MARQUEE_DRAG_3D || Math.abs(Marquee3D.y1 - Marquee3D.y0) > MARQUEE_DRAG_3D)) Marquee3D.drag = true;
@@ -330,6 +340,7 @@ hud.addEventListener('mousemove', e => {
 });
 window.addEventListener('mouseup', e => {
   if (e.button === 1) { if (orbiting) { orbiting = false; setMouse(e); } return; }
+  if (e.button === 0 && WorkshopUI.busy()) { setMouse(e); WorkshopUI.up(); return; }
   if (e.button === 0 && Cards3D.busy() && !MFUI.aim) { setMouse(e); if (Cards3D.up()) return; }
   if (e.button === 0 && Harmony3D.busy()) { setMouse(e); if (Harmony3D.up()) return; }
   if (e.button === 0 && MFUI.pull) { setMouse(e); endPull(); return; }
@@ -349,7 +360,7 @@ hud.addEventListener('mousedown', e => {
   if (e.button !== 0) return;
   Sound.resume(); setMouse(e);
   if (Cards3D.down() || Harmony3D.down()) return;   // saisie d'une carte de la main, ou d'un fragment
-  if (startPull() || drumTap()) return;
+  if (startPull() || drumTap() || WorkshopUI.grab()) return;
   // Marquee : armé seulement hors bouton HUD et hors visée/placement. Les chemins HUD/visée/placement
   // restent gérés au mousedown par handlePrimaryTap, inchangés.
   const dbl = marqueeArmable3D() && doubleTapNow3D();
@@ -410,7 +421,7 @@ hud.addEventListener('touchstart', e => {
     tStart = { x: t.clientX, y: t.clientY, time: performance.now() }; tMoved = false;
     tPanLast = t.clientX; tPanLastY = t.clientY;
     if (Feats3D.riding()) { Feats3D.point(); tStart = null; e.preventDefault(); return; }   // the finger leans the flight (docs/20)
-    if (Cards3D.down() || Harmony3D.down()) { tCard = true; tStart = null; e.preventDefault(); return; }   // le doigt tient une carte
+    if (Cards3D.down() || Harmony3D.down() || WorkshopUI.grab()) { tCard = true; tStart = null; e.preventDefault(); return; }   // le doigt tient une carte
     if (startPull() || drumTap()) { tStart = null; e.preventDefault(); return; }
     startTouchHold({ clientX: t.clientX, clientY: t.clientY });   // amorce l'appui maintenu (tooltip)
   }
@@ -419,7 +430,7 @@ hud.addEventListener('touchstart', e => {
 hud.addEventListener('touchmove', e => {
   if (bestiaireOpen()) return;
   if (Feats3D.riding() && e.touches.length === 1) { touchPt(e.touches[0]); Feats3D.point(); e.preventDefault(); return; }
-  if (tCard) { touchPt(e.touches[0]); Cards3D.move(); Harmony3D.move(); e.preventDefault(); return; }
+  if (tCard) { touchPt(e.touches[0]); Cards3D.move(); Harmony3D.move(); WorkshopUI.move(); e.preventDefault(); return; }
   if (e.touches.length === 1) {
     const t = e.touches[0];
     if (tStart && (Math.abs(t.clientX - tStart.x) > TAP_MOVE || Math.abs(t.clientY - tStart.y) > TAP_MOVE)) { tMoved = true; cancelTouchHold(); }   // glissé franc → plus un appui maintenu
@@ -437,7 +448,7 @@ hud.addEventListener('touchmove', e => {
 }, { passive: false });
 hud.addEventListener('touchend', e => {
   if (bestiaireOpen()) return;
-  if (tCard) { tCard = false; Cards3D.up(true); Harmony3D.up(); MFUI.mx = MFUI.my = -9999; e.preventDefault(); return; }   // plus de doigt = plus de survol
+  if (tCard) { tCard = false; if (WorkshopUI.busy()) WorkshopUI.up(); else { Cards3D.up(true); Harmony3D.up(); } MFUI.mx = MFUI.my = -9999; e.preventDefault(); return; }   // plus de doigt = plus de survol
   if (MFUI.pull) { endPull(); MFUI.mx = MFUI.my = -9999; e.preventDefault(); return; }
   if (e.touches.length === 0) {
     // fin du dernier doigt : un contact court et quasi-immobile = TAP (= clic primaire).
@@ -457,7 +468,7 @@ const middle = (a, b) => ({ x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.cl
 function fingers(e) {   // their number has changed
   const T = e.touches, was = !!tPinch; tPinch = null;
   if (T.length > 1) {
-    if (tCard) { Cards3D.cancel(); Harmony3D.cancel(); tCard = false; }
+    if (tCard) { Cards3D.cancel(); Harmony3D.cancel(); if (WorkshopUI.busy()) WorkshopUI.cancel(); tCard = false; }
     endTouchHold(); MFUI.aim = null; MFUI.pull = null;   // un 2e doigt annule l'appui maintenu (tooltip ou orientation)
     tStart = null; tMoved = true;                        // 2 doigts = jamais un tap
     if (T.length === 2 && MFUI.mode === 'play' && !bestiaireOpen() && !Tutorial.holdsCamera() && pinchable(T[0]) && pinchable(T[1])) tPinch = Object.assign({ dist: Math.max(1, dist2(T[0], T[1])), zoom: zoom }, middle(T[0], T[1]));
@@ -495,6 +506,7 @@ window.addEventListener('keydown', e => {
   if (MFMenu.turnPage(e.key)) { e.preventDefault(); return; }   // pages de l'Histoire du Codex (flèches)
   if (MFUI.mode !== 'play' && MFMenu.sortKey(e.code)) { e.preventDefault(); return; }   // tri des cartes, Decks et Collection
   if (e.key === 'Escape') { backOrCancel(); return; }
+  if (WorkshopUI.key(e)) { e.preventDefault(); return; }
   // Bac à sable : [Tab] bascule le camp contrôlé (J1 ↔ J2) et recadre la caméra.
   if (MFUI.mode === 'play' && world.sandbox && e.code === Keybinds.get('sandboxSide')) { e.preventDefault(); toggleControlledSide(); return; }
   if (MFUI.mode !== 'play') { if ((e.key === 'Enter' || e.key === ' ') && MFUI.mode === 'menu' && !MFMenu.focused()) { if (MFProgress.unlocked('ia')) MFUI.mode = 'faction'; else if (MFProgress.unlocked('decks')) MFUI.mode = 'decks'; else startTutorial(); } return; }
@@ -598,7 +610,7 @@ function tryDivineMode(idx) {
     return;
   }
   if (p.powerCd[idx] > 0) { refuse(tr('Pouvoir en recharge')); return; }
-  if (p.faveur < Math.max(divineCost(p, idx), powerDef(p, idx).mode === 'toggle' ? toggleFloor(p, idx) : 0) && !spellsDebug(p)) { refuse(tr('Pas assez de Faveur')); return; }
+  if (p.faveur < Math.max(divineCost(p, idx), powerDef(p, idx).mode === 'toggle' ? toggleFloor(p, idx) : 0) && !costless(p)) { refuse(tr('Pas assez de Faveur')); return; }
   cancelPlacing(); MFUI.abilityMode = null;
   if (powerDef(p, idx).targeted === false) {   // sort non ciblé (ex. tsunami) : lancement immédiat, sans viser
     order({ k: 'cast', i: idx }, (r) => { if (r.ok) Sound.cast(powerDef(p, idx).behavior); else refuse(tr(r.why)); });
@@ -1261,6 +1273,7 @@ function drawSelMarker(g, e) {
 }
 /* --- Placement : positionne le bâtiment fantôme sous le curseur --- */
 function updatePlacement3D() {
+  if (WorkshopUI.ghost()) return;
   if (Cards3D.updateAim()) return;   // une carte tenue ou glissée pilote le fantôme et le curseur
   if (MFUI.mode === 'play' && MFUI.placing && (!MFUI.overHud || MFUI.aim)) {
     setGhost(MFUI.placing);
@@ -1344,7 +1357,7 @@ function drawRaReticle(g) {
 
 /* --- Boucle --- */
 // Tous les écrans de menu sont en HTML au-dessus du canvas (js/menu-ui.js, docs/07).
-MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, giveUp: giveUp, sandbox: startSandbox, tutorial: startTutorial, trial: startTrialGame, refuses: DeckLesson.refuses, deckLesson: DeckLesson.start, news: DeckLesson.waiting, guard: DeckLesson.guard,
+MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, giveUp: giveUp, sandbox: startSandbox, workshop: startWorkshop, tutorial: startTutorial, trial: startTrialGame, refuses: DeckLesson.refuses, deckLesson: DeckLesson.start, news: DeckLesson.waiting, guard: DeckLesson.guard,
   resume: resumeGame, leave: MFResume.drop, preload: (faction) => requestModels([faction], 1), loading: () => (modelsReady() ? (Duel.waiting() ? 1 : null) : modelsProgress()), graphics: Graphics3D } });
 AccountUI.init(); FriendsUI.init(); TalksUI.init(); HUD3D.init(); Tutorial.init(); Trials3D.init(); Oar3D.init(); Pails3D.init(); Judgement3D.init(); Feats3D.init(); DeckLesson.init(); Surprise.init(); MFPanels.init();
 const TRY = (/[?&]essai=(\w+)/.exec(location.search) || [])[1];   // ?essai=asgard : straight into a duel with a pantheon still locked in the menu (docs/06)
@@ -1393,7 +1406,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 const inGame = () => MFUI.mode === 'play' || MFUI.mode === 'pause' || (MFUI.mode === 'options' && MFUI.optionsFrom === 'pause');
-const gameKind = () => (world.duel ? 'duel' : world.trial ? 'epreuve' : world.tutorial ? 'introduction' : world.sandbox ? 'sable' : 'arene');
+const gameKind = () => (world.duel ? 'duel' : world.trial ? 'epreuve' : world.tutorial ? 'introduction' : world.workshop ? 'atelier' : world.sandbox ? 'sable' : 'arene');
 /* The screen the player has in front of them, for the administrators (docs/21 « Connexions »). A new screen needs its words in PLACES (js3d/admin-ui.js). */
 const DURING = { '': 'jeu', attente: 'attente', pause: 'pause', fin: 'fin', epilogue: 'fin' };   // screens that belong to a game: followed by its kind
 function place() {
@@ -1409,17 +1422,18 @@ sceneCanvas.addEventListener('webglcontextlost', () => MFReport.send('carte', 'L
 let drawnAt = 0, modeSeen = '';
 function draw(now) {
   if (MFUI.mode !== modeSeen) { modeSeen = MFUI.mode; MFReport.note(modeSeen); }
+  if (Workshop.on() && !inGame()) Workshop.close();   // left: the numbers of the game are back
   MFReport.stage(0);
   const lap = (now - last) / 1000, dt = Math.min(lap, 0.05); last = now; gt += dt;
   const film = MFIntro.sync(MFUI.mode);
-  if (!DEMO) Sound.musicFor(film ? 'film' : MFUI.mode, player().faction);   // musique pilotée par l'état du jeu (le film a la sienne)
+  if (!DEMO) Sound.musicFor(film ? 'film' : MFUI.mode, (world.workshop ? world.players.left : player()).faction);   // musique pilotée par l'état du jeu (le film a la sienne)
   if (film) { MFMenu.sync(); return; }   // rien à dessiner derrière le film, sauf le menu qui l'attend
   // Bruits de combat : panoramique/atténuation selon le centre de la vue (x sim) et la demi-largeur visible.
   if (Sound.listen && typeof MAP !== 'undefined' && typeof panX !== 'undefined' && typeof _visW !== 'undefined') Sound.listen(MAP.cx + panX / MAP.sx, _visW / MAP.sx / 2);
   // Éditeur d'équilibrage (Tweakpane) : visible UNIQUEMENT en partie de Bac à sable (idempotent).
-  if (window.MFDebugStats && !DEMO) MFDebugStats.setEnabled(MFSettings.get('debugMode') && world.sandbox && (MFUI.mode === 'play' || MFUI.mode === 'pause'));
+  if (window.MFDebugStats && !DEMO) MFDebugStats.setEnabled(MFSettings.get('debugMode') && world.sandbox && !world.workshop && (MFUI.mode === 'play' || MFUI.mode === 'pause'));
   const sp = (MFUI.mode === 'play' && !DEMO) ? (MFSettings.get('gameSpeed') || 1) : 1;
-  const still = MFUI.mode === 'play' && modelsReady() && (Trials3D.waits() || !Tutorial.tick(world, dt));   // introduction : le temps s'arrête quand Athéna parle
+  const still = MFUI.mode === 'play' && modelsReady() && (Trials3D.waits() || !Tutorial.tick(world, dt) || WorkshopUI.frozen());   // introduction : le temps s'arrête quand Athéna parle
   const net = Duel.on(), sdt = net ? Duel.advance(lap) : still ? 0 : dt * sp;   // tempo de la simulation (et des animations) à la vitesse choisie ; en ligne, celui du serveur, même derrière le menu Pause
   Duel.sync(); FriendsUI.sync();
   if (net && world.state === 'over' && (MFUI.mode === 'pause' || MFUI.mode === 'options')) MFUI.mode = 'play';
@@ -1450,6 +1464,7 @@ function draw(now) {
   Sound.powers(world, MFUI.mode === 'play');   // divine powers under way: each step has its sound (POWER_SFX), loops follow their power
   if (MFUI.mode !== 'pause' || net) updateFX(dt);
   if (MFUI.toastT > 0) MFUI.toastT -= dt;
+  WorkshopUI.hold();     // ce qu'on déplace reste sous le curseur
   pruneSelection(MFUI);
   syncAbilityZoom(dt);   // Trait d'Atalante : dézoom pleine carte (transition douce) pendant sa visée, restauré à la sortie (docs/14 §9.2)
   syncPull();
@@ -1466,7 +1481,7 @@ function draw(now) {
   const Wpx = window.innerWidth, Hpx = window.innerHeight;
   hctx.clearRect(0, 0, Wpx, Hpx);
   // Les FX/overlays « monde » utilisent project() (px plein écran) → JAMAIS scalés.
-  if (MFUI.mode === 'play') Judgement3D.marks(hctx);
+  if (MFUI.mode === 'play') { Judgement3D.marks(hctx); WorkshopUI.marks(hctx); }
   if (MFUI.mode === 'play' || MFUI.mode === 'over') { drawRaReticle(hctx); drawFXOverlay(hctx); drawEntityBars(hctx, dt); if (War3D.on()) War3D.others(() => drawEntityBars(hctx, dt)); drawStatusMarkers(hctx); drawSquareBadges3D(hctx); drawSways(hctx); WarUI.badges(hctx); Oar3D.marks(hctx, gt); Pails3D.marks(hctx); Feats3D.marks(hctx); Harmony3D.marks(hctx); }
   // HUD/menus agrandis sur petit écran tactile : dessinés dans un espace logique réduit, mis à l'échelle.
   const us = hudScale();

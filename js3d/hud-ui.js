@@ -507,39 +507,40 @@ const HUD3D = (function () {
   };
 
   /* --- Parts and frame loop --- */
-  const parts = { duel, roads: WarUI.map, tools, aside, gold, homes, slots, faith, choice: DivineUI.fan, sheet, lore, tree: LineageUI.hud, book: LineageUI.book };
+  const parts = { duel, roads: WarUI.map, tools, aside, gold, homes, slots, faith, choice: DivineUI.fan, sheet, lore, tree: LineageUI.hud, book: LineageUI.book, lab: WorkshopUI.panel, labsheet: WorkshopUI.sheet, labtime: WorkshopUI.time };
+  const LAB = ['lab', 'labsheet', 'labtime'], NOT_LAB = ['aside', 'gold', 'homes', 'slots', 'faith', 'choice', 'sheet', 'lore', 'tree', 'book'];   // the mode « Rééquilibrage » (js3d/workshop-ui.js) has its own panels
   function refresh() {
-    Cards3D.preload(); pickSide(); put(root, '.is-folded', !Cards3D.read() && isFolded(kindOf()));
+    const lab = WorkshopUI.on(); Cards3D.preload(); if (!lab) pickSide(); put(root, '.is-folded', !lab && !Cards3D.read() && isFolded(kindOf()));
     for (const n in parts) {
-      const p = parts[n], k = p.key();
+      const p = parts[n], k = (lab ? NOT_LAB : LAB).indexOf(n) >= 0 ? '' : p.key();
       if (k !== p.sig) {
         if (tipOwner && p.box.contains(tipOwner)) hideTip();
         p.sig = k; p.box.hidden = k === ''; p.box.innerHTML = k === '' ? '' : p.html(); p.b = {};
         p.box.querySelectorAll('[data-b]').forEach((el) => { p.b[el.dataset.b] = el; });
         if (k !== '' && p.placed) p.placed(p.box);
       }
-      if (k !== '') p.live(p.b);
+      if (k !== '') p.live(p.b, p.box);
     }
   }
-  const canCancel = () => !!(DivineUI.holding() || MFUI.placing || MFUI.divineMode !== null || MFUI.abilityMode || (Cards3D.busy() && !Cards3D.read()));
+  const canCancel = () => !!(WorkshopUI.armed() || DivineUI.holding() || MFUI.placing || MFUI.divineMode !== null || MFUI.abilityMode || (Cards3D.busy() && !Cards3D.read()));
   function sync() {
     const on = MFUI.mode === 'play';
     if (root.hidden === on) { root.hidden = !on; if (on) lastRefresh = 0; else { hideTip(); MFUI.overHud = false; } }
     if (!on) return;
-    const p = player(), now = performance.now(), look = [style(), p.faction, MFI18N.getLang(), !!p.cards, MFUI.touch, MFEnv.compact].join('|');
+    const p = player(), now = performance.now(), lab = WorkshopUI.on(), look = [style(), lab, lab ? '' : p.faction, MFI18N.getLang(), !!p.cards, MFUI.touch, MFEnv.compact].join('|');
     if (look !== dress) {
       dress = look; lastRefresh = 0;
-      root.className = `mfh is-${style()} fac-${p.faction}${p.cards || style() === 'cartes' ? ' is-float' : ' is-docked'}${p.cards ? ' has-cards' : ''}${MFUI.touch ? ' is-touch' : ''}`; root.lang = MFI18N.getLang(); seen.delete(root); sidedFor = null; requestAnimationFrame(MFPanels.all);   // className has just dropped the states written by put()
+      root.className = `mfh is-${style()} fac-${lab ? world.players.left.faction : p.faction}${lab ? ' is-float is-lab' : p.cards || style() === 'cartes' ? ' is-float' : ' is-docked'}${p.cards ? ' has-cards' : ''}${MFUI.touch ? ' is-touch' : ''}`; root.lang = MFI18N.getLang(); seen.delete(root); sidedFor = null; requestAnimationFrame(MFPanels.all);   // className has just dropped the states written by put()
       for (const n in parts) parts[n].sig = null;
     }
     // While something is dragged (building being turned, selection box, card, camera), the panels let the pointer through.
     const g = Cards3D.state(), card = !!g && (g.mode === 'drag' || g.mode === 'press');
-    put(root, '.is-through', !!(MFUI.aim || MFUI.pull || Marquee3D.pending || orbiting || card));
+    put(root, '.is-through', !!(MFUI.aim || MFUI.pull || Marquee3D.pending || orbiting || card || WorkshopUI.busy()));
     put(root, '.is-carrying', (card && g.mode === 'drag') || Cards3D.holds());   // the wheel of the stars takes the place of the powers
     DivineUI.sync(p); put(root, '.is-aiming', canCancel()); put(root, '.is-choosing', DivineUI.isOpen());
     const read = Cards3D.read(); put(root, '.is-picked', !!(MFUI.selected || read)); put(root, '.has-picks', !!parts.tree.box.querySelector('.mfh-picks')); put(root, '.has-book', !parts.book.box.hidden); put(root, '.is-up', MFUI.buildMenu);
     if (now - lastRefresh >= REFRESH_MS || lastSel !== (read || MFUI.selected)) { lastRefresh = now; lastSel = read || MFUI.selected; refresh(); layout(p); }
-    const hint = MFUI.placing && !card && !(g && g.over) ? (!keyboard.matches ? tr('Toucher = placer') + '  ·  ' + tr('maintenir et glisser = orienter') : tr('Clic = placer') + '  ·  ' + tr('maintenir et glisser = orienter') + '  ·  ' + tr('clic droit / Échap = annuler')) : '';
+    const hint = MFUI.placing && !card && !(g && g.over) ? (!keyboard.matches ? tr('Toucher = placer') + '  ·  ' + tr('maintenir et glisser = orienter') : tr('Clic = placer') + '  ·  ' + tr('maintenir et glisser = orienter') + '  ·  ' + tr('clic droit / Échap = annuler')) : WorkshopUI.hint();
     const msg = MFUI.toastT > 0 ? MFUI.toastMsg : '';
     put(els.toast, 'text', msg || hint); put(els.toast, '.is-alert', !!msg); put(els.toast, 'hidden', msg || hint ? null : '');
     put(els.back, 'hidden', MFUI.touch && canCancel() && !DivineUI.holding() ? null : '');   // a selection has its own close button
@@ -552,7 +553,7 @@ const HUD3D = (function () {
     const hand = !p.cards ? 0 : (lw < 700 ? 108 : Math.max(151, Math.max(82, Math.min(112, lw * 0.075)) * 1.5 + 6)) * us;
     put(root, '--hand', Math.round(hand) + 'px'); put(root, '--piles', Math.round((lw < 700 ? 88 : 160) * us) + 'px'); put(root, '--rest', Math.round((lw < 700 ? 86 : 138) * us) + 'px');
     const key = [W, H, dress].join('|'); if (key === measured) return;
-    const top = parts.duel.box.getBoundingClientRect().bottom, dock = p.cards ? H - 150 * us : style() === 'cartes' ? parts.slots.box.getBoundingClientRect().top + 20 : els.dock.getBoundingClientRect().top;
+    const top = parts.duel.box.getBoundingClientRect().bottom, dock = WorkshopUI.on() ? H : p.cards ? H - 150 * us : style() === 'cartes' ? parts.slots.box.getBoundingClientRect().top + 20 : els.dock.getBoundingClientRect().top;
     if (MFUI.selected || MFUI.placing) return;   // measured at rest, so that selecting never moves the view
     measured = key; setViewInsets(Math.max(0, top), Math.max(0, Math.min(H * 0.45, H - dock)));
   }
@@ -638,7 +639,7 @@ const HUD3D = (function () {
     root = document.createElement('div'); root.hidden = true;
     root.innerHTML = '<section class="mfh-duel" data-part="duel"></section><div class="mfh-tools" data-part="tools"></div><section class="mfh-roads" data-part="roads"></section><div class="mfh-aside" data-part="aside"></div>'
       + '<div class="mfh-dock"><i class="mfh-frieze" aria-hidden="true"></i><section class="mfh-gold" data-part="gold"></section><section class="mfh-build"><div class="mfh-homes" data-part="homes"></div><div class="mfh-slots" data-part="slots"></div></section><section class="mfh-sheet" data-part="sheet"></section><section class="mfh-faith" data-part="faith"></section></div><section class="mfh-choice" data-part="choice"></section>'
-      + `<aside class="mfh-lore" data-part="lore"></aside><section class="mfh-tree" data-part="tree"></section><section class="mfh-book" data-part="book" aria-label="${esc(tr('Arbres de compétences'))}"></section><button type="button" class="mfh-back" data-act="back" aria-label="${esc(tr('Retour / Annuler'))}" hidden>${svg(GLYPH.back)}</button><p class="mfh-toast" role="status" hidden></p><div class="mfh-tip" role="tooltip" hidden><img alt=""><b></b><p></p></div>`;
+      + `<aside class="mfh-lore" data-part="lore"></aside><section class="mfh-tree" data-part="tree"></section><section class="mfw" data-part="lab" aria-label="${esc(tr('Rééquilibrage'))}"></section><section class="mfw is-sheet" data-part="labsheet" aria-label="${esc(tr('Fiche de la sélection'))}"></section><section class="mfw is-time" data-part="labtime" aria-label="${esc(tr('Temps'))}"></section><section class="mfh-book" data-part="book" aria-label="${esc(tr('Arbres de compétences'))}"></section><button type="button" class="mfh-back" data-act="back" aria-label="${esc(tr('Retour / Annuler'))}" hidden>${svg(GLYPH.back)}</button><p class="mfh-toast" role="status" hidden></p><div class="mfh-tip" role="tooltip" hidden><img alt=""><b></b><p></p></div>`;
     root.querySelectorAll('[data-part]').forEach((box) => { parts[box.dataset.part].box = box; });
     const one = (s) => root.querySelector(s);
     Object.assign(els, { dock: one('.mfh-dock'), back: one('.mfh-back'), toast: one('.mfh-toast'), tip: one('.mfh-tip'), tipImg: one('.mfh-tip img'), tipTitle: one('.mfh-tip b'), tipText: one('.mfh-tip p') });
@@ -664,6 +665,8 @@ const HUD3D = (function () {
     for (const t of ['pointerup', 'pointercancel']) root.addEventListener(t, (e) => { clearTimeout(holdTimer); if (e.pointerType === 'touch') { MFUI.overHud = false; if (held) setTimeout(hideTip, 1200); } });
     const cardOf = (e) => (style() === 'cartes' && !player().cards ? e.target.closest('.mfh-slot') : null);
     root.addEventListener('mousedown', (e) => {
+      if (e.target.closest('.mfw input, .mfw select, .mfw summary')) return;   // fields to type in (js3d/workshop-ui.js)
+      if (document.activeElement && document.activeElement.closest && document.activeElement.closest('.mfw')) document.activeElement.blur();   // the number typed is taken
       e.preventDefault();   // a click does not take the keyboard focus: Space stays a game key
       const c = e.button === 0 && !held && cardOf(e); if (c) { hideTip(); setMouse(e); Cards3D.take(c.dataset.id); }   // then main3d.js: move, release
     });
@@ -681,13 +684,14 @@ const HUD3D = (function () {
     const lift = (e) => { if (!finger) return; const drag = finger.drag; finger = null; if (!drag) return; e.preventDefault(); if (e.type === 'touchend') Cards3D.up(); else Cards3D.cancel(); MFUI.mx = MFUI.my = -9999; };
     root.addEventListener('touchend', lift, { passive: false }); root.addEventListener('touchcancel', lift, { passive: false });
     root.addEventListener('contextmenu', (e) => { e.preventDefault(); if (canCancel()) backOrCancel(); });
-    root.addEventListener('wheel', (e) => { if (e.target.closest('.mfh-text, .mfh-lore, .mfh-book, .mfh-slots.is-scroll')) return; e.preventDefault(); setZoom(zoom * (e.deltaY > 0 ? 1.08 : 0.92)); }, { passive: false });
+    root.addEventListener('wheel', (e) => { if (e.target.closest('.mfw, .mfh-text, .mfh-lore, .mfh-book, .mfh-slots.is-scroll')) return; e.preventDefault(); setZoom(zoom * (e.deltaY > 0 ? 1.08 : 0.92)); }, { passive: false });
     root.addEventListener('click', (e) => {
       if (held) { held = false; return; }   // that was a long press: it showed the tooltip
       if (DivineUI.click(e)) { lastRefresh = 0; return; }
       if (e.detail && cardOf(e)) return;   // pointer: already handled on press and release (keyboard clicks have no detail)
       const b = e.target.closest('[data-act]'); if (b) { if (b.dataset.act === 'take') { DivineUI.take(+b.dataset.id, e.detail && e.pointerType !== 'touch' ? e : null); lastRefresh = 0; } else act(b.dataset.act, b.dataset.id); }
     });
+    WorkshopUI.init(root, put);
     document.body.appendChild(root);
     window.addEventListener('pointerdown', (e) => { if (paceOpen && !(e.target.closest && e.target.closest('.mfh-pace'))) closePace(); }, true);
     DivineUI.init({ root: () => root, put, esc, fill, pips, close: svg(GLYPH.close), tip: (p, i) => powerTip(p, i, true), dirty: () => { lastRefresh = 0; }, laid: flash });

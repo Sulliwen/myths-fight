@@ -54,7 +54,7 @@ const Land3D = (function () {
 
   const landLite = () => Graphics3D.value('decor') === 'leger';   // js3d/graphics3d.js
   function build(world) {
-    const war = world.war, roads = terrainRoads(world), ids = war ? war.roads.flatMap((w) => [w.players.left.faction, w.players.right.faction]) : [world.players.left.faction, world.players.right.faction];
+    const war = world.war, roads = terrainRoads(world), ids = war ? war.roads.flatMap((w) => [w.players.left.faction, w.players.right.faction]) : [landOf(world, 'left'), landOf(world, 'right')];
     const lite = landLite(), key = 'land|' + (war ? war.kind : '') + '|' + ids.map((f) => f + (kits[f] ? '' : '?')).join('|') + (lite ? '|lite' : ''); if (TERRAIN.key === key) return; disposeTerrain(); TERRAIN.key = key; const t0 = performance.now();
     const L = terrainLayout(); L.roads = roads; L.ids = ids; const F = (s) => ids[s], H = (x, z) => height(x, z, L), seed = ids.reduce((a, f) => a * 7 + LAND_KINDS.indexOf(f), 5), grp = new THREE.Group(); grp.name = 'terrain';
     const span = (k) => { const l = roads.map((R) => R[k]); return [(Math.min(...l) + Math.max(...l)) / 2, (Math.max(...l) - Math.min(...l)) / 2]; }, [mx, ex] = span('x'), [mz, ez] = span('z');   // middle and half size of the lot of roads

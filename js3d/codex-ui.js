@@ -90,7 +90,7 @@ const CodexUI = (function () {
       fill(tr('La pioche divine, à droite, s\'ouvre {0} fois par partie : à {1} minutes. Vous y choisissez une carte, face visible, et vous la posez sur l\'autel, sans payer d\'or.'), CFG.cards.divine.slots, divineTimes('olympe').map((t) => t / 60).join(', ')),
       fill(tr('Svarga, peuple des offrandes, a un emplacement et une pioche de plus, à {0} minutes.'), divineTimes('svarga').pop() / 60),
       tr('Un prodige est un pouvoir et ses rangs. L\'Orage puis la Tempête se posent sur la Foudre, et prennent sa place.'),
-      fill(tr("Un éclair de Zeus frappe {0} créatures de plein fouet. S'il en touche davantage, sa force se partage entre elles."), CFG.strikeCrowd),
+      fill(tr("La Foudre de Zeus blesse autant chaque créature de sa zone. Un éclair de l'Orage ou de la Tempête en frappe {0} de plein fouet ; s'il en touche davantage, sa force se partage entre elles."), CFG.strikeCrowd),
       fill(tr('Au Sanctuaire, l\'or monte chaque pouvoir posé jusqu\'au niveau {0}, réduit la recharge de tous et agrandit la réserve de Faveur.'), CFG.powerUp.maxLvl),
       tr("Certains pouvoirs restent actifs, et boivent la Faveur tant que vous ne les éteignez pas."),
       fill(tr("Un artefact se pose sur une demeure, pour {0} or. Toute la lignée en profite."), CFG.cards.artefactCost),

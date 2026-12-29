@@ -59,7 +59,7 @@ function terrainLayout() {
 /* Several roads (js/war.js, docs/06 §2bis): each one is laid out like that of a duel, in its own coordinates. Every spot of the map belongs to the nearest road.
  * world.war.map.place: where each road lies (x, z) and how it is turned (a), as rotation.y. Between two parallel roads runs a second river (L.between: distance to it). */
 function terrainRoads(world) {
-  const biome = (id, or) => TERRAIN_BIOMES[id] || TERRAIN_BIOMES[or], make = (w, p) => ({ x: p.x, z: p.z, a: p.a, c: Math.cos(p.a), s: Math.sin(p.a), BL: biome(w.players.left.faction, 'olympe'), BR: biome(w.players.right.faction, 'asgard') });
+  const biome = (id, or) => TERRAIN_BIOMES[id] || TERRAIN_BIOMES[or], make = (w, p) => ({ x: p.x, z: p.z, a: p.a, c: Math.cos(p.a), s: Math.sin(p.a), BL: biome(landOf(w, 'left'), 'olympe'), BR: biome(landOf(w, 'right'), 'asgard') });
   return world.war ? world.war.roads.map((w, r) => make(w, world.war.map.place[r])) : [make(world, { x: 0, z: 0, a: 0 })];
 }
 function terrainLocal(x, z, L) {

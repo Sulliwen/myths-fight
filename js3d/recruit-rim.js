@@ -72,7 +72,7 @@ const RecruitRim = (function () {
   }
   const lay = (o, x) => { o.position.set(x, 0.13, 0); return o; };
   function draw(o, b, dt) {
-    const L = look(b), u = o.frame.material.uniforms, foot = o.card.d / 2;
+    const L = look(b), u = o.frame.material.uniforms, foot = o.card.d / 2; o.group.position.set(wx(b.x), 0, wz(b.y));   // the mode « Rééquilibrage » moves buildings
     if (b.spawnTimer > o.wait + 0.5) o.lit = 1; o.wait = b.spawnTimer; o.lit = Math.max(0, o.lit - dt / FLASH);   // a creature has just come out, or joined its group
     u.k.value = L.k; u.off.value = L.off ? 1 : 0; u.flash.value = L.off ? 0 : o.lit;
     while (o.gems.length < L.gems.length) { const m = lay(flat(gems.waiting, GEM, 4), 0); o.gems.push(m); o.group.add(m); }

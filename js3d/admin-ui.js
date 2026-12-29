@@ -105,7 +105,7 @@ const AdminUI = (function () {
   /* --- Visits --- */
   const span = (s) => { const m = Math.floor(s / 60); return m < 1 ? tr("moins d'1 min") : m < 60 ? fill(tr('{0} min'), m) : fill(tr('{0} h {1}'), number(Math.floor(m / 60)), String(m % 60).padStart(2, '0')); };
   /* The screens, as named by place() (js3d/main3d.js). In a game: its kind, after what is going on there. */
-  const GAMES = () => ({ arene: tr("Dans l'Arène"), duel: tr('Dans un duel en ligne'), epreuve: tr('Dans un défi des dieux'), introduction: tr("Dans l'introduction"), sable: tr('Dans le Bac à sable') });
+  const GAMES = () => ({ arene: tr("Dans l'Arène"), duel: tr('Dans un duel en ligne'), epreuve: tr('Dans un défi des dieux'), introduction: tr("Dans l'introduction"), sable: tr('Dans le Bac à sable'), atelier: tr('En rééquilibrage') });
   const DURING = () => ({ jeu: '{0}', attente: tr('{0} (chargement)'), pause: tr('{0} (en pause)'), fin: tr('{0} (écran de fin)') });
   const PLACES = () => ({ accueil: tr('Menu principal'), fresque: tr('Menu principal'), choix: tr("Salon de l'Arène"), multi: tr('Salon multijoueur'), sable: tr('Salon du Bac à sable'), defis: tr('Page Défi des dieux'), temple: tr("Au temple d'Héliopolis"), verites: tr('Dans la salle des Deux Vérités'), delphes: tr('Au sanctuaire de Delphes'), pronaia: tr('Dans le temple d\'Athéna'), naimisha: tr('Dans la forêt de Naimisha'), uppsala: tr('À Uppsala'),
     decks: tr('Dans Decks'), collection: tr('Dans la Collection'), lignee: tr('Arbre de compétences'), sortelle: tr('Chez la Cartomancienne'), facons: tr('Leçon des decks'), lecon: tr('Leçon des decks'),

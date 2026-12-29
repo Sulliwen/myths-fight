@@ -16,7 +16,7 @@ const MeUI = (function () {
     const note = !on ? '' : name || MFAccount.last() ? AccountUI.state() : tr('Sans compte, votre progression reste dans ce navigateur.');
     return `<p><b>${esc(name || fill(tr('Niveau {0}'), level()))}</b>${name ? `<span>${esc(fill(tr('Niveau {0}'), level()))}</span>` : ''}${note ? `<small>${esc(note)}</small>` : ''}</p>`
       + item('profile', tr('Profil')) + (on ? item('fr-open', tr('Amis'), name ? `<small${f.asks ? ' class="has-dot"' : ''}>${esc(f.text)}</small>` : '') + (name ? item('tk-list', tr('Messages'), t.unread ? `<small class="has-dot">${esc(t.text)}</small>` : '') : '') + item('account', name ? tr('Mon compte') : tr('Rejoindre les Dieux')) : '')
-      + (MFAccount.admin() ? item('adm-open', tr('Administration')) : '');
+      + (WorkshopUI.allowed() ? item('workshop', tr('Rééquilibrage')) : '') + (MFAccount.admin() ? item('adm-open', tr('Administration')) : '');
   }
   function update() {
     document.querySelectorAll('.mfm-me').forEach((e) => {

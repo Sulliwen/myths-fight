@@ -647,6 +647,7 @@ const MFMenu = (function () {
     else if (name === 'goto') { page = +id; paint(); }
     else if (name === 'side') { ui[el.dataset.side === 'left' ? 'sandboxLeft' : 'sandboxRight'] = id; paint(); }
     else if (name === 'sandbox') game.sandbox(ui.sandboxLeft, ui.sandboxRight);
+    else if (name === 'workshop') game.workshop();   // js3d/workshop-ui.js, administrators only
     else if (name === 'resume') ui.mode = 'play';
     else if (name === 'restart') game.restart();
     else if (name === 'comeback') { held = null; if (!game.resume()) { ui.toastMsg = tr('Cette partie ne peut plus être reprise.'); ui.toastT = 4; } }

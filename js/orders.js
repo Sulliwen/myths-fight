@@ -11,6 +11,7 @@ const ORDERS = (function () {
   const building = (w, p, id) => mine(w.buildings, p, id);
   const foeHome = (w, p, o) => { const c = handCard(p, o.uid); return c && c.kind === 'influence' ? w.buildings.find((b) => b.id === o.b && !b.dead) : undefined; };   // a boon or a bane may go to a building of someone else: playCard decides
   const homes = (w, p, ids) => (Array.isArray(ids) ? ids : []).map((id) => building(w, p, id)).filter(Boolean);
+  const tried = (w, p, i, act) => (w.workshop ? Workshop.cast(w, p, i, act) : act());   // js/workshop.js measures it
   const power = (p, i) => (Number.isInteger(i) && powerDef(p, i) ? i : -1);
   return {
     /* Cards (docs/18) */
@@ -30,8 +31,8 @@ const ORDERS = (function () {
     release: (w, p, o) => ({ ok: !w.duel && forceRecruit(w, building(w, p, o.b)) }),   // developer tool
     destroy: (w, p, o) => ({ ok: playerDestroy(w, building(w, p, o.id) || mine(w.units, p, o.id)) }),
     /* Powers of the gods and of the creatures */
-    cast: (w, p, o) => { const i = power(p, o.i); return i < 0 ? NO : castDivine(w, p, i, finite(o.x) || 0, finite(o.y) || 0); },
-    toggle: (w, p, o) => { const i = power(p, o.i); return i < 0 ? NO : toggleDivine(w, p, i); },
+    cast: (w, p, o) => { const i = power(p, o.i); return i < 0 ? NO : tried(w, p, i, () => castDivine(w, p, i, finite(o.x) || 0, finite(o.y) || 0)); },
+    toggle: (w, p, o) => { const i = power(p, o.i); return i < 0 ? NO : tried(w, p, i, () => toggleDivine(w, p, i)); },
     unlock: (w, p, o) => { const i = power(p, o.i); return i < 0 ? { ok: false, why: 'Pouvoir verrouillé' } : unlockPower(w, p, i); },
     deepen: (w, p, o) => { const i = power(p, o.i); return i < 0 ? NO : upgradePower(w, p, i); },
     divine: (w, p, o) => (['cooldown', 'faveur'].indexOf(o.track) >= 0 ? upgradeDivine(w, p, o.track) : NO),
@@ -41,7 +42,8 @@ const ORDERS = (function () {
     pail: (w, p, o) => (!w.pails || w.pails.side !== p.side || (o.i !== 0 && o.i !== 1) ? NO : o.stay ? stayPail(w) : o.offer ? offerPail(w, o.i) : o.pour ? pourPail(w, o.i) : sendPail(w, o.i, !!o.full)),   // js/pails.js
     jar: (w, p, o) => (w.jar && w.jar.side === p.side ? jarOrder(w, o) : NO),   // js/pails.js, before the last lesson of the quest
     feat: (w, p, o) => actFeat(w, p, o),   // js/feats.js
-    ability: (w, p, o) => { const u = mine(w.units, p, o.u); return u ? castAbility(w, u, o.id, finite(o.x) || 0, finite(o.y) || 0) : { ok: false, why: 'Capacité indisponible' }; },
+    lab: (w, p, o) => (w.workshop ? Workshop.run(w, o) : NO),   // js/workshop.js
+    ability: (w, p, o) => { const u = mine(w.units, p, o.u); if (!u) return { ok: false, why: 'Capacité indisponible' }; const r = castAbility(w, u, o.id, finite(o.x) || 0, finite(o.y) || 0); if (w.workshop && r.ok) w.workshop.go = true; return r; },
   };
 })();
 

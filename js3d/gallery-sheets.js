@@ -60,7 +60,7 @@ const GallerySheets = (function () {
   /* --- A divine power --- */
   const hits = () => tr('Créatures ennemies'), quiet = () => tr('Aucun dégât direct.'), magic = () => tr('Magiques.'), own = () => tr('Une de vos créatures'), map = () => tr('Toute la carte.');
   const dmgAt = (d) => L3.map((l) => Math.round(d.dmg * (1 + d.up.dmgStep * (l - 1)))), share = (list, k) => list.map((v) => num(Math.max(1, Math.round(v * k)), 0)), ints = (l) => l.map((v) => num(v, 0));
-  const zeus = (d) => [fill(tr('Au-delà de {0} créatures sous un éclair, elles se partagent ses dégâts.'), CFG.strikeCrowd), fill(tr('Un même lancer prend au plus {0} % de la vie du Sanctuaire et {1} % de celle d\'un bâtiment.'), whole(d.baseCap.sanctuary), whole(d.baseCap.building))];
+  const zeus = (d) => [d.whole ? tr('Toutes les créatures de la zone subissent les mêmes dégâts, quel que soit leur nombre.') : fill(tr('Au-delà de {0} créatures sous un éclair, elles se partagent ses dégâts.'), CFG.strikeCrowd), fill(tr('Un même lancer prend au plus {0} % de la vie du Sanctuaire et {1} % de celle d\'un bâtiment.'), whole(d.baseCap.sanctuary), whole(d.baseCap.building))];
   const struck = () => tr('Créatures, bâtiments et Sanctuaire ennemis'), aimed = () => tr('Un clic sur la zone visée.'), toggled = () => tr('Un clic l\'allume, un autre l\'éteint.');
   const planted = (stay) => fill(tr('Étourdit {0} s. Planté {1} s, il lâche une décharge toutes les {2} à {3} s.'), num(CFG.thorfall.stun), num(stay), num(CFG.mjolnir.sparkMin), num(CFG.mjolnir.sparkMax));
   /* cast: the gesture ; zone ; who: is touched ; dmg: their type ; rows: what changes with the level of the power ; notes. d: its data. */

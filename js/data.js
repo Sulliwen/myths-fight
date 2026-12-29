@@ -325,8 +325,8 @@ const CFG = {
   divineUp: { baseCost: 100, growth: 1.5, cdStep: 0.1, minCd: 8, maxCdLvl: 3 },   // recharge, de tous les pouvoirs
   faveurUp: { baseCost: 100, growth: 1.5, step: 40, maxLvl: 3 },                   // +capacité de Faveur
   powerUp: { baseCost: { 1: 100, 2: 150, 3: 200 }, growth: 1.5, maxLvl: 3 },       // niveaux d'un pouvoir, selon son rang dans son prodige (ou son propre prix, `up.cost`)
-  // A god in his own challenge (docs/20) has levels without a ceiling, apart from those of the players: damage added by each, reach of the sunbeam, levels at which he strikes with rank 1, 2, 3.
-  god: { dmgStep: { foudre: 0.35, thorfall: 0.35, ra_burn: 0.35, vajra: 0.4 }, raRange: 14, ranks: { olympe: [1, 6, 13], asgard: [1, 3, 6] } },
+  // A god in his own challenge (docs/20) has levels without a ceiling, apart from those of the players: his own damage (else that of his power), damage added by each level, reach of the sunbeam, levels at which he strikes with rank 1, 2, 3.
+  god: { dmg: { foudre: 54 }, dmgStep: { foudre: 0.35, thorfall: 0.35, ra_burn: 0.35, vajra: 0.4 }, raRange: 14, ranks: { olympe: [1, 6, 13], asgard: [1, 3, 6] } },
   // Améliorations de caractéristiques par bâtiment — payées en or, par stat. Avec des cartes, elles ne s'achètent pas : ce sont les points placés sur ses cartes (STAT_POINTS).
   // Coût du prochain achat = baseCost × growth^(niveau actuel) ; chaque niveau ajoute step×100 % à la stat. « à équilibrer »
   statUpgrade: {
@@ -351,7 +351,7 @@ const CFG = {
   // Tsunami (Colère de Poséidon) — vague balayant le couloir. « à équilibrer »
   // reach : part de la route parcourue, par niveau ; seule la vague du dernier niveau touche le Sanctuaire ennemi
   // px/s · demi-épaisseur · dégâts magiques du choc · part de la vie maximale perdue à l'arrivée · étourdissement à l'arrivée (s) · distance d'arrêt devant le Sanctuaire ennemi · écart entre deux rangs emportés · dégâts au Sanctuaire
-  // A bolt of Zeus (Foudre, Orage, Tempête) strikes this many creatures at full strength ; under a larger crowd, the same damage is shared between them all. Not in the introduction nor in the trials of the gods. « à équilibrer »
+  // A bolt of the Orage or of the Tempête of Zeus strikes this many creatures at full strength ; under a larger crowd, the same damage is shared between them all. Not in the introduction nor in the trials of the gods. « à équilibrer »
   strikeCrowd: 2,
   tsunami: { reach: [0.2, 0.6, 1], speed: 280, thickness: 16, hit: 20, hurt: 0.1, stun: 1, gate: 30, row: 7, sancDmg: 40 },
   // Thor's hammer (docs/05, Asgard): power cost = price of the shortest throw, + farCost at the longest. `radius` of the power = electric arc.
@@ -858,7 +858,7 @@ const FACTIONS = {
     nom: 'Olympe', accent: '#88d6ff', banner: '#ffd54a', sanctuaire: 'Parthénon',
     specialty: { nom: "Peuple de héros", desc: "Monter une demeure d'un rang coûte {0} % d'or en moins.", evolve: 0.1 },   // docs/05, « à équilibrer »
     powers: [
-      { id: 'foudre', nom: 'Foudre de Zeus', cost: 110, cooldown: 30, radius: 34, dmg: 54, unlock: 0, behavior: 'foudre', baseCap: { sanctuary: 0.06, building: 0.25 }, up: { dmgStep: 0.35 } },
+      { id: 'foudre', nom: 'Foudre de Zeus', cost: 110, cooldown: 45, radius: 34, dmg: 80, unlock: 0, behavior: 'foudre', whole: true, baseCap: { sanctuary: 0.06, building: 0.25 }, up: { dmgStep: 0.075 } },
       // baseCap = most one cast may take from the Sanctuary and from each building, as a share of their maximum health (docs/04). « à équilibrer »
       // Prodige de la Foudre (docs/04) : `wonder` = indice du premier rang, `rank` = rang dans le prodige. La carte se pose sur celle du rang précédent, et le remplace.
       // `dmg` = dégâts PAR ÉCLAIR.
@@ -1575,6 +1575,10 @@ function resolveGauges(c, rank, caps) {
   return out;
 }
 
+/* Values tried in the mode « Rééquilibrage » (js/workshop.js, docs/06), laid over those of the data. null the rest of the time: nothing changes. kind: 'crea', 'home' or 'tower'. */
+let TUNING = null;
+function tuned(kind, id, rank, st) { return TUNING ? TUNING(kind, id, rankNum(rank), st) : st; }
+
 /* Calcul des stats finales : base × rang (docs/03). `rank` : 1..7, ou un palier historique (son premier rang). */
 /* plain: without the strength of its people (docs/05), as in the trials of the gods and the introduction. */
 function computeStats(cid, rank, plain) {
@@ -1589,7 +1593,7 @@ function computeStats(cid, rank, plain) {
   // réellement utilisées par les capacités du rang). `range` de rang sert de repli à `cap.portee` côté sim.
   const capacites = resolveCapacites(c, rank);
   const gauges = resolveGauges(c, rank, capacites);
-  return {
+  return tuned('crea', cid, rank, {
     hp: Math.round(eb.hp * m),
     dmg: Math.round(eb.dmg * m * brawn),
     range: eb.range,
@@ -1629,7 +1633,7 @@ function computeStats(cid, rank, plain) {
     // Chasseresses d'Artémis (docs/14 §9.2) : proba d'ESQUIVE des TIRS pour CE rang (0 = ne pare aucun tir).
     // Consommée par spawnUnit (u.dodge) puis le tirage d'esquive dans damage().
     dodge: rankContent(c.rankDodge, rank) || 0,
-  };
+  });
 }
 
 /* Économie de la DEMEURE (bâtiment de recrutement) résolue PAR RANG (docs/04) : production (`interval`, s),
@@ -1642,11 +1646,11 @@ function demeureParams(cid, rank) {
   const n = rankNum(rank);
   const ov = (bd.rankBuild && bd.rankBuild[tierOfRank(n)]) || {};
   const defCost = n === 1 ? bd.cost : CFG.evolve[n];
-  return {
+  return tuned('home', cid, n, {
     interval: ov.interval != null ? ov.interval : bd.interval,
     income:   ov.income   != null ? ov.income   : bd.income + CFG.incomeRank * (n - 1),
     cost:     ov.cost     != null ? ov.cost     : defCost,
-  };
+  });
 }
 
 /* The specialty of a people, in one sentence (docs/05). */
@@ -1657,11 +1661,8 @@ function towerScale(rank) { return 1 + CFG.tower.scaleStep * (rankNum(rank) - 1)
 function towerStats(defId, rank, statUp) {
   const d = BUILDING_DEFS[defId], n = rankNum(rank), m = RANK_MULT[n];
   const up = s => 1 + CFG.statUpgrade.step * ((statUp && statUp[s]) || 0);
-  return {
-    hp: Math.round(d.hp * m * up('hp')), dmg: Math.round(d.dmg * m * up('dmg')),
-    range: Math.round((d.range + CFG.tower.rangeStep * (n - 1)) * up('range')),
-    atkSpeed: (d.atkSpeed + CFG.tower.atkSpeedStep * (n - 1)) * up('atkSpeed'),
-  };
+  const st = tuned('tower', defId, n, { hp: d.hp * m, dmg: d.dmg * m, range: d.range + CFG.tower.rangeStep * (n - 1), atkSpeed: d.atkSpeed + CFG.tower.atkSpeedStep * (n - 1) });
+  return { hp: Math.round(st.hp * up('hp')), dmg: Math.round(st.dmg * up('dmg')), range: Math.round(st.range * up('range')), atkSpeed: st.atkSpeed * up('atkSpeed') };
 }
 /* Nom et fiche du PALIER d'une tour (Sphinx de Khemet : Criosphinx → Hiéracosphinx → Androsphinx) ; sinon ceux de la tour. */
 function towerIdentity(defId, rank) {
