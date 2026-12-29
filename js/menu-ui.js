@@ -115,7 +115,7 @@ const MFMenu = (function () {
     const bolt = id === 'defi';
     setTimeout(() => { if (screen() !== on) return; if (bolt) Sound.thunder(); else Sound.reveal(TURN_HALF); }, (TURN_AT + (i || 0) * TURN_NEXT + (bolt ? TURN_HALF : 0)) * 1000);
   }
-  const fresh = () => (game && (MFIntro.playing() || Surprise.due()) ? [] : modes().filter((m) => canPlay(m) && MFProgress.isNew(m.id)));   // cards about to turn over, one after the other
+  const fresh = () => (game && MFIntro.playing() ? [] : modes().filter((m) => canPlay(m) && MFProgress.isNew(m.id)));   // cards about to turn over, one after the other
   const MAGIC_AT = 0.8, MAGIC_LATE = 1.3, MAGIC_IN = 0.9;   // s: the Codex appears, this long after the page or after the last card that turns over ; the lights gather, then the word shows (mfm-wisp)
 
   const INVITE_AFTER = 2;   // s: the invitation to create an account lets the card turn over, or the Codex appear, first
@@ -135,7 +135,6 @@ const MFMenu = (function () {
   /* --- Cards --- */
   function cardsHome() {
     const news = fresh(), cards = modes().map((m) => {
-      if (game && MFProgress.isNew(m.id) && Surprise.due()) return `<button type="button" class="mfm-mode" disabled><span class="mfm-card is-back">${img('card-dos.jpg')}</span></button>`;   // turned over once Athena has spoken
       if (!canPlay(m)) return `<button type="button" class="mfm-mode" disabled><span class="mfm-card is-back">${img('card-dos.jpg')}<span class="mfm-label"><b>${esc(m.nom)}</b><small>${esc(lockNote(m))}${m.available ? '' : `<br>${esc(tr('À venir'))}`}</small></span></span></button>`;
       const turn = news.indexOf(m), isNew = turn >= 0, dot = m.id === 'decks' && toDiscover();   // just unlocked: the card turns over
       const note = m.id === 'intro' ? tr('Apprendre à jouer') : m.id === 'decks' ? tr('Composer ses 40 cartes') : m.id === 'multi' ? tr('Un duel en ligne') : m.id === 'sandbox' ? tr('Or illimité, les deux camps') : m.id === 'defi' ? tr('Gagner leurs pouvoirs') : tr("Des parties contre l'IA");
@@ -528,7 +527,7 @@ const MFMenu = (function () {
     const home = s === 'accueil' || s === 'fresque'; news = home ? fresh() : [];
     magic = !home || !codexDue() ? 0 : s === 'accueil' && news.length ? MAGIC_LATE + (news.length - 1) * TURN_NEXT + 1.5 : MAGIC_AT;
     stage.innerHTML = VIEW_OF[s](); if (magic) MFProgress.codexShown();
-    if (home && game && !MFIntro.playing() && !Surprise.due()) stage.insertAdjacentHTML('beforeend', AccountUI.invite(magic ? magic + INVITE_AFTER : s === 'accueil' && news.length ? TURN_AT + (news.length - 1) * TURN_NEXT + INVITE_AFTER : MAGIC_AT));
+    if (home && game && !MFIntro.playing()) stage.insertAdjacentHTML('beforeend', AccountUI.invite(magic ? magic + INVITE_AFTER : s === 'accueil' && news.length ? TURN_AT + (news.length - 1) * TURN_NEXT + INVITE_AFTER : MAGIC_AT));
     if (magic) { setTimeout(() => { if (screen() === s) Sound.appear(MAGIC_IN); }, magic * 1000); }
     paint(); if (game) AccountUI.point(stage);
     if (s === 'accueil') news.forEach((m, i) => chime(s, i, m.id));

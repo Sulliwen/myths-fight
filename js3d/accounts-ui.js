@@ -186,7 +186,7 @@ const AccountUI = (function () {
       else if (name === 'acc-go') { const n = document.getElementById('mfa-name'); if (n) typed = n.value.trim(); if (id === 'donnees') from = page; show(id); }
       else if (name === 'acc-see') { const i = document.getElementById(id), on = i.type === 'password'; i.type = on ? 'text' : 'password'; el.textContent = on ? tr('Cacher') : tr('Voir'); }
       else if (name === 'acc-copy') { const no = () => { el.textContent = tr('À noter à la main'); }; if (navigator.clipboard) navigator.clipboard.writeText(code).then(() => { el.textContent = tr('Copié'); }, no); else no(); }
-      else if (name === 'acc-noted') { if (!document.getElementById('mfa-noted').checked) { document.querySelector('.mfa .check').classList.add('is-asked'); return; } code = ''; if (MFAccount.two()) show('choix'); else home(MFFaces.RARE.indexOf(MFAccount.face()) >= 0 ? tr('Votre cadeau supplémentaire : la coquillette dorée divine est votre icône !') : tr('Progression enregistrée')); }
+      else if (name === 'acc-noted') { if (!document.getElementById('mfa-noted').checked) { document.querySelector('.mfa .check').classList.add('is-asked'); return; } code = ''; if (MFAccount.two()) show('choix'); else home(tr('Progression enregistrée')); }
       else if (name === 'acc-keep') { MFAccount.choose(id === 'compte'); home(id === 'compte' ? tr('Progression retrouvée') : tr('Progression gardée')); }
       else if (name === 'acc-out') run(() => MFAccount.logout(sure)).then((r) => {
         if (r.no === 'line') { sure = true; wrong(tr('Le serveur ne répond pas : ce que vous venez de jouer serait perdu. Appuyez encore une fois pour vous déconnecter quand même.')); }
