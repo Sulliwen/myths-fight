@@ -56,6 +56,7 @@ const DivineUI = (function () {
   function drop() { held = 0; if (ghost) { ghost.remove(); ghost = null; } T.dirty(); }
   function shut() { drop(); open = false; }
   function hold(uid, e) {
+    if (MFUI.watch) { refuse(tr('Vous regardez cette partie')); return; }
     drop(); held = uid; if (!e) return;
     const el = T.root().querySelector(`.mfh-choice [data-uid="${uid}"]`); if (!el) return;
     ghost = el.cloneNode(true); ghost.className += ' mfh-ghost'; ghost.removeAttribute('data-act'); ghost.removeAttribute('data-tip'); ghost.setAttribute('aria-hidden', 'true'); ghost.tabIndex = -1;
@@ -114,7 +115,7 @@ const DivineUI = (function () {
     if (known !== world) { known = world; had = 0; if (open || held) shut(); }
     if (!on(p)) { if (open) shut(); return; }
     const n = divineDraws(p);
-    if (n > had && !Tutorial.active()) { toast(tr('La pioche divine s’ouvre : choisissez un pouvoir')); Sound.quest('open'); }
+    if (n > had && !Tutorial.active() && !MFUI.watch) { toast(tr('La pioche divine s’ouvre : choisissez un pouvoir')); Sound.quest('open'); }
     had = n;
     if (open && (MFUI.selected || MFUI.placing || MFUI.divineMode !== null || MFUI.abilityMode || Cards3D.busy() || !p.cards.piles.divin.length)) shut();
     if (held && (!cardOf(held) || divineBlocked(p, cardOf(held)))) drop();

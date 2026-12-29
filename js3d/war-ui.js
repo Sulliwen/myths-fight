@@ -6,20 +6,21 @@
 const WarUI = (function () {
   const { esc, fill } = MFMenu, art = 'assets/ui/sanctuaries/';
   const MINE = '#8FD0FF', FOE = '#FF8A7A', PULSE = 3;   // PULSE: creatures too many in our half that make an emblem light up
-  const war = () => world.war, team = (s) => war().seats[s].team, myTeam = () => War3D.me().team, facOf = (s) => war().seats[s].base.faction;
+  const war = () => world.war, team = (s) => war().seats[s].team, myTeam = () => (MFUI.watch ? 0 : War3D.me().team), facOf = (s) => war().seats[s].base.faction;
   /* The end of a road held by our side (0 left, 1 right), or -1: two rivals fight there. */
   const ourEnd = (r) => war().map.roads[r].findIndex((s) => team(s) === myTeam());
   const foeOf = (r) => war().map.roads[r][ourEnd(r) === 0 ? 1 : 0];
+  const nth = (s) => (war().seats[s].base.isAI ? tr('IA') : fill(tr('Joueur {0}'), s + 1));   // for a watcher
   function who(side) {   // under the name of a pantheon, at the top
-    const s = war().map.roads[world.road][side === 'left' ? 0 : 1]; return s === War3D.seat() ? tr('Vous') : team(s) === myTeam() ? tr('Allié') : tr('Adversaire');
+    const s = war().map.roads[world.road][side === 'left' ? 0 : 1]; if (MFUI.watch) return nth(s); return s === War3D.seat() ? tr('Vous') : team(s) === myTeam() ? tr('Allié') : tr('Adversaire');
   }
-  function faceOf(side) { const s = war().map.roads[world.road][side === 'left' ? 0 : 1]; return s === War3D.seat() ? MFAccount.face() : Duel.face(s); }
+  function faceOf(side) { const s = war().map.roads[world.road][side === 'left' ? 0 : 1]; return s === War3D.seat() && !MFUI.watch ? MFAccount.face() : Duel.face(s); }
   function nameOf(r) {
-    const k = ourEnd(r), s = War3D.seat(), nom = (i) => FACTIONS[facOf(i)].nom; if (k < 0) return fill(tr('{0} contre {1}'), nom(war().map.roads[r][0]), nom(war().map.roads[r][1]));
+    const k = ourEnd(r), s = War3D.seat(), nom = (i) => FACTIONS[facOf(i)].nom; if (k < 0 || MFUI.watch) return fill(tr('{0} contre {1}'), nom(war().map.roads[r][0]), nom(war().map.roads[r][1]));
     if (war().map.roads[r][k] !== s) return fill(tr('Route de votre allié : {0}'), nom(war().map.roads[r][k]));
     return War3D.me().held.length > 1 ? fill(tr('Votre route contre {0}'), nom(foeOf(r))) : tr('Votre route');
   }
-  const inDanger = (r) => { const k = ourEnd(r), w = war().roads[r]; if (k < 0 || w.shut) return false; const side = k ? 'right' : 'left', x = w.players[side].sanctuaire.x; return warPressure(w, side) >= PULSE || w.units.some((u) => !u.dead && u.side !== side && Math.abs(u.x - x) < 130); };
+  const inDanger = (r) => { const k = ourEnd(r), w = war().roads[r]; if (k < 0 || w.shut || MFUI.watch) return false; const side = k ? 'right' : 'left', x = w.players[side].sanctuaire.x; return warPressure(w, side) >= PULSE || w.units.some((u) => !u.dead && u.side !== side && Math.abs(u.x - x) < 130); };
 
   /* --- The small map --- */
   let box = null;   // { k, x, z, w, h }: scale, the spot of the map in the middle, and the size of the canvas
@@ -38,7 +39,7 @@ const WarUI = (function () {
   }
   /* The one Sanctuary of a player: at the end of his first road. */
   const endOf = (s, r) => wx(war().roads[r].players[war().map.roads[r][0] === s ? 'left' : 'right'].sanctuaire.x), homeOf = (s) => { const r = war().seats[s].held[0]; return spot(r, endOf(s, r), 0); };
-  const campName = (s) => FACTIONS[facOf(s)].nom + ' · ' + (s === War3D.seat() ? tr('Vous') : team(s) === myTeam() ? tr('Allié') : tr('Adversaire'));
+  const campName = (s) => FACTIONS[facOf(s)].nom + ' · ' + (MFUI.watch ? nth(s) : s === War3D.seat() ? tr('Vous') : team(s) === myTeam() ? tr('Allié') : tr('Adversaire'));
   const pct = (el, at) => { el.style.left = (at[0] / box.w * 100).toFixed(1) + '%'; el.style.top = (at[1] / box.h * 100).toFixed(1) + '%'; };
   const map = {
     key: () => (war() ? 'w' + war().kind + war().seats.map((s) => s.base.faction).join() + War3D.seat() : ''),
@@ -53,7 +54,7 @@ const WarUI = (function () {
         const el = b['road' + r]; el.setAttribute('aria-pressed', String(r === War3D.focus())); el.classList.toggle('is-danger', inDanger(r)); el.classList.toggle('is-shut', !!w.shut);
         pct(el, spot(r, 0, 0)); el.style.transform = `translate(-50%, -50%) rotate(${(turned() - war().map.place[r].a).toFixed(3)}rad)`;
         const a = spot(r, -MAP_WORLD_W / 2, 0), z = spot(r, MAP_WORLD_W / 2, 0); g.lineCap = 'round'; g.strokeStyle = w.shut ? 'rgba(255,243,220,.12)' : r === War3D.focus() ? 'rgba(255,243,220,.42)' : 'rgba(255,243,220,.22)'; g.lineWidth = 9; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(z[0], z[1]); g.stroke();
-        const k = ourEnd(r), ours = k < 0 ? '' : k ? 'right' : 'left', dot = (e, R) => { if (e.dead || (world.fog && e.side !== ours && !(ours && seenBy(w, ours, e)))) return; const q = spot(r, wx(e.x), wz(e.y)); g.fillStyle = colorOf(war().map.roads[r][e.side === 'left' ? 0 : 1]); g.beginPath(); g.arc(q[0], q[1], R, 0, 6.3); g.fill(); };
+        const k = ourEnd(r), ours = k < 0 ? '' : k ? 'right' : 'left', dot = (e, R) => { if (e.dead || (world.fog && !MFUI.watch && e.side !== ours && !(ours && seenBy(w, ours, e)))) return; const q = spot(r, wx(e.x), wz(e.y)); g.fillStyle = colorOf(war().map.roads[r][e.side === 'left' ? 0 : 1]); g.beginPath(); g.arc(q[0], q[1], R, 0, 6.3); g.fill(); };
         for (const u of w.units) dot(u, 2);
       });
       war().seats.forEach((s, i) => { const el = b['camp' + i]; pct(el, homeOf(i)); el.classList.toggle('is-shut', !!s.out); });
@@ -61,7 +62,7 @@ const WarUI = (function () {
   };
   function go(r, x) { if (r !== War3D.focus()) Sound.select(); War3D.look(r, true, x); }
   /* To the Sanctuary of a player, by the road in focus if it leads there, else by one of ours. */
-  function goCamp(s) { const l = war().seats[s].held, r = l.includes(War3D.focus()) ? War3D.focus() : l.find((q) => War3D.me().held.includes(q)); const to = r == null ? l[0] : r; go(to, endOf(s, to)); }
+  function goCamp(s) { if (MFUI.watch) watchPlayer({ seat: s }); const l = war().seats[s].held, r = l.includes(War3D.focus()) ? War3D.focus() : l.find((q) => War3D.me().held.includes(q)); const to = r == null ? l[0] : r; go(to, endOf(s, to)); }
 
   /* --- Another road for the creatures of a dwelling --- */
   const ARROWS = { up: 'M12 20V5M5 12L12 5L19 12', down: 'M12 4V19M5 12L12 19L19 12', left: 'M20 12H5M12 5L5 12L12 19', right: 'M4 12H19M12 5L19 12L12 19' };
@@ -106,13 +107,14 @@ const WarUI = (function () {
     const people = T.seats.filter((s) => !s.ai).length;
     return bg + `<div class="mfm-page is-war">${title}<div class="mfm-code"><span>${esc(tr('Code'))}</span><strong>${esc(r.code)}</strong><button type="button" class="mfm-second" data-act="duel-copy">${esc(tr('Copier le lien'))}</button>${FriendsUI.pick(!T.seats.some((s) => s.ai))}</div>`
       + `<p class="mfm-news"><b>${esc(KINDS.find((k) => k[0] === T.kind)[2]())}</b> ${esc(ruleOf(T.kind))}</p><main class="mfm-war">${teams}</main>`
-      + `<footer>${T.host ? MFMenu.fogSwitch(`data-act="duel-fog" aria-checked="${T.fog}"${r.ok ? ' disabled' : ''}`) : `<p>${esc(T.fog ? tr('Avec brouillard de guerre') : tr('Sans brouillard de guerre'))}</p>`}<div class="mfm-hand" role="group" aria-label="${esc(tr('Votre panthéon'))}">${skies.map((id) => `<button type="button" data-act="duel-sky" data-id="${id}" aria-pressed="${id === r.faction}"${r.ok ? ' disabled' : ''}><span class="mfm-pic">${img(id)}</span><b>${esc(FACTIONS[id].nom)}</b></button>`).join('')}</div><button type="button" class="mfm-play" data-act="duel-ready">${esc(r.ok ? tr('Attendre, je change') : people > 1 ? tr('Prêt') : tr('Jouer avec des IA'))}</button></footer></div>`;
+      + `<footer>${T.host ? MFMenu.fogSwitch(`data-act="duel-fog" aria-checked="${T.fog}"${r.ok ? ' disabled' : ''}`) : `<p>${esc(T.fog ? tr('Avec brouillard de guerre') : tr('Sans brouillard de guerre'))}</p>`}${MFMenu.eyesSwitch()}<div class="mfm-hand" role="group" aria-label="${esc(tr('Votre panthéon'))}">${skies.map((id) => `<button type="button" data-act="duel-sky" data-id="${id}" aria-pressed="${id === r.faction}"${r.ok ? ' disabled' : ''}><span class="mfm-pic">${img(id)}</span><b>${esc(FACTIONS[id].nom)}</b></button>`).join('')}</div><button type="button" class="mfm-play" data-act="duel-ready">${esc(r.ok ? tr('Attendre, je change') : people > 1 ? tr('Prêt') : tr('Jouer avec des IA'))}</button></footer></div>`;
   }
   /* --- The end of a match, and the wait before it (js/menu-ui.js) --- */
   const versus = () => { const T = war().teams.map((t) => t.seats.map((s) => FACTIONS[facOf(s)].nom).join(', ')), k = myTeam(); return [T[k]].concat(T.filter((_, i) => i !== k)).join(' ' + tr('contre') + ' '); };
   const modeName = () => KINDS.find((k) => k[0] === war().kind);
   function verdict() {
-    const W = war(), won = W.winner === myTeam(), lone = W.map.teams[myTeam()].length === 1, sole = W.map.teams[W.winner] && W.map.teams[W.winner].length === 1;
+    const W = war(); if (MFUI.watch) return { best: facOf(W.map.teams[W.winner][0]), fallen: facOf(W.map.teams[(W.winner + 1) % W.teams.length][0]), names: W.map.teams[W.winner].map((s) => FACTIONS[facOf(s)].nom).join(', '), recap: modeName()[2]() + ' : ' + versus() };
+    const won = W.winner === myTeam(), lone = W.map.teams[myTeam()].length === 1, sole = W.map.teams[W.winner] && W.map.teams[W.winner].length === 1;
     return { won: won, best: facOf(W.map.teams[W.winner][0]), fallen: facOf(won ? W.map.teams[(W.winner + 1) % W.teams.length][0] : War3D.seat()),
       line: won ? (W.map.siege ? tr('Vous êtes le dernier debout.') : sole || W.map.double == null ? tr('Les Sanctuaires ennemis sont tombés.') : tr('Le Sanctuaire ennemi est tombé.')) : lone ? tr('Votre Sanctuaire est tombé.') : tr('Vos Sanctuaires sont tombés.'), recap: modeName()[2]() + ' : ' + versus() };
   }

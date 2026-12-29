@@ -8,7 +8,8 @@ const MFTalks = (function () {
   let server = '', whose = '', ws = null, key = '', tries = 0, retryAt = 0, pinged = 0, alive = 0, list = null, looked = 0, looking = null, again = false, heard = () => {};   // key: of this page on the line, '' while it is not open ; list: null before the first answer
   const threads = new Map(), calls = new Map();   // id → { lines, more, busy, failed } ; id → { who: [{ key, name, mute }], at: when it began, by the clock of this page, hush: this page no longer rings }
 
-  let match = { code: '', key: '', who: [], lines: [], unread: 0, n: 0 };   // the match under way ; key: of the line that knows it
+  let pals = [];   // the friends whose match can be watched: { name, code }
+  let match = { code: '', play: false, key: '', who: [], lines: [], unread: 0, n: 0 };   // the match under way ; key: of the line that knows it
 
   /* The players this one no longer wants to hear. Kept with the account (js/accounts.js), so read again each time. */
   function mutes() { try { const l = JSON.parse(localStorage.getItem(MUTES)).names; return Array.isArray(l) ? l.filter((n) => typeof n === 'string') : []; } catch (e) { return []; } }
@@ -49,7 +50,7 @@ const MFTalks = (function () {
   function read(id) { if (id === MATCH) { if (match.unread) { match.unread = 0; heard('list'); } return; } const o = find(id); if (!o || !o.unread || !o.last) return; o.unread = 0; MFAccount.ask('read', Object.assign({ id: o.last.id }, where(id))); heard('list'); }
   async function say(id, text, friends) { if (id === MATCH) return tell({ t: 'cry', text: text, friends: !!friends }) ? {} : { no: 'line' }; const r = await MFAccount.ask('say', Object.assign({ text: text }, where(id))); if (r.no === 'line') load(id); else if (!r.no && !key) { load(id); look(); } return r; }   // the answer was lost: perhaps it was said all the same
   /* The online match this page is in, by its code, or ''. Told again to each new line. */
-  function meet(code) { if (code !== match.code) match = { code: code, key: '', who: [], lines: [], unread: 0, n: 0 }; else if (!code || match.key === key) return; if (key && tell({ t: 'match', code: code })) match.key = key; heard('list'); }
+  function meet(code, play) { play = !!code && !!play; if (code !== match.code) match = { code: code, play: play, key: '', who: [], lines: [], unread: 0, n: 0 }; else if (!code || (match.key === key && match.play === play)) return; match.play = play; if (key && tell({ t: 'match', code: code, play: play })) match.key = key; heard('list'); }
   function cry(m) { if (!match.code || muted(m.by)) return; const l = { id: ++match.n, by: m.by, text: m.text, friends: m.friends, at: Date.now() }; match.lines = match.lines.concat(l).slice(-KEPT); if (m.by !== whose) match.unread++; heard('said', MATCH, l); }
   /* Changes a group, then reads the list again. */
   async function act(action, body) { const r = await MFAccount.ask(action, body); if (!r.no) await look(); return r; }
@@ -66,6 +67,7 @@ const MFTalks = (function () {
     else if (m.t === 'said') said(m);
     else if (m.t === 'match') { if (m.code === match.code) { match.who = m.who; heard('list'); } }
     else if (m.t === 'cry') cry(m);
+    else if (m.t === 'seen') { const was = JSON.stringify(pals); pals = m.at; if (JSON.stringify(pals) !== was) heard('seen'); }
     else if (m.t === 'read') { const o = find(idOf(m)); if (o && o.last && o.last.id <= m.id && o.unread) { o.unread = 0; heard('list'); } }
     else if (m.t === 'talks') look();
     else if (m.t === 'friends') { MFFriends.look(); look(); }
@@ -83,13 +85,14 @@ const MFTalks = (function () {
   }
 
   return {
-    /* opts: server ; heard(what, id or message, line): 'list', 'thread', 'said', 'call', 'line', 'from', 'no', 'bye', 'slow' or 'mutes'. */
+    /* opts: server ; heard(what, id or message, line): 'list', 'thread', 'said', 'call', 'line', 'from', 'no', 'bye', 'slow', 'mutes' or 'seen'. */
     init: function (opts) {
       server = opts.server || ''; if (!server) return; heard = opts.heard; tick(); setInterval(tick, 1000);
       document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (!key) retryAt = 0; tick(); } }); window.addEventListener('online', () => { retryAt = 0; });
     },
     available: () => !!server && !!MFAccount.name(), known: () => !!list, open: () => !!key, key: () => key,
     list: () => list || [], find: find, unread: () => (list || []).reduce((n, t) => n + (t.name && muted(t.name) ? 0 : t.unread), match.unread), idOf: idOf, where: where,
+    seen: () => tell({ t: 'seen' }), playing: (name) => { const p = key && pals.find((o) => o.name === name); return p ? p.code : ''; },   // asks which friends can be watched ; the code of the match of one of them, or ''
     MATCH: MATCH, meet: meet, muted: muted, mutes: mutes, mute: mute,
     thread: (id) => (id === MATCH ? { lines: match.lines, more: false, known: true } : threads.get(id)), load: load, read: read, say: say, look: look, tick: tick, tell: tell,
     calls: () => calls, call: (id) => calls.get(id), hush: hush,

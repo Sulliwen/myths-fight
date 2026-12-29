@@ -364,3 +364,7 @@
   .mfh .is-card > header { min-height: 0 !important; margin: 0; padding: 0 !important; } .mfh .is-card > .mfh-need { align-self: stretch; padding: 4px 8px; } .mfh .is-card .mfh-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; } .mfh .is-card .mfh-stats > span { min-height: 34px !important; } .mfh .is-card .mfh-stats .mf-ico { width: 20px; height: 20px; }
   .is-card .mfh-does { gap: 4px; } .is-card .mfh-does li > :first-child { width: 22px; height: 22px; } .is-card .mfh-does p { font-size: 12px; line-height: 1.2; }
 }
+
+/* Watching a match (docs/06 « Regarder une partie »): how many look on, and the player whose hand is shown */
+.mfh-eyes { min-width: 2.6em; color: var(--gold); } .mfh-tools .mfh-eyes svg { width: 1.35em; height: 1.35em; }
+.is-watching .mfh-camp { cursor: pointer; } .is-watching .mfh-camp.is-seen b { color: var(--gold); } .is-watching .mfh-camp.is-seen { box-shadow: inset 0 calc(var(--u) * -3) 0 var(--gold); }

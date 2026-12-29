@@ -8,7 +8,7 @@ const Fog3D = (function () {
   const X0 = -90, X1 = MAP_W + 90, Y0 = LANE_Y - 130, Y1 = LANE_Y + 130, W = 256, H = 64;   // sim rectangle covered by the texture
   let veil = null, ctx = null, tex = null;
 
-  const on = () => !!world.fog && world.state === 'playing';   // lifted at the end of the game
+  const on = () => !!world.fog && !MFUI.watch && world.state === 'playing';   // lifted at the end of the game, and for whoever only watches
   /* Is this spot out of the player's sight? `slack` (sim units) for effects drawn slightly off their target. */
   const veiled = (x, y, slack) => on() && !sideSees(world, MFUI.controlledSide, x, y, slack);
   /* Is this enemy hidden? The Sanctuaries never are: everybody knows where they stand. */

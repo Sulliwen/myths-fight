@@ -142,7 +142,7 @@ const Cards3D = (function () {
   /* The card is out of the hand, under the pointer (not when the pointer is over the hand or a panel). */
   const HAND_PX = 50;
   const floats = () => !!grab && (grab.mode === 'drag' || (grab.mode === 'held' && !!layout && (!!MFUI.aim || inBurn(MFUI.mx, MFUI.my) || (MFUI.mx >= 0 && MFUI.my <= layout.H - HAND_PX))));
-  const refused = (card) => Tutorial.refuses('card', cardKey(card));   // introduction: only the card of the lesson
+  const refused = (card) => !!MFUI.watch || Tutorial.refuses('card', cardKey(card));   // introduction: only the card of the lesson
   function down() {
     peek = null;
     if (active() && !MFUI.aim && grab && grab.mode === 'held' && inBurn(MFUI.mx, MFUI.my)) { const card = grabbed(); cancel(); if (card) burn(card); return true; }
@@ -375,7 +375,7 @@ const Cards3D = (function () {
   }
 
   /* --- HUD --- */
-  function choosePile(pile) { if (Tutorial.refuses('pile', pile)) return; order({ k: 'pile', pile: pile }); Sound.select(); }
+  function choosePile(pile) { if (MFUI.watch || Tutorial.refuses('pile', pile)) return; order({ k: 'pile', pile: pile }); Sound.select(); }
   const otherPile = () => (cards().next === 'terre' ? 'ciel' : 'terre');
   /* Where a part of the cards is on the screen, for the introduction: 'hand', 'piles', one pile, the button that sells a card under it ('buy-terre', 'buy-ciel'), or the key of a card (js/decks.js), only the part its neighbour leaves in sight. { l, t, r, b } in px, or null.
    * The hand is measured at rest: the card under the pointer grows out of it without stretching it ('read' is that card, as drawn). */
@@ -537,5 +537,5 @@ const Cards3D = (function () {
     else if (!held && kindOf(card).target === 'sol' && !grab.over && !MFEnv.compact) T(g, tr('molette = orienter'), MFUI.mx, L.H - (card.fan ? 96 : 58), '#9fe0ff', 'center', 13, 'normal');
   }
 
-  return { PLATE: { w: PLATE_W, d: PLATE_D }, active, busy, rect, readKey, read, face, faceOf, preload, choosePile, otherPile, take, down, move, up, tap, hold, holdIndex, place, spot, cancel, toss, wheel, updateAim, sync, draw, drawFan, reset, state: () => grab, holds: () => !!gone || (!!grab && !grab.fan && grab.mode !== 'press') };
+  return { PLATE: { w: PLATE_W, d: PLATE_D }, active, busy, rect, readKey, read, face, faceOf, preload, choosePile, otherPile, take, down, move, up, tap, hold, holdIndex, place, spot, cancel, leave: () => { cancel(); pos.clear(); hoverUid = 0; }, toss, wheel, updateAim, sync, draw, drawFan, reset, state: () => grab, holds: () => !!gone || (!!grab && !grab.fan && grab.mode !== 'press') };
 })();

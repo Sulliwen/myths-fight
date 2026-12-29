@@ -23,6 +23,7 @@ function toast(m) { MFUI.toastMsg = m; MFUI.toastT = 1.7; }
 function refuse(m) { if (m) toast(m); Sound.error(); }   // the action is not possible: says why
 /* Every order of the player goes through here (js/orders.js). `done` gets the answer of the rule: at once, or, online, when both computers carry the order out. */
 function order(o, done) {
+  if (MFUI.watch) { if (done) done({ ok: false }); refuse(tr('Vous regardez cette partie')); return; }   // a watcher gives no order
   MFReport.note(o.k + (o.ref ? ':' + o.ref : '')); if (world.war) o = Object.assign({ r: world.road }, o);
   if (Duel.on()) Duel.send(o, done); else { const r = world.war ? runWarOrder(world.war, War3D.seat(), Object.assign({ at: world.tick }, o)) : runOrder(world, MFUI.controlledSide, o); if (done) done(r); }
 }
@@ -33,7 +34,7 @@ init3D(sceneCanvas); Graphics3D.apply();
 // `opts.sandbox` → mode Bac à sable (or illimité, deux camps humains) ; `opts.rightFaction` fige la
 // faction adverse (sinon aléatoire ≠ joueur). Nettoie les objets 3D et réinitialise l'état d'édition.
 function newGame(faction, level, opts) {
-  opts = opts || {}; Workshop.close(); if (!opts.world) MFResume.drop(); MFReport.note('partie'); MFSettings.set('debugSpells', false); MFSettings.set('debugTools', false);   // Debug, then MAX, are chosen again in each game: one where it served does not count
+  opts = opts || {}; Workshop.close(); MFUI.watch = !!opts.watch; if (!opts.world && !opts.watch) MFResume.drop(); MFReport.note('partie'); MFSettings.set('debugSpells', false); MFSettings.set('debugTools', false);   // Debug, then MAX, are chosen again in each game: one where it served does not count
   War3D.stop(); for (const o of U3.values()) scene.remove(o.group); U3.clear();
   while (DEAD3.length) finishDeath(0);   // corps en train de mourir (mort jouée, render3d) de la partie précédente
   for (const o of B3.values()) scene.remove(o.group); B3.clear();
@@ -61,7 +62,7 @@ function newGame(faction, level, opts) {
   Trials3D.reset(!!opts.trial); Oar3D.reset(); Pails3D.reset(); Judgement3D.reset(); Feats3D.reset();
   loadGameModels(world.war ? [...new Set(world.war.seats.map((s) => s.base.faction))] : [faction, ai], opts.upTo);
   MFUI.selected = null; MFUI.divineMode = null; MFUI.abilityMode = null; MFUI.placing = null; MFUI.buildMenu = false; MFUI.toastT = 0;
-  resetCamera(player().side);   // cadre la vue sur le camp du joueur au début de chaque partie
+  if (MFUI.watch) { resetCamera('left'); if (!world.war) { setZoom(laneWidth()); panX = 0; fitCamera(); } } else resetCamera(player().side);   // cadre la vue sur le camp du joueur au début de chaque partie ; un spectateur voit d'abord toute la route
 }
 // `rightFaction` fige l'adversaire (Recommencer / Rejouer) ; omis = tiré au sort.
 function startGame(faction, level, rightFaction) { MFUI.controlledSide = 'left'; newGame(faction, level, { rightFaction: rightFaction }); MFUI.mode = 'play'; }
@@ -73,9 +74,21 @@ function resumeGame() {
   MFUI.mode = 'play'; MFReport.note('reprise'); return true;
 }
 // Duel en ligne (js3d/duel.js).
-function startDuel(D) { MFUI.controlledSide = D.side; newGame(D.left, 'debutant', { rightFaction: D.right, duel: D }); MFUI.mode = 'play'; }
+function startDuel(D) { MFUI.controlledSide = D.side; newGame(D.left, 'debutant', { rightFaction: D.right, duel: D, watch: D.watch }); MFUI.mode = 'play'; }
 // Several roads (js/war.js). W = { kind, seed, fog, players, you } ; online through js3d/duel.js, or against the AI alone.
-function startWarGame(W) { newGame(W.players[W.you].faction, 'debutant', { rightFaction: W.players[W.you].faction, war: W }); MFUI.mode = 'play'; }
+function startWarGame(W) { newGame(W.players[W.you].faction, 'debutant', { rightFaction: W.players[W.you].faction, war: W, watch: W.watch }); MFUI.mode = 'play'; }
+/* A watcher sees the match as one of its players does: hand, gold and orders under way. Another player at any time, or the owner of what has just been selected. */
+function watchPlayer(o) {
+  if (!MFUI.watch) return; const keep = o.keep && MFUI.selected;
+  if (world.war) War3D.sit(o.seat, !keep); else { if (MFUI.controlledSide === o.side) return; MFUI.controlledSide = o.side; }
+  Cards3D.leave(); if (!keep) { MFUI.selected = null; MFUI.group = null; } Sound.select();
+}
+function watchNext() { if (world.war) watchPlayer({ seat: (War3D.seat() + 1) % world.war.seats.length }); else watchPlayer({ side: opposite(MFUI.controlledSide) }); }
+function followSelection() {
+  const e = MFUI.watch && MFUI.selected; if (!e || !e.side) return;
+  if (!world.war) { if (e.side !== MFUI.controlledSide) watchPlayer({ side: e.side, keep: true }); return; }
+  const seat = e.seat != null ? e.seat : world.war.map.roads[world.road][e.side === 'left' ? 0 : 1]; if (seat !== War3D.seat()) watchPlayer({ seat: seat, keep: true });
+}
 // Relance la partie en cours avec les mêmes panthéons (et le même niveau d'IA).
 function restartGame() {
   const l = world.players.left, r = world.players.right;
@@ -302,7 +315,7 @@ function syncPull() {
 /* Shiva's tandava: while the player dances, a press anywhere on the field strikes the drum, at once (not on release). */
 function danceIdx() { const p = player(), i = powerIdx(p, 'tandava'); return i >= 0 && secondStep(world, p, i) ? i : -1; }
 function drumTap() {
-  if (MFUI.mode !== 'play' || MFUI.placing || MFUI.divineMode !== null || MFUI.abilityMode !== null || buttonAt(MFUI.mx, MFUI.my)) return false;
+  if (MFUI.mode !== 'play' || MFUI.watch || MFUI.placing || MFUI.divineMode !== null || MFUI.abilityMode !== null || buttonAt(MFUI.mx, MFUI.my)) return false;
   const i = danceIdx(); if (i < 0) return false;
   if (!secondStep(world, player(), i).busy) strikeDrum(i);
   return true;
@@ -508,6 +521,7 @@ window.addEventListener('keydown', e => {
   if (e.key === 'Escape') { backOrCancel(); return; }
   if (WorkshopUI.key(e)) { e.preventDefault(); return; }
   // Bac à sable : [Tab] bascule le camp contrôlé (J1 ↔ J2) et recadre la caméra.
+  if (MFUI.mode === 'play' && MFUI.watch && e.code === Keybinds.get('sandboxSide')) { e.preventDefault(); watchNext(); return; }   // spectateur : l'autre joueur
   if (MFUI.mode === 'play' && world.sandbox && e.code === Keybinds.get('sandboxSide')) { e.preventDefault(); toggleControlledSide(); return; }
   if (MFUI.mode !== 'play') { if ((e.key === 'Enter' || e.key === ' ') && MFUI.mode === 'menu' && !MFMenu.focused()) { if (MFProgress.unlocked('ia')) MFUI.mode = 'faction'; else if (MFProgress.unlocked('decks')) MFUI.mode = 'decks'; else startTutorial(); } return; }
   if (Trials3D.key(e)) { e.preventDefault(); return; }   // épreuve : Entrée ou Espace commence
@@ -578,7 +592,7 @@ const AIM_EVERY = 0.15, AIM_MOVE = 1.5;   // online: s between two orders of aim
 let raHand = null, raSent = null, raWait = 0;   // online: where the hand is, ahead of the point both computers have
 function updateRaAim(dt) {
   const p = player();
-  if (!raManualActive(p)) { raHand = raSent = null; return; }
+  if (MFUI.watch || !raManualActive(p)) { raHand = raSent = null; return; }
   const gd = pickGround(MFUI.nx, MFUI.ny);
   if (!gd) return;
   const target = raClampToRange(p, gd.x, gd.y);
@@ -593,6 +607,7 @@ function toggleWork(ds) { order({ k: 'work', ids: idsOf(ds) }, (r) => { if (r.ok
 function tryDivineMode(idx) {
   idx = idx || 0;
   if (Tutorial.refuses('power', idx)) return;
+  if (MFUI.watch) { refuse(tr('Vous regardez cette partie')); return; }
   const p = player();
   // Pouvoir à BASCULE (auras de Khemet) : allumage/extinction immédiat via toggleDivine ; un pouvoir ciblé éteint passe par la visée, plus bas.
   if (powerDef(p, idx).mode === 'toggle' && (!powerDef(p, idx).targeted || p.toggles[idx])) {
@@ -1358,7 +1373,7 @@ function drawRaReticle(g) {
 /* --- Boucle --- */
 // Tous les écrans de menu sont en HTML au-dessus du canvas (js/menu-ui.js, docs/07).
 MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, giveUp: giveUp, sandbox: startSandbox, workshop: startWorkshop, tutorial: startTutorial, trial: startTrialGame, refuses: DeckLesson.refuses, deckLesson: DeckLesson.start, news: DeckLesson.waiting, guard: DeckLesson.guard,
-  resume: resumeGame, leave: MFResume.drop, preload: (faction) => requestModels([faction], 1), loading: () => (modelsReady() ? (Duel.waiting() ? 1 : null) : modelsProgress()), graphics: Graphics3D } });
+  resume: resumeGame, leave: MFResume.drop, preload: (faction) => requestModels([faction], 1), loading: () => (modelsReady() ? (Duel.waiting() ? 1 : Duel.behind()) : Duel.behind() === null ? modelsProgress() : Math.min(modelsProgress(), Duel.behind())), graphics: Graphics3D } });
 AccountUI.init(); FriendsUI.init(); TalksUI.init(); HUD3D.init(); Tutorial.init(); Trials3D.init(); Oar3D.init(); Pails3D.init(); Judgement3D.init(); Feats3D.init(); DeckLesson.init(); MFPanels.init();
 const TRY = (/[?&]essai=(\w+)/.exec(location.search) || [])[1];   // ?essai=asgard : straight into a duel with a pantheon still locked in the menu (docs/06)
 const DEMO = window.PowerDemo;   // ?pouvoir=asgard.thorfall : one divine power, over and over, for the 3D gallery
@@ -1406,7 +1421,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 const inGame = () => MFUI.mode === 'play' || MFUI.mode === 'pause' || (MFUI.mode === 'options' && MFUI.optionsFrom === 'pause');
-const gameKind = () => (world.duel ? 'duel' : world.trial ? 'epreuve' : world.tutorial ? 'introduction' : world.workshop ? 'atelier' : world.sandbox ? 'sable' : 'arene');
+const gameKind = () => (MFUI.watch ? 'spectateur' : world.duel ? 'duel' : world.trial ? 'epreuve' : world.tutorial ? 'introduction' : world.workshop ? 'atelier' : world.sandbox ? 'sable' : 'arene');
 /* The screen the player has in front of them, for the administrators (docs/21 « Connexions »). A new screen needs its words in PLACES (js3d/admin-ui.js). */
 const DURING = { '': 'jeu', attente: 'attente', pause: 'pause', fin: 'fin', epilogue: 'fin' };   // screens that belong to a game: followed by its kind
 function place() {
@@ -1426,7 +1441,7 @@ function draw(now) {
   MFReport.stage(0);
   const lap = (now - last) / 1000, dt = Math.min(lap, 0.05); last = now; gt += dt;
   const film = MFIntro.sync(MFUI.mode);
-  if (!DEMO) Sound.musicFor(film ? 'film' : MFUI.mode, (world.workshop ? world.players.left : player()).faction);   // musique pilotée par l'état du jeu (le film a la sienne)
+  if (!DEMO) Sound.musicFor(film ? 'film' : MFUI.mode, (world.workshop ? world.players.left : MFUI.watch ? (world.war ? world.war.seats[0].base : world.players.left) : player()).faction);   // musique pilotée par l'état du jeu (le film a la sienne)
   if (film) { MFMenu.sync(); return; }   // rien à dessiner derrière le film, sauf le menu qui l'attend
   // Bruits de combat : panoramique/atténuation selon le centre de la vue (x sim) et la demi-largeur visible.
   if (Sound.listen && typeof MAP !== 'undefined' && typeof panX !== 'undefined' && typeof _visW !== 'undefined') Sound.listen(MAP.cx + panX / MAP.sx, _visW / MAP.sx / 2);
@@ -1451,7 +1466,8 @@ function draw(now) {
     if (MFUI.duskIn !== world && !world.trial && twilight(world) > 0) { MFUI.duskIn = world; toast(tr('Crépuscule des dieux : pouvoirs et tours faiblissent, les Sanctuaires se fissurent.')); MFUI.toastT = 6; }   // told once per game
     if (DEMO) DEMO.tick(sdt); else if (!Tutorial.holdsCamera()) cameraScroll(dt);
     updateRaAim(sdt);   // mode manuel de Rê : la cible rattrape le curseur avec inertie (raAimRate)
-    if (world.state === 'over') {
+    if (world.state === 'over' && MFUI.watch) { MFUI.mode = 'over'; Sound.win(); }   // a watcher wins and loses nothing
+    else if (world.state === 'over') {
       War3D.home();
       if (!world.closed && world.voided) { world.closed = true; MFResume.drop(); }   // given up too soon: nothing is recorded
       if (!world.closed) { world.closed = true; MFResume.drop(); recordWin(); world.xp = MFProfile.over(world, player().side); world.mastery = MFCollection.linesOver(world, player().side); world.learnt = MFCollection.cardsOver(world, player().side); }   // once, and at once: closing the page during the scene below loses nothing
@@ -1465,7 +1481,7 @@ function draw(now) {
   if (MFUI.mode !== 'pause' || net) updateFX(dt);
   if (MFUI.toastT > 0) MFUI.toastT -= dt;
   WorkshopUI.hold();     // ce qu'on déplace reste sous le curseur
-  pruneSelection(MFUI);
+  pruneSelection(MFUI); followSelection();
   syncAbilityZoom(dt);   // Trait d'Atalante : dézoom pleine carte (transition douce) pendant sa visée, restauré à la sortie (docs/14 §9.2)
   syncPull();
   syncAbilityAim();      // Trait d'Atalante : arc BANDÉ figé sur le tireur source pendant la visée (flag client, purement visuel)

@@ -671,3 +671,10 @@
 .mfm .mfm-ask button { flex: 1 1 0; min-width: 0; min-height: max(48px, calc(var(--u) * 68)); font-size: max(18px, calc(var(--u) * 28)) !important; } .mfm-ask .mfm-second { color: #F6E6D2; } .mfm .mfm-ask .mfm-play { border-radius: calc(var(--u) * 10); background: #C2411C; color: #FFF3DC; font-family: var(--title); } @media (hover: hover) { .mfm .mfm-ask .mfm-play:hover { background: #A3361A; } }
 /* Alpha (QuickQuests, js/quests.js): the small grey link that ends a lesson or a quest, as in the introduction (.mft-leave, tutorial.css) */
 .mfm .mfq { align-self: flex-start; flex: none; min-height: 44px; margin: calc(var(--u) * -8) 0 calc(var(--u) * -12); padding: 0; color: #5E463D; font-size: max(13px, calc(var(--u) * 17)); text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; } .mfm .mfq:focus-visible { outline: 3px solid #A3341F; outline-offset: 2px; } @media (hover: hover) { .mfm .mfq:hover { color: #A3361A; } }
+
+/* Watching a match (docs/06 « Regarder une partie ») */
+.mfm-eye { width: 1.35em; height: 1.35em; flex: none; vertical-align: -.3em; margin-right: .45em; } .mfm-fog.is-eyes .mfm-eye { margin-right: 0; }
+.mfm-lobby.is-watch { grid-template-columns: minmax(0, 760px); justify-content: center; } .mfm-lobby .mfm-watch { align-self: flex-start; }
+.mfm-bar.is-eyes { margin-bottom: calc(var(--u) * 14); min-height: max(44px, calc(var(--u) * 64)); } .mfm-bar.is-eyes b { font: 700 1.2em/1 Consolas, monospace; letter-spacing: .14em; user-select: all; }
+.mfm-bar.is-eyes p { margin-left: auto; white-space: nowrap; } .mfm-verdict.is-watched h1 { font-size: min(calc(var(--u) * 84), 13vw); white-space: nowrap; }
+@media (max-aspect-ratio: 4/5) { .is-multi footer:has(> .is-eyes) { flex-flow: row wrap; justify-content: center; } .is-multi footer:has(> .is-eyes) > :is(.mfm-hand, .mfm-play, p) { flex: 1 0 100%; } }

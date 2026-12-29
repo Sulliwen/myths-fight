@@ -83,6 +83,9 @@ const MFMenu = (function () {
   const named = (text) => `data-tip="${esc(text)}" aria-label="${esc(text)}"`;
   const fogSwitch = (attrs) => `<button type="button" class="mfm-fog is-icon" role="switch" ${named(tr('Brouillard de guerre'))} ${attrs}>${paintIcon('fog')}<span class="mfm-word">${esc(tr('Brouillard de guerre'))}</span><i class="mfm-toggle" aria-hidden="true"></i></button>`;
   // Fog of war, chosen before the game (docs/01). The 2D renderer does not draw it: no switch there.
+  const EYE = '<svg class="mfm-eye" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M2 12C5 6.5 8.4 4 12 4s7 2.5 10 8c-3 5.5-6.4 8-10 8s-7-2.5-10-8z"/><circle cx="12" cy="12" r="3.3"/></svg>';
+  /* May others look on (docs/06 « Regarder une partie »)? The host decides, at any time ; the others read it. */
+  const eyesSwitch = () => (Duel.isHost() ? `<button type="button" class="mfm-fog is-eyes" role="switch" data-act="duel-open" aria-checked="${Duel.letsIn()}" title="${esc(tr('Laisser d’autres joueurs regarder cette partie'))}" aria-label="${esc(tr('Laisser d’autres joueurs regarder cette partie'))}">${EYE}<i class="mfm-toggle" aria-hidden="true"></i></button>` : `<p>${esc(Duel.letsIn() ? tr('Spectateurs autorisés') : tr('Sans spectateurs'))}</p>`);
   const fog = () => (game ? fogSwitch('data-act="toggle" data-id="fogOfWar"') : '');
 
   // The Codex is the present of whoever creates an account (docs/06). 3D only: the 2D menu always has it.
@@ -243,9 +246,10 @@ const MFMenu = (function () {
   /* --- Online duel (js3d/duel.js): a room and its code, then a pantheon each --- */
   function multi() {
     const v = Duel.view(), r = v.room, bg = `<div class="mfm-bg">${Object.keys(SKY_ART).map((id) => `<img class="${id === (r ? r.faction : 'olympe') ? 'is-on' : ''}" src="${ART + SKY_ART[id]}" alt="" draggable="false">`).join('')}</div><div class="mfm-fade"></div>`, title = head(tr('Multijoueur'));
+    if (r && r.watch) return bg + `<div class="mfm-page">${title}<main class="mfm-lobby is-watch"><section class="mfm-panel"><h2>${EYE}${esc(tr('Vous regardez'))}</h2><p role="status">${esc(r.side ? tr('Les joueurs se préparent. La partie s’affichera dès qu’elle commence.') : tr('Connexion…'))}</p><button type="button" class="mfm-second" data-act="duel-stop">${esc(tr('Arrêter de regarder'))}</button></section></main></div>`;
     if (!r || !r.side) return bg + `<div class="mfm-page">${title}<main class="mfm-lobby">${FriendsUI.lobby()}<section class="mfm-panel"><h2>${esc(tr('Créer une partie'))}</h2>${kindPick()}<p>${esc(warKind ? tr('Vous recevez un code de 5 lettres à envoyer à vos amis. L’IA tient les places vides.') : tr('Vous recevez un code de 5 lettres à envoyer à votre adversaire.'))}</p><button type="button" class="mfm-play" data-act="duel-host"${r ? ' disabled' : ''}>${esc(tr('Créer'))}</button></section>`
-      + `<section class="mfm-panel"><h2>${esc(tr('Rejoindre une partie'))}</h2><p>${esc(tr("Entrez le code reçu, ou ouvrez le lien de l'invitation."))}</p><div><input type="text" data-act="duel-code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="${esc(tr('Code de la partie'))}" placeholder="ABCDE" value="${esc(v.typed)}"><button type="button" class="mfm-play" data-act="duel-join"${r ? ' disabled' : ''}>${esc(tr('Rejoindre'))}</button></div></section>`
-      + `<p class="mfm-news" role="status">${esc(r ? tr('Connexion…') : v.error)}</p></main></div>`;
+      + `<section class="mfm-panel"><h2>${esc(tr('Rejoindre une partie'))}</h2><p>${esc(tr("Entrez le code reçu, ou ouvrez le lien de l'invitation."))}</p><div><input type="text" data-act="duel-code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="${esc(tr('Code de la partie'))}" placeholder="ABCDE" value="${esc(v.typed)}"><button type="button" class="mfm-play" data-act="duel-join"${r ? ' disabled' : ''}>${esc(tr('Rejoindre'))}</button></div><button type="button" class="mfm-second mfm-watch" data-act="duel-watch"${r ? ' disabled' : ''}>${EYE}${esc(tr('Regarder sans jouer'))}</button></section>`
+      + `<p class="mfm-news" role="status">${esc(r ? tr('Connexion…') : v.error)}${!r && (v.refused === 'begun' || v.refused === 'full') ? ' ' + esc(tr('Vous pouvez la regarder.')) : ''}</p></main></div>`;
     if (r.war) { const own = unarmed() ? FACTION_MENU_IDS.filter((id) => CARD_DECKS[id]) : MFCollection.skies(); return r.table ? WarUI.lobby(r, bg, title, own.filter((id) => GOD_ART[id]), (id) => img(PORTRAIT[id])) : bg + title; }
     const foe = r.peer, lent = unarmed(), skies = (lent ? FACTION_MENU_IDS.filter((id) => CARD_DECKS[id]) : MFCollection.skies()).filter((id) => GOD_ART[id]), host = r.side === 'left';
     const state = !foe ? tr('En attente d\'un adversaire…') : !foe.on ? tr('Adversaire déconnecté') : foe.ok ? tr('Prêt') : tr('Choisit son panthéon…');
@@ -258,7 +262,7 @@ const MFMenu = (function () {
       + `<div class="mfm-stake${r.stake && theirs ? ' is-on' : ''}"><button type="button" class="mfm-fog" role="switch" data-act="duel-stake" aria-checked="${r.stake}"${r.ok || !can ? ' disabled' : ''}><span>${esc(tr('Mettre mes cartes en jeu'))}</span><i class="mfm-toggle" aria-hidden="true"></i></button><p role="status">${esc(stake)}</p>`
       + `<button type="button" class="mfm-fog is-later" role="switch" aria-checked="false" disabled><span>${esc(tr('Miser tout mon deck'))}<small>${esc(tr('À venir, pour les joueurs expérimentés'))}</small></span><i class="mfm-toggle" aria-hidden="true"></i></button></div></div>`   // docs/17 « Mise » : its conditions are still to be decided
       + `<section class="mfm-side is-right" aria-label="${esc(tr('Adversaire'))}"><h2>${MFFaces.img(Duel.face(0))}${esc(tr('Adversaire'))}</h2><div>${foe && foe.faction && FACTIONS[foe.faction] && PORTRAIT[foe.faction] ? chosen(foe.faction) : chosen('', true)}</div><p class="mfm-news" role="status">${esc(state)}${foe && foe.on ? '<br>' + esc(theirs ? tr('Met ses cartes en jeu') : tr('Joue sans mise')) : ''}</p></section></main>`
-      + `<footer>${host ? fogSwitch(`data-act="duel-fog" aria-checked="${r.fog}"${r.ok ? ' disabled' : ''}`) : `<p>${esc(r.fog ? tr('Avec brouillard de guerre') : tr('Sans brouillard de guerre'))}</p>`}<button type="button" class="mfm-play" data-act="duel-ready">${esc(r.ok ? tr('Annuler') : tr('Prêt'))}</button></footer></div>`;
+      + `<footer>${host ? fogSwitch(`data-act="duel-fog" aria-checked="${r.fog}"${r.ok ? ' disabled' : ''}`) : `<p>${esc(r.fog ? tr('Avec brouillard de guerre') : tr('Sans brouillard de guerre'))}</p>`}${eyesSwitch()}<button type="button" class="mfm-play" data-act="duel-ready">${esc(r.ok ? tr('Annuler') : tr('Prêt'))}</button></footer></div>`;
   }
 
   /* --- Options, key bindings included --- */
@@ -307,15 +311,15 @@ const MFMenu = (function () {
   /* --- Pause and end of the game --- */
   /* What giving up leads to (docs/01 « Abandonner »). */
   function givenUp() {
-    const w = game.world(); if (w.war) return tr('Une IA prend votre place'); if (w.duel && Duel.staked()) return tr('Votre adversaire pioche dans votre deck');
+    const w = game.world(); if (ui.watch) return tr('Retour au menu'); if (w.war) return tr('Une IA prend votre place'); if (w.duel && Duel.staked()) return tr('Votre adversaire pioche dans votre deck');
     return w.trial ? tr('Retour au Défi des dieux') : w.tutorial || w.sandbox ? (afterGame() === 'codex' ? tr('Retour au Codex') : tr('Retour au menu')) : tr('Votre adversaire gagne');
   }
   function pause() {
     const duel = game.world().duel, fac = game.player().faction, many = Sound.factionThemeCount(fac) > 1;
     const arrow = (step, label, d) => (many ? `<button type="button" data-act="song" data-id="${step}" aria-label="${esc(label)}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg></button>` : '');
     return `<div class="mfm-page" role="dialog" aria-label="${esc(tr('Pause'))}"><h1>${esc(tr('Pause'))}</h1><main class="mfm-trio">`
-      + (duel ? '' : bigCard('restart', '', 'card-refaire.jpg', tr('Recommencer'), tr('Mêmes panthéons'))) + bigCard('resume', '', 'card-reprendre.jpg', tr('Reprendre'), duel ? tr('La partie continue') : tr('Échap'), 'is-main') + bigCard('quit', '', 'card-menu.jpg', tr('Abandonner'), givenUp())
-      + `</main><div class="mfm-bar">${slider()}<div class="mfm-song" role="group" aria-label="${esc(tr('Thème musical'))}">${arrow(-1, tr('Thème précédent'), 'M15 5L8 12L15 19')}<span aria-live="polite"></span>${arrow(1, tr('Thème suivant'), 'M9 5L16 12L9 19')}</div><button type="button" class="mfm-second" data-act="options">${paintIcon('options')}${esc(tr('Options'))}</button></div></div>`;
+      + (duel ? '' : bigCard('restart', '', 'card-refaire.jpg', tr('Recommencer'), tr('Mêmes panthéons'))) + bigCard('resume', '', 'card-reprendre.jpg', ui.watch ? tr('Continuer') : tr('Reprendre'), duel ? tr('La partie continue') : tr('Échap'), 'is-main') + bigCard('quit', '', 'card-menu.jpg', ui.watch ? tr('Arrêter de regarder') : tr('Abandonner'), givenUp())
+      + `</main>${!ui.watch && duel && Duel.view().room ? `<div class="mfm-bar is-eyes">${eyesSwitch()}<p>${Duel.letsIn() ? fill(esc(tr('Code pour regarder : {0}')), `<b>${esc(Duel.view().room.code)}</b>`) : ''}</p></div>` : ''}<div class="mfm-bar">${slider()}<div class="mfm-song" role="group" aria-label="${esc(tr('Thème musical'))}">${arrow(-1, tr('Thème précédent'), 'M15 5L8 12L15 19')}<span aria-live="polite"></span>${arrow(1, tr('Thème suivant'), 'M9 5L16 12L9 19')}</div><button type="button" class="mfm-second" data-act="options">${paintIcon('options')}${esc(tr('Options'))}</button></div></div>`;
   }
   /* The game a crash or a closed tab has cut short (js/resume.js, docs/06). Same look as the pause. */
   let held;   // { left, right, level, t }, null: none ; read once, at the first menu
@@ -345,7 +349,15 @@ const MFMenu = (function () {
       + `<main class="mfm-verdict">${verdictSign(v.won)}<h1>${esc(v.won ? tr('Victoire !') : tr('Défaite'))}</h1><p>${esc(v.line)}</p><p class="mfm-recap">${esc(v.recap + ' · ' + duration(w.t))}</p>${ProfileUI.gain(w.xp)}${LineageUI.gained(w)}<div>`
       + (r && net.ended ? `<button type="button" class="mfm-play" data-act="duel-again">${NEXT_ICON.restart}${esc(r.ok ? tr('Attente de la réponse…') : tr('Revanche'))}</button><button type="button" class="mfm-second" data-act="duel-room">${esc(tr('Changer de panthéon'))}</button>` : '') + `<button type="button" class="mfm-second" data-act="quit">${NEXT_ICON.quit}${esc(tr('Menu principal'))}</button></div></main></div>`;
   }
+  /* A match one only looked at: who won, and nothing gained. */
+  function overWatched(w) {
+    const v = w.war ? WarUI.verdict() : { best: w.players[w.winner].faction, fallen: w.players[w.winner === 'left' ? 'right' : 'left'].faction }, name = (id) => FACTIONS[id].nom, r = Duel.view().room;
+    return `<div class="mfm-bg">${img(SKY_ART[v.best] || 'bg-codex.jpg')}</div><div class="mfm-fade"></div><i class="mfm-shade"></i><div class="mfm-page is-won"><div class="mfm-fall" aria-hidden="true"><div class="mfm-card is-fallen">${img(PORTRAIT[v.fallen] || 'card-dos.jpg')}</div><div class="mfm-card is-winner"><span class="mfm-pic">${img(PORTRAIT[v.best] || 'card-dos.jpg')}</span><b>${esc(name(v.best))}</b><small>${esc(tr('règne sur cet âge'))}</small></div></div>`
+      + `<main class="mfm-verdict is-watched">${verdictSign(true)}<h1>${esc(tr('Partie terminée'))}</h1><p>${esc(w.war ? fill(tr('Vainqueur : {0}'), v.names) : fill(tr('Vainqueur : {0}'), (w.winner === 'left' ? tr('Joueur 1') : tr('Joueur 2')) + ', ' + name(v.best)))}${w.forfeit ? '. ' + esc(tr('Son adversaire a quitté la partie.')) : ''}</p><p class="mfm-recap">${esc((w.war ? v.recap : fill(tr('{0} contre {1}'), name(w.players.left.faction), name(w.players.right.faction))) + ' · ' + duration(w.t))}</p>`
+      + `${r ? `<p class="mfm-recap" role="status">${esc(tr('S’ils rejouent, la partie suivante s’affichera ici.'))}</p>` : ''}<div><button type="button" class="mfm-play" data-act="quit">${NEXT_ICON.quit}${esc(tr('Menu principal'))}</button></div></main></div>`;
+  }
   function over() {
+    if (ui.watch) return overWatched(game.world());
     if (game.world().war) return warOver(game.world());
     if (game.world().trial) return trialOver(game.world());
     const w = game.world(), won = w.winner === game.player().side, winner = w.players[w.winner].faction, me = game.player(), foe = w.players[w.winner === me.side ? (me.side === 'left' ? 'right' : 'left') : w.winner];
@@ -411,7 +423,7 @@ const MFMenu = (function () {
   function loading() {
     const me = game.player().faction, w = game.world(), foe = w.players[w.players.left.faction === me ? 'right' : 'left'].faction;
     return `<div class="mfm-bg">${img(SKY_ART[me] || 'bg-codex.jpg')}</div><div class="mfm-fade"></div>`
-      + `<div class="mfm-wait"><h1>${esc(w.war ? WarUI.versus() : fill(tr('{0} contre {1}'), FACTIONS[me].nom, FACTIONS[foe].nom))}</h1><p role="status">${esc(w.duel && Duel.waiting() ? (w.war ? tr('En attente des autres joueurs…') : tr('En attente du joueur adverse…')) : tr('Chargement…'))}</p><i aria-hidden="true"><b></b></i></div>`;
+      + `<div class="mfm-wait"><h1>${esc(w.war ? WarUI.versus() : fill(tr('{0} contre {1}'), FACTIONS[me].nom, FACTIONS[foe].nom))}</h1><p role="status">${esc(ui.watch && Duel.behind() !== null ? tr('Vous rattrapez la partie en cours…') : w.duel && Duel.waiting() ? (w.war ? tr('En attente des autres joueurs…') : tr('En attente du joueur adverse…')) : tr('Chargement…'))}</p><i aria-hidden="true"><b></b></i></div>`;
   }
 
   /* --- State → page --- */
@@ -651,13 +663,16 @@ const MFMenu = (function () {
     else if (name === 'restart') game.restart();
     else if (name === 'comeback') { held = null; if (!game.resume()) { ui.toastMsg = tr('Cette partie ne peut plus être reprise.'); ui.toastT = 4; } }
     else if (name === 'forsake') { held = null; game.leave(); }
-    else if (name === 'quit') { if (ui.mode === 'pause' && game && game.giveUp()) return; if (game && game.world().duel && Duel.on()) Duel.leave(); if (game && game.leave) game.leave(); ui.mode = afterGame(); }
+    else if (name === 'quit') { const looked = ui.watch; if (ui.mode === 'pause' && game && !looked && game.giveUp()) return; if (game && game.world().duel && Duel.on()) Duel.leave(); if (game && game.leave && !looked) game.leave(); ui.mode = afterGame(); }   // looked: a watcher keeps the game against the AI they had put aside
     else if (name === 'war-kind') { warKind = id; redraw(); }
     else if (name === 'war-sit') Duel.sit(+id);
     else if (name === 'war-ai') Duel.setWar({ seat: +id, level: el.dataset.value });
     else if (name === 'war-sky') { const l = [''].concat(FACTION_MENU_IDS), t = Duel.view().room.table.seats[+id]; Duel.setWar({ seat: +id, faction: l[(l.indexOf(t.faction) + 1) % l.length] }); }
     else if (name === 'duel-host') Duel.host(warKind);
     else if (name === 'duel-join') Duel.join(Duel.view().typed);
+    else if (name === 'duel-watch') Duel.spectate(Duel.view().typed);
+    else if (name === 'duel-stop') Duel.leave();
+    else if (name === 'duel-open') Duel.toggleOpen();
     else if (name === 'duel-sky') Duel.choose(id);
     else if (name === 'duel-fog') Duel.toggleFog();
     else if (name === 'duel-stake') Duel.toggleStake();
@@ -680,7 +695,7 @@ const MFMenu = (function () {
 
   return {
     esc: esc, fill: fill,   // also used by the HUD (js3d/hud-ui.js)
-    burst: burst, nav: nav, fogSwitch: fogSwitch,
+    burst: burst, nav: nav, fogSwitch: fogSwitch, eyesSwitch: eyesSwitch,
     back: goBack, asking: () => !!asked,
     screen: screen,
     refresh: function () { built = ''; },   // the same screen has something else to show
@@ -739,7 +754,7 @@ const MFMenu = (function () {
       if (key !== built || ((now === 'accueil' || now === 'fresque') && (codexDue() || fresh().length))) { build(); built = key; foeOpen = false; }
       if (root.hidden) { root.hidden = false; paint(); if (game) AccountUI.point(stage); }
       if (game && watched !== watch()) paint();
-      if (now === 'attente' && game.world().duel && game.loading() === 1) root.querySelector('.mfm-wait p').textContent = tr('En attente du joueur adverse…');
+      if (now === 'attente' && game.world().duel && !ui.watch && game.loading() === 1) root.querySelector('.mfm-wait p').textContent = tr('En attente du joueur adverse…');
       if (now === 'attente') root.querySelector('.mfm-wait b').style.transform = `scaleX(${game.loading()})`;
       const msg = ui.toastT > 0 ? ui.toastMsg : '';
       if (toastEl.hidden === !!msg) toastEl.hidden = !msg;

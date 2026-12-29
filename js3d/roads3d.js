@@ -70,6 +70,11 @@ const War3D = (function () {
     const q = toRoad(f, t.x, t.z); panX = q.x; panZ = q.z;
   }
 
+  /* Seen as another player (a watcher only). `go`: the camera goes to their road. */
+  function sit(s, go) {
+    if (!war || !war.seats[s]) return; seat = s; me = war.seats[s]; MFUI.seat = s; list.forEach((c, r) => { const v = me.views[r]; c.side = v ? v.side : 'left'; }); back();
+    if (go && !me.views[focus]) look(me.held[0], true);
+  }
   /* Every road drawn, the one in focus last: it leaves its own objects in place for the rest of the image. */
   function sync(t, dt, rdt) {
     if (glide) {
@@ -99,5 +104,5 @@ const War3D = (function () {
     if (!war || (Math.abs(wz(y)) < MAP_WORLD_D_HALF + 1 && Math.abs(wx(x)) < MAP_WORLD_W / 2)) return -1;
     const t = toMap(list[focus].place, wx(x), wz(y)); return list.findIndex((c, r) => { const q = toRoad(c.place, t.x, t.z); return r !== focus && Math.abs(q.z) < MAP_WORLD_D_HALF && Math.abs(q.x) < MAP_WORLD_W / 2; });
   }
-  return { on, yaw: () => (war ? camYaw + list[focus].place.a : 0), start, stop, look, sync, step, others, each, clampView, roadAt, lay, war: () => war, seat: () => seat, me: () => me, focus: () => focus, halt: () => { glide = null; }, home: () => { if (war) look(me.held.find((r) => !war.roads[r].shut) != null ? me.held.find((r) => !war.roads[r].shut) : me.held[0], false); } };
+  return { on, sit, yaw: () => (war ? camYaw + list[focus].place.a : 0), start, stop, look, sync, step, others, each, clampView, roadAt, lay, war: () => war, seat: () => seat, me: () => me, focus: () => focus, halt: () => { glide = null; }, home: () => { if (war) look(me.held.find((r) => !war.roads[r].shut) != null ? me.held.find((r) => !war.roads[r].shut) : me.held[0], false); } };
 })();

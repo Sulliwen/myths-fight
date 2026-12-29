@@ -80,7 +80,7 @@ const Harmony3D = (function () {
 
   /* --- Input. Each function returns true when the fragment used the event. --- */
   const targets = () => { const p = player(); return world.buildings.concat([p.sanctuaire]).filter((e) => e.side === p.side && canLayFragment(world, p, grab.i, e === p.sanctuaire ? null : e).ok); };
-  const idle = () => on() && home() && MFUI.mode === 'play' && !Cards3D.busy() && !Oar3D.aiming() && !Feats3D.catches() && !Pails3D.aiming() && !MFUI.placing && MFUI.divineMode === null && MFUI.abilityMode === null && !DivineUI.fits();
+  const idle = () => on() && !MFUI.watch && home() && MFUI.mode === 'play' && !Cards3D.busy() && !Oar3D.aiming() && !Feats3D.catches() && !Pails3D.aiming() && !MFUI.placing && MFUI.divineMode === null && MFUI.abilityMode === null && !DivineUI.fits();
   const reachPx = () => (MFUI.touch ? 34 : 26);
   function under() {   // the fragment of the player under the pointer, or -1
     let best = reachPx(), i = -1; const p = player(), us = hudScale(), K = skyOf(p);
@@ -112,7 +112,7 @@ const Harmony3D = (function () {
   function cancel() { const was = !!grab; grab = null; return was; }
 
   /* --- The sheet of the selection (hud-ui.js): one icon --- */
-  const own = (e) => !!e && on() && home() && e.side === player().side && (e.kind === 'sanctuaire' || e.type === 'recruit' || e.type === 'tower') && MFUI.controlledSide === player().side;
+  const own = (e) => !!e && !MFUI.watch && on() && home() && e.side === player().side && (e.kind === 'sanctuaire' || e.type === 'recruit' || e.type === 'tower') && MFUI.controlledSide === player().side;
   const keptHere = (e) => (e.kind === 'sanctuaire' ? free().find((f) => !f.b) : fragmentAt(player(), e.id));
   function button(e) { return own(e) && free().length ? 1 : 0; }
   const nap = (f) => (f.wake > 0 ? fill(tr('Il s’éveille : {0} s'), Math.ceil(f.wake)) : tr('Éveillé'));
@@ -180,10 +180,10 @@ const Harmony3D = (function () {
     const p = player();
     for (const o of world.powers) if (o.kind === 'harmonie' && o.phase === 'run' && !broken.has(o.id)) {
       broken.add(o.id); const K = skyOf(world.players[o.side]); words.push({ x: o.x, y: o.y, h: height(o), text: K.word(), c: K.light[1], t: T });
-      toast(fill(o.side === p.side ? tr("{0} ! L'harmonie des sphères balaie les envahisseurs.") : tr("{0} ! L'harmonie des sphères balaie vos créatures."), K.word())); MFUI.toastT = 5;
+      toast(fill(MFUI.watch || o.side === p.side ? tr("{0} ! L'harmonie des sphères balaie les envahisseurs.") : tr("{0} ! L'harmonie des sphères balaie vos créatures."), K.word())); MFUI.toastT = 5;
     }
-    p.fragments.forEach((f, i) => { if (back[i] && !f.b && !f.spent && !(world.war ? warBuildings(world.war, p.seat) : world.buildings).some((b) => b.id === back[i] && !b.dead)) { toast(tr('Le fragment revient au Sanctuaire.')); MFUI.toastT = 3; } back[i] = f.b; });
-    if (!lesson() && home() && !MFSettings.get('harmonyTold') && !asked && world.t > 20 && MFUI.toastT <= 0 && world.buildings.some((b) => b.side === p.side && !b.dead)) { asked = true; toast(tr("Touchez l'objet qui flotte sur votre Sanctuaire, puis un bâtiment à protéger.")); MFUI.toastT = 8; }
+    p.fragments.forEach((f, i) => { if (!MFUI.watch && back[i] && !f.b && !f.spent && !(world.war ? warBuildings(world.war, p.seat) : world.buildings).some((b) => b.id === back[i] && !b.dead)) { toast(tr('Le fragment revient au Sanctuaire.')); MFUI.toastT = 3; } back[i] = f.b; });
+    if (!MFUI.watch && !lesson() && home() && !MFSettings.get('harmonyTold') && !asked && world.t > 20 && MFUI.toastT <= 0 && world.buildings.some((b) => b.side === p.side && !b.dead)) { asked = true; toast(tr("Touchez l'objet qui flotte sur votre Sanctuaire, puis un bâtiment à protéger.")); MFUI.toastT = 8; }
   }
   let asked = false;
   function sync() {   // every frame, after the placement cursor

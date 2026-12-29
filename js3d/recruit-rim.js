@@ -13,7 +13,7 @@ const RecruitRim = (function () {
   /* --- What the frame says (no display here: tested in test/grouper.test.js) --- */
   /* The production of this building is known to the player: a dwelling of their camp, on a road they play on. */
   function shown(b) {
-    if (b.dead || b.type !== 'recruit' || !(b.interval > 0) || b.side !== player().side) return false;
+    if (b.dead || b.type !== 'recruit' || !(b.interval > 0) || (b.side !== player().side && !MFUI.watch)) return false;
     const war = War3D.on() && War3D.war(); return !war || !!War3D.me().views[war.roads.indexOf(world)];
   }
   /* { k: share of the wait, off: stopped, pause: by the player, gems: one per creature of the group, true when ready } */

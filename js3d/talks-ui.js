@@ -168,6 +168,7 @@ const TalksUI = (function () {
   /* --- What happens --- */
   function chime(gain) { const t = Date.now(); if (t - chimed < 2500) return; chimed = t; Sound.quest('open', false, gain); }
   function heard(what, m, l) {
+    if (what === 'seen') { FriendsUI.redraw(); return; }
     if (what === 'said') { if (l.by !== me() && !l.call && !MFTalks.muted(l.by) && !(seen() && id === m)) { news = { id: m, line: l, until: Date.now() + SHOWN }; if (free()) chime(0.5); } }
     else if (what === 'slow') tell(why({ no: 'fast' }), true);
     else if (what === 'no') { const i = MFVoice.on(); if (i) { shout(fill(tr("{0} n'est pas disponible."), m.name)); if (!isGroup(i)) MFVoice.hang(); } }
@@ -176,7 +177,7 @@ const TalksUI = (function () {
   function ended(i, no) { Sound.talk(false); const t = { line: tr('Impossible de joindre le serveur.'), elsewhere: tr("L'appel continue dans une autre fenêtre."), fast: tr('Trop de demandes. Réessayez dans une minute.'), silent: tr('Pas de réponse.') }[no]; if (no) shout(t || tr("L'appel est terminé.")); }
   /* A few times a second, behind another tab too: the page is not drawn there. */
   function tick() {
-    const r = Duel.view().room; MFTalks.meet((r && r.code) || '');
+    const r = Duel.view().room, own = r && !r.watch ? r : null; MFTalks.meet(own ? own.code : '', !!own && own.open !== false && Duel.on() && !Duel.view().ended);   // whoever watches is not in the conversation of the match
     const now = Date.now(), on = MFVoice.on(), c = on && MFTalks.call(on), l = ringing(); if (news && now > news.until) news = null;
     if (l.length && free()) { if (now - rung > EVERY) { rung = now; Sound.quest('open'); } } else rung = 0;
     if (on) { Sound.talk(true); if (c && c.who.length > 1) { answered = true; alone = now; } else if (!isGroup(on) && now - alone > ALONE[answered ? 1 : 0]) { const none = !answered; MFVoice.hang(); shout(none ? tr('Pas de réponse.') : tr("L'appel est terminé.")); } }

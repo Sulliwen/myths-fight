@@ -68,13 +68,13 @@ const HUD3D = (function () {
     return Math.max(0, Math.min(1, (x - a) / (b - a)));
   }
   /* The icon of the player who holds this side, '' for the AI and for whoever has no account (js/faces.js): their Sanctuary is shown instead. */
-  const faceOf = (s) => (world.sandbox ? '' : world.war ? WarUI.faceOf(s) : s === MFUI.controlledSide ? MFAccount.face() : world.duel ? Duel.face(0) : '');
+  const faceOf = (s) => (world.sandbox ? '' : world.war ? WarUI.faceOf(s) : MFUI.watch ? Duel.face(s) : s === MFUI.controlledSide ? MFAccount.face() : world.duel ? Duel.face(0) : '');
   const duel = {
     key: () => world.players.left.faction + world.players.right.faction + (world.war ? world.road : '') + ['left', 'right'].map((s) => faceOf(s).length + faceOf(s).slice(-40)).join(),
     html: () => {
       const side = (s) => {
         const f = world.players[s].faction;
-        return `<div class="mfh-camp is-${s}" data-b="${s}">${MFFaces.img(faceOf(s)) || `<img src="${SCREENS}sanctuaries/${f}.png" alt="" draggable="false">`}<div><p><b>${esc(FACTIONS[f].nom)}</b><strong data-b="${s}Hp"></strong></p><i class="mfh-bar"><i></i></i><p class="mfh-small"><span data-b="${s}Inc"></span><span data-b="${s}Who"></span></p></div></div>`;
+        return `<div class="mfh-camp is-${s}" data-b="${s}"${MFUI.watch ? ` data-act="view" data-id="${s}"` : ''}>${MFFaces.img(faceOf(s)) || `<img src="${SCREENS}sanctuaries/${f}.png" alt="" draggable="false">`}<div><p><b>${esc(FACTIONS[f].nom)}</b><strong data-b="${s}Hp"></strong></p><i class="mfh-bar"><i></i></i><p class="mfh-small"><span data-b="${s}Inc"></span><span data-b="${s}Who"></span></p></div></div>`;
       };
       return side('left') + `<div class="mfh-front"><span>${paintIcon('front')}${esc(tr('Ligne de front'))}</span><i data-b="front"><i></i><i></i></i></div>` + side('right');
     },
@@ -84,13 +84,14 @@ const HUD3D = (function () {
         put(b[s], '--k', Math.max(0, hp.hp / hp.maxHp).toFixed(3));
         put(b[s + 'Hp'], 'text', pct(hp.hp / hp.maxHp));
         put(b[s + 'Inc'], 'html', world.sandbox ? '' : flow(p.income));
-        put(b[s + 'Who'], 'text', world.sandbox ? (s === 'left' ? tr('Joueur 1') : tr('Joueur 2')) : world.war ? WarUI.who(s) + (lvl ? ' · ' + lvl : '') : world.duel ? (s === MFUI.controlledSide ? tr('Vous') : tr('Adversaire')) : lvl);
+        put(b[s], '.is-seen', !!MFUI.watch && s === MFUI.controlledSide); put(b[s + 'Who'], 'text', world.sandbox || (MFUI.watch && !world.war) ? (s === 'left' ? tr('Joueur 1') : tr('Joueur 2')) : world.war ? WarUI.who(s) + (lvl ? ' · ' + lvl : '') : world.duel ? (s === MFUI.controlledSide ? tr('Vous') : tr('Adversaire')) : lvl);
         put(b[s], 'data-tip', FACTIONS[p.faction].sanctuaire + '\n' + tr('PV') + ' ' + Math.max(0, Math.round(hp.hp)) + ' / ' + hp.maxHp + (lvl && !world.trial ? '\n' + tr('Niveau de l’IA') + ' : ' + lvl : ''));
       }
       put(b.front, '--k', front().toFixed(3));
     },
   };
 
+  const EYE = svg('M2 12C5 6.5 8.4 4 12 4s7 2.5 10 8c-3 5.5-6.4 8-10 8s-7-2.5-10-8zM12 8.7a3.3 3.3 0 1 0 0 6.6a3.3 3.3 0 1 0 0-6.6z', 'is-bold');
   /* --- Corner buttons, after the time of the game --- */
   const clock = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
   let paceOpen = false;   // the six speeds, under the button: one click picks any of them
@@ -98,17 +99,18 @@ const HUD3D = (function () {
   function closePace() { if (!paceOpen) return false; paceOpen = false; lastRefresh = 0; return true; }
   const timed = () => !world.trial && !world.tutorial;   // a challenge has its own countdown, the introduction its lessons
   const tools = {
-    key: () => (TalksUI.tool() ? 'm' : '') + (world.duel ? 'd' : 'x') + (timed() ? 'h' : '') + (LineageUI.trees().length ? 't' : ''),
+    key: () => (TalksUI.tool() ? 'm' : '') + (Duel.eyes() ? 'e' : '') + (world.duel ? 'd' : 'x') + (timed() ? 'h' : '') + (LineageUI.trees().length ? 't' : ''),
     html: () => {
       const cards = style() === 'cartes', other = cards ? tr('Bandeau') : tr('Cartes'), talk = TalksUI.tool();
       return (talk ? `<button type="button" class="mfh-talk" data-act="talks" data-b="talk">${talk.icon}<i data-b="unread"></i></button>` : '')   // first: the others do not move when it comes
+        + (Duel.eyes() ? `<p class="mfh-time mfh-eyes" data-b="eyesBox">${EYE}<span data-b="eyes"></span></p>` : '')
         + (timed() ? `<p class="mfh-time" role="timer" aria-label="${esc(tr('Temps de partie'))}" data-tip="${esc(tr('Temps de partie') + (world.duel ? '' : '\n' + tr('Il suit la vitesse de jeu et s’arrête en pause.')))}">${paintIcon('time')}<span data-b="time"></span></p>` : '')
         + (LineageUI.trees().length ? `<button type="button" class="mfh-leaf" data-act="tree" data-id="" data-b="tree" aria-label="${esc(tr('Arbres de compétences'))}" data-tip="${esc(tr('Arbres de compétences') + '\n' + tr('Voir vos arbres en entier. Le combat continue.'))}">${LineageUI.tree}</button>` : '')
         + `<button type="button" class="mfh-swap" data-act="style" aria-label="${esc(tr('Changer d’interface') + ' : ' + other)}" data-tip="${esc(tr('Changer d’interface') + '\n' + other)}">${cards ? TO_BANNER : TO_CARDS}</button>`
         + (world.duel ? '' : `<div class="mfh-pace"><button type="button" data-act="speed" data-b="speed" aria-haspopup="true">${paintIcon('pace')}<span data-b="paceNow"></span></button><div role="group" aria-label="${esc(paceTip())}" data-b="paces" hidden>${SPEED_STEPS.map((v, i) => `<button type="button" data-act="pace" data-id="${v}" data-b="pace${i}">${esc(pace(v))}</button>`).join('')}</div></div>`)
         + `<button type="button" data-act="pause" aria-label="${esc(tr('Pause'))}" data-tip="${esc(tr('Pause') + '  ·  ' + tr('Échap'))}">${svg(GLYPH.pause, 'is-bold')}</button>`;
     },
-    live: (b) => { const talk = b.talk && TalksUI.tool(); if (talk) { put(b.unread, 'text', talk.count); put(b.talk, 'aria-label', talk.text); put(b.talk, 'data-tip', talk.text); put(b.talk, 'aria-expanded', String(!!TalksUI.shown())); } if (b.time) put(b.time, 'text', clock(world.t)); if (b.speed) livePace(b); if (b.tree) put(b.tree, 'aria-pressed', String(LineageUI.reading())); },
+    live: (b) => { const talk = b.talk && TalksUI.tool(); if (talk) { put(b.unread, 'text', talk.count); put(b.talk, 'aria-label', talk.text); put(b.talk, 'data-tip', talk.text); put(b.talk, 'aria-expanded', String(!!TalksUI.shown())); } if (b.eyes) { const n = Duel.eyes(), t = n > 1 ? fill(tr('{0} personnes regardent cette partie'), n) : tr('1 personne regarde cette partie'); put(b.eyes, 'text', String(n)); put(b.eyesBox, 'data-tip', t); put(b.eyesBox, 'aria-label', t); } if (b.time) put(b.time, 'text', clock(world.t)); if (b.speed) livePace(b); if (b.tree) put(b.tree, 'aria-pressed', String(LineageUI.reading())); },
   };
   function livePace(b) {
     const now = MFSettings.get('gameSpeed') || 1; put(b.paceNow, 'text', pace(now)); put(b.speed, 'aria-label', paceTip() + ' : ' + pace(now)); put(b.speed, 'aria-expanded', String(paceOpen)); put(b.speed, 'data-tip', paceOpen ? null : paceTip());
@@ -116,12 +118,13 @@ const HUD3D = (function () {
   }
   const canDebug = () => !world.duel && !player().lesson;   // for every player during the alpha (docs/07) ; no effect in the introduction nor against a god (spellsDebug, js/sim.js)
   const debugOn = () => canDebug() && !!MFSettings.get('debugTools');   // shows MAX, and « Sortir maintenant » in the sheet of a dwelling
-  const aside = {   // sandbox side, Debug, MAX
-    key: () => (world.sandbox ? 's' : '') + (canDebug() ? 'd' : '') + (debugOn() ? 'm' : ''),
-    html: () => (world.sandbox ? `<button type="button" data-act="side" data-b="side" data-tip="${esc(tr('Changer de camp') + '  ·  ' + keyLabel(Keybinds.get('sandboxSide')))}">${svg(GLYPH.swap)}<span data-b="who"></span></button>` : '')
+  const viewed = () => fill(tr('Joueur {0}'), (world.war ? War3D.seat() : MFUI.controlledSide === 'left' ? 0 : 1) + 1);   // the player whose hand a watcher sees
+  const aside = {   // sandbox side, Debug, MAX ; for a watcher, the player shown
+    key: () => (MFUI.watch ? 'w' : '') + (world.sandbox ? 's' : '') + (canDebug() ? 'd' : '') + (debugOn() ? 'm' : ''),
+    html: () => (MFUI.watch ? `<button type="button" data-act="view" data-id="" data-b="side" data-tip="${esc(tr('Voir un autre joueur') + '  ·  ' + keyLabel(Keybinds.get('sandboxSide')) + '\n' + tr('Sa main, son or et ses ordres'))}">${EYE}<span data-b="who"></span></button>` : world.sandbox ? `<button type="button" data-act="side" data-b="side" data-tip="${esc(tr('Changer de camp') + '  ·  ' + keyLabel(Keybinds.get('sandboxSide')))}">${svg(GLYPH.swap)}<span data-b="who"></span></button>` : '')
       + (canDebug() ? `<button type="button" data-act="debug" aria-pressed="${debugOn()}" data-tip="${esc(tr('Debug') + '\n' + tr('Montre les outils d’essai : MAX, et sortir une créature tout de suite'))}">${esc(tr('Debug'))}</button>` : '')
       + (debugOn() ? `<button type="button" data-act="max" data-b="max" data-tip="${esc(tr('MAX : or illimité, pouvoirs divins au maximum') + '\n' + tr('La partie ne comptera pas'))}">MAX</button>` : ''),
-    live: (b) => { put(b.who, 'text', MFUI.controlledSide === 'left' ? tr('Joueur 1') : tr('Joueur 2')); put(b.max, 'aria-pressed', String(!!MFSettings.get('debugSpells'))); },
+    live: (b) => { put(b.who, 'text', viewed()); put(b.max, 'aria-pressed', String(!!MFSettings.get('debugSpells'))); },
   };
 
   /* --- Treasure --- */
@@ -528,10 +531,10 @@ const HUD3D = (function () {
     const on = MFUI.mode === 'play';
     if (root.hidden === on) { root.hidden = !on; if (on) lastRefresh = 0; else { hideTip(); MFUI.overHud = false; } }
     if (!on) return;
-    const p = player(), now = performance.now(), lab = WorkshopUI.on(), look = [style(), lab, lab ? '' : p.faction, MFI18N.getLang(), !!p.cards, MFUI.touch, MFEnv.compact].join('|');
+    const p = player(), now = performance.now(), lab = WorkshopUI.on(), look = [style(), lab, !!MFUI.watch, lab ? '' : p.faction, MFI18N.getLang(), !!p.cards, MFUI.touch, MFEnv.compact].join('|');
     if (look !== dress) {
       dress = look; lastRefresh = 0;
-      root.className = `mfh is-${style()} fac-${lab ? world.players.left.faction : p.faction}${lab ? ' is-float is-lab' : p.cards || style() === 'cartes' ? ' is-float' : ' is-docked'}${p.cards ? ' has-cards' : ''}${MFUI.touch ? ' is-touch' : ''}`; root.lang = MFI18N.getLang(); seen.delete(root); sidedFor = null; requestAnimationFrame(MFPanels.all);   // className has just dropped the states written by put()
+      root.className = `mfh is-${style()} fac-${lab ? world.players.left.faction : p.faction}${lab ? ' is-float is-lab' : p.cards || style() === 'cartes' ? ' is-float' : ' is-docked'}${p.cards ? ' has-cards' : ''}${MFUI.touch ? ' is-touch' : ''}${MFUI.watch ? ' is-watching' : ''}`; root.lang = MFI18N.getLang(); seen.delete(root); sidedFor = null; requestAnimationFrame(MFPanels.all);   // className has just dropped the states written by put()
       for (const n in parts) parts[n].sig = null;
     }
     // While something is dragged (building being turned, selection box, card, camera), the panels let the pointer through.
@@ -585,7 +588,7 @@ const HUD3D = (function () {
   const said = (o, ok) => order(o, (r) => { if (r.ok) ok(r); else refuse(tr(r.why)); });
   function castCap(i) {
     const e = MFUI.selected, c = creatureCaps(e)[i];
-    if (!c || c.type !== 'activable' || !isMine(e)) return;
+    if (!c || c.type !== 'activable' || !isMine(e) || MFUI.watch) return;
     if (!c.ready) { refuse(c.reason || tr('En charge')); return; }
     if (c.def.cible === 'self') said({ k: 'ability', u: e.id, id: c.def.id, x: e.x, y: e.y }, () => { Sound.cast(c.def.behavior); MFUI.abilityMode = null; });
     else enterAbilityMode(e, c.def.id);
@@ -603,6 +606,7 @@ const HUD3D = (function () {
     else if (name === 'pause') MFUI.mode = 'pause';
     else if (name === 'back') backOrCancel();
     else if (name === 'side') toggleControlledSide();
+    else if (name === 'view') { if (!id) watchNext(); else if (world.war) watchPlayer({ seat: world.war.map.roads[world.road][id === 'left' ? 0 : 1] }); else watchPlayer({ side: id }); }
     else if (name === 'debug') { if (!MFSettings.toggle('debugTools')) MFSettings.set('debugSpells', false); Sound.select(); }   // closed: MAX goes off with it
     else if (name === 'max') toast(MFSettings.toggle('debugSpells') ? tr('MAX activé : cette partie ne compte pas') : tr('MAX désactivé'));
     else if (name === 'build') { if (MFUI.placing === id) cancelPlacing(); else startPlacing(id); }

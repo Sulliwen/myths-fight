@@ -128,7 +128,7 @@ const LineageUI = (function () {
 
   /* --- During a match: the skills within reach, above the hand (docs/24 « Pendant la partie »). The game never stops. --- */
   let shut = false, counted = {}, asked = '';   // the player has folded the choice ; points of each lineage at the last look: a new one opens the choice again, on that lineage ; the lineage shown
-  const waiting = () => { const p = player(); return p.trees && world.state === 'playing' ? Object.keys(p.trees).filter((r) => skillsOpen(p, r).length) : []; };
+  const waiting = () => { const p = player(); return p.trees && !MFUI.watch && world.state === 'playing' ? Object.keys(p.trees).filter((r) => skillsOpen(p, r).length) : []; };
   const hud = {
     key: () => {
       const p = player(), l = waiting(), now = {};
@@ -146,7 +146,7 @@ const LineageUI = (function () {
   };
   /* --- The whole trees, to be read at any time of a match. The game goes on behind them, and the hand of cards stays free. --- */
   let big = '', on = '', of = null, drawn = null, fresh = false, scrolled = 0, held = null;   // lineage shown, skill on the panel, match it was opened in, last tree painted ; selecting something else on the field closes it
-  const trees = () => Object.keys(player().trees || {}), pathOf = (r) => (MFCollection.line(r) || { path: [] }).path;
+  const trees = () => (MFUI.watch ? [] : Object.keys(player().trees || {})), pathOf = (r) => (MFCollection.line(r) || { path: [] }).path;
   const inMatch = (p, r) => { const open = skillsOpen(p, r), own = p.trees[r].chosen; return (id) => (own.indexOf(id) >= 0 ? 'own' : open.indexOf(id) >= 0 ? 'open' : 'shut'); };
   /* r: a lineage, or '' for the one that has a point to spend, else the one selected, else the first. The same button closes. */
   function consult(r) {
