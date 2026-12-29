@@ -116,7 +116,7 @@ const HUD3D = (function () {
     const now = MFSettings.get('gameSpeed') || 1; put(b.paceNow, 'text', pace(now)); put(b.speed, 'aria-label', paceTip() + ' : ' + pace(now)); put(b.speed, 'aria-expanded', String(paceOpen)); put(b.speed, 'data-tip', paceOpen ? null : paceTip());
     put(b.paces, 'hidden', !paceOpen); SPEED_STEPS.forEach((v, i) => put(b['pace' + i], 'aria-pressed', String(v === now)));
   }
-  const canDebug = () => !world.duel && !player().lesson;   // for every player during the alpha (docs/07) ; no effect in the introduction nor against a god (spellsDebug, js/sim.js)
+  const canDebug = () => MFAccount.tests() && !world.duel && !player().lesson;   // testers and administrators (docs/21) ; no effect in the introduction nor against a god (spellsDebug, js/sim.js)
   const debugOn = () => canDebug() && !!MFSettings.get('debugTools');   // shows MAX, and « Sortir maintenant » in the sheet of a dwelling
   const viewed = () => fill(tr('Joueur {0}'), (world.war ? War3D.seat() : MFUI.controlledSide === 'left' ? 0 : 1) + 1);   // the player whose hand a watcher sees
   const aside = {   // sandbox side, Debug, MAX ; for a watcher, the player shown

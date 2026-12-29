@@ -24,7 +24,7 @@ const MFUnlocks = (function () {
 
   for (const sky in CARD_DECKS) {
     const cards = cardsOf(sky), ranked = cards.filter(hasRank), id = (what) => what + '-' + sky, own = (o) => ({ collection: o }); group(sky, () => tr(FACTIONS[sky].nom));
-    if (FIRST.indexOf(sky) < 0) item(id('ciel'), () => tr('Ciel ouvert'), own({ skies: [sky] }));
+    if (FIRST.indexOf(sky) < 0) item(id('ciel'), () => tr('Peuple débloqué'), own({ skies: [sky] }));
     item(id('cartes'), () => tr('Toutes les cartes'), own({ own: all(cards.filter(isOwned).map((c) => c.key), (k) => cards.find((c) => c.key === k).max) }), FIRST.indexOf(sky) < 0 ? [id('ciel')] : []);
     item(id('niveaux'), () => tr('Tout au niveau maximum'), own({
       levels: all(ranked.map((c) => c.key), STAT_POINTS.levelMax - 1), lines: all(FACTIONS[sky].lineages.map((l) => l.creatureId), () => ({ xp: last(LINEAGE_CARD.levels) })),
@@ -33,7 +33,7 @@ const MFUnlocks = (function () {
     for (const D of trialsOf(sky)) item('dieu-' + D.id, () => tr(FACTIONS[sky].powers[D.power].nom), own({ won: { [sky]: [D.power] } }));
   }
 
-  const QUEST = { egide: () => tr("L'Égide d'Athéna"), rame: () => tr("La Rame d'Ulysse"), jugement: () => tr('Le Jugement'), temple: () => tr("Le temple d'Héliopolis"), ecriture: () => tr('La Maison de Vie'), porteur: () => tr('Le porteur d\'eau'), verites: () => tr('La salle des Deux Vérités'), uppsala: () => tr('Uppsala') };
+  const QUEST = { egide: () => tr("L'Égide d'Athéna"), rame: () => tr("La Rame d'Ulysse"), jugement: () => tr('Le Jugement'), temple: () => tr("Le temple d'Héliopolis"), ecriture: () => tr('La Maison de Vie'), porteur: () => tr('Le porteur d\'eau'), verites: () => tr('La salle des Deux Vérités'), uppsala: () => tr('Uppsala'), feux: () => tr('Les trois feux') };
   group('quetes', () => tr('Quêtes terminées'));
   for (const id in QUESTS) item('quete-' + id, QUEST[id] || (() => id), { quests: { [id]: Object.assign({ open: true, told: true }, all(QUESTS[id].pieces.map((g) => g.stat), (k) => QUESTS[id].pieces.find((g) => g.stat === k).n), QUESTS[id].goddesses ? { due: true } : {}) } });   // due: the player still chooses who has the apple
   group('profil', () => tr('Profil'));

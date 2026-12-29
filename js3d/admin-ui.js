@@ -8,6 +8,8 @@ const AdminUI = (function () {
   let list = null, total = 0, busy = false, error = '', asked = '', to = '', news = '';   // to: step chosen for the account `asked`, waiting for a yes ; asked: id of the account whose reset waits for a yes, or ALL
   let reports = null, view = 'players';   // reports: sent by js/report.js, sorted by server/reports.mjs
   let here = null, log = { id: '' }, timer = 0, trip = '';   // trip: the visit whose activities are shown ; here: visits of everybody (server/visits.mjs) ; log: those of the player whose line is open ; timer: next look at who is connected
+  let asks = null, words = null;   // testers and those who ask to be one ; what the testers wrote (server/testers.mjs)
+  const SEEN = 'mythfight_admin_words', seen = () => { try { return +localStorage.getItem(SEEN) || 0; } catch (e) { return 0; } };   // number of the last message read on this browser
   let chest = null;   // the menu of what to unlock, in place of the list: { id: of a player, or ALL, held: choices the player already has (null: not known yet), picks, sure: '', 'some' or 'all', waiting for a yes }
   const AGAIN = 30000;
   const SIZES = [25, 50, 100], plain = () => ({ find: '', sort: '', down: false, page: 0, only: {} });
@@ -28,6 +30,44 @@ const AdminUI = (function () {
   async function solved(id) {
     if (busy) return; busy = true; const r = await MFAccount.rule('solved', { id: id }); if (r.no) { busy = false; error = why(r); MFMenu.redraw('admin'); } else readReports();
   }
+  /* --- Testers (docs/21) --- */
+  async function readTesters() {
+    busy = true; const r = await MFAccount.rule('testers'); busy = false;
+    if (r.no) { error = why(r); asks = asks || []; } else { error = ''; asks = r.players; MFAccount.done({ asks: asks.filter((p) => p.tester === 2).length }); }
+    MFMenu.redraw('admin');
+  }
+  async function readWords() {
+    busy = true; const r = await MFAccount.rule('words'); busy = false;
+    if (r.no) { error = why(r); words = words || []; } else {
+      error = ''; const last = seen(); words = r.words.map((w) => Object.assign(w, { fresh: w.id > last })); const top = words.reduce((m, w) => Math.max(m, w.id), last);
+      try { localStorage.setItem(SEEN, top); } catch (e) {} MFAccount.done({ words: words.length });
+    }
+    MFMenu.redraw('admin');
+  }
+  /* tester: 1 yes, 3 refused, 0 no longer. */
+  async function decide(id, tester) {
+    if (busy) return; busy = true; const r = await MFAccount.rule('decide', { id: id, tester: tester }); busy = false; if (r.no) { error = why(r); MFMenu.redraw('admin'); return; }
+    const p = (list || []).find((q) => q.id === id); if (p && r.n) p.tester = tester; if (view === 'testers') readTesters(); else { asks = null; MFMenu.redraw('admin'); }
+  }
+  async function settle(id) { if (busy) return; busy = true; const r = await MFAccount.rule('settle', { id: id }); busy = false; if (r.no) { error = why(r); MFMenu.redraw('admin'); } else readWords(); }
+  function testers() {
+    if (!asks && !busy) readTesters();
+    const l = asks || [], want = l.filter((p) => p.tester === 2), have = l.filter((p) => p.tester === 1), part = (title, rows) => (rows.length ? `<tbody><tr class="mfa-group"><th colspan="4" scope="rowgroup">${esc(title)} <small>${number(rows.length)}</small></th></tr>${rows.join('')}</tbody>` : '');
+    const line = (p, acts) => `<tr><th scope="row">${esc(p.name)}</th><td class="mfz-said">${esc(p.note)}</td><td class="is-date">${esc(when(p.at))}</td><td class="is-act">${acts}</td></tr>`;
+    return `<div class="mfd-tools"><h2>${esc(tr('Testeurs'))}</h2>${icon('read', '', 'fresh', tr('Actualiser'), busy)}</div><p class="mfd-word${error ? ' is-bad' : ''}" role="status">${esc(error || (!asks ? tr('Connexion…') : l.length ? tr("Un testeur a une progression d'essai, séparée de la vraie, les outils Debug et le Rééquilibrage. Il ne voit pas cette page.") : tr("Aucune demande. Vous pouvez aussi nommer un testeur depuis « Comptes », en touchant son nom.")))}</p>`
+      + (l.length ? `<div class="mfd-rows"><table>${part(tr('Demandes'), want.map((p) => line(p, btn('decide', '1.' + p.id, tr('Accepter'), 'mfd-yes') + btn('decide', '3.' + p.id, tr('Refuser')))))}${part(tr('Testeurs'), have.map((p) => line(p, btn('decide', '0.' + p.id, tr('Retirer')))))}</table></div>` : '');
+  }
+  const WORD = () => ({ souci: tr('Problème'), idee: tr('Idée'), reglages: tr('Réglages') });
+  /* Written by a player: always through esc(), like the reports. */
+  function said(w) {
+    const text = w.text || w.data.split('\n').slice(0, 3).join(' '), dl = `<dl>${Object.keys(w.ctx).map((k) => `<div><dt>${esc(k)}</dt><dd>${esc(w.ctx[k])}</dd></div>`).join('')}</dl>`;
+    return `<li><details><summary><b>${esc(WORD()[w.kind] || w.kind)}</b><span>${esc(text.length > 140 ? text.slice(0, 140) + '…' : text)}</span><small>${esc(w.name)} · ${esc(when(w.at))} · ${esc(w.build)}</small>${w.fresh ? ` <b class="mfa-new">${esc(tr('Nouveau'))}</b>` : ''}</summary>${w.text ? `<p class="mfz-said">${esc(w.text)}</p>` : ''}${w.data ? `<pre>${esc(w.data)}</pre>${btn('copy', w.id, tr('Copier les réglages'))}` : ''}${dl}</details>${btn('settle', w.id, tr('Réglé'))}</li>`;
+  }
+  function wordsPage() {
+    if (!words && !busy) readWords();
+    return `<div class="mfd-tools"><h2>${esc(tr('Messages des testeurs'))}</h2>${icon('read', '', 'fresh', tr('Actualiser'), busy)}</div><p class="mfd-word${error ? ' is-bad' : ''}" role="status">${esc(error || (!words ? tr('Connexion…') : words.length ? tr('« Réglé » efface le message pour de bon.') : tr('Aucun message.')))}</p>` + table();
+  }
+  function copy(id) { const w = words.find((o) => o.id === id), no = () => window.prompt(tr('Copier les réglages'), w.data); if (navigator.clipboard) navigator.clipboard.writeText(w.data).then(() => toast(tr('Liste copiée')), no); else no(); }
   const KIND = () => ({ erreur: tr('Erreur'), blocage: tr('Page bloquée'), carte: tr('Carte graphique perdue'), lenteur: tr('Jeu trop lent'), modele: tr('Modèle absent') });
   const when = (t) => new Date(t).toLocaleString(MFI18N.getLang(), { dateStyle: 'short', timeStyle: 'short' });
   /* The words of a report come from a browser we know nothing about: always through esc(). The names of its values stay in French, as in docs/23. */
@@ -42,13 +82,16 @@ const AdminUI = (function () {
   const LISTS = {
     players: () => ({ rows: list || [], ask: tr('Chercher un joueur'), text: (p) => p.id, first: tr("Nouveaux d'abord"), groups: [[tr('Administrateurs'), (p) => !!p.admin], [tr('Joueurs'), (p) => !p.admin]],
       cols: [['name', tr('Joueur'), (p) => p.name], ['step', tr('Avancement'), step, true], ['level', tr('Niveau'), (p) => p.xp, true], ['cards', tr('Cartes'), (p) => p.cards, true], ['embers', tr('Braises'), (p) => p.embers, true], ['created', tr('Inscription'), (p) => p.created, true], ['seen', tr('Dernière visite'), (p) => p.seen, true]],
-      only: { state: [tr('Joueurs'), tr('Tous les joueurs'), ['online', tr('En ligne'), (p) => !!p.online], ['fresh', tr('Nouveaux'), (p) => p.fresh], ['blank', tr('Remis à zéro'), (p) => p.blank], ['undo', tr('Progression à rendre'), (p) => p.undo], ['admin', tr('Administrateurs'), (p) => p.admin]],
+      only: { state: [tr('Joueurs'), tr('Tous les joueurs'), ['online', tr('En ligne'), (p) => !!p.online], ['fresh', tr('Nouveaux'), (p) => p.fresh], ['blank', tr('Remis à zéro'), (p) => p.blank], ['undo', tr('Progression à rendre'), (p) => p.undo], ['tester', tr('Testeurs'), (p) => p.tester === 1], ['admin', tr('Administrateurs'), (p) => p.admin]],
         step: [tr('Avancement'), tr('Tout avancement'), ...present(list || [], step).sort((a, b) => a - b).map((i) => [MFStages.list[i].id, MFStages.list[i].name(), (p) => step(p) === i])] } }),
     visits: () => ({ rows: here ? here.visits : [], ask: tr('Chercher un joueur'), text: who, first: tr("En ligne d'abord"),
       cols: [['name', tr('Joueur'), who], ['start', tr('Connexion'), (v) => v.start, true], ['last', tr('Déconnexion'), (v) => (v.online ? Infinity : v.last), true], ['', tr('Activité')], ['time', tr('Temps connecté'), (v) => v.last - v.start, true], ['play', tr('Temps en jeu'), (v) => v.play, true]],
       only: { who: [tr('Joueurs'), tr('Tous les joueurs'), ['account', tr('Inscrits'), (v) => !!v.name], ['guest', tr('Anonymes'), (v) => !v.name]],
         state: [tr('Visites'), tr('Toutes les visites'), ['online', tr('En ligne'), (v) => v.online], ['played', tr('Ont joué'), (v) => v.play > 0], ['idle', tr("N'ont pas joué"), (v) => !v.play]],
         since: [tr('Dates'), tr('Toutes les dates'), ['day', tr("Aujourd'hui"), (v) => v.last >= today()], ['week', tr('7 derniers jours'), (v) => v.last >= days(7)], ['month', tr('30 derniers jours'), (v) => v.last >= days(30)]] } }),
+    words: () => ({ rows: words || [], ask: tr('Chercher un message'), text: (w) => w.name + ' ' + w.text + ' ' + w.data, first: tr("Plus récents d'abord"),
+      cols: [['at', tr('Date'), (w) => w.at, true], ['kind', tr('Type'), (w) => WORD()[w.kind] || w.kind], ['name', tr('Joueur'), (w) => w.name], ['build', tr('Version'), (w) => w.build]],
+      only: { kind: [tr('Type'), tr('Tous les types'), ...present(words || [], (w) => w.kind).map((k) => [k, WORD()[k] || k, (w) => w.kind === k])], name: [tr('Joueurs'), tr('Tous les joueurs'), ...present(words || [], (w) => w.name).map((n) => [n, n, (w) => w.name === n])] } }),
     reports: () => ({ rows: reports || [], ask: tr('Chercher un problème'), text: (r) => r.what + ' ' + (r.where || ''), first: tr("Plus récents d'abord"),
       cols: [['n', tr('Nombre de fois'), (r) => r.n, true], ['kind', tr('Type'), (r) => KIND()[r.kind] || r.kind], ['build', tr('Version'), (r) => r.build], ['begun', tr('Première fois'), (r) => r.first, true], ['last', tr('Dernière fois'), (r) => r.last, true]],
       only: { kind: [tr('Type'), tr('Tous les types'), ...present(reports || [], (r) => r.kind).map((k) => [k, KIND()[k] || k, (r) => r.kind === k])],
@@ -68,7 +111,7 @@ const AdminUI = (function () {
     return { rows: rows, n: all.length, from: o.page * size, groups: parts.map(([name, g]) => [name, rows.filter((r) => g.indexOf(r) >= 0), g.length]).filter((g) => g[1].length) };
   }
   const narrowed = (L, o) => !!o.find.trim() || Object.keys(L.only).some((k) => L.only[k].slice(2).some((c) => c[0] === o.only[k]));
-  const ICON = { up: '<path d="M12 19V6M6 11.5L12 5.5L18 11.5"/>', down: '<path d="M12 5V18M6 12.5L12 18.5L18 12.5"/>', none: '<path d="M8 9.5L12 5.5L16 9.5M8 14.5L12 18.5L16 14.5"/>', start: '<path d="M18 5L11 12L18 19M6 5V19"/>', back: '<path d="M15 5L8 12L15 19"/>', next: '<path d="M9 5L16 12L9 19"/>', end: '<path d="M6 5L13 12L6 19M18 5V19"/>', clear: '<path d="M4 5H20L14 12.5V19L10 17V12.5ZM3 21L21 3"/>' };
+  const ICON = { fresh: '<path d="M19.5 12A7.5 7.5 0 1 1 17 6.4M17.5 2.5V7H13"/>', undo: '<path d="M9 14L4 9L9 4M4 9H14.5A5.5 5.5 0 0 1 14.5 20H10"/>', wipe: '<path d="M4 7H20M9 7V4H15V7M6 7L7 20H17L18 7M10 11V16M14 11V16"/>', greet: '<path d="M2 13L7 18L17 7M12 17L13 18L23 7"/>', up: '<path d="M12 19V6M6 11.5L12 5.5L18 11.5"/>', down: '<path d="M12 5V18M6 12.5L12 18.5L18 12.5"/>', none: '<path d="M8 9.5L12 5.5L16 9.5M8 14.5L12 18.5L16 14.5"/>', start: '<path d="M18 5L11 12L18 19M6 5V19"/>', back: '<path d="M15 5L8 12L15 19"/>', next: '<path d="M9 5L16 12L9 19"/>', end: '<path d="M6 5L13 12L6 19M18 5V19"/>', clear: '<path d="M4 5H20L14 12.5V19L10 17V12.5ZM3 21L21 3"/>' };
   const draw = (k) => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
   const icon = (act, id, k, name, off) => `<button type="button" class="mfa-key" data-act="adm-${act}" data-id="${esc(id)}" title="${esc(name)}" aria-label="${esc(name)}"${off ? ' disabled' : ''}>${draw(k)}</button>`;
   const choice = (act, id, name, options, on) => `<select data-act="adm-${act}" data-id="${esc(id)}" aria-label="${esc(name)}" title="${esc(name)}"${on ? ' class="is-on"' : ''}>${options.map(([v, t]) => `<option value="${esc(v)}"${v === on ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
@@ -78,7 +121,7 @@ const AdminUI = (function () {
   function bar(L, o) {
     return `<div class="mfa-bar"><input type="search" data-act="adm-find" data-id="" maxlength="60" spellcheck="false" autocomplete="off" placeholder="${esc(L.ask)}" aria-label="${esc(L.ask)}" value="${esc(o.find)}">`
       + Object.keys(L.only).map((k) => choice('only', k, L.only[k][0], [['', L.only[k][1]], ...L.only[k].slice(2)], L.only[k].slice(2).some((c) => c[0] === o.only[k]) ? o.only[k] : '')).join('')
-      + `<span class="mfa-order${view === 'reports' ? ' is-kept' : ''}">${choice('order', '', tr('Ordre'), [['', L.first], ...L.cols.filter((c) => c[0])], o.sort)}${o.sort ? icon('turn', '', o.down ? 'down' : 'up', o.down ? tr('Ordre décroissant') : tr('Ordre croissant')) : ''}</span>`
+      + `<span class="mfa-order${view === 'reports' || view === 'words' ? ' is-kept' : ''}">${choice('order', '', tr('Ordre'), [['', L.first], ...L.cols.filter((c) => c[0])], o.sort)}${o.sort ? icon('turn', '', o.down ? 'down' : 'up', o.down ? tr('Ordre décroissant') : tr('Ordre croissant')) : ''}</span>`
       + `<span class="mfa-clear"${narrowed(L, o) ? '' : ' hidden'}>${icon('clear', '', 'clear', tr('Effacer la recherche et les filtres'))}</span></div>`;
   }
   /* From which line to which, and the pages when there are several. more: what else the foot of the list holds. */
@@ -93,10 +136,11 @@ const AdminUI = (function () {
     const L = LISTS[view](), o = look(), S = sift(L, o); if (!L.rows.length) return '';
     const none = `<p class="mfd-word">${esc(tr('Aucun résultat.'))}</p>`;
     if (view === 'reports') return (S.n ? `<ul class="mfd-rows mfd-reports">${S.rows.map(line).join('')}</ul>` : none) + foot(L, o, S);
+    if (view === 'words') return (S.n ? `<ul class="mfd-rows mfd-reports">${S.rows.map(said).join('')}</ul>` : none) + foot(L, o, S);
     if (view === 'visits') return (S.n ? `<div class="mfd-rows">${visits(S.rows, heads(L, o))}</div>` : none) + foot(L, o, S);
     /* What is done to all the players is not offered under a list that shows some of them only: it would be taken for those. */
     const all = narrowed(L, o) ? '' : (asked === ALL ? '' : btn('chest', ALL, tr('Débloquer pour tous les joueurs'))) + (asked === ALL ? sure(ALL, fill(tr('Effacer la progression de tous les joueurs ({0}) ?'), number(total))) : btn('ask', ALL, tr('Réinitialiser tous les comptes')));
-    return (S.n ? `<div class="mfd-rows"><table><thead><tr>${heads(L, o)}<td></td></tr></thead>${S.groups.map(([name, rows, n]) => `<tbody><tr class="mfa-group"><th colspan="8" scope="rowgroup">${esc(name)} <small>${number(n)}</small></th></tr>${rows.map(row).join('')}</tbody>`).join('')}</table></div>` : none) + foot(L, o, S, all);
+    return (S.n ? `<div class="mfd-rows"><table><thead><tr>${heads(L, o)}<td></td></tr></thead>${S.groups.map(([name, rows, n]) => `<tbody><tr class="mfa-group${rows[0].admin ? ' is-chiefs' : ''}"><th colspan="8" scope="rowgroup">${esc(name)} <small>${number(n)}</small></th></tr>${rows.map(row).join('')}</tbody>`).join('')}</table></div>` : none) + foot(L, o, S, all);
   }
   const table = () => { const L = LISTS[view](); return L.rows.length ? bar(L, look()) + `<div class="mfa-list">${lines()}</div>` : ''; };
   /* Another choice of lines: a question asked about one of them goes, and the list starts from its top. Where the whole page scrolls (phones), turning a page goes back to the head of the list. */
@@ -110,7 +154,7 @@ const AdminUI = (function () {
   const PLACES = () => ({ accueil: tr('Menu principal'), fresque: tr('Menu principal'), choix: tr("Salon de l'Arène"), multi: tr('Salon multijoueur'), sable: tr('Salon du Bac à sable'), defis: tr('Page Défi des dieux'), temple: tr("Au temple d'Héliopolis"), verites: tr('Dans la salle des Deux Vérités'), delphes: tr('Au sanctuaire de Delphes'), pronaia: tr('Dans le temple d\'Athéna'), naimisha: tr('Dans la forêt de Naimisha'), uppsala: tr('À Uppsala'),
     decks: tr('Dans Decks'), collection: tr('Dans la Collection'), lignee: tr('Arbre de compétences'), sortelle: tr('Chez la Cartomancienne'), facons: tr('Leçon des decks'), lecon: tr('Leçon des decks'),
     codex: tr('Dans le Codex'), histoire: tr('Codex : Histoire'), guide: tr('Codex : Guide'), galerie: tr('Dans la Galerie 3D'), art: tr("Dans la Galerie d'art"), fiches: tr('Dans les fiches complètes'), film: tr("Vidéo d'introduction"),
-    profil: tr('Page Profil'), empyree: tr("À l'Empyrée"), amis: tr('Page Amis'), compte: tr('Page du compte'), options: tr('Dans les Options'), admin: tr('Administration'),
+    profil: tr('Page Profil'), empyree: tr("À l'Empyrée"), amis: tr('Page Amis'), compte: tr('Page du compte'), options: tr('Dans les Options'), admin: tr('Administration'), testeur: tr("Dans l'Atelier du testeur"),
     recompense: tr('Découvre une récompense'), arrivee: tr('Découvre une lignée'), butin: tr('Pioche son butin'), guet: tr('Voit ses cartes prises'), vol: tr('Voit ses cartes prises'),
     athena: tr('Écoute une quête'), jugement: tr('Choisit une déesse'), reprise: tr('Partie à reprendre'), absent: tr('Onglet caché') });
   /* Said by a browser we know nothing about, or by a page of another version: nothing is shown without words for it. */
@@ -151,14 +195,20 @@ const AdminUI = (function () {
   function connected() {
     if (!here) readVisits();
     const n = here ? here.players + here.guests : 0, some = (v, one, many) => fill(v > 1 ? many : one, number(v));
-    return `<div class="mfd-tools"><h2>${esc(!here ? tr('Connexions') : !n ? tr('Personne en ligne') : some(n, tr('{0} joueur en ligne'), tr('{0} joueurs en ligne')))}${n ? ` <small>${esc(some(here.players, tr('{0} inscrit'), tr('{0} inscrits')) + ', ' + some(here.guests, tr('{0} anonyme'), tr('{0} anonymes')))}</small>` : ''}</h2>${btn('read', '', tr('Actualiser'))}</div>`
+    return `<div class="mfd-tools"><h2>${esc(!here ? tr('Connexions') : !n ? tr('Personne en ligne') : some(n, tr('{0} joueur en ligne'), tr('{0} joueurs en ligne')))}${n ? ` <small>${esc(some(here.players, tr('{0} inscrit'), tr('{0} inscrits')) + ', ' + some(here.guests, tr('{0} anonyme'), tr('{0} anonymes')))}</small>` : ''}</h2>${icon('read', '', 'fresh', tr('Actualiser'), busy)}</div>`
       + `<p class="mfd-word${error ? ' is-bad' : ''}" role="status">${esc(error || (here ? tr("Mis à jour toutes les 30 secondes. Touchez un nom souligné pour voir ce qu'a fait le joueur pendant cette visite. Un anonyme joue sans compte : chaque visite reçoit un nouveau numéro.") : tr('Connexion…')))}</p>`
       + table();
   }
-  const tabs = () => `<div class="mfm-seg mfd-views" role="group" aria-label="${esc(tr('Administration'))}">${[['players', tr('Comptes')], ['visits', tr('Connexions')], ['reports', tr('Problèmes signalés')]].map(([id, name]) => `<button type="button" data-act="adm-view" data-id="${id}" aria-pressed="${view === id}">${esc(name)}</button>`).join('')}</div>`;
+  const TABS = () => [['players', tr('Comptes'), paintIcon('victory')], ['visits', tr('Connexions'), paintIcon('time')], ['testers', tr('Testeurs'), TesterUI.sign()], ['words', tr('Messages'), paintIcon('voice')], ['reports', tr('Problèmes signalés'), paintIcon('burn')]];
+  const tabs = () => `<div class="mfa-tabs" role="group" aria-label="${esc(tr('Administration'))}">${TABS().map(([id, name, art]) => { const t = MFAccount.todo() || {}, n = id === 'testers' ? t.asks : id === 'words' ? t.words : 0; return `<button type="button" data-act="adm-view" data-id="${id}" aria-pressed="${view === id}">${art}<span>${esc(name)}</span>${n ? `<em>${number(n)}</em>` : ''}</button>`; }).join('')}</div>`;
+  /* The accounts in four numbers. Each one shows its players, and all of them again when touched twice. */
+  function figures() {
+    const l = list || [], on = (LISTS.players().only.state.slice(2).find((c) => c[0] === look().only.state) || [''])[0], n = (test) => (list ? number(l.filter(test).length) : '…');
+    return `<div class="mfa-figs" role="group" aria-label="${esc(tr('Joueurs'))}">${[['', tr('Comptes'), list ? number(total) : '…'], ['online', tr('En ligne'), n((p) => !!p.online)], ['fresh', tr('Nouveaux'), n((p) => p.fresh)], ['tester', tr('Testeurs'), n((p) => p.tester === 1)]].map(([id, name, v]) => `<button type="button" data-act="adm-fig" data-id="${id}" aria-pressed="${on === id}"><b>${v}</b><span>${esc(name)}</span></button>`).join('')}</div>`;
+  }
   function problems() {
     if (!reports && !busy) readReports();
-    return `<div class="mfd-tools"><h2>${esc(tr('Problèmes signalés'))}</h2>${btn('read', '', tr('Actualiser'))}</div><p class="mfd-word${error ? ' is-bad' : ''}" role="status">${esc(error || (!reports ? tr('Connexion…') : reports.length ? tr('« Réglé » retire la ligne. Elle revient si le problème se reproduit.') : tr('Aucun problème signalé.')))}</p>`
+    return `<div class="mfd-tools"><h2>${esc(tr('Problèmes signalés'))}</h2>${icon('read', '', 'fresh', tr('Actualiser'), busy)}</div><p class="mfd-word${error ? ' is-bad' : ''}" role="status">${esc(error || (!reports ? tr('Connexion…') : reports.length ? tr('« Réglé » retire la ligne. Elle revient si le problème se reproduit.') : tr('Aucun problème signalé.')))}</p>`
       + table();
   }
   async function change(action, body, done) {
@@ -184,12 +234,10 @@ const AdminUI = (function () {
     const p = list.find((q) => q.id === chest.id), who = p ? p.name : tr('tous les joueurs'), shut = tr('Fermer');
     const top = `<div class="mfd-tools"><h2>${esc(fill(tr('Débloquer pour {0}'), who))}</h2><button type="button" class="mfa-key" data-act="adm-chest" data-id="${esc(chest.id)}" title="${esc(shut)}" aria-label="${esc(shut)}"${busy ? ' disabled' : ''}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5L19 19M19 5L5 19" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button></div><p class="mfd-word${error ? ' is-bad' : ''}" role="status">${esc(error || news || (busy || !chest.held ? tr('Connexion…') : tr("Cochez ce que vous donnez. Rien n'est retiré, et « Rendre sa progression » annule.")))}</p>`;
     if (!chest.held) return top;
-    const on = MFUnlocks.whole(chest.picks), left = fresher(MFUnlocks.every()), n = chosen().length;
-    const tick = (id) => { const has = chest.held.indexOf(id) >= 0, own = chest.picks.indexOf(id) >= 0, set = has || on.indexOf(id) >= 0; return `<button type="button" role="checkbox" aria-checked="${set}" class="mfa-tick${has ? ' is-had' : ''}" data-act="adm-tick" data-id="${id}"${has || (set && !own) ? ' aria-disabled="true"' : ''}${has ? ` title="${esc(tr('Déjà débloqué'))}"` : ''}${busy ? ' disabled' : ''}><i aria-hidden="true"></i>${esc(MFUnlocks.items[id].name())}</button>`; };
+    const left = fresher(MFUnlocks.every()), n = chosen().length;
     const ask = chest.sure && `<span class="mfa-sure" role="alert">${esc(fill(chest.sure === 'all' ? tr('Tout donner à {0}, au maximum ?') : tr('Donner ce choix à {0} ?'), who))}</span>${btn('give', chest.sure, tr('Oui, débloquer'), 'mfd-yes')}${btn('unsure', '', tr('Annuler'))}`;
-    return top + `<div class="mfd-rows mfa-chest" role="group" aria-label="${esc(fill(tr('Débloquer pour {0}'), who))}">`
-      + MFUnlocks.groups.map((g) => `<section><h3>${esc(g.name())}</h3><div>${g.items.map(tick).join('')}</div></section>`).join('')
-      + `</div><div class="mfa-give">${ask || (left.length ? `<button type="button" class="mfd-yes" data-act="adm-sure" data-id="all"${busy ? ' disabled' : ''}>${esc(tr('Tout débloquer au maximum'))}</button><button type="button" class="mfd-yes is-some" data-act="adm-sure" data-id="some"${busy || !n ? ' disabled' : ''}>${esc(fill(tr('Débloquer la sélection ({0})'), number(n)))}</button>` : `<b>${esc(tr('Tout est déjà débloqué.'))}</b>`)}</div>`;
+    return top + `<div class="mfd-rows mfz-trial">${TesterUI.chest(chest.held, chest.picks, busy, 'adm-tick')}</div>`
+      + `<div class="mfa-give">${ask || (left.length ? `<button type="button" class="mfd-yes" data-act="adm-sure" data-id="all"${busy ? ' disabled' : ''}>${esc(tr('Tout débloquer au maximum'))}</button><button type="button" class="mfd-yes is-some" data-act="adm-sure" data-id="some"${busy || !n ? ' disabled' : ''}>${esc(fill(tr('Débloquer la sélection ({0})'), number(n)))}</button>` : `<b>${esc(tr('Tout est déjà débloqué.'))}</b>`)}</div>`;
   }
   /* One player after the other, so that one who cannot be reached does not hold back the others. */
   async function give(what) {
@@ -208,32 +256,37 @@ const AdminUI = (function () {
   function row(p) {
     const cells = p.blank ? `<td colspan="3" class="is-hint">${esc(tr('Remis à zéro'))}</td>` : [[tr('Niveau'), MFProfile.at(p.xp).level], [tr('Cartes'), p.cards], [tr('Braises'), p.embers]].map(([name, n]) => `<td data-name="${esc(name)}">${number(n)}</td>`).join('');
     const open = log.id === p.id, name = fill(tr('Débloquer pour {0}'), p.name);
-    return `<tr><th scope="row"><button type="button" class="mfa-who" data-act="adm-log" data-id="${esc(p.id)}" aria-expanded="${open}" title="${esc(tr('Voir ses connexions'))}">${esc(p.name)}</button>${p.fresh ? ` <b class="mfa-new">${esc(tr('Nouveau'))}</b>` : ''}${p.online ? ' ' + now(p.online === 'game') : ''}</th><td class="is-step">${steps(p)}</td>${cells}<td class="is-date">${esc(day(p.created))}</td><td class="is-date">${esc(day(p.seen))}</td>`
-      + `<td class="is-act">${asked === p.id ? '' : `<button type="button" class="mfa-key" data-act="adm-chest" data-id="${esc(p.id)}" title="${esc(name)}" aria-label="${esc(name)}"${busy ? ' disabled' : ''}>${KEY}</button>`}${asked === p.id && to ? `<span class="mfa-sure" role="alert">${esc(tr('Changer ?'))}</span>${btn('move', p.id, tr('Oui, changer'), 'mfd-yes')}${btn('no', '', tr('Annuler'))}` : asked === p.id ? sure(p.id, tr('Tout effacer ?')) : (p.undo ? btn('undo', p.id, tr('Rendre sa progression')) : '') + (p.blank ? '' : btn('ask', p.id, tr('Réinitialiser')))}</td></tr>`
-      + (!open ? '' : `<tr class="mfa-log"><td colspan="8">${!log.visits ? esc(tr('Connexion…')) : !log.visits.length ? esc(tr('Aucune connexion enregistrée.')) : `<p>${esc(fill(log.n > 1 ? tr('{0} visites en un an. Temps connecté : {1}. Temps en jeu : {2}.') : tr('{0} visite en un an. Temps connecté : {1}. Temps en jeu : {2}.'), number(log.n), span(log.time / 1000), span(log.play)))}${log.n > log.visits.length ? ' ' + esc(fill(tr('Les {0} dernières :'), log.visits.length)) : ''}</p>` + visits(log.visits, false)}</td></tr>`);
+    return `<tr><th scope="row">${MFFaces.img(MFFaces.of(p.name, p.face))}<button type="button" class="mfa-who" data-act="adm-log" data-id="${esc(p.id)}" aria-expanded="${open}" title="${esc(tr('Voir ses connexions'))}">${esc(p.name)}</button>${p.fresh ? ` <b class="mfa-new">${esc(tr('Nouveau'))}</b>` : ''}${p.tester === 1 ? TesterUI.sign() : ''}${p.online ? ' ' + now(p.online === 'game') : ''}</th><td class="is-step">${steps(p)}</td>${cells}<td class="is-date">${esc(day(p.created))}</td><td class="is-date">${esc(day(p.seen))}</td>`
+      + `<td class="is-act">${asked === p.id ? '' : `<button type="button" class="mfa-key" data-act="adm-chest" data-id="${esc(p.id)}" title="${esc(name)}" aria-label="${esc(name)}"${busy ? ' disabled' : ''}>${KEY}</button>`}${asked === p.id && to ? `<span class="mfa-sure" role="alert">${esc(tr('Changer ?'))}</span>${btn('move', p.id, tr('Oui, changer'), 'mfd-yes')}${btn('no', '', tr('Annuler'))}` : asked === p.id ? sure(p.id, tr('Tout effacer ?')) : (p.undo ? icon('undo', p.id, 'undo', tr('Rendre sa progression'), busy) : '') + (p.blank ? '' : icon('ask', p.id, 'wipe', tr('Réinitialiser'), busy))}</td></tr>`
+      + (!open ? '' : `<tr class="mfa-log"><td colspan="8">${p.admin ? '' : `<p>${p.tester === 1 ? btn('decide', '0.' + p.id, tr('Retirer le statut de testeur')) : btn('decide', '1.' + p.id, p.tester === 2 ? tr('Accepter sa demande de testeur') : tr('Nommer testeur'))}</p>`}${!log.visits ? esc(tr('Connexion…')) : !log.visits.length ? esc(tr('Aucune connexion enregistrée.')) : `<p>${esc(fill(log.n > 1 ? tr('{0} visites en un an. Temps connecté : {1}. Temps en jeu : {2}.') : tr('{0} visite en un an. Temps connecté : {1}. Temps en jeu : {2}.'), number(log.n), span(log.time / 1000), span(log.play)))}${log.n > log.visits.length ? ' ' + esc(fill(tr('Les {0} dernières :'), log.visits.length)) : ''}</p>` + visits(log.visits, false)}</td></tr>`);
   }
-  const shell = (inside) => `<div class="mfm-bg"><img src="assets/ui/menus/bg-compte.jpg" alt="" draggable="false"></div><div class="mfm-fade"></div><div class="mfm-page"><header class="mfm-head">${MFMenu.nav()}<h1>${esc(tr('Administration'))}</h1></header><main class="mfm-panel mfd-admin" tabindex="0">${tabs()}${inside}</main></div>`;
+  /* Zeus on his throne, on the right: the painting of the card « Olympe », its clouds carried on to the left. */
+  const shell = (inside) => `<div class="mfa-sky" aria-hidden="true"><img src="assets/ui/menus/bg-administration.jpg" alt="" draggable="false"></div><div class="mfm-page"><header class="mfm-head">${MFMenu.nav()}<h1>${esc(tr('Administration'))}</h1></header><main class="mfm-panel mfd-admin mfa-throne" tabindex="0">${tabs()}${inside}</main></div>`;
   function page() {
     if (view === 'reports') return shell(problems());
     if (view === 'visits') return shell(connected());
+    if (view === 'testers') return shell(testers());
+    if (view === 'words') return shell(wordsPage());
     if (!list && !busy) read();
     if (chest && list) return shell(unlocks());
     const fresh = (list || []).filter((p) => p.fresh).length;
-    return shell(`<div class="mfd-tools"><h2>${esc(list ? fill(total > 1 ? tr('{0} comptes') : tr('{0} compte'), number(total)) : tr('Comptes'))}${fresh ? ` <b class="mfa-new">${esc(fill(fresh > 1 ? tr('{0} nouveaux') : tr('{0} nouveau'), number(fresh)))}</b>` : ''}</h2>${fresh ? btn('greet', '', tr('Tout marquer comme vu')) : ''}${btn('read', '', tr('Actualiser'))}</div>`
-      + `<p class="mfd-word${error ? ' is-bad' : ''}" role="status">${esc(error || news || (busy ? tr('Connexion…') : total > (list || []).length ? fill(tr('Les {0} derniers venus.'), list.length) : fresh ? tr('Touchez un nom pour voir ses connexions. Un nouveau joueur perd alors sa pastille.') : tr("L'avancement change les modes ouverts, les quêtes et les pouvoirs gagnés, pas les cartes ni les Braises. Le cadenas débloque ce que vous choisissez. Réinitialiser efface tout, sauf le nom et le mot de passe. La progression d'avant peut être rendue.")))}</p>`
+    const word = error || news || (busy ? tr('Connexion…') : total > (list || []).length ? fill(tr('Les {0} derniers venus.'), list.length) : fresh ? tr('Touchez un nom pour voir ses connexions. Un nouveau joueur perd alors sa pastille.') : '');
+    return shell(`<div class="mfd-tools">${figures()}${fresh ? icon('greet', '', 'greet', tr('Tout marquer comme vu'), busy) : ''}${icon('read', '', 'fresh', tr('Actualiser'), busy)}</div>`
+      + `<p class="mfd-word${error ? ' is-bad' : ''}" role="status"${word ? '' : ' hidden'}>${esc(word)}</p>${word ? '' : `<details class="mfa-help"><summary>${esc(tr('Que changent ces réglages ?'))}</summary><p>${esc(tr("L'avancement change les modes ouverts, les quêtes et les pouvoirs gagnés, pas les cartes ni les Braises. Le cadenas débloque ce que vous choisissez. Réinitialiser efface tout, sauf le nom et le mot de passe. La progression d'avant peut être rendue."))}</p></details>`}`
       + table());
   }
   /* Actions of the page. True: to be drawn again. */
   function act(name, id) {
     if (name === 'adm-view') { if (busy || view === id) return false; view = id; error = ''; news = ''; asked = ''; here = null; trip = ''; return true; }
     if (name === 'adm-sort') { const o = look(), c = LISTS[view]().cols.find((q) => q[0] === id); if (!c) return false; if (o.sort !== id) { o.sort = id; o.down = !!c[3]; } else if (o.down === !!c[3]) o.down = !o.down; else { o.sort = ''; o.down = false; } return moved(); }
+    if (name === 'adm-fig') { const o = look(); o.only.state = o.only.state === id ? '' : id; return moved(); }
     if (name === 'adm-turn') { look().down = !look().down; return moved(); }
     if (name === 'adm-clear') { const o = look(); o.find = ''; o.only = {}; return moved(); }
     if (name === 'adm-page') { const o = look(); o.page = id === 'start' ? 0 : id === 'end' ? Infinity : o.page + (id === 'next' ? 1 : -1); return moved(true); }
     if (name === 'adm-trip') { trip = trip === id ? '' : id; return true; }
-    if (name === 'adm-open') { list = null; reports = null; here = null; trip = ''; log = { id: '' }; chest = null; view = 'players'; asked = ''; to = ''; news = ''; error = ''; looks = {}; return false; }
+    if (name === 'adm-open') { list = null; reports = null; asks = null; words = null; here = null; trip = ''; log = { id: '' }; chest = null; view = 'players'; asked = ''; to = ''; news = ''; error = ''; looks = {}; return false; }
     if (busy) return false;
-    if (name === 'adm-read') { news = ''; if (view === 'reports') readReports(); else if (view === 'visits') readVisits(); else { log = { id: '' }; chest = null; read(); } return false; }
+    if (name === 'adm-read') { news = ''; if (view === 'reports') readReports(); else if (view === 'testers') readTesters(); else if (view === 'words') readWords(); else if (view === 'visits') readVisits(); else { log = { id: '' }; chest = null; read(); } return false; }
     if (name === 'adm-log') { const p = list.find((q) => q.id === id); if (!p) return false; chest = null; if (log.id === id) log = { id: '' }; else openLog(p); return true; }
     if (name === 'adm-chest') { news = ''; error = ''; if (chest) chest = null; else openChest(id); return true; }
     if (/^adm-(tick|sure|unsure|give)$/.test(name)) {
@@ -243,6 +296,9 @@ const AdminUI = (function () {
       chest.sure = name === 'adm-sure' ? id : ''; news = ''; error = ''; return true;
     }
     if (name === 'adm-greet') { greet({ all: true }, list); return false; }
+    if (name === 'adm-decide') { const i = id.indexOf('.'); decide(id.slice(i + 1), +id.slice(0, i)); return false; }
+    if (name === 'adm-settle') { settle(+id); return false; }
+    if (name === 'adm-copy') { copy(+id); return false; }
     if (name === 'adm-solved') { solved(id); return false; }
     if (name === 'adm-ask') { chest = null; asked = id; to = ''; } else if (name === 'adm-no') { asked = ''; to = ''; }
     else if (name === 'adm-move') { const s = asked === id && MFStages.get(to), p = list.find((q) => q.id === id); if (s && p) change('stage', { id: id, progress: s.progress, quests: s.quests, won: s.won }, (n) => (n ? fill(tr('{0} passe à l\'étape « {1} ».'), p.name, s.name()) : tr('Ce compte n\'existe plus.'))); return false; }
@@ -262,5 +318,5 @@ const AdminUI = (function () {
   }
   /* Typing in the search field: only the list is drawn again, so that the field keeps the keyboard. */
   function search(el, root) { const o = look(); o.find = el.value; moved(); root.querySelector('.mfa-list').innerHTML = lines(); root.querySelector('.mfa-clear').hidden = !narrowed(LISTS[view](), o); }
-  return { page: page, act: act, pick: pick, choose: choose, search: search };
+  return { page: page, seen: seen, act: act, pick: pick, choose: choose, search: search };
 })();

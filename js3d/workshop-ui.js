@@ -10,7 +10,7 @@ const WorkshopUI = (function () {
   const on = () => !!world.workshop && MFUI.mode !== 'menu', side = () => MFUI.controlledSide;
   const GLYPH = {
     start: 'M19 5V19L8 12ZM5 5V19', play: 'M7 4L20 12L7 20Z', pause: 'M8 5V19M16 5V19', step: 'M5 5L14 12L5 19ZM18 5V19', close: 'M6 6L18 18M18 6L6 18', undo: 'M10 5L4 11L10 17M4 11H15A5 5 0 0 1 15 21H12', move: 'M12 3V21M3 12H21M12 3L9 6M12 3L15 6M12 21L9 18M12 21L15 18M3 12L6 9M3 12L6 15M21 12L18 9M21 12L18 15',
-    copy: 'M8 8H20V20H8ZM16 8V4H4V16H8', trash: 'M4 7H20M9 7V4H15V7M6 7L7 20H17L18 7M10 11V16M14 11V16', heal: 'M12 5V19M5 12H19', still: 'M12 3V21M4.2 7.5L19.8 16.5M19.8 7.5L4.2 16.5M9.5 4.5L12 7L14.5 4.5M9.5 19.5L12 17L14.5 19.5', shield: 'M12 3L20 6V11C20 16 17 19 12 21C7 19 4 16 4 11V6Z', swap: 'M4 8H19L15 4M20 16H5L9 20', turn: 'M19 8A8 8 0 1 0 20 13M20 4V9H15', minus: 'M6 12H18', plus: 'M6 12H18M12 6V18',
+    send: 'M3 11L21 3L14 21L11 13ZM11 13L21 3', copy: 'M8 8H20V20H8ZM16 8V4H4V16H8', trash: 'M4 7H20M9 7V4H15V7M6 7L7 20H17L18 7M10 11V16M14 11V16', heal: 'M12 5V19M5 12H19', still: 'M12 3V21M4.2 7.5L19.8 16.5M19.8 7.5L4.2 16.5M9.5 4.5L12 7L14.5 4.5M9.5 19.5L12 17L14.5 19.5', shield: 'M12 3L20 6V11C20 16 17 19 12 21C7 19 4 16 4 11V6Z', swap: 'M4 8H19L15 4M20 16H5L9 20', turn: 'M19 8A8 8 0 1 0 20 13M20 4V9H15', minus: 'M6 12H18', plus: 'M6 12H18M12 6V18',
     keep: 'M6 4H18V20L12 15L6 20Z', again: 'M4 12A8 8 0 1 0 7 6M4 4V9H9', zero: 'M12 8V13L15 15M12 4A9 9 0 1 0 12 22A9 9 0 1 0 12 4M9 2H15',
   };
   const svg = (k) => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="${GLYPH[k]}"/></svg>`;
@@ -149,7 +149,7 @@ const WorkshopUI = (function () {
     list: () => {
       const l = Workshop.changes();
       return `<div class="mfw-row">${key('export', '', svg('copy'), tr('Copier la liste'), '', l.length ? '' : ' disabled')}${L.asked ? `<button type="button" class="mfw-yes" data-lab="reset" data-id="">${esc(tr('Tout annuler ?'))}</button>` : key('ask', '', svg('undo'), tr('Tout annuler'), '', l.length ? '' : ' disabled')}</div>`
-        + (l.length ? `<ul class="mfw-list">${l.map((c) => `<li><div><b>${esc(titleOf(c))}</b><span>${esc(c.path ? wordOf(c.path) : STAT[c.k]())}</span><em>${esc(said(c.was))} → ${esc(said(c.now))}</em></div>${key('undo', c.id, svg('undo'), tr('Annuler ce changement'))}</li>`).join('')}</ul>` : `<p class="mfw-note">${esc(tr('Rien n’est changé. Vos réglages apparaîtront ici, avec leur valeur d’origine. Ils ne sortent jamais de ce mode.'))}</p>`);
+        + (l.length ? `<ul class="mfw-list">${l.map((c) => `<li><div><b>${esc(titleOf(c))}</b><span>${esc(c.path ? wordOf(c.path) : STAT[c.k]())}</span><em>${esc(said(c.was))} → ${esc(said(c.now))}</em></div>${key('undo', c.id, svg('undo'), tr('Annuler ce changement'))}</li>`).join('')}</ul>` : `<p class="mfw-note">${esc(tr('Rien n’est changé. Vos réglages apparaîtront ici, avec leur valeur d’origine. Ils ne changent pas le jeu : proposez-les à son créateur.'))}</p>`);
     },
   };
   const sideName = (s) => (s === 'left' ? tr('Camp de gauche') : tr('Camp de droite'));
@@ -167,11 +167,11 @@ const WorkshopUI = (function () {
       const n = Workshop.changes().length;
       return `<header><div class="mfw-seg is-sides" role="group" aria-label="${esc(tr('Camp'))}">${SIDES.map((s) => key('side', s, `<i></i><span>${esc(s === 'left' ? tr('À gauche') : tr('À droite'))}</span>`, sideName(s), 'is-' + s, pressed(s === side()))).join('')}</div></header>`
         + `<nav role="tablist">${Object.keys(TABS).map((t) => key('tab', t, paintIcon(TABS[t][0]) + (t === 'list' ? `<b data-b="many">${n || ''}</b>` : ''), TABS[t][1](), 'mfw-tab', ` role="tab" aria-selected="${t === L.tab}"`)).join('')}</nav>`
-        + `<div class="mfw-body" data-tab="${L.tab}">${TAB[L.tab]()}</div><footer data-b="last"></footer>`;
+        + `<div class="mfw-body" data-tab="${L.tab}">${TAB[L.tab]()}</div><button type="button" class="mfw-propose${n ? '' : ' is-none'}" data-lab="send" data-id="" data-b="send" data-tip="${esc(tr('Le créateur du jeu les recevra.'))}">${svg('send')}<span>${esc(tr('Proposer mes réglages'))}</span></button><footer data-b="last"></footer>`;
     },
     live: (b, box) => {
       const last = world.workshop.last, p = player(), n = Workshop.changes().length;
-      put(b.many, 'text', n ? String(n) : '');
+      put(b.many, 'text', n ? String(n) : ''); put(b.send, '.is-none', !n);
       put(b.last, 'text', last ? fill(tr('{0} (niveau {1}) : {2} dégâts, {3} touchées, {4} tuées'), p.gods.find((d) => d.id === last.id).nom, NUMERALS[last.lv], said(Math.round(last.dealt)), last.hit.length, last.slain) : '');
       if (b.faith) put(b.faith, 'text', fill(tr('Faveur : {0} sur {1}'), Math.floor(p.faveur), Math.round(faveurMax(p))));
       if (b.ladder) { const pw = p.gods[godAt(L.pow)], was = p.powerLvls[godAt(L.pow)]; put(b.ladder, 'text', fill(tr('Dégâts aux niveaux I, II et III : {0}'), [0, 1, 2].map((l) => { p.powerLvls[godAt(L.pow)] = l; return divineDmgVal(p, godAt(L.pow)); }).map((v) => said(v)).join(' · '))); p.powerLvls[godAt(L.pow)] = was; if (!pw) return; }
@@ -260,7 +260,7 @@ const WorkshopUI = (function () {
     level: (id) => lab('level', { side: side(), i: godAt(L.pow), lv: +id }), free: (id, el) => lab('free', { on: el.checked }), ready: () => lab('ready'),
     people: (id) => { const [s, f] = id.split('|'); lab('people', { side: s, id: f }, () => { invalidateSanctuaires(); if (MFUI.selected && isTemple(MFUI.selected)) setSelection(MFUI, []); }); }, land: (id) => { const [s, f] = id.split('|'); lab('land', { side: s, id: f }); },
     keep: () => lab('keep', {}, () => toast(tr('Placement retenu'))), again: () => lab('again', {}, () => { setSelection(MFUI, []); invalidateSanctuaires(); }), count: () => lab('count', {}, () => toast(tr('Compteurs à zéro'))), wipe: (id) => { hush(world.units); lab('wipe', { what: id }, () => setSelection(MFUI, [])); },
-    ask: () => { L.asked = true; }, reset: () => { L.asked = false; lab('reset'); }, undo: (id) => lab('undo', { id: id }), export: () => copyList(),
+    ask: () => { L.asked = true; }, reset: () => { L.asked = false; lab('reset'); }, undo: (id) => lab('undo', { id: id }), export: () => copyList(), send: () => TesterUI.write(listText()),
     param: (id, el) => { const like = Workshop.value(id), v = typeof like === 'boolean' ? el.checked : typeof like === 'number' ? numberIn(el, Workshop.origin(id)) : el.value; if (v !== undefined) lab('param', { path: id, v: v }); },
     close: () => { setSelection(MFUI, []); MFUI.abilityMode = null; }, scope: (id) => { L.scope = id; },
     stat: (id, el) => { const e = only(); if (!e) return; const like = Workshop.base(Workshop.kindOf(e), e.type ? e.defId : e.creatureId, e.rankNum, true)[id], v = typeof like === 'number' ? numberIn(el, null) : el.value; if (v !== undefined) lab('stat', { id: e.id, stat: id, v: v, scope: L.scope }); },
@@ -278,9 +278,9 @@ const WorkshopUI = (function () {
   function numberIn(el, none) { const s = String(el.value).trim().replace(',', '.'); if (s === '') return el.validity && el.validity.badInput ? undefined : none; const v = +s; return isFinite(v) && v >= 0 ? v : undefined; }
   function hush(l) { redraw(l.map((e) => e.id)); }   // taken away, not killed: nobody plays their death
   function remove() { const l = ids(); if (!l.length) return; redraw(l); lab('remove', { ids: l }, () => setSelection(MFUI, [])); Sound.select(); }
+  const listText = () => [tr('Réglages essayés')].concat(Workshop.changes().map((c) => `- ${titleOf(c)}, ${c.path ? wordOf(c.path) : STAT[c.k]()} : ${said(c.was)} → ${said(c.now)}${c.path ? '  [' + c.path + ']' : ''}`)).join('\n') + '\n\n' + JSON.stringify(Workshop.export());
   function copyList() {
-    const l = Workshop.changes(), text = [tr('Réglages essayés')].concat(l.map((c) => `- ${titleOf(c)}, ${c.path ? wordOf(c.path) : STAT[c.k]()} : ${said(c.was)} → ${said(c.now)}${c.path ? '  [' + c.path + ']' : ''}`)).join('\n') + '\n\n' + JSON.stringify(Workshop.export());
-    const done = () => toast(tr('Liste copiée')), by = () => { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); const ok = document.execCommand('copy'); t.remove(); if (ok) done(); else refuse(tr('La copie a échoué')); };
+    const text = listText(), done = () => toast(tr('Liste copiée')), by = () => { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); const ok = document.execCommand('copy'); t.remove(); if (ok) done(); else refuse(tr('La copie a échoué')); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, by); else by();
   }
 
@@ -335,7 +335,7 @@ const WorkshopUI = (function () {
   }
   let put = () => {};
   return {
-    on: on, allowed: () => MFAccount.admin(),   // an administrator's account, everywhere: no exception for a local server (docs/06 §1quater)
+    on: on, allowed: () => MFAccount.tests(),   // the account of a tester or of an administrator, everywhere: no exception for a local server (docs/06 §1quater)
     panel: panel, sheet: sheet, time: time, frozen: frozen, redraw: redraw,
     init: (root, write) => { put = write; listen(root); },
     open: () => { L.tool = null; L.drag = null; L.stop = true; L.until = 0; L.asked = false; requestModels(FACTION_MENU_IDS); },

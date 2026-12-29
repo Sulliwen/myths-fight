@@ -4,7 +4,7 @@
  * ===================================================================== */
 const AccountUI = (function () {
   const esc = (s) => MFMenu.esc(s), fill = (s, ...v) => MFMenu.fill(s, ...v), number = (n) => n.toLocaleString(MFI18N.getLang());
-  let page = 'creer', from = 'creer', code = '', shut = false, sure = false, typed = '';   // from: where « Vos données » was opened ; code: shown once ; shut: a request is under way, and the page stays (its answer may hold the recovery code) ; sure: signing out without saving, already warned ; typed: name, from one page to the next
+  let page = 'creer', from = 'creer', code = '', shut = false, sure = false, typed = '', direct = false;   // direct: « Se connecter » was chosen in the menu of the portrait or on the page « Profil », going back leaves the page ; from: where « Vos données » was opened ; code: shown once ; shut: a request is under way, and the page stays (its answer may hold the recovery code) ; sure: signing out without saving, already warned ; typed: name, from one page to the next
   const LAUREL = (function () {
     const leaf = (x, y, rx, ry, a) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" transform="rotate(${a} ${x} ${y})"/>`, stem = (d) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>`;
     return '<svg viewBox="0 0 48 48" aria-hidden="true" fill="currentColor">' + stem('M24 43C12 41 5 32 7 18') + stem('M24 43C36 41 43 32 41 18')
@@ -110,7 +110,7 @@ const AccountUI = (function () {
     supprimer: () => [tr('Mon compte'), h2(tr('Supprimer mon compte ?')) + p(tr('Votre nom et votre progression en ligne seront effacés tout de suite, sans retour possible. Vous pourrez continuer à jouer dans ce navigateur.')) + secret('mfa-pass', tr('Mot de passe'))
       + '<p class="bad" role="alert"></p>' + go('compte', tr('Garder mon compte'), 'mfm-play') + `<button class="mfm-play quiet">${esc(tr('Supprimer pour toujours'))}</button>`],
     donnees: () => [tr('Vos données'), h2(tr('Ce que nous gardons')) + p(tr('Votre nom de joueur, votre progression, la date de création du compte, et vos visites pendant un an : début, fin et temps de jeu.')) + p(tr('Pendant 30 jours, nous gardons aussi la suite des écrans affichés à chaque visite, pour savoir où le jeu perd ses joueurs.')) + p(tr("Si vous choisissez de siéger à l'Empyrée, le classement, les autres joueurs y voient votre nom, votre gloire, vos victoires et votre peuple favori. Vous pouvez en redescendre quand vous voulez.")) + p(tr('Sans compte, les visites sont comptées aussi, sans rien qui dise qui vous êtes.')) + p(tr('Votre mot de passe et votre code de secours ne sont jamais gardés tels quels : personne ne peut les lire, nous non plus.'))
-      + p(tr("Vos messages restent 90 jours sur notre serveur, puis ils sont effacés. Dans le jeu, seuls ceux à qui vous écrivez les voient. Ils ne sont pas chiffrés de bout en bout : qui tient le serveur pourrait techniquement les lire.")) + p(tr('Les messages de la partie ne sont pas gardés.')) + p(tr("Les appels ne sont jamais enregistrés : la voix est chiffrée et va directement d'un joueur à l'autre. Pour se joindre, les appareils des participants se donnent leur adresse internet (IP)."))
+      + p(tr("Vos messages restent 90 jours sur notre serveur, puis ils sont effacés. Dans le jeu, seuls ceux à qui vous écrivez les voient. Ils ne sont pas chiffrés de bout en bout : qui tient le serveur pourrait techniquement les lire.")) + p(tr('Les messages de la partie ne sont pas gardés.')) + p(tr('Si vous demandez à être testeur, nous gardons votre demande, votre progression d\'essai, et les messages que vous envoyez au créateur du jeu, avec l\'état de la partie et le type de votre appareil : un an au plus, ou jusqu\'à ce qu\'ils soient réglés. Un testeur porte un signe, que voient ses amis et, s\'il y siège, les joueurs de l\'Empyrée.')) + p(tr("Les appels ne sont jamais enregistrés : la voix est chiffrée et va directement d'un joueur à l'autre. Pour se joindre, les appareils des participants se donnent leur adresse internet (IP)."))
       + p(tr("Vos amis, que vous avez acceptés un par un, voient votre nom, votre icône, et si vous êtes en ligne ou en partie. Ils peuvent regarder vos parties en ligne si l'hôte le permet. Une demande ne montre que votre nom et une icône du jeu.")) + p(tr("Votre icône est vue de vos amis et des joueurs de vos parties en ligne. À l'Empyrée, seules les icônes du jeu sont montrées : une image importée n'y paraît pas.")) + p(tr("Pas d'e-mail, pas de publicité, rien n'est vendu, et rien d'autre n'est montré. Le jeu est hébergé par GitHub et les comptes par Cloudflare.")) + p(tr('« Supprimer mon compte » efface tout. Un compte sans visite depuis 3 ans est effacé aussi.'))],
   };
   const BACK = { connexion: 'creer', oubli: 'connexion', nouveau: 'compte', nouveaucode: 'compte', supprimer: 'compte', icone: 'compte', cadrer: 'icone' };
@@ -140,8 +140,8 @@ const AccountUI = (function () {
 
   return {
     init: function () {
-      MFAccount.init({ server: Duel.http(), idle: () => ['menu', 'faction', 'compte', 'options', 'codex', 'profil', 'empyree', 'amis', 'admin'].indexOf(MFUI.mode) >= 0, heard: function (what) {
-        if (what === 'reset') toast(tr('Votre compte a été remis à zéro par un administrateur.')); else if (what === 'given') toast(tr('Un administrateur a changé votre avancement.')); else if (what === 'gift') toast(tr('Un administrateur a débloqué du contenu pour vous.')); else if (what === 'auth') toast(tr('Reconnectez-vous à votre compte.')); else if (what === 'new' && MFUI.mode !== 'play') MFMenu.refresh();
+      MFAccount.init({ server: Duel.http(), idle: () => ['menu', 'faction', 'compte', 'options', 'codex', 'profil', 'empyree', 'amis', 'admin', 'testeur'].indexOf(MFUI.mode) >= 0, heard: function (what) {
+        if (what === 'reset') toast(tr('Votre compte a été remis à zéro par un administrateur.')); else if (what === 'given') toast(tr('Un administrateur a changé votre avancement.')); else if (what === 'gift') toast(tr('Un administrateur a débloqué du contenu pour vous.')); else if (what === 'tester') { if (MFUI.mode !== 'play') MFMenu.refresh(); } else if (what === 'real') toast(tr('Vous n\'êtes plus testeur : votre vraie progression est revenue.')); else if (what === 'auth') toast(tr('Reconnectez-vous à votre compte.')); else if (what === 'new' && MFUI.mode !== 'play') MFMenu.refresh();
         document.querySelectorAll('[data-acc-state]').forEach((e) => { e.textContent = state(); }); MeUI.update();   // the page is not drawn again: the player may be typing
       } });
     },
@@ -168,7 +168,7 @@ const AccountUI = (function () {
       box.style.setProperty('--tip', (beside ? tip - top : x + r.width / 2 - left) + 'px'); to.classList.add('is-shown');
     },
     laurel: LAUREL, state: state, faceKey: faceKey,   // for the profile (js3d/profile-ui.js)
-    open: function (id) { if (invited()) MFProgress.tell(INVITE); page = id && MFAccount.name() ? id : start(); typed = MFAccount.last(); sure = false; },
+    open: function (id) { if (invited()) MFProgress.tell(INVITE); const asked = id === 'connexion' || id === 'creer'; page = id && (asked ? !MFAccount.name() : MFAccount.name()) ? id : start(); direct = page === 'connexion' && asked; typed = page === 'creer' ? '' : MFAccount.last(); sure = false; },
     /* The two progresses come before any page of the menu. */
     urgent: () => { const t = MFAccount.two(); return !!t && !t.entering; },
     page: function () {
@@ -187,7 +187,7 @@ const AccountUI = (function () {
     back: function () {
       if (shut || alone()) return true;
       if (page === 'choix') { MFAccount.giveUp(); show('connexion'); return true; }
-      const to = page === 'donnees' ? from : page === 'connexion' && MFAccount.last() ? '' : BACK[page]; if (!to) { page = 'creer'; return false; }
+      const to = page === 'donnees' ? from : page === 'connexion' && (direct || MFAccount.last()) ? '' : BACK[page]; if (!to) { page = 'creer'; return false; }
       show(to); return true;
     },
     act: function (name, id, el) {
@@ -201,9 +201,10 @@ const AccountUI = (function () {
       else if (name === 'acc-copy') { const no = () => { el.textContent = tr('À noter à la main'); }; if (navigator.clipboard) navigator.clipboard.writeText(code).then(() => { el.textContent = tr('Copié'); }, no); else no(); }
       else if (name === 'acc-noted') { if (!document.getElementById('mfa-noted').checked) { document.querySelector('.mfa .check').classList.add('is-asked'); return; } code = ''; if (MFAccount.two()) show('choix'); else home(tr('Progression enregistrée')); }
       else if (name === 'acc-keep') { MFAccount.choose(id === 'compte'); home(id === 'compte' ? tr('Progression retrouvée') : tr('Progression gardée')); }
-      else if (name === 'acc-out') run(() => MFAccount.logout(sure)).then((r) => {
-        if (r.no === 'line') { sure = true; wrong(tr('Le serveur ne répond pas : ce que vous venez de jouer serait perdu. Appuyez encore une fois pour vous déconnecter quand même.')); }
-        else if (r.no === 'two') show('choix'); else if (!r.no) home(tr('Vous êtes déconnecté')); });
+      else if (name === 'acc-out') run(() => MFAccount.logout(sure || id === 'sure')).then((r) => {
+        if (r.no === 'line' && MFUI.mode !== 'compte') MFMenu.ask(tr('Le serveur ne répond pas : ce que vous venez de jouer serait perdu.'), tr('Me déconnecter'), () => this.act('acc-out', 'sure'));   // js3d/profile-ui.js, js3d/me-ui.js
+        else if (r.no === 'line') { sure = true; wrong(tr('Le serveur ne répond pas : ce que vous venez de jouer serait perdu. Appuyez encore une fois pour vous déconnecter quand même.')); }
+        else if (r.no === 'two') { if (MFUI.mode !== 'compte') { MFUI.accountFrom = MFUI.mode; MFUI.mode = 'compte'; } show('choix'); } else if (!r.no) home(tr('Vous êtes déconnecté')); });
     },
     submit: function () {
       const n = document.getElementById('mfa-name'), f = FORMS[page]; if (!f || shut) return;

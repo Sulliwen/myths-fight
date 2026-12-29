@@ -112,7 +112,7 @@ function startSandbox(leftFaction, rightFaction) {
   newGame(leftFaction, MFUI.difficulty, { sandbox: true, rightFaction: rightFaction });
   MFUI.mode = 'play';
 }
-// « Rééquilibrage » (js/workshop.js, js3d/workshop-ui.js, docs/06 §1quater) : un bac à sable où tout se place et se règle. Administrateurs seulement.
+// « Rééquilibrage » (js/workshop.js, js3d/workshop-ui.js, docs/06 §1quater) : un bac à sable où tout se place et se règle. Testeurs et administrateurs seulement.
 function startWorkshop() {
   if (!WorkshopUI.allowed()) return;
   const again = !!world.workshop; MFUI.controlledSide = 'left';
@@ -205,7 +205,7 @@ function backOrCancel() {
   if (MFUI.mode === 'play') { MFUI.mode = 'pause'; return true; }
   if (MFUI.mode === 'pause') { MFUI.mode = 'play'; return true; }
   if (MFUI.mode === 'faction') { MFUI.mode = 'menu'; return true; }
-  if (MFUI.mode === 'compte' || MFUI.mode === 'profil' || MFUI.mode === 'empyree' || MFUI.mode === 'amis' || MFUI.mode === 'admin') { MFMenu.back(); return true; }
+  if (MFUI.mode === 'compte' || MFUI.mode === 'profil' || MFUI.mode === 'empyree' || MFUI.mode === 'amis' || MFUI.mode === 'admin' || MFUI.mode === 'testeur') { MFMenu.back(); return true; }
   if (MFUI.mode === 'multi') { Duel.leave(); MFUI.mode = 'menu'; return true; }
   if (['sandbox', 'decks', 'defis', 'lots', 'collection', 'lignee'].indexOf(MFUI.mode) >= 0) { MFMenu.back(); return true; }   // same way back as the button
   if (LessonPlaces.of(MFUI.mode)) { LessonPlaces.of(MFUI.mode).back(); return true; }
@@ -1486,7 +1486,7 @@ function draw(now) {
   syncPull();
   syncAbilityAim();      // Trait d'Atalante : arc BANDÉ figé sur le tireur source pendant la visée (flag client, purement visuel)
 
-  if (MFUI.mode !== 'play' && MFUI.mode !== 'pause' && MFUI.mode !== 'over') { HUD3D.sync(); Tutorial.sync(); Trials3D.sync(); Oar3D.sync(); Judgement3D.sync(); MFMenu.sync(); DeckLesson.sync(dt); if (!MFMenu.asking()) LessonPlaces.draw(MFUI.mode, lap); return; }   // these menus are opaque: no scene to draw behind them
+  if (MFUI.mode !== 'play' && MFUI.mode !== 'pause' && MFUI.mode !== 'over') { HUD3D.sync(); Tutorial.sync(); Trials3D.sync(); Oar3D.sync(); Judgement3D.sync(); MFMenu.sync(); DeckLesson.sync(dt); TesterUI.sync(); if (!MFMenu.asking()) LessonPlaces.draw(MFUI.mode, lap); return; }   // these menus are opaque: no scene to draw behind them
 
   LessonPlaces.draw('');
   MFReport.stage(2); if (War3D.on()) War3D.sync(gt, sdt, dt); else { War3D.drift(dt); syncScene(world, gt, sdt); } Oar3D.scene(gt); Pails3D.scene(); Judgement3D.scene(gt);

@@ -9,10 +9,10 @@ const ProfileUI = (function () {
 
   function me() {
     const L = MFProfile.level(), name = MFAccount.name();
-    const account = !MFAccount.available() ? '' : name ? `<p class="is-hint" data-acc-state>${esc(AccountUI.state())}</p><button type="button" class="mfm-play is-quiet" data-act="account">${esc(tr('Mon compte'))}</button>`
-      : `<p>${esc(tr('Sans compte, votre progression reste dans ce navigateur.'))}</p><button type="button" class="mfm-play" data-act="account">${esc(tr('Rejoindre les Dieux'))}</button>`;
+    const account = !MFAccount.available() ? '' : name ? `<p class="is-hint" data-acc-state>${esc(AccountUI.state())}</p><div class="mfp-keys"><button type="button" class="mfm-play is-quiet" data-act="account">${esc(tr('Mon compte'))}</button><button type="button" class="mfm-play is-quiet" data-act="acc-out">${esc(tr('Me déconnecter'))}</button></div>`
+      : `<p>${esc(tr('Sans compte, votre progression reste dans ce navigateur.'))}</p><div class="mfp-keys"><button type="button" class="mfm-play" data-act="account" data-id="creer">${esc(tr('Créer un compte'))}</button><button type="button" class="mfm-play is-quiet" data-act="account" data-id="connexion">${esc(tr('Se connecter'))}</button></div>`;
     const ways = [[tr("Victoire contre l'IA"), Object.values(LOTS.ai).map((k) => XP.ai.win * k).join(' / ')], [tr('Victoire en ligne'), XP.duel.win], [tr('Pouvoir divin gagné'), XP.power], [tr("Étape d'une quête"), XP.piece]];
-    return `<section class="mfm-panel mfp-me"><div class="mfp-crest">${name ? AccountUI.faceKey('face') : `<span aria-hidden="true">${AccountUI.laurel}<b${L.level > 99 ? ' class="is-long"' : ''}>${L.level}</b></span>`}<div><h2>${esc(name || fill(tr('Niveau {0}'), L.level))}</h2>${name ? `<p>${esc(fill(tr('Niveau {0}'), L.level))}</p>` : ''}</div>${EmpyreanUI.button()}</div>`
+    return `<section class="mfm-panel mfp-me"><div class="mfp-crest">${name ? AccountUI.faceKey('face') : `<span aria-hidden="true">${AccountUI.laurel}<b${L.level > 99 ? ' class="is-long"' : ''}>${L.level}</b></span>`}<div><h2>${esc(name || fill(tr('Niveau {0}'), L.level))}</h2>${name ? `<p>${esc(fill(tr('Niveau {0}'), L.level))}</p>` : ''}${TesterUI.mine(true)}</div>${EmpyreanUI.button()}</div>`
       + `<div>${bar(L.into, L.need, tr('Expérience'))}<p class="mfp-of"><span>${esc(fill(tr("{0} / {1} d'expérience"), number(L.into), number(L.need)))}</span></p></div><p class="is-hint">${esc(fill(tr('Chaque niveau atteint offre {0} Braises, et un point de plus à répartir dans chacun de vos decks.'), XP.embers))}</p>${account}`
       + `<h3>${paintIcon('xp')}${esc(tr("Gagner de l'expérience"))}</h3><dl class="mfp-list">${ways.map(([t, v]) => `<div><dt>${esc(t)}</dt><dd>+${v}</dd></div>`).join('')}</dl><p class="is-hint">${esc(fill(tr('Une défaite en rapporte aussi, après {0} minutes de combat.'), XP.after / 60))}</p></section>`;
   }
@@ -33,7 +33,7 @@ const ProfileUI = (function () {
   }
 
   return {
-    page: () => `<div class="mfm-bg"><img src="assets/ui/menus/bg-profil.jpg" alt="" draggable="false"></div><div class="mfm-page"><header class="mfm-head">${MFMenu.nav()}<h1>${esc(tr('Profil'))}</h1></header><main class="mfp" tabindex="0">${me()}${progress()}${games()}</main></div>`,
+    page: () => `<div class="mfm-bg"><img src="assets/ui/menus/bg-profil.jpg" alt="" draggable="false"></div><div class="mfm-page"><header class="mfm-head">${MFMenu.nav()}<h1>${esc(tr('Profil'))}</h1></header><main class="mfp" tabindex="0">${me()}${progress()}<div class="mfp-side">${MeUI.doors()}${games()}</div></main></div>`,
     /* End of a game: `x` is what MFProfile.over() returned. A line of the sheet (js3d/end-ui.js), or null. */
     gain: function (x) {
       if (!x || !(x.gain || x.embers)) return null; const up = x.to.level > x.from.level, pc = (l) => +(l.into / l.need * 100).toFixed(1);

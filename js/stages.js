@@ -32,6 +32,14 @@ const MFStages = (function () {
   const LIST = build();
   return {
     list: LIST, get: (id) => LIST.find((s) => s.id === id),
+    /* A save (an object, as js/accounts.js collects it) moved to a step, as the server does it (server/accounts.mjs, `stage`): cards, decks, embers and experience stay. */
+    place: function (save, id) {
+      const s = this.get(id), c = Object.assign({}, save.collection || JSON.parse(JSON.stringify(MFCollection.fresh())), { won: copy(s.won) }); if (Array.isArray(c.rewards)) c.rewards = c.rewards.filter((r) => r && r.why !== 'defi');
+      return Object.assign({}, save, { progress: copy(s.progress), quests: copy(s.quests), collection: c });
+    },
+    /* What a save says of it, for of(). */
+    read: (save) => { const p = save.progress || {}, q = save.quests || {}, arena = !!(p.arena === undefined ? p.intro : p.arena), level = (v) => (v === undefined ? arena : !!v);
+      return { intro: !!p.intro, arena: arena, mortelle: level(p.mortelle), mythique: level(p.mythique), trials: p.trials > 0, wins: p.wins || 0, quests: Object.keys(q).filter((k) => q[k] && q[k].open === true), won: (save.collection || {}).won || {} }; },
     /* The step a player has reached. steps: what the server tells of a save (server/accounts.mjs). */
     of: function (steps) { let at = LIST[0]; for (const s of LIST) if (s.met(steps)) at = s; else if (!s.aside) break; return at.id; },
   };

@@ -20,7 +20,7 @@ const FriendsUI = (function () {
   const why = (r) => ({ bad: tr('Aucun joueur ne porte ce nom.'), self: tr("C'est votre propre nom."), full: tr("Vous avez atteint le nombre maximum d'amis."), many: tr('Trop de vos demandes attendent encore une réponse.'), busy: tr('Trop de demandes. Réessayez dans une minute.'), auth: tr('Reconnectez-vous à votre compte.') })[r.no] || tr('Impossible de joindre le serveur.');
 
   /* --- One player on a line --- */
-  const row = (p, state, acts, cls) => `<li${cls ? ` class="${cls}"` : ''}>${MFFaces.img(MFFriends.face(p))}<div><b>${esc(p.name)}</b><small>${esc(state)}</small></div>${acts}</li>`;
+  const row = (p, state, acts, cls) => `<li${cls ? ` class="${cls}"` : ''}>${MFFaces.img(MFFriends.face(p))}<div><b>${esc(p.name)}${p.tester ? TesterUI.sign() : ''}</b><small>${esc(state)}</small></div>${acts}</li>`;
   const sorted = () => MFFriends.get().friends.slice().sort((a, b) => ['menu', 'game', ''].indexOf(a.on) - ['menu', 'game', ''].indexOf(b.on) || a.name.localeCompare(b.name));
   const there = (f) => ({ menu: tr('En ligne'), game: tr('En partie') })[f.on] || tr('Hors ligne');
   function friend(f, keep) {

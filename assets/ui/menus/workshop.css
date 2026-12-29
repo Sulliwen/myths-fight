@@ -57,3 +57,5 @@
 
 @media (max-width: 1100px) and (min-width: 701px) { .mfw { top: calc(var(--u) * 100); width: min(calc(var(--u) * 344), 36vw); } }
 @media (max-width: 700px) { .mfw, .mfw.is-sheet { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; height: 42vh; max-height: 42vh; } .mfw.is-sheet { z-index: 6; } .mfw.is-time { left: 50%; right: auto; bottom: calc(42vh + 16px); height: auto; } }
+/* The way out of the mode: what the player changed, offered to the maker of the game. In every tab, as soon as something has changed. */
+.mfw .mfw-propose { flex: none; display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 8); min-height: max(40px, calc(var(--u) * 46)); margin: calc(var(--u) * 6) calc(var(--u) * 12) calc(var(--u) * 12); border-radius: var(--r); background: var(--accent); color: var(--accentInk); font-weight: 700; font-size: calc(var(--u) * 17); } .mfw .mfw-propose svg { width: calc(var(--u) * 22); height: calc(var(--u) * 22); } .mfw .mfw-propose.is-none { display: none; }

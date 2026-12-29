@@ -92,6 +92,7 @@ const Duel = (function () {
   /* Why this deck cannot be staked, or ''. Not only must it be whole: the loser gives up as many as three cards, and must still have enough of them for a deck. */
   function stakeBar(sky) {
     if (room && room.war) return ' ';   // no stake with more than two players (docs/06 §2bis)
+    if (MFAccount.draft()) return tr("Progression d'essai : ses cartes ne peuvent pas être mises en jeu.");   // unlocked, not won (docs/21 « Testeurs »)
     if (MFCollection.firstDue()) return tr('Deck prêté : il ne peut pas être mis en jeu.');
     const foe = room && room.peer && room.peer.faction; if (FACTIONS[foe] && !MFCollection.open(foe)) return MFMenu.fill(tr("Pour miser, il faut avoir débloqué le peuple de l'adversaire : {0}."), FACTIONS[foe].nom);   // its cards could not be taken
     const l = MFDecks.lines(sky); if (!l || !MFCollection.holds(l)) return tr('Deck incomplet : il ne peut pas être mis en jeu.');

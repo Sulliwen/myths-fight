@@ -54,7 +54,7 @@ const MFReport = (function () {
   }
 
   return {
-    send: send,
+    send: send, context: context,   // also goes with what a tester writes (js3d/tester-ui.js)
     /* opts: server ('' : nothing leaves) ; state(): plain values that describe the game under way. */
     init: function (opts) { server = opts.server; state = opts.state; if (!server) return; early.forEach(post); early = []; watchdog(); },
     /* A step of the player or of the game, a few letters: the last ones go with each report. */

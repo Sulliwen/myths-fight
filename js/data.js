@@ -206,13 +206,13 @@ const MFSettings = (function () {
                                 // « toutes les cartes dans les decks »). Défaut = ACTIVÉ en local, DÉSACTIVÉ en prod.
     debugTools: false,          // bouton Debug en partie : montre MAX et « sortir maintenant » (docs/07). Coupé au début de chaque partie.
     debugSpells: false,         // GOD‑MODE (sorts illimités/niveau max + or illimité) — activé via le bouton MAX en jeu
-                                // (offert à tous pendant l'alpha, docs/07). Coupé au début de chaque partie.
+                                // (testeurs et administrateurs, docs/21). Coupé au début de chaque partie.
     menuTheme: 1,           // thème musical du menu : 1 (défaut, liste de quatre pistes), 2 (second seul) ou 3 (réarrangement orchestral du 1) — voir MENU_THEMES
     fogOfWar: false,        // brouillard de guerre, choisi avant la partie (docs/01, rendu 3D) ; lu une fois, au lancement
     allCards: false,        // test : toutes les cartes sont possédées dans l'éditeur de deck (docs/17), option visible en mode debug
     deckSort: 'lignee',     // cartes de l'éditeur de deck : 'lignee' ou 'rang' (js3d/decks-ui.js, docs/07)
     cardSort: 'lignee',     // cartes de la Collection : 'lignee', 'rang', 'nombre' ou 'reunir'
-    menuStyle: 'cartes',    // look du menu principal : 'cartes' ou 'fresque' (js/menu-ui.js, docs/07)
+    menuStyle: 'cartes',    // n'est plus lu : l'accueil « Fresque » n'est plus proposé (js/menu-ui.js, docs/07)
     gorgonHush: false,      // le cri des Gorgones est coupé, des deux camps (icône dans la fiche de leur Antre, docs/07) : le son seul, jamais l'effet
     harmonyTold: false,     // le joueur a déjà posé un fragment : plus de rappel en début de partie (docs/01)
     mapSize: 1,             // taille de la petite carte (js3d/war-ui.js, docs/06)
@@ -227,8 +227,16 @@ const MFSettings = (function () {
   let s = Object.assign({}, defaults);
   try { const raw = localStorage.getItem(KEY); if (raw) s = Object.assign(s, JSON.parse(raw)); } catch (e) {}
   function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
+  /* The tools of the testers (docs/21 « Testeurs ») answer « off » for everybody else, whatever this browser remembers. allCards: on a draft only, or it would make a real progress of cards nobody won.
+   * js/accounts.js is not loaded everywhere (2D, galleries): what it keeps is read there. No localStorage at all: a test. */
+  const TOOLS = ['debugMode', 'debugTools', 'debugSpells', 'allCards'];
+  function allowed(k) {
+    if (typeof localStorage === 'undefined') return true;
+    let a = null; try { a = JSON.parse(localStorage.getItem('mythfight_account')); } catch (e) {}
+    return !!a && !!a.token && (!!a.admin || a.tester === 1) && (k !== 'allCards' || !!a.draft);
+  }
   return {
-    get: function (k) { return s[k]; },
+    get: function (k) { return s[k] && TOOLS.indexOf(k) >= 0 ? allowed(k) : s[k]; },
     set: function (k, v) { s[k] = v; save(); return v; },
     toggle: function (k) { s[k] = !s[k]; save(); return s[k]; },
     cycle: function (k, steps) { const i = steps.indexOf(s[k]); s[k] = steps[(i + 1) % steps.length]; save(); return s[k]; },
