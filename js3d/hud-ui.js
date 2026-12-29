@@ -127,8 +127,9 @@ const HUD3D = (function () {
   const debugOn = () => canDebug() && !!MFSettings.get('debugTools');   // shows MAX, and « Sortir maintenant » in the sheet of a dwelling
   const viewed = () => fill(tr('Joueur {0}'), (world.war ? War3D.seat() : MFUI.controlledSide === 'left' ? 0 : 1) + 1);   // the player whose hand a watcher sees
   const aside = {   // sandbox side, Debug, MAX ; for a watcher, the player shown
-    key: () => (MFUI.watch ? 'w' : '') + (world.sandbox ? 's' : '') + (canDebug() ? 'd' : '') + (debugOn() ? 'm' : ''),
-    html: () => (MFUI.watch ? `<button type="button" data-act="view" data-id="" data-b="side" data-tip="${esc(tr('Voir un autre joueur') + '  ·  ' + keyLabel(Keybinds.get('sandboxSide')) + '\n' + tr('Sa main, son or et ses ordres'))}">${EYE}<span data-b="who"></span></button>` : world.sandbox ? `<button type="button" data-act="side" data-b="side" data-tip="${esc(tr('Changer de camp') + '  ·  ' + keyLabel(Keybinds.get('sandboxSide')))}">${svg(GLYPH.swap)}<span data-b="who"></span></button>` : '')
+    key: () => (world.tryout ? 't' : '') + (MFUI.watch ? 'w' : '') + (world.sandbox ? 's' : '') + (canDebug() ? 'd' : '') + (debugOn() ? 'm' : ''),
+    html: () => (world.tryout ? `<button type="button" class="mfh-bench" data-act="bench" aria-label="${esc(tr('Revenir au Rééquilibrage'))}" data-tip="${esc(tr('Revenir au Rééquilibrage') + '\n' + tr('La partie s’arrête et vous attend.'))}"><img src="assets/ui/cards/pouvoir-pesee.jpg" alt="" draggable="false"><span>${esc(tr('Rééquilibrage'))}</span></button>` : '')
+      + (MFUI.watch ? `<button type="button" data-act="view" data-id="" data-b="side" data-tip="${esc(tr('Voir un autre joueur') + '  ·  ' + keyLabel(Keybinds.get('sandboxSide')) + '\n' + tr('Sa main, son or et ses ordres'))}">${EYE}<span data-b="who"></span></button>` : world.sandbox ? `<button type="button" data-act="side" data-b="side" data-tip="${esc(tr('Changer de camp') + '  ·  ' + keyLabel(Keybinds.get('sandboxSide')))}">${svg(GLYPH.swap)}<span data-b="who"></span></button>` : '')
       + (canDebug() ? `<button type="button" data-act="debug" aria-pressed="${debugOn()}" data-tip="${esc(tr('Debug') + '\n' + tr('Montre les outils d’essai : MAX, et sortir une créature tout de suite'))}">${esc(tr('Debug'))}</button>` : '')
       + (debugOn() ? `<button type="button" data-act="max" data-b="max" data-tip="${esc(tr('MAX : or illimité, pouvoirs divins au maximum') + '\n' + tr('La partie ne comptera pas'))}">MAX</button>` : ''),
     live: (b) => { put(b.who, 'text', viewed()); put(b.max, 'aria-pressed', String(!!MFSettings.get('debugSpells'))); },
@@ -178,7 +179,7 @@ const HUD3D = (function () {
         // as a card, the creature it gives ; in the panel, the building
         const pic = style() === 'cartes' ? CardFace.portrait(id, 1) : `${SCREENS}build-icons/${id}.png`;
         const note = def.type === 'recruit' ? CREATURES[def.creatureId].nom.mortel + ', ' + num(def.interval, 1) + ' s' : tr('Tour de défense');
-        return `<button type="button" class="mfh-slot ${look}" data-act="build" data-id="${id}" data-b="${id}" style="--d:${d};--dd:${d * d};--step:${order.length > 7 ? 112 : 126}" aria-label="${esc(def.nom + ', ' + def.cost + ' ' + tr('or') + ', ' + (i + 1))}"><span class="mfh-price">${COIN}<b>${def.cost}</b></span><kbd>${i + 1}</kbd><img src="${pic}" alt="" draggable="false"><b class="mfh-name">${esc(def.nom)}</b><small>${esc(note)}</small></button>`;
+        return `<button type="button" class="mfh-slot ${look}" data-act="build" data-id="${id}" data-b="${id}" style="--d:${d};--dd:${d * d};--step:${order.length > 7 ? 112 : 126}" aria-label="${esc(def.nom + ', ' + priceOf(id) + ' ' + tr('or') + ', ' + (i + 1))}"><span class="mfh-price">${COIN}<b>${priceOf(id)}</b></span><kbd>${i + 1}</kbd><img src="${pic}" alt="" draggable="false"><b class="mfh-name">${esc(def.nom)}</b><small>${esc(note)}</small></button>`;
       }).join('');
     },
     live: (b) => {
@@ -532,8 +533,8 @@ const HUD3D = (function () {
   };
 
   /* --- Parts and frame loop --- */
-  const parts = { duel, roads: WarUI.map, tools, aside, gold, homes, slots, faith, choice: DivineUI.fan, sheet, lore, tree: LineageUI.hud, book: LineageUI.book, lab: WorkshopUI.panel, labsheet: WorkshopUI.sheet, labtime: WorkshopUI.time };
-  const LAB = ['lab', 'labsheet', 'labtime'], NOT_LAB = ['roads', 'aside', 'gold', 'homes', 'slots', 'faith', 'choice', 'sheet', 'lore', 'tree', 'book'];   // the mode « Rééquilibrage » (js3d/workshop-ui.js) has its own panels
+  const parts = { duel, roads: WarUI.map, tools, aside, gold, homes, slots, faith, choice: DivineUI.fan, sheet, lore, tree: LineageUI.hud, book: LineageUI.book, lab: WorkshopUI.panel, labsheet: WorkshopUI.sheet, labtime: WorkshopUI.time, labgame: WorkshopUI.game };
+  const LAB = ['lab', 'labsheet', 'labtime', 'labgame'], NOT_LAB = ['roads', 'aside', 'gold', 'homes', 'slots', 'faith', 'choice', 'sheet', 'lore', 'tree', 'book'];   // the mode « Rééquilibrage » (js3d/workshop-ui.js) has its own panels
   function refresh() {
     const lab = WorkshopUI.on(); Cards3D.preload(); if (!lab) pickSide(); put(root, '.is-folded', !lab && !Cards3D.read() && isFolded(kindOf()));
     for (const n in parts) {
@@ -630,6 +631,7 @@ const HUD3D = (function () {
     else if (name === 'level') { hideTip(); levelView(); }
     else if (name === 'pause') MFUI.mode = 'pause';
     else if (name === 'back') backOrCancel();
+    else if (name === 'bench') { hideTip(); backToWorkshop(); }
     else if (name === 'side') toggleControlledSide();
     else if (name === 'view') { if (!id) watchNext(); else if (world.war) watchPlayer({ seat: world.war.map.roads[world.road][id === 'left' ? 0 : 1] }); else watchPlayer({ side: id }); }
     else if (name === 'debug') { if (!MFSettings.toggle('debugTools')) MFSettings.set('debugSpells', false); Sound.select(); }   // closed: MAX goes off with it
@@ -671,7 +673,7 @@ const HUD3D = (function () {
     root = document.createElement('div'); root.hidden = true;
     root.innerHTML = '<section class="mfh-duel" data-part="duel"></section><div class="mfh-tools" data-part="tools"></div><section class="mfh-roads" data-part="roads"></section><div class="mfh-aside" data-part="aside"></div>'
       + '<div class="mfh-dock"><i class="mfh-frieze" aria-hidden="true"></i><section class="mfh-gold" data-part="gold"></section><section class="mfh-build"><div class="mfh-homes" data-part="homes"></div><div class="mfh-slots" data-part="slots"></div></section><section class="mfh-sheet" data-part="sheet"></section><section class="mfh-faith" data-part="faith"></section></div><section class="mfh-choice" data-part="choice"></section>'
-      + `<aside class="mfh-lore" data-part="lore"></aside><section class="mfh-tree" data-part="tree"></section><section class="mfw" data-part="lab" aria-label="${esc(tr('Rééquilibrage'))}"></section><section class="mfw is-sheet" data-part="labsheet" aria-label="${esc(tr('Fiche de la sélection'))}"></section><section class="mfw is-time" data-part="labtime" aria-label="${esc(tr('Temps'))}"></section><section class="mfh-book" data-part="book" aria-label="${esc(tr('Arbres de compétences'))}"></section><button type="button" class="mfh-back" data-act="back" aria-label="${esc(tr('Retour / Annuler'))}" hidden>${svg(GLYPH.back)}</button><p class="mfh-toast" role="status" hidden></p><div class="mfh-tip" role="tooltip" hidden><img alt=""><b></b><p></p></div>`;
+      + `<aside class="mfh-lore" data-part="lore"></aside><section class="mfh-tree" data-part="tree"></section><section class="mfw" data-part="lab" aria-label="${esc(tr('Rééquilibrage'))}"></section><section class="mfw is-sheet" data-part="labsheet" aria-label="${esc(tr('Fiche de la sélection'))}"></section><section class="mfw is-time" data-part="labtime" aria-label="${esc(tr('Temps'))}"></section><section class="mfw is-game" data-part="labgame" aria-label="${esc(tr('Partie d’essai'))}"></section><section class="mfh-book" data-part="book" aria-label="${esc(tr('Arbres de compétences'))}"></section><button type="button" class="mfh-back" data-act="back" aria-label="${esc(tr('Retour / Annuler'))}" hidden>${svg(GLYPH.back)}</button><p class="mfh-toast" role="status" hidden></p><div class="mfh-tip" role="tooltip" hidden><img alt=""><b></b><p></p></div>`;
     root.querySelectorAll('[data-part]').forEach((box) => { parts[box.dataset.part].box = box; });
     const one = (s) => root.querySelector(s);
     Object.assign(els, { dock: one('.mfh-dock'), back: one('.mfh-back'), toast: one('.mfh-toast'), tip: one('.mfh-tip'), tipImg: one('.mfh-tip img'), tipTitle: one('.mfh-tip b'), tipText: one('.mfh-tip p') });

@@ -46,7 +46,7 @@ const MFResume = (function () {
   const who = () => (typeof MFAccount !== 'undefined' ? MFAccount.last() : '');
   function read() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } }
   function drop() { wait = EVERY; tries = 0; try { localStorage.removeItem(KEY); } catch (e) {} }
-  const kept = (w) => w.state === 'playing' && !w.duel && !w.trial && !w.tutorial && !w.sandbox;
+  const kept = (w) => w.state === 'playing' && !w.duel && !w.trial && !w.tutorial && !w.sandbox && !w.tryout;
   function save(w) {
     wait = EVERY; if (!kept(w)) return false;
     try { localStorage.setItem(KEY, JSON.stringify({ build: build(), who: who(), at: Date.now(), t: w.t, left: w.players.left.faction, right: w.players.right.faction, level: w.players.right.aiLevel, uid: _uid, tries: tries, world: pack(w) })); return true; }

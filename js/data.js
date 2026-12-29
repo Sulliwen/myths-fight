@@ -1664,12 +1664,15 @@ function demeureParams(cid, rank) {
   const n = rankNum(rank);
   const ov = (bd.rankBuild && bd.rankBuild[tierOfRank(n)]) || {};
   const defCost = n === 1 ? bd.cost : CFG.evolve[n];
-  return tuned('home', cid, n, {
+  return tuned(bd.type === 'tower' ? 'tower' : 'home', cid, n, {
     interval: ov.interval != null ? ov.interval : bd.interval,
     income:   ov.income   != null ? ov.income   : bd.income + CFG.incomeRank * (n - 1),
     cost:     ov.cost     != null ? ov.cost     : defCost,
   });
 }
+
+/* Gold to build it, at rank 1. */
+function priceOf(id) { const d = BUILDING_DEFS[id]; return Math.round(tuned(d.type === 'tower' ? 'tower' : 'home', id, 1, { cost: d.cost }).cost); }
 
 /* The specialty of a people, in one sentence (docs/05). */
 function specialtyText(faction) { const s = FACTIONS[faction].specialty; return tr(s.desc).replace('{0}', Math.round(100 * (s.evolve || s.solid || s.zeal || s.brawn || 0))).replace('{1}', Math.round(100 * (s.mend || 0))).replace('{2}', Math.round(100 * (1 - 1 / (1 + (s.mend || 0))))); }

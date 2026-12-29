@@ -196,7 +196,7 @@ function buildBlocked(world, p, type) {
   const def = BUILDING_DEFS[type];
   if (p.guest) return ALLY_ROAD;
   if (def.type === 'recruit' && demeuresAtRank(world, p, 1) >= rankQuota(1)) return { ok: false, why: 'Quota de ce rang atteint' };
-  return p.gold < def.cost ? { ok: false, why: "Pas assez d'or" } : null;
+  return p.gold < priceOf(type) ? { ok: false, why: "Pas assez d'or" } : null;
 }
 
 /* --- Achat / construction (placement libre dans la zone ; x,y omis = auto pour l'IA) --- */
@@ -210,8 +210,8 @@ function buyBuilding(world, p, type, x, y, facing, byCard) {
   if (!place.ok) return place;
   const blocked = buildBlocked(world, p, type);
   if (blocked) return blocked;
-  p.gold -= def.cost;
-  const solid = 1 + (fullGame(world) && FACTIONS[p.faction].specialty.solid || 0), b = newBuilding(p.side, type, x, y, solid, fullGame(world) ? Math.round(CFG.dwelling.hp * solid) : CFG.dwelling.short);   // Khemet, people of builders (docs/05)
+  p.gold -= priceOf(type);
+  const solid = 1 + (fullGame(world) && FACTIONS[p.faction].specialty.solid || 0), b = newBuilding(p.side, type, x, y, solid, homeLife(world, type, 1, solid));   // Khemet, people of builders (docs/05)
   placePoints(p, b); if (b.type === 'tower') applyTowerStats(b);
   if (facing != null) b.facing = facing;   // orientation choisie par le joueur (sinon celle du camp, au rendu)
   if (p.seat != null) b.seat = p.seat;
@@ -220,12 +220,18 @@ function buyBuilding(world, p, type, x, y, facing, byCard) {
   recomputeIncome(world, p);
   return { ok: true, b: b };
 }
+/* Full life of a dwelling at this rank (docs/04). With values under trial (js/workshop.js), theirs. */
+function homeLife(world, id, n, solid) {
+  const D = CFG.dwelling, full = fullGame(world);
+  if (full && TUNING) return Math.max(1, Math.round(tuned('home', id, n, { hp: D.hp + D.perRank * (n - 1) }).hp * solid));
+  return (full ? Math.round(D.hp * solid) : D.short) + (n - 1) * Math.round(D.perRank * solid);
+}
 /* A building at rank 1, with nothing chosen yet. `hp`: life of a dwelling, a tower has its own. */
 function newBuilding(side, type, x, y, solid, hp) {
   const def = BUILDING_DEFS[type], b = {
     id: _uid++, side: side, type: def.type, defId: type,
     x: x, y: y, hp: hp, maxHp: hp, solid: solid,   // a tower takes its own below
-    armor: CFG.buildingArmor, flash: 0, invested: def.cost, rankNum: 1, rank: tierOfRank(1),
+    armor: CFG.buildingArmor, flash: 0, invested: priceOf(type), rankNum: 1, rank: tierOfRank(1),
   };
   if (def.type === 'recruit') {
     const ep = demeureParams(type, 1);
@@ -248,7 +254,7 @@ function newBuilding(side, type, x, y, solid, hp) {
 function applyTowerStats(b) {
   const st = towerStats(b.defId, b.rankNum, b.statUp); st.hp = Math.round(st.hp * (b.solid || 1));
   b.hp = Math.max(1, b.hp + st.hp - b.maxHp); b.maxHp = st.hp;
-  b.dmg = st.dmg; b.range = st.range; b.atkSpeed = st.atkSpeed;
+  b.dmg = st.dmg; b.range = st.range; b.atkSpeed = st.atkSpeed; b.attack = tuned('tower', b.defId, b.rankNum, { attack: BUILDING_DEFS[b.defId].attack }).attack;
 }
 
 /* --- Évolution (docs/03, docs/04 §2) : seul le bâtiment visé (demeure ou tour) monte d'un rang ; pour une demeure, refusée si le quota du rang visé est plein --- */
@@ -277,7 +283,7 @@ function evolveBuilding(world, p, b, byCard) {
     // Économie de demeure PAR RANG : la production et le revenu suivent le nouveau rang (rétro-compatible si défauts).
     const ep = demeureParams(b.defId, c.rankNum);
     b.interval = ep.interval; if (b.spawnTimer > b.interval) b.spawnTimer = b.interval; b.income = ep.income;
-    const more = Math.round(CFG.dwelling.perRank * (b.solid || 1)); b.maxHp += more; b.hp += more;
+    const solid = b.solid || 1, more = homeLife(world, b.defId, c.rankNum, solid) - homeLife(world, b.defId, c.rankNum - 1, solid); b.maxHp = Math.max(1, b.maxHp + more); b.hp = Math.max(1, Math.min(b.maxHp, b.hp + more));
   }
   fxRing(b.x, b.y - 10, RANK_AURA[c.rank], 26);
   fxBurst(b.x, b.y - 10, RANK_AURA[c.rank], 14, 50);
@@ -2596,7 +2602,7 @@ function handleDeath(world, target) {
 function bountyOf(u) {
   if (u.spectral || u.faded) return 0;
   const home = BUILDING_DEFS[u.creatureId];
-  return Math.max(1, Math.round(CFG.bounty[rankNum(u.rankNum || u.rank)] * (home ? home.cost : 100) / 100));
+  return Math.max(1, Math.round(CFG.bounty[rankNum(u.rankNum || u.rank)] * (home ? priceOf(home.id) : 100) / 100));
 }
 
 /* Sacrifice volontaire : le joueur retire une de SES unités/bâtiments (touche Suppr).

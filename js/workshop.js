@@ -5,6 +5,7 @@
  *   - the world: `world.workshop` marks it. Every change asked by the interface (js3d/workshop-ui.js) is an order { k: 'lab', do: name, ... } carried out by run() ;
  *   - the numbers under trial: laid over those of js/data.js while the mode is open, taken away by close(). Nothing of them ever reaches another game.
  *       exact values of a creature, a dwelling or a tower: `rank` (at one rank) and `line` (a factor, at all of them), read by tuned() in js/data.js ;
+ *     A real game started from the mode is played with them too (world.tryout, js3d/main3d.js): the mode stays open meanwhile.
  *       everything else (powers, abilities, artefacts, rules): `paths`, written in the tables themselves, whose first values are kept in `first`.
  * ===================================================================== */
 const Workshop = (function () {
@@ -138,7 +139,7 @@ const Workshop = (function () {
     if (e.type === 'recruit') e.spawnTimer = Math.min(e.spawnTimer, e.interval);
   }
   function settleAll(w) {
-    for (const e of w.units.concat(w.buildings)) if (!e.dead) settle(w, e);
+    for (const e of w.units.concat(w.buildings)) if (!e.dead && e.hp > 0) settle(w, e);
     for (const s of SIDES) { const p = w.players[s], h = p.sanctuaire, k = h.hp / h.maxHp; h.maxHp = Math.max(1, CFG.sanctuaire.hp); h.hp = Math.max(1, Math.round(h.maxHp * k)); recomputeIncome(w, p); }
   }
   function drop(w, e) {
@@ -304,7 +305,7 @@ const Workshop = (function () {
   /* End of each step: a Sanctuary brought down stands again, whole ; the moment is kept. */
   function step(w) { for (const s of SIDES) { const h = w.players[s].sanctuaire; if (h.hp <= 0) { h.hp = h.maxHp; w.players[s].rung = []; w.workshop.fell[s] = w.t; } } }
 
-  return { start: start, close: close, on: () => open, run: run, step: step, struck: struck, cast: cast, base: base, value: value, origin: origin, changes: changes, solidOf: solidOf, kindOf: kindOf, STATS: STATS,
+  return { start: start, close: close, on: () => open, run: run, settle: settleAll, step: step, struck: struck, cast: cast, base: base, value: value, origin: origin, changes: changes, solidOf: solidOf, kindOf: kindOf, STATS: STATS,
     changed: (kind, ref, n, k) => !!((S.rank[kind + '|' + ref + '|' + n] || {})[k] !== undefined || (S.line[kind + '|' + ref] || {})[k] !== undefined), touched: (path) => path in first, hasScene: () => !!S.scene, export: () => ({ line: S.line, rank: S.rank, paths: S.paths }) };
 })();
 /* The land of a side: that of its people, unless the workshop has chosen another. */

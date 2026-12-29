@@ -34,7 +34,7 @@ init3D(sceneCanvas); Graphics3D.apply();
 // `opts.sandbox` → mode Bac à sable (or illimité, deux camps humains) ; `opts.rightFaction` fige la
 // faction adverse (sinon aléatoire ≠ joueur). Nettoie les objets 3D et réinitialise l'état d'édition.
 function newGame(faction, level, opts) {
-  opts = opts || {}; Workshop.close(); MFUI.watch = !!opts.watch; if (!opts.world && !opts.watch) MFResume.drop(); MFReport.note('partie'); MFSettings.set('debugSpells', false); MFSettings.set('debugTools', false);   // Debug, then MAX, are chosen again in each game: one where it served does not count
+  opts = opts || {}; if (!opts.tryout && !(opts.workshop && opts.world)) { Workshop.close(); tryouts = null; } MFUI.watch = !!opts.watch; if (!opts.world && !opts.watch) MFResume.drop(); MFReport.note('partie'); MFSettings.set('debugSpells', false); MFSettings.set('debugTools', false);   // Debug, then MAX, are chosen again in each game: one where it served does not count
   War3D.stop(); for (const o of U3.values()) scene.remove(o.group); U3.clear();
   while (DEAD3.length) finishDeath(0);   // corps en train de mourir (mort jouée, render3d) de la partie précédente
   for (const o of B3.values()) scene.remove(o.group); B3.clear();
@@ -52,13 +52,13 @@ function newGame(faction, level, opts) {
   else if (D) { world = makeWorld(D.seed, D.left, D.right, level, { duel: true, cards: D.cards, rightCards: D.rightCards, points: D.points, rightPoints: D.rightPoints, trees: D.trees, rightTrees: D.rightTrees, fog: D.fog }); world.tick = 0; }
   else if (opts.world) world = opts.world;   // taken up again (js/resume.js)
   else world = makeWorld((Math.random() * 1e9) | 0, faction, ai, level, { sandbox: !!opts.sandbox, cards: cards, points: mine ? MFDecks.limits(faction) : null, trees: opts.tutorial ? null : MFCollection.lineLevels(faction), fog: !opts.tutorial && !opts.trial && MFSettings.get('fogOfWar') });
-  const plain = !opts.war; if (opts.workshop) Workshop.start(world);
+  const plain = !opts.war; if (opts.workshop && !opts.world) Workshop.start(world); if (opts.tryout) world.tryout = world.debugged = true;   // tryout: it opens nothing, gives nothing, and is not kept (docs/06 §1quater)
   world.tutorial = !!opts.tutorial; if (opts.tutorial) for (const s of ['left', 'right']) world.players[s].evolveCut = world.players[s].zeal = 0;
   Tutorial.reset(world.tutorial);
   if (opts.trial) { const def = trialsOf(ai)[opts.trial.index], quest = Object.keys(QUESTS).find((id) => QUESTS[id].trial === def.id); startTrial(world, def, quest ? MFQuests.count(quest) : 0, (i) => MFCollection.wonPower(faction, i), MFCollection.hasPower(ai, def.power), quest ? MFQuests.pick(quest) : ''); world.trial.sky = ai; world.trial.index = opts.trial.index; }   // docs/20
   if (plain && !opts.world && !cards && !opts.sandbox && !opts.trial && !D) barPowers(world.players.left, (i) => MFCollection.hasPower(faction, i));   // powers not won yet ; with cards, they are simply not in the divine pile
-  if (plain && !opts.world && !opts.sandbox && !opts.tutorial && !opts.trial && !D && MFQuests.isOpen('rame') && !MFQuests.count('rame') && MFQuests.needed('rame')) startOarQuest(world, 'left', MFQuests.tries('rame'));   // docs/20
-  if (plain && !opts.world && !opts.sandbox && !opts.tutorial && !opts.trial && !D && MFQuests.needed('jugement') && MFQuests.wants('jugement')) startAppleQuest(world, 'left', MFQuests.tries('jugement'));
+  if (plain && !opts.world && !opts.sandbox && !opts.tutorial && !opts.trial && !opts.tryout && !D && MFQuests.isOpen('rame') && !MFQuests.count('rame') && MFQuests.needed('rame')) startOarQuest(world, 'left', MFQuests.tries('rame'));   // docs/20
+  if (plain && !opts.world && !opts.sandbox && !opts.tutorial && !opts.trial && !opts.tryout && !D && MFQuests.needed('jugement') && MFQuests.wants('jugement')) startAppleQuest(world, 'left', MFQuests.tries('jugement'));
   Trials3D.reset(!!opts.trial); Oar3D.reset(); Pails3D.reset(); Judgement3D.reset(); Feats3D.reset();
   loadGameModels(world.war ? [...new Set(world.war.seats.map((s) => s.base.faction))] : [faction, ai], opts.upTo);
   MFUI.selected = null; MFUI.divineMode = null; MFUI.abilityMode = null; MFUI.placing = null; MFUI.buildMenu = false; MFUI.toastT = 0;
@@ -92,11 +92,11 @@ function followSelection() {
 // Relance la partie en cours avec les mêmes panthéons (et le même niveau d'IA).
 function restartGame() {
   const l = world.players.left, r = world.players.right;
-  if (world.workshop) startWorkshop(); else if (world.trial) startTrialGame(world.trial.sky, world.trial.index); else if (world.tutorial) startTutorial(); else if (world.sandbox) startSandbox(l.faction, r.faction); else startGame(l.faction, r.aiLevel, AI_LEVELS[r.aiLevel].randomFoe && world.state === 'over' ? '' : r.faction);   // a new game against the Divine AI is a new draw (docs/06)
+  if (world.workshop) startWorkshop(); else if (world.tryout) startTryout({ left: l.faction, right: r.faction, level: r.aiLevel, free: world.sandbox }); else if (world.trial) startTrialGame(world.trial.sky, world.trial.index); else if (world.tutorial) startTutorial(); else if (world.sandbox) startSandbox(l.faction, r.faction); else startGame(l.faction, r.aiLevel, AI_LEVELS[r.aiLevel].randomFoe && world.state === 'over' ? '' : r.faction);   // a new game against the Divine AI is a new draw (docs/06)
 }
 /* « Abandonner », in the pause: against the AI, a defeat, with its end screen. The other games have nobody to win them, or a server to say so: false, they are just left. */
 function giveUp() {
-  if (world.duel || world.sandbox || world.tutorial || world.trial || !concede(world, player().side)) return false;
+  if (world.duel || world.sandbox || world.tutorial || world.trial || world.tryout || !concede(world, player().side)) return false;
   MFUI.mode = 'play'; return true;   // the next image closes the game (draw)
 }
 // L'introduction : une vraie partie, expliquée pas à pas (js3d/tutorial.js, docs/06).
@@ -118,6 +118,30 @@ function startWorkshop() {
   const again = !!world.workshop; MFUI.controlledSide = 'left';
   newGame(again ? world.players.left.faction : 'olympe', MFUI.difficulty, { sandbox: true, rightFaction: again ? world.players.right.faction : 'asgard', workshop: true });
   WorkshopUI.open(); MFUI.mode = 'play';
+}
+/* A game from « Rééquilibrage » (docs/06 §1quater), with the numbers under trial: a real one against the AI, with cards, gold and fog, or a sandbox.
+ * Worlds side by side, one of them on the screen: the arena of the mode, and one game of each kind. Each waits as it was left, with its view. */
+let tryouts = null;   // { bench, real, free }: { world, side, at: the camera, laid: the numbers it was played with } or null ; forgotten with the mode
+const labView = () => ({ world: world, side: MFUI.controlledSide, at: [zoom, panX, panZ, camYaw, camPitch], laid: JSON.stringify(Workshop.export()) });
+function enterLab(v, opts) {
+  MFUI.controlledSide = v.side; newGame(v.world.players.left.faction, v.world.players.right.aiLevel, Object.assign({ rightFaction: v.world.players.right.faction, world: v.world }, opts));
+  [, , , camYaw, camPitch] = v.at; setZoom(v.at[0]); panX = v.at[1]; panZ = v.at[2]; clampPan(); fitCamera(); MFUI.mode = 'play';
+}
+const tryoutKind = () => (world.sandbox ? 'free' : 'real');
+function startTryout(o) {   // { left, right, level, free: a sandbox }
+  if (!WorkshopUI.allowed() || !Workshop.on()) return;
+  if (world.workshop) tryouts = Object.assign({}, tryouts, { bench: labView() }); tryouts[o.free ? 'free' : 'real'] = null;
+  MFUI.controlledSide = 'left'; newGame(o.left, o.level, { rightFaction: o.right, tryout: true, sandbox: !!o.free }); MFUI.mode = 'play';
+}
+const tryoutWaiting = (kind) => (world.workshop && tryouts && tryouts[kind] ? tryouts[kind].world : null);
+function resumeTryout(kind) {
+  if (!tryoutWaiting(kind)) return; const m = tryouts[kind]; tryouts.bench = labView(); enterLab(m, { tryout: true, sandbox: kind === 'free' });
+  if (m.laid !== tryouts.bench.laid) Workshop.settle(world);   // numbers changed in between: those already there take them too
+  if (twilight(world) > 0) MFUI.duskIn = world;   // already told
+}
+function backToWorkshop() {   // at any time, and from the end screen
+  if (!world.tryout || !tryouts) return;
+  tryouts[tryoutKind()] = world.state === 'playing' ? labView() : null; enterLab(tryouts.bench, { sandbox: true, workshop: true }); WorkshopUI.open();
 }
 // Bascule J1 ↔ J2 (Bac à sable) : change le camp contrôlé, recadre la caméra, nettoie l'état d'édition.
 function toggleControlledSide() {
@@ -212,6 +236,7 @@ function backOrCancel() {
   if (MFUI.mode === 'options') { MFUI.mode = MFUI.optionsFrom || 'menu'; return true; }
   if (MFUI.mode === 'codextext') { MFMenu.back(); return true; }   // from a chapter, to its table first
   if (MFUI.mode === 'codex') { MFUI.mode = 'menu'; return true; }
+  if (MFUI.mode === 'over' && world.tryout) { backToWorkshop(); return true; }
   if (MFUI.mode === 'over') { if (Duel.on()) Duel.leave(); MFUI.mode = world.trial ? 'defis' : world.fromCodex ? 'codex' : 'menu'; return true; }
   return false;
 }
@@ -1393,7 +1418,7 @@ function drawRaReticle(g) {
 
 /* --- Boucle --- */
 // Tous les écrans de menu sont en HTML au-dessus du canvas (js/menu-ui.js, docs/07).
-MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, giveUp: giveUp, sandbox: startSandbox, workshop: startWorkshop, tutorial: startTutorial, trial: startTrialGame, refuses: DeckLesson.refuses, deckLesson: DeckLesson.start, news: DeckLesson.waiting, guard: DeckLesson.guard,
+MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, giveUp: giveUp, sandbox: startSandbox, workshop: startWorkshop, bench: backToWorkshop, tutorial: startTutorial, trial: startTrialGame, refuses: DeckLesson.refuses, deckLesson: DeckLesson.start, news: DeckLesson.waiting, guard: DeckLesson.guard,
   resume: resumeGame, leave: MFResume.drop, preload: (faction) => requestModels([faction], 1), loading: () => (modelsReady() ? (Duel.waiting() ? 1 : Duel.behind()) : Duel.behind() === null ? modelsProgress() : Math.min(modelsProgress(), Duel.behind())), graphics: Graphics3D } });
 AccountUI.init(); FriendsUI.init(); TalksUI.init(); HUD3D.init(); Tutorial.init(); Trials3D.init(); Oar3D.init(); Pails3D.init(); Judgement3D.init(); Feats3D.init(); DeckLesson.init(); MFPanels.init();
 const TRY = (/[?&]essai=(\w+)/.exec(location.search) || [])[1];   // ?essai=asgard : straight into a duel with a pantheon still locked in the menu (docs/06)
@@ -1442,7 +1467,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 const inGame = () => MFUI.mode === 'play' || MFUI.mode === 'pause' || (MFUI.mode === 'options' && MFUI.optionsFrom === 'pause');
-const gameKind = () => (MFUI.watch ? 'spectateur' : world.duel ? 'duel' : world.trial ? 'epreuve' : world.tutorial ? 'introduction' : world.workshop ? 'atelier' : world.sandbox ? 'sable' : 'arene');
+const gameKind = () => (MFUI.watch ? 'spectateur' : world.duel ? 'duel' : world.trial ? 'epreuve' : world.tutorial ? 'introduction' : world.workshop ? 'atelier' : world.tryout ? 'essai' : world.sandbox ? 'sable' : 'arene');
 /* The screen the player has in front of them, for the administrators (docs/21 « Connexions »). A new screen needs its words in PLACES (js3d/admin-ui.js). */
 const DURING = { '': 'jeu', attente: 'attente', pause: 'pause', fin: 'fin', epilogue: 'fin' };   // screens that belong to a game: followed by its kind
 function place() {
@@ -1458,7 +1483,7 @@ sceneCanvas.addEventListener('webglcontextlost', () => MFReport.send('carte', 'L
 let drawnAt = 0, modeSeen = '';
 function draw(now) {
   if (MFUI.mode !== modeSeen) { modeSeen = MFUI.mode; MFReport.note(modeSeen); }
-  if (Workshop.on() && !inGame()) Workshop.close();   // left: the numbers of the game are back
+  if (Workshop.on() && !inGame() && !(world.tryout && MFUI.mode === 'over')) { Workshop.close(); tryouts = null; }   // left: the numbers of the game are back
   MFReport.stage(0);
   const lap = (now - last) / 1000, dt = Math.min(lap, 0.05); last = now; gt += dt;
   const film = MFIntro.sync(MFUI.mode);
@@ -1467,7 +1492,7 @@ function draw(now) {
   // Bruits de combat : panoramique/atténuation selon le centre de la vue (x sim) et la demi-largeur visible.
   if (Sound.listen && typeof MAP !== 'undefined' && typeof panX !== 'undefined' && typeof _visW !== 'undefined') Sound.listen(MAP.cx + panX / MAP.sx, _visW / MAP.sx / 2);
   // Éditeur d'équilibrage (Tweakpane) : visible UNIQUEMENT en partie de Bac à sable (idempotent).
-  if (window.MFDebugStats && !DEMO) MFDebugStats.setEnabled(MFSettings.get('debugMode') && world.sandbox && !world.workshop && (MFUI.mode === 'play' || MFUI.mode === 'pause'));
+  if (window.MFDebugStats && !DEMO) MFDebugStats.setEnabled(MFSettings.get('debugMode') && world.sandbox && !world.workshop && !world.tryout && (MFUI.mode === 'play' || MFUI.mode === 'pause'));
   const sp = (MFUI.mode === 'play' && !DEMO) ? (MFSettings.get('gameSpeed') || 1) : 1;
   const still = MFUI.mode === 'play' && modelsReady() && (Trials3D.waits() || !Tutorial.tick(world, dt) || WorkshopUI.frozen());   // introduction : le temps s'arrête quand Athéna parle
   const net = Duel.on(), sdt = net ? Duel.advance(lap) : still ? 0 : dt * sp;   // tempo de la simulation (et des animations) à la vitesse choisie ; en ligne, celui du serveur, même derrière le menu Pause

@@ -44,7 +44,7 @@ const EndUI = (function () {
     : g.opened ? { icon: 'arena', look: 'is-gold', title: g.mode === 'editeur' ? tr('Éditeur de cartes gagné ! Il arrivera plus tard.') : tr('Bac à sable débloqué !') }
       : { icon: 'arena', title: fill(g.mode === 'editeur' ? tr('Éditeur de cartes : {0} sur {1} victoires') : tr('Bac à sable : {0} sur {1} victoires'), g.wins, g.goal), bar: { from: Math.max(0, g.wins - 1) / g.goal * 100, to: g.wins / g.goal * 100 } });
   const quest = (w) => { const l = Trials3D.questLine(w); return l ? { icon: 'quest', look: w.quest.length ? 'is-gold' : 'is-quiet', title: l } : null; };   // docs/20
-  const idle = (w) => (w.debugged ? tr('Partie jouée avec les outils Debug : elle ne compte pas.') : w.voided ? fill(tr('Partie abandonnée avant {0} minutes : elle ne compte pas.'), LOTS.lossAfter / 60) : '');
+  const idle = (w) => (w.tryout ? tr('Partie d’essai, avec vos réglages : elle ne compte pas.') : w.debugged ? tr('Partie jouée avec les outils Debug : elle ne compte pas.') : w.voided ? fill(tr('Partie abandonnée avant {0} minutes : elle ne compte pas.'), LOTS.lossAfter / 60) : '');
   const settling = (won) => (won ? tr("L'adversaire termine le combat sur son écran. Vos cartes à piocher arrivent dans quelques secondes.") : tr("L'adversaire termine le combat sur son écran. Le sort de votre mise arrive dans quelques secondes."));
   /* Cards an opponent takes (docs/17 « Mise »). */
   const taken = (keys, sky) => `<div class="mfe-taken"><p><b>${esc(keys.length > 1 ? fill(tr('Votre adversaire vous prend {0} cartes.'), keys.length) : tr('Votre adversaire vous prend 1 carte.'))}</b>${MFDecks.lines(sky) ? '' : ' ' + esc(tr('Votre deck est incomplet : complétez-le pour le rejouer.'))}</p>${MFDeckUI.lost(keys)}</div>`;
@@ -63,7 +63,7 @@ const EndUI = (function () {
       c.weaned ? { icon: 'toCards', look: 'is-quiet', note: fill(tr("Aucune carte à piocher : l'IA {0} n'en laisse prendre que tant que vous n'avez débloqué qu'un peuple. Affrontez l'IA {1}."), level.nom, AI_LEVELS[AI_LEVEL_IDS[AI_LEVEL_IDS.indexOf(foe.aiLevel) + 1]].nom) } : null,
       idle(w) ? { icon: 'time', look: 'is-quiet', note: idle(w) } : null];
     const again = room && room.stake && there && room.peer.stake;
-    const acts = (n ? button('loot', n > 1 ? fill(tr('Piocher {0} cartes'), n) : tr('Piocher 1 carte'), true, 'toCards') : '')
+    const acts = w.tryout ? button('bench', tr('Revenir au Rééquilibrage'), true) + button('restart', tr('Rejouer'), false, 'duel') + home() : (n ? button('loot', n > 1 ? fill(tr('Piocher {0} cartes'), n) : tr('Piocher 1 carte'), true, 'toCards') : '')
       + (seen ? button('watched', tr('Voir les cartes tout de suite'), true) : net ? (there && net.ended ? button('duel-again', room.ok ? tr('Attente de la réponse…') : room.peer.ok ? tr('Accepter la revanche') : again ? tr('Revanche, cartes en jeu') : tr('Revanche'), !n, 'duel') + button('duel-room', tr('Changer de peuple')) : '') : button('restart', won ? tr('Rejouer') : tr('Revanche'), !n, 'duel'))
       + (c.embers && !n ? button('spoils', tr('Cartomancienne'), false, 'ember') : '') + home();
     return page({ of: w, sky: sky, won: won, cards: fallen(won ? foe.faction : me.faction) + stands(K().img(K().PORTRAIT[sky] || 'card-dos.jpg'), name(sky), tr('règne sur cet âge')),

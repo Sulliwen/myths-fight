@@ -160,7 +160,7 @@ const Harmony3D = (function () {
   }
   let stands = 0;
   const first = () => world.buildings.find((b) => carriesFragment(b, player().side));
-  const taught = () => !!world.war || !!world.duel || !!world.sandbox || !!window.PowerDemo || MFProgress.told(LESSON);
+  const taught = () => !!world.war || !!world.duel || !!world.sandbox || !!world.tryout || !!window.PowerDemo || MFProgress.told(LESSON);
   function lesson() {   // true while it is still to come
     if (taught() || Tutorial.active() || world.state === 'over' || !first() || !free().length) { stands = 0; return false; }
     if (!idle()) return true;

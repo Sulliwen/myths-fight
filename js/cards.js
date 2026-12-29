@@ -156,7 +156,7 @@ function cardCost(p, card) {
   const K = CARD_KINDS[card.kind];
   if (card.kind === 'artefact') return CFG.cards.artefactCost;
   if (card.kind === 'influence') return CFG.cards.influence.cost;
-  if (K.target === 'sol') return BUILDING_DEFS[card.ref].cost;
+  if (K.target === 'sol') return priceOf(card.ref);
   return K.target === 'batiment' ? evolveCost(p, card.ref, card.rank) : 0;
 }
 
@@ -216,7 +216,7 @@ function cardPreview(world, p, card) {
   placePoints(p, b); b.solid = 1 + (fullGame(world) && FACTIONS[p.faction].specialty.solid || 0);
   if (def.type === 'tower') { b.hp = b.maxHp = 0; applyTowerStats(b); return { b: b, stats: { hp: b.maxHp, dmg: b.dmg, atkSpeed: b.atkSpeed, range: b.range } }; }
   const ep = demeureParams(card.ref, rank); b.creatureId = def.creatureId; b.interval = ep.interval; b.income = ep.income;
-  b.hp = b.maxHp = (fullGame(world) ? Math.round(CFG.dwelling.hp * b.solid) : CFG.dwelling.short) + (rank - 1) * Math.round(CFG.dwelling.perRank * b.solid);
+  b.hp = b.maxHp = homeLife(world, card.ref, rank, b.solid);
   return { b: b, stats: recruitStats(world, b) };
 }
 

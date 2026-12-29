@@ -114,7 +114,7 @@ function aiPressed(world, p) {
 const AI_SWAY_REST = 60;   // s between the end of a boon or a bane and her next one
 /* A boon or a bane goes to the dwelling, of rank 2 at least, whose creatures it changes the most: their worth, for as long as the effect lasts there. */
 function aiSwayTarget(world, p, card) {
-  const worth = (b) => CFG.bounty[b.rankNum] * BUILDING_DEFS[b.defId].cost / b.interval * swayTime(card, b);
+  const worth = (b) => CFG.bounty[b.rankNum] * priceOf(b.defId) / b.interval * swayTime(card, b);
   return cardTargets(world, p, card).filter(b => b.rankNum > 1 && !b.paused).reduce((best, b) => (!best || worth(b) > worth(best) ? b : best), null);
 }
 /* Where to lay a card: an artefact goes to the strongest lineage, the sum of the ranks of its dwellings. */

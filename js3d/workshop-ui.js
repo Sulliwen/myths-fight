@@ -14,7 +14,7 @@ const WorkshopUI = (function () {
     keep: 'M6 4H18V20L12 15L6 20Z', again: 'M4 12A8 8 0 1 0 7 6M4 4V9H9', zero: 'M12 8V13L15 15M12 4A9 9 0 1 0 12 22A9 9 0 1 0 12 4M9 2H15',
   };
   const svg = (k) => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="${GLYPH[k]}"/></svg>`;
-  const L = { tab: 'crea', rank: 1, n: 1, lv: 1, tool: null, pow: '', scope: 'rank', stop: true, until: 0, drag: null, asked: false };
+  const L = { tab: 'crea', rank: 1, n: 1, lv: 1, tool: null, pow: '', scope: 'rank', stop: true, until: 0, drag: null, asked: false, game: '', me: '', foe: '', level: '' };   // game: the sheet open over the time, 'real' or 'free' (sandbox)
 
   /* --- Words --- */
   const STAT = { hp: () => tr('PV'), dmg: () => tr('Dégâts'), range: () => tr('Portée'), speed: () => tr('Vitesse'), atkSpeed: () => tr('Cadence'), vision: () => tr('Vision'), attack: () => tr('Type d’attaque'), armor: () => tr('Armure'), interval: () => tr('Une créature toutes les (s)'), income: () => tr('Revenu'), cost: () => tr('Prix en or') };
@@ -145,7 +145,7 @@ const WorkshopUI = (function () {
     arena: () => SIDES.map((s) => `<section class="mfw-card is-${s}"><b>${esc(sideName(s))}</b><p class="mfw-line"><span>${esc(tr('Peuple'))}</span>${emblems('people', s, world.players[s].faction)}</p><p class="mfw-line"><span>${esc(tr('Terrain'))}</span>${emblems('land', s, world.workshop.land[s])}</p></section>`).join('')
       + `<div class="mfw-row">${key('keep', '', svg('keep'), tr('Retenir ce placement') + '\n' + tr('Créatures, bâtiments, peuples et terrains.'))}${key('again', '', svg('again'), tr('Remettre le placement retenu'), '', Workshop.hasScene() ? '' : ' disabled')}${key('count', '', svg('zero'), tr('Remettre les compteurs de dégâts à zéro'))}</div>`
       + `<div class="mfw-row">${[['units', tr('Retirer les créatures'), 'creatures'], ['buildings', tr('Retirer les bâtiments'), 'home'], ['all', tr('Vider l’arène'), 'arena']].map(([id, n, i]) => key('wipe', id, paintIcon(i) + svg('trash'), n)).join('')}</div>`
-      + `<p class="mfw-note">${esc(tr('Les règles valent pour les deux camps. L’or est illimité ici. Les réglages d’or se gardent, mais ne se voient pas.'))}</p>` + RULES().map(([t, l]) => fold(t, l ? fields(l) : typeTable())).join(''),
+      + `<p class="mfw-note">${esc(tr('Les règles valent pour les deux camps. L’or est illimité ici : les réglages d’or et de prix se voient dans une vraie partie.'))}</p>` + RULES().map(([t, l]) => fold(t, l ? fields(l) : typeTable())).join(''),
     list: () => {
       const l = Workshop.changes();
       return `<div class="mfw-row">${key('export', '', svg('copy'), tr('Copier la liste'), '', l.length ? '' : ' disabled')}${L.asked ? `<button type="button" class="mfw-yes" data-lab="reset" data-id="">${esc(tr('Tout annuler ?'))}</button>` : key('ask', '', svg('undo'), tr('Tout annuler'), '', l.length ? '' : ' disabled')}</div>`
@@ -181,8 +181,24 @@ const WorkshopUI = (function () {
   };
   /* Under the arena, as on a video player: back to 0:00, play, pause, one second more, and the clock. */
   const time = {
-    key: () => 'time', html: () => `${key('rewind', '', svg('start'), tr('Retour au début') + '\n' + tr('Le chrono revient à 0:00, et tout ce que vous avez posé revient à sa place, en vie.'))}${key('play', '', svg('play'), tr('Lecture') + '  ·  ' + tr('Espace'), '', ' data-b="play"')}${key('pause', '', svg('pause'), tr('Pause') + '  ·  ' + tr('Espace'), '', ' data-b="pause"')}${key('step', '', svg('step'), tr('Avancer d’une seconde'))}<output data-b="clock"></output>`,
-    live: (b) => { const stop = frozen(), t = world.t; put(b.play, 'aria-pressed', String(!stop)); put(b.pause, 'aria-pressed', String(stop)); put(b.clock, 'text', Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0')); },
+    key: () => 'time', html: () => `${key('rewind', '', svg('start'), tr('Retour au début') + '\n' + tr('Le chrono revient à 0:00, et tout ce que vous avez posé revient à sa place, en vie.'))}${key('play', '', svg('play'), tr('Lecture') + '  ·  ' + tr('Espace'), '', ' data-b="play"')}${key('pause', '', svg('pause'), tr('Pause') + '  ·  ' + tr('Espace'), '', ' data-b="pause"')}${key('step', '', svg('step'), tr('Avancer d’une seconde'))}<output data-b="clock"></output>${key('game', 'real', paintIcon('duel') + `<span>${esc(tr('Vraie partie'))}</span>`, tr('Vraie partie') + '\n' + tr('Affrontez l’IA avec vos réglages. L’arène vous attend telle quelle.'), 'mfw-key is-try is-real', ' data-b="real" aria-expanded="false"')}${key('game', 'free', SAND + `<span>${esc(tr('Bac à sable'))}</span>`, tr('Bac à sable') + '\n' + tr('Or illimité, sans IA : vous jouez les deux camps avec vos réglages. L’arène vous attend telle quelle.'), 'mfw-key is-try is-free', ' data-b="free" aria-expanded="false"')}`,
+    live: (b) => { const stop = frozen(), t = world.t; put(b.play, 'aria-pressed', String(!stop)); put(b.pause, 'aria-pressed', String(stop)); put(b.clock, 'text', clock(t)); for (const k of ['real', 'free']) put(b[k], 'aria-expanded', String(L.game === k)); },
+  };
+  const clock = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+  /* What a game is made of, over the time: both peoples, and the level of the AI unless it is a sandbox ; or the one that waits, to take up (js3d/main3d.js, startTryout). */
+  const SAND = '<img src="assets/ui/menus/card-sable.jpg" alt="" draggable="false">';
+  const game = {
+    key: () => (!L.game ? '' : [L.game, L.me, L.foe, L.level, tryoutWaiting(L.game) ? tryoutWaiting(L.game).t : '', Workshop.changes().length].join('|')),
+    html: () => {
+      const free = L.game === 'free', name = free ? tr('Bac à sable') : tr('Vraie partie'), m = tryoutWaiting(L.game), n = Workshop.changes().length, sky = (lab, now) => `<span class="mfw-seg" role="group">${FACTION_MENU_IDS.map((f) => key(lab, f, `<img src="assets/ui/sanctuaries/${f}.png" alt="" draggable="false">`, FACTIONS[f].nom, 'mfw-sky', pressed(f === now))).join('')}</span>`;
+      const go = (lab, text, cls) => `<button type="button" class="${cls}" data-lab="${lab}" data-id="">${text}</button>`, vs = m && fill(tr('{0} contre {1}'), FACTIONS[m.players.left.faction].nom, FACTIONS[m.players.right.faction].nom);
+      return `<header><div><h2>${esc(name)}</h2></div>${key('game', L.game, svg('close'), tr('Fermer'))}</header>`
+        + (m ? `<section class="mfw-card"><b>${esc(vs)}${free ? '' : ' · ' + esc(AI_LEVELS[m.players.right.aiLevel].nom)}</b>${go('goon', svg('play') + `<span>${esc(fill(tr('Reprendre à {0}'), clock(m.t)))}</span>`, 'mfw-go')}</section><h3>${esc(tr('Nouvelle partie'))}</h3>` : '')
+        + `<p class="mfw-line"><span>${esc(free ? tr('Joueur 1') : tr('Vous'))}</span>${sky('me', L.me)}</p><p class="mfw-line"><span>${esc(free ? tr('Joueur 2') : tr('Adversaire'))}</span>${sky('foe', L.foe)}</p>${free ? '' : `<p class="mfw-line"><span>${esc(tr('Niveau de l’IA'))}</span>${choice('ai', AI_LEVEL_IDS.map((id) => [id, esc(AI_LEVELS[id].nom)]), L.level, tr('Niveau de l’IA'))}</p>`}`
+        + `<p class="mfw-note">${esc(n ? fill(tr('Réglages appliqués aux deux camps : {0}.'), n) : tr('Aucun réglage changé : la partie se joue avec les valeurs du jeu.'))} ${free ? fill(esc(tr("Or illimité, aucune IA. Vous jouez les deux camps : {0} passe de l'un à l'autre.")), `<kbd>${esc(keyLabel(Keybinds.get('sandboxSide')))}</kbd>`) : esc(tr('Vous jouez avec votre deck. Rien n’est gagné ni perdu.'))}</p>`
+        + go('fight', (free ? SAND : paintIcon('duel')) + `<span>${esc(tr('Lancer la partie'))}</span>`, m ? 'mfw-key' : 'mfw-go');
+    },
+    live: () => {},
   };
   /* The fields follow the tables, except the one being typed in. */
   function refill(box) {
@@ -251,7 +267,11 @@ const WorkshopUI = (function () {
     if (T.t === 'harmony') { lab('harmony', { side: side(), x: g.x, y: g.y }); return; }
     lab(T.t, { side: side(), ref: T.ref, rank: L.rank, n: L.n, x: g.x, y: g.y }, (r) => { if (T.t === 'building') Sound.build(); if (r.ids.length === 1) pick(r.ids); });
   }
+  /* Leaves the arena as it stands for a game. */
+  const away = (f) => { const kind = L.game; L.tool = L.drag = null; L.game = ''; f(kind); Sound.select(); };
   const DO = {
+    game: (id) => { L.game = L.game === id ? '' : id; if (L.game && !(L.me && tryoutWaiting(L.game))) { L.me = world.players.left.faction; L.foe = world.players.right.faction; } L.level = L.level || MFUI.difficulty; Sound.select(); },
+    me: (id) => { L.me = id; }, foe: (id) => { L.foe = id; }, ai: (id) => { L.level = id; }, fight: () => away((kind) => startTryout({ left: L.me, right: L.foe, level: L.level, free: kind === 'free' })), goon: () => away(resumeTryout),
     side: (id) => { MFUI.controlledSide = id; MFUI.divineMode = MFUI.abilityMode = null; Sound.select(); },
     stop: () => { L.stop = !frozen(); L.until = 0; Sound.select(); }, play: () => { L.stop = false; L.until = 0; Sound.select(); }, pause: () => { L.stop = true; L.until = 0; Sound.select(); }, rewind: rewind, step: () => { L.stop = true; L.until = world.t + 1; },
     tab: (id) => { L.tab = id; L.asked = false; L.tool = null; Sound.select(); }, rank: (id) => { L.rank = +id; }, n: (id) => { L.n = +id; }, lv: (id) => { L.lv = +id; },
@@ -336,13 +356,13 @@ const WorkshopUI = (function () {
   let put = () => {};
   return {
     on: on, allowed: () => MFAccount.tests(),   // the account of a tester or of an administrator, everywhere: no exception for a local server (docs/06 §1quater)
-    panel: panel, sheet: sheet, time: time, frozen: frozen, redraw: redraw,
+    panel: panel, sheet: sheet, time: time, game: game, frozen: frozen, redraw: redraw,
     init: (root, write) => { put = write; listen(root); },
-    open: () => { L.tool = null; L.drag = null; L.stop = true; L.until = 0; L.asked = false; requestModels(FACTION_MENU_IDS); },
+    open: () => { L.tool = null; L.drag = null; L.stop = true; L.until = 0; L.asked = false; L.game = ''; requestModels(FACTION_MENU_IDS); },
     grab: grab, busy: () => !!L.drag, move: drag, up: drop, hold: () => { hold(); slide(); }, within: within, ghost: ghost, marks: marks, armed: () => on() && !!L.tool,
     keepsAim: () => on() && MFUI.divineMode !== null && !secondStep(world, player(), MFUI.divineMode) && !player().toggles[MFUI.divineMode] && player().free,   // the same power again, click after click
     tap: () => { if (!on() || !L.tool || MFUI.mode !== 'play') return false; place(); return true; },
-    cancel: () => { if (!on()) return false; if (L.drag) { const D = L.drag; L.drag = null; lab('move', { to: D.at.map((a) => ({ id: a.u.id, x: a.x, y: a.y })) }); return true; } if (L.tool) { L.tool = null; return true; } return false; },
+    cancel: () => { if (!on()) return false; if (L.drag) { const D = L.drag; L.drag = null; lab('move', { to: D.at.map((a) => ({ id: a.u.id, x: a.x, y: a.y })) }); return true; } if (L.tool) { L.tool = null; return true; } if (L.game) { L.game = ''; return true; } return false; },
     hint: () => { const T = L.tool; if (!on() || !T) return ''; const end = '  ·  ' + tr('clic droit / Échap = annuler'); return (T.t === 'relic' || T.t === 'sway' ? tr('Cliquez sur une demeure ou une créature') : T.t === 'harmony' ? tr('Clic = briser le fragment ici') : tr('Clic = placer')) + end; },
     /* Keys of the mode. True: the game has nothing more to do with this one. */
     key: (e) => {

@@ -320,7 +320,7 @@ const MFMenu = (function () {
     const duel = game.world().duel, fac = game.player().faction, many = Sound.factionThemeCount(fac) > 1;
     const arrow = (step, label, d) => (many ? `<button type="button" data-act="song" data-id="${step}" aria-label="${esc(label)}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg></button>` : '');
     return `<div class="mfm-page" role="dialog" aria-label="${esc(tr('Pause'))}"><h1>${esc(tr('Pause'))}</h1><main class="mfm-trio">`
-      + (duel ? '' : bigCard('restart', '', 'card-refaire.jpg', tr('Recommencer'), tr('Mêmes peuples'))) + bigCard('resume', '', 'card-reprendre.jpg', ui.watch ? tr('Continuer') : tr('Reprendre'), duel ? tr('La partie continue') : tr('Échap'), 'is-main') + bigCard('quit', '', 'card-menu.jpg', ui.watch ? tr('Arrêter de regarder') : tr('Abandonner'), givenUp())
+      + (duel ? '' : bigCard('restart', '', 'card-refaire.jpg', tr('Recommencer'), tr('Mêmes peuples'))) + bigCard('resume', '', 'card-reprendre.jpg', ui.watch ? tr('Continuer') : tr('Reprendre'), duel ? tr('La partie continue') : tr('Échap'), 'is-main') + (game.world().tryout ? bigCard('bench', '', '../cards/pouvoir-pesee.jpg', tr('Rééquilibrage'), tr('La partie vous attendra')) : bigCard('quit', '', 'card-menu.jpg', ui.watch ? tr('Arrêter de regarder') : tr('Abandonner'), givenUp()))
       + `</main>${!ui.watch && duel && Duel.view().room ? `<div class="mfm-bar is-eyes">${eyesSwitch()}<p>${Duel.letsIn() ? fill(esc(tr('Code pour regarder : {0}')), `<b>${esc(Duel.view().room.code)}</b>`) : ''}</p></div>` : ''}<div class="mfm-bar">${slider()}<div class="mfm-song" role="group" aria-label="${esc(tr('Thème musical'))}">${arrow(-1, tr('Thème précédent'), 'M15 5L8 12L15 19')}<span aria-live="polite"></span>${arrow(1, tr('Thème suivant'), 'M9 5L16 12L9 19')}</div><button type="button" class="mfm-second" data-act="options">${paintIcon('options')}${esc(tr('Options'))}</button>${!ui.watch && MFAccount.tests() ? `<button type="button" class="mfm-second" data-act="tst-write">${esc(tr('Signaler'))}</button>` : ''}</div></div>`;
   }
   /* The game a crash or a closed tab has cut short (js/resume.js, docs/06). Same look as the pause. */
@@ -614,6 +614,7 @@ const MFMenu = (function () {
     else if (name === 'workshop') game.workshop();   // js3d/workshop-ui.js, testers and administrators
     else if (name === 'resume') ui.mode = 'play';
     else if (name === 'restart') game.restart();
+    else if (name === 'bench') game.bench();   // from a real game back to « Rééquilibrage »
     else if (name === 'comeback') { held = null; if (!game.resume()) { ui.toastMsg = tr('Cette partie ne peut plus être reprise.'); ui.toastT = 4; } }
     else if (name === 'forsake') { held = null; game.leave(); }
     else if (name === 'quit') { const looked = ui.watch; if (ui.mode === 'pause' && game && !looked && game.giveUp()) return; if (game && game.world().duel && Duel.on()) Duel.leave(); if (game && game.leave && !looked) game.leave(); ui.mode = afterGame(); }   // looked: a watcher keeps the game against the AI they had put aside
