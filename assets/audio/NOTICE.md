@@ -138,7 +138,8 @@ prises par son, choix fait à l'écoute. Même traitement maison (mono, découpe
   `petrify`, `egide`, `mur`, `win`, `lose`.
 - Trois prises en alternance (`_1..3`) : `hit_pierce`, `hit_bite`, `imp_arrow`, `shot_rock`, `imp_rock`, `shot_magic`,
   `death_human`, `death_beast`, `death_monster`, `death_flyer`, `shot_horn`, `shot_bolt`, `bld_destroy`, `sanct_destroy`, `spawn`.
-- Le berceau de Zeus (2026-12-28), trois prises en alternance chacun : `cri_bebe`, `cri_chevre`. Outils et prises : `~/MythFight/temple-athena/sons/`.
+- La peau de l'Égide (2026-12-28), trois prises en alternance chacun : `cri_bebe`, `cri_chevre`. Outils et prises : `~/MythFight/temple-athena/sons/`.
+- Le chant d'Amalthée (2026-12-29) : `ch_doum` (centre de la peau), `ch_tac` (bord), `ch_pof` (coup à côté). Rien de nouveau n'a été généré : montés à partir de prises ElevenLabs déjà générées pour le jeu (`ta_tambour_3`, `hit_blunt_2`, `hit_blunt_3`), recoupées pour que le coup parte sans délai. Les étoiles de la fin reprennent `har_tinte_olympe`.
 - L'antre de Méduse (2026-12-28) : `me_pas`, `me_grotte`, `me_viperes`, `me_souffle`, `me_torche`, trois prises chacun, toutes jouées. Boucles : `me_grotte` (0,15–12,15 s), `me_viperes`
   (0,15–4,15 s). Outils et prises : `~/MythFight/temple-athena/sons-meduse/` (`gen.js`, `prep.js`).
 - Évolution de rang, un chœur par palier : `evolve_mortel` (prise 1), `evolve_surnaturel` (prise 3), `evolve_divin` (prise 2). Remplacent
@@ -150,7 +151,7 @@ prises par son, choix fait à l'écoute. Même traitement maison (mono, découpe
   précède le point de départ (`POWER_LOOPS` dans `js/data.js`).
 - **Remplacent les fichiers CC0 de même nom** du tableau plus haut ; `sanct_destroy`, `sanct_rubble` et les variantes `_4` de
   `hit_pierce`, `hit_bite`, `imp_arrow`, `death_human`, `death_beast`, `death_monster` sont retirés du dépôt.
-- Harmonie des sphères (2026-12-26), un par ciel : `har_tinte_<ciel>` et `har_sphere_<ciel>`. Les sphères sont compressées et limitées (RMS ≈ -12 dBFS sur la première seconde) ;
+- Harmonie des sphères (2026-12-26), un par ciel : `har_tinte_<ciel>` et `har_sphere_<ciel>`. `har_tinte_olympe` sonne aussi quand un brin arrive devant son anneau (« Cent bœufs la frange »). Les sphères sont compressées et limitées (RMS ≈ -12 dBFS sur la première seconde) ;
   sous le bronze de l'Olympe et la cloche de Svarga, les graves viennent d'une autre prise générée ; celle de Khemet a un grondement écourté et un tourbillon de sable sec, monté à partir de trois prises générées. Outils et prises : `~/MythFight/resonance-sons/` (`gen2.js`, `gen4.js`, `master.js`, `sable2.js`).
 - `mj_coup` est un montage maison de quatre prises générées (un choc sourd, trois craquements).
 - Prompts, prises brutes et outils (hors dépôt) : `~/MythFight/sfx-test/comparatif/` (`set.js`, `pouvoirs-set.js`, `raw/`, `boucles.js`).

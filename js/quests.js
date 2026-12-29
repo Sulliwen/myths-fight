@@ -12,7 +12,7 @@ const MFQuests = (function () {
   function load() {
     s = {}; let raw = null; try { raw = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
     beaten = raw && Array.isArray(raw.beaten) ? raw.beaten.filter((id) => typeof id === 'string') : [];
-    for (const id in QUESTS) { const r = (raw && raw[id]) || {}; s[id] = { open: !!r.open, told: !!r.told, held: Math.max(0, r.held | 0), tries: Math.max(0, r.tries | 0) }; if (QUESTS[id].goddesses) { s[id].pick = QUESTS[id].goddesses[r.pick] ? r.pick : ''; s[id].due = !!r.open && !!r.due; s[id].again = !!r.again && !!s[id].pick; } if (QUESTS[id].finds) s[id].found = r.open && Array.isArray(r.found) ? QUESTS[id].finds.filter((f) => r.found.indexOf(f) >= 0) : []; for (const m of QUESTS[id].marks || []) s[id][m] = !!r.open && !!r[m]; for (const g of QUESTS[id].pieces) s[id][g.stat] = r.open ? Math.min(g.n, Math.max(0, r[g.stat] | 0)) : 0; }
+    for (const id in QUESTS) { const r = (raw && raw[id]) || {}; s[id] = { open: !!r.open, told: !!r.told, held: Math.max(0, r.held | 0), tries: Math.max(0, r.tries | 0) }; if (QUESTS[id].goddesses) { s[id].pick = QUESTS[id].goddesses[r.pick] ? r.pick : ''; s[id].due = !!r.open && !!r.due; s[id].again = !!r.again && !!s[id].pick; } if (QUESTS[id].finds) s[id].found = r.open && Array.isArray(r.found) ? QUESTS[id].finds.filter((f) => r.found.indexOf(f) >= 0) : []; for (const m of QUESTS[id].marks || []) s[id][m] = !!r.open && !!r[m]; for (const m of QUESTS[id].tops || []) s[id][m] = r.open ? Math.max(0, r[m] | 0) : 0; for (const g of QUESTS[id].pieces) s[id][g.stat] = r.open ? Math.min(g.n, Math.max(0, r[g.stat] | 0)) : 0; }
     for (const id in OLD) { const r = raw && raw[id], l = QUESTS[id].pieces; if (r && !l.some((g) => r[g.stat] !== undefined)) l.slice(0, OLD[id].filter(([k, n]) => r[k] >= n).length).forEach((g) => { s[id][g.stat] = g.n; }); }
   }
   /* Before Delphi, the Aegis was found in three pieces, won in games ; each one found is worth a lesson, from the first one on. « à équilibrer » */
@@ -43,6 +43,8 @@ const MFQuests = (function () {
     has: has, find: function (id, piece) { if (!s[id].open || has(id, piece)) return false; s[id].found.push(piece); save(); return true; },
     /* A scene of the quest, seen once and for all. */
     marked: (id, m) => !!s[id][m], mark: function (id, m) { if (!s[id].open || (QUESTS[id].marks || []).indexOf(m) < 0 || s[id][m]) return false; s[id][m] = true; save(); return true; },
+    /* The best score of a game that has no end. beat: true when this one is better. */
+    top: (id, m) => s[id][m] | 0, beat: function (id, m, n) { if (!s[id].open || (QUESTS[id].tops || []).indexOf(m) < 0 || !(n > s[id][m])) return false; s[id][m] = n | 0; save(); return true; },
     /* A lesson of the temple, learnt. */
     learn: function (id, piece) { const g = QUESTS[id].pieces.find((p) => p.id === piece); if (!s[id].open || !g || got(id, g)) return false; s[id][g.stat] = g.n; save(); return true; },
     /* Alpha: the whole quest at once, for those that are played in the Arena (QuickQuests). */

@@ -96,23 +96,44 @@ Object.assign(LESSON_RULES, {
       if (!it) { lessonSay(L, L.toss && L.toss.to === id ? 'above' : 'empty'); return; } delete L.items[id]; if (K.junk.indexOf(it) >= 0) lessonSay(L, it); else { L.hold = it; lessonSay(L, 'found', { piece: it, again: !!L.met[it] }); L.met[it] = true; }
     },
   },
-  /* THE LOOM. The player leads the wool across the threads, each of which carries a bead shaped like a drop: on the side its tip points at. A bead passed on the wrong side, and the row is undone.
-     x: how far across, 0 to 1, never backwards ; y: -1 to 1 ; tx, ty: where the hand is ; beads: { x, up: 1 to pass above it, -1 below, y0 } ; next: the first one still to pass ; trail: the points of the wool. */
+  /* THE FRINGE. Vipers, golden cords and leather thongs hang side by side: the player passes one over its neighbour, crossing after crossing, until each hangs before its own ring. Two vipers awake never cross: they bite.
+     A golden cord passed over a viper puts it to sleep until the next crossing ; a thong does not. The fringe is worth a herd of oxen: what is done beyond the shortest way costs some, a bite and a word of advice too. With none left, this fringe is hung again.
+     kind: what each strand is ('o' cord, 'c' thong, 'A'.. a viper) ; s: which strand hangs in each place ; knots: { over, under, at: the place on the left of the two }, from the top ; nap: the strand asleep, or -1 ; goal: what each place waits for, par: crossings of the shortest way ;
+     oxen: what is left of the herd ; tip: { i, dir }: the advice, until the next crossing ; tied: this fringe is done, and waits for the player (next, or redo to be worth more) ; ruin: s before it is hung again ; bit: the last bite, { a, b, n } ; got: oxen of each fringe done. */
   tisser: {
-    start(L, K, rng) { L.rng = rng; L.row = 0; this.again(L, K); },
-    again(L, K) { const R = K.rows[L.row], n = R.beads.length; Object.assign(L, { x: 0, y: 0, tx: 0, ty: 0, on: false, next: 0, trail: [[0, 0]], t: L.t || 0, beads: R.beads.split('').map((c, i) => ({ x: (i + 1) / (n + 1), up: c === 'h' ? 1 : -1 })) }); },
-    /* Where a bead is now: they swing, slowly, in the last rows. */
-    at(L, K, i) { return (K.rows[L.row].swing || 0) * Math.sin(L.t * K.beat + i * 1.7); },
-    step(L, K, dt) {
-      L.t += dt; if (!L.on) return; const dx = Math.max(0, L.tx - L.x), dy = L.ty - L.y, m = K.speed * dt, d = Math.hypot(dx, dy * K.flat), k = d > m ? m / d : 1; const x = L.x + dx * k, y = L.y + dy * k;
-      while (L.next < L.beads.length && x >= L.beads[L.next].x) {
-        const b = L.beads[L.next], q = x > L.x ? (b.x - L.x) / (x - L.x) : 1, h = L.y + (y - L.y) * q, o = this.at(L, K, L.next); if ((h - o) * b.up < K.r) { const i = L.next; this.again(L, K); lessonSay(L, 'snag', { up: b.up, i: i }); return; } L.next++;
+    start(L, K, rng) { Object.assign(L, { rng: rng, row: 0, got: [], t: 0 }); this.hang(L, K); },
+    hang(L, K) { const r = K.rows[L.row]; this.put(L, K, r.from, r.to); L.oxen = K.herd; },
+    put(L, K, from, to) { Object.assign(L, { from: from, goal: to, kind: from.split(''), s: from.split('').map((c, i) => i), knots: [], nap: -1, tip: null, tied: false, ruin: 0, bit: null, par: this.way(from, -1, to).length }); },
+    viper: (c) => c >= 'A' && c <= 'Z',
+    /* The shortest way from an order, one of them maybe asleep (its place, or -1), to another: [{ i, dir }]. */
+    way(from, nap, to) { const l = this.reach(from, nap, to); let k = l.end; const out = []; while (k && l.seen.get(k)) { const p = l.seen.get(k); out.push({ i: p.i, dir: p.dir }); k = p.k; } return out.reverse(); },
+    /* Every order that can be reached, nearest first ; stops at `to` if there is one. far: order -> crossings. */
+    reach(from, nap, to) {
+      const start = from + '|' + (nap < 0 ? '' : nap), seen = new Map([[start, null]]), far = new Map([[from, 0]]), deep = new Map([[start, 0]]), q = [start]; if (from === to) return { seen, far, end: start };
+      for (let h = 0; h < q.length; h++) {
+        const k = q[h], [s, z] = k.split('|'), d = deep.get(k) + 1, asleep = z === '' ? -1 : +z;
+        for (let i = 0; i < s.length; i++) for (const dir of [-1, 1]) {
+          const j = i + dir, a = s[i], b = s[j]; if (!b || a === b || this.viper(a) && this.viper(b) && asleep !== i && asleep !== j) continue; const l = s.split(''); l[i] = b; l[j] = a; const n = l.join(''), key = n + '|' + (a === 'o' && this.viper(b) ? i : ''); if (seen.has(key)) continue;
+          seen.set(key, { k: k, i: i, dir: dir }); deep.set(key, d); q.push(key); if (!far.has(n)) far.set(n, d); if (n === to) return { seen, far, end: key };
+        }
       }
-      L.x = x; L.y = y; const e = L.trail[L.trail.length - 1]; if (Math.hypot(x - e[0], (y - e[1]) * K.flat) > 0.012) L.trail.push([x, y]);
-      if (L.x >= 1) { L.trail.push([1, y]); if (++L.row >= K.rows.length) L.done = true; else { this.again(L, K); lessonSay(L, 'row'); } }
+      return { seen, far, end: '' };
     },
-    /* The hand: « x,y ». Taken up again where the wool is. */
-    act(L, K, what, id) { if (what !== 'lead') return ''; const [x, y] = String(id).split(',').map(Number); if (!Number.isFinite(x) || !Number.isFinite(y)) return ''; L.on = true; L.tx = Math.min(1, x); L.ty = Math.max(-1, Math.min(1, y)); return 'lead'; },
+    now: (L) => L.s.map((id) => L.kind[id]).join(''), home: (L, i) => L.kind[L.s[i]] === L.goal[i],
+    pay(L, K, n) { L.oxen = Math.max(0, L.oxen - n); if (!L.oxen) { L.ruin = K.ruin; lessonSay(L, 'ruin'); } return !L.oxen; },
+    step(L, K, dt) { L.t += dt; if (L.ruin > 0 && (L.ruin -= dt) <= 0) { L.ruin = 0; this.ruined(L, K); } },
+    ruined(L, K) { this.hang(L, K); lessonSay(L, 'rehung'); },
+    act(L, K, what, id) {
+      if (L.ruin > 0) return ''; if (L.tied) { if (what === 'next') { this.next(L, K); return 'next'; } if (what === 'redo') { L.got.pop(); this.hang(L, K); return lessonSay(L, 'rehung'); } return ''; }
+      if (what === 'redo') { if (!L.knots.length && L.oxen === K.herd) return ''; this.hang(L, K); return lessonSay(L, 'rehung'); }
+      if (what === 'tip') { if (L.tip) return ''; L.tip = this.way(this.now(L), L.nap < 0 ? -1 : L.s.indexOf(L.nap), L.goal)[0]; return this.pay(L, K, K.tip) ? 'ruin' : lessonSay(L, 'tip', { dir: L.tip.dir }); }
+      if (what !== 'cross') return ''; const [i, dir] = String(id).split(',').map(Number), j = i + dir; if (Math.abs(dir) !== 1 || !(i >= 0 && i < L.s.length && j >= 0 && j < L.s.length)) return '';
+      const a = L.s[i], b = L.s[j], va = this.viper(L.kind[a]), vb = this.viper(L.kind[b]); if (va && vb && L.nap !== a && L.nap !== b) { L.bit = { a: a, b: b, n: L.bit ? L.bit.n + 1 : 1 }; if (!this.pay(L, K, K.bite)) lessonSay(L, 'bite'); return 'bite'; }
+      L.s[i] = b; L.s[j] = a; L.knots.push({ over: a, under: b, at: Math.min(i, j) }); L.nap = L.kind[a] === 'o' && vb ? b : -1; L.tip = null;
+      if (this.now(L) === L.goal) { if (L.knots.length > L.par) L.oxen = Math.max(1, L.oxen - 1); L.tied = true; L.nap = -1; L.got.push(L.oxen); this.done(L, K); lessonSay(L, 'tied', { oxen: L.oxen, row: L.row }); return 'tied'; }   // the last crossing never ruins a fringe
+      if (L.knots.length > L.par) { if (this.pay(L, K, 1)) return 'ruin'; lessonSay(L, 'price', { oxen: L.oxen }); } else if (L.nap >= 0) lessonSay(L, 'nap'); else if (L.word && L.word.k === 'nap') lessonSay(L, 'woke'); else if (L.word && L.word.k === 'tip') lessonSay(L, 'row'); return 'knot';   // she never speaks of what is over
+    },
+    done() {}, next(L, K) { if (++L.row >= K.rows.length) { L.row--; L.done = true; return; } this.hang(L, K); lessonSay(L, 'row'); },
   },
   /* THE REFLECTION, by the law of the challenge (FEAT_RULES.renvoi): light leaves the shield on the other side of where it looks. Angles: degrees from straight up, positive towards the target.
      The player turns it until the sun falls on the tripod, and stays there. from: the sun, now ; way: the target ; lit: 0 behind a cloud, 1 in full light ; held: s already held. */
@@ -127,24 +148,32 @@ Object.assign(LESSON_RULES, {
     },
     act(L, K, what, id) { const a = +id; if (what !== 'lead' || !Number.isFinite(a)) return ''; L.on = true; L.aim = Math.max(-60, Math.min(90, a)); return 'lead'; },
   },
-  /* THE DANCE OF THE CURETES. The infant Zeus cries, Cronus listens: the player strikes the shield as a cry goes past it, and lets the bleats of the goat go by.
-     calls: { at: when it goes past the shield, k: 'cri' or 'bee', done: '', 'covered', 'heard', 'struck' or 'passed' } ; hit: when the last blow was struck ; heard: how many times Cronus pricked up his ear in this round. */
-  danse: {
-    start(L, K, rng) { L.rng = rng; L.round = 0; this.again(L, K); },
-    again(L, K) {
-      const R = K.rounds[L.round], r = L.rng; let goats; do goats = lessonMix(r, Array.from({ length: R.n - 1 }, (_, i) => i + 1)).slice(0, R.goats); while (goats.some((i) => goats.indexOf(i + 1) >= 0));   // never the first, never two in a row
-      let t = K.lead + K.fly / 2; Object.assign(L, { t: 0, hit: -9, heard: 0, calls: Array.from({ length: R.n }, (_, i) => { const c = { at: t, k: goats.indexOf(i) >= 0 ? 'bee' : 'cri', done: '' }; t += R.gap[0] + r() * (R.gap[1] - R.gap[0]); return c; }) });
+  /* THE SONG OF AMALTHEA. The hide of the goat is a drum. She bleats a rhythm, the player gives it back: the middle for a long syllable, the edge for a short one, which lasts half as long. They are the feet of Greek verse, and the last line is a line of the Iliad.
+     verse, line: where the song is ; idle: she waits for a blow to begin a verse ; t: s since the line began ; e: s of a short syllable, n: how many the line lasts ; call: when she begins, none if they play together ; play: when the player does ; end: when it is judged.
+     notes: { k: '-' or 'u', slot: when, in short syllables, at: in s, done: '', 'gold' right on time, 'good', 'off' the other way of striking, 'miss' } ; strays: blows for nothing ; faults: lines missed in this verse ; slow: times a verse was begun again: she slows down, and forgives more.
+     lag: how late the player strikes, through the ear, the hand and the network: learnt from the blows (errs), and taken off. */
+  chant: {
+    start(L, K, rng) { Object.assign(L, { rng: rng, verse: 0, slow: 0, lag: K.lag[0], errs: [], hit: -9, turn: 0 }); this.open(L, K); },
+    open(L, K) { L.line = 0; L.faults = 0; this.line(L, K, 0); L.idle = true; },
+    line(L, K, t) {
+      const V = K.verses[L.verse], P = V.lines[L.line], e = 30 / (V.bpm * (1 - K.ease * this.kind(L))), first = (L.line ? K.lead : K.count) * e; let s = 0; const notes = P.beat.split('').map((k) => { const o = { k: k, slot: s, at: 0, done: '' }; s += k === '-' ? 2 : 1; return o; });
+      Object.assign(L, { t: t, e: e, n: s, call: P.together ? null : first, play: P.together ? first : first + (s + K.gap) * e, notes: notes, strays: 0, hit: -9, turn: L.turn + 1 }); for (const o of notes) o.at = L.play + o.slot * e; L.end = L.play + (s + K.tail) * e;
     },
-    /* How far a sound has gone: 0 at the cradle, half way at the shield, 1 at the ear. */
-    way: (L, K, c) => 0.5 + (L.t - c.at) / K.fly,
-    fault(L, K, k) { if (++L.heard < K.ears) return lessonSay(L, k); this.again(L, K); return lessonSay(L, 'awake'); },
-    step(L, K, dt) {
-      L.t += dt; for (const c of L.calls) if (!c.done && this.way(L, K, c) >= 1) { c.done = c.k === 'cri' ? 'heard' : 'passed'; if (c.k === 'cri') { this.fault(L, K, 'heard'); return; } }
-      if (L.calls.some((c) => !c.done)) return; if (++L.round >= K.rounds.length) { L.done = true; return; } this.again(L, K); lessonSay(L, 'asleep');
+    kind: (L) => Math.min(3, L.slow),
+    /* The first line of all is wide open: it is where the lag is learnt. */
+    wide: (L) => L.verse === 0 && L.line === 0, window(L, K) { const w = K.near + K.more * this.kind(L); return this.wide(L) ? K.wide : [L.lag - w, L.lag + w]; },
+    step(L, K, dt) { if (L.idle) return; L.t += dt; const w = this.window(L, K); for (const o of L.notes) if (!o.done && L.t > o.at + w[1]) o.done = 'miss'; if (L.t >= L.end) this.judge(L, K); },
+    judge(L, K) {
+      const n = (k) => L.notes.filter((o) => o.done === k).length, right = n('gold') + n('good'), all = L.notes.length, over = L.t - L.end, V = K.verses[L.verse]; L.full = right === all && !L.strays;
+      if ((right + K.off * n('off') - 0.5 * L.strays) / all < K.pass - K.mercy * this.kind(L)) { if (++L.faults >= K.faults) { L.slow++; this.open(L, K); return lessonSay(L, 'again'); } this.line(L, K, over); return lessonSay(L, 'slack'); }
+      if (++L.line < V.lines.length) { this.line(L, K, over); return lessonSay(L, L.full ? 'full' : 'good'); }
+      if (++L.verse >= K.verses.length) { L.verse--; L.line--; L.done = true; return lessonSay(L, 'song'); } this.open(L, K); return lessonSay(L, 'verse');
     },
-    act(L, K, what) {
-      if (what !== 'strike' || L.t - L.hit < K.rest) return ''; L.hit = L.t; const c = L.calls.filter((q) => !q.done && Math.abs(q.at - L.t) <= K.near).sort((a, b) => Math.abs(a.at - L.t) - Math.abs(b.at - L.t))[0];
-      if (!c) return 'void'; if (c.k === 'bee') { c.done = 'struck'; return this.fault(L, K, 'goat'); } c.done = 'covered'; return lessonSay(L, 'covered');
+    act(L, K, what, id) {
+      if (what !== 'strike' || id !== 'doum' && id !== 'tac') return ''; if (L.idle) { L.idle = false; L.t = 0; return 'begin'; } if (L.t - L.hit < K.rest) return ''; L.hit = L.t;
+      const w = this.window(L, K), mid = (w[0] + w[1]) / 2, c = L.notes.filter((o) => !o.done && L.t >= o.at + w[0] && L.t <= o.at + w[1]).sort((a, b) => Math.abs(L.t - a.at - mid) - Math.abs(L.t - b.at - mid))[0]; if (!c) { if (L.t < L.play + w[0] || L.t > L.end - L.e) return 'free'; L.strays++; return 'stray'; }
+      const d = L.t - c.at, lim = (v) => Math.max(K.lag[1], Math.min(K.lag[2], v)); c.done = id !== (c.k === '-' ? 'doum' : 'tac') ? 'off' : Math.abs(d - L.lag) <= K.fine ? 'gold' : 'good';
+      if (this.wide(L)) { L.errs.push(d); const l = L.errs.slice().sort((a, b) => a - b); L.lag = lim(l[l.length >> 1]); } else L.lag = lim(L.lag + K.learn * (d - L.lag)); return c.done;
     },
   },
   /* MEDUSA. He walks backwards and looks at her in the shield. The player turns it to keep her in its middle: out of the ring for too long, he would have to look back, and that is the end of him.
@@ -164,4 +193,18 @@ Object.assign(LESSON_RULES, {
       const [x, y] = String(id).split(',').map(Number); if (what !== 'lead' || !Number.isFinite(x) || !Number.isFinite(y)) return ''; L.on = true; L.tx = Math.max(-K.reach, Math.min(K.reach, x)); L.ty = Math.max(-K.reach, Math.min(K.reach, y)); return 'lead';
     },
   },
+});
+/* FRINGES WITHOUT END, once the piece is won: one fringe after another, harder and harder, and one herd for all of them. A fringe tied the shortest way brings oxen back. The score: how many fringes, before the herd is gone. */
+LESSON_RULES.frange = Object.assign({}, LESSON_RULES.tisser, {
+  start(L, K, rng) { Object.assign(L, { rng: rng, row: 0, got: [], t: 0, oxen: K.herd, auto: 0 }); this.hang(L, K); },
+  hang(L, K) {
+    const Q = K.rows[Math.min(K.rows.length - 1, Math.floor(L.row / K.each))]; if (L.ready !== L.row) {
+      L.ready = L.row; for (;;) { const from = lessonMix(L.rng, Q.set.split('')).join(''), order = (s) => s.replace(/[^A-Z]/g, ''), l = [...this.reach(from, -1).far].filter(([to, d]) => d >= Q.par[0] && d <= Q.par[1] && order(to) !== order(from)); if (l.length) { L.ask = [from, l[Math.floor(L.rng() * l.length)][0]]; break; } }
+    } this.put(L, K, L.ask[0], L.ask[1]);
+  },
+  ruined(L) { L.done = true; },
+  done(L, K) { if (L.knots.length <= L.par && !L.slip) L.oxen = Math.min(K.herd, L.oxen + K.bonus); L.auto = K.rest; },
+  step(L, K, dt) { L.t += dt; if (L.ruin > 0) { if ((L.ruin -= dt) <= 0) { L.ruin = 0; this.ruined(L, K); } return; } if (L.tied && (L.auto -= dt) <= 0) this.next(L, K); },
+  act(L, K, what, id) { if (what === 'redo') return ''; const r = LESSON_RULES.tisser.act.call(this, L, K, what, id); if (what === 'tip' && r || r === 'bite') L.slip = true; return r; },   // slip: a bite, or advice: this fringe brings nothing back
+  next(L, K) { L.row++; L.slip = false; this.hang(L, K); lessonSay(L, 'row'); },
 });

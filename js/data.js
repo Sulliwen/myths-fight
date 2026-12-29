@@ -2136,7 +2136,7 @@ const ALPHA = { quickQuests: true };
 /* « L'Égide d'Athéna » (docs/20, js/quests.js, js/lessons-olympe.js): the quest that lets a beginner beat Zeus, learnt in Delphi. pieces: what each one asks, `n` in all, or in a single game (`best`) ; finds: lessons that wait for a piece of the Aegis (LESSONS.ronde) ; marks: scenes already seen in the temple of Athena: her story, the pieces made one (js3d/athena3d.js).
  * What each one brings against him: FEATS.renvoi. « à équilibrer » */
 const QUESTS = {
-  egide: { trial: 'zeus', lessons: true, place: 'delphes', finds: ['tisser', 'reflet', 'meduse'], marks: ['tale', 'fused'], pieces: ['guetter', 'tisser', 'reflet', 'meduse'].map((id) => ({ id: id, stat: id, n: 1 })) },
+  egide: { trial: 'zeus', lessons: true, place: 'delphes', finds: ['tisser', 'reflet', 'meduse'], marks: ['tale', 'fused'], tops: ['franges'], pieces: ['guetter', 'tisser', 'reflet', 'meduse'].map((id) => ({ id: id, stat: id, n: 1 })) },
   /* « La Rame d'Ulysse » (js/oar.js), against Poseidon. home: from the Sanctuary, where the oar waits ; foot: from the enemy Sanctuary, where it is delivered: the edge of the enemy's camp ; nearer: added after each game in which it was carried and lost, up to footMax: the people come to meet it ; guard: share of the damage its bearer takes ; reach: how close a creature must be to take it once planted ;
    * river: half width ; hp: once planted ; splash: the wave that breaks falls back on the creatures of the god, up to `r` from the oar: share of their life, seconds of stun ; gold: more at the start of the trial. */
   rame: { trial: 'poseidon', gold: 300, home: 60, foot: 230, nearer: 60, footMax: 410, guard: 0.5, reach: 60, river: 26, hp: 900, splash: { r: 110, hurt: 1, stun: 2 }, pieces: [{ id: 'rame', stat: 'oar', n: 1, best: true }] },
@@ -2193,9 +2193,11 @@ const LESSONS = {
     series: [{ n: 4, fly: [1.2, 1.9], gap: [1.8, 2.5], pair: 0, feint: 0 }, { n: 6, fly: [0.8, 1.5], gap: [1.4, 2.1], pair: 0, feint: 0.4 }, { n: 8, fly: [0.7, 1.9], gap: [1.3, 1.9], pair: 0.35, feint: 0.2 }] },
   mesurer: { caps: [3, 5], rounds: [2, 1, 4] },
   /* The lessons of Delphi, against Zeus (js/lessons-olympe.js). guetter: rounds: all: s before the bolt, decoys: flickers meanwhile ; flick, top: how long one lasts, how bright it gets ; rest: s of darkness in between.
-   * tisser: rows: one letter for each bead, h: pass above it, b: below ; swing: how far they swing, beat: how fast ; r: how much room a bead needs ; speed: of the wool, flat: how much a step up or down counts.
+   * tisser: rows: how each fringe hangs and how it must end, from left to right: o a golden cord, c a leather thong, A to D a viper ; herd: oxen, each worth ten ; bite, tip: oxen lost by a bite, by asking for advice ; ruin: s before it is hung again, once the herd is gone.
+   * frange: the same without end: rows: set: what hangs, par: crossings of the shortest way, least and most ; each: fringes at each step ; bonus: oxen a perfect one brings back ; rest: s before the next one.
    * reflet: hold: s of light on the tripod, lose: s lost per second off it ; ok: degrees of error ; rounds: sun, way: degrees, drift: of the sun, cloud: s between two clouds.
-   * danse: rounds: n: sounds in a round, goats: how many of them are bleats, gap: s between two ; fly: s from the cradle to the ear, the shield being half way ; near: s before or after in which a blow counts ; rest: s between two blows ; ears: how many times Cronus may prick up his ear ; lead: s before the first sound.
+   * chant: verses: bpm: beats a minute, a beat being a long syllable ; lines: beat: '-' long, 'u' short ; foot: its name (js3d/athena3d.js, FOOT) ; together: she sings with the player ; words: syllables of the Iliad, II, 447.
+   *   count, lead, gap, tail: short syllables of silence before the first line, before the others, between her and the player, at the end ; near, fine: s before or after in which a blow counts, or is perfect ; wide: the same for the very first line ; lag: how late the player strikes: at first, least, most ; learn: how fast it is corrected ; rest: s between two blows ; pass: share of a line that must be right ; off: what a blow on the wrong part of the skin is worth ; faults: lines missed before the verse begins again ; ease, more, mercy: each time it does, up to three times: how much slower it is, s added to near, taken off pass.
    * meduse: pace: share of the way per second ; sway: how far she drifts, at first and at the end, in radii of the ring ; grace: s out of the ring ; marks: where one starts again from ; blow: how close to the middle she must be for the blow ; soft: s before she really moves. */
   /* « La fausse ronde » (js/lessons-olympe.js, js3d/ronde3d.js): the trainee looks for the three pieces of the Aegis in Delphi while Zeus looks elsewhere.
    * map: where he can go, [x, floor, z] ; roads: from one to the other ; hides: where something can be hidden, `far`: where the pieces are at first, and where the one he held flies when he is struck.
@@ -2208,9 +2210,18 @@ const LESSONS = {
     hides: ['metier', 'cypres', 'olivier', 'lauriers', 'trepied', 'jarres', 'omphalos', 'autel', 'salle', 'verger'], far: ['jarres', 'autel', 'salle', 'verger', 'trepied'], pieces: ['tisser', 'reflet', 'meduse'], junk: ['sandale', 'fromage'],
   },
   guetter: { clouds: 5, rounds: [{ all: 6, decoys: 2 }, { all: 5.5, decoys: 4 }, { all: 5, decoys: 6 }, { all: 4.5, decoys: 7 }, { all: 4, decoys: 8 }], flick: [0.8, 1.5], top: [0.35, 0.8], rest: 1.2 },
-  tisser: { rows: [{ beads: 'hbhbhb' }, { beads: 'hhbbhhbb' }, { beads: 'hbbhbhhb', swing: 0.25 }, { beads: 'bhbhhbbhb', swing: 0.4 }], r: 0.17, beat: 1.5, speed: 0.5, flat: 0.22 },
+  tisser: { herd: 10, bite: 2, tip: 1, ruin: 2.4, rows: [{ from: 'Aoo', to: 'ooA' }, { from: 'ABo', to: 'BAo' }, { from: 'oABo', to: 'BooA' }, { from: 'cABo', to: 'BocA' }, { from: 'oABCo', to: 'ooCBA' }] },
+  frange: { herd: 10, bite: 2, tip: 1, ruin: 2.4, bonus: 2, rest: 1.5, each: 2, rows: [{ set: 'ABo', par: [3, 4] }, { set: 'ABoo', par: [4, 5] }, { set: 'ABoc', par: [5, 7] }, { set: 'ABCo', par: [5, 7] }, { set: 'ABCoo', par: [6, 8] }, { set: 'ABCoc', par: [7, 10] }, { set: 'ABCDoo', par: [8, 11] }, { set: 'ABCDoc', par: [9, 13] }] },
   reflet: { hold: 2, lose: 0.4, ok: 8, ease: 9, beat: 0.7, rounds: [{ sun: -40, way: 82 }, { sun: -15, way: 60 }, { sun: -35, way: 74, drift: 14 }, { sun: -25, way: 52, drift: 10, cloud: 4 }, { sun: -30, way: 82, drift: 22, cloud: 3.4 }] },
-  danse: { fly: 2.4, near: 0.3, rest: 0.35, ears: 3, lead: 1.6, rounds: [{ n: 7, goats: 1, gap: [1.3, 1.7] }, { n: 9, goats: 3, gap: [1, 1.5] }, { n: 12, goats: 4, gap: [0.75, 1.3] }] },
+  chant: {
+    count: 4, lead: 2, gap: 2, tail: 2, near: 0.14, fine: 0.055, wide: [-0.2, 0.45], lag: [0.05, -0.05, 0.36], learn: 0.15, rest: 0.05, pass: 0.7, off: 0.25, faults: 3, ease: 0.08, more: 0.012, mercy: 0.06,
+    verses: [
+      { id: 'berceau', bpm: 84, lines: [{ foot: 'spondee', beat: '----' }, { foot: 'dactyle', beat: '-uu--' }, { foot: 'homere', beat: '-uu-uu' }, { foot: 'phrase', beat: '-uu-uu-uu--' }] },
+      { id: 'couretes', bpm: 94, lines: [{ foot: 'anapeste', beat: 'uu-uu-' }, { foot: 'marche', beat: 'uu-uu-uu-uu-' }, { foot: 'cretique', beat: '-u--u-' }, { foot: 'peon', beat: '-u--uuu' }] },
+      { id: 'titans', bpm: 96, lines: [{ foot: 'vers1', beat: '-uu-uu-uu', from: 0 }, { foot: 'vers2', beat: '---uu--', from: 9 }, { foot: 'vers', beat: '-uu-uu-uu---uu--', from: 0, together: true }] },
+    ],
+    words: ['ai', 'gi', 'd’e', 'khou', 's’e', 'ri', 'ti', 'mo', 'n’a', 'gè', 'rô', 'n’a', 'tha', 'na', 'tèn', 'te'],
+  },
   meduse: { pace: 0.05, sway: [1, 1.8], beat: 0.8, soft: 2, ease: 12, grace: 0.9, marks: [0.35, 0.7, 1], blow: 0.55, reach: 5 },
   /* Uppsala (js/lessons-asgard.js). marais: want: iron pools among the pools ; ore: among the lumps under the turf. soufflet: want: s of hot fire, hot, dead: heats ; cool, blow: heat lost per s, won per blow ; gap: s before the bellows is full again ; bites: after how many hot seconds, sting: s each one lasts, sore: share of a blow meanwhile, swat: heat lost by chasing the fly ; grace: s to light the fire.
    * enclume: right: the heats at which the iron takes a blow ; heat, cool: per s, thin: how much sooner it cools with each blow, chill: heat taken by a blow, burnt: blows lost when it burns, from: its heat at first. pre: at: where the stakes stand, off: how far across, wide: how far off they still fall ; pace: length towed per s, one for each run ; the rest: rideLean (js/feats.js). */
@@ -3173,7 +3184,7 @@ const POWER_SFX = {
 /* Other powers and creature abilities with their own bank, played by the simulation when the effect lands (Sound.power). */
 const ABILITY_SFX = { tsunami: 'tsunami', shore: 'ts_arrivee', cri: 'cri_gorgones', petrify: 'petrify', aegis: 'egide', wall: 'mur' };
 /* Quests (docs/20): who arrives (id of the quest), then its steps. Generated banks only, and no synthesised fallback: silence is better. */
-const QUEST_SFX = { pas: ['me_pas', 0.9], grotte: ['me_grotte', 0.34], viperes: ['me_viperes', 0.36], haleine: ['me_souffle', 0.95], torche: ['me_torche', 0.6], coeur: ['pe_coeur', 0.75], ecailles: ['vj_vritra', 0.4], gorgones: ['cri_gorgones', 0.85], taille: ['hit_pierce', 0.9], bebe: ['cri_bebe', 0.5], chevre: ['cri_chevre', 0.5], gong: ['mj_coup', 0.5], fused: ['evolve_divin', 0.6], verites: ['codex_reveal', 0.45], porteur: ['codex_reveal', 0.45], feux: ['codex_reveal', 0.45], temple: ['codex_reveal', 0.45], ecriture: ['codex_reveal', 0.45], jugement: ['mj_vol', 0.6], egide: ['egide', 0.6], rame: ['evolve_surnaturel', 0.45], open: ['codex_reveal', 0.45], give: ['spawn', 0.5], plant: ['imp_rock', 0.55], won: ['win', 0.8], water: ['vj_eaux', 0.4], stone: ['petrify', 0.6], uppsala: ['codex_reveal', 0.45], souffle: ['mj_vol', 0.16], fer: ['hit_pierce', 0.4] };
+const QUEST_SFX = { pas: ['me_pas', 0.9], grotte: ['me_grotte', 0.34], viperes: ['me_viperes', 0.36], haleine: ['me_souffle', 0.95], torche: ['me_torche', 0.6], coeur: ['pe_coeur', 0.75], ecailles: ['vj_vritra', 0.4], gorgones: ['cri_gorgones', 0.85], taille: ['hit_pierce', 0.9], bebe: ['cri_bebe', 0.5], chevre: ['cri_chevre', 0.5], doum: ['ch_doum', 0.95], tac: ['ch_tac', 0.8], pof: ['ch_pof', 0.9], etoile: ['har_tinte_olympe', 0.4], gong: ['mj_coup', 0.5], fused: ['evolve_divin', 0.6], verites: ['codex_reveal', 0.45], porteur: ['codex_reveal', 0.45], feux: ['codex_reveal', 0.45], temple: ['codex_reveal', 0.45], ecriture: ['codex_reveal', 0.45], jugement: ['mj_vol', 0.6], egide: ['egide', 0.6], rame: ['evolve_surnaturel', 0.45], open: ['codex_reveal', 0.45], give: ['spawn', 0.5], plant: ['imp_rock', 0.55], won: ['win', 0.8], water: ['vj_eaux', 0.4], stone: ['petrify', 0.6], uppsala: ['codex_reveal', 0.45], souffle: ['mj_vol', 0.16], fer: ['hit_pierce', 0.4], croise: ['mj_vol', 0.10], anneau: ['har_tinte_olympe', 0.30], mord: ['hit_bite', 0.7] };
 
 /* Rank evolution (docs/07 §Audio): the bank follows the tier of the rank just reached (docs/03: 1-2, 3-4, 5-6, 7). */
 function evolveBank(rank) { const n = rankNum(rank || 1); return n >= 7 ? 'evolve_divin' : n >= 3 ? 'evolve_surnaturel' : 'evolve_mortel'; }
@@ -3204,7 +3215,7 @@ const Sound = (function () {
     bld_destroy: 3, sanct_destroy: 3, win: 1, lose: 1,
     // Pouvoirs divins et capacités (2026-12-24, prises choisies par le concepteur) : cf. POWER_SFX et ABILITY_SFX
     me_pas: 3, me_grotte: 3, me_viperes: 3, me_souffle: 3, me_torche: 3,   // the den of Medusa (js3d/athena3d.js)
-    cri_bebe: 3, cri_chevre: 3,   // the cradle of Zeus (js3d/athena3d.js)
+    cri_bebe: 3, cri_chevre: 3, ch_doum: 1, ch_tac: 1, ch_pof: 1,   // the song of Amalthea (js3d/athena3d.js)
     mj_vol: 1, mj_coup: 1, thor: 1, mj_plante: 1, mj_retour: 1, el_portes: 1, el_ame: 1, el_charge: 1, gl_lien: 1, gl_echo: 1, gl_serre: 1,
     vj_vritra: 1, vj_coup: 1, vajra: 1, vj_eaux: 1, ta_feu: 1, ta_tambour: 1, ta_final: 1, ag_allume: 1, ag_feu: 1, ag_offrande: 1,
     pe_balance: 1, pe_coeur: 1, pe_ammit: 1, pe_machoire: 1, cr_monte: 1, cr_retrait: 1,
@@ -3741,7 +3752,9 @@ const Sound = (function () {
       hit(t, { f: 500, f2: 1300, q: 0.7, vol: 0.08, dur: 0.22, ftype: 'bandpass' });
       tone(t + 0.05, { f: 196, f2: 185, type: 'sine', vol: 0.11, dur: 0.6 }); tone(t + 0.05, { f: 233, f2: 220, type: 'sine', vol: 0.06, dur: 0.6 });
     },
-    quest: function (step, keep, gain, pan) { const q = QUEST_SFX[step]; if (q && ensure()) playBank(q[0], { vol: q[1] * (gain == null ? 1 : gain), pan: pan, keep: keep }); },   // keep: see playSample ; gain: 0 to 1, on top of its own volume ; pan: -1 to 1
+    quest: function (step, keep, gain, pan, rate) { const q = QUEST_SFX[step]; if (q && ensure()) playBank(q[0], { vol: q[1] * (gain == null ? 1 : gain), pan: pan, keep: keep, rate: rate }); },   // keep: see playSample ; gain: 0 to 1, on top of its own volume ; pan: -1 to 1 ; rate: higher or lower, 1 as it is
+    /* The same sounds, in time: `delay` s from now, at their own pitch (`rate`), without the chance that quest() leaves. o: gain, rate, pan, from: s skipped at its beginning, dur: s it lasts. Gives nothing back but whether it plays. */
+    beat: function (step, delay, o) { const q = QUEST_SFX[step]; if (!q || !ensure()) return false; o = o || {}; return !!playSample(variant(q[0]), { vol: q[1] * (o.gain == null ? 1 : o.gain), rate: o.rate, pan: o.pan, delay: Math.max(0, delay || 0), offset: o.from, dur: o.dur, fade: o.dur && Math.min(0.06, o.dur / 3) }); },
     /* A loop of a quest, told at every image how loud it is (0 to 1): it starts by itself, and stops at 0. fade: s ; take: which one of its bank, otherwise another one every time ; several takes can run together */
     drone: function (step, gain, fade, take) {
       const key = step + (take || ''); let l = drones.get(key); if (!l && !(gain > 0)) return; const q = QUEST_SFX[step], L = q && POWER_LOOPS[q[0]]; if (!L || !ensure()) return; const t = now(), v = gain > 0 ? q[1] * gain : 0;

@@ -2,15 +2,15 @@
  * Myths Fight 3D — athena3d.js
  * The temple of Athena (docs/20 « Le temple d'Athéna »): the end of « L'Égide d'Athéna », once its three pieces are found at Delphi (js3d/delphes3d.js). Same page as the temple of Heliopolis (assets/ui/menus/temple.css, athena.css).
  * She tells her story, at length, and takes offence ; then each piece lives its myth again, and the three become one. The hall is a picture at the back ; what is played floats in front of it.
- * Rules: js/lessons-olympe.js (tisser, danse, meduse) ; numbers: LESSONS ; what they bring: FEATS.renvoi (js/data.js). Models: assets/models/sources/decor/aegis.py, meduse.py, den.py, athena.py.
+ * Rules: js/lessons-olympe.js (tisser, chant, meduse) ; numbers: LESSONS ; what they bring: FEATS.renvoi (js/data.js). Models: assets/models/sources/decor/aegis.py, tambour.py, meduse.py, den.py, athena.py. The fringe that is plaited: js3d/fringe3d.js.
  * ===================================================================== */
 const Athena3D = (function () {
   const esc = (s) => MFMenu.esc(s), fill = (s, ...v) => MFMenu.fill(s, ...v), V3 = (x, y, z) => new THREE.Vector3(x, y, z), QUEST = 'egide', SKY = 'olympe', clamp01 = (v) => Math.max(0, Math.min(1, v)), ease = (v) => v * v * (3 - 2 * v);
-  const RULE = { tisser: 'tisser', reflet: 'danse', meduse: 'meduse' }, ids = () => QUESTS[QUEST].finds, learnt = (id) => MFQuests.got(QUEST, QUESTS[QUEST].pieces.find((g) => g.id === id)), nextOne = () => ids().find((id) => !learnt(id)) || '';   // RULE: the myth each piece of the quest lives again
+  const RULE = { tisser: 'tisser', reflet: 'chant', meduse: 'meduse' }, ids = () => QUESTS[QUEST].finds, learnt = (id) => MFQuests.got(QUEST, QUESTS[QUEST].pieces.find((g) => g.id === id)), nextOne = () => ids().find((id) => !learnt(id)) || '';   // RULE: the myth each piece of the quest lives again
   const open = (id) => { const i = ids().indexOf(id); return i >= 0 && MFQuests.has(QUEST, id) && ids().slice(0, i).every(learnt); }, whole = () => MFQuests.marked(QUEST, 'fused');
 
   /* --- Words --- */
-  const NAME = { tisser: () => tr('Les vipères de Phlégra'), reflet: () => tr('Le berceau de Zeus'), meduse: () => tr('Le reflet de Méduse') };
+  const NAME = { tisser: () => tr('Cent bœufs la frange'), reflet: () => tr('Le chant d\'Amalthée'), meduse: () => tr('Le reflet de Méduse') };
   const PIECE = { tisser: () => tr('La frange'), reflet: () => tr('La peau'), meduse: () => tr('La tête') };
   const TALE = () => [
     tr('Vous voilà, avec les trois morceaux. Bien. Avant de les réunir, il faut que je vous raconte mon histoire. Je serai brève.'),
@@ -77,42 +77,81 @@ const Athena3D = (function () {
   const CROSS = { cross: () => tr('Nan mais ça va, je te dérange ?!'), huh: () => tr('Hein ?'), scold: () => tr('Je suis ta déesse. Des cités entières se taisent quand je parle. Et toi, à qui j\'offre mon aide, tu ne peux pas m\'écouter deux petites secondes ?'), back: () => tr('Bon. Où en étais-je… Ah oui, voilà.') };
   const GIFT = () => tr('Ces trois morceaux ne tiennent plus ensemble. Chacun a oublié d\'où il vient. Faites-leur revivre leur histoire, et ils se souviendront qu\'ils sont un bouclier.');
   const INTRO = {
-    tisser: () => tr('Pendant la guerre des Géants, à Phlégra, la Terre enfanta une Gorgone pour les aider. Je l\'ai tuée, et j\'ai gardé sa peau, vipères comprises. Elles mordent encore. Passez le fil d\'or entre leurs têtes, sans en toucher une.'),
-    reflet: () => tr('Mon père, bébé, pleurait beaucoup. Or Cronos mangeait ses enfants, et il avait l\'oreille fine. Des guerriers, les Courètes, frappaient leur bouclier pour couvrir les cris. Frappez quand un cri passe sur le bouclier. Laissez bêler la chèvre : Cronos n\'a rien contre les chèvres.'),
+    tisser: () => tr('J\'en ai cent, toutes en or, toutes bien tressées, et chacune vaut cent bœufs. C\'est Homère qui le dit, je ne lui ai rien soufflé. Celle-ci s\'est défaite. Elle mêle l\'or aux vipères de la Gorgone, et elles ne s\'aiment pas. Retressez-la.'),
+    reflet: () => tr('Amalthée, la chèvre qui nourrit mon père. Il ne reste que sa peau, et elle a encore beaucoup à dire. Écoutez son rythme, puis rendez-le-lui sur la peau tendue. Un bêlement long : frappez au centre. Un bêlement court : frappez au bord.'),
     meduse: () => tr('Qui la regarde devient pierre. Persée n\'a regardé que son reflet, dans le bronze, et je guidais sa main. Elle viendra droit sur vous, sans se presser. Le bouclier est lourd : gardez-la en son milieu. Quand elle sera toute proche, relâchez pour frapper.'),
   };
-  const PLAY = { tisser: () => tr('Passez le fil là où il n\'y a pas de tête.'), reflet: () => tr('Frappez quand un cri passe sur le bouclier.'), meduse: () => tr('Faites glisser son reflet vers le milieu.') };
+  /* The fringe: what she says as each one is hung ; what one learns when it is done ; what she thinks of its price ; and, without end, whatever crosses her mind. */
+  const HUNG = [
+    () => tr('Prenez un brin par le bout, et passez-le par-dessus son voisin. Chacun doit finir devant son anneau.'), () => tr('Deux vipères, à échanger. Elles ne se supportent pas. Vous verrez.'), () => tr('Encore deux vipères, et deux brins d\'or pour les tenir tranquilles.'),
+    () => tr('Une lanière de cuir rouge. Les vipères la laissent passer, mais elle n\'endort personne.'), () => tr('Trois vipères. C\'est la frange que l\'on voit de face. Je ne vous mets aucune pression.'),
+  ];
+  const FACT = [
+    () => tr('Dans l\'Iliade, personne n\'a de monnaie. La valeur des choses se compte en bœufs.'), () => tr('Glaucos a échangé une armure d\'or de cent bœufs contre une de bronze, qui en valait neuf. Zeus lui avait ôté la raison.'), () => tr('Homère me donne des franges d\'or. Euripide, des vipères. J\'ai pris les deux.'),
+    () => tr('Hérodote parle de femmes de Libye en peau de chèvre, avec des franges de cuir et de la teinture rouge. Pour lui, l\'Égide vient de là.'), () => tr('C\'est bien tressé. Je ne le dirai qu\'une fois.'),
+  ];
+  const PRICE = [
+    () => tr('Dix bœufs. Une armure de bronze en vaut neuf. Demandez à Glaucos.'), () => tr('Vingt bœufs. À Troie, un beau trépied en vaut douze.'), () => tr('Trente bœufs. Arachné aurait souri.'), () => tr('Quarante bœufs. C\'est le prix d\'une frange de rideau.'), () => tr('Cinquante bœufs. La moitié d\'une frange. On voit laquelle.'),
+    () => tr('Soixante bœufs. Hadès a mieux à ses rideaux, et il n\'a pas de fenêtres.'), () => tr('Soixante-dix bœufs. Les autres sont partis d\'eux-mêmes.'), () => tr('Quatre-vingts bœufs. Je ne dis rien. Je regarde.'), () => tr('Un croisement de trop. Quatre-vingt-dix bœufs. Cela reste une belle frange.'),
+  ];
+  const MUSE = [
+    () => tr('Un seul troupeau pour toutes les franges. Une frange parfaite ramène des bœufs.'), () => tr('J\'ai tissé ma robe moi-même. L\'Iliade le dit. Personne ne m\'en parle jamais.'), () => tr('À Athènes, des jeunes filles tissaient une robe pour ma statue. Elle lui allait très bien.'), () => tr('Pénélope défaisait la nuit ce qu\'elle tissait le jour. Cela a duré trois ans. Ne prenez pas exemple.'),
+    () => tr('On m\'appelle Ergané, l\'Ouvrière. On me prie pour les travaux de laine, et pour la guerre. Rarement le même jour.'), () => tr('Plus que quelques-unes. J\'en ai cent.'), () => tr('Arachné est plus rapide. Elle a huit pattes, maintenant.'), () => tr('Continuez. Je compte.'),
+  ];
+  const VERDICT = [[14, () => tr('C\'est digne de mes propres mains. Ne le répétez pas.')], [8, () => tr('Je connais des tisserandes qui en font moins.')], [4, () => tr('Vos doigts apprennent. Les vipères aussi.')], [0, () => tr('C\'est un début. Une frange en est un aussi.')]];
+  const oxen = (n) => (n >= 10 ? tr('Cent bœufs.') : fill(tr('{0} bœufs.'), n * 10)), hungWord = () => (endless ? MUSE[L.row % MUSE.length]() : HUNG[L.row]());
+  const PLAY = { tisser: () => hungWord(), reflet: () => (L.idle ? VERSE[LESSONS.chant.verses[L.verse].id]() : FOOT[foot()][1]()), meduse: () => tr('Faites glisser son reflet vers le milieu.') };
   const WORD = {
-    tisser: { snag: () => tr('Elle a mordu le fil. Passez du côté où il n\'y a pas de tête.'), row: () => (L.row >= 2 ? tr('Un rang de plus. Attention, celles-ci se balancent.') : tr('Un rang de plus. Il en arrive d\'autres.')) },
-    reflet: { covered: () => tr('Bien couvert. Cronos n\'a entendu que du bronze.'), heard: () => tr('Cronos a entendu un cri. Regardez cette oreille.'), goat: () => tr('C\'était la chèvre. Elle est vexée, et Cronos se demande qui tape.'), awake: () => tr('Trois fois : Cronos s\'est levé. On déplace le berceau, et on recommence cette nuit.'), asleep: () => tr('Cronos s\'est rendormi. Mon père, non. Les cris se rapprochent.') },
+    tisser: {
+      row: () => hungWord(), rehung: () => tr('Voilà, je l\'ai raccrochée. Cent bœufs, comme neuve.'), nap: () => tr('Elle dort. Au prochain croisement, elle se réveillera.'), woke: () => tr('La voilà réveillée, et de mauvaise humeur.'), price: (w) => PRICE[w.oxen - 1](), tip: (w) => (w.dir < 0 ? tr('Le brin qui brille, vers la gauche. Un conseil de déesse vaut dix bœufs.') : tr('Le brin qui brille, vers la droite. Un conseil de déesse vaut dix bœufs.')),
+      bite: () => (L.bit.n > 1 ? tr('Elles se sont mordues. Vingt bœufs. L\'une des deux doit dormir au moment où elles se croisent.') : tr('Deux vipères éveillées se mordent. Passez un brin d\'or par-dessus l\'une d\'elles : elle dormira, le temps d\'un croisement.')),
+      ruin: () => (endless ? tr('Plus un bœuf. Le troupeau est rentré sans vous.') : tr('Plus un bœuf. On défait tout, et on recommence.')), tied: (w) => oxen(w.oxen) + (endless ? '' : ' ' + FACT[w.row]()),
+    },
+    reflet: { slack: () => tr('La peau se détend, et Amalthée vous regarde sans ouvrir les yeux. Elle reprend la même phrase.'), again: () => AGAIN[LESSONS.chant.verses[L.verse].id]() + ' ' + tr('Elle recommence plus lentement. Frappez la peau.'), song: () => tr('Mon père l\'a mise parmi les étoiles : Capella, la petite chèvre. Les soirs d\'hiver, levez la tête. Elle brille presque au-dessus de vous.') },
     meduse: { stone: () => tr('Vous l\'avez perdue de vue. Il ne fallait surtout pas se retourner pour la chercher. Reprenons d\'un peu plus loin.'), mark: () => tr('Elle sait que vous êtes là. Le bouclier pèse de plus en plus : tenez bon.'), near: () => tr('Elle est là. Ramenez-la au milieu, et relâchez.'), missed: () => tr('Trop loin du milieu. Ramenez-la, puis relâchez.') },
   };
+  /* The song of Amalthea: what each verse remembers, how it is spoilt, and the feet of Greek verse: [name, what is known]. */
+  const VERSE = {
+    berceau: () => tr('Premier souvenir : une grotte, en Crète. Mon père vient de naître, il hurle, et Cronos a l\'oreille fine. Tant que la peau bat juste, il n\'entend rien. Frappez pour commencer.'),
+    couretes: () => tr('Deuxième souvenir : les Courètes. Des guerriers qui dansent en armes autour d\'un berceau. Personne n\'a trouvé cela étrange. Ne leur faites pas perdre le pas. Frappez pour commencer.'),
+    titans: () => tr('Dernier souvenir : la guerre. Sa peau couvre le bouclier de mon père, et les Titans approchent. Elle a choisi un vers d\'Homère, qui n\'était pas né. Elle n\'en démord pas. Frappez pour commencer.'),
+  };
+  const AGAIN = { berceau: () => tr('Cronos s\'est levé. On déplace le berceau.'), couretes: () => tr('Les Courètes sont tombés les uns sur les autres. En armure.'), titans: () => tr('Les Titans sont à la porte.') };
+  const FOOT = {
+    spondee: [() => tr('Spondée'), () => tr('Rien que des longues. Au centre, une par une.')], dactyle: [() => tr('Dactyle'), () => tr('Une longue, deux brèves : comme les os d\'un doigt. En grec, un doigt se dit daktylos.')],
+    homere: [() => tr('Deux dactyles'), () => tr('Le pas de l\'Iliade et de l\'Odyssée. Homère avance ainsi pendant près de 28 000 vers.')], phrase: [() => tr('Trois dactyles, un spondée'), () => tr('Les brèves courent, les longues se posent. Bercez-le.')],
+    anapeste: [() => tr('Anapeste'), () => tr('Le dactyle à l\'envers : deux brèves, puis une longue. On marche dessus.')], marche: [() => tr('Quatre anapestes'), () => tr('Sparte avait des chants de marche sur ce rythme.')],
+    cretique: [() => tr('Crétique'), () => tr('Longue, brève, longue : il boite exprès. Il porte le nom de la Crète, où mon père est né.')], peon: [() => tr('Crétique et péon'), () => tr('Le premier hymne à Apollon gravé à Delphes est écrit sur ce rythme.')],
+    vers1: [() => tr('Iliade, chant II'), () => tr('« Aigid\' ekhous\' eritimon… » : tenant l\'Égide précieuse…')], vers2: [() => tr('La fin du vers'), () => tr('« …agèrôn athanatèn te » : …sans vieillesse et sans mort.')], vers: [() => tr('Un hexamètre entier'), () => tr('Avec elle, cette fois. Six pieds, et c\'est de moi qu\'il parle.')],
+  };
+  const foot = () => { const K = LESSONS.chant.verses[L.verse]; return K.lines[L.line].foot; };
   const BRINGS = {
     tisser: () => tr('La frange revient sur le bouclier. Son porteur survit à la foudre, et sa main ne tremble plus.'), reflet: () => tr('La peau revient sur le bouclier. Le trajet de l\'éclair renvoyé sera dessiné.'),
     meduse: () => tr('Le bouclier renverra la foudre de n\'importe où sur la route, et l\'éclair pétrifiera ceux qu\'il survole.'),
   };
   /* What is known, then what the game invents. Sources: docs/20. */
   const SHEET = {
-    tisser: [() => tr('Chez Euripide, la Terre enfante la Gorgone à Phlégra, pour aider ses fils les Géants. Athéna la tue et porte sa peau, hérissée de vipères. L\'Iliade parle plutôt de cent franges d\'or bien tressées.'), () => tr('Le fil d\'or entre les têtes. Et la plupart des auteurs racontent une autre Gorgone, Méduse, tuée par Persée. Les deux histoires ne vont pas ensemble : le jeu garde les deux.')],
-    reflet: [() => tr('Callimaque raconte que Zeus dormait dans un berceau d\'or et buvait le lait de la chèvre Amalthée. Les Courètes dansaient en frappant leurs armes, pour que Cronos entende les boucliers et non l\'enfant. Un auteur tardif dit que Zeus tailla l\'Égide dans la peau de la chèvre.'), () => tr('Les bêlements qu\'il faut laisser passer, et l\'oreille de Cronos à la porte de la grotte. Personne ne dit non plus combien de nuits cela dura.')],
+    tisser: [() => tr('Dans l\'Iliade, l\'Égide porte cent franges d\'or, toutes bien tressées, et chacune vaut cent bœufs. Euripide la dit garnie de vipères. Hérodote pense aux franges de cuir des femmes de Libye, dont la peau de chèvre est teinte en rouge avec une plante, la garance.'), () => tr('Les vipères que l\'or endort, les anneaux, et le prix qui baisse. Aucun texte ne mêle l\'or, le cuir et les serpents dans une même frange.')],
+    reflet: [() => tr('Euripide fait naître le tambour de peau en Crète, dans la grotte des Courètes, là où Zeus vint au monde. Hygin raconte que Zeus porta la peau de la chèvre à la guerre, la mit elle-même parmi les étoiles, puis donna l\'Égide à Athéna. Les rythmes sont ceux de la poésie grecque, qui compte des syllabes longues et brèves. Le dernier est un vers de l\'Iliade (chant II, vers 447) : « tenant l\'Égide précieuse, sans vieillesse et sans mort ».'), () => tr('Le tambour fait de l\'Égide elle-même, et les bêlements. Le centre et le bord sont notre façon d\'écrire les longues et les brèves : les Grecs les chantaient.')],
     meduse: [() => tr('Persée regardait Méduse dans un bouclier de bronze, et Athéna guidait sa main. La déesse plaça ensuite la tête au milieu de son bouclier. C\'est un livre attribué à Apollodore qui le dit. Ovide ajoute que le chemin était bordé d\'hommes changés en pierre.'), () => tr('Méduse est réveillée, et c\'est elle qui vient à vous. Dans le récit, elle dort.')],
     fuse: [() => tr('Dans l\'Iliade, l\'Égide a des franges, porte la tête de la Gorgone, et même la foudre de Zeus n\'en vient pas à bout.'), () => tr('Les trois morceaux, et leur réunion. Les auteurs ne sont pas d\'accord sur qui a fait l\'Égide : Héphaïstos, Zeus ou une déesse. Aucun ne dit qu\'elle ait été cassée.')],
   };
   const line = (d, w) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w || 2}" stroke-linecap="round" stroke-linejoin="round"/>`, svg = (s) => `<svg viewBox="0 0 24 24" aria-hidden="true">${s}</svg>`;
-  const ICON = { interdit: line('M12 3a9 9 0 1 0 .01 0zM5.800 5.800l12.400 12.400', 3), tourner: line('M12 5c5 0 9 2 9 5s-4 5-9 5M8 14.900C5 14.200 3 12.500 3 10c0-3 4-5 9-5M14.500 12L11.500 15l3 3', 2), glisser: line('M8 7l-5 5 5 5M16 7l5 5-5 5M4 12h16', 2.4), frapper: line('M10 4a8 8 0 1 0 .1 0zM10 9a3 3 0 1 0 .1 0zM19 3l2-1M20 8h2.500M19 13l2 1', 2.2), oreille: line('M7 10a5.500 5.500 0 1 1 11 0c0 4-4 4-4 8a3 3 0 0 1-5.500 1.500M10 10a2.500 2.500 0 1 1 4 2'), lock: line('M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3'), done: line('M4 13l5 5L20 6', 3) };
+  const ICON = { boeuf: line('M6 9C3 9 2.500 6 3.500 3.500 5 6.500 7 7 9 7.200h6c2-.2 4-.7 5.500-3.700C21.500 6 21 9 18 9M7 8.500c0 5 1 7 2.500 9.500 1 2 4 2 5 0C16 15.500 17 13.500 17 8.500M10 18.500h.1M14 18.500h.1M9.500 12h.1M14.500 12h.1', 2), conseil: line('M4 5h16v11h-8l-4 4v-4H4zM9 10.500h.1M12 10.500h.1M15 10.500h.1', 2.2), refaire: line('M5 12a7 7 0 1 1 2.500 5.400M5 19v-5h5', 2.4), interdit: line('M12 3a9 9 0 1 0 .01 0zM5.800 5.800l12.400 12.400', 3), tourner: line('M12 5c5 0 9 2 9 5s-4 5-9 5M8 14.900C5 14.200 3 12.500 3 10c0-3 4-5 9-5M14.500 12L11.500 15l3 3', 2), glisser: line('M8 7l-5 5 5 5M16 7l5 5-5 5M4 12h16', 2.4), frapper: line('M10 4a8 8 0 1 0 .1 0zM10 9a3 3 0 1 0 .1 0zM19 3l2-1M20 8h2.500M19 13l2 1', 2.2), centre: line('M12 3a9 9 0 1 0 .01 0z', 1.6) + '<circle cx="12" cy="12" r="4.6" fill="currentColor"/>', bord: line('M12 4.400a7.600 7.600 0 1 0 .01 0z', 4) + line('M12 9.500a2.500 2.500 0 1 0 .01 0z', 1.4), fendue: line('M12 3.500a8.500 8.500 0 1 0 .01 0zM12.500 3.500l-2.500 5 4 3.500-3 3.500 1 5', 1.9), lock: line('M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3'), done: line('M4 13l5 5L20 6', 3) };
 
   /* --- State --- */
   const HASTE = { read: 30, glide: 0.4, ahead: 7, wait: 1.2, cross: 3.4, huh: 2.4, scold: 11, back: 2.8 }, FUSE = { pull: 4.2, all: 7.6 };   // read: s before she takes offence, even at someone who listens ; glide: lines a second at which her text rolls by itself ; ahead: lines beyond that after which one reads too fast ; wait: s before it rolls again under a hand that has moved it ; the others: s each of her lines stays
-  let at = '', phase = '', L = null, resumed = true, pageEl = null, was = false, shown = '', mood = '', since = 0;   // at: the piece one is with, '' in the hall ; phase: '' the hall, tale, intro, play, sheet, fuse, whole ; mood: where her story is ; since: s since then
+  let endless = false, at = '', phase = '', L = null, resumed = true, pageEl = null, was = false, shown = '', mood = '', since = 0;   // at: the piece one is with, '' in the hall ; phase: '' the hall, tale, intro, play, sheet, score, fuse, whole ; endless: fringes without end, once the piece is won ; mood: where her story is ; since: s since then
   const here = () => typeof MFUI !== 'undefined' && MFUI.mode === 'pronaia', playing = () => here() && phase === 'play' && resumed && !lunge && L && !L.done, led = () => playing() && at !== 'reflet', rng = () => Math.random();
-  function hall() { lunge = null; at = ''; L = null; hand = null; resumed = true; if (!MFQuests.marked(QUEST, 'tale')) { phase = 'tale'; feel('read'); } else if (!nextOne() && !whole()) fuse(); else phase = whole() ? 'whole' : ''; }
+  const single = () => phase === 'intro' || phase === 'sheet' || phase === 'score';   // a piece alone, that turns under the hand
+  function hall() { endless = false; lunge = null; at = ''; L = null; hand = null; resumed = true; if (!MFQuests.marked(QUEST, 'tale')) { phase = 'tale'; feel('read'); } else if (!nextOne() && !whole()) fuse(); else phase = whole() ? 'whole' : ''; }
   function feel(m) { mood = m; since = 0; if (m === 'cross') Sound.thunder(); else if (m === 'gift') { MFQuests.mark(QUEST, 'tale'); Sound.quest('open'); } }
   function haste() { if (phase === 'tale' && mood === 'read') feel('cross'); }
   function fuse() { at = ''; L = null; phase = 'fuse'; since = 0; lit = false; Sound.quest('open'); }
-  function begin() { lunge = null; L = startLesson(RULE[at], rng); phase = 'play'; resumed = true; }
+  function begin() { lunge = null; place = -1; grab = false; L = startLesson(endless ? 'frange' : RULE[at], rng); phase = 'play'; resumed = true; }
   /* Alpha: a click on the words of Athena (QuickQuests, js/quests.js). */
-  function quick() { if (!ALPHA.quickQuests || phase !== 'intro' && phase !== 'play') return; if (!L) begin(); lunge = null; hand = null; resumed = true; endLesson(L); finish(); }
-  function finish() { phase = 'sheet'; Sound.quest(MFQuests.learn(QUEST, at) ? 'won' : 'open'); }
+  function quick() { if (!ALPHA.quickQuests || endless || phase !== 'intro' && phase !== 'play') return; if (!L) begin(); lunge = null; hand = null; resumed = true; endLesson(L); finish(); }
+  function finish() { if (endless) { phase = 'score'; best = MFQuests.beat(QUEST, 'franges', L.row); Sound.quest(best ? 'won' : 'open'); return; } phase = 'sheet'; Sound.quest(MFQuests.learn(QUEST, at) ? 'won' : 'open'); }
 
   /* --- The page --- */
   const btn = (act, inner, cls, more) => `<button type="button" data-act="tem" data-id="${act}"${cls ? ` class="${cls}"` : ''}${more || ''}>${inner}</button>`, main = (act, text) => btn(act, esc(text), 'mfm-play');
@@ -123,13 +162,22 @@ const Athena3D = (function () {
     if (phase) return '';
     return ids().map((id) => { const ok = learnt(id), can = open(id), why = can ? NAME[id]() : fill(tr('Après « {0} »'), PIECE[ids()[ids().indexOf(id) - 1]]()); return btn('go:' + id, `<b>${esc(PIECE[id]())}</b><small>${ok ? svg(ICON.done) : can ? '' : svg(ICON.lock)}${esc(tie(why))}</small>`, 'mta-piece' + (ok ? ' is-done' : can ? ' is-next' : ''), ` data-spot="${id}"${can ? '' : ' disabled'}`); }).join('');
   }
+  /* The fringe: what it is worth, how many crossings the shortest way still has, advice, and hanging it again. */
+  function fringe(K) {
+    const n = L.knots.length, tool = (id, icon, text, off) => btn(id, svg(ICON[icon]), 'mta-tool', ` aria-label="${esc(text)}" title="${esc(text)}"${off ? ' disabled' : ''}`), few = fill(tr('Croisements : {0}. Au plus court : {1}.'), n, L.par);
+    const head = `<div class="mta-worth${L.oxen < 4 ? ' is-low' : ''}" role="img" aria-label="${esc(fill(tr('{0} bœufs.'), L.oxen * 10))}">${svg(ICON.boeuf)}<b>${L.oxen * 10}</b></div><div class="mta-knots" role="img" aria-label="${esc(few)}" title="${esc(few)}">${Array.from({ length: Math.max(n, L.par) }, (_, i) => `<i class="${i >= L.par ? 'is-over' : i < n ? 'is-on' : ''}"></i>`).join('')}</div>`;
+    const told = endless ? `<p class="mta-count">${esc(fill(tr('Franges : {0}'), L.row + (L.tied ? 1 : 0)))} · ${esc(fill(tr('Record : {0}'), MFQuests.top(QUEST, 'franges')))}</p>` : pips(L.row + (L.tied ? 1 : 0), K.rows.length);
+    if (L.tied && !endless) return told + main('next', L.row + 1 < K.rows.length ? tr('Frange suivante') : tr('Finir la frange')) + (L.oxen < K.herd ? btn('redo', esc(tr('La refaire pour cent bœufs')), 'mtp-later') : '');
+    return told + `<div class="mta-fringe">${head}${tool('tip', 'conseil', tr('Demander conseil à Athéna (dix bœufs)'), !!L.tip || L.tied || L.ruin > 0)}${endless ? '' : tool('redo', 'refaire', tr('Recommencer cette frange'), L.ruin > 0 || !n && L.oxen === K.herd)}</div>`;
+  }
   function board() {
-    const K = LESSONS[RULE[at]]; if (at === 'tisser') return pips(L.row, K.rows.length) + slider(tr('Glissez pour passer le fil'));
+    const K = LESSONS[L.id]; if (at === 'tisser') return fringe(K);
     if (at === 'meduse') return '<div class="mtp-bar"><b></b></div>' + (L.near ? '' : slider(tr('Glissez pour la ramener au milieu')));
-    const ears = fill(tr('Cronos a dressé l\'oreille : {0} sur {1}'), L.heard, K.ears); return `<div class="mta-night">${pips(L.round, K.rounds.length)}<div class="mta-ears" role="img" aria-label="${esc(ears)}" title="${esc(ears)}">${Array.from({ length: K.ears }, (_, i) => `<i${i < L.heard ? ' class="is-on"' : ''}>${svg(ICON.oreille)}</i>`).join('')}</div></div>` + btn('strike', svg(ICON.frapper) + `<span>${esc(tr('Frapper'))}</span>`, 'mfm-play mtp-round mta-strike');
+    const loose = fill(tr('Phrases ratées : {0} sur {1}'), L.faults, K.faults), hit = (id, icon, t) => btn('strike:' + id, svg(ICON[icon]) + `<span>${esc(t)}</span>`, 'mfm-play mta-hit');
+    return `<div class="mta-night">${pips(L.verse, K.verses.length)}<div class="mta-loose" role="img" aria-label="${esc(loose)}" title="${esc(loose)}">${Array.from({ length: K.faults }, (_, i) => `<i${i < L.faults ? ' class="is-on"' : ''}>${svg(ICON.fendue)}</i>`).join('')}</div></div>` + (L.idle ? '' : `<p class="mta-foot"><b>${esc(FOOT[foot()][0]())}</b><span aria-hidden="true">${K.verses[L.verse].lines[L.line].beat.replace(/-/g, '—').replace(/u/g, '∪')}</span></p>`) + `<div class="mta-hits">${hit('doum', 'centre', tr('Centre'))}${hit('tac', 'bord', tr('Bord'))}</div><p class="mta-keys">${esc(tr('À la souris : clic gauche au centre, clic droit au bord. Au clavier : flèches gauche et droite.'))}</p>`;
   }
   function trialButton() { const l = trialsOf(SKY), i = l.findIndex((D) => D.id === QUESTS[QUEST].trial); return MFCollection.trialOpen(SKY, i) ? `<button type="button" class="mfm-play" data-act="trial" data-id="${SKY}.${i}">${esc(tr('Défier Zeus'))}</button>` : ''; }
-  const says = () => { const s = L.word && WORD[at][L.word.k]; return s ? s(L.word) : PLAY[at](); };
+  const says = () => { const s = L.word && WORD[at][L.word.k]; return s ? s(L.word) : PLAY[at](); };   // in the song, a line done well has nothing to say but the next one
   function panel() {
     const head = (t) => `<header><img src="assets/ui/menus/athena.jpg" alt="" draggable="false"><div><small>${esc(tr('Athéna'))}</small><h2>${esc(t)}</h2></div></header>`, say = (t, id) => QuickQuests.say(esc(tie(t)), id), sheet = (id) => `<h3>${esc(tr('Ce que l\'on sait'))}</h3><p>${esc(SHEET[id][0]())}</p><h3>${esc(tr('Ce que le jeu invente'))}</h3><p>${esc(SHEET[id][1]())}</p>`;
     if (phase === 'tale') {
@@ -140,40 +188,47 @@ const Athena3D = (function () {
     if (!ready || phase === 'fuse') return '';   // not ready: where she is in her story is known only once the hall is open
     if (phase === 'whole') return head(tr('L\'Égide d\'Athéna')) + say(tr('La voici entière. Elle est à moi, je vous la prête. Allez rendre sa foudre à mon père.')) + `<div class="mtp-sheet">${sheet('fuse')}</div>` + trialButton() + `<div class="mta-again"><small>${esc(tr('Revivre un mythe'))}</small>${ids().map((id) => btn('go:' + id, svg(Ronde3D.ICON[id]), '', ` aria-label="${esc(NAME[id]())}" title="${esc(NAME[id]())}"`)).join('')}</div>`;
     if (!at) { const n = nextOne(); return head(fill(tr('{0} morceaux sur {1}'), ids().filter(learnt).length, ids().length)) + say(n === 'tisser' ? tr('Commençons par la frange. Ce n\'est pas l\'ordre des événements, c\'est celui où ils me reviennent.') : n === 'reflet' ? tr('La frange se souvient. Voyons la peau de la chèvre. Elle a connu mon père avant tout le monde.') : tr('Il ne reste que la tête. Ne la regardez pas dans les yeux. Pas encore.'), 'go:' + n) + main('go:' + n, NAME[n]()); }
-    if (phase === 'intro') return head(NAME[at]()) + say(INTRO[at](), 'quick') + main('begin', tr('Commencer'));
-    if (phase === 'sheet') return head(tr('Le morceau se souvient')) + QuickQuests.sheet() + `<h3>${esc(tr('Face à Zeus'))}</h3><p>${esc(BRINGS[at]() + ' ' + fill(tr('Et {0} or de plus au départ.'), FEATS.renvoi.gold))}</p>${sheet(at)}</div>` + main('hall', !nextOne() && !whole() ? tr('Réunir les trois morceaux') : tr('Continuer'));
+    const more = at === 'tisser' && learnt(at) ? btn('endless', esc(tr('Tresser sans fin')) + (MFQuests.top(QUEST, 'franges') ? ` <small>${esc(fill(tr('Record : {0}'), MFQuests.top(QUEST, 'franges')))}</small>` : ''), 'mtp-later') : '';
+    if (phase === 'intro') return head(NAME[at]()) + say(INTRO[at](), 'quick') + main('begin', tr('Commencer')) + more;
+    if (phase === 'score') return head(fill(tr('Franges : {0}'), L.row)) + say(VERDICT.find(([n]) => L.row >= n)[1]()) + `<p class="mta-count">${esc(best ? tr('C\'est votre nouveau record.') : fill(tr('Record : {0}'), MFQuests.top(QUEST, 'franges')))}</p>` + main('endless', tr('Encore une')) + btn('hall', esc(tr('Continuer')), 'mtp-later');
+    if (phase === 'sheet') return head(tr('Le morceau se souvient')) + QuickQuests.sheet() + `<h3>${esc(tr('Face à Zeus'))}</h3><p>${esc(BRINGS[at]() + ' ' + fill(tr('Et {0} or de plus au départ.'), FEATS.renvoi.gold))}</p>${sheet(at)}</div>` + main('hall', !nextOne() && !whole() ? tr('Réunir les trois morceaux') : tr('Continuer')) + more;
     if (!resumed) return head(NAME[at]()) + say(says(), 'quick') + main('again', tr('Recommencer'));
-    return head(NAME[at]()) + say(says(), 'quick') + (L.done ? '' : board());
+    if (L.done && at === 'reflet') return head(tr('Capella, la petite chèvre')) + say(says(), 'quick') + main('sky', tr('Continuer'));
+    return head(NAME[at]()) + say(says(), endless || at === 'tisser' && L.tied ? '' : 'quick') + (L.done ? '' : board());
   }
-  const sig = () => [at, phase, resumed, mood, MFI18N.getLang(), MFQuests.count(QUEST), whole(), L ? [L.word && L.word.k === 'covered' ? 'c' : L.word && L.word.n, L.row, L.round, L.heard, L.near, L.done].join() : ''].join('|');
+  const sig = () => [at, phase, resumed, mood, MFI18N.getLang(), MFQuests.count(QUEST), whole(), L ? [L.word && L.word.n, L.row, L.verse, L.line, L.idle, L.faults, L.near, L.done].concat(L.knots ? [L.knots.length, L.oxen, L.tied, L.ruin > 0, !!L.tip] : []).join() : ''].join('|');
   function render() {
     if (!pageEl) return; shown = sig(); const f = document.activeElement, id = f && pageEl.contains(f) ? f.dataset.id || f.className : '', where = at + phase + mood, hold = pageEl.querySelector('.mtp-spots'), s = spots(), p = pageEl.querySelector('.mtp-panel');
     p.innerHTML = panel(); p.hidden = !ready || phase === 'fuse'; if (hold.dataset.s !== s) { hold.innerHTML = s; hold.dataset.s = s; } pageEl.dataset.at = at || 'cour'; pageEl.dataset.phase = phase || 'hall'; pageEl.dataset.mood = phase === 'tale' ? mood : '';
     if (id) { const b = [...pageEl.querySelectorAll('[data-act], .mtp-hand')].find((e) => (e.dataset.id || e.className) === id && !e.disabled) || (where !== render.last && pageEl.querySelector('.mtp-hand, .mtp-panel .mfm-play')); if (b) b.focus({ preventScroll: true }); }
     render.last = where; free = null;
   }
-  const page = () => `<div class="mtp is-pronaia" data-at="cour"><div class="mtp-cover"><img src="${HALL}" alt="" draggable="false"></div><div class="mtp-spots"></div><div class="mta-flash" aria-hidden="true"></div><div class="mta-turn" aria-hidden="true">${svg(ICON.tourner)}</div><header class="mfm-head">${MFMenu.nav()}<h1>${esc(tr('Le temple d\'Athéna'))}</h1></header><section class="mtp-panel"></section></div>`;
+  const page = () => `<div class="mtp is-pronaia" data-at="cour"><div class="mtp-cover"><img src="${HALL}" alt="" draggable="false"></div><div class="mtp-spots"></div><div class="mta-flash" aria-hidden="true"></div><div class="mta-price" aria-hidden="true"></div><div class="mta-turn" aria-hidden="true">${svg(ICON.tourner)}</div><header class="mfm-head">${MFMenu.nav()}<h1>${esc(tr('Le temple d\'Athéna'))}</h1></header><section class="mtp-panel"></section></div>`;
   function painted(stage) { pageEl = stage.querySelector('.mtp'); if (ready) pageEl.classList.add('is-ready'); render(); }
   function act(cmd) {
     if (!ready) return; const [name, id] = cmd.split(':');
-    if (name === 'strike') { if (playing()) blow(); return; }
-    if (name === 'sorry') feel('back'); else if (name === 'go') { if (!open(id)) return; at = id; phase = 'intro'; L = null; resumed = true; } else if (name === 'begin') begin(); else if (name === 'hall' || name === 'court') hall(); else if (name === 'quick') quick(); else if (name === 'again') resumed = true; else return;
+    if (name === 'strike') { if (playing()) blow(id); return; }
+    if (name === 'tip' || name === 'redo' || name === 'next') { if (playing() && at === 'tisser') { place = -1; grab = false; hand = null; if (actLesson(L, name) && name !== 'tip') Sound.select(); render(); } return; }
+    if (name === 'sorry') feel('back'); else if (name === 'go') { if (!open(id)) return; at = id; phase = 'intro'; L = null; resumed = true; } else if (name === 'begin') { endless = false; begin(); } else if (name === 'endless') { if (at !== 'tisser' || !learnt(at)) return; endless = true; begin(); } else if (name === 'hall' || name === 'court') hall(); else if (name === 'quick') quick(); else if (name === 'sky') { if (phase !== 'play' || !L || !L.done) return; finish(); render(); return; } else if (name === 'again') resumed = true; else return;
     if (phase !== 'fuse' && name !== 'quick') Sound.select(); render();
   }
   function back() { Sound.select(); if (at) { hall(); render(); } else MFUI.mode = 'delphes'; }
   function heard(k) {
-    if (at === 'meduse' && (k === 'mark' || k === 'near')) { Sound.quest('ecailles'); beat.hiss = 4; if (k === 'mark') { beat.dark = 1.5; Sound.quest('torche'); } } else if (k === 'row' || k === 'mark' || k === 'asleep') Sound.quest('give'); else if (k === 'near') Sound.quest('open'); else if (k === 'covered') { /* the shield has rung already */ } else if (k === 'stone') caught(); else { Sound.error(); if (k === 'snag') hand = null; }
+    if (at === 'tisser') { if (k === 'tied') { Sound.quest(L.oxen >= 10 ? 'fused' : 'give'); price(); } else if (k === 'ruin') Sound.error(); else if (k === 'tip') Sound.quest('open', null, 0.5); else if (k === 'nap') Sound.quest('ecailles', null, 0.6); return; }
+    if (at === 'reflet') { sung(k); return; }
+    if (at === 'meduse' && (k === 'mark' || k === 'near')) { Sound.quest('ecailles'); beat.hiss = 4; if (k === 'mark') { beat.dark = 1.5; Sound.quest('torche'); } } else if (k === 'row' || k === 'mark') Sound.quest('give'); else if (k === 'near') Sound.quest('open'); else if (k === 'stone') caught(); else Sound.error();
   }
 
-  /* --- The hand of the player, anywhere on the page: the thread, the reflection, the shield to strike --- */
-  let hand = null, held = null, calm = 0, keys = {};
+  /* --- The hand of the player, anywhere on the page: the strand, the reflection, the drum --- */
+  let place = -1, grab = false, best = false;   // the fringe, with the keyboard: the strand one is on, and whether it is held ; best: the last score is a record
+  let hand = null, calm = 0, keys = {}; const held = new Set();
   window.addEventListener('click', (e) => { if (e.timeStamp < calm && e.detail) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);   // the trial may end under the finger: lifting it presses nothing
   /* « Continue », pressed while she speaks: the menu does nothing with a button that is off, so the refusal is shown here. */
   window.addEventListener('click', (e) => { const b = here() && e.target.closest && e.target.closest('.mta-wait'); if (!b) return; b.classList.remove('is-no'); void b.offsetWidth; b.classList.add('is-no'); clearTimeout(b.no); b.no = setTimeout(() => b.classList.remove('is-no'), 2200); Sound.error(); });
   const flat = (v) => { const p = v.project(cam); return [(p.x + 1) / 2 * window.innerWidth, (1 - p.y) / 2 * window.innerHeight]; }, lead = (x, y) => actLesson(L, 'lead', x + ',' + y);
   /* What floats alone, the Aegis or one of its pieces, turns under the hand, all around ; it goes on for a moment when let go, and stays where it was left. */
   const spin = { of: '', y: 0, x: 0, vy: 0, vx: 0, used: false }; let grip = null;
-  const alone = () => (!here() || !ready ? '' : phase === 'whole' ? 'egide' : phase === 'intro' || phase === 'sheet' ? at : '');
+  const alone = () => (!here() || !ready ? '' : phase === 'whole' ? 'egide' : single() ? at : '');
   function twist(a, b) { spin.y += a; const x = Math.max(-1.25, Math.min(1.25, spin.x + b)); if (x === spin.x) spin.vx = 0; spin.x = x; }
   function spinning(dt) {
     const o = alone(); if (o !== spin.of) { Object.assign(spin, { of: o, y: 0, x: 0, vy: 0, vx: 0 }); grip = null; } if (!o) return; const k = (keys.ArrowRight || 0) - (keys.ArrowLeft || 0); if (k) { spin.vy = k * 2.4; spin.used = true; }
@@ -183,27 +238,38 @@ const Athena3D = (function () {
   window.addEventListener('pointerdown', (e) => { if (!alone() || grip || e.button > 0 || !e.target.closest || !e.target.closest('.mtp.is-pronaia') || e.target.closest('.mfm-head, .mtp-panel, [data-act]')) return; grip = { id: e.pointerId, x: e.clientX, y: e.clientY, dy: 0, dx: 0 }; pageEl.dataset.grip = '1'; e.preventDefault(); });
   window.addEventListener('pointermove', (e) => { if (!grip || grip.id !== e.pointerId) return; const R = room(), k = 4.4 / Math.min(R.w, R.h), a = (e.clientX - grip.x) * k, b = (e.clientY - grip.y) * k; grip.x = e.clientX; grip.y = e.clientY; grip.dy += a; grip.dx += b; twist(a, b); spin.used = true; });
   for (const n of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(n, (e) => { if (grip && (n === 'blur' || grip.id === e.pointerId)) grip = null; if (!grip && pageEl) delete pageEl.dataset.grip; });
-  function blow() { const r = actLesson(L, 'strike'); if (!r) return; rung = 1; Sound.quest('gong'); }
+  /* The middle of the drum or its edge, for a point of the page ; the right button of a mouse always strikes the edge. */
+  const zone = (e) => { if (e.button === 2) return 'tac'; const c = flat(song.localToWorld(V3(0, 0, 0.03))), q = flat(song.localToWorld(V3(DRUM.rim, 0, 0.03))); return Math.hypot(e.clientX - c[0], e.clientY - c[1]) <= 1.08 * Math.abs(q[0] - c[0]) ? 'doum' : 'tac'; };
+  /* A strand follows the hand, and passes over its neighbour as soon as it is more than half way ; it goes on from there without being let go. */
+  function drag(x) {
+    const w = weave.gap(L.s.length); let d = (x - hand.x) / hand.px; while (Math.abs(d) > w * 0.6) { const dir = Math.sign(d), r = actLesson(L, 'cross', hand.slot + ',' + dir); if (r === 'bite') bitten(); if (r === '') break; if (r !== 'knot') { hand = null; return; } hand.slot += dir; hand.x += dir * w * hand.px; d -= dir * w; }
+    const edge = hand.slot === 0 && d < 0 || hand.slot === L.s.length - 1 && d > 0; hand.pull = Math.max(-w * 0.6, Math.min(w * 0.6, d)) * (edge ? 0.25 : 1);
+  }
+  function bitten() { Sound.quest('mord'); }
+  /* The keyboard: left and right choose a strand, down or space takes it, then left and right pass it over ; up or space lets it go. */
+  function strand(key) {
+    if (L.tied || L.ruin > 0) return; const dir = key === 'ArrowLeft' ? -1 : key === 'ArrowRight' ? 1 : 0; if (!dir) { if (place < 0) place = 0; else grab = key === ' ' ? !grab : key === 'ArrowDown'; return; }
+    if (!grab) { place = place < 0 ? (dir > 0 ? 0 : L.s.length - 1) : Math.max(0, Math.min(L.s.length - 1, place + dir)); return; } const r = actLesson(L, 'cross', place + ',' + dir); if (r === 'bite') bitten(); if (r === 'knot') place += dir; else if (r) grab = false;
+  }
   let press = null;   // the finger is on a button or on her words: they stay where they are until it is lifted
   window.addEventListener('pointerdown', (e) => {
-    if (!playing() || hand || e.button > 0 || !e.target.closest || e.target.closest('.mfm-head')) return;
-    const b = e.target.closest('[data-act]'); if (b && b.dataset.id !== 'strike') { press = e.pointerId; return; } if (at === 'reflet') { held = e.pointerId; blow(); return; } if (b) return; held = e.pointerId; hand = { id: e.pointerId, x: e.clientX, y: e.clientY };
-    if (at === 'tisser') { const a = flat(thread(0, 0)), b = flat(thread(1, 1)); Object.assign(hand, { w: b[0] - a[0], h: a[1] - b[1], bx: L.x, by: L.y }); } else { const a = flat(mirrorAt(0)), b = flat(mirrorAt(1)); Object.assign(hand, { w: Math.max(30, Math.hypot(b[0] - a[0], b[1] - a[1])), bx: L.tx, by: L.ty }); }
+    if (!playing() || hand || e.button > 0 && !(at === 'reflet' && e.button === 2) || !e.target.closest || e.target.closest('.mfm-head')) return;
+    const b = e.target.closest('[data-act]'); if (b && !/^strike/.test(b.dataset.id)) { press = e.pointerId; return; } if (at === 'reflet') { held.add(e.pointerId); blow(b ? b.dataset.id.split(':')[1] : zone(e)); return; } if (b) return; held.add(e.pointerId); hand = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    if (at === 'tisser') { const o = flat(V3(0, weave.group.position.y, 0)), px = flat(V3(1, 0, 0))[0] - flat(V3(0, 0, 0))[0], slot = e.target.closest('.mtp-panel') || L.tied || L.ruin > 0 ? -1 : weave.pick(L, (e.clientX - o[0]) / px, (o[1] - e.clientY) / px); if (slot < 0) { hand = null; return; } Object.assign(hand, { slot: slot, px: px, pull: 0 }); place = -1; grab = false; } else { const a = flat(mirrorAt(0)), b = flat(mirrorAt(1)); Object.assign(hand, { w: Math.max(30, Math.hypot(b[0] - a[0], b[1] - a[1])), bx: L.tx, by: L.ty }); }
   });
   window.addEventListener('pointermove', (e) => {
-    if (!hand || hand.id !== e.pointerId || !led()) return; const dx = (e.clientX - hand.x) / hand.w; if (at === 'meduse') { lead(hand.bx - dx, hand.by + (e.clientY - hand.y) / hand.w); return; }
-    let x = hand.bx + dx; if (x < L.x) { hand.bx = L.x; hand.x = e.clientX; x = L.x; } let y = hand.by - (e.clientY - hand.y) / hand.h; if (Math.abs(y) > 1) { y = hand.by = Math.sign(y); hand.y = e.clientY; } lead(x, y);
+    if (!hand || hand.id !== e.pointerId || !led()) return; if (at === 'tisser') { drag(e.clientX); return; } const dx = (e.clientX - hand.x) / hand.w; if (at === 'meduse') lead(hand.bx - dx, hand.by + (e.clientY - hand.y) / hand.w);
   });
-  for (const n of ['pointerup', 'pointercancel']) window.addEventListener(n, (e) => { if (press === e.pointerId) press = null; if (held === e.pointerId) { held = null; calm = e.timeStamp + 350; } if (!hand || hand.id !== e.pointerId) return; hand = null; if (n === 'pointerup' && at === 'meduse' && led()) actLesson(L, 'strike'); if (at === 'tisser' && led()) lead(L.x, L.y); });
-  window.addEventListener('blur', () => { hand = press = null; keys = {}; }); window.addEventListener('contextmenu', (e) => { if (hand) e.preventDefault(); });
-  window.addEventListener('keydown', (e) => { if (alone() && /^Arrow(Left|Right)$/.test(e.key)) { keys[e.key] = 1; e.preventDefault(); return; } if (!playing()) return; if (e.key === ' ' && at !== 'tisser') { e.preventDefault(); if (e.repeat) return; if (at === 'reflet') blow(); else actLesson(L, 'strike'); } else if (led() && /^Arrow/.test(e.key)) { keys[e.key] = 1; e.preventDefault(); } }); window.addEventListener('keyup', (e) => { delete keys[e.key]; if (e.key === ' ' && here() && phase === 'play') e.preventDefault(); });
-  function typed(dt) { const x = (keys.ArrowRight || 0) - (keys.ArrowLeft || 0), y = (keys.ArrowUp || 0) - (keys.ArrowDown || 0); if (!x && !y || !led()) return; if (at === 'tisser') lead(L.x + Math.max(0, x) * 0.05, L.y + y * 4.8 * dt); else lead(L.tx - x * 2.6 * dt, L.ty - y * 2.6 * dt); }
+  for (const n of ['pointerup', 'pointercancel']) window.addEventListener(n, (e) => { if (press === e.pointerId) press = null; if (held.delete(e.pointerId)) calm = e.timeStamp + 350; if (!hand || hand.id !== e.pointerId) return; hand = null; if (n === 'pointerup' && at === 'meduse' && led()) actLesson(L, 'strike'); });
+  window.addEventListener('blur', () => { hand = press = null; keys = {}; }); window.addEventListener('contextmenu', (e) => { if (hand) e.preventDefault(); if (here() && at === 'reflet' && phase === 'play' && !(e.target.closest && e.target.closest('dialog'))) { e.preventDefault(); e.stopPropagation(); } }, true);   // on the drum a right click is a blow: the menu must not take it for "back"
+  const STROKE = { ' ': 'doum', ArrowLeft: 'doum', ArrowRight: 'tac' };
+  window.addEventListener('keydown', (e) => { if (alone() && /^Arrow(Left|Right)$/.test(e.key)) { keys[e.key] = 1; e.preventDefault(); return; } if (!playing()) return; if (at === 'reflet') { const s = STROKE[e.key]; if (s) { e.preventDefault(); if (!e.repeat) blow(s); } return; } if (at === 'tisser') { if (/^Arrow/.test(e.key) || e.key === ' ' && !(e.target.closest && e.target.closest('button, [role="button"]'))) { e.preventDefault(); if (!e.repeat) strand(e.key); } return; } if (e.key === ' ') { e.preventDefault(); if (e.repeat) return; actLesson(L, 'strike'); } else if (led() && /^Arrow/.test(e.key)) { keys[e.key] = 1; e.preventDefault(); } }); window.addEventListener('keyup', (e) => { delete keys[e.key]; if (e.key === ' ' && here() && phase === 'play') e.preventDefault(); });
+  function typed(dt) { const x = (keys.ArrowRight || 0) - (keys.ArrowLeft || 0), y = (keys.ArrowUp || 0) - (keys.ArrowDown || 0); if (!x && !y || !led() || at === 'tisser') return; lead(L.tx - x * 2.6 * dt, L.ty - y * 2.6 * dt); }
 
   /* --- The scene: everything floats around the middle, in front of the picture --- */
-  const HALL = 'assets/ui/athena/salle.jpg', RING = 0.23, SIZE = { hall: [2.6, 1.5], tisser: [2.15, 1.5], reflet: [2.95, 1.5], meduse: [1.3, 1.25], fuse: [2, 1.5], whole: [1.5, 1.35], tale: [2.6, 1.5] };   // half sizes, across and up, of what must be seen ; RING: radius of the ring on the bronze, before its own scale
-  const WARP = { x0: -1.72, x1: 1.72, h: 0.92, rod: 1.32 }, thread = (x, y) => V3(WARP.x0 + (WARP.x1 - WARP.x0) * x, WARP.h * y, 0.1), CRY = { x0: -1.85, x1: 1.85, y: 0 }, SNAKE = 0.46;   // SNAKE: length of the body of the viper, before its own scale
+  const HALL = 'assets/ui/athena/salle.jpg', RING = 0.23, SIZE = { hall: [2.6, 1.5], tisser: [1.72, 1.90], reflet: [1.2, 1.42], meduse: [1.3, 1.25], fuse: [2, 1.5], whole: [1.5, 1.35], tale: [2.6, 1.5] };   // half sizes, across and up, of what must be seen ; RING: radius of the ring on the bronze, before its own scale
   const FAR = 15.4, NEAR = 1.3, MED = { k: 0.98, s: 0.226, eyes: 0.637, pace: 1.01 }, LUNGE = { leap: 0.14, at: 0.5, stone: 0.75, all: 1.65 };   // Medusa: how far she starts from the bronze, and where she stops ; MED: her scale, the scale of her head, how high her eyes are on the body, how fast her feet cover the ground at scale 1 ; LUNGE: s, when she is upon him, when he turns to stone, when it is over ; at: how near she comes
-  let S = null, cam = null, ready = false, asked = false, free = null, view = null, t = 0, back2 = null, veil = null, pieces = {}, aegis = null, halo = null, weave = null, night = null, glass = null, gorgon = null, target = null, eye = null, rung = 0, prick = 0, gone = 0, lit = false, den = null, skin = null, metal = null, heardCalls = new WeakSet(), hush = new Map();
+  let S = null, cam = null, ready = false, asked = false, free = null, view = null, t = 0, back2 = null, veil = null, pieces = {}, aegis = null, halo = null, weave = null, song = null, glass = null, gorgon = null, target = null, eye = null, prick = 0, gone = 0, lit = false, den = null, skin = null, metal = null;
   const box = V3();
   /* The matters of what floats: skin and wool, and gold that reflects the hall. */
   function polish(o) { o.traverse((m) => { if (m.isMesh) m.material = ownPicture(m) ? drawn(m.material.map) : /_or$/.test(m.name) ? metal : skin; }); return o; }
@@ -212,24 +278,17 @@ const Athena3D = (function () {
   function centred(lib, name, size, own) { const m = own || polish(Temple3D.take(lib, name)), g = new THREE.Group(), b = new THREE.Box3().setFromObject(m), c = b.getCenter(V3()), d = b.getSize(V3()), k = size / Math.max(d.x, d.y, d.z); m.position.sub(c).multiplyScalar(k); m.scale.multiplyScalar(k); g.body = new THREE.Group(); g.body.add(m); g.add(g.body); S.add(g); return g; }   // body: what turns ; the light behind it does not
   /* A model with a painted picture of its own. */
   function textured(gltf, name) { const o = gltf.scene.getObjectByName(name).clone(); o.traverse((m) => { if (!m.isMesh) return; ownPicture(m); m.material = drawn(m.material.map); m.frustumCulled = false; }); return o; }
-  /* A cry, a bleat: its word, painted. */
+  /* A bleat, a syllable, a name: painted. */
   function shout(text, ink, edge) { const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 256; c.height = 128; g.font = '400 84px ' + (getComputedStyle(pageEl || document.body).getPropertyValue('--title') || 'serif'); g.textAlign = 'center'; g.textBaseline = 'middle'; const k = Math.min(1, 226 / g.measureText(text).width); g.translate(128, 64); g.scale(k, k); g.lineJoin = 'round'; g.lineWidth = 16; g.strokeStyle = edge; g.strokeText(text, 0, 0); g.fillStyle = ink; g.fillText(text, 0, 0); return new THREE.CanvasTexture(c); }
-  function build(arms, finds, tools, medusa, mask, cave, men, picture) {
+  function build(arms, finds, tools, medusa, mask, cave, men, hide, titan, picture, plait) {
     S = new THREE.Scene(); cam = new THREE.PerspectiveCamera(32, 1, 0.3, 60); const sky = new THREE.HemisphereLight('#ffe9cf', '#6a4a52', 0.62), sun = new THREE.DirectionalLight('#ffe2b4', 0.72); sun.position.set(-3, 5, 7); const rim = new THREE.DirectionalLight('#8fa8ff', 0.3); rim.position.set(5, 1, -3); S.add(sky, sun, rim);
     const pm = new THREE.PMREMGenerator(renderer), env = pm.fromEquirectangular(picture).texture; pm.dispose(); const matter = (o) => new THREE.MeshStandardMaterial(Object.assign({ vertexColors: true, envMap: env, side: THREE.DoubleSide }, o)); skin = matter({ roughness: 0.62, metalness: 0, envMapIntensity: 0.55 }); metal = matter({ roughness: 0.32, metalness: 0.85, envMapIntensity: 1.9 });
     back2 = picture; back2.encoding = renderer.outputEncoding; back2.minFilter = THREE.LinearFilter; back2.generateMipmaps = false; S.background = back2; veil = new THREE.Mesh(new THREE.PlaneGeometry(60, 40), new THREE.MeshBasicMaterial({ color: '#140a1a', transparent: true, opacity: 0.2, depthWrite: false })); veil.position.z = -4; S.add(veil);
     pieces = { tisser: centred(finds, 'frange', 1.15), reflet: centred(finds, 'peau', 1.05), meduse: centred(null, '', 1.15, textured(mask[1], 'tete')) }; aegis = centred(arms, 'egide', 2.3);
     const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g2 = cv.getContext('2d'), gr = g2.createRadialGradient(64, 64, 4, 64, 64, 64); gr.addColorStop(0, 'rgba(255,240,200,1)'); gr.addColorStop(0.35, 'rgba(255,205,110,.5)'); gr.addColorStop(1, 'rgba(255,170,60,0)'); g2.fillStyle = gr; g2.fillRect(0, 0, 128, 128); const glow = new THREE.CanvasTexture(cv); light = () => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); m.position.z = -0.9; return m; };
     halo = light(); halo.scale.setScalar(6); S.add(halo); for (const id in pieces) { const h = light(); h.scale.setScalar(2.3); pieces[id].add(h); pieces[id].halo = h; }
-    // the golden thread, and the vipers above and below it
-    weave = new THREE.Group(); S.add(weave); const gold = new THREE.MeshLambertMaterial({ color: '#e0a83a', emissive: '#5a3400' }), fire = new THREE.MeshBasicMaterial({ color: '#ffe08a' });
-    for (const y of [-1, 1]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 3.9, 14), gold); r.rotation.z = Math.PI / 2; r.position.y = y * WARP.rod; weave.add(r); }
-    weave.snakes = Array.from({ length: 10 }, (_, i) => { const g = new THREE.Group(), a = Temple3D.take(tools, 'vipere'), b = Temple3D.take(tools, 'vipere2'); g.add(a, b); g.a = a; g.b = b; weave.add(g); return g; }); weave.wool = new THREE.Mesh(new THREE.BufferGeometry(), fire); weave.wool.frustumCulled = false; weave.ball = new THREE.Mesh(new THREE.SphereGeometry(0.06, 18, 14), fire); weave.add(weave.wool, weave.ball);
-    // the night of the Curetes: cradle, goat, shield, ear
-    night = new THREE.Group(); S.add(night); const put = (n, x, y, s, r) => { const g = new THREE.Group(); g.add(Temple3D.take(tools, n)); g.position.set(x, y, 0); g.scale.setScalar(s); g.rotation.y = r || 0; night.add(g); return g; };
-    night.cradle = new THREE.Group(); night.cradle.position.set(CRY.x0, 0, 0); night.add(night.cradle); night.wood = put('berceau', 0, 0, 0.92); night.calm = put('bebe', -0.12, 0.1, 1.15); night.cry = put('pleurs', -0.12, 0.1, 1.15); for (const g of [night.wood, night.calm, night.cry]) night.cradle.add(g); night.calm.position.z = night.cry.position.z = 0.22;
-    night.goat = put('chevre', CRY.x0 + 0.62, -1.12, 0.92, 0.5); night.ear = put('oreille', CRY.x1 + 0.12, 0, 1.05, -0.45); night.shield = new THREE.Group(); night.shield.add(polish(Temple3D.take(arms, 'bouclier'))); night.shield.scale.setScalar(1.12); night.add(night.shield); const hoop = () => { const m = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.012, 8, 64), new THREE.MeshBasicMaterial({ color: '#ffe08a', transparent: true })); night.add(m); return m; }; night.ring = hoop(); night.wave = hoop();
-    night.calls = Array.from({ length: 8 }, () => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false })); m.renderOrder = 5; night.add(m); return m; });
+    weave = Fringe3D.make(plait, polish, glow); weave.group.position.y = 0.08; S.add(weave.group);
+    strung(hide, tools, men, titan);
     // Medusa, and the bronze that shows her
     const body = THREE.SkeletonUtils.clone(medusa.scene), clips = medusa.animations, g = gorgon = { g: new THREE.Group(), mix: new THREE.AnimationMixer(body), z: FAR, go: 0, open: 0, awe: { value: 0 }, time: { value: 0 }, burn: { value: 1 }, arms: [], spine: [] };
     body.scale.multiplyScalar(MED.k); body.position.y += 0.91 * MED.k; g.g.add(body); body.traverse((m) => {
@@ -284,7 +343,7 @@ const Athena3D = (function () {
   function scream(on) { const f = gorgon.face; f.calme.visible = !on; f.cri.visible = on; }
   function floating(dt) {
     const tall = upright(); ids().forEach((id, i) => {
-      const o = pieces[id], u = i - 1, one = phase === 'intro' || phase === 'sheet'; let to = [u * 1.62, 0.18 + Math.sin(t * 1.1 + i * 2) * 0.05, 0], s = tall ? 0.95 : 1, on = !phase || phase === 'tale' && mood === 'gift' || one && id === at;
+      const o = pieces[id], u = i - 1, one = single(); let to = [u * 1.62, 0.18 + Math.sin(t * 1.1 + i * 2) * 0.05, 0], s = tall ? 0.95 : 1, on = !phase || phase === 'tale' && mood === 'gift' || one && id === at;
       if (one) { to = [0, Math.sin(t * 1.1) * 0.05, 0]; s = 1.75; }
       if (phase === 'fuse' && since < FUSE.pull) { const k = since / FUSE.pull, a = i / 3 * Math.PI * 2 + 11 * k * k * k, r = 1.25 * (1 - ease(clamp01((k - 0.45) / 0.55))); to = [Math.sin(a) * r, Math.cos(a) * r * 0.85, Math.sin(a * 2) * 0.1]; s = 1 - 0.45 * clamp01((k - 0.6) / 0.4); on = true; }
       const fast = phase === 'fuse' ? 1 - Math.exp(-dt * (4 + since * 5)) : 1 - Math.exp(-dt * 5); if (!o.visible) { o.position.set(...to); o.scale.setScalar(0.01); } o.visible = on || o.scale.x > 0.05; if (!o.visible) return; o.position.x += (to[0] - o.position.x) * fast; o.position.y += (to[1] - o.position.y) * fast; o.position.z += (to[2] - o.position.z) * fast; o.scale.setScalar(o.scale.x + ((on ? s : 0) - o.scale.x) * fast); o.body.rotation.set(one ? spin.x : 0, Math.sin(t * 0.7 + i) * 0.28 + (one ? spin.y : 0), 0);
@@ -292,26 +351,101 @@ const Athena3D = (function () {
     });
     const k = phase === 'whole' ? 1 : phase === 'fuse' ? clamp01((since - FUSE.pull) / 0.7) : 0; aegis.visible = k > 0; halo.material.opacity = phase === 'fuse' && since < FUSE.pull ? 0.5 * clamp01(since / FUSE.pull - 0.4) : k * (0.62 + 0.08 * Math.sin(t * 1.7)); if (k) { const turn = phase === 'fuse' ? (1 - ease(clamp01((since - FUSE.pull) / 2.4))) * Math.PI * 4 : 0; aegis.scale.setScalar(ease(k) * (1 + 0.25 * Math.sin(Math.PI * k))); aegis.body.rotation.set(0.04 * Math.sin(t) + spin.x, turn + 0.3 * Math.sin(t * 0.8) + spin.y, 0); aegis.position.y = 0.04 * Math.sin(t * 1.2); }
   }
-  function weaving() {
-    weave.visible = at === 'tisser' && phase === 'play'; if (!weave.visible) return; const K = LESSONS.tisser;
-    weave.snakes.forEach((g, i) => { const q = L.beads[i]; g.visible = !!q && !L.done; if (!g.visible) return; const o = LESSON_RULES.tisser.at(L, K, i) * WARP.h, tip = o + q.up * 0.02, far = WARP.rod + q.up * tip; g.a.visible = q.up < 0; g.b.visible = q.up > 0; g.rotation.z = q.up > 0 ? Math.PI : 0; g.position.set(thread(q.x, 0).x, tip, 0); g.scale.set(1.9, far / SNAKE, 1.9); });
-    weave.ball.visible = !L.done; weave.ball.position.copy(thread(L.x, L.y)); const T = L.trail.concat([[L.x, L.y]]).filter((p, i, l) => !i || p[0] !== l[i - 1][0] || p[1] !== l[i - 1][1]), key = L.row + ':' + T.length + ':' + L.x.toFixed(4) + L.y.toFixed(3); if (key === weave.key) return; weave.key = key; weave.wool.visible = T.length > 1; if (T.length < 2) return;
-    weave.wool.geometry.dispose(); weave.wool.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(T.map(([x, y]) => thread(x, y))), Math.min(220, T.length * 3), 0.022, 8);
+  /* THE SONG OF AMALTHEA. Her hide, stretched into a drum ; nails of gold around it are the score, a light goes round them: a big one for a long syllable, a small one for a short one. Behind it, what she remembers.
+     DRUM: k, y: its scale and height ; rim: from the middle to the edge, track: circle of the nails, in the measure of the model (tambour.py) ; from, sweep: where they begin, on the right of her head, and how far round they go, in degrees. AHEAD: s, sounds are given to the speakers that much before their time, so that no slow image can shift them. */
+  const DRUM = { k: 1.75, y: -0.09, rim: 0.215, track: 0.424, from: 30, sweep: 300 }, AHEAD = 0.13, INK = { bleat: ['#fff3c4', '#5a2a12'], you: ['#ffffff', '#8c1d14'], word: ['#3b120c', '#f6e2b4'], star: ['#fff6dc', '#1b1430'] };
+  const nailAt = (u, r) => { const a = (90 - DRUM.from - u * DRUM.sweep) * Math.PI / 180; return V3(Math.cos(a) * r, Math.sin(a) * r, 0.036); };
+  /* Auriga, as it is seen from Greece: [right ascension, declination] in degrees, size. The first is Capella, the three before the last her kids. */
+  const STARS = [[79.2, 46, 1], [89.9, 44.9, 0.62], [89.9, 37.2, 0.5], [81.6, 28.6, 0.64], [74.2, 33.2, 0.48], [76.6, 41.2, 0.36], [75.6, 41.1, 0.34], [75.5, 43.8, 0.42]].map(([a, d, s]) => ({ x: -(a - 82) * 0.788 * 0.125, y: (d - 37.6) * 0.125, s: s })), LINES = [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 0]];
+  /* The fringe (js3d/fringe3d.js), and what is heard of it: each strand that comes home rings higher than the one before. */
+  let knots = 0;
+  function weaving(dt) {
+    const on = weave.group.visible = at === 'tisser' && phase === 'play'; if (!on) { knots = 0; return; } const n = weave.draw(L, dt, t, hand || (grab ? { slot: place, pull: 0 } : null), place);
+    if (L.knots.length > knots && !L.tied) Sound.quest('croise', null, 1, 0, 0.9 + 0.05 * Math.min(8, L.knots.length)); knots = L.knots.length; if (n.ring && !L.tied && L.knots.length) Sound.quest('anneau', null, 0.8, 0, 0.8 + 0.12 * n.all);
   }
-  let words = null, lang = '';
-  function dancing(dt) {
-    night.visible = at === 'reflet' && phase === 'play'; rung = Math.max(0, rung - dt * 3.2); if (!night.visible) return; const K = LESSONS.danse, W = LESSON_RULES.danse;
-    if (lang !== MFI18N.getLang() || !words) { lang = MFI18N.getLang(); words = { cri: shout(tr('Ouin !'), '#ffffff', '#b3261e'), bee: shout(tr('Bêê !'), '#fff3c4', '#3e6b2f') }; }
-    for (const c of L.done ? [] : L.calls) if (!heardCalls.has(c) && !c.done && W.way(L, K, c) > 0) { heardCalls.add(c); Sound.quest(c.k === 'cri' ? 'bebe' : 'chevre', (f) => hush.set(c, f)); }
-    for (const [c, f] of hush) if (c.done) { if (c.done === 'covered') f(); hush.delete(c); }   // the bronze covers the cry
-    const l = L.done ? [] : L.calls.filter((c) => !c.done && W.way(L, K, c) > 0), wide = CRY.x1 - CRY.x0; night.calls.forEach((m, i) => { const c = l[i]; m.visible = !!c; if (!c) return; const u = W.way(L, K, c), y = Math.sin(L.t * 9 + c.at * 5) * 0.05 + (c.k === 'bee' ? -0.5 * (1 - clamp01(u * 2.6)) : 0.1 * (1 - clamp01(u * 2.6))); m.material.map = words[c.k]; const s = (0.62 + 0.2 * clamp01(u * 5)) * (u < 0.06 ? u / 0.06 : 1); m.scale.set(s * 1.25, s * 0.625, 1); m.position.set(CRY.x0 + wide * u, y, 0.75); });
-    const now = l[0], crying = l.some((c) => c.k === 'cri' && W.way(L, K, c) < 0.16), bleat = l.some((c) => c.k === 'bee' && W.way(L, K, c) < 0.16); night.cry.visible = crying; night.calm.visible = !crying; night.cradle.rotation.z = Math.sin(t * 1.5) * 0.035; night.cradle.position.y = crying ? Math.sin(t * 40) * 0.012 : 0; night.goat.rotation.x = bleat ? -0.22 : 0;
-    const good = now && Math.abs(now.at - L.t) <= K.near, on = !!good && now.k === 'cri'; night.ring.material.color.set(on ? '#fff6dc' : '#d9a441'); night.ring.scale.setScalar(on ? 1.06 : 1); night.shield.rotation.x = -0.35 * Math.sin(Math.PI * rung); night.shield.scale.setScalar(1.12 * (1 + 0.09 * rung)); night.wave.visible = rung > 0; night.wave.scale.setScalar(1 + 1.3 * (1 - rung)); night.wave.material.opacity = rung;
-    prick += (L.heard - prick) * Math.min(1, dt * 7); const s = 1.05 + 0.1 * prick; night.ear.scale.setScalar(s); night.ear.position.x = CRY.x1 + 0.12 - 0.1 * prick; night.ear.rotation.z = 0.05 * Math.sin(t * 30) * Math.min(1, Math.abs(L.heard - prick) * 4);
+  function price() { const p = pageEl && pageEl.querySelector('.mta-price'); if (!p) return; const R = room(), all = L.oxen >= 10; p.textContent = all ? tr('Cent bœufs !') : fill(tr('{0} bœufs'), L.oxen * 10); p.style.left = (R.x + R.w / 2).toFixed(0) + 'px'; p.style.top = (R.y + R.h * 0.42).toFixed(0) + 'px'; p.className = 'mta-price'; void p.offsetWidth; p.className = 'mta-price is-on' + (all ? ' is-all' : ''); }
+  let words = null, lang = '', sent = 0, due = [], heardTurn = -1, flash = 0, nod = 0, sulk = 0, ringing = 0;
+  function strung(hide, tools, men, titan) {
+    const g = song = new THREE.Group(), part = (n) => polish(Temple3D.take(hide, n)), sprite = (map, add) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: map || null, transparent: true, depthTest: false, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending })); m.renderOrder = 6; m.visible = false; return m; }, glow = light().material.map; S.add(g);
+    g.drum = new THREE.Group(); g.add(g.drum); g.drum.add(part('tambour')); g.skin = part('cuir'); g.drum.add(g.skin); const U = g.u = { uT: { value: 9 }, uMid: { value: 1 }, uSlack: { value: 0 }, uGlow: { value: 0 } };
+    /* The blow runs over the skin ; loose, it sinks and wrinkles. */
+    const shake = 'uniform float uT, uMid, uSlack, uGlow; varying vec2 vP;\nfloat wave(float r) { return exp(-uT * 6.5) * sin((uMid > 0.5 ? r * 9.0 : (1.0 - r) * 15.0) - uT * 62.0); }\n';
+    g.skin.traverse((m) => { if (!m.isMesh) return; m.material = skin.clone(); m.material.onBeforeCompile = (p) => { Object.assign(p.uniforms, U); p.vertexShader = shake + p.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vP = position.xy / 0.36; float qr = length(vP), qb = max(0.0, 1.0 - qr * qr); transformed.z += qb * (0.016 * wave(qr) - 0.05 * uSlack);'); p.fragmentShader = shake + p.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      float qr = length(vP), qa = atan(vP.y, vP.x), qf = smoothstep(0.12, 0.8, qr) * (1.0 - smoothstep(0.94, 1.0, qr)); diffuseColor.rgb *= 1.0 + 0.20 * wave(qr) - uSlack * (0.10 + 0.26 * qf * max(0.0, sin(qa * 11.0 + sin(qr * 7.0) * 1.6)));
+      diffuseColor.rgb += vec3(0.42, 0.24, 0.06) * uGlow * (uMid > 0.5 ? 1.0 - smoothstep(0.56, 0.62, qr) : smoothstep(0.57, 0.63, qr));`); }; });
+    g.head = new THREE.Group(); g.head.position.set(0, 0.56, 0.06); g.shut = part('amalthee'); g.bee = part('amalthee_bee'); g.head.add(g.shut, g.bee); g.drum.add(g.head);
+    g.gold = metal.clone(); g.gold.color.set('#c99a5a'); g.lit = metal.clone(); g.lit.emissive.set('#ff9a1f'); g.lit.emissiveIntensity = 0.95; g.dull = metal.clone(); g.dull.color.set('#4a3a36'); g.dull.envMapIntensity = 0.4; g.wrong = metal.clone(); g.wrong.color.set('#c0503a');
+    g.nails = Array.from({ length: 16 }, () => { const n = new THREE.Group(); n.long = part('clou_or'); n.brief = part('clou_bref_or'); n.word = sprite(); n.add(n.long, n.brief); g.drum.add(n, n.word); return n; }); g.runner = sprite(glow, true); g.drum.add(g.runner);
+    g.cries = Array.from({ length: 6 }, () => { const m = sprite(); m.t = 9; g.drum.add(m); return m; }); g.next = 0; g.you = sprite(); g.drum.add(g.you); g.sparks = Array.from({ length: 36 }, () => { const m = sprite(glow, true); m.v = V3(); m.t = 9; g.drum.add(m); return m; }); g.spark = 0;
+    // what she remembers: the cradle and the ear of Cronus ; two Curetes ; two Titans
+    const put = (n, r) => { const o = new THREE.Group(); o.add(Temple3D.take(tools, n)); o.rotation.y = r || 0; return o; }; g.past = {}; for (const k of ['berceau', 'couretes', 'titans']) { g.past[k] = [new THREE.Group(), new THREE.Group()]; g.add(...g.past[k]); }
+    g.calm = put('bebe'); g.cry = put('pleurs'); for (const o of [g.calm, g.cry]) { o.position.set(-0.12, 0.1, 0.22); o.scale.setScalar(1.15); } const bed = put('berceau'); bed.scale.setScalar(0.92); g.bed = new THREE.Group(); g.bed.add(bed, g.calm, g.cry); g.bed.scale.setScalar(0.76); g.past.berceau[0].add(g.bed); g.ear = put('oreille', -0.45); g.past.berceau[1].add(g.ear);
+    const actor = (file, high, shade) => { const o = THREE.SkeletonUtils.clone(file.scene), mix = new THREE.AnimationMixer(o), a = file.animations.find((c) => c.name === 'Walk'); mix.clipAction(a).play(); mix.setTime(0); o.updateMatrixWorld(true); const b = new THREE.Box3(); o.traverse((m) => { if (m.isBone) b.expandByPoint(m.getWorldPosition(V3())); }); const k = high / Math.max(1e-3, b.max.y - b.min.y); o.scale.multiplyScalar(k); o.position.sub(b.getCenter(V3()).multiplyScalar(k));   // measured on its bones: the box of a skinned mesh says nothing
+      o.traverse((m) => { if (!m.isMesh) return; m.frustumCulled = false; const one = (q) => { q = q.clone(); if (q.userData.mfDisplayTexture && q.map) q.map.encoding = THREE.LinearEncoding; return q; }; m.material = shade || (Array.isArray(m.material) ? m.material.map(one) : one(m.material)); }); const w = new THREE.Group(); w.add(o); o.traverse((m) => { if (/Head$/.test(m.name) && !w.head) w.head = m; }); w.step = (u) => mix.setTime(a.duration * (((u % 1) + 1) % 1)); return w; };
+    g.men = [0, 1].map((i) => { const o = actor(men[i], 1.15); o.rotation.y = i ? -0.55 : 0.55; g.past.couretes[i].add(o); return o; }); // the Titans: nobody says what they looked like. Great shadows, edged with the light of the storm, and two eyes ; never the one eye of a Cyclops: those were on the side of Zeus
+    const shade = new THREE.MeshStandardMaterial({ color: '#0b0918', roughness: 1, metalness: 0, skinning: true }); shade.onBeforeCompile = (p) => { p.uniforms.uStorm = g.storm = { value: 0 }; p.fragmentShader = 'uniform float uStorm;\n' + p.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vec3(0.30, 0.36, 0.80) * (0.55 + 2.5 * uStorm) * pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.6);'); };
+    g.foes = [0, 1].map((i) => { const o = actor(titan, 2.3, shade); o.rotation.y = i ? -0.4 : 0.4; g.past.titans[i].add(o); o.eyes = [-1, 1].map(() => { const m = sprite(glow, true); m.material.color.set('#ff7a1c'); m.material.depthTest = true; m.renderOrder = 1; m.scale.setScalar(0.17); g.past.titans[i].add(m); return m; }); return o; });
+    g.sky = new THREE.Group(); g.sky.visible = false; S.add(g.sky); g.stars = STARS.map((q) => { const o = sprite(glow, true); o.position.set(q.x, q.y, 0.3); g.sky.add(o); return o; }); g.links = LINES.map(() => { const o = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0], 3)), new THREE.LineBasicMaterial({ color: '#9fb4ff', transparent: true, opacity: 0.6, depthTest: false })); o.frustumCulled = false; g.sky.add(o); return o; }); g.name = sprite(); g.sky.add(g.name);
+  }
+  /* What is heard in a line, each with its time in s: her bleats, and steps that keep the beat. The last beat of a line stands for the first of the next. */
+  function scored() {
+    const K = LESSONS.chant, id = K.verses[L.verse].id, l = [], e = L.e, limp = L.n % 4 !== 0, tone = (i) => (L.call == null ? 1 + 0.14 * Math.sin(Math.PI * i / 15) : 1), tread = (at, strong) => l.push({ at: at, f: (d) => {
+      Sound.beat('pas', d, { gain: strong ? 0.34 : 0.18, dur: 0.24 }); if (id === 'couretes' && strong) Sound.beat('gong', d, { gain: 0.34, pan: at % 2 > 1 ? 0.4 : -0.4 }); if (id === 'titans' && strong) Sound.beat('doum', d, { gain: 0.42, rate: 0.62 }); } });
+    const part = (from, n) => { for (let s = 0; s < n; s += 2) if (!limp || n !== L.n) tread(from + s * e, s % 4 === 0); if (limp && n === L.n) for (let s = 0; s < n; s += 5) { tread(from + s * e, true); tread(from + (s + 3) * e, false); } }, from = L.call == null ? L.play : L.call;
+    for (let s = L.line ? 2 : 0; s * e < from - 0.01; s += 2) tread(s * e, s % 4 === 0); if (L.call != null) { part(L.call, L.n); tread(L.play - 2 * e, true); } part(L.play, L.n); tread(L.play + L.n * e, true); if (K.tail > 0) tread(L.end, false);
+    l.push({ at: L.play - 2 * e, f: (d) => Sound.beat('gong', d, { gain: 0.3, rate: 1.5 }) });
+    L.notes.forEach((o, i) => { const at = from + o.slot * e, long = o.k === '-'; l.push({ at: at, f: (d) => { Sound.beat('chevre', d, long ? { gain: 0.75, rate: 0.95 * tone(i), from: 0.11, dur: Math.min(0.55, 1.7 * e) } : { gain: 0.65, rate: 1.25 * tone(i), from: 0.11, dur: 0.17 }); if (L.call != null) Sound.beat(long ? 'doum' : 'tac', d, { gain: 0.4 }); } }); }); return l.sort((a, b) => a.at - b.at);
+  }
+  function blow(id) {
+    const r = actLesson(L, 'strike', id); if (!r) return; const U = song.u; U.uT.value = 0; U.uMid.value = id === 'doum' ? 1 : 0; U.uGlow.value = r === 'stray' ? 0 : r === 'gold' ? 1 : 0.6; ringing = 1; if (r === 'begin') heardTurn = -1;
+    if (r === 'stray') { sulk = 1; Sound.beat('pof', 0); return; } Sound.beat(id, 0, { gain: r === 'free' ? 0.55 : 1, rate: 1 - 0.05 * L.faults }); if (r !== 'gold' && r !== 'good') return;
+    const o = L.notes.filter((q) => q.done === r).pop(), p = nailAt(o.slot / L.n, DRUM.track); burst(p, r === 'gold' ? 5 : 2, 0.5);
+  }
+  function burst(p, n, v) { for (let i = 0; i < n; i++) { const m = song.sparks[song.spark++ % song.sparks.length], a = Math.random() * Math.PI * 2, q = v * (0.5 + 0.8 * Math.random()); m.position.set(p.x, p.y, 0.08); m.v.set(Math.cos(a) * q, Math.sin(a) * q, 0); m.t = 0; } }
+  /* A line has been judged. */
+  function sung(k) {
+    const war = L.verse === 2 && k !== 'verse' || k === 'song'; if (k === 'slack' || k === 'again') { sulk = 1.6; Sound.quest(L.verse === 0 ? 'bebe' : 'chevre'); if (k === 'again') Sound.error(); return; }
+    if (war) { flash = 0.5; Sound.thunder(); for (const f of song.foes) f.back = 1; } if (L.full || k === 'song') { Sound.beat('etoile', 0); for (let i = 0; i < 8; i++) burst(nailAt(i / 7, DRUM.track), 2, 0.7); } if (k === 'verse') Sound.quest('give');
+  }
+  function paint(m, text, ink, size) { const id = text + ink; if (m.of !== id) { m.of = id; m.material.map = words[id] || (words[id] = shout(text, ...INK[ink])); m.material.needsUpdate = true; } m.scale.set(size * 2, size, 1); }
+  function singing(dt) {
+    const g = song, on = at === 'reflet' && phase === 'play'; g.visible = on; g.sky.visible = on && L.done; if (!on) { heardTurn = -1; return; } if (lang !== MFI18N.getLang() || !words) { lang = MFI18N.getLang(); words = {}; for (const m of g.cries.concat(g.you, g.name)) m.of = ''; for (const n of g.nails) n.word.of = ''; }
+    const K = LESSONS.chant, U = g.u, e = L.e, live = !L.idle && !L.done, from = L.call == null ? L.play : L.call, V = K.verses[L.verse], P = V.lines[L.line], fire = L.sky || 0;
+    if (live && resumed) { if (heardTurn !== L.turn) { heardTurn = L.turn; due = scored(); sent = 0; for (const n of g.nails) { n.pop = 0; n.key = ''; } g.last = -1; } while (sent < due.length && due[sent].at <= L.t + AHEAD) { const d = due[sent].at - L.t; if (d > -0.1) due[sent].f(d); sent++; } }
+    U.uT.value += dt; U.uGlow.value *= Math.exp(-dt * 7); U.uSlack.value += (L.faults / K.faults * (L.idle && L.word && L.word.k === 'again' ? 0 : 1) - U.uSlack.value) * Math.min(1, dt * 5); ringing *= Math.exp(-dt * 9); nod *= Math.exp(-dt * 8); sulk = Math.max(0, sulk - dt); flash = Math.max(0, flash - dt * 1.6); pageEl.querySelector('.mta-flash').style.opacity = flash.toFixed(3);
+    // the score: her bleats set the nails, the light goes round, the blows turn them to fire
+    const her = L.call != null && L.t < L.call + L.n * e, t0 = her ? L.call : L.play, u = (L.t - t0) / (L.n * e), whole = L.call == null; let singing = false;
+    g.nails.forEach((n, i) => {
+      const o = live ? L.notes[i] : null; n.visible = !!o && (whole || L.t >= L.call + o.slot * e); n.word.visible = n.visible && P.from != null; if (!n.visible) { n.pop = 0; return; } n.pop = Math.min(1, (n.pop || 0) + dt * 7); const long = o.k === '-', s = o.slot / L.n, p = nailAt(s, DRUM.track), sings = L.t - (from + o.slot * e), now = sings >= 0 && sings < (long ? 1.6 : 0.8) * e && (her || whole); if (now) singing = true;
+      if (now && i > g.last) { g.last = i; nod = long ? 1 : 0.6; const c = g.cries[g.next++ % g.cries.length]; paint(c, long ? tr('Bêêê !') : tr('Bê !'), 'bleat', long ? 0.15 : 0.11); c.t = 0; c.side = i % 2 ? 1 : -1; }
+      n.long.visible = long; n.brief.visible = !long; const key = o.done; if (n.key !== key) { n.key = key; const m = key === 'gold' || key === 'good' ? g.lit : key === 'off' ? g.wrong : key === 'miss' ? g.dull : g.gold; for (const x of [n.long, n.brief]) x.traverse((q) => { if (q.isMesh) q.material = m; }); if (key === 'gold' || key === 'good') n.pop = 0.3; }
+      n.position.copy(p); n.scale.setScalar(ease(n.pop) * (1 + 0.5 * Math.sin(Math.PI * n.pop)) * (now ? 1.18 : 1)); if (key === 'miss') n.position.z -= 0.012; if (n.word.visible) { paint(n.word, K.words[P.from + i], 'word', 0.08); n.word.position.copy(nailAt(s, long || i % 3 === 1 ? 0.314 : 0.282)); n.word.position.z = 0.05; }
+    });
+    g.runner.visible = live && u >= -0.02 && u <= 1.02 && (her || L.t >= L.play - 0.02); if (g.runner.visible) { g.runner.position.copy(nailAt(clamp01(u), DRUM.track)); g.runner.position.z = 0.07; g.runner.scale.setScalar(her ? 0.13 : 0.19); g.runner.material.color.set(her ? '#ffe9c0' : '#ffb347'); }
+    const turnTo = L.t - (L.play - 1.6 * e); g.you.visible = live && turnTo > 0 && turnTo < 2.2 * e; if (g.you.visible) { paint(g.you, whole ? tr('Ensemble !') : tr('À vous !'), 'you', 0.16 * ease(clamp01(turnTo / 0.12)) + 0.02); g.you.position.set(0, 0.005, 0.12); g.you.material.opacity = clamp01((2.2 * e - turnTo) / (0.7 * e)); }
+    for (const c of g.cries) { c.t += dt; c.visible = c.t < 0.55; if (!c.visible) continue; c.position.set(c.side * (0.20 + c.t * 0.16), 0.52 + c.t * 0.22, 0.2); c.material.opacity = clamp01((0.55 - c.t) / 0.2); }
+    for (const m of g.sparks) { m.t += dt * 2; m.visible = m.t < 1; if (!m.visible) continue; m.position.addScaledVector(m.v, dt); m.v.multiplyScalar(Math.exp(-dt * 3)); m.scale.setScalar(0.07 * (1 - m.t)); }
+    g.bee.visible = singing || L.done && fire < 1.1; g.shut.visible = !g.bee.visible; g.head.rotation.set(0.05 * Math.sin(t * 1.3) - 0.16 * nod, sulk > 0 ? 0.3 * Math.sin(t * 17) * clamp01(sulk) : 0.06 * Math.sin(t * 0.9), 0.03 * Math.sin(t * 1.1)); g.head.scale.setScalar(1 + 0.05 * nod);
+    ascending(fire); remembering(dt, live, e);
+  }
+  /* The end: the goat goes up to her place among the stars, and the others light around her. */
+  function ascending(s) {
+    const g = song, up = ease(clamp01((s - 1.2) / 1.5)), k = DRUM.k * (1 - up) * (1 + 0.012 * ringing), to = STARS[0]; g.drum.visible = up < 0.995; g.drum.scale.setScalar(Math.max(0.001, k)); g.drum.position.set(to.x * up, DRUM.y + (to.y - DRUM.y) * up + 0.02 * Math.sin(t * 1.2) * (1 - up), 0); if (!L.done) return;
+    const lit = (i) => clamp01((s - 2.5 - i * 0.24) / 0.3); g.stars.forEach((o, i) => { const v = lit(i); o.visible = v > 0; if (v > 0 && !o.on) { o.on = true; Sound.beat('etoile', 0, { gain: i ? 0.45 : 1, rate: [1, 1.125, 1.25, 1.5, 1.667, 1.875, 2, 2.25][i] }); } if (!v) o.on = false; o.scale.setScalar(STARS[i].s * 0.62 * v * (1 + 0.10 * Math.sin(t * (3 + i) + i))); });
+    g.links.forEach((o, i) => { const [a, b] = LINES[i], v = i === LINES.length - 1 ? lit(i + 1) : lit(b), p = o.geometry.attributes.position, A = STARS[a], B = STARS[b]; o.visible = v > 0; p.setXYZ(0, A.x, A.y, 0.28); p.setXYZ(1, A.x + (B.x - A.x) * v, A.y + (B.y - A.y) * v, 0.28); p.needsUpdate = true; });
+    const n = lit(9); g.name.visible = n > 0; if (n > 0) { paint(g.name, tr('Capella'), 'star', 0.3); g.name.position.set(to.x + 0.44, to.y + 0.1, 0.35); g.name.material.opacity = n; }
+  }
+  /* Beside the drum, or under it when there is no room at its sides. */
+  function remembering(dt, live, e) {
+    const g = song, id = LESSONS.chant.verses[L.verse].id, R = room(), k = Math.tan(cam.fov * Math.PI / 360) * (view ? view[0] : 6), hw = k * R.w / R.H, hh = k * R.h / R.H, side = hw > 1.75, low = !side && hh > 1.9, x = side ? Math.min(2.05, (hw + 1.02) / 2) : Math.min(0.85, hw - 0.4), y = side ? -0.15 : low ? -(hh + 1.32) / 2 : -hh + 0.42, big = side ? Math.min(1, (hw - 0.95) / 0.95) : low ? Math.min(1, (hh - 1.25) / 1.1) : 0.55, beat = live ? L.t / (2 * e) : 0, bad = sulk > 0 && L.word && (L.word.k === 'slack' || L.word.k === 'again');
+    for (const n in g.past) g.past[n].forEach((o, i) => { const on = n === id && !L.done; o.s = (o.s || 0) + ((on ? 1 : 0) - (o.s || 0)) * Math.min(1, dt * 5); o.visible = o.s > 0.02; const far = n === 'titans'; o.position.set((i ? 1 : -1) * x * (far ? 1.12 : 1), y + (far ? 0.25 : 0), far ? -1.4 : 0); o.scale.setScalar(Math.max(0.001, o.s * big * (far ? 1.25 : 1))); });
+    if (id === 'berceau') { g.cry.visible = bad; g.calm.visible = !bad; g.bed.rotation.z = Math.sin(beat * Math.PI) * 0.07 + Math.sin(t * 1.5) * 0.01; g.bed.position.y = bad ? Math.sin(t * 40) * 0.012 : 0; prick += (L.faults - prick) * Math.min(1, dt * 7); g.ear.scale.setScalar(0.58 + 0.12 * prick); g.ear.rotation.z = 0.05 * Math.sin(t * 30) * Math.min(1, Math.abs(L.faults - prick) * 4); }
+    if (id === 'couretes') g.men.forEach((o, i) => { o.fall = (o.fall || 0) + ((bad ? 1 : 0) - (o.fall || 0)) * Math.min(1, dt * 7); o.step(beat / 2 + i * 0.5); o.position.y = Math.abs(Math.sin(beat * Math.PI)) * 0.07 * (1 - o.fall) - 0.25 * o.fall; o.rotation.z = (i ? 1 : -1) * -1.25 * o.fall; });
+    if (id === 'titans') g.foes.forEach((o, i) => { o.back = Math.max(0, (o.back || 0) - dt * 0.45); o.near = (o.near || 0) + (L.faults / 3 - (o.near || 0)) * Math.min(1, dt * 3); o.step(beat / 4 + i * 0.5); o.position.z = -1.6 * ease(clamp01(o.back)) + 0.9 * o.near; o.rotation.x = -0.35 * Math.sin(Math.PI * clamp01(o.back)); if (!o.head) return; const w = o.parent; w.updateMatrixWorld(true); o.eyes.forEach((m, j) => { o.head.getWorldPosition(m.position); w.worldToLocal(m.position); m.position.x += (j ? 1 : -1) * 0.075 + (i ? -0.07 : 0.07); m.position.y += 0.13; m.position.z += 0.3; m.visible = true; m.material.opacity = 0.75 + 0.25 * Math.sin(t * 2 + i); }); }); if (g.storm) g.storm.value = flash;
   }
   /* The bronze. Nobody else moves in it but her ; what drifts is the shield, too heavy for the arm of the player (gx, gy), more and more. It never shakes. */
   function gazing(dt) {
-    glass.visible = at === 'meduse' && phase === 'play'; quietly(glass.visible && !L.done); if (!glass.visible) { glass.slash.visible = false; return; } const K = LESSONS.meduse, u = L.gx - L.hx, v = L.gy - L.hy, out = Math.hypot(u, v) > 1, lim = (a) => Math.max(-0.34, Math.min(0.34, a)), alive = resumed && !lunge && !L.done, fear = clamp01(L.d), G = gorgon;
+    glass.visible = at === 'meduse' && phase === 'play'; quietly(phase === 'play' && (at === 'meduse' || at === 'reflet') && !L.done); if (!glass.visible) { glass.slash.visible = false; return; } const K = LESSONS.meduse, u = L.gx - L.hx, v = L.gy - L.hy, out = Math.hypot(u, v) > 1, lim = (a) => Math.max(-0.34, Math.min(0.34, a)), alive = resumed && !lunge && !L.done, fear = clamp01(L.d), G = gorgon;
     if (lunge) { const was = lunge.t; lunge.t += dt; if (was < LUNGE.stone && lunge.t >= LUNGE.stone) Sound.quest('stone'); if (lunge.t >= LUNGE.all) { lunge = null; resumed = false; } }
     const to = lunge ? (lunge.t > LUNGE.stone ? 1 : 0) : resumed ? 0.5 * Math.min(1, L.out / K.grace) : 1; gone += (to - gone) * Math.min(1, dt * (lunge ? (to ? 6 : 25) : 10));
     const dead = L.out > 0.15, side = Math.max(-0.7, Math.min(0.7, u * 0.4)), loud = alive && !dead;   // dead: she is out of the ring, and nothing is heard any more until she leaps
@@ -336,7 +470,7 @@ const Athena3D = (function () {
   }
   const turn = new THREE.Quaternion(), under = new THREE.Quaternion(), tilt = new THREE.Euler(); let lunge = null, quiet = false, light = null; const beat = { next: 0.6, k: 0, hiss: 2, dark: 0, cut: 0 };   // lunge: she has caught his eye, { t, z } ; beat: the heart, the snakes, the torch that dies, the blow
   function hushed(s) { Sound.drone('grotte', 0, s); for (const n of [1, 2, 3]) Sound.drone('viperes', 0, s, n); }
-  function quietly(on) { if (on === quiet) return; quiet = on; Sound.still(on); if (on) { beat.next = 0.6; beat.hiss = 2; beat.dark = beat.breath = 0; } else { hushed(0.6); } }   // no music with her
+  function quietly(on) { if (on === quiet) return; quiet = on; Sound.still(on); if (on) { beat.next = 0.6; beat.hiss = 2; beat.dark = beat.breath = 0; } else { hushed(0.6); } }   // no music with her, nor over the song of the goat
   function caught() { lunge = { t: 0, z: gorgon.z }; beat.breath = 0; hand = null; Sound.quest('gorgones'); }
   /* The blow: straight across, at the height of her neck as the bronze shows it, and no wider than the bronze. It does not turn with the shield. */
   function cutAt() {
@@ -350,7 +484,7 @@ const Athena3D = (function () {
 
   const DIR = 'assets/models/', get = (u) => new Promise((ok, no) => new THREE.GLTFLoader().load(DIR + u, ok, undefined, no));
   function load() {
-    asked = true; Promise.all([Delphes3D.arms(), Delphes3D.finds(), get('olympe/decor/athena.glb'), get('olympe/creatures/meduse.glb'), Promise.all([get('olympe/decor/meduse_tete.glb'), get('olympe/decor/meduse_coupee.glb')]), get('olympe/decor/antre.glb'), Promise.all([get('olympe/creatures/hoplite_citoyen.glb'), get('olympe/creatures/myrmidon.glb')]), new Promise((ok, no) => new THREE.TextureLoader().load(HALL, ok, undefined, no))]).then((l) => build(...l)).catch((e) => { asked = false; MFReport.send('modele', 'athena', String(e && e.message || e)); if (MFUI.mode !== 'pronaia') return; MFUI.mode = 'defis'; toast(tr('Le temple d\'Athéna n\'a pas pu s\'ouvrir. Vérifiez votre connexion.')); MFUI.toastT = 4; });
+    asked = true; Promise.all([Delphes3D.arms(), Delphes3D.finds(), get('olympe/decor/athena.glb'), get('olympe/creatures/meduse.glb'), Promise.all([get('olympe/decor/meduse_tete.glb'), get('olympe/decor/meduse_coupee.glb')]), get('olympe/decor/antre.glb'), Promise.all([get('olympe/creatures/hoplite_citoyen.glb'), get('olympe/creatures/myrmidon.glb')]), get('olympe/decor/tambour.glb'), get('olympe/creatures/polypheme.glb'), new Promise((ok, no) => new THREE.TextureLoader().load(HALL, ok, undefined, no)), get('olympe/decor/tresse.glb')]).then((l) => build(...l)).catch((e) => { asked = false; MFReport.send('modele', 'athena', String(e && e.message || e)); if (MFUI.mode !== 'pronaia') return; MFUI.mode = 'defis'; toast(tr('Le temple d\'Athéna n\'a pas pu s\'ouvrir. Vérifiez votre connexion.')); MFUI.toastT = 4; });
   }
 
   /* --- The camera never turns: what must be seen fits in the part of the screen that the panel leaves free --- */
@@ -361,13 +495,13 @@ const Athena3D = (function () {
   const upright = () => { const R = room(); return R.w < R.h * 0.95; };
   function cover(a) { const m = back2.image, k = m.width / m.height / a; back2.repeat.set(k > 1 ? 1 / k : 1, k > 1 ? 1 : k); back2.offset.set((1 - back2.repeat.x) / 2, (1 - back2.repeat.y) / 2); back2.updateMatrix(); }
   function frame(dt) {
-    const R = room(), [w, h] = SIZE[phase === 'play' ? at : phase === 'intro' || phase === 'sheet' ? 'whole' : phase || 'hall'], k = Math.tan(cam.fov * Math.PI / 360), want = [Math.max(h / (k * R.h / R.H), w / (k * R.w / R.H)), R.x + R.w / 2 - R.W / 2, R.y + R.h / 2 - R.H / 2], s = view ? 1 - Math.exp(-dt * 5) : 1; view = want.map((v, i) => (view ? view[i] + (v - view[i]) * s : v));
-    cam.position.set(0, 0, view[0]); cam.far = view[0] + 20; cam.aspect = R.W / R.H; cam.setViewOffset(R.W, R.H, -view[1], -view[2], R.W, R.H); cam.updateMatrixWorld(); cam.updateProjectionMatrix(); const v = phase === 'play' ? (at === 'meduse' ? 0.62 + 0.26 * clamp01(L.d) : 0.52) : phase === 'fuse' ? 0.6 : 0.24; veil.material.opacity += (v - veil.material.opacity) * Math.min(1, dt * 3);
+    const R = room(), [w, h] = SIZE[phase === 'play' ? at : single() ? 'whole' : phase || 'hall'], k = Math.tan(cam.fov * Math.PI / 360), want = [Math.max(h / (k * R.h / R.H), w / (k * R.w / R.H)), R.x + R.w / 2 - R.W / 2, R.y + R.h / 2 - R.H / 2], s = view ? 1 - Math.exp(-dt * 5) : 1; view = want.map((v, i) => (view ? view[i] + (v - view[i]) * s : v));
+    cam.position.set(0, 0, view[0]); cam.far = view[0] + 20; cam.aspect = R.W / R.H; cam.setViewOffset(R.W, R.H, -view[1], -view[2], R.W, R.H); cam.updateMatrixWorld(); cam.updateProjectionMatrix(); const v = phase === 'play' ? (at === 'reflet' ? (L.done ? 0.86 : 0.5) : at === 'meduse' ? 0.62 + 0.26 * clamp01(L.d) : 0.52) : phase === 'fuse' ? 0.6 : 0.24; veil.material.opacity += (v - veil.material.opacity) * Math.min(1, dt * 3);
     const f = pageEl.querySelector('.mta-face'); if (f) { const d = Math.min(R.w * 0.62, R.h * 0.86); f.style.width = f.style.height = d.toFixed(0) + 'px'; f.style.left = (R.x + (R.w - d) / 2).toFixed(0) + 'px'; f.style.top = (R.y + (R.h - d) / 2).toFixed(0) + 'px'; }
     const cue = pageEl.querySelector('.mta-turn'); cue.style.transform = `translate(-50%, -100%) translate(${(R.x + R.w / 2).toFixed(0)}px, ${(R.y + R.h - 6).toFixed(0)}px)`; cue.classList.toggle('is-on', !!alone() && !spin.used);
     for (const b of pageEl.querySelectorAll('[data-spot]')) { box.set((ids().indexOf(b.dataset.spot) - 1) * 1.62, -0.2, 0).project(cam); b.style.transform = `translate(-50%, -50%) translate(${((box.x + 1) / 2 * R.W).toFixed(1)}px, ${((1 - box.y) / 2 * R.H).toFixed(1)}px)`; b.style.setProperty('--w', (1.5 / (2 * k * view[0]) * R.H).toFixed(0) + 'px'); }
   }
-  function gauges() { if (phase !== 'play') return; const b = pageEl.querySelector('.mtp-bar b'); if (b) b.style.transform = `scaleX(${clamp01(L.d).toFixed(3)})`; const s = pageEl.querySelector('.mtp-hand'); if (s) s.setAttribute('aria-valuenow', Math.round(at === 'tisser' ? L.x * 100 : (L.gx - L.hx) * 100)); }
+  function gauges() { if (phase !== 'play') return; const b = pageEl.querySelector('.mtp-bar b'); if (b) b.style.transform = `scaleX(${clamp01(L.d).toFixed(3)})`; const s = pageEl.querySelector('.mtp-hand'); if (s) s.setAttribute('aria-valuenow', Math.round((L.gx - L.hx) * 100)); }
   /* Her text rolls by itself, very slowly. A reader may go back, or a little ahead ; whoever runs down the text offends her. y: where it is, in px ; seen: where the page said it was ; due: where she is herself ; still: s left before it rolls again. */
   const roll = { el: null, y: 0, seen: 0, due: 0, still: 0 };
   function rolling(dt) {
@@ -385,9 +519,9 @@ const Athena3D = (function () {
     if (!on) { if (was) { was = false; quietly(false); lunge = null; pageEl = null; at = phase = ''; L = null; hand = null; } return; }
     if (!was) { was = true; view = null; if (ready) { hall(); render(); } hctx.clearRect(0, 0, hctx.canvas.width, hctx.canvas.height); if (!ready && !asked) load(); }
     if (!ready || !pageEl) return; dt = Math.min(dt || 0, 0.1); t += dt; if (window.innerWidth !== (free && free.W) || window.innerHeight !== free.H) free = null;
-    if (hand && !led()) hand = null; typed(dt); scenes(dt);
-    if (L && phase === 'play' && resumed && !lunge) { if (!L.done) stepLesson(L, dt); if (L.done) { if (L.rest == null) { L.rest = at === 'meduse' ? 1.9 : 1.3; hand = null; } else if ((L.rest -= dt) <= 0) finish(); } const n = L.word ? L.word.n : 0; if (n !== (L.told || 0)) { L.told = n; heard(L.word.k); } }
-    if (press === null && sig() !== shown) render(); frame(dt); spinning(dt); floating(dt); weaving(); dancing(dt); gazing(dt); gauges(); reflect(); cover(window.innerWidth / window.innerHeight); renderer.render(S, cam);
+    if (hand && (!led() || L.tied || L.ruin > 0)) hand = null; typed(dt); scenes(dt);
+    if (L && phase === 'play' && resumed && !lunge) { if (!L.done) stepLesson(L, dt); if (L.done && at === 'reflet') L.sky = (L.sky || 0) + dt; else if (L.done) { if (L.rest == null) { L.rest = at === 'meduse' ? 1.9 : 1.3; hand = null; } else if ((L.rest -= dt) <= 0) finish(); } const n = L.word ? L.word.n : 0; if (n !== (L.told || 0)) { L.told = n; heard(L.word.k); } }
+    if (press === null && sig() !== shown) render(); frame(dt); spinning(dt); floating(dt); weaving(dt); singing(dt); gazing(dt); gauges(); reflect(); cover(window.innerWidth / window.innerHeight); renderer.render(S, cam);
   }
   /* The way in: every piece found, and the first lesson of Delphi learnt. */
   const risen = () => MFQuests.isOpen(QUEST) && ids().every((id) => MFQuests.has(QUEST, id)) && MFQuests.got(QUEST, QUESTS[QUEST].pieces[0]);
