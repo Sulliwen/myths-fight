@@ -27,6 +27,7 @@ const ORDERS = (function () {
     evolve: (w, p, o) => evolveBuildings(w, p, homes(w, p, o.ids)),
     stat: (w, p, o) => { const b = building(w, p, o.b); return b ? upgradeStat(w, p, b, o.stat) : NO; },
     work: (w, p, o) => { const l = homes(w, p, o.ids).filter((b) => b.type === 'recruit'); return l.length ? { ok: true, paused: togglePauseAll(l) } : NO; },
+    mend: (w, p, o) => setRepair(w, p, homes(w, p, o.ids).concat(o.temple ? [p.sanctuaire] : []), !!o.on),   // docs/04 « Réparer »
     muster: (w, p, o) => { const b = building(w, p, o.b); if (!b || b.type !== 'recruit') return NO; const n = o.n | 0; b.musterSize = n < CFG.muster.minSize ? 0 : Math.min(n, CFG.muster.maxSize); return { ok: true }; },
     release: (w, p, o) => ({ ok: !w.duel && forceRecruit(w, building(w, p, o.b)) }),   // developer tool
     destroy: (w, p, o) => ({ ok: playerDestroy(w, building(w, p, o.id) || mine(w.units, p, o.id)) }),

@@ -2620,6 +2620,38 @@ function playerDestroy(world, target) {
   return true;
 }
 
+/* --- Repairs (docs/04 « Réparer ») ---
+ * A building being repaired (`mending`) gets its life back little by little, and its owner pays as it goes. Without gold it waits, and goes on by itself. */
+function repairRate(e) {   // life per second, and gold for each point of life
+  const R = CFG.repair; if (e.kind === 'sanctuaire') return R.temple;
+  const skill = 1 + (FACTIONS[BUILDING_DEFS[e.defId].faction].specialty.mend || 0);   // Khemet, people of builders (docs/05): the same gold per second gives back more life
+  return { hp: e.maxHp * R.speed * skill, gold: (e.invested || 0) * R.share / skill / e.maxHp };
+}
+function repairPrice(e) { return Math.ceil(Math.max(0, e.maxHp - e.hp) * repairRate(e).gold); }   // gold to all its life
+function repairTime(e) { return Math.ceil(Math.max(0, e.maxHp - e.hp) / repairRate(e).hp); }       // s
+function repairWaits(world, e) { return !!e.mending && ownerOf(world, e).gold < 1; }
+/* Can its owner repair it? Not in a challenge of the gods nor in the introduction, which are tuned apart. */
+function canRepair(world, p, e) { return fullGame(world) && !e.dead && e.hp > 0 && owns(p, e) && (e.kind === 'sanctuaire' || e.type === 'recruit' || e.type === 'tower'); }
+function setRepair(world, p, list, on) {
+  const own = list.filter((e) => canRepair(world, p, e)), hurt = own.filter((e) => e.hp < e.maxHp);
+  if (on && !hurt.length) return { ok: false, why: own.length ? 'Rien à réparer' : 'Impossible ici' };
+  for (const e of on ? hurt : own) e.mending = !!on;
+  return { ok: true, on: !!on };
+}
+function repairStep(world, e, dt) {
+  if (!e.mending) return;
+  if (e.hp >= e.maxHp) { e.mending = false; return; }
+  const p = ownerOf(world, e), r = repairRate(e); e.mendT = Math.min((e.mendT || 0) + dt * r.hp, Math.max(1, dt * r.hp) + 1);   // held back while it waits for gold
+  const n = Math.min(Math.floor(e.mendT), Math.ceil(e.maxHp - e.hp)); if (n < 1) return;
+  const due = (e.mendDue || 0) + n * r.gold, pay = Math.floor(due); if (p.gold < pay) return;
+  p.gold -= pay; e.mendDue = due - pay; e.mendT -= n; e.hp = Math.min(e.maxHp, e.hp + n);   // mendDue: less than one gold, kept for the next time
+  if (e.hp >= e.maxHp) e.mending = false;
+}
+function updateRepairs(world, dt) {
+  for (const b of world.buildings) if (!b.dead) repairStep(world, b, dt);
+  for (const side of ['left', 'right']) { const s = world.players[side].sanctuaire; if (s.hp > 0) repairStep(world, s, dt); }
+}
+
 /* ===========================================================================
  * SOCLE DE STATUTS D'UNITÉ (docs/14 §9.7) — système générique et DÉTERMINISTE
  * ---------------------------------------------------------------------------
@@ -3421,6 +3453,7 @@ function updateWorld(world, dt) {
 
   updatePowers(world, dt);   // two-step powers (docs/05)
   updateFragments(world, dt);
+  updateRepairs(world, dt);
 
   // 1d) REPOUSSE des têtes de l'Hydre (docs/14 §9.4) : après regrowDelay, +regrowCount têtes (plafond headMax) +
   //     heal healFrac × PV max. La perte (-1) a eu lieu au moment du coup tranchant (damage()) → net +1 par cycle.

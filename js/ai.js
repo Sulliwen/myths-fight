@@ -265,6 +265,14 @@ function aiDeepen(world, p) {
   const best = list.sort((a, b) => a.cost - b.cost)[0];
   if (best && p.gold >= best.cost + AI_CARD_RESERVE) best.buy();
 }
+/* Repairs (docs/04): one building at a time, the dearest first, her Sanctuary when nothing else is badly hurt. Never her last gold. */
+function aiRepair(world, p) {
+  const R = AI_REPAIR, mine = world.buildings.concat([p.sanctuaire]).filter(e => canRepair(world, p, e)), busy = mine.filter(e => e.mending);
+  if (busy.length) { if (p.gold < R.stop) setRepair(world, p, busy, false); return; }
+  if (p.gold < R.start) return;
+  const hurt = mine.filter(e => e.hp < e.maxHp * (e.kind ? R.temple : R.from)).sort((a, b) => (a.kind ? 1 : 0) - (b.kind ? 1 : 0) || b.invested - a.invested || a.id - b.id);
+  if (hurt.length) setRepair(world, p, hurt.slice(0, 1), true);
+}
 /* Is this power open and affordable now? */
 function aiReady(world, p, idx) {
   return idx >= 0 && powerUnlocked(p, idx) && p.ai.castT <= 0 && p.powerCd[idx] <= 0 && p.faveur >= divineCost(p, idx);
@@ -402,6 +410,7 @@ function updateAI(p, world, dt) {
       const type = aiPickBuild(world, p);
       if (type) buyBuilding(world, p, type);
     }
+    if (lvl.repairs) aiRepair(world, p);
     if (lvl.sanctuary) aiDeepen(world, p);
     if (lvl.cast) aiFragment(world, p);   // a beginner leaves both in the Sanctuary
     p.gold += aside;

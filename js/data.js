@@ -331,6 +331,9 @@ const CFG = {
     // sur une demeure de rang highRank ou plus, un Fléau ne dure que highShare de son temps, pour laisser jouer les hauts rangs.
     influence: { cost: 100, ward: 60, highRank: 6, highShare: 0.5 },
   },
+  // Repairs (docs/04 « Réparer »): gold as long as they last. A dwelling or a tower gets back `speed` of its life per second ; from nothing to all its life costs `share` of the gold put into it.
+  // A Sanctuary: `temple.hp` per second, at `temple.gold` each. « à équilibrer »
+  repair: { speed: 0.01, share: 0.3, temple: { hp: 4, gold: 0.75 } },
   demolishRefund: 0.5,                                          // part de l'or investi rendue au sacrifice d'un bâtiment « à équilibrer »
   bounty: { 1: 2, 2: 3, 3: 4, 4: 6, 5: 8, 6: 11, 7: 15 },   // or gagné en tuant une créature ennemie, par rang, pour une demeure à 100 or ; en proportion du prix de sa demeure (bountyOf, js/sim.js) « à équilibrer »
   // améliorations du Sanctuaire (payées en or) :
@@ -625,19 +628,20 @@ const AI_LEVELS = {
   },
   mortelle: {
     nom: 'Mythique', desc: "Difficulté moyenne (12 %) : s'arrête au premier rang Mythique, lance des pouvoirs divins.",
-    difficulty: 0.35, cardPace: 0.12, evolve: 3, sanctuary: false, points: 0.75,
+    difficulty: 0.35, cardPace: 0.12, evolve: 3, sanctuary: false, repairs: true, points: 0.75,
     cast: true, castMin: 8, castWait: 2.0, castPad: 4.0, rhythm: 0.6,   // a big crowd only: her powers are what makes her hard (docs/18)
     deck: { lines: [[5, 2, 4, 3], [4, 2, 3, 3], [3, 1, 3, 3]], tower: [2, 1, 1], ranks: 1, powers: 1, influence: [1, 1] },
   },
   mythique: {
     nom: 'Divine', desc: 'Difficulté maximale (100 %) : build soutenu, 1 Légendaire, sorts agressifs.',
-    randomFoe: true, difficulty: 1.0, evolve: 7, sanctuary: true, points: 1,
+    randomFoe: true, difficulty: 1.0, evolve: 7, sanctuary: true, repairs: true, points: 1,
     cast: true, castMin: 4, castWait: 1.5, castPad: 4.0, rhythm: 0.85,
     waves: { per: 2, stagger: 15, guard: 40, think: 0.25, until: 2400 },
     deck: { lines: [[4, 3, 4, 2, 2, 1, 1], [3, 2, 2, 2, 1], [2, 1, 2, 2], [1, 1]], tower: [3], ranks: 3, powers: 6, artefacts: 1, influence: [2, 2] },
   },
 };
 const AI_TOWERS_PRESSED = 2;   // tours qu'une IA débordée pose avant toute autre carte. « à équilibrer »
+const AI_REPAIR = { from: 0.6, temple: 0.5, start: 80, stop: 20 };   // an AI repairs one building at a time: below this share of its life, once she has `start` gold ; she stops under `stop`. « à équilibrer »
 const AI_CARD_RESERVE = 100;   // or qu'une IA avec cartes garde après une carte payée. « à équilibrer »
 const AI_LEVEL_IDS = Object.keys(AI_LEVELS);
 const AI_LEVEL_ICONS = { debutant: 'skills/kneel', mortelle: 'creatures', mythique: 'trial' };   // a mortal, a creature, a god (paintIcon)
@@ -1266,7 +1270,7 @@ const FACTIONS = {
   },
   khemet: {
     nom: 'Khemet', accent: '#ffd166', banner: '#7fe3d4', sanctuaire: 'Grande Pyramide', locked: false,
-    specialty: { nom: "Peuple bâtisseur", desc: "Ses demeures et ses tours ont {0} % de vie en plus.", solid: 0.2 },   // docs/05, « à équilibrer »
+    specialty: { nom: "Peuple bâtisseur", desc: "Ses demeures et ses tours ont {0} % de vie en plus. Elles se réparent {1} % plus vite, pour {2} % d'or en moins.", solid: 0.2, mend: 0.5 },   // docs/05, « à équilibrer »
     // Pouvoirs à BASCULE (mode:'toggle') : auras non ciblées à drain de Faveur continu (voir docs/04).
     // Protection de Rê = analogue de la Foudre (premier pouvoir du panthéon) ;
     // Bouclier d'Osiris = analogue de la Colère de Poséidon (slot 1, débloqué à l'or).
@@ -1668,7 +1672,7 @@ function demeureParams(cid, rank) {
 }
 
 /* The specialty of a people, in one sentence (docs/05). */
-function specialtyText(faction) { const s = FACTIONS[faction].specialty; return tr(s.desc).replace('{0}', Math.round(100 * (s.evolve || s.solid || s.zeal || s.brawn || 0))); }
+function specialtyText(faction) { const s = FACTIONS[faction].specialty; return tr(s.desc).replace('{0}', Math.round(100 * (s.evolve || s.solid || s.zeal || s.brawn || 0))).replace('{1}', Math.round(100 * (s.mend || 0))).replace('{2}', Math.round(100 * (1 - 1 / (1 + (s.mend || 0))))); }
 
 /* Stats d'une TOUR à un rang donné, améliorations comprises (docs/04 §2). */
 function towerScale(rank) { return 1 + CFG.tower.scaleStep * (rankNum(rank) - 1); }

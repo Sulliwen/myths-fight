@@ -606,6 +606,11 @@ function updateRaAim(dt) {
   if (raWait <= 0 && (!raSent || Math.hypot(at.x - raSent.x, at.y - raSent.y) > AIM_MOVE)) { raWait = AIM_EVERY; raSent = at; order({ k: 'aim', x: at.x, y: at.y }); }
 }
 function toggleWork(ds) { order({ k: 'work', ids: idsOf(ds) }, (r) => { if (r.ok) toast(r.paused ? tr('Production en pause') : tr('Production reprise')); }); }
+/* Repairs (docs/04): starts those that wait, or stops them all if every damaged one is already under repair. */
+function toggleRepair(list) {
+  const hurt = list.filter((e) => e.hp < e.maxHp), on = !hurt.length || !hurt.every((e) => e.mending), of = on && hurt.length ? hurt : list;
+  order({ k: 'mend', ids: idsOf(of.filter((e) => e.kind !== 'sanctuaire')), temple: of.some((e) => e.kind === 'sanctuaire'), on }, (r) => { if (r.ok) { Sound.select(); toast(r.on ? tr('Réparation en cours') : tr('Réparation arrêtée')); } else refuse(tr(r.why)); });
+}
 function tryDivineMode(idx) {
   idx = idx || 0;
   if (Tutorial.refuses('power', idx)) return;
@@ -972,6 +977,19 @@ function drawSways(g) {
     if (im) g.drawImage(im, x - 12, y - 12, 24, 24);
     g.lineWidth = 3; g.strokeStyle = M.lo; g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.stroke();
     g.strokeStyle = M.hi; g.beginPath(); g.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + 6.2832 * Math.max(0, S.left / S.dur)); g.stroke();
+  }
+}
+/* A building under repair (docs/04): a hammer that strikes, to its right. Only on the player's own side, allies included: the enemy does not learn where the other's gold goes. */
+function drawRepairs(g) {
+  const side = player().side, im = paintImage('skills/hammer'); if (!im) return;
+  for (const e of world.buildings.concat([world.players.left.sanctuaire, world.players.right.sanctuaire])) {
+    if (!e.mending || e.dead || (e.side !== side && !MFUI.watch) || Fog3D.hides(e)) continue;
+    const p = project(e.x, e.y, 3.6); if (!p.vis) continue;
+    const waits = repairWaits(world, e), beat = MFUI.mode === 'play' && !waits ? Math.pow(Math.abs(Math.sin(gt * 3.4)), 3) : 0, x = p.x + 32, y = p.y;
+    g.save(); g.fillStyle = '#2a1822'; g.beginPath(); g.arc(x, y, 18, 0, 6.2832); g.fill(); g.fillStyle = '#f0e4cb'; g.beginPath(); g.arc(x, y, 15, 0, 6.2832); g.fill();
+    g.lineWidth = 3; g.strokeStyle = waits ? '#a09890' : '#e0a526'; g.beginPath(); g.arc(x, y, 15, 0, 6.2832); g.stroke();
+    if (waits) g.globalAlpha = 0.5;
+    g.translate(x - 5, y + 7); g.rotate(0.15 - beat * 0.65); g.drawImage(im, -8, -20, 26, 26); g.restore();
   }
 }
 /* MARQUEURS DE STATUT en jeu (docs/14 §7) — glyphes/particules projetés au-dessus des unités affligées.
@@ -1501,7 +1519,7 @@ function draw(now) {
   hctx.clearRect(0, 0, Wpx, Hpx);
   // Les FX/overlays « monde » utilisent project() (px plein écran) → JAMAIS scalés.
   if (MFUI.mode === 'play') { Judgement3D.marks(hctx); WorkshopUI.marks(hctx); }
-  if (MFUI.mode === 'play' || MFUI.mode === 'over') { drawRaReticle(hctx); drawFXOverlay(hctx); drawEntityBars(hctx, dt); if (War3D.on()) War3D.others(() => drawEntityBars(hctx, dt)); drawStatusMarkers(hctx); drawSquareBadges3D(hctx); drawSways(hctx); WarUI.badges(hctx); Oar3D.marks(hctx, gt); Pails3D.marks(hctx); Feats3D.marks(hctx); Harmony3D.marks(hctx); }
+  if (MFUI.mode === 'play' || MFUI.mode === 'over') { drawRaReticle(hctx); drawFXOverlay(hctx); drawEntityBars(hctx, dt); if (War3D.on()) War3D.others(() => drawEntityBars(hctx, dt)); drawStatusMarkers(hctx); drawSquareBadges3D(hctx); drawSways(hctx); drawRepairs(hctx); WarUI.badges(hctx); Oar3D.marks(hctx, gt); Pails3D.marks(hctx); Feats3D.marks(hctx); Harmony3D.marks(hctx); }
   // HUD/menus agrandis sur petit écran tactile : dessinés dans un espace logique réduit, mis à l'échelle.
   const us = hudScale();
   hctx.save(); if (us !== 1) hctx.scale(us, us);

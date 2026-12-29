@@ -339,6 +339,19 @@ const HUD3D = (function () {
   const relicsOf = (e) => (e.type === 'recruit' ? artefactsOf(world, e.side, e.creatureId) : e.artefacts || []);
   const relicNote = (ids) => `<p class="mfh-note mfh-relic" tabindex="-1" data-tip="${esc(ids.map((id) => ARTEFACTS[id].nom + '\n' + artefactText(id).slice(1).join('\n')).join('\n\n'))}">${esc(ids.map((id) => ARTEFACTS[id].nom).join(', '))}</p>`;
   const pauseBtn = () => `<button type="button" data-act="prod" data-b="prod"><span class="mfh-off">${svg(GLYPH.pause, 'is-bold')}</span><span class="mfh-on">${svg(GLYPH.play)}</span></button>`;   // icons, their name in the tip (docs/07 « Icônes d'abord »)
+  /* Repairs (docs/04 « Réparer »): the hammer, and the gold still to pay. One click starts, another stops. For a group, all its damaged buildings together. */
+  const menders = () => shown().filter((e) => isMine(e) && canRepair(world, player(), e));
+  const mendBtn = () => (menders().length ? `<button type="button" class="mfh-mend" data-act="mend" data-b="mend">${paintIcon('skills/hammer')}<b data-b="mendCost"></b></button>` : '');
+  const mendOn = (hurt) => hurt.length > 0 && hurt.every((e) => e.mending);
+  function liveMend(b) {
+    if (!b.mend) return;
+    const hurt = menders().filter((e) => e.hp < e.maxHp), on = mendOn(hurt), price = hurt.reduce((n, e) => n + repairPrice(e), 0), time = Math.max(0, ...hurt.map(repairTime)), waits = hurt.some((e) => repairWaits(world, e));
+    const name = on ? tr('Arrêter la réparation') : tr('Réparer');
+    put(b.mendCost, 'text', hurt.length ? num(price) : ''); put(b.mend, '.is-on', on); put(b.mend, '.is-short', on && waits); put(b.mend, 'aria-disabled', hurt.length ? null : 'true'); put(b.mend, 'aria-pressed', String(on));
+    put(b.mend, 'aria-label', name + (hurt.length ? ', ' + fill(tr('{0} or'), num(price)) : ''));
+    put(b.mend, 'data-tip', name + '\n' + (!hurt.length ? tr('Rien à réparer') : fill(on ? tr('Encore {0} or et {1} s') : tr('{0} or en tout, payés peu à peu pendant {1} s'), num(price), num(time)) + (on && waits ? '\n' + tr('Il manque de l’or : la réparation reprendra seule') : '')));
+  }
+  const mendRow = () => (mendBtn() ? `<div class="mfh-row">${mendBtn()}</div>` : '');
   const muster = () => `<div class="mfh-step" role="group" aria-label="${esc(tr('Grouper'))}" data-b="band"><button type="button" data-act="muster" data-id="-1" data-b="less" aria-label="${esc(tr('Réduire la taille du bloc'))}">${svg(GLYPH.minus)}</button><span>${paintIcon('band')}<b data-b="muster" aria-live="polite"></b></span><button type="button" data-act="muster" data-id="1" data-b="more" aria-label="${esc(tr('Agrandir le bloc'))}">${svg(GLYPH.plus)}</button></div>`;
   const hushBtn = (e) => (e.defId === 'oly_gorgone' ? `<button type="button" data-act="hush" data-b="hush"><span class="mfh-off">${paintIcon('voice')}</span><span class="mfh-on">${HUSHED}</span></button>` : '');   // the scream of the Gorgons, sound only (docs/07)
   const TRACKS = ['cooldown', 'faveur'], TRACK_ICONS = { cooldown: paintIcon('recharge'), faveur: paintIcon('favorMax') };
@@ -346,9 +359,9 @@ const HUD3D = (function () {
   const VIEW = {
     home: (e) => heading(BUILDING_DEFS[e.defId].nom, [`<span data-b="makes"></span>`, `<span data-b="life"></span>`], picture(e)) + birthBar() + SWAY
       + statCells(e, buys('home')) + (relicsOf(e).length ? relicNote(relicsOf(e)) : buys('home') ? `<p class="mfh-note">${esc(tr('Toucher une valeur l’améliore'))}</p>` : '') + LineageUI.note(e) + evolveBtn()
-      + `<div class="mfh-row">${pauseBtn()}${WarUI.sendBtns()}${muster()}${hushBtn(e)}${LineageUI.treeOf(e)}${debugOn() ? `<button type="button" data-act="release" data-tip="${esc(tr('Sortir maintenant') + '\n' + tr('La partie ne comptera pas'))}" aria-label="${esc(tr('Sortir maintenant'))}">${svg(GLYPH.skip)}</button>` : ''}</div>`,
+      + `<div class="mfh-row">${pauseBtn()}${mendBtn()}${WarUI.sendBtns()}${muster()}${hushBtn(e)}${LineageUI.treeOf(e)}${debugOn() ? `<button type="button" data-act="release" data-tip="${esc(tr('Sortir maintenant') + '\n' + tr('La partie ne comptera pas'))}" aria-label="${esc(tr('Sortir maintenant'))}">${svg(GLYPH.skip)}</button>` : ''}</div>`,
     tower: (e) => heading(towerIdentity(e.defId, e.rankNum).nom, [esc(rankLabel(e.rankNum) + ' · ' + tr('Tour de défense')), `<span data-b="life"></span>`], picture(e))
-      + statCells(e, buys('home')) + (buys('home') ? `<p class="mfh-note">${esc(tr('Toucher une valeur l’améliore'))}</p>` : '') + evolveBtn(),
+      + statCells(e, buys('home')) + (buys('home') ? `<p class="mfh-note">${esc(tr('Toucher une valeur l’améliore'))}</p>` : '') + evolveBtn() + mendRow(),
     towerlook: (e) => heading(towerIdentity(e.defId, e.rankNum).nom, [esc(rankLabel(e.rankNum) + ' · ' + tr('Tour de défense')), `<span data-b="life"></span>`], picture(e)) + statCells(e, false) + `<p class="mfh-text">${esc(loreText(e))}</p>`,
     look: (e) => heading(getInfo(e).titre, [e.type ? `<span data-b="makes"></span>` : esc(getInfo(e).sousTitre), `<span data-b="life"></span>`], picture(e)) + (e.type === 'recruit' ? SWAY : '') + `<p class="mfh-text">${esc(loreText(e))}</p>` + (hushBtn(e) ? `<div class="mfh-row">${hushBtn(e)}</div>` : ''),
     unit: (e) => {
@@ -362,13 +375,13 @@ const HUD3D = (function () {
       const p = player(), list = powersOf(p), mine = heldPowers(p), shut = p.cards ? [] : cellsOf(p).filter((i) => !p.unlocked[i]), none = p.cards ? !DivineUI.size(p) : !cellsOf(p).length;
       return heading(FACTIONS[p.faction].sanctuaire, [esc(FACTIONS[p.faction].nom), `<span data-b="life"></span>`], picture(e))
         + (none ? '' : `<div class="mfh-ups">${TRACKS.map((t) => `<button type="button" data-act="divup" data-id="${t}" data-b="up${t}">${TRACK_ICONS[t]}<b data-b="ut${t}"></b>${priced('uc' + t)}</button>`).join('')}</div>`)
-        + `<div class="mfh-unlocks">${mine.map((i) => `<button type="button" data-act="powup" data-id="${i}" data-b="gr${i}">${powerImg(list[i])}<b>${esc(list[i].nom)}${pips(divinePowerLvl(p, i), tr('niv'))}</b>${priced('gc' + i)}</button>`).join('')}${shut.map((i) => `<button type="button" data-act="unlock" data-id="${i}" data-b="un${i}">${powerImg(list[i])}<b>${esc(list[i].nom)}</b><span>${cost(num(list[i].unlock))}</span></button>`).join('')}${mine.length || shut.length ? '' : `<p class="mfh-note">${esc(none ? tr('Aucun dieu ne vous a encore donné son pouvoir. Ils se gagnent dans le Défi des dieux.') : tr('Posez un pouvoir de la pioche divine : vous l’améliorerez ici.'))}</p>`}</div>`;
+        + `<div class="mfh-unlocks">${mine.map((i) => `<button type="button" data-act="powup" data-id="${i}" data-b="gr${i}">${powerImg(list[i])}<b>${esc(list[i].nom)}${pips(divinePowerLvl(p, i), tr('niv'))}</b>${priced('gc' + i)}</button>`).join('')}${shut.map((i) => `<button type="button" data-act="unlock" data-id="${i}" data-b="un${i}">${powerImg(list[i])}<b>${esc(list[i].nom)}</b><span>${cost(num(list[i].unlock))}</span></button>`).join('')}${mine.length || shut.length ? '' : `<p class="mfh-note">${esc(none ? tr('Aucun dieu ne vous a encore donné son pouvoir. Ils se gagnent dans le Défi des dieux.') : tr('Posez un pouvoir de la pioche divine : vous l’améliorerez ici.'))}</p>`}</div>` + mendRow();
     },
     group: () => {
       const rows = groupInfo(shown()), max = 6, more = rows.length - max;
       return heading(tr('Sélection multiple'), [`×${shown().length}`])
         + `<div class="mfh-chips">${rows.slice(0, max).map((r, i) => `<p><b>${r.count}×</b> <span>${esc(r.nom)}<small data-b="g${i}"></small></span></p>`).join('')}${more > 0 ? `<p>+${more}</p>` : ''}</div>`
-        + (selectedBuildings(MFUI).length && !player().cards ? evolveBtn() : '') + (selectedDemeures(MFUI).length ? `<div class="mfh-row">${pauseBtn()}${WarUI.sendBtns()}</div>` : '');
+        + (selectedBuildings(MFUI).length && !player().cards ? evolveBtn() : '') + (selectedDemeures(MFUI).length ? `<div class="mfh-row">${pauseBtn()}${mendBtn()}${WarUI.sendBtns()}</div>` : mendRow());
     },
   };
   /* The sheet of a card must fit whole: nothing can be scrolled under a hand that holds the card. Phone on its side: beside the card, on the wider side ; upright: above it. A text that is too long shrinks. */
@@ -476,7 +489,7 @@ const HUD3D = (function () {
           else put(b['s' + key], 'data-tip', name + (key === 'range' && k === 'unit' ? (e.projectile ? tr(' (dist.)') : tr(' (mêlée)')) : ''));
         }
       }
-      liveEvolve(b); if (world.war) WarUI.liveSend(b, put);
+      liveMend(b); liveEvolve(b); if (world.war) WarUI.liveSend(b, put);
       if (b.prod) { const ds = selectedDemeures(MFUI), off = ds.length && ds.every((d) => d.paused); put(b.prod, 'aria-label', off ? tr('Reprendre la production') : tr('Mettre en pause')); put(b.prod, '.is-on', off); put(b.prod, 'data-tip', (off ? tr('Reprendre la production') : tr('Mettre en pause')) + '  ·  ' + keyLabel(Keybinds.get('pauseProd'))); }
       if (b.hush) { const on = MFSettings.get('gorgonHush'), name = on ? tr('Rendre leur voix aux Gorgones') : tr('Couper le cri des Gorgones'); put(b.hush, '.is-on', on); put(b.hush, 'aria-label', name);
         put(b.hush, 'data-tip', name + '\n' + (on ? tr("Pour l'instant, elles miment. Elles sont très vexées, mais leur cri fait toujours autant d'effet.") : tr("Elles crieront toujours aussi fort, mais dans leur tête : l'effet reste le même."))); }
@@ -643,6 +656,7 @@ const HUD3D = (function () {
     else if (name === 'evolve') evolveSelection();
     else if (name === 'stat') said({ k: 'stat', b: e.id, stat: id }, () => Sound.upgrade());
     else if (name === 'prod') toggleWork(selectedDemeures(MFUI));
+    else if (name === 'mend') toggleRepair(menders());
     else if (name === 'muster') order({ k: 'muster', b: e.id, n: musterStep(e.musterSize | 0, +id) });
     else if (name === 'release') order({ k: 'release', b: e.id }, (r) => { if (r.ok) { world.debugged = true; Sound.spawn(e.side); toast(tr('Créature sortie immédiatement')); } });
     else if (name === 'divup') said({ k: 'divine', track: id }, () => Sound.upgrade());
