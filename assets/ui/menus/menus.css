@@ -601,7 +601,7 @@
 .mfm .mfa .mfa-crop { position: relative; flex: none; align-self: center; width: min(100%, max(220px, calc(var(--u) * 380))); aspect-ratio: 1; overflow: hidden; border-radius: 10px; cursor: grab; touch-action: none; } .mfa-crop:active { cursor: grabbing; } .mfa-crop canvas { display: block; width: 100%; height: 100%; } .mfa-crop::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 999px rgba(233, 222, 200, .74), inset 0 0 0 4px #C9992E; pointer-events: none; } .mfa-crop:focus-visible { outline: 3px solid var(--fire); outline-offset: 3px; }
 .mfm .mfa .mfa-zoom { display: flex; align-items: center; gap: 14px; } .mfm .mfa .mfa-zoom input { flex: 1; min-height: 44px; padding: 0; border: 0; background: none; accent-color: #C2411C; }
 .mfm-invite-go > span > span + span { margin-top: 5px; }
-/* The name of the studio on both main menus: small, at the bottom right, under the switch. Never a logo (docs/07 « Le studio ») */
+/* The maker's nickname on both main menus: small, at the bottom right, under the switch. Never a logo (docs/07 « La signature ») */
 .mfm-studio { position: absolute; z-index: 2; right: calc(var(--u) * 48); bottom: calc(var(--u) * 14); margin: 0; font-size: max(11px, calc(var(--u) * 14)); line-height: 1; color: #F3E4CC; opacity: .75; text-shadow: 0 1px 4px var(--night); pointer-events: none; }
 @media (max-aspect-ratio: 4/5) { .mfm-studio { right: 16px; bottom: 6px; } .mfa-faces { grid-template-columns: repeat(5, 1fr); } .mfm-join .mf-face { width: 40px; } }
 /* « Vos amis » (js3d/friends-ui.js): the page, the lobby, the room, and the invitation over the menus */
