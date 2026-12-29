@@ -92,6 +92,7 @@ const CodexUI = (function () {
       fill(tr('Svarga, peuple des offrandes, a un emplacement et une pioche de plus, à {0} minutes.'), divineTimes('svarga').pop() / 60),
       tr('Un prodige est un pouvoir et ses rangs. L\'Orage puis la Tempête se posent sur la Foudre, et prennent sa place.'),
       fill(tr("La Foudre de Zeus blesse autant chaque créature de sa zone. Un éclair de l'Orage ou de la Tempête en frappe {0} de plein fouet ; s'il en touche davantage, sa force se partage entre elles."), CFG.strikeCrowd),
+      fill(tr('Les dieux ne gagnent pas seuls : un pouvoir divin laisse au moins {0} % de sa vie au Sanctuaire ennemi et {1} % à chaque bâtiment. Une créature à vous qui passe le pont lève cette limite pendant {2} s.'), pct(CFG.godsSpare.sanctuary), pct(CFG.godsSpare.building), CFG.godsSpare.hold),
       fill(tr('Au Sanctuaire, l\'or monte chaque pouvoir posé jusqu\'au niveau {0}, réduit la recharge de tous et agrandit la réserve de Faveur.'), CFG.powerUp.maxLvl),
       tr("Certains pouvoirs restent actifs, et boivent la Faveur tant que vous ne les éteignez pas."),
       fill(tr("Un artefact se pose sur une demeure, pour {0} or. Toute la lignée en profite."), CFG.cards.artefactCost),

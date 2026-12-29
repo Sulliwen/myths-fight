@@ -511,11 +511,25 @@ function nearestTo(list, x, y, reach) {
 function queueStrike(world, side, x, y, dmg, radius, crit, delay, cast) {
   world.pendingStrikes.push({ side: side, x: x, y: y, dmg: dmg, radius: radius, crit: !!crit, t: delay || 0, cast: cast || null });
 }
+/* The gods do not win alone (docs/04): a creature that crosses the bridge opens the way to the divine powers of its side, for CFG.godsSpare.hold seconds after the last one was seen there. */
+function noteCrossings(world) {
+  for (const u of world.units) if (!u.dead && (u.side === 'left' ? u.x > MAP_W / 2 + BRIDGE_HALF : u.x < MAP_W / 2 - BRIDGE_HALF)) world.players[u.side].crossedT = world.t;
+}
+function bridgeCrossed(world, target) { const at = world.players[opposite(target.side)].crossedT; return at != null && world.t - at <= CFG.godsSpare.hold; }
+/* What is left of the damage of a divine power on a building or a Sanctuary: without a creature across the bridge, it never brings it below CFG.godsSpare. Told once per cast. */
+function godsSpare(world, target, dmg, cast) {
+  if (!fullGame(world) || bridgeCrossed(world, target)) return dmg;
+  const room = Math.floor(target.hp - target.maxHp * (target.kind === 'sanctuaire' ? CFG.godsSpare.sanctuary : CFG.godsSpare.building));
+  if (room > 0) return Math.min(dmg, room);
+  if (!cast.told) { cast.told = true; const by = world.players[opposite(target.side)]; by.spared = (by.spared || 0) + 1; }   // counted for the screen of its caster (js3d/main3d.js)
+  return 0;
+}
 /* Lightning on a building or a Sanctuary: all the bolts of one cast share the cap `baseCap` of the spell (docs/04). cast = { cap, taken }. */
 function strikeStone(world, target, dmg, cast) {
   if (cast && cast.cap) {
     const sanc = target.kind === 'sanctuaire', key = sanc ? 'sanctuary' : target.id, taken = cast.taken[key] || 0;
     dmg = Math.min(dmg, Math.round(target.maxHp * (sanc ? cast.cap.sanctuary : cast.cap.building)) - taken);
+    if (dmg > 0) dmg = godsSpare(world, target, dmg, cast);
     if (dmg <= 0) return;
     cast.taken[key] = taken + dmg;
   }
@@ -3448,7 +3462,8 @@ function updateWorld(world, dt) {
       applyStatus(c.u, { tag: 'tsunami', kind: 'emporte', rooted: true, disarmed: true, dur: 0.2 });
     }
     if ((wv.x - wv.end) * wv.dir >= 0) { if (oar) breakOnOar(world, wv, oar);              // elle se brise ; au dernier niveau, contre le Sanctuaire ennemi, qu'elle blesse
-      if (wv.full) damage(world, enemySanc, T.sancDmg, 'magie'); addShake(wv.full ? 5 : 3); sfxCombat('power', 'shore', wv.end);
+      const blow = wv.full ? godsSpare(world, enemySanc, T.sancDmg, wv) : 0; if (blow > 0) damage(world, enemySanc, blow, 'magie');
+      addShake(wv.full ? 5 : 3); sfxCombat('power', 'shore', wv.end);
       for (const c of wv.carried) if (!c.u.dead) {
         damage(world, c.u, c.u.maxHp * T.hurt / typeMult('divine', c.u.armor), 'divine');   // the share itself, whatever the armour
         if (!c.u.dead) applyStatus(c.u, { tag: 'tsunami:fin', kind: 'etourdi', rooted: true, disarmed: true, dur: T.stun });
@@ -3460,6 +3475,7 @@ function updateWorld(world, dt) {
   updatePowers(world, dt);   // two-step powers (docs/05)
   updateFragments(world, dt);
   updateRepairs(world, dt);
+  noteCrossings(world);
 
   // 1d) REPOUSSE des têtes de l'Hydre (docs/14 §9.4) : après regrowDelay, +regrowCount têtes (plafond headMax) +
   //     heal healFrac × PV max. La perte (-1) a eu lieu au moment du coup tranchant (damage()) → net +1 par cycle.

@@ -1510,6 +1510,7 @@ function draw(now) {
     }
     if (spellsDebug(player())) world.debugged = true;   // partie aidée (bouton MAX) : elle ne compte pas pour ouvrir le Bac à sable
     if (MFUI.duskIn !== world && !world.trial && twilight(world) > 0) { MFUI.duskIn = world; toast(tr('Crépuscule des dieux : pouvoirs et tours faiblissent, les Sanctuaires se fissurent.')); MFUI.toastT = 6; }   // told once per game
+    const spared = world.players[player().side].spared || 0; if (!MFUI.watch && MFUI.sparedIn === world && spared > MFUI.spared) { toast(tr('Les dieux ne gagnent pas seuls : une de vos créatures doit passer le pont.')); MFUI.toastT = 4; } MFUI.sparedIn = world; MFUI.spared = spared;   // a divine power stopped at its floor (godsSpare, js/sim.js)
     if (DEMO) DEMO.tick(sdt); else if (!Tutorial.holdsCamera()) cameraScroll(dt);
     updateRaAim(sdt);   // mode manuel de Rê : la cible rattrape le curseur avec inertie (raAimRate)
     if (world.state === 'over' && MFUI.watch) { MFUI.mode = 'over'; Sound.win(); }   // a watcher wins and loses nothing

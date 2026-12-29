@@ -24,7 +24,7 @@ const WorkshopUI = (function () {
   const WORDS = {
     cost: () => tr('Faveur demandée'), cooldown: () => tr('Recharge (s)'), dmg: () => tr('Dégâts au niveau 1'), radius: radius, drain: () => tr('Faveur par seconde'), rise: () => tr('Faveur de plus à chaque seconde'), critChance: () => tr('Chance de coup critique'),
     'baseCap/sanctuary': () => tr('Perte maximale d’un Sanctuaire (part)'), 'baseCap/building': () => tr('Perte maximale d’un bâtiment (part)'), 'up/dmgStep': () => tr('Dégâts de plus par niveau (part)'), 'up/cost': () => tr('Or pour monter de niveau'), 'up/drainStep': () => tr('Faveur de plus par niveau'), 're/drain': () => tr('Faveur pour l’allumer'),
-    strikeCrowd: () => tr('Créatures frappées à pleins dégâts'),
+    strikeCrowd: () => tr('Créatures frappées à pleins dégâts'), 'godsSpare/sanctuary': () => tr('Vie laissée à un Sanctuaire par les dieux (part)'), 'godsSpare/building': () => tr('Vie laissée à un bâtiment par les dieux (part)'), 'godsSpare/hold': () => tr('Pont passé : les dieux achèvent pendant (s)'),
     'tsunami/reach': () => tr('Part de la route parcourue'), 'tsunami/speed': speed, 'tsunami/thickness': () => tr('Demi-épaisseur'), 'tsunami/hit': () => tr('Dégâts du choc'), 'tsunami/hurt': () => tr('Part de vie perdue à l’arrivée'), 'tsunami/stun': stun, 'tsunami/gate': () => tr('Arrêt devant le Sanctuaire'), 'tsunami/sancDmg': () => tr('Dégâts au Sanctuaire'),
     'mjolnir/farCost': () => tr('Faveur de plus au plus loin'), 'mjolnir/minDist': () => tr('Distance la plus courte'), 'mjolnir/maxDist': () => tr('Distance la plus longue'), 'mjolnir/halfW': () => tr('Demi-largeur du marteau'), 'mjolnir/laneReach': () => tr('Largeur de route touchée'), 'mjolnir/arcFrac': () => tr('Dégâts des éclairs (part)'), 'mjolnir/flyMin': () => tr('Vol le plus court (s)'), 'mjolnir/flyMax': () => tr('Vol le plus long (s)'), 'mjolnir/stay': planted, 'mjolnir/sparkMin': () => tr('Entre deux décharges, au moins (s)'), 'mjolnir/sparkMax': () => tr('Entre deux décharges, au plus (s)'), 'mjolnir/sparkR': () => tr('Rayon des décharges'),
     'thorfall/fall': fall, 'thorfall/stun': stun, 'thorfall/stay': planted, 'thorfall/rise': () => tr('Remontée (s)'), 'thorfall/sparkFrac': () => tr('Dégâts d’une décharge (part)'), 'thorchain/sparkFrac': () => tr('Dégâts d’un éclair en chaîne (part)'), 'thorchain/jumps': () => tr('Rebonds'), 'thorchain/reach': () => tr('Portée d’un rebond'),
@@ -98,7 +98,7 @@ const WorkshopUI = (function () {
   const RULES = () => [
     [tr('Rangs'), Object.keys(RANK_MULT).map((n) => 'rang/' + n)],
     [tr('Types d’attaque et d’armure'), null],
-    [tr('Bâtiments et arène'), ['sanctuaire/hp', 'dwelling/hp', 'dwelling/perRank', 'tower/rangeStep', 'tower/atkSpeedStep', 'statUpgrade/step', 'unitCap', 'harmony/radius', 'harmony/spread', 'stone'].flatMap((k) => numbers('regle/' + k))],
+    [tr('Bâtiments et arène'), ['sanctuaire/hp', 'dwelling/hp', 'dwelling/perRank', 'tower/rangeStep', 'tower/atkSpeedStep', 'statUpgrade/step', 'unitCap', 'harmony/radius', 'harmony/spread', 'stone', 'godsSpare'].flatMap((k) => numbers('regle/' + k))],
     [tr('Or et Faveur'), ['startGold', 'incomeBase', 'incomeGrow', 'incomeTick', 'incomeRank', 'evolve', 'rankQuota', 'bounty', 'demolishRefund', 'repair', 'faveurMax', 'faveurRegenPct', 'divineUp/cdStep', 'divineUp/minCd', 'cards/powerLevel'].flatMap((k) => numbers('regle/' + k))],
   ];
 
