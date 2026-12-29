@@ -369,8 +369,8 @@ const CFG = {
   // px/s · demi-épaisseur · dégâts magiques du choc · part de la vie maximale perdue à l'arrivée · étourdissement à l'arrivée (s) · distance d'arrêt devant le Sanctuaire ennemi · écart entre deux rangs emportés · dégâts au Sanctuaire
   // A bolt of the Orage or of the Tempête of Zeus strikes this many creatures at full strength ; under a larger crowd, the same damage is shared between them all. Not in the introduction nor in the trials of the gods. « à équilibrer »
   strikeCrowd: 2,
-  // The gods do not win alone (docs/04): share of its health below which no divine power brings a Sanctuary or a building, as long as no creature of its caster's side has crossed the bridge in the last `hold` seconds. Not in the introduction nor in the trials of the gods. « à équilibrer »
-  godsSpare: { sanctuary: 0.25, building: 0.1, hold: 60 },
+  // The gods do not win alone (docs/04): share of its health below which no divine power brings a Sanctuary or a building: creatures finish them. Not in the introduction nor in the trials of the gods. « à équilibrer »
+  godsSpare: { sanctuary: 0.25, building: 0.1 },
   tsunami: { reach: [0.2, 0.6, 1], speed: 280, thickness: 16, hit: 20, hurt: 0.1, stun: 1, gate: 30, row: 7, sancDmg: 40 },
   // Thor's hammer (docs/05, Asgard): power cost = price of the shortest throw, + farCost at the longest. `radius` of the power = electric arc.
   // Planted: a discharge every sparkMin to sparkMax seconds (random), within sparkR ; its lightning is that of thorchain.
