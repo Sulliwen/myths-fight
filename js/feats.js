@@ -46,7 +46,7 @@ function featFits(F, x, r) { return featGround(F).some((g) => x - r >= g[0] - 0.
 const FEAT_RULES = {
   /* ZEUS. His lightning falls on the player's troops, and has to be sent back on his altar, `want` times. One of them bears a polished shield ; when the bolt is about to fall on him, the player turns it:
    * light leaves a mirror on the other side of its normal, so the shield must look halfway between the cloud and the altar. Angles: degrees from straight up, positive towards the god.
-   * `help`: lessons learnt in Delphi (docs/20), in this order: 1 the watch (the place shows, long before the bolt), 2 the weaving (the Aegis: its bearer lives, and it does not shake), 3 the reflection (the way of the bolt shows), 4 Medusa (it carries from anywhere on the road, and whoever it passes over turns to stone).
+   * `help`: what was won in the quest of the Aegis (docs/20), in this order: 1 the false round (the place shows, long before the bolt), 2 the weaving (the Aegis: its bearer lives, and it does not shake), 3 the reflection (the way of the bolt shows), 4 Medusa (it carries from anywhere on the road, and whoever it passes over turns to stone).
    * F.at, the shield: 'home' → 'held' → 'gone'. F.bolt: the next one: u, whom he aims at, x, left, from. F.aim: where the hand leads the shield ; F.turn: where it looks. */
   renvoi: {
     start(world, F, again, help) {

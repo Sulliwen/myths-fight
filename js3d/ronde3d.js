@@ -6,7 +6,7 @@
 const Ronde3D = (function () {
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z), K = () => LESSONS.ronde, sin = Math.sin, cos = Math.cos, PI = Math.PI, clamp01 = (v) => Math.max(0, Math.min(1, v)), ease = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); };
   /* Where a thing lies, beside the point where he stands to reach it. */
-  const LIES = { metier: [-6.05, 0.25, 1.0], cypres: [-7.35, 0.25, 6.45], olivier: [-3.6, 0.25, -1.1], lauriers: [3.0, 0.25, 6.6], trepied: [5.85, 1.05, 4.75], jarres: [11.1, 1.05, 5.0], omphalos: [-0.1, 1.85, -6.1], autel: [4.55, 1.85, -5.85], salle: [7.3, 1.85, -6.75], verger: [2.1, 1.85, -10.4] };
+  const LIES = { metier: [-5.7, 0.25, 0.3], cypres: [-7.35, 0.25, 6.45], olivier: [-3.6, 0.25, -1.1], lauriers: [3.0, 0.25, 6.6], trepied: [5.85, 1.05, 4.75], jarres: [11.1, 1.05, 5.0], omphalos: [-0.1, 1.85, -6.1], autel: [4.55, 1.85, -5.85], salle: [7.6, 2.1, -8.2], verger: [2.1, 1.85, -10.4] };
   const HOMES = { tisser: [-10.75, 0.42, 4.75], reflet: [-10.75, 0.42, 5.5], meduse: [-10.75, 0.5, 6.25] };
   const MODEL = { tisser: 'frange', reflet: 'peau', meduse: 'tete', sandale: 'sandale', fromage: 'fromage' };
   const SKY = [0.6, 9.6, -14.6], WIFE = [10.9, 9.0, -17.0], WAY = [[20, 6.5, -25.5], [12.5, 8.4, -24.5], WIFE], SIZE = 2.7, BIG = 1.9;   // where the head of Zeus is, where Hera comes, both in the gorge between the two cliffs, by which way: from behind the one on the right, and how big ; how much taller the trainee is here than in the lessons: his gestures must be read from afar
@@ -42,6 +42,15 @@ const Ronde3D = (function () {
   }
   /* Why the round is lost: said to the player. */
   const LOST = { piece: () => tr('Mon père a vu un morceau de l\'Égide dans ses bras.'), air: () => tr('Mon père a vu passer un morceau de l\'Égide. Il faut lancer plus tôt.'), feet: () => tr('Trois fois sur la pointe des pieds : mon père n\'y croit plus.') };
+  /* What the player can do now: [icon, words]. */
+  function now(L) {
+    const warn = L.god === 'warn', piece = K().hides.some((h) => L.seen[h] && K().pieces.indexOf(L.items[h]) >= 0); if (L.lost) return ['eye', tr('Zeus a tout vu.')];
+    if (L.god === 'look') return ['eye', L.goal ? tr('Zeus regarde. Le stagiaire partira dès qu\'il se détourne.') : tr('Zeus regarde. Attendez qu\'il se détourne.')];
+    if (warn) return L.hold ? ['lancer', tr('Zeus va regarder ! Touchez une cachette pour y lancer le morceau.')] : L.body !== 'round' ? ['ronde', tr('Zeus va regarder ! Touchez « À ta ronde ! ».')] : ['eye', tr('Zeus va regarder. Le stagiaire fait sa ronde, tout va bien.')];
+    if (L.hold) return L.goal === 'athena' ? ['home', tr('Le stagiaire rapporte le morceau. Surveillez Zeus.')] : ['home', tr('Touchez le temple d\'Athéna pour rapporter le morceau.')];
+    if (L.goal) return ['eye', tr('Le stagiaire y va. Surveillez Zeus.')];
+    return piece ? ['ask', tr('Zeus est occupé. Touchez le morceau pour aller le reprendre.')] : ['ask', tr('Zeus est occupé. Touchez un « ? » pour y fouiller.')];
+  }
   /* What is heard from the clouds. */
   /* Hera scolds, he denies: Io the heifer, Leda and the swan. */
   const ROW = [[() => tr('Zeus ! Cette génisse, on en parle ?'), () => tr('Quelle génisse ?')], [() => tr('Où étais-tu, hier soir ?'), () => tr('Oui, ma chère…')], [() => tr('Et ce cygne, c\'était qui ?'), () => tr('Un cygne ? Quel cygne ?')]];
@@ -129,18 +138,15 @@ const Ronde3D = (function () {
   }
 
   /* The trainee: where the rules say, and what his body does. me: { g, body, p } */
-  let pace = 0, side = 1, off = 0, gest = null, before = '';
+  let pace = 0, gest = null, before = '';
   function trainee(L, me, dt, t) {
-    const R = LESSON_RULES.ronde, k = K(), g = me.g.position, A = L.at, len = R.gap(k, A.a, A.b); let name = 'stand', u = A.u, yaw = null, look = false;
-    const round = L.body === 'round' && !L.toss;
-    if (round) { off += side * 1.5 * dt; const inward = A.u > 0.5 ? -1 : 1; if (off > 2.2) side = -1; else if (off < 0) side = 1; u = clamp01(A.u + inward * Math.max(0, off) / len); } else if (L.body !== 'round') { off = 0; side = 1; }
-    const p = k.map[A.a], q = k.map[A.b], to = V3(p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u), d = to.clone().sub(g), far = d.length(), v = L.body === 'sneak' ? 6 : 1.9;
+    const k = K(), g = me.g.position, p = LESSON_RULES.ronde.spot(L, k), step = Math.hypot(p[0] - g.x, p[2] - g.z), way = [p[0] - g.x, p[2] - g.z]; g.set(...p); let name = 'stand', yaw = null, look = false;
     if (gest) { gest.t += dt; if (gest.t > gest.all) gest = null; }
     if (L.toss && L.toss !== before) { gest = { name: 'toss', t: 0, all: 0.75, to: L.toss.aim || L.toss.to }; } else if (L.word && L.word.k === 'warn' && me.word !== L.word.n && L.body !== 'round') gest = null;
-    if (L.word && me.word !== L.word.n) { me.word = L.word.n; if (L.word.k === 'home') gest = { name: 'cheer', t: 0, all: 1.3 }; else if (L.word.k === 'found') gest = { name: 'hold', t: 0, all: 0.4 }; else if (L.word.k === 'sandale' || L.word.k === 'fromage') gest = { name: 'hold', t: 0, all: 1.6 }; } before = L.toss;
+    if (L.word && me.word !== L.word.n) { me.word = L.word.n; if (L.word.k === 'home' && L.body === 'idle') gest = { name: 'cheer', t: 0, all: 1.3 }; else if (L.word.k === 'found') gest = { name: 'hold', t: 0, all: 0.4 }; else if (L.word.k === 'sandale' || L.word.k === 'fromage') gest = { name: 'hold', t: 0, all: 1.6 }; } before = L.toss; if (gest && L.body === 'round' && !L.toss) gest = null;
     if (gest && L.body !== 'sneak') { name = gest.name; if (gest.to) { const b = LIES[gest.to]; yaw = Math.atan2(b[0] - g.x, b[2] - g.z); } }
-    else { gest = null; const step = Math.min(far, v * dt); if (far > 1e-4) { g.addScaledVector(d, step / far); if (Math.hypot(d.x, d.z) > 0.004) yaw = Math.atan2(d.x, d.z); }
-      if (L.body === 'stun') name = 'stun'; else if (L.body === 'scare') name = 'scare'; else if (L.body === 'idle') name = L.hold ? 'hold' : 'stand'; else if (L.body === 'search') { name = 'search'; const id = A.u ? A.b : A.a, b = LIES[id]; if (b) yaw = Math.atan2(b[0] - g.x, b[2] - g.z); } else if (L.body === 'sneak') { name = L.hold ? 'carry' : 'sneak'; pace += step / 1.3; } else { name = L.hold ? 'carry' : 'march'; pace += step / (0.88 * BIG); look = true; } if (aimed && L.hold && L.body !== 'sneak') { const b = LIES[aimed]; yaw = Math.atan2(b[0] - g.x, b[2] - g.z); } }
+    else { gest = null; if (step > 1e-4) yaw = Math.atan2(way[0], way[1]);
+      if (L.body === 'stun') name = 'stun'; else if (L.body === 'scare') name = 'scare'; else if (L.body === 'idle') name = L.hold ? 'hold' : 'stand'; else if (L.body === 'search') { name = 'search'; const b = LIES[L.near]; if (b) yaw = Math.atan2(b[0] - g.x, b[2] - g.z); } else if (L.body === 'sneak') { name = L.hold ? 'carry' : 'sneak'; pace += step / 1.3; } else { name = L.hold ? 'carry' : 'march'; pace += L.halt > 0 ? dt * 0.9 : step / (0.88 * BIG); look = true; if (L.beat && !L.toss) { const b = L.beat[L.beat[2]]; yaw = Math.atan2(b[0] - g.x, b[1] - g.z); } } if (aimed && L.hold && L.body !== 'sneak') { const b = LIES[aimed]; yaw = Math.atan2(b[0] - g.x, b[2] - g.z); } }
     if (yaw !== null) { let a = (yaw - me.g.rotation.y) % (2 * PI); if (a > PI) a -= 2 * PI; if (a < -PI) a += 2 * PI; me.g.rotation.y += a * Math.min(1, dt * (look ? 8 : 14)); }
     Trainee3D.pose(me.body, name, dt, { p: pace, k: gest ? gest.t / gest.all : L.body === 'scare' ? 1 - L.stun / k.scare : 0 }); me.g.updateMatrixWorld(true);
     // struck: a small bolt, then smoke
@@ -148,7 +154,7 @@ const Ronde3D = (function () {
     pool.bolt.visible = L.body === 'stun' && L.stun > k.stun - 0.25; if (L.body !== 'stun') zap = 0; const burnt = L.body === 'stun' ? Math.min(1, L.stun / k.stun * 2) : 0; for (const [m, c] of me.cloth) m.color.copy(c).multiplyScalar(1 - 0.72 * burnt);
     smoke.forEach((m, i) => { m.visible = L.body === 'stun'; if (!m.visible) return; const f = (t * 0.7 + i / 6) % 1; m.position.set(g.x + 0.12 * sin(i * 2.4 + t), g.y + 1.7 + f * 1.8, g.z + 0.12 * cos(i * 2.4)); m.scale.setScalar(0.5 + f); m.material.opacity = 0.7 * (1 - f); });
   }
-  function reset() { aim(''); pace = 0; side = 1; off = 0; gest = null; before = null; zap = 0; goods.left = 0; goods.n = 0; for (const m of smoke) m.visible = false; if (pool) pool.bolt.visible = false; }
+  function reset() { aim(''); pace = 0; gest = null; before = null; zap = 0; goods.left = 0; goods.n = 0; for (const m of smoke) m.visible = false; if (pool) pool.bolt.visible = false; }
   /* Every image. on: the round is on screen ; L: its state ; have: pieces kept by Athena. */
   function draw(shown, L, me, have, dt, t) {
     on = shown; zeus.at.visible = shown; aiming(shown ? L : null, me, t); eagle.g.visible = false; if (!shown) { hera.near = 0; hera.g.visible = false; god.why = ''; pool.visible = beam.visible = pool.bolt.visible = false; pool.glow = 0; for (const m of smoke) m.visible = false; goods(null, me, have, t); return; }
@@ -158,5 +164,5 @@ const Ronde3D = (function () {
   function mouth(L) { if (L && L.god === 'away' && L.why === 'hera') return row(L).her ? { at: V3(WIFE[0], WIFE[1] - 4.7, WIFE[2] + 2), side: 0 } : { at: zeus.at.localToWorld(V3(-1.15, -0.1, 0.4)), side: -1 }; return { at: zeus.at.localToWorld(V3(1.12, -0.15, 0.6)), side: 1 }; }
   /* The light of the day: 1 when he watches. */
   const watch = () => (on ? pool.glow || 0 : 0);
-  return { build: build, draw: draw, trainee: trainee, reset: reset, watch: watch, aim: aim, says: says, cloudSays: cloudSays, known: known, places: places, label: LABEL, mouth: mouth, BIG: BIG, PIECE: PIECE, PLACE: PLACE, LOST: LOST, ICON: ICON, state: () => ({ gest: gest, N: N, mood: zeus && zeus.mood }) };
+  return { build: build, draw: draw, trainee: trainee, reset: reset, watch: watch, aim: aim, says: says, now: now, cloudSays: cloudSays, known: known, places: places, label: LABEL, mouth: mouth, BIG: BIG, PIECE: PIECE, PLACE: PLACE, LOST: LOST, ICON: ICON, state: () => ({ gest: gest, N: N, mood: zeus && zeus.mood }) };
 })();

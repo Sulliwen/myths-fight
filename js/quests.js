@@ -13,6 +13,7 @@ const MFQuests = (function () {
     s = {}; let raw = null; try { raw = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
     beaten = raw && Array.isArray(raw.beaten) ? raw.beaten.filter((id) => typeof id === 'string') : [];
     for (const id in QUESTS) { const r = (raw && raw[id]) || {}; s[id] = { open: !!r.open, told: !!r.told, held: Math.max(0, r.held | 0), tries: Math.max(0, r.tries | 0) }; if (QUESTS[id].goddesses) { s[id].pick = QUESTS[id].goddesses[r.pick] ? r.pick : ''; s[id].due = !!r.open && !!r.due; s[id].again = !!r.again && !!s[id].pick; } if (QUESTS[id].finds) s[id].found = r.open && Array.isArray(r.found) ? QUESTS[id].finds.filter((f) => r.found.indexOf(f) >= 0) : []; for (const m of QUESTS[id].marks || []) s[id][m] = !!r.open && !!r[m]; for (const m of QUESTS[id].tops || []) s[id][m] = r.open ? Math.max(0, r[m] | 0) : 0; for (const g of QUESTS[id].pieces) s[id][g.stat] = r.open ? Math.min(g.n, Math.max(0, r[g.stat] | 0)) : 0; }
+    { const r = raw && raw.egide, e = s.egide; if (r && r.open && (r.guetter || e.found.length === QUESTS.egide.finds.length)) e.ronde = 1; }   // « Guetter », a lesson of Delphi until 2026-12-29, gave what the false round gives now
     for (const id in OLD) { const r = raw && raw[id], l = QUESTS[id].pieces; if (r && !l.some((g) => r[g.stat] !== undefined)) l.slice(0, OLD[id].filter(([k, n]) => r[k] >= n).length).forEach((g) => { s[id][g.stat] = g.n; }); }
   }
   /* Before Delphi, the Aegis was found in three pieces, won in games ; each one found is worth a lesson, from the first one on. « à équilibrer » */
@@ -39,7 +40,7 @@ const MFQuests = (function () {
     needed: (id) => Object.keys(TRIALS).some((sky) => trialsOf(sky).some((D) => D.id === QUESTS[id].trial && !MFCollection.hasPower(sky, D.power))),
     at: (id, g) => s[id][g.stat], got: got,
     count: (id) => QUESTS[id].pieces.filter((g) => got(id, g)).length,
-    /* What must be brought back before a lesson opens (« La fausse ronde »). */
+    /* What must be brought back before a trial of the temple opens (« La fausse ronde »). */
     has: has, find: function (id, piece) { if (!s[id].open || has(id, piece)) return false; s[id].found.push(piece); save(); return true; },
     /* A scene of the quest, seen once and for all. */
     marked: (id, m) => !!s[id][m], mark: function (id, m) { if (!s[id].open || (QUESTS[id].marks || []).indexOf(m) < 0 || s[id][m]) return false; s[id][m] = true; save(); return true; },

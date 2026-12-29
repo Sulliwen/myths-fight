@@ -39,8 +39,6 @@ const Trainee3D = (function () {
     stun: (t) => { const w = sin(t * 47) * 0.02, v = sin(t * 39) * 0.03; return base({ hip: [w, 0.02, 0], lean: -0.06 + v, head: [-0.12, v, w], l: [0.24, 0, 0.04, 0.2], r: [-0.24, 0, 0.04, 0.2], hl: [0.44, 0.06 + v, 0.04], hr: [-0.44, 0.06 - v, 0.04], el: [0.2, -1, -0.2], er: [-0.2, -1, -0.2], fl: 0, fr: 0.9, spear: [-0.35, 0.95, 0.1] }); },
     /* The piece is home: he hops, spear in the air. */
     cheer: (t) => { const u = Math.abs(sin(t * 6)); return base({ hip: [0, 0.16 * u, 0], lean: -0.10, side: 0.10 * sin(t * 6), head: [-0.25, 0, 0], l: [0.18, 0.18 * u, 0.05, 0.7 * u], r: [-0.18, 0.18 * u, 0.02, 0.7 * u], hl: [0.27, 0.42, 0.08], hr: [-0.30, 0.38, 0.08], el: [1, -0.2, 0], er: [-1, -0.2, 0], fl: 0.9, spear: [-0.1, 1, 0.12 * sin(t * 6)] }); },
-    /* The lessons: both hands on the rim of a big shield. `reach`: their height and how far in front, as Pails3D.carry took them, for a person 1.1 high. */
-    shield: (t, p, k, o) => { const z = o.reach[1] / 0.56, y = o.reach[0] / 0.56 - GROUND - 0.309, s = 0.012 * sin(t * 1.9); return base({ hip: [0, -0.03, 0], lean: -0.05, head: [-0.05, 0, 0], l: o.back ? foot(-p, 0.13, 0.6, 0.12, 0.09, 0.15, 0.4) : [0.22, 0, 0.14, 0], r: o.back ? foot(-p + 0.5, -0.13, 0.6, 0.12, 0.09, 0.15, 0.4) : [-0.20, 0, -0.10, 0.1], hl: [0.20, y + s, z], hr: [-0.20, y + s, z], el: [1, -0.8, -0.2], er: [-1, -0.8, -0.2], fl: 0.8, fr: 0.8, grip: 0 }); },
   };
   const LONG = { stand: 0.16, march: 0.14, toss: 0.05, scare: 0.04, stun: 0.04, search: 0.12 };   // s to slip into a pose
 
@@ -76,7 +74,7 @@ const Trainee3D = (function () {
     const grip = P.Spear.clone().sub(P.RightHand).applyQuaternion(W.RightHand).add(at.RightHand), g = p.grip * p.grip * (3 - 2 * p.grip); at.Spear.copy(back(V(-0.02, -0.05, -0.36))).lerp(grip, g); W.Spear.setFromUnitVectors(SPEAR, V(0.62, 0.78, 0).applyQuaternion(W.Spine2)).slerp(Q().setFromUnitVectors(SPEAR, V(...p.spear).normalize()), g);
     for (const n in W) { if (/Hand[A-Z]|End$|_end$/.test(n)) continue; const u = UP[n]; B[n].quaternion.copy(W[n]); if (u) B[n].quaternion.premultiply(Q().copy(W[u]).invert()); if (n === 'Hips') B[n].position.copy(at[n]); else if (n === 'Spear' || n === 'Shield') B[n].position.copy(at[n]).sub(at[u]).applyQuaternion(Q().copy(W[u]).invert()); }
   }
-  /* Shows him in this pose. dt: s ; o: { p: cycles of his steps, k: how far in a gesture, reach, back }. He slips from the last pose into the new one. */
+  /* Shows him in this pose. dt: s ; o: { p: cycles of his steps, k: how far in a gesture }. He slips from the last pose into the new one. */
   function pose(b, name, dt, o) {
     o = o || {}; b.t += dt; const now = POSE[name](b.t, o.p || 0, o.k || 0, o); if (name !== b.name) { b.old = b.now; b.name = name; b.k = b.old ? 0 : 1; } if (b.k < 1) b.k = Math.min(1, b.k + dt / (LONG[name] || 0.12)); b.now = b.k < 1 ? mix(b.old, now, ease(0, 1, b.k)) : now; set(b, b.now);
   }

@@ -4,29 +4,11 @@
  * Numbers: LESSONS (js/data.js). Screens, words and places: js3d/delphes3d.js, js3d/athena3d.js.
  * ===================================================================== */
 Object.assign(LESSON_RULES, {
-  /* THE WATCH. Storm clouds over the crest. In one of them a light grows and never goes back: the bolt will fall from there. In the others it flickers and dies. The player points at the right one before it falls.
-     to: that cloud ; t, all: s since the round began, s before the bolt ; plan: the flickers, { i, at, long, top } ; rest: s of darkness left between two rounds ; hit: where the last bolt fell. */
-  guetter: {
-    start(L, K, rng) { Object.assign(L, { rng: rng, good: 0, hit: -1, to: -1 }); this.ask(L, K); },
-    ask(L, K) {
-      const r = (l) => l[0] + L.rng() * (l[1] - l[0]), R = K.rounds[Math.min(L.good, K.rounds.length - 1)], last = L.to; do L.to = Math.floor(L.rng() * K.clouds); while (L.to === last);
-      const plan = []; for (let n = 0; n < R.decoys; n++) { let i = Math.floor(L.rng() * (K.clouds - 1)); if (i >= L.to) i++; const long = r(K.flick); plan.push({ i: i, at: L.rng() * Math.max(0.1, R.all - long * 0.6), long: long, top: r(K.top) }); }
-      Object.assign(L, { t: 0, all: R.all, plan: plan, rest: K.rest, round: (L.round || 0) + 1 });
-    },
-    /* How bright a cloud is, 0 to 1. */
-    glow(L, K, i) { if (L.rest > 0) return 0; let g = i === L.to ? 0.06 + 0.94 * Math.pow(Math.min(1, L.t / L.all), 1.4) : 0; for (const p of L.plan) if (p.i === i && L.t > p.at && L.t < p.at + p.long) g = Math.max(g, p.top * Math.sin(Math.PI * (L.t - p.at) / p.long) ** 2); return g; },
-    step(L, K, dt) { if (L.rest > 0) { if ((L.rest -= dt) <= 0) { L.rest = 0; L.hit = -1; } return; } if ((L.t += dt) >= L.all) this.miss(L, K, 'late'); },
-    miss(L, K, k) { const to = L.to; L.good = Math.max(0, L.good - 1); this.ask(L, K); L.hit = to; return lessonSay(L, k); },
-    act(L, K, what, id) {
-      const i = +id; if (what !== 'point' || L.rest > 0 || !(i >= 0 && i < K.clouds)) return ''; if (i !== L.to) return this.miss(L, K, 'wrong');
-      const to = L.to; if (++L.good >= K.rounds.length) { L.done = true; L.hit = to; return lessonSay(L, 'good'); } this.ask(L, K); L.hit = to; return lessonSay(L, 'good');
-    },
-  },
-  /* THE FALSE ROUND. Not a lesson: how the pieces of the Aegis are found, each of which opens one (docs/20 « La fausse ronde »). The player sends the trainee from one hiding place to the next, on tiptoe, while Zeus looks elsewhere.
+  /* THE FALSE ROUND. How the three pieces of the Aegis are found (docs/20 « La fausse ronde »). The player sends the trainee from one hiding place to the next, on tiptoe, while Zeus looks elsewhere.
      Zeus: god 'away' (why: sieste, hera, aigle, feinte), then 'warn', then 'look', for `left` s. Before each look, the player has him throw what he holds ('hide': with his hands full, he throws towards the place, and may miss it) and go back to his round ('round'): both are up to the player. Seen with a piece in his arms, or while one flies, the round is lost at once ; seen on tiptoe, only the third time.
-     body: 'round', 'idle', 'sneak', 'search', 'scare', 'stun' ; at: { a, b, u }: on the road from a to b, u from 0 to 1 ; way: the points still to reach ; goal: where he is sent ; hold: the piece in his arms ; items: place -> what is there ; seen: places he knows ; met: pieces he has already held ; toss: { item, to, t, far, from, aim: the place meant, miss } ; caught: what the last look saw ('piece', 'feet', 'air', or nothing) ; got: pieces brought back ; flew: the last one Zeus saw in the air ; eyes: how many times Zeus saw him out of his round ; lost: why the round is lost ('piece', 'air', 'feet'), said as soon as he is struck, `done` once he is over it ; since, calls: s of the present distraction, how many times Hera came (js3d/ronde3d.js). */
+     body: 'round', 'idle', 'sneak', 'search', 'scare', 'stun' ; at: [x, z] ; way: the points still to reach, corners rounded ; goal: where he is sent ; near: the place he has reached ; beat: [end, end, which one he walks to], his round ; halt: s before he turns about ; hold: the piece in his arms ; items: place -> what is there ; seen: places he knows ; met: pieces he has already held ; toss: { item, to, t, far, from, aim: the place meant, miss } ; caught: what the last look saw ('piece', 'feet', 'air', or nothing) ; got: pieces brought back ; flew: the last one Zeus saw in the air ; eyes: how many times Zeus saw him out of his round ; lost: why the round is lost ('piece', 'air', 'feet'), said as soon as he is struck, `done` once he is over it ; since, calls: s of the present distraction, how many times Hera came (js3d/ronde3d.js). */
   ronde: {
-    start(L, K, rng) { Object.assign(L, { rng: rng, t: 0, god: 'look', why: '', left: 1.6, body: 'round', at: { a: 'w', b: 'c', u: 0.5 }, way: [], goal: '', hold: '', toss: null, eyes: 0, stun: 0, wait: 0, last: '', caught: '', lost: '', since: 0, calls: 0 }); this.spread(L, K, []); },
+    start(L, K, rng) { Object.assign(L, { rng: rng, t: 0, god: 'look', why: '', left: 1.6, body: 'round', at: K.start.slice(), way: [], goal: '', near: '', beat: null, halt: 0, hold: '', toss: null, eyes: 0, stun: 0, wait: 0, last: '', caught: '', lost: '', since: 0, calls: 0 }); this.spread(L, K, []); },
     end(L, K) { L.got = K.pieces.slice(); L.items = {}; L.hold = L.goal = ''; L.toss = null; L.lost = ''; },
     /* Hides what is not home yet. */
     spread(L, K, got) {
@@ -34,17 +16,60 @@ Object.assign(LESSON_RULES, {
       const free = lessonMix(L.rng, K.hides.filter((h) => !L.items[h])); for (const j of K.junk) L.items[free.pop()] = j;
     },
     gap(K, a, b) { const p = K.map[a], q = K.map[b]; return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); },
-    next(K, a) { return K.roads.map((r) => r.split(' ')).filter((r) => r.indexOf(a) >= 0).map((r) => (r[0] === a ? r[1] : r[0])); },
-    /* From where he is to a place: { d: how far, way: the points to go through }. */
-    route(L, K, to) {
-      const walk = (a, from) => { if (a === to) return { d: 0, way: [a] }; for (const b of this.next(K, a)) if (b !== from) { const r = walk(b, a); if (r) return { d: r.d + this.gap(K, a, b), way: [a].concat(r.way) }; } return null; };   // the roads have no loop
-      const A = L.at, g = this.gap(K, A.a, A.b), l = [[A.a, A.b, A.u * g], [A.b, A.a, (1 - A.u) * g]].map(([e, o, d]) => { const r = walk(e, null); return { d: r.d + d, way: r.way, on: e, off: o }; }); return l[0].d <= l[1].d ? l[0] : l[1];
+    /* The ground (LESSONS.ronde: zones, blocks, stairs). Its height ; whether his body fits there ; whether he can walk straight from one point to another. */
+    floor(K, x, z) { for (const [x0, x1, z0, z1, from, to, y0, y1] of K.stairs) if (x >= x0 && x <= x1 && z >= z0 && z <= z1) { const k = ((from === x0 || from === x1 ? x : z) - from) / (to - from); return Math.min(y1, y0 + 0.1 + (y1 - y0) * k); } return z < -3 ? 1.6 : x > 4 ? 0.8 : 0; },
+    fits(K, x, z) {
+      let on = false; for (const a of K.zones) if (x >= a[0] && x <= a[1] && z >= a[2] && z <= a[3]) { on = true; break; } if (!on) return false;
+      for (const b of K.blocks) { const round = b.length === 3, r = K.body + (round ? b[2] : 0), p = round ? x - b[0] : x < b[0] ? b[0] - x : x > b[1] ? x - b[1] : 0, q = round ? z - b[1] : z < b[2] ? b[2] - z : z > b[3] ? z - b[3] : 0; if (p * p + q * q < r * r) return false; } return true;
     },
-    spot(L, K) { const p = K.map[L.at.a], q = K.map[L.at.b]; return p.map((v, i) => v + (q[i] - v) * L.at.u); },
+    /* The part of the way from a to b that lies inside a rectangle: [from, to], in shares of it, or null. */
+    inside(a, b, x0, x1, z0, z1) {
+      let u = 0, v = 1; for (let k = 0; k < 2; k++) { const p = a[k], d = b[k] - p, lo = k ? z0 : x0, hi = k ? z1 : x1; if (d < 1e-9 && d > -1e-9) { if (p < lo || p > hi) return null; continue; } let s = (lo - p) / d, t = (hi - p) / d; if (s > t) { const w = s; s = t; t = w; } if (s > u) u = s; if (t < v) v = t; if (u >= v) return null; } return [u, v];
+    },
+    /* give: how much closer than usual he may brush past. */
+    sees(K, a, b, give) {
+      const dx = b[0] - a[0], dz = b[1] - a[1], g = dx * dx + dz * dz, g0 = give || 0, r = K.body - 1e-6 - g0, near = (x, z, d) => { let u = ((x - a[0]) * dx + (z - a[1]) * dz) / g; u = u < 0 ? 0 : u > 1 ? 1 : u; const p = a[0] + dx * u - x, q = a[1] + dz * u - z; return p * p + q * q < d * d; };   // near: the way passes within d of a point
+      for (const o of K.blocks) if (o.length === 3 ? near(o[0], o[1], o[2] + r) : this.inside(a, b, o[0] - r, o[1] + r, o[2] - r, o[3] + r) && (this.inside(a, b, o[0] - r, o[1] + r, o[2], o[3]) || this.inside(a, b, o[0], o[1], o[2] - r, o[3] + r) || near(o[0], o[2], r) || near(o[0], o[3], r) || near(o[1], o[2], r) || near(o[1], o[3], r))) return false;
+      let to = 0; for (const [u, v] of K.zones.map((o) => this.inside(a, b, o[0] - g0, o[1] + g0, o[2] - g0, o[3] + g0)).filter(Boolean).sort((p, q) => p[0] - q[0])) { if (u > to + 1e-6) return false; if (v > to) to = v; } return to > 1 - 1e-6;
+    },
+    /* Where a way may turn: round each thing, a little off its corners, where two zones meet, and the places themselves. Worked out once. K.slack: [how far off, what it costs], in length: he only shaves a corner when there is no room to go wide. links: from each one, those in sight ; ways: place -> how far each one is from it, and the next one on the way. */
+    net(K) {
+      if (this.drawn && this.drawn.K === K) return this.drawn; const l = [], cost = [];
+      for (const [slack, price] of K.slack) {
+        const r = K.body + slack, add = (x, z) => { if (this.fits(K, x, z)) { l.push([x, z]); cost.push(price); } };
+        for (const b of K.blocks) if (b.length === 3) for (let i = 0; i < 8; i++) { const a = (i + 0.5) * Math.PI / 4, d = (b[2] + r) / Math.cos(Math.PI / 8); add(b[0] + d * Math.cos(a), b[1] + d * Math.sin(a)); } else for (const x of [b[0] - r, b[1] + r]) for (const z of [b[2] - r, b[3] + r]) add(x, z);
+        for (const a of K.zones) for (const b of K.zones) if (a !== b) { const q = [Math.max(a[0], b[0]) + slack, Math.min(a[1], b[1]) - slack, Math.max(a[2], b[2]) + slack, Math.min(a[3], b[3]) - slack]; if (q[0] < q[1] && q[2] < q[3]) for (const x of [q[0], q[1]]) for (const z of [q[2], q[3]]) add(x, z); }
+      }
+      const place = {}; for (const k in K.map) { place[k] = l.length; l.push([K.map[k][0], K.map[k][2]]); cost.push(0); } const N = this.drawn = { K: K, l: l, cost: cost, place: place, links: l.map(() => []), ways: {}, from: null };
+      for (let i = 0; i < l.length; i++) for (let j = 0; j < i; j++) { const d = Math.sqrt((l[i][0] - l[j][0]) ** 2 + (l[i][1] - l[j][1]) ** 2); if (d > 1e-6 && this.sees(K, l[i], l[j])) { N.links[i].push([j, d]); N.links[j].push([i, d]); } } return N;
+    },
+    ways(N, to) {
+      if (N.ways[to]) return N.ways[to]; const end = N.place[to], far = N.l.map(() => Infinity), next = N.l.map(() => -1), done = []; far[end] = 0;
+      for (;;) { let at = -1; for (let j = 0; j < far.length; j++) if (!done[j] && far[j] < Infinity && (at < 0 || far[j] < far[at])) at = j; if (at < 0) return (N.ways[to] = { far: far, next: next }); done[at] = true; for (const [j, d] of N.links[at]) { const g = far[at] + d + N.cost[j]; if (g < far[j]) { far[j] = g; next[j] = at; } } }
+    },
+    /* The shortest way from where he is to a place: { d: how far, way: the points to go through }. */
+    route(L, K, to) {
+      const N = this.net(K), W = this.ways(N, to), p = [L.at[0], L.at[1]]; if (!N.from || N.from.p[0] !== p[0] || N.from.p[1] !== p[1]) { const l = N.l.map((q, j) => [j, Math.sqrt((q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2)]); N.from = { p: p, l: [] }; for (const give of [0, 0.05, 0.2]) if (!N.from.l.length) N.from.l = l.filter(([j, d]) => d < 1e-3 || this.sees(K, p, N.l[j], give)); }   // stopped in a bend, or at the end of his beat, he may stand a hair too close to a wall
+      let at = -1, d = Infinity; for (const [j, g] of N.from.l) if (g + W.far[j] < d) { d = g + W.far[j]; at = j; } if (at < 0) return null; const l = [p]; for (; at >= 0; at = W.next[at]) l.push(N.l[at]); return { d: l.reduce((g, q, i) => (i ? g + Math.hypot(q[0] - l[i - 1][0], q[1] - l[i - 1][1]) : 0), 0), way: this.round(K, l.filter((q, i) => !i || i === l.length - 1 || Math.hypot(q[0] - p[0], q[1] - p[1]) > 1e-3)).slice(1) };
+    },
+    /* Nobody turns on the spot: each corner becomes a bend. */
+    round(K, l) {
+      const out = [l[0]]; for (let i = 1; i < l.length - 1; i++) {
+        const [a, p, b] = [l[i - 1], l[i], l[i + 1]], ga = Math.hypot(a[0] - p[0], a[1] - p[1]), gb = Math.hypot(b[0] - p[0], b[1] - p[1]); let c = Math.min(K.bend, ga / 2, gb / 2), arc;
+        for (;; c /= 2) { const q = [p[0] + (a[0] - p[0]) * c / ga, p[1] + (a[1] - p[1]) * c / ga], s = [p[0] + (b[0] - p[0]) * c / gb, p[1] + (b[1] - p[1]) * c / gb]; arc = [0, 1, 2, 3, 4, 5, 6].map((n) => { const u = n / 6, v = 1 - u; return [0, 1].map((k) => v * v * q[k] + 2 * u * v * p[k] + u * u * s[k]); }); if (c < 0.05 || arc.every((o) => this.fits(K, o[0], o[1]))) break; } out.push(...arc);
+      } out.push(l[l.length - 1]); return out;
+    },
+    /* The round: to and fro along the longest straight line where he stands, on the level if he can. */
+    patrol(L, K) {
+      const [x, z] = L.at, y = this.floor(K, x, z), end = (a) => { let d = 0; while (d < K.beat.far && this.fits(K, x + Math.cos(a) * (d + 0.1), z + Math.sin(a) * (d + 0.1)) && Math.abs(this.floor(K, x + Math.cos(a) * (d + 0.1), z + Math.sin(a) * (d + 0.1)) - y) < 0.05) d += 0.1; return [d, [x + Math.cos(a) * d, z + Math.sin(a) * d]]; };
+      let best = null, top = -1; for (let i = 0; i < 12; i++) { const a = i * Math.PI / 12, p = end(a), q = end(a + Math.PI), n = p[0] + q[0] - 0.02 * Math.min(i, 12 - i); if (n > top + 1e-9) { top = n; best = p[0] >= q[0] ? [p[1], q[1], 0] : [q[1], p[1], 0]; } } L.beat = best;   // from left to right first: that is how he is seen best
+    },
+    march(L, K, dt) { if (!L.beat) { this.patrol(L, K); L.halt = 0; } if ((L.halt = Math.max(0, L.halt - dt)) > 0) return; const d = K.beat.pace * dt, to = L.beat[L.beat[2]], g = Math.hypot(to[0] - L.at[0], to[1] - L.at[1]); if (g <= d) { L.at = to.slice(); L.beat[2] = 1 - L.beat[2]; L.halt = K.beat.halt; } else L.at = L.at.map((v, i) => v + (to[i] - v) * d / g); },
+    spot(L, K) { return [L.at[0], this.floor(K, L.at[0], L.at[1]), L.at[1]]; },
     free(L, K) { return K.hides.filter((h) => !L.items[h] && !(L.toss && L.toss.to === h)); },
     /* He only does what the player asks: run to a place, throw what he holds, go back to his round. */
     act(L, K, what, id) {
-      if (L.lost) return ''; if (what === 'round') { if (L.body === 'round' || L.body === 'stun' || L.body === 'scare') return ''; L.goal = ''; L.way = []; L.body = 'round'; return L.hold ? lessonSay(L, 'armed') : 'round'; }
+      if (L.lost) return ''; if (what === 'round') { if (L.body === 'round' || L.body === 'stun' || L.body === 'scare') return ''; L.goal = ''; L.way = []; L.beat = null; L.body = 'round'; return L.hold ? lessonSay(L, 'armed') : 'round'; }
       if (what !== 'hide' || id !== 'athena' && K.hides.indexOf(id) < 0) return ''; if (L.hold && id !== 'athena') return this.cast(L, K, id); L.goal = id; if (L.god === 'look' || L.body === 'stun') return lessonSay(L, 'wait'); this.leave(L, K); return 'go';
     },
     /* How likely he is to miss a place, from where he stands: he is clumsy, and worse from afar. */
@@ -53,7 +78,7 @@ Object.assign(LESSON_RULES, {
       if (L.toss || L.god === 'look' || L.body === 'stun') return ''; if (L.seen[id] && L.items[id]) return lessonSay(L, 'full'); const free = this.free(L, K), l = free.filter((h) => h !== id).sort((a, b) => this.gap(K, id, a) - this.gap(K, id, b)).slice(0, K.miss.near), miss = L.rng() < this.odds(L, K, id) || free.indexOf(id) < 0;
       this.fling(L, K, miss ? l[Math.floor(L.rng() * l.length)] : id, false); L.toss.aim = id; L.toss.miss = miss; L.goal = ''; L.way = []; if (L.body !== 'round') L.body = 'idle'; return 'toss';
     },
-    leave(L, K) { L.way = this.route(L, K, L.goal).way; L.body = 'sneak'; L.wait = 0; },
+    leave(L, K) { L.way = this.route(L, K, L.goal).way; L.near = ''; L.body = 'sneak'; L.wait = 0; },
     fling(L, K, to, far) { L.toss = { item: L.hold, to: to, t: 0, far: far, from: this.spot(L, K) }; if (far) L.flew = L.hold; L.hold = ''; },
     /* Zeus looks. What does he see? */
     look(L, K) {
@@ -68,27 +93,23 @@ Object.assign(LESSON_RULES, {
     step(L, K, dt) {
       const r = (l) => l[0] + L.rng() * (l[1] - l[0]); L.t += dt;
       if (L.toss && (L.toss.t += dt) >= K.toss) { const T = this.land(L); if (T.aim && L.god !== 'look') lessonSay(L, T.miss ? 'missed' : 'landed', { piece: T.item }); }
-      if (L.stun > 0 && (L.stun -= dt) <= 0) { if (L.lost) { L.done = true; L.body = 'idle'; if (L.lost === 'piece') lessonSay(L, 'thrown', { piece: L.flew }); return; } L.body = 'round'; }
+      if (L.stun > 0 && (L.stun -= dt) <= 0) { if (L.lost) { L.done = true; L.body = 'idle'; if (L.lost === 'piece') lessonSay(L, 'thrown', { piece: L.flew }); return; } L.beat = null; L.body = 'round'; }
       if (L.lost) return;
       L.left -= dt;
       if (L.left <= 0) {
-        if (L.god === 'away') { L.god = 'warn'; L.left = L.why === 'feinte' ? K.feint.warn : K.warn; lessonSay(L, 'warn', { hold: !!L.hold, round: L.body === 'round' }); }
+        if (L.god === 'away') { L.god = 'warn'; L.left = L.why === 'feinte' ? K.feint.warn : K.warn; lessonSay(L, 'warn', { hold: !!L.hold, round: L.body === 'round' }); return; }   // what he finds or brings back waits for the next step: nothing speaks over the warning
         else if (L.god === 'warn') { L.god = 'look'; L.left = r(K.look); this.look(L, K); }
         else {
           L.god = 'away'; const feint = L.got.length > 0 && L.why !== 'feinte' && L.rng() < K.feint.odds, l = Object.keys(K.away).filter((w) => w !== L.last); L.why = feint ? 'feinte' : l[Math.floor(L.rng() * l.length)]; if (!feint) L.last = L.why;
           L.left = feint ? K.feint.away : r(K.away[L.why]); lessonSay(L, 'go', { why: L.why }); if (L.goal && L.body === 'round') this.leave(L, K);
         }
       }
-      if (L.body === 'search' && (L.wait -= dt) <= 0) this.find(L, K, L.at.u ? L.at.b : L.at.a);
-      else if (L.body === 'sneak') this.move(L, K, (L.hold ? K.load : K.speed) * dt);
+      if (L.body === 'search' && (L.wait -= dt) <= 0) this.find(L, K, L.near);
+      else if (L.body === 'sneak') this.move(L, K, (L.hold ? K.load : K.speed) * dt); else if (L.body === 'round' && !L.toss) this.march(L, K, dt);
     },
     move(L, K, d) {
-      while (L.way.length) {
-        const to = L.way[0], A = L.at; if (A.a !== to && A.b !== to) { const here = A.u ? A.b : A.a; L.at = { a: here, b: to, u: 0 }; continue; }   // he stands on a point: the next road
-        const g = this.gap(K, A.a, A.b), left = (A.b === to ? 1 - A.u : A.u) * g; if (d < left) { A.u += (A.b === to ? d : -d) / g; return; }
-        d -= left; A.u = A.b === to ? 1 : 0; L.way.shift();
-      }
-      const id = L.goal; if (id === 'athena') { L.goal = ''; L.body = 'idle'; if (L.hold) { const p = L.hold; L.hold = ''; L.got.push(p); if (L.got.length >= K.pieces.length) L.done = true; lessonSay(L, 'home', { piece: p }); } else lessonSay(L, 'nothing'); return; }
+      while (L.way.length) { const to = L.way[0], g = Math.hypot(to[0] - L.at[0], to[1] - L.at[1]); if (d < g) { L.at = L.at.map((v, i) => v + (to[i] - v) * d / g); return; } d -= g; L.at = to.slice(); L.way.shift(); }
+      const id = L.near = L.goal; if (id === 'athena') { L.goal = ''; L.body = 'idle'; if (L.hold) { const p = L.hold; L.hold = ''; L.got.push(p); if (L.got.length >= K.pieces.length) L.done = true; lessonSay(L, 'home', { piece: p }); } else lessonSay(L, 'nothing'); return; }
       L.body = 'search'; L.wait = K.search;
     },
     find(L, K, id) {
@@ -134,19 +155,6 @@ Object.assign(LESSON_RULES, {
       if (L.knots.length > L.par) { if (this.pay(L, K, 1)) return 'ruin'; lessonSay(L, 'price', { oxen: L.oxen }); } else if (L.nap >= 0) lessonSay(L, 'nap'); else if (L.word && L.word.k === 'nap') lessonSay(L, 'woke'); else if (L.word && L.word.k === 'tip') lessonSay(L, 'row'); return 'knot';   // she never speaks of what is over
     },
     done() {}, next(L, K) { if (++L.row >= K.rows.length) { L.row--; L.done = true; return; } this.hang(L, K); lessonSay(L, 'row'); },
-  },
-  /* THE REFLECTION, by the law of the challenge (FEAT_RULES.renvoi): light leaves the shield on the other side of where it looks. Angles: degrees from straight up, positive towards the target.
-     The player turns it until the sun falls on the tripod, and stays there. from: the sun, now ; way: the target ; lit: 0 behind a cloud, 1 in full light ; held: s already held. */
-  reflet: {
-    start(L, K, rng) { Object.assign(L, { rng: rng, round: 0, aim: 0, turn: 0, t: 0, held: 0, lit: 1, on: false }); this.sun(L, K); },
-    sun(L, K) { const R = K.rounds[L.round]; L.way = R.way; L.from = R.sun + (R.drift || 0) * Math.sin(L.t * K.beat); L.lit = R.cloud ? Math.max(0, Math.min(1, 0.5 + 2.2 * Math.cos(L.t * 2 * Math.PI / R.cloud))) : 1; },
-    out: (L) => 2 * L.turn - L.from, good(L, K) { return Math.abs(this.out(L) - L.way) <= K.ok; },
-    step(L, K, dt) {
-      if (L.on) L.t += dt; this.sun(L, K); L.turn += (L.aim - L.turn) * Math.min(1, K.ease * dt); if (!L.on) return;
-      if (this.good(L, K)) { if (L.lit > 0.5) L.held += dt; } else L.held = Math.max(0, L.held - K.lose * dt);
-      if (L.held >= K.hold) { L.held = 0; L.t = 0; if (++L.round >= K.rounds.length) { L.round--; L.held = K.hold; L.done = true; } else { this.sun(L, K); lessonSay(L, 'lit'); } }
-    },
-    act(L, K, what, id) { const a = +id; if (what !== 'lead' || !Number.isFinite(a)) return ''; L.on = true; L.aim = Math.max(-60, Math.min(90, a)); return 'lead'; },
   },
   /* THE SONG OF AMALTHEA. The hide of the goat is a drum. She bleats a rhythm, the player gives it back: the middle for a long syllable, the edge for a short one, which lasts half as long. They are the feet of Greek verse, and the last line is a line of the Iliad.
      verse, line: where the song is ; idle: she waits for a blow to begin a verse ; t: s since the line began ; e: s of a short syllable, n: how many the line lasts ; call: when she begins, none if they play together ; play: when the player does ; end: when it is judged.
