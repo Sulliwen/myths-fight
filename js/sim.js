@@ -110,7 +110,7 @@ function makePlayer(side, isAI, faction, aiLevel) {
     aiLevel: isAiLevel(aiLevel) ? aiLevel : 'mythique',   // niveau d'IA (docs/06) — ignoré si humain
     gold: CFG.startGold, income: CFG.incomeBase, faveur: 20,
     incomeTimer: CFG.incomeTick,
-    powerLvls: [], fury: 0, osirisT: 0,   // levels bought for each power, by index ; clock of the fire of Ra (Osiris)
+    powerLvls: [], fury: 0, worn: [], osirisT: 0,   // levels bought for each power, by index ; anger of Sekhmet ; seconds each toggle has been lit (see wear) ; clock of the fire of Ra (Osiris)
     divineCdLvl: 0, faveurLvl: 0,   // améliorations du Sanctuaire (recharge / Faveur)
     unlocked: FACTIONS[faction].powers.map(function (pw) { return pw.unlock === 0; }),
     powerCd: FACTIONS[faction].powers.map(function () { return 0; }),
@@ -426,7 +426,10 @@ function upgradePower(world, p, idx) {
   return { ok: true };
 }
 /* Favour per second of a toggle, at its current level. */
-function toggleDrain(p, idx) { const d = powerDef(p, idx); return d.behavior === 'ra_burn' ? raDrain(p) : thrift(p, idx) * (d.behavior === 'sekhmet' ? d.drain + (p.fury || 0) * CFG.sekhmet.rise : d.drain + (divinePowerLvl(p, idx) - 1) * ((d.up && d.up.drainStep) || 0)); }
+function toggleDrain(p, idx) { const d = powerDef(p, idx); return d.behavior === 'ra_burn' ? raDrain(p) : thrift(p, idx) * (d.behavior === 'sekhmet' ? d.drain + (p.fury || 0) * CFG.sekhmet.rise : d.drain + (divinePowerLvl(p, idx) - 1) * ((d.up && d.up.drainStep) || 0) + wornOf(p, idx) * (d.rise || 0)); }
+/* A toggle with a `rise` (Osiris, the flood) costs more and more: one second more while it is lit, one less once it is out. */
+function wornOf(p, idx) { return (p.worn && p.worn[idx]) || 0; }
+function wear(p, idx, dt) { if (!p.worn) p.worn = []; p.worn[idx] = Math.max(0, wornOf(p, idx) + (p.toggles[idx] && !costless(p) ? dt : -dt)); }
 /* Share of the Favour and of the recharge that is left, by the level of the card laid (docs/18). */
 function thrift(p, idx) { return 1 - CFG.cards.powerLevel * Math.max(0, (p.powerCards[idx] || 0) - 1); }
 /* Favour it takes to light a toggle: about one second of it. */
@@ -2046,6 +2049,7 @@ function updateToggles(world, p, dt) {
   if (p.fury > 0 && litPower(p, 'sekhmet') < 0) p.fury = Math.max(0, p.fury - dt);
   for (let i = 0; i < powers.length; i++) {
     const d = powers[i];
+    if (d.rise) wear(p, i, dt);
     if (d.mode !== 'toggle' || !p.toggles[i]) continue;
     if (!powerUnlocked(p, i)) { putOut(p, i); continue; }   // pouvoir redevenu indisponible (ex. perte) → coupe proprement
     if (d.behavior === 'ra_burn') { raTick(world, p, i, dt, dbg); continue; }   // Rê : drain conditionnel géré dans raTick

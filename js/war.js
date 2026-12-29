@@ -26,7 +26,7 @@ const WAR = {
   ai: { every: 8, help: 3, calm: 0, share: 0.5 },   // an AI looks at the roads every so many seconds ; sends this share of her dwellings to an ally overrun by `help` creatures
 };
 /* What belongs to a player on one road only ; all the rest is shared by the views of a seat. */
-const VIEW_OWN = { side: 1, sanctuaire: 1, toggles: 1, raPhase: 1, raPhaseT: 1, raDmgT: 1, raManual: 1, raAim: 1, fury: 1, osirisT: 1, guest: 1, away: 1, ai: 1 };
+const VIEW_OWN = { side: 1, sanctuaire: 1, toggles: 1, raPhase: 1, raPhaseT: 1, raDmgT: 1, raManual: 1, raAim: 1, fury: 1, worn: 1, osirisT: 1, guest: 1, away: 1, ai: 1 };
 function makeView(base, own) {
   const blank = makePlayer(own.side, base.isAI, base.faction, base.aiLevel), mine = {};
   for (const k in VIEW_OWN) mine[k] = k in own ? own[k] : blank[k];

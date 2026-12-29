@@ -150,7 +150,7 @@ const Workshop = (function () {
   function wipe(w, what) {
     if (what !== 'buildings') { for (const u of w.units.slice()) drop(w, u); for (const k of FLYING) w[k] = []; w.skillFx = []; }
     if (what !== 'units') for (const b of w.buildings.slice()) drop(w, b);
-    if (what === 'all') for (const s of SIDES) { const p = w.players[s]; p.toggles.fill(false); p.powerCd.fill(0); p.raPhase = 'idle'; p.fury = 0; p.sanctuaire.hp = p.sanctuaire.maxHp; p.fragments = newFragments(); p.rung = []; }
+    if (what === 'all') for (const s of SIDES) { const p = w.players[s]; p.toggles.fill(false); p.powerCd.fill(0); p.raPhase = 'idle'; p.fury = 0; p.worn = []; p.sanctuaire.hp = p.sanctuaire.maxHp; p.fragments = newFragments(); p.rung = []; }
     for (const s of SIDES) recomputeIncome(w, w.players[s]);
   }
   /* The same one, somewhere: enough to put it back later. */

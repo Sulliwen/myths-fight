@@ -239,6 +239,7 @@ const HUD3D = (function () {
         tr('Planté, il foudroie autour de lui') + ' : ' + Math.max(1, Math.round(dmg * CFG.thorchain.sparkFrac)) + ' ' + tr('magique') + ' ' + tr('toutes les 0,2 à 1 s'),
         fill(tr('Cette foudre saute d’ennemi en ennemi, jusqu’à {0} fois'), CFG.thorchain.jumps));
     } else out.push(...strikeText(pw, lvl), ...does, toggle ? tr('Drain') + ' : ' + powerDrain(p, i) + ' ' + tr('Faveur') + '/s' + (pw.cooldown ? '  ·  ' + tr('Recharge') + wait : '') : tr('Recharge') + wait + '  ·  ' + tr('Coût') + ' : ' + favour + ' ' + tr('Faveur'));
+    if (pw.rise) out.push(fill(tr('Son coût monte de {0} Faveur chaque seconde.'), num(pw.rise * thrift(p, i), 2)));
     if (plain) return out.join('\n');
     if (!powerUnlocked(p, i)) out.push(tr('Verrouillé') + ' : ' + fill(tr('{0} or'), pw.unlock));
     else {

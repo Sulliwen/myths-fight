@@ -1276,11 +1276,12 @@ const FACTIONS = {
       //   le DoT applique dps par petits pas de raProtection.dmgTick via accumulateur (cf. raProtection). « à équilibrer »
       // `drain` statique = seuil d'allumage (garde de toggleDivine) ; aligné sur raProtection.drainBase. La source de vérité du drain réel reste raDrain() (drainBase + drainPerLvl×niveau).
       { id: 're', nom: 'Protection de Rê', cost: 0, cooldown: 0, radius: 0, dmg: 12, unlock: 0, mode: 'toggle', behavior: 'ra_burn', drain: CFG.raProtection.drainBase, up: { dmgStep: 2 } },
+      // rise: Favour per second added each second it stays lit (p.worn, js/sim.js): without it, a large reserve would pay for ever.
       // Bouclier d'Osiris : réduit tous les dégâts subis par les bâtiments + Sanctuaire du joueur (tous types).
       // resist : la valeur qui fait foi vit dans CFG.osiris.resist (lue par damage()).
-      { id: 'osiris', nom: "Bouclier d'Osiris", cost: 0, cooldown: 0, radius: 0, unlock: 700, mode: 'toggle', behavior: 'osiris_ward', drain: CFG.osiris.drain, up: { drainStep: 2 } },
+      { id: 'osiris', nom: "Bouclier d'Osiris", cost: 0, cooldown: 0, radius: 0, unlock: 700, mode: 'toggle', behavior: 'osiris_ward', drain: CFG.osiris.drain, rise: 0.2, up: { drainStep: 2 } },
       { id: 'pesee', nom: 'Pesée du cœur', cost: 0, cooldown: 20, radius: 70, unlock: 900, mode: 'toggle', targeted: true, behavior: 'pesee', drain: 14, desc: "Dans la zone choisie, la balance pèse les dégâts de chaque ennemi. Puis Ammit dévore le plus meurtrier, et la pesée recommence. Un rang 7 survit : elle le secoue sans qu'il puisse attaquer, et il perd la moitié de sa vie. Éteinte, la balance doit se recharger avant d'être reposée." },
-      { id: 'crue', nom: 'Crue du Nil', cost: 0, cooldown: 0, radius: 0, unlock: 900, mode: 'toggle', behavior: 'crue', drain: 12, desc: "L'eau sort de la Pyramide et avance tant que la Faveur est payée. Elle soigne vos créatures et ralentit les ennemis. Éteinte, elle laisse une terre noire qui soigne encore un peu pendant 15 s." },
+      { id: 'crue', nom: 'Crue du Nil', cost: 0, cooldown: 0, radius: 0, unlock: 900, mode: 'toggle', behavior: 'crue', drain: 12, rise: 0.2, desc: "L'eau sort de la Pyramide et avance tant que la Faveur est payée. Elle soigne vos créatures et ralentit les ennemis. Éteinte, elle laisse une terre noire qui soigne encore un peu pendant 15 s." },
       { id: 'sekhmet', nom: 'Fureur de Sekhmet', cost: 0, cooldown: 0, radius: 0, unlock: 900, mode: 'toggle', behavior: 'sekhmet', drain: 8, desc: "Vos créatures frappent plus fort et se soignent en tuant. Mais la fureur monte, et son coût avec elle. Éteignez-la à temps : si votre Faveur tombe à zéro, Sekhmet se retourne contre les vôtres." },
     ],
     // Tour : le SPHINX (remplace l'Obélisque). 3 stades à corps de lion, fidèles à Karnak.
