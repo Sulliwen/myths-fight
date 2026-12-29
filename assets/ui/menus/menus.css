@@ -59,8 +59,6 @@
 .is-multi footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; font-size: max(14px, calc(var(--u) * 23)); } .is-multi footer .mfm-play { width: calc(var(--u) * 340); min-width: 150px; } .is-multi .mfm-chosen.is-back img { width: 100%; height: 100%; object-fit: cover; }
 .is-multi .mfm-side.is-right { width: auto; } .mfm-middle { flex: 0 1 calc(var(--u) * 480); display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 26); }
 .mfm-stake { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px calc(var(--u) * 24); text-align: center; border-radius: 12px; background: rgba(24, 14, 22, .72); font-size: max(14px, calc(var(--u) * 23)); line-height: 1.3; } .mfm-stake.is-on { box-shadow: 0 0 0 2px var(--fire); } .mfm-stake button:disabled { opacity: .6; } .mfm-stake .is-later { margin-top: 4px; padding-top: 10px; border-top: 1px solid rgba(255, 243, 220, .3); text-align: left; filter: grayscale(1); } .mfm-stake .is-later small { display: block; font-size: max(12px, calc(var(--u) * 19)); }
-.mfm-page.has-lost { --u: min(calc(100vw / 2250), calc(100vh / 1330)); }
-.mfd-lost { --h: calc(var(--u) * 290); justify-content: flex-start !important; margin-top: calc(var(--u) * 14); }
 .mfm-line-state { position: fixed; z-index: 60; left: 50%; top: 84px; transform: translateX(-50%); max-width: 88vw; margin: 0; padding: 10px 18px; border-radius: 10px; background: rgba(24, 14, 22, .92); color: #FFF3DC; font: 700 16px/1.3 'Alegreya Sans', 'Segoe UI', 'Noto Sans SC', sans-serif; text-align: center; pointer-events: none; }
 .mfm-line-state[hidden] { display: none; }
 /* A mode just unlocked: its card turns over */
@@ -212,7 +210,7 @@
 .is-defis .mfm-big { width: var(--w); height: var(--h); transform: none; } .is-defis .mfm-big b { font-size: calc(var(--u) * 36); } .is-defis .mfm-big small { display: block; min-height: 2.3em; font-size: max(12px, calc(var(--u) * 19)); line-height: 1.15; text-wrap: balance; }
 @media (max-aspect-ratio: 4/5) { .is-defis .mfm-trio { --w: 29.5vw; --h: 53vw; gap: 9px 7px !important; margin-inline: -8px; padding-top: 14px; } .is-defis .mfm-big b { font-size: 20px; } .is-defis .mfm-big small { min-height: 3.45em; } .mfm-trials .mfm-riddle { font-size: 14.5px; } }
 @media (max-height: 540px) and (min-aspect-ratio: 4/5) { .is-defis .mfm-trio { --w: min(14.6vw, 34vh); --h: 48vh; flex-wrap: nowrap; gap: 6px !important; margin-inline: 0; padding-top: 10px; } .is-defis .mfm-big b { font-size: 18px; } .is-defis .mfm-big small { min-height: 3.45em; font-size: 11.5px; } .mfm-trials .mfm-riddle { font-size: 12.5px; padding: 5px 12px; } }
-.is-trialover .mfm-verdict h1 { font-size: calc(var(--u) * 104); } .mfm-gain.is-quiet { background: rgba(246, 234, 214, .16); color: #F6EAD6; }
+
 .mfm-gods { display: flex; justify-content: center; gap: calc(var(--u) * 12); }   /* one sky at a time */
 .mfm-gods button { display: flex; align-items: baseline; gap: 8px; min-height: 44px; padding: calc(var(--u) * 8) calc(var(--u) * 24); border-radius: calc(var(--u) * 12); background: rgba(20, 10, 22, .55); color: #F6EAD6; font: 400 max(17px, calc(var(--u) * 28))/1.2 var(--title); align-items: center; } .mfm-gods small { font: 700 max(14px, calc(var(--u) * 20))/1 'Alegreya Sans', sans-serif; opacity: .85; font-variant-numeric: tabular-nums; }
 .mfm-gods [aria-pressed="true"] { background: #EADFC8; color: #2A1018; } @media (hover: hover) { .mfm-gods [aria-pressed="false"]:hover { background: rgba(20, 10, 22, .85); } }
@@ -296,19 +294,8 @@
 .mfm-icons { margin-top: auto; display: flex; justify-content: space-between; align-items: flex-end; } .mfm-icons img { height: calc(var(--u) * 100); } .mfm-icons img:first-child:nth-last-child(2), .mfm-icons img:last-child:nth-child(2) { height: calc(var(--u) * 150); }
 .mfm-icons.is-keys { justify-content: flex-start; gap: calc(var(--u) * 12); } .mfm-icons kbd { min-width: calc(var(--u) * 62); padding: 0 .4em; border-radius: calc(var(--u) * 10); background: var(--ink); color: #FFD98A; text-align: center; font-size: calc(var(--u) * 28); line-height: calc(var(--u) * 62); }
 
-/* End of the game */
-.mfm.is-fin { animation: mfm-in .9s ease-out; } @keyframes mfm-in { from { opacity: 0; } }
+@keyframes mfm-in { from { opacity: 0; } }
 .mfm-shade { position: absolute; inset: 0; background: linear-gradient(to left, rgba(24, 14, 22, .86) 0, rgba(24, 14, 22, .72) 42%, rgba(24, 14, 22, 0) 66%); }
-.is-fin .mfm-page { flex-direction: row; align-items: center; justify-content: space-between; padding-top: 0; padding-bottom: 0; }
-.mfm-fall { position: relative; flex: none; width: calc(var(--u) * 700); height: calc(var(--u) * 740); }
-.mfm-fall .is-winner { position: absolute; left: calc(var(--u) * 60); top: calc(var(--u) * 12); width: calc(var(--u) * 424); height: calc(var(--u) * 640); transform: rotate(-3deg); box-shadow: 0 0 0 calc(var(--u) * 6) #C9A98B, 0 calc(var(--u) * 30) calc(var(--u) * 54) rgba(10, 4, 8, .6); }
-.is-won .is-winner { box-shadow: 0 0 0 calc(var(--u) * 6) var(--fire), 0 0 calc(var(--u) * 110) rgba(255, 190, 90, .75), 0 calc(var(--u) * 30) calc(var(--u) * 54) rgba(10, 4, 8, .6); }
-.is-winner b { font-size: calc(var(--u) * 54); } .is-winner small { margin-bottom: calc(var(--u) * 6); font-size: max(12px, calc(var(--u) * 22)); }
-.mfm-fall .is-fallen { position: absolute; left: calc(var(--u) * 380); top: calc(var(--u) * 414); width: calc(var(--u) * 300); height: calc(var(--u) * 446); background: #8E8274; transform: rotate(64deg); } .is-fallen img { border-radius: calc(var(--u) * 7); filter: grayscale(.85) brightness(.5); }
-.mfm-verdict { flex: 0 1 calc(var(--u) * 678) !important; display: flex; flex-direction: column; gap: calc(var(--u) * 22); }
-.mfm-verdict h1 { font: 400 calc(var(--u) * 148)/.95 var(--title); color: #FFF3DC; white-space: nowrap; }
-.mfm-verdict p { font-size: max(16px, calc(var(--u) * 30)); line-height: 1.3; } .mfm-verdict .mfm-recap { font-size: max(13px, calc(var(--u) * 22)); color: #D9C7B4; }
-.mfm-verdict > div { display: flex; gap: calc(var(--u) * 18); margin-top: calc(var(--u) * 26); } .mfm-verdict .mfm-play { min-width: calc(var(--u) * 300); } .mfm-verdict .mfm-second { min-height: max(44px, calc(var(--u) * 84)); }
 .mfm-gain { align-self: flex-start; padding: .45em .9em; border-radius: calc(var(--u) * 10); background: #F6C453; color: #2A1018; font-size: max(16px, calc(var(--u) * 26)); font-weight: 800; }
 
 /* A pantheon has just opened. One thing at a time: its card (0.7 to 1.7 s), the text (2 s), its lineages one by one, then the buttons. */
@@ -320,9 +307,6 @@
 .mfm-next { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 18); } .mfm-reward section > .mfm-next { animation-delay: 3.9s; } .mfm-next .mfm-second { min-height: max(44px, calc(var(--u) * 84)); }
 
 /* End of the introduction */
-.mfm-epilogue { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: calc(var(--u) * 60); } .mfm-epilogue > section { display: flex; flex-direction: column; gap: calc(var(--u) * 18); font-size: max(15px, calc(var(--u) * 24)); line-height: 1.35; }
-.mfm-epilogue h1 { font: 400 calc(var(--u) * 120)/.95 var(--title); color: #FFF3DC; } .mfm-epilogue section > div { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 18); margin-top: calc(var(--u) * 12); } .mfm-epilogue .mfm-second { min-height: max(44px, calc(var(--u) * 84)); }
-.is-epilogue .mfm-shade { background: rgba(24, 14, 22, .58); } .mfm-epilogue dl { display: flex; flex-direction: column; } .mfm-epilogue dt { font-weight: 800; } .mfm-epilogue dd { margin: 0 0 calc(var(--u) * 14); color: #5E463D; }
 
 /* Phone on its side */
 @media (max-height: 540px) and (min-aspect-ratio: 4/5) {
@@ -337,7 +321,6 @@
   .mfm-big small { display: none; } .is-pause .mfm-page, .is-codex .mfm-page { padding-top: 8px; padding-bottom: 10px; }
   .mfm-plate { display: none; } .mfm-page { width: calc(100% - 48px); max-width: 1456px; }
   .mfm-reward { gap: calc(var(--u) * 90); } .mfm-reward section { gap: 8px; font-size: 14px; } .mfm-kin img { height: 58px; } .mfm-kin figure { width: 100px; }
-  .mfm-epilogue { gap: 22px; overflow-y: auto; align-items: start; } .mfm-epilogue > section { gap: 8px; font-size: 14px; line-height: 1.25; } .mfm-epilogue h1 { font-size: 44px; } .mfm-epilogue .mfm-panel { padding: 12px 16px; }
   .mfm-panels { width: 100%; } .mfm-seg button, .mfm-key { min-width: 48px; min-height: 44px; } .mfm-row, .mfm-panels > section .mfm-row { min-height: 52px; }
 }
 /* Phone upright, tall windows */
@@ -362,7 +345,7 @@
   .mfm-soon { grid-template-columns: 1fr 1fr; } .mfm-soon small { font-size: max(11px, calc(var(--u) * 19)); white-space: nowrap; } .mfm-soon small + small, .mfm-sky p span { display: none; } .mfm-soon b { font-size: max(13px, calc(var(--u) * 22)); } .mfm .mfm-soon img { width: calc(var(--u) * 40); height: calc(var(--u) * 60); } .mfm-soon li { gap: calc(var(--u) * 12); }
   .mfm-arena { left: calc(var(--u) * 36); width: calc(100% - var(--u) * 72); gap: calc(var(--u) * 12); } .mfm-arena h2 { font-size: calc(var(--u) * 84); }
   .is-fresque .mfm-switch { right: calc(var(--u) * 30); bottom: calc(var(--u) * 30); }
-  .mfm-stake { gap: 4px; padding: 6px 12px; } .mfm-middle { flex: none; width: calc(var(--u) * 550); gap: 8px; } .mfm-page.has-lost { --u: min(calc(100vw / 600), calc(100vh / 1660)); } .mfd-lost { justify-content: center !important; }
+  .mfm-stake { gap: 4px; padding: 6px 12px; } .mfm-middle { flex: none; width: calc(var(--u) * 550); gap: 8px; }
   .mfm-line-state { top: 132px; width: max-content; } .is-multi .mfm-bg img { height: 74vh; -webkit-mask-image: linear-gradient(#000 45%, transparent); mask-image: linear-gradient(#000 45%, transparent); }
   .mfm.is-multi { --u: min(calc(100vw / 600), calc(100vh / 1530)); } .mfm-lobby { grid-template-columns: 1fr; } .is-multi footer { flex-direction: column; align-items: stretch; text-align: center; } .is-multi footer .mfm-play { width: 100%; } .is-multi .mfm-side.is-right .mfm-news { text-align: left; } .is-multi .mfm-side.is-right .mfm-chosen { width: calc(var(--u) * 176); height: calc(var(--u) * 240); }
   /* Short screen, or a phone whose browser bars take their share: one line for the title and the links, no secondary lines. */
@@ -372,7 +355,6 @@
   }
   .mfm-page { width: calc(100% - var(--u) * 50); padding: calc(var(--u) * 24) 0 calc(var(--u) * 30); }
   .mfm-trio { flex-wrap: wrap; align-content: center; gap: calc(var(--u) * 30) !important; }
-  .is-trialover .mfm-verdict h1 { font-size: calc(var(--u) * 78); }
   .is-pause .mfm-big.is-main { order: -1; } .is-pause .mfm-big { width: calc(var(--u) * 250); height: calc(var(--u) * 350); } .mfm-bar { min-width: 0; width: 100%; flex-wrap: wrap; justify-content: center; }
   .is-options .mfm-bg { opacity: .5; } .is-options .mfm-bg img { left: 0; width: 100%; height: 62vh; } .is-options .mfm-bg::after { background: linear-gradient(to top, var(--night) 38%, rgba(24, 18, 28, 0)); }
   .mfm-page > .mfm-panels { width: 100%; display: block; overflow-y: auto; border-radius: calc(var(--u) * 16); } .mfm-panels > * { display: block; overflow: visible; padding: 16px 18px; border-radius: 12px; box-shadow: none; } .mfm-panels > * + * { margin-top: 12px; } .mfm-panels section + section { margin-top: 14px; }
@@ -382,9 +364,7 @@
   .is-sable footer { flex-direction: column; align-items: stretch; } .is-sable footer .mfm-play { width: 100%; }
   .mfm-plate { display: none; } .mfm-story > div:last-child { width: 100%; } .mfm-sheet { padding: 22px 20px; } .mfm-story { padding-top: 12px; } .mfm-sheet p { font-size: 17px; } .mfm-story nav .mfm-play, .mfm-story nav .mfm-second { min-width: 0; width: auto; padding: 0 14px; } .mfm-dots button { width: calc(var(--u) * 13); } .mfm-dots button::after { width: 4px; } .mfm-dots [aria-current]::after { width: 7px; }
   .mfm-reward { display: flex; flex-direction: column; justify-content: safe center; gap: 22px; overflow: visible; } .mfm-prize { flex: none; width: calc(var(--u) * 260); height: calc(var(--u) * 380); } .mfm-prize b { font-size: calc(var(--u) * 40); } .mfm-reward section { align-items: center; text-align: center; gap: 14px; } .mfm-reward .mfm-gain { align-self: center; } .mfm-reward h1 { font-size: calc(var(--u) * 64); } .mfm-kin img { height: calc(var(--u) * 120); } .mfm-kin figure { width: calc(var(--u) * 150); } .mfm-next { justify-content: center; }
-  .mfm-epilogue { display: flex; flex-direction: column; justify-content: safe center; gap: 20px; overflow-y: auto; } .mfm-epilogue h1 { font-size: calc(var(--u) * 92); } .mfm-epilogue .mfm-panel { padding: 16px 18px; }
-  .is-fin .mfm-page { flex-direction: column; justify-content: center; } .mfm-fall { width: calc(var(--u) * 550); height: calc(var(--u) * 690); } .mfm-fall .is-winner { left: calc(var(--u) * 40); width: calc(var(--u) * 390); height: calc(var(--u) * 590); } .mfm-fall .is-fallen { left: calc(var(--u) * 270); top: calc(var(--u) * 262); width: calc(var(--u) * 240); height: calc(var(--u) * 356); }
-  .mfm-verdict { flex: none !important; width: 100%; text-align: center; gap: calc(var(--u) * 14); } .mfm-verdict h1 { font-size: calc(var(--u) * 110); } .mfm-verdict > div { justify-content: center; margin-top: calc(var(--u) * 12); } .mfm-shade { background: linear-gradient(to top, rgba(24, 14, 22, .95) 34%, rgba(24, 14, 22, 0) 70%); }
+  .mfm-shade { background: linear-gradient(to top, rgba(24, 14, 22, .95) 34%, rgba(24, 14, 22, 0) 70%); }
 }
 @media (prefers-reduced-motion: reduce) { .mfm *, .mfm *::before { transition: none !important; animation: none !important; } }
 
@@ -417,7 +397,7 @@
 @media (max-aspect-ratio: 4/5) and (max-height: 720px) { .is-defis .mfm-trio { --h: 48vw; } .mfm-quest ~ p, .mfm-quest ~ small, .mfm-riddle ~ p { display: none; } .mfm-quest { margin-bottom: 0; } }
 
 /* Athena, after the first defeat against Zeus (docs/20): she appears, then speaks one line at a time ; the quest then appears on its page */
-.is-athena .mfm-shade { background: rgba(24, 14, 22, .5); } .mfm-watched { color: #F6C453; animation: mfm-in 1s 1.6s ease-out backwards; }
+.is-athena .mfm-shade { background: rgba(24, 14, 22, .5); }
 .mfm-scene { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 64); }
 .mfm-scene > img { flex: none; width: calc(var(--u) * 360); height: calc(var(--u) * 360); border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 calc(var(--u) * 7) #D9A441, 0 0 calc(var(--u) * 90) rgba(246, 196, 83, .45); animation: mfm-in .9s .3s ease-out backwards; }
 .mfm-scene section { width: calc(var(--u) * 800); display: flex; flex-direction: column; gap: calc(var(--u) * 20); padding: calc(var(--u) * 38) calc(var(--u) * 44); border-radius: calc(var(--u) * 20); background: #EADFC8; color: #2A1018; animation: mfm-in .7s 1.2s ease-out backwards; }
@@ -494,17 +474,10 @@
 .mfp-list { display: flex; flex-direction: column; } .mfp-list > div { display: flex; justify-content: space-between; gap: 12px; padding: max(4px, calc(var(--u) * 7)) 0; border-top: 1px solid #C9B897; } .mfp-list > div:first-child { border-top: 0; } .mfp-list dd { font-weight: 800; text-align: right; }
 .mfp .mfm-play { width: 100%; min-height: max(48px, calc(var(--u) * 74)); font-size: max(19px, calc(var(--u) * 34)); } .mfp .mfm-play.is-quiet { background: #4A2338; color: #F6E6D2; }
 .mfp table { width: 100%; border-collapse: collapse; } .mfp th { text-align: left; font-weight: 400; } .mfp thead th, .mfp tbody td { text-align: right; } .mfp thead th { font-size: max(13px, calc(var(--u) * 19)); color: #5A4440; } .mfp tbody td { font-weight: 800; } .mfp :is(th, td) { padding: max(3px, calc(var(--u) * 5)) 0; }
-.mfm-xp { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--u) * 16); font-size: max(14px, calc(var(--u) * 24)) !important; font-weight: 700; } .mfm-xp > * { flex: none; } .mfm-xp > i { flex: 0 1 calc(var(--u) * 180); height: max(6px, calc(var(--u) * 10)); border-radius: 99px; overflow: hidden; background: rgba(246, 234, 214, .24); }
-.mfm-xp i b { display: block; height: 100%; border-radius: inherit; background: #F6C453; animation: mfm-xp 1.1s .5s both ease-out; } .mfm-xp.is-up > b { color: #F6C453; } @keyframes mfm-xp { from { width: var(--from); } }
 /* The bar of the fresco has no room for both on small screens: the account is one step further, in the profile. */
 @media (max-width: 1400px) { .is-fresque .mfm-tojoin { display: none; } }
 @media (max-aspect-ratio: 4/5) { .mfp { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 14px; } .mfp > section { flex: none; padding: 16px 18px; } }
 @media (max-height: 540px) and (min-aspect-ratio: 4/5) { .mfp { align-items: start; gap: 10px; } .mfp > section { padding: 12px 14px; } }
-@media (prefers-reduced-motion: reduce) { .mfm-xp i b { animation: none; } }
-/* Cards lost in a duel: the fallen card alone (left before the result), then, on a phone held sideways, the cards beside the text, large enough to be read */
-.mfm-fall.is-alone .is-fallen { left: 50%; top: 50%; right: auto; bottom: auto; margin: 0; translate: -62% -50%; }
-@media (min-aspect-ratio: 1/1) { .has-lost .mfm-fall:not(.is-alone) .is-fallen { left: calc(var(--u) * 320); } }
-@media (max-height: 540px) and (min-aspect-ratio: 1/1) { .has-lost .mfm-fall { display: none; } .mfm-stage:has(.has-lost) .mfm-shade { background: rgba(24, 14, 22, .74); } .mfm .has-lost .mfm-verdict { flex: 1 1 auto !important; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; column-gap: 24px; row-gap: 8px; } .has-lost .mfm-verdict > * { grid-column: 1; } .has-lost .mfm-verdict > .mfd-lost { --h: min(186px, 25vw); grid-column: 2; grid-row: 1 / 9; align-self: center; gap: 10px; margin: 0; flex-wrap: nowrap; } .has-lost .mfm-verdict > div:not(.mfd-lost) { margin-top: 0; gap: 8px; } }
 
 /* « L'Empyrée », the ranking of the players (js3d/empyrean-ui.js) */
 .is-empyree .mfm-bg img { height: 100%; object-position: 50% 0; }
@@ -592,10 +565,8 @@
 @media (max-height: 480px) and (orientation: landscape) { .is-war .mfm-news { display: none; } .is-war .mfm-code { margin-top: -44px; } .mfm-war { overflow-y: auto; padding: 4px; } .mfm-seat { padding: 5px 8px; } .is-war .mfm-hand button { height: 62px; } .is-war footer { font-size: 13px; } .mfm-war .mfm-team { max-width: none; } .mfm-seat .mfm-seg button { min-width: 0; padding: 0 7px; } }
 @media (orientation: portrait) { .mfm-war { flex-direction: column; justify-content: flex-start; overflow-y: auto; } .mfm-team { width: 100%; flex: none; max-width: none; } .is-war footer .mfm-hand { flex: none; grid-template-columns: repeat(4, 1fr); } .is-war .mfm-hand button { height: calc(var(--u) * 170); } }
 /* Painted icons of the menus: beside a word, the height of a line and a half. */
-.mfm :is(.mfm-links, .mfm-foe, .mfm-deck, .mfm-fog, .mfm-panel h2, .mfm-panel h3, .mfp, .mfm-xp) .mf-paint { display: inline-block; flex: none; width: 1.5em; height: 1.5em; margin: -.3em .4em -.3em 0; vertical-align: -.28em; }
+.mfm :is(.mfm-links, .mfm-foe, .mfm-deck, .mfm-fog, .mfm-panel h2, .mfm-panel h3, .mfp) .mf-paint { display: inline-block; flex: none; width: 1.5em; height: 1.5em; margin: -.3em .4em -.3em 0; vertical-align: -.28em; }
 .mfm .mfm-fog .mf-paint { width: 1.8em; height: 1.8em; margin: -.3em -.35em -.3em 0; }
-.mfm-verdict > .mfm-sign { flex: none; width: calc(var(--u) * 150); height: calc(var(--u) * 150); filter: drop-shadow(0 4px 14px rgba(10, 4, 8, .6)); }
-@media (max-aspect-ratio: 4/5) { .mfm-verdict > .mfm-sign { align-self: center; width: calc(var(--u) * 110); height: calc(var(--u) * 110); } }
 .mfp .mfp-of:has(.mf-paint) { align-items: center; margin-bottom: max(8px, calc(var(--u) * 11)); } .mfp thead th { padding-left: max(12px, calc(var(--u) * 18)); white-space: nowrap; }
 .mfm.is-fresque .mfm-links .mf-paint { width: 1.9em; height: 1.9em; margin: -.3em 0; } .is-fresque .mfm-links button { padding: 0 calc(var(--u) * 6); }   /* the main menu keeps its words: painted icons only for the Empyrean and the switch (docs/07) */
 .mfm.is-fresque :is(.mfm-fog, .mfm-foe > button, .mfm-deck) > .mf-paint, .mfm.is-fresque :is(.mfm-lvl, .mfm-rival) { display: none; }
@@ -613,7 +584,7 @@
 .mfm .mfm-lvl { flex: none; display: inline-block; width: 1.5em; height: 1.5em; margin: -.3em .35em -.3em 0; vertical-align: -.28em; }
 .is-choix .mfm-levels button { display: grid; grid-template-columns: auto 1fr; column-gap: calc(var(--u) * 12); align-content: center; align-items: center; } .is-choix .mfm-levels .mfm-lvl { grid-row: 1 / 3; width: calc(var(--u) * 60); height: calc(var(--u) * 60); min-width: 30px; min-height: 30px; margin: 0; } .is-choix .mfm-levels small { align-self: start; } .is-choix .mfm-levels b { align-self: end; }
 @media (max-aspect-ratio: 4/5), (max-height: 540px) { .is-choix .mfm-levels button { min-width: 0; column-gap: 3px; padding: 0 5px; } .is-choix .mfm-levels .mfm-lvl { grid-row: 1; width: 22px; height: 22px; min-width: 0; min-height: 0; } .is-choix .mfm-levels b { align-self: center; font-size: 15px; } .is-choix .mfm-levels small { grid-column: 1 / -1; } .is-choix .mfm-padlock { top: 2px; right: 2px; width: 18px; height: 18px; } }
-.mfm :is(.mfm-verdict, .mfm-bar) :is(.mfm-play, .mfm-second) > .mf-paint, .mfm .mfm-vol .mf-paint { display: inline-block; width: 1.4em; height: 1.4em; margin: -.3em .4em -.3em 0; vertical-align: -.3em; }
+.mfm .mfm-bar :is(.mfm-play, .mfm-second) > .mf-paint, .mfm .mfm-vol .mf-paint { display: inline-block; width: 1.4em; height: 1.4em; margin: -.3em .4em -.3em 0; vertical-align: -.3em; }
 @media (max-aspect-ratio: 4/5) { .mfm-tabs { overflow-x: auto; scrollbar-width: none; } }   /* the tabs slide under the finger rather than leave the screen */
 
 /* The icon of a player (js/faces.js, docs/21) */
@@ -680,7 +651,7 @@
 .mfm-eye { width: 1.35em; height: 1.35em; flex: none; vertical-align: -.3em; margin-right: .45em; } .mfm-fog.is-eyes .mfm-eye { margin-right: 0; }
 .mfm-lobby.is-watch { grid-template-columns: minmax(0, 760px); justify-content: center; } .mfm-lobby .mfm-watch { align-self: flex-start; }
 .mfm-bar.is-eyes { margin-bottom: calc(var(--u) * 14); min-height: max(44px, calc(var(--u) * 64)); } .mfm-bar.is-eyes b { font: 700 1.2em/1 Consolas, monospace; letter-spacing: .14em; user-select: all; }
-.mfm-bar.is-eyes p { margin-left: auto; white-space: nowrap; } .mfm-verdict.is-watched h1 { font-size: min(calc(var(--u) * 84), 13vw); white-space: nowrap; }
+.mfm-bar.is-eyes p { margin-left: auto; white-space: nowrap; }
 @media (max-aspect-ratio: 4/5) { .is-multi footer:has(> .is-eyes) { flex-flow: row wrap; justify-content: center; } .is-multi footer:has(> .is-eyes) > :is(.mfm-hand, .mfm-play, p) { flex: 1 0 100%; } }
 /* « Choisissez votre peuple »: the padlock of a people to open ; upright phone: one line for the title, the whole width for the button. */
 .mfm.is-choix .mfm-god .mfm-padlock { top: calc(var(--u) * 6); right: calc(var(--u) * 6); width: calc(var(--u) * 38); height: calc(var(--u) * 38); }

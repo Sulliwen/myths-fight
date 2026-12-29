@@ -34,10 +34,10 @@ const ProfileUI = (function () {
 
   return {
     page: () => `<div class="mfm-bg"><img src="assets/ui/menus/bg-profil.jpg" alt="" draggable="false"></div><div class="mfm-page"><header class="mfm-head">${MFMenu.nav()}<h1>${esc(tr('Profil'))}</h1></header><main class="mfp" tabindex="0">${me()}${progress()}${games()}</main></div>`,
-    /* End of a game: `x` is what MFProfile.over() returned. */
+    /* End of a game: `x` is what MFProfile.over() returned. A line of the sheet (js3d/end-ui.js), or null. */
     gain: function (x) {
-      if (!x || !(x.gain || x.embers)) return ''; const up = x.to.level > x.from.level, pc = (l) => (l.into / l.need * 100).toFixed(1) + '%';
-      return `<p class="mfm-xp${up ? ' is-up' : ''}"><b>${esc(up ? fill(tr('Niveau {0} atteint !'), x.to.level) : fill(tr('Niveau {0}'), x.to.level))}</b><i aria-hidden="true"><b style="--from:${up ? '0%' : pc(x.from)};width:${pc(x.to)}"></b></i>${x.gain ? `<span>${paintIcon('xp')}${esc(fill(tr("+{0} d'expérience"), number(x.gain)))}</span>` : ''}${x.embers ? `<span>${paintIcon('ember')}${esc(fill(tr('+{0} Braises'), number(x.embers)))}</span>` : ''}${up ? `<span>${esc(fill(tr('Points par deck : {0}'), x.to.level))}</span>` : ''}</p>`;
+      if (!x || !(x.gain || x.embers)) return null; const up = x.to.level > x.from.level, pc = (l) => +(l.into / l.need * 100).toFixed(1);
+      return { level: x.to.level, title: up ? fill(tr('Niveau {0} atteint !'), x.to.level) : fill(tr('Niveau {0}'), x.to.level), bar: { from: up ? 0 : pc(x.from), to: pc(x.to) }, note: fill(tr("{0} / {1} d'expérience"), number(x.to.into), number(x.to.need)), more: up ? [fill(tr('Points par deck : {0}'), x.to.level)] : [], value: x.gain ? '+' + number(x.gain) : '' };
     },
   };
 })();
