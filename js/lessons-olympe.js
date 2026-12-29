@@ -157,29 +157,35 @@ Object.assign(LESSON_RULES, {
     done() {}, next(L, K) { if (++L.row >= K.rows.length) { L.row--; L.done = true; return; } this.hang(L, K); lessonSay(L, 'row'); },
   },
   /* THE SONG OF AMALTHEA. The hide of the goat is a drum. She bleats a rhythm, the player gives it back: the middle for a long syllable, the edge for a short one, which lasts half as long. They are the feet of Greek verse, and the last line is a line of the Iliad.
-     verse, line: where the song is ; idle: she waits for a blow to begin a verse ; t: s since the line began ; e: s of a short syllable, n: how many the line lasts ; call: when she begins, none if they play together ; play: when the player does ; end: when it is judged.
-     notes: { k: '-' or 'u', slot: when, in short syllables, at: in s, done: '', 'gold' right on time, 'good', 'off' the other way of striking, 'miss' } ; strays: blows for nothing ; faults: lines missed in this verse ; slow: times a verse was begun again: she slows down, and forgives more.
+     teach: first, the two blows, one at a time and with all the time in the world ; none once they are known. verse, line: where the song is ; idle: she waits to be listened to before each verse, and the skin can be struck for nothing ; t: s since the line began ; e: s of a short syllable, n: how many the line lasts ; call: when she begins, none if they play together ; play: when the player does ; end: when it is judged.
+     notes: { k: '-' or 'u', slot: when, in short syllables, at: in s, done: '', 'gold' right on time, 'good', 'off' the other way of striking, 'miss' } ; strays: blows for nothing, slip: why the last one was: early, late, extra ; the word after a line that failed says why: off, time, miss, or none if nothing was struck ; faults: lines missed in this verse ; slow: times a verse was begun again: she slows down, and forgives more.
+     Once she is silent the song waits: the first blow, in the right place, sets it going again (waits). Only the last line, sung together, does not wait: it is counted in.
      lag: how late the player strikes, through the ear, the hand and the network: learnt from the blows (errs), and taken off. */
   chant: {
-    start(L, K, rng) { Object.assign(L, { rng: rng, verse: 0, slow: 0, lag: K.lag[0], errs: [], hit: -9, turn: 0 }); this.open(L, K); },
+    start(L, K, rng) { Object.assign(L, { rng: rng, teach: 0, verse: 0, slow: 0, lag: K.lag[0], errs: [], hit: -9, turn: 0 }); this.open(L, K); },
     open(L, K) { L.line = 0; L.faults = 0; this.line(L, K, 0); L.idle = true; },
     line(L, K, t) {
-      const V = K.verses[L.verse], P = V.lines[L.line], e = 30 / (V.bpm * (1 - K.ease * this.kind(L))), first = (L.line ? K.lead : K.count) * e; let s = 0; const notes = P.beat.split('').map((k) => { const o = { k: k, slot: s, at: 0, done: '' }; s += k === '-' ? 2 : 1; return o; });
+      const V = K.verses[L.verse], P = V.lines[L.line], e = 30 / (V.bpm * (1 - K.ease * this.kind(L))), first = (P.count || (L.line ? K.lead : K.count)) * e; let s = 0; const notes = P.beat.split('').map((k) => { const o = { k: k, slot: s, at: 0, done: '' }; s += k === '-' ? 2 : 1; return o; });
       Object.assign(L, { t: t, e: e, n: s, call: P.together ? null : first, play: P.together ? first : first + (s + K.gap) * e, notes: notes, strays: 0, hit: -9, turn: L.turn + 1 }); for (const o of notes) o.at = L.play + o.slot * e; L.end = L.play + (s + K.tail) * e;
     },
+    waits: (L) => !L.idle && !L.done && L.call != null && !L.notes[0].done && L.t >= L.call + L.n * L.e - 1e-6,
     kind: (L) => Math.min(3, L.slow),
-    /* The first line of all is wide open: it is where the lag is learnt. */
+    /* The first line of all is wide open: it is where the lag is learnt. It is a trial too: missed, it costs nothing. */
     wide: (L) => L.verse === 0 && L.line === 0, window(L, K) { const w = K.near + K.more * this.kind(L); return this.wide(L) ? K.wide : [L.lag - w, L.lag + w]; },
-    step(L, K, dt) { if (L.idle) return; L.t += dt; const w = this.window(L, K); for (const o of L.notes) if (!o.done && L.t > o.at + w[1]) o.done = 'miss'; if (L.t >= L.end) this.judge(L, K); },
+    step(L, K, dt) { if (L.idle) return; L.t += dt; if (this.waits(L)) { L.t = Math.min(L.t, L.play - K.hold); return; } const w = this.window(L, K); for (const o of L.notes) if (!o.done && L.t > o.at + w[1]) o.done = 'miss'; if (L.t >= L.end) this.judge(L, K); },
     judge(L, K) {
       const n = (k) => L.notes.filter((o) => o.done === k).length, right = n('gold') + n('good'), all = L.notes.length, over = L.t - L.end, V = K.verses[L.verse]; L.full = right === all && !L.strays;
-      if ((right + K.off * n('off') - 0.5 * L.strays) / all < K.pass - K.mercy * this.kind(L)) { if (++L.faults >= K.faults) { L.slow++; this.open(L, K); return lessonSay(L, 'again'); } this.line(L, K, over); return lessonSay(L, 'slack'); }
+      if ((right + K.off * n('off') - 0.5 * L.strays) / all < K.pass - K.mercy * this.kind(L)) {
+        const off = n('off'), miss = n('miss'), own = { why: miss === all && !L.strays ? 'none' : off && off >= miss ? 'off' : L.strays ? 'time' : 'miss' }; if (this.wide(L)) { this.line(L, K, over); return lessonSay(L, 'slack', own); }
+        if (++L.faults >= K.faults) { L.slow++; this.open(L, K); return lessonSay(L, 'again', own); } this.line(L, K, over); return lessonSay(L, 'slack', own);
+      }
       if (++L.line < V.lines.length) { this.line(L, K, over); return lessonSay(L, L.full ? 'full' : 'good'); }
       if (++L.verse >= K.verses.length) { L.verse--; L.line--; L.done = true; return lessonSay(L, 'song'); } this.open(L, K); return lessonSay(L, 'verse');
     },
     act(L, K, what, id) {
-      if (what !== 'strike' || id !== 'doum' && id !== 'tac') return ''; if (L.idle) { L.idle = false; L.t = 0; return 'begin'; } if (L.t - L.hit < K.rest) return ''; L.hit = L.t;
-      const w = this.window(L, K), mid = (w[0] + w[1]) / 2, c = L.notes.filter((o) => !o.done && L.t >= o.at + w[0] && L.t <= o.at + w[1]).sort((a, b) => Math.abs(L.t - a.at - mid) - Math.abs(L.t - b.at - mid))[0]; if (!c) { if (L.t < L.play + w[0] || L.t > L.end - L.e) return 'free'; L.strays++; return 'stray'; }
+      if (what === 'listen' && L.idle && L.teach == null) { L.idle = false; L.t = 0; return 'begin'; } if (what !== 'strike' || id !== 'doum' && id !== 'tac') return '';
+      if (L.teach != null) { if (id !== K.teach[L.teach]) return lessonSay(L, 'other'); if (++L.teach >= K.teach.length) L.teach = null; return lessonSay(L, 'taught'); } if (L.idle) return 'free'; if (this.waits(L)) { if (id !== (L.notes[0].k === '-' ? 'doum' : 'tac')) return 'wrong'; L.hit = L.t = L.play; L.notes[0].done = 'gold'; return 'gold'; } if (L.t - L.hit < K.rest) return ''; L.hit = L.t;
+      const w = this.window(L, K), mid = (w[0] + w[1]) / 2, c = L.notes.filter((o) => !o.done && L.t >= o.at + w[0] && L.t <= o.at + w[1]).sort((a, b) => Math.abs(L.t - a.at - mid) - Math.abs(L.t - b.at - mid))[0]; if (!c) { if (L.t < L.play + w[0] || L.t > L.end - L.e) return 'free'; const q = L.notes.slice().sort((a, b) => Math.abs(L.t - a.at - mid) - Math.abs(L.t - b.at - mid))[0]; L.slip = q.done && q.done !== 'miss' ? 'extra' : L.t < q.at + mid ? 'early' : 'late'; L.strays++; return 'stray'; }
       const d = L.t - c.at, lim = (v) => Math.max(K.lag[1], Math.min(K.lag[2], v)); c.done = id !== (c.k === '-' ? 'doum' : 'tac') ? 'off' : Math.abs(d - L.lag) <= K.fine ? 'gold' : 'good';
       if (this.wide(L)) { L.errs.push(d); const l = L.errs.slice().sort((a, b) => a - b); L.lag = lim(l[l.length >> 1]); } else L.lag = lim(L.lag + K.learn * (d - L.lag)); return c.done;
     },
