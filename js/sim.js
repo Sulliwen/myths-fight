@@ -2208,6 +2208,7 @@ function spawnUnit(world, b, offset) {
     holdT: 0,                     // Synaspismos : temps d'attente cumulé (s), plafonné à CFG.phalange.align.holdMax → anti-blocage/anti-stall ; décroît quand l'attente cesse
     heads: st.heads || 0,      // Nichée d'Échidna (docs/14 §9.3) : nb de gueules mordantes (Orthros 2, Cerbère 3) → morsure multiple ; 0 = attaque simple
     tetany: !!st.tetany,       // Nichée d'Échidna (docs/14 §9.3) : Cerbère tétanise ses cibles mordues (rooted+disarmed maintenu)
+    amulet: st.amulet || 0, amuletAt: null,   // Khemet (docs/05): share of the damage of divine powers taken away ; when it last did (world.t), for the eye shown above it
     dodge: st.dodge || 0,      // Chasseresses d'Artémis (docs/14 §9.2) : proba d'ESQUIVE des TIRS (Nymphe 20 %, Atalante 40 %) ; 0 = ne pare aucun tir
     // ENGEANCE DE LERNE (docs/14 §9.4) : config de constriction (null = ne constricte pas) + état de CANAL runtime.
     constrict: st.constrict || null,
@@ -2334,6 +2335,7 @@ function recomputeLiveUnits(world) {
     u.heads = st.heads || 0;                     // re-dérive la morsure multiple (Nichée d'Échidna, docs/14 §9.3)
     if (u.skills) u.maw = st.maw || 0;
     u.tetany = !!st.tetany;                      // re-dérive la tétanie (Cerbère) ; u.statuses (état vivant) préservé
+    u.amulet = st.amulet || 0;
     u.dodge = st.dodge || 0;                     // re-dérive l'esquive des tirs (Chasseresses d'Artémis, docs/14 §9.2)
     u.constrict = st.constrict || null;          // re-dérive la config de constriction (Engeance de Lerne, docs/14 §9.4) ; canaux/têtes vivants préservés
     if (u.constrict && u.constrict.regrow && u.hydraHeads === 0) u.hydraHeads = CFG.lerne.headStart;   // Hydre passée en regrow à chaud → initialise ses têtes
@@ -2427,7 +2429,7 @@ function damage(world, target, amount, attack, attacker) {
   if (boonHolds(world, target, attack)) return true;   // Brahma: as if parried
   if ((target.creatureId || target.kind === 'sanctuaire') && world.players && world.players[target.side].guard) amount *= world.players[target.side].guard;   // Athena, chosen in the Judgement
   if (world.feat) { amount *= featHurt(world, target, attacker); if (!(amount > 0)) return true; }   // the challenge of a god (js/feats.js)
-  if (!attacker && target.creatureId && fullGame(world)) amount *= 1 - (FACTIONS[ownerOf(world, target).faction].specialty.amulet || 0);   // no attacker = a divine power ; the amulets of Khemet (docs/05)
+  const charmed = !attacker && target.amulet > 0; if (charmed) amount *= 1 - target.amulet;   // no attacker = a divine power ; the amulets of Khemet (docs/05)
   if (target.ward) amount *= target.ward;   // a Sanctuary besieged by two rivals at once (js/war.js)
   if (target.bears) amount *= target.bears;   // the bearer of the oar: Hermes protects travellers (js/oar.js)
   if (attacker && attacker.creatureId) { const arms = armedBy(world, attacker); amount *= furyMight(world, attacker.side) * (arms ? arms.might : 1) * (world.players[attacker.side].might || 1); }   // Sekhmet, Durga, Athena (js/judgement.js)
@@ -2534,7 +2536,7 @@ function damage(world, target, amount, attack, attacker) {
   if (world.skilled && lost > 0) wakeUp(target);   // whoever strikes: a tower or a god too
   if (attacker && world.skilled) skillStruck(world, attacker, target, lost, atHand(attacker, target, attack));
   if (target.dead && target.creatureId && attacker && attacker.creatureId) lastBlow(world, target, attacker, attack);
-  target.flash = 0.12;
+  target.flash = 0.12; if (charmed) target.amuletAt = world.t;
   const isUnit = !!target.creatureId, isSanc = target.kind === 'sanctuaire';
   const fy = isSanc ? target.y - 30 : (isUnit ? target.y - 16 : target.y - 28);
   fxFloat(target.x + (world.rng() - 0.5) * 6, fy, '-' + dealt, attack === 'magie' ? '#ffd24a' : '#ffe1e1');

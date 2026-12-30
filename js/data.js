@@ -1650,6 +1650,7 @@ function computeStats(cid, rank, plain) {
     // tétanie (bool). Consommés par spawnUnit (u.heads / u.tetany) puis la boucle d'unités (collectBites/maintainTetany).
     heads: rankContent(c.rankBite, rank) || 0,
     tetany: !!rankContent(c.rankTetany, rank),
+    amulet: !plain && S && S.amulet || 0,   // Khemet (docs/05): share of the damage of divine powers taken away, read by damage() and by the sheet
     // Engeance de Lerne (docs/14 §9.4) : config de constriction pour CE rang (slots/chokeDiv/venom/regrow) ou null.
     // Consommée par spawnUnit (u.constrict) puis updateConstriction() dans sim.js.
     constrict: rankContent(c.rankConstrict, rank) || null,
@@ -1938,6 +1939,9 @@ function canCarry(id, creatureId) { return ARTEFACT_TYPES[ARTEFACTS[id].type](CR
 /* Artefacts that at least one lineage of this pantheon can carry. */
 function artefactsFor(faction) { return Object.keys(ARTEFACTS).filter((id) => FACTIONS[faction].lineages.some((L) => canCarry(id, L.creatureId))); }
 function artefactArt(id) { return 'assets/ui/cards/artefact-' + id + '.jpg'; }
+/* Its icon: the painting of its card (640 x 857), cut close to the object: left, top, side. Apart from ARTEFACTS, whose numbers can all be changed in « Rééquilibrage ». */
+const ARTEFACT_CROP = { lion: [160, 110, 325], hydre: [100, 70, 420], freyja: [60, 70, 530], thot: [175, 85, 410] };
+function artefactIcon(id) { const [x, y, s] = ARTEFACT_CROP[id]; return '<svg class="mf-paint is-relic" aria-hidden="true" viewBox="' + [x, y, s, s].join(' ') + '"><image href="' + artefactArt(id) + '" width="640" height="857"/></svg>'; }
 /* What an artefact does, in the player's language: who carries it, the raised stat, the rule. The numbers come from ARTEFACTS. */
 function artefactText(id) {
   const A = ARTEFACTS[id], pct = (v) => Math.round(v * 100), put = (s, a, b) => s.replace('{0}', a).replace('{1}', b).replace(/ (?=[%s]( |\.|$))/g, '\u00a0');   // a number stays with its unit
@@ -2613,6 +2617,7 @@ function creaturePassives(e) {
   if (e.dodge > 0) add('dodge', 'dodge', tr('Esquive'), tr('Esquive') + ' ' + Math.round(e.dodge * 100) + '% ' + tr('des tirs ennemis'));
   if (e.heads >= 3) add('bite', 'bite', tr('Triple morsure'), tr('Frappe jusqu’à 3 cibles adjacentes'));
   else if (e.heads >= 2) add('bite', 'bite', tr('Double morsure'), tr('Frappe jusqu’à 2 cibles adjacentes'));
+  if (e.amulet) add('amulet', 'amulet', tr('Amulette'), fillText(tr('Retire {0} % des dégâts des pouvoirs divins.'), Math.round(e.amulet * 100)));
   if (e.tetany) add('tetany', 'tetany', tr('Tétanie'), tr('Fige la cible tant qu’elle est mordue'));
   if (e.constrict && e.constrict.venom) add('venom', 'venom', tr('Venin'), fillText(tr('Ses morsures empoisonnent : {0} dégâts par seconde pendant {1} s'), CFG.lerne.venom.dps, CFG.lerne.venom.dur));
   if (e.constrict && e.constrict.regrow) add('regrow', 'regrow', tr('Repousse des têtes'), fillText(tr('Une attaque tranchante peut lui couper une tête. {0} s plus tard, {1} repoussent et lui rendent {2} % de ses PV.'), CFG.lerne.regrowDelay, CFG.lerne.regrowCount, Math.round(CFG.lerne.healFrac * 100)));

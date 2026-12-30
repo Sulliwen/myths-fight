@@ -733,7 +733,7 @@ function shield3D(g, cx, cy, r) {
 }
 /* Glyphs that have a painted icon (docs/07 « Icônes peintes ») ; the strokes below stay for the others, and while the picture loads. */
 const CANVAS_ART = { gold: 'gold', faveur: 'favor', charisme: 'rally', charge: 'charge', 'defense-ultime': 'defense-ultime', bite: 'fury', trait: 'trait', constrict: 'constrict', armWall: 'wall', catapult: 'catapult', beam: 'beam', cri: 'cri', petrify: 'petrify', armDivine: 'aegis',
-  ability: 'skills/star', stone: 'stone', choke: 'choke', chains: 'chains', roots: 'roots', slowed: 'slowed', regrow: 'hydra', synaspismos: 'band', venom: 'poison' };
+  ability: 'skills/star', stone: 'stone', choke: 'choke', chains: 'chains', roots: 'roots', slowed: 'slowed', regrow: 'hydra', synaspismos: 'band', venom: 'poison', amulet: 'oudjat' };
 function drawIcon3D(g, id, x, y, s, col) {
   s = s || 18; col = col || '#cdd6ee';
   const art = CANVAS_ART[id] && paintImage(CANVAS_ART[id]); if (art) { g.drawImage(art, x, y, s, s); return; }
@@ -1030,6 +1030,20 @@ function drawStunSpiral(g, x, y, r, angle) {
   g.save(); g.translate(x, y); g.rotate(angle); g.scale(r, r); g.lineCap = g.lineJoin = 'round';
   g.strokeStyle = 'rgba(30,22,40,0.75)'; g.lineWidth = 0.36; g.stroke(_spiral);
   g.strokeStyle = '#fff0b8'; g.lineWidth = 0.19; g.stroke(_spiral); g.restore();
+}
+/* The amulets of Khemet (docs/05): the eye lights up above a creature when a divine power hurts it less, then fades. A power that burns on keeps it lit. */
+const AMULET = { life: 1.1, size: 26 }, _amulets = new WeakMap();   // creature → { at: the last blow seen, t: when, on the clock of the screen }
+function drawAmulets(g) {
+  const eye = paintImage('oudjat'); if (!eye) return;
+  for (const u of world.units) {
+    if (u.amuletAt == null) continue;
+    let m = _amulets.get(u); if (!m) _amulets.set(u, m = { at: null, t: 0, from: 0 });
+    if (m.at !== u.amuletAt) { if (gt - m.t > AMULET.life) m.from = gt; m.at = u.amuletAt; m.t = gt; }
+    const left = 1 - (gt - m.t) / AMULET.life; if (left <= 0 || u.dead || Fog3D.hides(u)) continue;
+    const v = unitVis(u), p = project(v.x, v.y, 2.6); if (!p.vis) continue;
+    const grow = Math.min(1, (gt - m.from) / 0.16), s = AMULET.size * (0.6 + 0.4 * grow), x = p.x - 29;   // left of its health bar: the figure of the damage rises above it
+    g.save(); g.globalAlpha = Math.min(1, left * 2.2) * grow; g.shadowColor = 'rgba(255,205,90,0.9)'; g.shadowBlur = 9; g.drawImage(eye, x - s / 2, p.y - s / 2, s, s); g.restore();
+  }
 }
 const _statusMem = new Map();   // u.id → { heads, headFlash, venAcc } (flash de repousse + détection du tick de venin)
 function drawStatusMarkers(g) {
@@ -1542,7 +1556,7 @@ function draw(now) {
   hctx.clearRect(0, 0, Wpx, Hpx);
   // Les FX/overlays « monde » utilisent project() (px plein écran) → JAMAIS scalés.
   if (MFUI.mode === 'play') WorkshopUI.marks(hctx);
-  if (MFUI.mode === 'play' || MFUI.mode === 'over') { drawRaReticle(hctx); drawFXOverlay(hctx); drawEntityBars(hctx, dt); if (War3D.on()) War3D.others(() => drawEntityBars(hctx, dt)); drawStatusMarkers(hctx); drawSquareBadges3D(hctx); drawSways(hctx); drawRepairs(hctx); WarUI.badges(hctx); Oar3D.marks(hctx, gt); Pails3D.marks(hctx); Feats3D.marks(hctx); Harmony3D.marks(hctx); }
+  if (MFUI.mode === 'play' || MFUI.mode === 'over') { drawRaReticle(hctx); drawFXOverlay(hctx); drawEntityBars(hctx, dt); if (War3D.on()) War3D.others(() => drawEntityBars(hctx, dt)); drawStatusMarkers(hctx); drawAmulets(hctx); drawSquareBadges3D(hctx); drawSways(hctx); drawRepairs(hctx); WarUI.badges(hctx); Oar3D.marks(hctx, gt); Pails3D.marks(hctx); Feats3D.marks(hctx); Harmony3D.marks(hctx); }
   // HUD/menus agrandis sur petit écran tactile : dessinés dans un espace logique réduit, mis à l'échelle.
   const us = hudScale();
   hctx.save(); if (us !== 1) hctx.scale(us, us);

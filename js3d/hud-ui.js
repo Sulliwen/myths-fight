@@ -340,6 +340,8 @@ const HUD3D = (function () {
   // Artefacts of a lineage, on its dwellings and on the creatures that got them (docs/18). What they do is in the tip.
   const relicsOf = (e) => (e.type === 'recruit' ? artefactsOf(world, e.side, e.creatureId, e.seat) : e.artefacts || []);
   const relicNote = (ids) => `<p class="mfh-note mfh-relic" tabindex="-1" data-tip="${esc(ids.map((id) => ARTEFACTS[id].nom + '\n' + artefactText(id).slice(1).join('\n')).join('\n\n'))}">${esc(ids.map((id) => ARTEFACTS[id].nom).join(', '))}</p>`;
+  const relicTip = (id) => ARTEFACTS[id].nom + '\n' + artefactText(id).slice(1).join('\n') + '\n' + tr('Artefact');
+  const relicBtn = (id) => `<button type="button" class="is-info" aria-label="${esc(tr('Artefact') + ' : ' + ARTEFACTS[id].nom)}" data-tip="${esc(relicTip(id))}">${artefactIcon(id)}</button>`;   // on a creature: beside its abilities
   const pauseBtn = () => `<button type="button" data-act="prod" data-b="prod"><span class="mfh-off">${svg(GLYPH.pause, 'is-bold')}</span><span class="mfh-on">${svg(GLYPH.play)}</span></button>`;   // icons, their name in the tip (docs/07 « Icônes d'abord »)
   /* Repairs (docs/04 « Réparer »): the hammer, and the gold still to pay. One click starts, another stops. For a group, all its damaged buildings together. */
   const menders = () => shown().filter((e) => isMine(e) && canRepair(world, player(), e));
@@ -369,8 +371,8 @@ const HUD3D = (function () {
     unit: (e) => {
       const caps = creatureCaps(e), info = getInfo(e);
       return '<canvas class="mfh-portrait" data-b="portrait" aria-hidden="true"></canvas>' + heading(info.titre, [esc(rankLabel(e.rankNum || e.rank) + ' · ' + facNom(CREATURES[e.creatureId].faction)) + ' <em data-b="wall"></em>', typesOf(e)])
-        + statCells(e, false) + (relicsOf(e).length ? relicNote(relicsOf(e)) : '')
-        + (caps.length ? `<div class="mfh-caps">${caps.map((c, i) => `<button type="button" data-act="cap" data-id="${i}" data-b="cap${i}"${c.type === 'activable' && isMine(e) ? '' : ' class="is-info"'}>${capIcon(c.icon)}</button>`).join('')}</div>` : '') + LineageUI.note(e)
+        + statCells(e, false)
+        + (caps.length || relicsOf(e).length ? `<div class="mfh-caps">${caps.map((c, i) => `<button type="button" data-act="cap" data-id="${i}" data-b="cap${i}"${c.type === 'activable' && isMine(e) ? '' : ' class="is-info"'}>${capIcon(c.icon)}</button>`).join('')}${relicsOf(e).map(relicBtn).join('')}</div>` : '') + LineageUI.note(e)
         + `<p class="mfh-text">${esc((relicsOf(e).length ? tr('Artefact') + ' : ' + relicsOf(e).map((id) => ARTEFACTS[id].nom).join(', ') + '\n' : '') + info.lore)}</p>`;
     },
     temple: (e) => {   // what serves every power, then the powers laid, each with its three levels
@@ -412,8 +414,8 @@ const HUD3D = (function () {
       const under = tower ? towerIdentity(c.ref, e.rankNum - 1).nom : def.nom, where = e.rankNum > 1 ? fill(tr('À poser sur : {0}, rang {1}'), under, CardFace.NUMERALS[e.rankNum - 1]) : tower ? tr('Peut se poser sur la route') : tr('À poser dans votre camp');
       const made = tower ? tr('Tour de défense') : creatureName(e.creatureId, e.rankNum) + ', ' + fill(tr('toutes les {0} s'), num(e.interval, 1));
       const cells = `<div class="mfh-stats">${statKeys(e).map((k) => `<span>${statIcon(k)}<b>${statValue(k, stats[k])}</b><small>${esc(statName(k))}</small></span>`).join('')}</div>`;
-      const can = tower ? [] : stats.capacites.map((a) => [capIcon(abilityIcon(a)), tr(a.nom), capText(a)]).concat(creaturePassives(stats).map((a) => [capIcon(a.icon), a.nom, a.desc])).concat(LineageUI.written(e)).filter((a) => a[2]);
-      return wrap(heading(name, [esc(rankLabel(e.rankNum) + ' · ' + made), esc(tr('PV') + ' ' + num(e.maxHp)) + (tower ? '' : '  ·  ' + flow(e.income))]) + cardSheet.lay(where) + cells + (can.length ? cardSheet.does(can) : '') + (tower ? '' : relicsOf(e).length ? relicNote(relicsOf(e)) : ''));
+      const can = tower ? [] : stats.capacites.map((a) => [capIcon(abilityIcon(a)), tr(a.nom), capText(a)]).concat(creaturePassives(stats).map((a) => [capIcon(a.icon), a.nom, a.desc])).concat(relicsOf(e).map((id) => [artefactIcon(id), ARTEFACTS[id].nom, artefactText(id).slice(1).join(MFI18N.getLang() === 'zh' ? '。' : '. ')])).concat(LineageUI.written(e)).filter((a) => a[2]);
+      return wrap(heading(name, [esc(rankLabel(e.rankNum) + ' · ' + made), esc(tr('PV') + ' ' + num(e.maxHp)) + (tower ? '' : '  ·  ' + flow(e.income))]) + cardSheet.lay(where) + cells + (can.length ? cardSheet.does(can) : ''));
     },
     live: (b, c) => {
       const f = Cards3D.face(c), why = Cards3D.stuck(c); if (b.face.firstChild !== f) b.face.replaceChildren(f);   // drawn again once its picture is loaded
