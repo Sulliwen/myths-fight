@@ -53,8 +53,8 @@ const War3D = (function () {
     const v = me.views[r], turned = Math.abs(camYaw) > 0.4;
     glide = go ? { x: x != null ? framedPanX(x, zoom) : war.map.siege || war.map.double != null || turned ? framedPanX(v ? wx(v.sanctuaire.x) : 0, zoom) : panX, z: 0, yaw: 0 } : null;
   }
-  /* The roads this player builds on, still open: [{ r, world, view, x, z, a }], the last three being where the road lies, seen from the one in focus. */
-  const mine = () => (!war ? [] : me.held.filter((r) => !war.roads[r].shut).map((r) => { const g = list[r].root; return { r: r, world: war.roads[r], view: me.views[r], x: g.position.x, z: g.position.z, a: g.rotation.y }; }));
+  /* The roads this player builds on, still open, those of his allies included: [{ r, world, view, x, z, a }], the last three being where the road lies, seen from the one in focus. */
+  const mine = () => (!war ? [] : list.map((_, r) => r).filter((r) => me.views[r] && !war.roads[r].shut).map((r) => { const g = list[r].root; return { r: r, world: war.roads[r], view: me.views[r], x: g.position.x, z: g.position.z, a: g.rotation.y }; }));
   /* The road under the pointer takes the focus, and the view does not move: a card, a power or a click goes to any road in sight, not only to the one the camera hangs over.
    * `all`: the roads of the others too (to look at what stands there) ; else those where this player may act. */
   function point(all) {

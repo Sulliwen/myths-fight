@@ -36,7 +36,8 @@ function makeView(base, own) {
 const warTeam = (map, seat) => map.teams.findIndex((t) => t.includes(seat));
 const warRoads = (map, seat) => map.roads.map((r, i) => (r.includes(seat) ? i : -1)).filter((i) => i >= 0);   // the roads this seat holds an end of
 const warHome = (map, seat) => warRoads(map, seat)[0];
-function warBuildings(war, seat) { return war.seats[seat].held.length === 1 ? war.roads[war.seats[seat].held[0]].buildings : war.seats[seat].held.reduce((l, r) => l.concat(war.roads[r].buildings.filter((b) => b.seat === seat)), []); }
+/* All the buildings of a player, on his roads and on those of his allies. */
+function warBuildings(war, seat) { return war.roads.reduce((l, w) => l.concat(w.buildings.filter((b) => b.seat === seat)), []); }
 const warView = (war, seat, road) => war.seats[seat].views[road] || null;
 
 /* players[seat] = { faction, ai: level or '', cards, points, trees } ; an AI without `cards` makes her own deck. */
@@ -61,7 +62,7 @@ function makeWar(seed, kind, players, opts) {
     if (map.double === i) { base.double = WAR.double; base.swift = WAR.swift; base.gold = Math.round(base.gold * WAR.double); }
     const seat = { i: i, team: team, base: base, held: held, views: map.roads.map(() => null), out: false, think: 2 + i };
     for (const r of held) seat.views[r] = r === first ? base : makeView(base, { side: sideOn(r), sanctuaire: sancs[r][sideOn(r)], guest: false, away: true });
-    /* On the road of an ally: he may cast there, not build. */
+    /* On the road of an ally: he may cast and build there too. */
     map.roads.forEach((ends, r) => { const k = ends.findIndex((s) => s !== i && warTeam(map, s) === team); if (!seat.views[r] && k >= 0) { const side = k ? 'right' : 'left'; seat.views[r] = makeView(base, { side: side, sanctuaire: sancs[r][side], guest: true, away: true }); } });
     war.seats.push(seat);
   }
@@ -86,9 +87,10 @@ function makeWar(seed, kind, players, opts) {
   return war;
 }
 
-/* The roads where a dwelling of this seat, standing on road `from`, may send its creatures: another end of the same player, or the road of an ally right next to it. */
+/* The roads where a dwelling of this seat, standing on road `from`, may send its creatures: from one of his ends to another, or between his road and that of an ally, or of two allies, right next to each other. */
 function warReach(war, seat, from) {
-  return war.map.roads.map((_, r) => r).filter((r) => { const v = war.seats[seat].views[r]; return r !== from && v && !war.roads[r].shut && (!v.guest || war.map.far || Math.abs(r - from) === 1); });
+  const views = war.seats[seat].views, own = (r) => !!views[r] && !views[r].guest;
+  return war.map.roads.map((_, r) => r).filter((r) => r !== from && views[r] && !war.roads[r].shut && ((own(r) && own(from)) || war.map.far || Math.abs(r - from) === 1));
 }
 /* Sends the next creatures of these dwellings to road `to` ; their own road brings them back. */
 function sendHomes(war, seat, from, list, to) {

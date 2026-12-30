@@ -318,6 +318,7 @@ const HUD3D = (function () {
   const swayNote = (e) => (e.sway ? [fill(tr('{0} : encore {1} s'), INFLUENCES[e.sway.ref].nom, Math.ceil(e.sway.left)), influenceText(e.sway.ref, e.sway.lv)[1]] : e.ward > 0 ? [fill(tr('Protégée : encore {0} s'), Math.ceil(e.ward)), tr('Elle sort d’un Fléau : aucun autre ne peut la frapper pour l’instant.')] : null);
   const SWAY = '<p class="mfh-note" data-b="sway" hidden></p>';
   const birthBar = () => `<div class="mfh-birth" data-b="birth">${paintIcon('birth')}<p><b data-b="birthIn"></b><span data-b="birthEvery"></span></p><i></i></div>`;
+  const ownerOfAlly = (e) => (world.war && e.type && e.side === player().side && !MFUI.watch ? esc(WarUI.campName(e.seat)) : null);   // allies build on the same road: whose is it?
   const picture = (e) => (e.kind === 'sanctuaire' ? `${SCREENS}sanctuaries/${e.faction}.png` : '');   // a building shows its card
   function heading(title, lines, pic) {
     return `<header>${pic ? `<img src="${pic}" alt="" draggable="false">` : ''}<div><h2>${esc(title)}</h2>${lines.map((l, i) => (l == null ? '' : `<p${i ? ' class="mfh-small"' : ''}>${l}</p>`)).join('')}</div></header>`;
@@ -337,7 +338,7 @@ const HUD3D = (function () {
   // With cards, a building is raised by the card laid on it (docs/18): the sheet only tells which one.
   const evolveBtn = () => (player().cards ? `<p class="mfh-need" data-b="need"><b>${paintIcon('evolve')}<span data-b="needTitle"></span></b><small data-b="needGold"></small><small data-b="needCard"></small></p>` : `<button type="button" class="mfh-evolve" data-act="evolve" data-b="evolve"><b>${paintIcon('evolve')}<span data-b="evTitle"></span></b><small data-b="evCost"></small></button>`);
   // Artefacts of a lineage, on its dwellings and on the creatures that got them (docs/18). What they do is in the tip.
-  const relicsOf = (e) => (e.type === 'recruit' ? artefactsOf(world, e.side, e.creatureId) : e.artefacts || []);
+  const relicsOf = (e) => (e.type === 'recruit' ? artefactsOf(world, e.side, e.creatureId, e.seat) : e.artefacts || []);
   const relicNote = (ids) => `<p class="mfh-note mfh-relic" tabindex="-1" data-tip="${esc(ids.map((id) => ARTEFACTS[id].nom + '\n' + artefactText(id).slice(1).join('\n')).join('\n\n'))}">${esc(ids.map((id) => ARTEFACTS[id].nom).join(', '))}</p>`;
   const pauseBtn = () => `<button type="button" data-act="prod" data-b="prod"><span class="mfh-off">${svg(GLYPH.pause, 'is-bold')}</span><span class="mfh-on">${svg(GLYPH.play)}</span></button>`;   // icons, their name in the tip (docs/07 « Icônes d'abord »)
   /* Repairs (docs/04 « Réparer »): the hammer, and the gold still to pay. One click starts, another stops. For a group, all its damaged buildings together. */
@@ -363,8 +364,8 @@ const HUD3D = (function () {
       + `<div class="mfh-row">${pauseBtn()}${mendBtn()}${WarUI.sendBtns()}${muster()}${hushBtn(e)}${LineageUI.treeOf(e)}${debugOn() ? `<button type="button" data-act="release" data-tip="${esc(tr('Sortir maintenant') + '\n' + tr('La partie ne comptera pas'))}" aria-label="${esc(tr('Sortir maintenant'))}">${svg(GLYPH.skip)}</button>` : ''}</div>`,
     tower: (e) => heading(towerIdentity(e.defId, e.rankNum).nom, [esc(rankLabel(e.rankNum) + ' · ' + tr('Tour de défense')), `<span data-b="life"></span>`], picture(e))
       + statCells(e, buys('home')) + (buys('home') ? `<p class="mfh-note">${esc(tr('Toucher une valeur l’améliore'))}</p>` : '') + evolveBtn() + mendRow(),
-    towerlook: (e) => heading(towerIdentity(e.defId, e.rankNum).nom, [esc(rankLabel(e.rankNum) + ' · ' + tr('Tour de défense')), `<span data-b="life"></span>`], picture(e)) + statCells(e, false) + `<p class="mfh-text">${esc(loreText(e))}</p>`,
-    look: (e) => heading(getInfo(e).titre, [e.type ? `<span data-b="makes"></span>` : esc(getInfo(e).sousTitre), `<span data-b="life"></span>`], picture(e)) + (e.type === 'recruit' ? SWAY : '') + `<p class="mfh-text">${esc(loreText(e))}</p>` + (hushBtn(e) ? `<div class="mfh-row">${hushBtn(e)}</div>` : ''),
+    towerlook: (e) => heading(towerIdentity(e.defId, e.rankNum).nom, [esc(rankLabel(e.rankNum) + ' · ' + tr('Tour de défense')), `<span data-b="life"></span>`, ownerOfAlly(e)], picture(e)) + statCells(e, false) + `<p class="mfh-text">${esc(loreText(e))}</p>`,
+    look: (e) => heading(getInfo(e).titre, [e.type ? `<span data-b="makes"></span>` : esc(getInfo(e).sousTitre), `<span data-b="life"></span>`, ownerOfAlly(e)], picture(e)) + (e.type === 'recruit' ? SWAY : '') + `<p class="mfh-text">${esc(loreText(e))}</p>` + (hushBtn(e) ? `<div class="mfh-row">${hushBtn(e)}</div>` : ''),
     unit: (e) => {
       const caps = creatureCaps(e), info = getInfo(e);
       return '<canvas class="mfh-portrait" data-b="portrait" aria-hidden="true"></canvas>' + heading(info.titre, [esc(rankLabel(e.rankNum || e.rank) + ' · ' + facNom(CREATURES[e.creatureId].faction)) + ' <em data-b="wall"></em>', typesOf(e)])

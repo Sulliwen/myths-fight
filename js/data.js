@@ -723,10 +723,11 @@ function setSelection(ui, list) { ui.selected = list[0] || null; ui.group = list
 function pruneSelection(ui) {
   if (ui.selected && ui.selected.dead) setSelection(ui, (ui.group || []).filter(e => !e.dead));
 }
-/* Clé d'identité : même camp, même lignée (ou même tour) et même rang. null pour un Sanctuaire (unique). */
+/* Clé d'identité : même camp, même joueur à plusieurs routes (`seat`), même lignée (ou même tour) et même rang. null pour un Sanctuaire (unique). */
 function selectionKey(e) {
-  if (e.type === 'recruit' || e.type === 'tower') return e.side + '|b|' + e.defId + '|' + (e.rankNum || 0);
-  return e.creatureId ? e.side + '|u|' + e.creatureId + '|' + (e.rankNum || rankNum(e.rank)) : null;
+  const who = e.side + (e.seat == null ? '' : e.seat);
+  if (e.type === 'recruit' || e.type === 'tower') return who + '|b|' + e.defId + '|' + (e.rankNum || 0);
+  return e.creatureId ? who + '|u|' + e.creatureId + '|' + (e.rankNum || rankNum(e.rank)) : null;
 }
 /* Toutes les entités vivantes identiques à `ent`, sur toute la carte ; `ent` en tête. */
 function identicalTo(world, ent) {
@@ -763,7 +764,7 @@ function doubleTapSelect(ui, world) {
   ui.lastTap = null;
 }
 /* Bâtiments du camp contrôlé dans la sélection : ceux que [U] fait évoluer (demeures et tours). */
-function selectedBuildings(ui) { return selectionOf(ui).filter(e => (e.type === 'recruit' || e.type === 'tower') && !e.dead && e.side === ui.controlledSide); }
+function selectedBuildings(ui) { return selectionOf(ui).filter(e => (e.type === 'recruit' || e.type === 'tower') && !e.dead && e.side === ui.controlledSide && (ui.seat == null || e.seat === ui.seat)); }
 /* Demeures du camp contrôlé dans la sélection : celles que la pause commande. */
 function selectedDemeures(ui) { return selectionOf(ui).filter(e => e.type === 'recruit' && !e.dead && e.side === ui.controlledSide && (ui.seat == null || e.seat === ui.seat)); }   // seat: which player, when several share a side (js/war.js)
 /* Pause commune : si une demeure produit encore, toutes s'arrêtent ; sinon toutes reprennent. Renvoie l'état obtenu. */

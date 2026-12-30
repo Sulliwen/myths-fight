@@ -18,7 +18,7 @@ function aiBuildOrder(world, p) {
 function aiPickBuild(world, p) {
   // file de construction cyclique sur les bâtiments de SA faction
   const order = aiBuildOrder(world, p);
-  const mine = world.buildings.filter(b => !b.dead && b.side === p.side), towers = mine.filter(b => b.type === 'tower').length;
+  const mine = world.buildings.filter(b => !b.dead && owns(p, b)), towers = mine.filter(b => b.type === 'tower').length;
   // Quota du rang 1 plein : seules les tours restent constructibles. On garde une tour par cycle de demeures.
   const towerMax = Math.max(1, Math.floor((mine.length - towers) / (order.length - 1)));
   for (let k = 0; k < order.length; k++) {
@@ -35,7 +35,7 @@ function aiPickBuild(world, p) {
 function aiTryEvolve(world, p, lvl) {
   // fait monter le bâtiment le plus avancé que le plafond du niveau d'IA, les quotas et le trésor permettent ;
   // une tour reste toujours un rang derrière la meilleure demeure (l'IA investit d'abord dans son armée)
-  const mine = world.buildings.filter(b => !b.dead && b.side === p.side);
+  const mine = world.buildings.filter(b => !b.dead && owns(p, b));
   const top = Math.max(0, ...mine.filter(b => b.type === 'recruit').map(b => b.rankNum));
   let best = null, bestRank = 0;
   for (const b of mine) {
@@ -132,12 +132,12 @@ function aiDivine(world, p) {
 /* Harmony of the spheres (docs/01): one fragment stays in her Sanctuary, the other goes to her building nearest the enemy, as long as it is in good health. */
 function aiFragment(world, p) {
   const kept = (p.fragments || []).filter(f => !f.spent && !f.b), far = (b) => Math.abs(b.x - p.sanctuaire.x); if (kept.length < 2) return;
-  const list = world.buildings.filter(b => carriesFragment(b, p.side) && b.hp > b.maxHp / 2).sort((a, b) => far(b) - far(a) || a.id - b.id);
+  const list = world.buildings.filter(b => carriesFragment(b, p) && b.hp > b.maxHp / 2).sort((a, b) => far(b) - far(a) || a.id - b.id);
   if (list.length > 1) layFragment(world, p, p.fragments.indexOf(kept[0]), list[0]);
 }
 /* One decision with cards: raise the most advanced building, build, or else pay for one more card. Cards that serve no purpose are burnt. */
 function aiPlayCards(world, p, lvl) {
-  const c = p.cards, mine = world.buildings.filter(b => !b.dead && b.side === p.side), homes = mine.filter(b => b.type === 'recruit');
+  const c = p.cards, mine = world.buildings.filter(b => !b.dead && owns(p, b)), homes = mine.filter(b => b.type === 'recruit');
   const top = Math.max(0, ...homes.map(b => b.rankNum)), gap = new Map(c.hand.map(card => [card, aiCardGap(world, p, lvl, card, mine)]));
   // Next free draw: the Sky once more dwellings wait for a high rank than for the second one, or for a new neighbour.
   const room = (b) => b.rankNum < lvl.evolve && demeuresAtRank(world, p, b.rankNum + 1) < rankQuota(b.rankNum + 1), lacks = (b) => room(b) && !c.hand.some(k => k.kind === 'rang' && k.ref === b.defId && k.rank === b.rankNum + 1);
@@ -252,7 +252,7 @@ function aiSave(world, p, dt) {
   if (p.cards || p.ai.bought >= AI_POWER_MAX) return;
   if (p.ai.wish == null) {
     const list = FACTIONS[p.faction].powers.map((d, i) => i).filter(i => !p.unlocked[i] && AI_BUYS.includes(powerDef(p, i).behavior));
-    if (!list.length || !world.buildings.some(b => !b.dead && b.side === p.side && b.type === 'recruit' && b.rankNum >= AI_POWER_FROM)) return;
+    if (!list.length || !world.buildings.some(b => !b.dead && owns(p, b) && b.type === 'recruit' && b.rankNum >= AI_POWER_FROM)) return;
     p.ai.wish = list[Math.floor(world.rng() * list.length)]; p.ai.purse = 0;
   }
   p.ai.purse = Math.min(p.gold, p.ai.purse + p.income * AI_POWER_SHARE * dt / CFG.incomeTick);

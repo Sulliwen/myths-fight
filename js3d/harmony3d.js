@@ -79,7 +79,7 @@ const Harmony3D = (function () {
   }
 
   /* --- Input. Each function returns true when the fragment used the event. --- */
-  const targets = () => { const p = player(); return world.buildings.concat([p.sanctuaire]).filter((e) => e.side === p.side && canLayFragment(world, p, grab.i, e === p.sanctuaire ? null : e).ok); };
+  const targets = () => { const p = player(); return world.buildings.concat([p.sanctuaire]).filter((e) => owns(p, e) && canLayFragment(world, p, grab.i, e === p.sanctuaire ? null : e).ok); };
   const idle = () => on() && !MFUI.watch && home() && MFUI.mode === 'play' && !Cards3D.busy() && !Oar3D.aiming() && !Feats3D.catches() && !Pails3D.aiming() && !MFUI.placing && MFUI.divineMode === null && MFUI.abilityMode === null && !DivineUI.fits();
   const reachPx = () => (MFUI.touch ? 34 : 26);
   function under() {   // the fragment of the player under the pointer, or -1
@@ -112,7 +112,7 @@ const Harmony3D = (function () {
   function cancel() { const was = !!grab; grab = null; return was; }
 
   /* --- The sheet of the selection (hud-ui.js): one icon --- */
-  const own = (e) => !!e && !MFUI.watch && on() && home() && e.side === player().side && (e.kind === 'sanctuaire' || e.type === 'recruit' || e.type === 'tower') && MFUI.controlledSide === player().side;
+  const own = (e) => !!e && !MFUI.watch && on() && home() && isMine(e) && (e.kind === 'sanctuaire' || e.type === 'recruit' || e.type === 'tower') && MFUI.controlledSide === player().side;
   const keptHere = (e) => (e.kind === 'sanctuaire' ? free().find((f) => !f.b) : fragmentAt(player(), e.id));
   function button(e) { return own(e) && free().length ? 1 : 0; }
   const nap = (f) => (f.wake > 0 ? fill(tr('Il s’éveille : {0} s'), Math.ceil(f.wake)) : tr('Éveillé'));
@@ -159,7 +159,7 @@ const Harmony3D = (function () {
     return { x: x + (W / H < 0.8 ? Math.min(far, 150) / 2 - (far ? 8 : 0) : 0.28 * w / MAP.sx), y: LANE_Y - 40, width: w };
   }
   let stands = 0;
-  const first = () => world.buildings.find((b) => carriesFragment(b, player().side));
+  const first = () => world.buildings.find((b) => carriesFragment(b, player()));
   const taught = () => !!world.war || !!world.duel || !!world.sandbox || !!world.tryout || !!window.PowerDemo || MFProgress.told(LESSON);
   function lesson() {   // true while it is still to come
     if (taught() || Tutorial.active() || world.state === 'over' || !first() || !free().length) { stands = 0; return false; }

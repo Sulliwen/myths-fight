@@ -66,7 +66,6 @@ function inBuildZone(side, x, y, type, world) {
   return false;
 }
 function canPlaceBuilding(world, p, type, x, y, facing) {
-  if (p.guest) return ALLY_ROAD;
   if (!inBuildZone(p.side, x, y, type, world)) return { ok: false, why: 'Hors de ta zone' };
   // une tour posée entre les deux zones (sur la route) ne doit pas entrer dans le Sanctuaire
   if (!inBuildZone(p.side, x, y) && Math.abs(x - p.sanctuaire.x) < CFG.tower.sancClearX) return { ok: false, why: 'Trop proche du Sanctuaire' };
@@ -79,7 +78,6 @@ function canPlaceBuilding(world, p, type, x, y, facing) {
   }
   return { ok: true };
 }
-const ALLY_ROAD = { ok: false, why: 'Cette route est celle de votre allié' };
 // Placement automatique (IA) : grille au pas d'emprise, colonne par colonne DEPUIS SA BASE vers l'avant ;
 // dans une colonne, rangées du couloir vers l'extérieur, en alternant zone haute / zone basse (camp équilibré).
 // Déterministe (ordre fixe, aucun aléa).
@@ -194,7 +192,6 @@ function demeuresAtRank(world, p, rank) {
 /* Refus d'une nouvelle construction (hors placement), ou null si elle est permise. Un bâtiment neuf est toujours au rang 1. */
 function buildBlocked(world, p, type) {
   const def = BUILDING_DEFS[type];
-  if (p.guest) return ALLY_ROAD;
   if (def.type === 'recruit' && demeuresAtRank(world, p, 1) >= rankQuota(1)) return { ok: false, why: 'Quota de ce rang atteint' };
   return p.gold < priceOf(type) ? { ok: false, why: "Pas assez d'or" } : null;
 }
@@ -1827,11 +1824,11 @@ function powerSpot(world, p, idx, x, y) {
  * fragment: { b: id of the building that carries it, 0 = the Sanctuary ; wake: seconds before it can break ; spent }. A sphere under way lives in world.powers, but nobody casts it. Swept creatures bring no bounty. */
 const newFragments = () => [0, 1].map(() => ({ b: 0, wake: 0, spent: false }));
 function fragmentAt(p, id) { return (p.fragments && p.fragments.find(f => !f.spent && f.b === id)) || null; }
-const carriesFragment = (b, side) => !!b && !b.dead && b.side === side && (b.type === 'recruit' || b.type === 'tower');
+const carriesFragment = (b, p) => !!b && !b.dead && !p.guest && owns(p, b) && (b.type === 'recruit' || b.type === 'tower');
 /* b = null: back to the Sanctuary. */
 function canLayFragment(world, p, i, b) {
   const f = p.fragments && p.fragments[i];
-  if (!f || !fullGame(world) || (b && !carriesFragment(b, p.side))) return { ok: false };
+  if (!f || !fullGame(world) || (b && !carriesFragment(b, p))) return { ok: false };
   if (f.spent) return { ok: false, why: 'Ce fragment est déjà brisé' };
   if (f.b === (b ? b.id : 0)) return { ok: false, why: 'Ce fragment est déjà ici' };
   if (b && fragmentAt(p, b.id)) return { ok: false, why: 'Ce bâtiment porte déjà un fragment' };
@@ -2140,9 +2137,9 @@ function raTick(world, p, i, dt, dbg) {
 
 /* --- Artefacts (docs/18, ARTEFACTS in js/data.js) ---
  * A dwelling carries one (b.artefact, a card of js/cards.js) ; every creature of its lineage born while it stands gets it (u.artefacts, ids). */
-function artefactsOf(world, side, creatureId) {
+function artefactsOf(world, side, creatureId, seat) {   // seat: with allies, only the dwellings of this player
   const out = [];   // the same one twice counts once
-  for (const b of world.buildings) if (b.artefact && !b.dead && b.side === side && b.creatureId === creatureId && out.indexOf(b.artefact.ref) < 0) out.push(b.artefact.ref);
+  for (const b of world.buildings) if (b.artefact && !b.dead && b.side === side && (seat == null || b.seat === seat) && b.creatureId === creatureId && out.indexOf(b.artefact.ref) < 0) out.push(b.artefact.ref);
   return out;
 }
 /* The rule `key` of the artefacts of a creature (shotGuard, venom, splash), or undefined. */
@@ -2177,7 +2174,7 @@ function boostStats(st, statUp, artefacts) {
 const skillsFor = (p, b, rank) => { if (!b.skills) return p.trees ? bornSkills(p, b.creatureId, rank) : null; const l = b.skills.filter((id) => SKILL_TREE[id].rank <= rank); return l.length ? l : null; };
 /* Stats of the creature a dwelling sends out: its rank, the upgrades bought, the artefacts of its lineage (BEFORE hp/maxHp are fixed). Also read by the HUD. */
 function recruitStats(world, b, artefacts) {
-  const rank = rankNum(b.rankNum || b.rank), p = ownerOf(world, b), ids = skillsFor(p, b, rank), st = boostStats(computeStats(b.creatureId, rank, !fullGame(world)), b.statUp, artefacts || artefactsOf(world, b.side, b.creatureId));
+  const rank = rankNum(b.rankNum || b.rank), p = ownerOf(world, b), ids = skillsFor(p, b, rank), st = boostStats(computeStats(b.creatureId, rank, !fullGame(world)), b.statUp, artefacts || artefactsOf(world, b.side, b.creatureId, b.seat));
   return ids ? skillStats(st, b.creatureId, ids) : st;
 }
 /* --- Vagues --- */
@@ -2187,7 +2184,7 @@ function recruitStats(world, b, artefacts) {
 function spawnUnit(world, b, offset) {
   if (world.units.length >= CFG.unitCap) return false;
   const rn = rankNum(b.rankNum || b.rank);
-  const relics = artefactsOf(world, b.side, b.creatureId), st = recruitStats(world, b, relics);
+  const relics = artefactsOf(world, b.side, b.creatureId, b.seat), st = recruitStats(world, b, relics);
   // Placement : lot muster → offset déterministe (aucun world.rng) ; sinon décalage fixe + gigue Y seedée.
   const gate = gateOf(world, b), x0 = gate ? gate.x : b.x;   // Vishnu's strides
   if (gate) activePower(world, b.side, 'vishnou').log.push({ k: 'arrive', x: gate.x });

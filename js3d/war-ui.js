@@ -113,12 +113,12 @@ const WarUI = (function () {
   /* --- Another road for the creatures of a dwelling --- */
   const ARROWS = { up: 'M12 20V5M5 12L12 5L19 12', down: 'M12 4V19M5 12L12 19L19 12', left: 'M20 12H5M12 5L5 12L12 19', right: 'M4 12H19M12 5L19 12L12 19' };
   function way(from, to) { const p = war().map.place, a = p[from], x = p[to].x - a.x, z = p[to].z - a.z, lx = x * Math.cos(a.a) - z * Math.sin(a.a), lz = z * Math.cos(a.a) + x * Math.sin(a.a); return Math.abs(lx) > Math.abs(lz) ? (lx > 0 ? 'right' : 'left') : lz > 0 ? 'down' : 'up'; }
-  const reach = () => (war() && !player().guest && War3D.me().views[world.road] ? warReach(war(), War3D.seat(), world.road) : []);
+  const reach = () => (war() && War3D.me().views[world.road] ? warReach(war(), War3D.seat(), world.road) : []);
   const sendBtns = () => reach().map((r) => `<button type="button" data-act="send" data-id="${r}" data-b="send${r}"><svg class="is-bold" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="${ARROWS[way(world.road, r)]}"/></svg></button>`).join('');
   function liveSend(b, put) {
     const l = selectedDemeures(MFUI); for (const r of reach()) {
       const el = b['send' + r]; if (!el) continue; const lit = l.length > 0 && l.every((d) => d.road === r), name = lit ? tr('Rappeler sur sa route') : tr('Changer de route');
-      put(el, '.is-on', lit); put(el, 'aria-pressed', String(lit)); put(el, 'aria-label', name + ', ' + nameOf(r)); put(el, 'data-tip', name + '\n' + (lit ? tr('Ses prochaines créatures partiront de votre Sanctuaire.') : nameOf(r) + '\n' + tr('Ses prochaines créatures y partiront, depuis le Sanctuaire de cette route.')));
+      put(el, '.is-on', lit); put(el, 'aria-pressed', String(lit)); put(el, 'aria-label', name + ', ' + nameOf(r)); put(el, 'data-tip', name + '\n' + (lit ? (player().guest ? tr('Ses prochaines créatures resteront sur cette route.') : tr('Ses prochaines créatures partiront de votre Sanctuaire.')) : nameOf(r) + '\n' + tr('Ses prochaines créatures y partiront, depuis le Sanctuaire de cette route.')));
     }
   }
   function send(r) {
@@ -136,9 +136,9 @@ const WarUI = (function () {
   /* --- The room --- */
   const KINDS = [['duo', '2 v 2', () => tr('Les Voies jumelles')], ['trio', '3 v 3', () => tr('Les Trois Voies')], ['etau', '2 v 1', () => tr("L'Étau")], ['discorde', '1 v 1 v 1', () => tr('La Pomme de discorde')]];
   const READY = KINDS.map((k) => k[0]);
-  const ruleOf = (kind) => ({ duo: tr('Chacun tient sa route, un allié tient l’autre. Vos Sanctuaires partagent leur vie. Une demeure peut envoyer ses créatures sur la route de l’allié.'),
-    trio: tr('Trois routes côte à côte. On ne peut renforcer que la route voisine : celui du milieu aide les deux autres.'),
-    etau: tr('Seul au centre d’une longue route, face à deux alliés qui l’attaquent des deux côtés. Il a deux fois plus de vie, d’or et de pioches.'),
+  const ruleOf = (kind) => ({ duo: tr('Chacun tient sa route, un allié tient l’autre. Vos Sanctuaires partagent leur vie. Vous pouvez bâtir chez votre allié, et une demeure peut envoyer ses créatures sur l’autre route.'),
+    trio: tr('Trois routes côte à côte. Vous pouvez bâtir chez tous vos alliés. Une demeure n’envoie ses créatures que sur la route voisine.'),
+    etau: tr('Seul au centre d’une longue route, face à deux alliés qui l’attaquent des deux côtés et peuvent bâtir l’un chez l’autre. Il a deux fois plus de vie, d’or et de pioches.'),
     discorde: tr('Trois joueurs, trois Sanctuaires, une route entre chacun. Le dernier debout l’emporte.') })[kind];
   function lobby(r, bg, title, skies, img) {
     const T = r.table, map = WAR_MAPS[T.kind], fac = (f) => (f && FACTIONS[f] ? `<span class="mfm-pic">${img(f)}</span>` : '<span class="mfm-pic is-any">?</span>');
@@ -164,5 +164,5 @@ const WarUI = (function () {
     return { won: won, best: facOf(W.map.teams[W.winner][0]), fallen: facOf(won ? W.map.teams[(W.winner + 1) % W.teams.length][0] : War3D.seat()),
       line: won ? (W.map.siege ? tr('Vous êtes le dernier debout.') : sole || W.map.double == null ? tr('Les Sanctuaires ennemis sont tombés.') : tr('Le Sanctuaire ennemi est tombé.')) : lone ? tr('Votre Sanctuaire est tombé.') : tr('Vos Sanctuaires sont tombés.'), recap: modeName()[2]() + ' : ' + versus() };
   }
-  return { verdict, versus, modeName, who, faceOf, nameOf, map, grow, fold, seek, go, goCamp, sendBtns, liveSend, send, badges, lobby, KINDS, READY };
+  return { verdict, versus, modeName, who, faceOf, nameOf, map, grow, fold, seek, go, goCamp, sendBtns, liveSend, send, badges, campName, lobby, KINDS, READY };
 })();

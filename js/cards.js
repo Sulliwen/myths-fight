@@ -180,10 +180,10 @@ function birthIn(b) { const k = swayPace(b), t = b.spawnTimer, S = b.sway; retur
 /* Buildings that can receive this card. A rank: same lineage, or same tower, exactly one rank below. An artefact: a dwelling whose creature can carry it, without one yet, and whose lineage does not have this one. */
 function cardTargets(world, p, card) {
   const K = CARD_KINDS[card.kind];
-  if (K.target !== 'batiment' || p.guest) return [];
+  if (K.target !== 'batiment') return [];
   if (card.kind === 'influence') return swayTargets(world, p, card);
-  if (card.kind === 'artefact') return world.buildings.filter(b => !b.dead && b.side === p.side && b.type === 'recruit' && !b.artefact && canCarry(card.ref, b.creatureId) && artefactsOf(world, p.side, b.creatureId).indexOf(card.ref) < 0);
-  return world.buildings.filter(b => !b.dead && b.side === p.side && b.defId === card.ref && b.rankNum === card.rank - 1);
+  if (card.kind === 'artefact') return world.buildings.filter(b => !b.dead && owns(p, b) && b.type === 'recruit' && !b.artefact && canCarry(card.ref, b.creatureId) && artefactsOf(world, p.side, b.creatureId, p.seat).indexOf(card.ref) < 0);
+  return world.buildings.filter(b => !b.dead && owns(p, b) && b.defId === card.ref && b.rankNum === card.rank - 1);
 }
 
 const hasRank = (card) => card.kind !== 'pouvoir' && card.kind !== 'artefact' && card.kind !== 'influence';
