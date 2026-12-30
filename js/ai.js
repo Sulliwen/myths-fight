@@ -337,6 +337,8 @@ function aiChampion(world, p, lvl) {
 /* Khemet lights and holds. Ra burns whatever comes near the Pyramid (his Favour is only spent while he fires). Further away, with the powers she has bought: the scales on
  * the thickest crowd, the flood under wounded creatures, or the fury of Sekhmet in a large fight ; a second one only with Favour to spare (AI_KHEMET_SPARE), and Ra comes first. */
 const AI_KHEMET_SPARE = 0.7;   // share of her reserve from which she holds one power more
+/* The flood and the shield cost more every second (wear, js/sim.js). She puts them out below `low` of her reserve, or after `worn` seconds, and lights them again once the cost is back to `rest` seconds. */
+const AI_KHEMET_TIRED = { low: 0.15, worn: 20, rest: 5 };
 function aiKhemet(world, p, lvl) {
   if (world.trial) return;   // a god lights his own power (js/trials.js)
   const home = raCenter(p.side), foes = visibleFoes(world, p), max = faveurMax(p), near = foes.some(u => SimMath.hypot(u.x - home.x, u.y - home.y) <= raRange(p));
@@ -347,8 +349,9 @@ function aiKhemet(world, p, lvl) {
   const S = activePower(world, p.side, 'pesee', p.seat), inScales = o => foes.some(u => onScales(o, u));
   if (p.toggles[pes] && (ra || (S && S.phase === 'weigh' && !inScales(S)))) toggleDivine(world, p, pes);
   const hurt = world.units.filter(u => !u.dead && u.side === p.side && u.hp < u.maxHp * 0.7).length;
-  if (p.toggles[crue] && (ra || !hurt)) toggleDivine(world, p, crue);
-  if (p.toggles[osi] && (ra || !fighting || p.faveur < max * 0.1)) toggleDivine(world, p, osi);
+  const T = AI_KHEMET_TIRED, tired = i => p.faveur < max * T.low || wornOf(p, i) > T.worn, rested = i => powerUnlocked(p, i) && !p.toggles[i] && wornOf(p, i) <= T.rest;
+  if (p.toggles[crue] && (ra || !hurt || tired(crue))) toggleDivine(world, p, crue);
+  if (p.toggles[osi] && (ra || !fighting || tired(osi))) toggleDivine(world, p, osi);
   if (p.toggles[sek] && (ra || !fighting || p.faveur < max * 0.25)) toggleDivine(world, p, sek);   // put out in time
   const lit = [pes, crue, sek, osi].filter(i => p.toggles[i]).length;
   if (p.ai.castT > 0 || p.faveur < max * 0.6 || ((near || lit) && !spare) || lit > 1) return;
@@ -358,10 +361,10 @@ function aiKhemet(world, p, lvl) {
     let best = null, n = 0; for (const u of foes) { const c = crowd(u); if (c > n) { n = c; best = u; } }
     if (n >= lvl.castMin) { toggleDivine(world, p, pes, best.x, LANE_Y); return; }
   }
-  if (powerUnlocked(p, crue) && !p.toggles[crue] && hurt >= lvl.castMin) { toggleDivine(world, p, crue); return; }
-  if (powerUnlocked(p, osi) && !p.toggles[osi] && osirisAlliesAt(divinePowerLvl(p, osi)) && fighting >= lvl.castMin) { toggleDivine(world, p, osi); return; }   // from its second level the shield also covers her creatures
+  if (rested(crue) && hurt >= lvl.castMin) { toggleDivine(world, p, crue); return; }
+  if (rested(osi) && osirisAlliesAt(divinePowerLvl(p, osi)) && fighting >= lvl.castMin) { toggleDivine(world, p, osi); return; }   // from its second level the shield also covers her creatures
   if (powerUnlocked(p, sek) && !p.toggles[sek] && !p.fury && fighting >= lvl.castMin) { toggleDivine(world, p, sek); return; }
-  if (powerUnlocked(p, crue) && !p.toggles[crue] && hurt >= 2) toggleDivine(world, p, crue);   // nothing better to do with this Favour
+  if (rested(crue) && hurt >= 2) toggleDivine(world, p, crue);   // nothing better to do with this Favour
 }
 
 /* What the AI does with the first powers of each faction, by behavior of the very first one. */
