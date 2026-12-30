@@ -35,12 +35,16 @@ const Trainee3D = (function () {
     scare: (t, p, k) => { const u = sin(PI * Math.min(1, k * 1.15)); return base({ hip: [0, 0.24 * u, 0], lean: -0.20, head: [-0.25, 0, 0], l: [0.19 + 0.12 * u, 0.30 * u, 0.03, 0.8 * u], r: [-0.19 - 0.12 * u, 0.30 * u, 0.03, 0.8 * u], hl: [0.40, 0.18 * u, 0.12], hr: [-0.40, 0.18 * u, 0.12], el: [0.5, -1, -0.3], er: [-0.5, -1, -0.3], fl: 0, fr: 0.2, grip: 0 }); },
     /* The throw: he winds up, the piece goes, and he nearly goes with it. */
     toss: (t, p, k) => { const a = ease(0, 0.32, k), b = ease(0.32, 0.5, k), c = ease(0.72, 1, k), g = b * (1 - c); return base({ hip: [0, -0.10 * a + 0.12 * b, -0.10 * a * (1 - b) + 0.12 * g], tilt: -0.10 * a + 0.34 * b - 0.2 * c, lean: -0.34 * a + 0.75 * b - 0.35 * c, head: [-0.2 * a - 0.35 * b + 0.4 * c, 0, 0], l: [0.17, 0, 0.18, 0.5 * g], r: [-0.17, 0.42 * g, -0.14 - 0.32 * g, 0.3 + 0.9 * g], hl: [0.15, -0.12 + 0.50 * a - 0.05 * b - 0.3 * c, 0.31 - 0.40 * a + 0.52 * b - 0.2 * c], hr: [-0.15, -0.12 + 0.50 * a - 0.05 * b - 0.3 * c, 0.31 - 0.40 * a + 0.52 * b - 0.2 * c], el: [1, 0, -0.2], er: [-1, 0, -0.2], fl: 0.3 * (1 - b), fr: 0.3 * (1 - b), grip: 0 }); },
+    /* He uses his spear as a club, with both hands and all his heart. */
+    strike: (t, p, k) => { const a = ease(0, 0.3, k), b = ease(0.3, 0.46, k), c = ease(0.62, 1, k), g = b * (1 - c), u = a * (1 - b); return base({ hip: [0, 0.03 * u - 0.09 * g, -0.06 * u + 0.10 * g], tilt: 0.12 * g, lean: 0.02 - 0.22 * u + 0.48 * g, twist: -0.25 * u + 0.12 * g, head: [-0.1 * u - 0.30 * g, 0, 0], l: [0.18, 0, 0.17, 0], r: [-0.18, 0, -0.14, 0.4 * g], hr: [-0.40 + 0.30 * (u + g), -0.02 + 0.52 * u - 0.10 * g, 0.22 + 0.04 * u + 0.24 * g], hl: [0.33 - 0.30 * (u + g), -0.37 + 0.98 * u + 0.30 * g, 0.05 + 0.08 * u + 0.30 * g], el: [1, -0.3, -0.3], er: [-1, -0.6, -0.3], fl: 0.9, spear: [-0.05, 1 - 0.3 * u - 0.75 * g, 0.05 - 0.95 * u + 1.1 * g] }); },
+    /* He pours, tongue out: a jug in both hands, tipped forward. */
+    pour: (t, p, k) => { const w = sin(t * 23) * 0.006; return base({ hip: [0.01 * sin(t * 1.3), -0.03 - 0.03 * k, -0.02], tilt: 0.04, lean: 0.10 + 0.20 * k, side: 0.04 * sin(t * 0.9), head: [0.24 + 0.10 * k, 0.05 * sin(t * 1.1), 0.12], l: [0.19, 0, 0.09, 0], r: [-0.19, 0, -0.05, 0.15], hl: [0.11, -0.08 + 0.10 * k + w, 0.36], hr: [-0.11, -0.03 + 0.14 * k - w, 0.35], el: [1, -0.5, -0.2], er: [-1, -0.5, -0.2], fl: 0.6, fr: 0.6, grip: 0 }); },
     /* Struck by a small bolt: as stiff as a plank, and trembling. */
     stun: (t) => { const w = sin(t * 47) * 0.02, v = sin(t * 39) * 0.03; return base({ hip: [w, 0.02, 0], lean: -0.06 + v, head: [-0.12, v, w], l: [0.24, 0, 0.04, 0.2], r: [-0.24, 0, 0.04, 0.2], hl: [0.44, 0.06 + v, 0.04], hr: [-0.44, 0.06 - v, 0.04], el: [0.2, -1, -0.2], er: [-0.2, -1, -0.2], fl: 0, fr: 0.9, spear: [-0.35, 0.95, 0.1] }); },
     /* The piece is home: he hops, spear in the air. */
     cheer: (t) => { const u = Math.abs(sin(t * 6)); return base({ hip: [0, 0.16 * u, 0], lean: -0.10, side: 0.10 * sin(t * 6), head: [-0.25, 0, 0], l: [0.18, 0.18 * u, 0.05, 0.7 * u], r: [-0.18, 0.18 * u, 0.02, 0.7 * u], hl: [0.27, 0.42, 0.08], hr: [-0.30, 0.38, 0.08], el: [1, -0.2, 0], er: [-1, -0.2, 0], fl: 0.9, spear: [-0.1, 1, 0.12 * sin(t * 6)] }); },
   };
-  const LONG = { stand: 0.16, march: 0.14, toss: 0.05, scare: 0.04, stun: 0.04, search: 0.12 };   // s to slip into a pose
+  const LONG = { strike: 0.05, pour: 0.25, stand: 0.16, march: 0.14, toss: 0.05, scare: 0.04, stun: 0.04, search: 0.12 };   // s to slip into a pose
 
   /* --- The body --- */
   function limbs(root) {

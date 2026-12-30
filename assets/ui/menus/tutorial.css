@@ -99,7 +99,7 @@
 }
 @media (max-aspect-ratio: 4/5) { .mft.is-folded .mft-say { right: auto; } }
 @media (prefers-reduced-motion: reduce) { .mft * { animation: none !important; } }
-:is(.is-oar, .is-apple) .mfh-aside { display: none; }
+.is-oar .mfh-aside { display: none; }
 /* The two pails of Hapy (js3d/pails3d.js), in the line of his trial. */
 .mft-goal.is-pails { flex-direction: column; align-items: flex-start; gap: 5px; max-width: none; padding: 6px 10px 9px !important; } .mft-goal.is-pails > i { display: none; } .mft-goal.is-pails > div:first-child { display: flex; align-items: baseline; gap: 12px; }
 .mft-pails { display: grid; gap: 6px; } .mft-pails[hidden] { display: none; }

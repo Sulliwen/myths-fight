@@ -11,8 +11,8 @@ const Trials3D = (function () {
       text: () => [tr("Vous voulez ma Foudre ? Montrez d'abord que vous savez lui résister."), tr("Les Titans aussi se croyaient de taille. Ils sont au fond du Tartare.")] },
     poseidon: { god: () => tr('Poséidon'), hit: () => tr('La vague'), short: () => tr('Sa vague ramène vos troupes chez vous'),
       text: () => [tr("Un seul coup sur mon Sanctuaire, et ma vague est à vous. Aucune armée n'est arrivée jusque-là."), tr("Ulysse m'a défié. Il a mis dix ans à rentrer chez lui.")] },
-    eris: { god: () => tr('Éris'), hit: () => tr('Pomme'), short: () => tr('Sa pomme fait se battre vos troupes entre elles'),
-      text: () => [tr("Vous avez une belle armée. Voyons combien de temps elle reste unie."), tr("Une seule de mes pommes a suffi à perdre Troie.")] },
+    eris: { god: () => tr('Éris'), hit: () => tr('Pomme'), short: () => tr('Sa pomme barre la route, et chaque coup la fait grossir'),
+      text: () => [tr("Vous avez une belle armée. Voyons combien de temps elle reste unie."), tr("Héraclès a frappé ma pomme de toutes ses forces. Il n'a réussi qu'à la faire grossir.")] },
     anubis: { god: () => tr('Anubis'), hit: () => tr('Pesée'), short: () => tr('Il pèse vos serments, et Ammit attend'),
       text: () => [tr('Tous ceux qui viennent à moi disent : « Je n\'ai pas… »'), tr('Ma balance, elle, ne ment jamais. Ammit n\'a pas mangé ce matin.')] },
     sekhmet: { god: () => tr('Sekhmet'), hit: () => tr('Fureur'), short: () => tr('Sa fureur monte tant qu\'elle a soif'),
@@ -117,6 +117,12 @@ const Trials3D = (function () {
     () => tr('Il tient, pourtant. Mais il faut quelqu\'un pour le nouer, et le loup ne se laisse approcher que contre un gage. Une main, en général.'),
     () => tr('Votre porte-serment a encore levé la corne hier soir. Il a juré de lier Fenrir. La völva l\'attend, elle a déjà soupiré.'),
   ] };
+  SPEECH.jugement = { who: () => tr('Athéna'), face: () => 'assets/ui/menus/athena.jpg', last: () => tr('Aller à Delphes'), lines: [
+    (held) => fill(tr('{0} face à Éris. Vos soldats en ont passé la moitié à taper sur la pomme. J\'ai compté.'), held),
+    () => tr('Ne leur en voulez pas. Héraclès a fait pareil, autrefois, et sa pomme a fini par boucher la route. Je lui ai dit de la laisser tranquille. Il m\'a écoutée, lui.'),
+    () => tr('Éris ne sait faire qu\'une chose : donner envie de frapper. Quelqu\'un qui n\'en a pas envie peut lui prendre sa pomme.'),
+    () => tr('J\'ai pensé au stagiaire. Il n\'a jamais envie de rien. Il vous attend à Delphes, avec une pomme de trop.'),
+  ] };
   let speaker = 'egide'; const S = () => SPEECH[speaker];
   let spoken = 0, unveiled = false;
   const dots = () => S().lines.map((_, i) => `<i${i <= spoken ? ' class="is-on"' : ''}></i>`).join(''), label = () => (spoken < S().lines.length - 1 ? tr('Continuer') : S().last());
@@ -137,16 +143,10 @@ const Trials3D = (function () {
     return `<section class="mfm-quest is-one${first ? ' is-new' : ''}"><img src="${SEER}" alt="" draggable="false"><div><h2>${esc(tr("La Rame d'Ulysse"))}</h2><p>${esc(got ? oarGift() : tr("« Portez-la là où nul ne sait ce que c'est. »"))}</p>${got ? '' : QuickQuests.quest('rame')}</div>`
       + `<ul><li${got ? ' class="is-done"' : ''}><b>${esc(got ? tr('Elle vous attend contre Poséidon') : tr("Elle est dans L'Arène, près de votre Sanctuaire"))}</b><span>${esc(got ? tr('Trouvée') : tr("Confiez-la à une créature : elle marche sans se battre, et Hermès, qui protège les voyageurs, réduit de moitié les coups reçus. Si elle meurt, la rame revient au Sanctuaire. Plantez-la avant : une autre qui passe pourra la saisir."))}</span></li></ul></section>`;
   }
-  /* « Le Jugement », against Eris (js3d/judgement3d.js): the apple to win, then the goddess who has it. */
-  function appleQuest() {
-    const id = MFQuests.pick('jugement'), W = id && Judgement3D.who(id), first = unveiled, again = id && MFQuests.wants('jugement');
-    unveiled = false; const face = !id ? `<img src="${powerArt(FACTIONS.olympe.powers.find((pw) => pw.id === 'discorde'))}" alt="" draggable="false">` : `<span class="mfj-face">${W.face}</span>`;
-    return `<section class="mfm-quest is-one is-apple${first ? ' is-new' : ''}">${face}<div><h2>${esc(tr('Le Jugement'))}</h2><p>${esc(id ? W.gives() + ' ' + fill(tr("L'or de la pomme : {0} au départ."), QUESTS.jugement.gold) : tr("Éris s'ennuie, et ses pommes ne tombent pas toujours où elle voudrait. Retournez vous battre dans L'Arène."))}</p>${MFQuests.wants('jugement') ? QuickQuests.quest('jugement') : ''}</div>`
-      + `<ul><li><b>${esc(id ? fill(tr('{0} combat avec vous'), W.name()) : tr('Une pomme d\'or, « à la plus belle »'))}</b><span>${esc(id ? Judgement3D.others(id).map((k) => Judgement3D.who(k).spite()).join(' ') + (again ? ' ' + tr("Pour changer d'avis, regagnez la pomme dans L'Arène.") : '') : tr('Elle tombera au milieu de la route. Tenez le cercle quelques secondes sans ennemi, et elle est à vous.'))}</span></li></ul></section>`;
-  }
   /* The quests with lessons: their name, what is said while lessons remain, and once all are learnt. Then the places where they are taught: who speaks there, what stays open, the way in. */
   const TAUGHT = { uppsala: [() => tr('L\'école d\'Uppsala'), () => tr('Une völva apprend à votre porte-serment à tenir parole. Chaque leçon l\'aide face à Thor.'), () => tr('Votre porte-serment ne lâchera plus le marteau. Allez voir Thor.')],
       gleipnir: [() => tr('Un second serment'), () => tr('Votre porte-serment a juré de lier Fenrir. Chaque leçon de la völva l\'aide face à Týr.'), () => tr('Votre porte-serment sait nouer Gleipnir. Allez voir Týr.')],
+      jugement: [() => tr('La pomme d\'or'), () => tr('Une pomme d\'Éris est tombée à Delphes. Athéna y apprend au stagiaire à ne pas la frapper. Chaque leçon vous aide face à Éris.'), () => tr('Le stagiaire sait porter la pomme, et une déesse combat avec vous. Allez voir Éris.')],
       egide: [() => tr("L'Égide d'Athéna"), () => tr('L\'Égide est cachée à Delphes, en trois morceaux. Retrouvez-les dans le dos de Zeus, puis rejoignez Athéna dans son temple.'), () => tr('L\'Égide est complète, et vous savez la tenir. Allez voir Zeus.')],
       porteur: [() => tr('Le porteur d\'eau'), () => tr('Un prêtre y forme votre volontaire à porter l\'eau. Chaque leçon vous aide face à Hâpy.'), () => tr('Votre volontaire ne renverse plus rien, et il sait mesurer. Allez voir Hâpy.')],
       verites: [() => tr('La salle des Deux Vérités'), () => tr('Thot vous attend, assis sur la balance. Ce que vous y apprendrez vous aide face à Anubis.'), () => tr('Vous savez peser juste. Allez voir Anubis.')],
@@ -170,14 +170,12 @@ const Trials3D = (function () {
   }
   function quest() {
     if (quests() && QUESTS[quests()].lessons) return templeQuest(quests());
-    if (quests() === 'jugement') return appleQuest();
     return oarQuest();
   }
   /* One line for the end screens: a piece just found, or how far the quest is. */
   function questLine(w) {
     if (!w.quest || !w.questId) return '';
-    if (QUESTS[w.questId].lessons) { const n = MFQuests.count(w.questId), all = QUESTS[w.questId].pieces.length; return n < all ? fill(w.questId === 'uppsala' || w.questId === 'gleipnir' ? tr('Uppsala, leçons apprises : {0} sur {1}') : w.questId === 'egide' ? tr("Égide d'Athéna, leçons apprises : {0} sur {1}") : w.questId === 'porteur' ? tr('Porteur d\'eau, leçons apprises : {0} sur {1}') : w.questId === 'verites' ? tr('Salle des Deux Vérités, leçons apprises : {0} sur {1}') : w.questId === 'ecriture' ? tr('Maison de Vie, leçons apprises : {0} sur {1}') : tr("Temple d'Héliopolis, leçons apprises : {0} sur {1}"), n, all) : ''; }
-    if (w.questId === 'jugement') { const a = w.apple; return w.quest.length ? tr("La pomme d'or est à vous. Trois déesses la réclament.") : w.trial && w.trial.judged ? tr("Regagnez la pomme d'or dans L'Arène pour choisir une autre déesse.") : a && a.far > 0 ? tr("La pomme d'or vous a échappé. Éris la relancera à votre prochaine partie.") : ''; }
+    if (QUESTS[w.questId].lessons) { const n = MFQuests.count(w.questId), all = QUESTS[w.questId].pieces.length; return n < all ? fill(w.questId === 'uppsala' || w.questId === 'gleipnir' ? tr('Uppsala, leçons apprises : {0} sur {1}') : w.questId === 'jugement' ? tr('Delphes, leçons apprises : {0} sur {1}') : w.questId === 'egide' ? tr("Égide d'Athéna, leçons apprises : {0} sur {1}") : w.questId === 'porteur' ? tr('Porteur d\'eau, leçons apprises : {0} sur {1}') : w.questId === 'verites' ? tr('Salle des Deux Vérités, leçons apprises : {0} sur {1}') : w.questId === 'ecriture' ? tr('Maison de Vie, leçons apprises : {0} sur {1}') : tr("Temple d'Héliopolis, leçons apprises : {0} sur {1}"), n, all) : ''; }
     if (w.questId === 'rame') { const o = w.oar; return w.quest.length ? tr("La Rame d'Ulysse est à vous : allez défier Poséidon.") : !o || !o.quest ? '' : o.far > 0 ? fill(tr("Rame d'Ulysse : portée sur {0} % du chemin"), Math.floor(o.far * 100)) : tr("La Rame d'Ulysse attend toujours près de votre Sanctuaire."); }
     return '';
   }

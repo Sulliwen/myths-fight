@@ -1,6 +1,6 @@
 /* =====================================================================
  * Myths Fight — lessons-olympe.js
- * The lessons of Delphi (docs/20), with the same shape as those of Heliopolis (js/lessons.js): « L'Égide d'Athéna », against Zeus.
+ * The lessons of Delphi (docs/20), with the same shape as those of Heliopolis (js/lessons.js): « L'Égide d'Athéna », against Zeus, then « La pomme d'or », against Eris.
  * Numbers: LESSONS (js/data.js). Screens, words and places: js3d/delphes3d.js, js3d/athena3d.js.
  * ===================================================================== */
 Object.assign(LESSON_RULES, {
@@ -221,4 +221,53 @@ LESSON_RULES.frange = Object.assign({}, LESSON_RULES.tisser, {
   step(L, K, dt) { L.t += dt; if (L.ruin > 0) { if ((L.ruin -= dt) <= 0) { L.ruin = 0; this.ruined(L, K); } return; } if (L.tied && (L.auto -= dt) <= 0) this.next(L, K); },
   act(L, K, what, id) { if (what === 'redo') return ''; const r = LESSON_RULES.tisser.act.call(this, L, K, what, id); if (what === 'tip' && r || r === 'bite') L.slip = true; return r; },   // slip: a bite, or advice: this fringe brings nothing back
   next(L, K) { L.row++; L.slip = false; this.hang(L, K); lessonSay(L, 'row'); },
+});
+
+/* Against Eris (docs/20 « Les leçons d'Éris »). Words, screens and things: js3d/discorde3d.js. */
+Object.assign(LESSON_RULES, {
+  /* THE APPLE, after the fable of Heracles and Athena (Perry 316): each blow makes it grow, and it shrinks when nobody touches it. Meanwhile Eris tempts the player with buttons (K.baits): each one is a blow. Nothing else counts as one.
+     size ; quiet: s since the last blow ; hits ; bait: the one that shows, left: s ; shown: how many have been shown since the last blow. */
+  pomme: {
+    start(L, K) { Object.assign(L, { size: K.size[0], quiet: -K.first, hits: 0, bait: '', left: 0, shown: 0 }); },
+    end(L, K) { L.size = K.size[1]; L.bait = ''; },
+    act(L, K, what, id) {
+      if (what !== 'hit' && (what !== 'bait' || id !== L.bait || !id)) return ''; L.size = Math.min(K.size[2], L.size + K.grow); L.quiet = 0; L.hits++; L.bait = ''; L.shown = 0; lessonSay(L, what, { of: id || '' }); return what;
+    },
+    step(L, K, dt) {
+      L.quiet += dt; if (L.bait && (L.left -= dt) <= 0) { const of = L.bait; L.bait = ''; lessonSay(L, 'held', { of: of }); } const b = K.baits[L.shown]; if (b && !L.bait && L.quiet >= b[1]) { L.bait = b[0]; L.left = b[2]; L.shown++; }
+      if (L.quiet >= K.calm && (L.size = Math.max(K.size[1], L.size - K.melt * dt)) <= K.size[1]) { L.bait = ''; L.done = true; }
+    },
+  },
+  /* THE WEDDING FEAST. The table is laid in any order ; two cups change places until no two rivals sit side by side, then the guests are called. seats: who sits where, around the table ; held: the seat of the cup that was touched, or -1 ; r: the table ; fights: failures at this one ; rest: s before the next one. */
+  banquet: {
+    start(L, K, rng) { Object.assign(L, { rng: rng, r: 0 }); this.lay(L, K); },
+    end(L, K) { L.r = K.tables.length; L.rest = 0; },
+    lay(L, K) { const T = K.tables[L.r]; for (let i = 0; i < 60; i++) { L.seats = lessonMix(L.rng, T.guests); if (this.trouble(L, K).length >= 3) break; } L.held = -1; L.fights = 0; L.rest = 0; },
+    foes: (K, a, b) => K.grudges.some((g) => (g[0] === a && g[1] === b) || (g[0] === b && g[1] === a)),
+    /* The seats whose guest cannot bear the next one, and -1 when the wish is not granted. */
+    trouble(L, K) { const s = L.seats, n = s.length, w = K.tables[L.r].wish, out = s.map((a, i) => (this.foes(K, a, s[(i + 1) % n]) ? i : -2)).filter((i) => i >= 0); if (w) { const d = Math.abs(s.indexOf(w[0]) - s.indexOf(w[1])); if (d !== 1 && d !== n - 1) out.push(-1); } return out; },
+    act(L, K, what, id) {
+      if (L.rest > 0) return ''; const s = L.seats, n = s.length, swap = (a, b) => { [s[a], s[b]] = [s[b], s[a]]; L.held = -1; return 'swap'; };
+      if (what === 'seat') { const i = +id; if (!(i >= 0 && i < n)) return ''; if (L.held < 0) { L.held = i; return 'pick'; } if (L.held === i) { L.held = -1; return 'drop'; } return swap(L.held, i); }
+      if (what === 'swap') { const [a, b] = String(id).split('.').map(Number); return a !== b && s[a] && s[b] ? swap(a, b) : ''; }
+      if (what !== 'call') return ''; L.held = -1; const t = this.trouble(L, K); if (t.length) { const i = t[0], j = i < 0 ? s.indexOf('hera') : i; L.fights++; return lessonSay(L, i < 0 ? 'sulk' : 'fight', { i: j, j: i < 0 ? s.indexOf('zeus') : (i + 1) % n, a: s[j], b: i < 0 ? 'zeus' : s[(i + 1) % n], all: t.length }); }
+      L.rest = K.rest; return lessonSay(L, 'peace');
+    },
+    step(L, K, dt) { if (!(L.rest > 0) || (L.rest -= dt) > 0) return; if (++L.r >= K.tables.length) { L.done = true; return; } this.lay(L, K); lessonSay(L, 'next'); },
+  },
+  /* THE TRUCE. Wine is poured to the ground in a steady stream: as long as it runs, the two soldiers lower their arms ; the emptier the jug, the further it must lean. to: where the hand wants the jug, 0 to 1 ; lean: where it is ; wine: left in the jug ; flow: 0 to 1 ; t: s of good stream ; gap: s since it was last good ; calm: they have lowered their arms ; r: the libation ; rest: s before the next one. */
+  treve: {
+    start(L, K, rng) { Object.assign(L, { rng: rng, r: 0 }); this.fill(L, K); },
+    end(L, K) { L.r = K.cups.length; L.calm = true; L.rest = 0; },
+    fill(L, K) { Object.assign(L, { to: 0, lean: 0, wine: 1, flow: 0, t: 0, gap: 9, calm: false, rest: 0, next: K.cups[L.r].every }); },
+    act(L, K, what, x) { if (what !== 'lean' || L.rest > 0 || !(x === x)) return ''; L.to = Math.max(0, Math.min(1, +x)); return 'lean'; },
+    step(L, K, dt) {
+      const C = K.cups[L.r]; if (L.rest > 0) { L.lean += (0 - L.lean) * Math.min(1, dt * 5); L.flow = 0; if ((L.rest -= dt) > 0) return; if (L.empty) { this.fill(L, K); L.empty = false; return; } if (++L.r >= K.cups.length) { L.done = true; return; } this.fill(L, K); lessonSay(L, 'next'); return; }
+      L.lean += (L.to - L.lean) * Math.min(1, dt * K.turn);
+      if (C.bump && !L.calm && L.t > 0 || C.bump && L.flow > 0) { if ((L.next -= dt) <= 0) { L.next = C.every * (0.8 + 0.4 * L.rng()); const d = (L.rng() < 0.5 ? -1 : 1) * C.bump; L.lean = Math.max(0, Math.min(1, L.lean + d)); lessonSay(L, 'bump', { d: d }); } }
+      const lip = K.lip[0] + (K.lip[1] - K.lip[0]) * (1 - L.wine); L.flow = L.wine > 0 ? Math.max(0, Math.min(1, (L.lean - lip) / K.full)) : 0; L.wine = Math.max(0, L.wine - L.flow * C.drain * dt);
+      const was = L.calm; L.good = L.flow >= C.band[0] && L.flow <= C.band[1]; if (L.good) { L.gap = 0; L.t += dt; L.calm = true; } else { L.gap += dt; if (L.gap > K.grace) { L.calm = false; L.t = Math.max(0, L.t - K.lost * dt); } }
+      if (was && !L.calm) lessonSay(L, L.flow > C.band[1] ? 'flood' : 'broke'); if (L.t >= C.need) { L.rest = K.rest; L.calm = true; lessonSay(L, 'peace'); } else if (L.wine <= 0) { L.rest = K.rest; L.calm = false; L.empty = true; lessonSay(L, 'empty'); }
+    },
+  },
 });

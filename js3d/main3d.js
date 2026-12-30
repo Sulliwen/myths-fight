@@ -55,11 +55,10 @@ function newGame(faction, level, opts) {
   const plain = !opts.war; if (opts.workshop && !opts.world) Workshop.start(world); if (opts.tryout) world.tryout = world.debugged = true;   // tryout: it opens nothing, gives nothing, and is not kept (docs/06 §1quater)
   world.tutorial = !!opts.tutorial; if (opts.tutorial) for (const s of ['left', 'right']) world.players[s].evolveCut = world.players[s].zeal = 0;
   Tutorial.reset(world.tutorial);
-  if (opts.trial) { const def = trialsOf(ai)[opts.trial.index], quest = Object.keys(QUESTS).find((id) => QUESTS[id].trial === def.id); startTrial(world, def, quest ? MFQuests.count(quest) : 0, (i) => MFCollection.wonPower(faction, i), MFCollection.hasPower(ai, def.power), quest ? MFQuests.pick(quest) : ''); world.trial.sky = ai; world.trial.index = opts.trial.index; }   // docs/20
+  if (opts.trial) { const def = trialsOf(ai)[opts.trial.index], quest = Object.keys(QUESTS).find((id) => QUESTS[id].trial === def.id); startTrial(world, def, quest ? (QUESTS[quest].goddesses ? MFQuests.steps(quest) : MFQuests.count(quest)) : 0, (i) => MFCollection.wonPower(faction, i), MFCollection.hasPower(ai, def.power), quest ? MFQuests.pick(quest) : ''); world.trial.sky = ai; world.trial.index = opts.trial.index; }   // docs/20
   if (plain && !opts.world && !cards && !opts.sandbox && !opts.trial && !D) barPowers(world.players.left, (i) => MFCollection.hasPower(faction, i));   // powers not won yet ; with cards, they are simply not in the divine pile
   if (plain && !opts.world && !opts.sandbox && !opts.tutorial && !opts.trial && !opts.tryout && !D && MFQuests.isOpen('rame') && !MFQuests.count('rame') && MFQuests.needed('rame')) startOarQuest(world, 'left', MFQuests.tries('rame'));   // docs/20
-  if (plain && !opts.world && !opts.sandbox && !opts.tutorial && !opts.trial && !opts.tryout && !D && MFQuests.needed('jugement') && MFQuests.wants('jugement')) startAppleQuest(world, 'left', MFQuests.tries('jugement'));
-  Trials3D.reset(!!opts.trial); Oar3D.reset(); Pails3D.reset(); Judgement3D.reset(); Feats3D.reset();
+  Trials3D.reset(!!opts.trial); Oar3D.reset(); Pails3D.reset(); Feats3D.reset();
   loadGameModels(world.war ? [...new Set(world.war.seats.map((s) => s.base.faction))] : [faction, ai], opts.upTo);
   MFUI.selected = null; MFUI.divineMode = null; MFUI.abilityMode = null; MFUI.placing = null; MFUI.buildMenu = false; MFUI.toastT = 0;
   if (MFUI.watch) { resetCamera('left'); if (!world.war) { setZoom(laneWidth()); panX = 0; fitCamera(); } } else resetCamera(player().side);   // cadre la vue sur le camp du joueur au début de chaque partie ; un spectateur voit d'abord toute la route
@@ -231,7 +230,7 @@ function backOrCancel() {
   if (MFUI.mode === 'faction') { MFUI.mode = 'menu'; return true; }
   if (MFUI.mode === 'compte' || MFUI.mode === 'profil' || MFUI.mode === 'empyree' || MFUI.mode === 'amis' || MFUI.mode === 'admin' || MFUI.mode === 'testeur') { MFMenu.back(); return true; }
   if (MFUI.mode === 'multi') { Duel.leave(); MFUI.mode = 'menu'; return true; }
-  if (['sandbox', 'decks', 'defis', 'lots', 'collection', 'lignee'].indexOf(MFUI.mode) >= 0) { MFMenu.back(); return true; }   // same way back as the button
+  if (['sandbox', 'decks', 'defis', 'lots', 'collection', 'lignee', 'jugement'].indexOf(MFUI.mode) >= 0) { MFMenu.back(); return true; }   // same way back as the button
   if (LessonPlaces.of(MFUI.mode)) { LessonPlaces.of(MFUI.mode).back(); return true; }
   if (MFUI.mode === 'options') { MFUI.mode = MFUI.optionsFrom || 'menu'; return true; }
   if (MFUI.mode === 'codextext') { MFMenu.back(); return true; }   // from a chapter, to its table first
@@ -1424,7 +1423,7 @@ function drawRaReticle(g) {
 // Tous les écrans de menu sont en HTML au-dessus du canvas (js/menu-ui.js, docs/07).
 MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: player, restart: restartGame, giveUp: giveUp, sandbox: startSandbox, workshop: startWorkshop, bench: backToWorkshop, tutorial: startTutorial, trial: startTrialGame, refuses: DeckLesson.refuses, deckLesson: DeckLesson.start, news: DeckLesson.waiting, guard: DeckLesson.guard,
   resume: resumeGame, leave: MFResume.drop, preload: (faction) => requestModels([faction], 1), loading: () => (modelsReady() ? (Duel.waiting() ? 1 : Duel.behind()) : Duel.behind() === null ? modelsProgress() : Math.min(modelsProgress(), Duel.behind())), graphics: Graphics3D } });
-AccountUI.init(); FriendsUI.init(); TalksUI.init(); HUD3D.init(); Tutorial.init(); Trials3D.init(); Oar3D.init(); Pails3D.init(); Judgement3D.init(); Feats3D.init(); DeckLesson.init(); MFPanels.init();
+AccountUI.init(); FriendsUI.init(); TalksUI.init(); HUD3D.init(); Tutorial.init(); Trials3D.init(); Oar3D.init(); Pails3D.init(); Feats3D.init(); DeckLesson.init(); MFPanels.init();
 const TRY = (/[?&]essai=(\w+)/.exec(location.search) || [])[1];   // ?essai=asgard : straight into a duel with a pantheon still locked in the menu (docs/06)
 const DEMO = window.PowerDemo;   // ?pouvoir=asgard.thorfall : one divine power, over and over, for the 3D gallery
 if (DEMO) DEMO.launch(); else if (Duel.resume() || Duel.invited() || (MFResume.asked() && MFResume.waiting() && resumeGame())) {} else if (FACTIONS[TRY]) startGame(TRY, 'debutant', TRY === 'olympe' ? 'khemet' : 'olympe'); else MFIntro.launch();   // opening film, over the menu
@@ -1437,13 +1436,8 @@ function recordWin() {
   if (world.trial && world.winner !== player().side) MFQuests.lost(world.trial.def.id);   // someone will have a word about it (js3d/trials-ui.js)
   if (!world.sandbox && !world.tutorial && !world.debugged) for (const id in QUESTS) {   // the quests against the gods (docs/20): each opened by the first defeat against its god, then every game counts, won or lost
     const o = world.oar, carried = id === 'rame' && o && o.quest; if (!MFQuests.needed(id)) continue;
-    if (QUESTS[id].lessons && MFQuests.isOpen(id)) { if (world.trial && world.trial.def.id === QUESTS[id].trial) { world.quest = []; world.questId = id; } continue; }   // learnt in the temple (js3d/temple3d.js)
-    if (world.trial && world.trial.def.id === QUESTS[id].trial && world.winner !== player().side && MFQuests.open(id, world.trial.t)) { if (QUESTS[id].silent) Trials3D.unveil(); else world.watched = true; }
-    if (id === 'jugement') {
-      const a = world.apple; if (world.trial && world.trial.judged && world.winner !== player().side) MFQuests.beaten(id);
-      if (a && a.state !== 'done' && a.far > 0) MFQuests.tried(id);
-      if (MFQuests.isOpen(id)) { world.quest = a && a.state === 'done' ? QUESTS[id].pieces : []; world.questId = id; } continue;
-    }
+    if (QUESTS[id].lessons && MFQuests.isOpen(id)) { if (world.trial && world.trial.def.id === QUESTS[id].trial) { world.quest = []; world.questId = id; if (world.trial.judged && world.winner !== player().side) MFQuests.beaten(id); } continue; }   // learnt in the temple (js3d/temple3d.js)
+    if (world.trial && world.trial.def.id === QUESTS[id].trial && world.winner !== player().side && MFQuests.open(id, world.trial.t))  world.watched = true;
     if (carried && o.state !== 'done' && o.far > 0) MFQuests.tried(id);
     const got = MFQuests.record(id, player().tally); if (MFQuests.isOpen(id)) { world.quest = carried && o.state === 'done' ? QUESTS[id].pieces : got; world.questId = id; }
   }
@@ -1508,7 +1502,6 @@ function draw(now) {
       if (world.war) { War3D.step(step.dt); continue; }
       if (world.trial) updateTrial(world, step.dt);
       if (world.oar) { updateOar(world); if (world.oar.quest && world.oar.state === 'done' && !world.debugged) MFQuests.record('rame', player().tally); }   // kept at once, even if the game is left
-      if (world.apple) { updateApple(world, step.dt); if (world.apple.state === 'done' && !world.debugged) MFQuests.apple('jugement'); }
       updateWorld(world, step.dt);
       for (const s of ['left', 'right']) { const ap = world.players[s]; if (ap.isAI && !Tutorial.aiSleeps()) updateAI(ap, world, step.dt); }
     }
@@ -1537,10 +1530,10 @@ function draw(now) {
   syncPull();
   syncAbilityAim();      // Trait d'Atalante : arc BANDÉ figé sur le tireur source pendant la visée (flag client, purement visuel)
 
-  if (MFUI.mode !== 'play' && MFUI.mode !== 'pause' && MFUI.mode !== 'over') { HUD3D.sync(); Tutorial.sync(); Trials3D.sync(); Oar3D.sync(); Judgement3D.sync(); MFMenu.sync(); DeckLesson.sync(dt); TesterUI.sync(); if (!MFMenu.asking()) LessonPlaces.draw(MFUI.mode, lap); return; }   // these menus are opaque: no scene to draw behind them
+  if (MFUI.mode !== 'play' && MFUI.mode !== 'pause' && MFUI.mode !== 'over') { HUD3D.sync(); Tutorial.sync(); Trials3D.sync(); Oar3D.sync(); MFMenu.sync(); DeckLesson.sync(dt); TesterUI.sync(); if (!MFMenu.asking()) LessonPlaces.draw(MFUI.mode, lap); return; }   // these menus are opaque: no scene to draw behind them
 
   LessonPlaces.draw('');
-  MFReport.stage(2); if (War3D.on()) War3D.sync(gt, sdt, dt); else { War3D.drift(dt); syncScene(world, gt, sdt); } Oar3D.scene(gt); Pails3D.scene(); Judgement3D.scene(gt);
+  MFReport.stage(2); if (War3D.on()) War3D.sync(gt, sdt, dt); else { War3D.drift(dt); syncScene(world, gt, sdt); } Oar3D.scene(gt); Pails3D.scene();
   Cards3D.sync(MFUI.mode === 'pause' && !net ? 0 : sdt); RecruitRim.sync(MFUI.mode === 'pause' && !net ? 0 : sdt);
   updatePlacement3D();
   MFReport.stage(3); Portrait3D.draw(dt); renderScene(); MFReport.stage(4);
@@ -1548,7 +1541,7 @@ function draw(now) {
   const Wpx = window.innerWidth, Hpx = window.innerHeight;
   hctx.clearRect(0, 0, Wpx, Hpx);
   // Les FX/overlays « monde » utilisent project() (px plein écran) → JAMAIS scalés.
-  if (MFUI.mode === 'play') { Judgement3D.marks(hctx); WorkshopUI.marks(hctx); }
+  if (MFUI.mode === 'play') WorkshopUI.marks(hctx);
   if (MFUI.mode === 'play' || MFUI.mode === 'over') { drawRaReticle(hctx); drawFXOverlay(hctx); drawEntityBars(hctx, dt); if (War3D.on()) War3D.others(() => drawEntityBars(hctx, dt)); drawStatusMarkers(hctx); drawSquareBadges3D(hctx); drawSways(hctx); drawRepairs(hctx); WarUI.badges(hctx); Oar3D.marks(hctx, gt); Pails3D.marks(hctx); Feats3D.marks(hctx); Harmony3D.marks(hctx); }
   // HUD/menus agrandis sur petit écran tactile : dessinés dans un espace logique réduit, mis à l'échelle.
   const us = hudScale();
@@ -1565,7 +1558,7 @@ function draw(now) {
   hctx.restore();
 
   MFReport.stage(5); if (!DEMO) HUD3D.sync();
-  Harmony3D.sync(); Tutorial.sync(); Trials3D.sync(); Oar3D.sync(); Pails3D.sync(); Judgement3D.sync(); Feats3D.sync(); MFMenu.sync(); DeckLesson.sync(dt);
+  Harmony3D.sync(); Tutorial.sync(); Trials3D.sync(); Oar3D.sync(); Pails3D.sync(); Feats3D.sync(); MFMenu.sync(); DeckLesson.sync(dt);
 }
 requestAnimationFrame(frame);
 

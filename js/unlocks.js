@@ -33,9 +33,9 @@ const MFUnlocks = (function () {
     for (const D of trialsOf(sky)) item('dieu-' + D.id, () => tr(FACTIONS[sky].powers[D.power].nom), own({ won: { [sky]: [D.power] } }));
   }
 
-  const QUEST = { egide: () => tr("L'Égide d'Athéna"), rame: () => tr("La Rame d'Ulysse"), jugement: () => tr('Le Jugement'), temple: () => tr("Le temple d'Héliopolis"), ecriture: () => tr('La Maison de Vie'), porteur: () => tr('Le porteur d\'eau'), verites: () => tr('La salle des Deux Vérités'), uppsala: () => tr('Uppsala'), feux: () => tr('Les trois feux'), gleipnir: () => tr('Un second serment') };
+  const QUEST = { egide: () => tr("L'Égide d'Athéna"), rame: () => tr("La Rame d'Ulysse"), jugement: () => tr('La pomme d\'or'), temple: () => tr("Le temple d'Héliopolis"), ecriture: () => tr('La Maison de Vie'), porteur: () => tr('Le porteur d\'eau'), verites: () => tr('La salle des Deux Vérités'), uppsala: () => tr('Uppsala'), feux: () => tr('Les trois feux'), gleipnir: () => tr('Un second serment') };
   group('quetes', () => tr('Quêtes terminées'));
-  for (const id in QUESTS) item('quete-' + id, QUEST[id] || (() => id), { quests: { [id]: Object.assign({ open: true, told: true }, all(QUESTS[id].pieces.map((g) => g.stat), (k) => QUESTS[id].pieces.find((g) => g.stat === k).n), QUESTS[id].goddesses ? { due: true } : {}) } });   // due: the player still chooses who has the apple
+  for (const id in QUESTS) item('quete-' + id, QUEST[id] || (() => id), { quests: { [id]: Object.assign({ open: true, told: true }, all(QUESTS[id].pieces.filter((g) => !QUESTS[id].goddesses || g.id !== 'jugement').map((g) => g.stat), (k) => QUESTS[id].pieces.find((g) => g.stat === k).n)) } });   // the Judgement: the player still chooses who has the apple
   group('profil', () => tr('Profil'));
   item('niveau', () => MFMenu.fill(tr('Niveau {0}'), UNLOCK.level), { profile: { xp: MFProfile.cost(UNLOCK.level), paid: { level: UNLOCK.level } } });   // paid: these levels bring no embers
   item('braises', () => MFMenu.fill(tr('{0} Braises'), UNLOCK.embers.toLocaleString(MFI18N.getLang())), { collection: { embers: UNLOCK.embers } });

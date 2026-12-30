@@ -123,7 +123,7 @@ function makePlayer(side, isAI, faction, aiLevel) {
     sanctuaire: { kind: 'sanctuaire', side: side, faction: faction, x: sx, y: LANE_Y, hp: CFG.sanctuaire.hp, maxHp: CFG.sanctuaire.hp, armor: CFG.sanctuaire.armor, flash: 0 },
     ai: { buildT: 2.5, castT: 6, idx: 0 },
     fragments: newFragments(), rung: [],   // harmony of the spheres (docs/01) ; rung: thresholds of the Sanctuary already crossed
-    tally: { kills: 0, towers: 0, rank: 0, oar: 0, apple: 0, ranks: {}, born: {}, laid: {} },   // enemy creatures brought down, towers built, best rank of a dwelling (js/quests.js) ; the same by lineage, and best rank of a creature born ; powers and artefacts laid, by key (js/decks.js)
+    tally: { kills: 0, towers: 0, rank: 0, oar: 0, ranks: {}, born: {}, laid: {} },   // enemy creatures brought down, towers built, best rank of a dwelling (js/quests.js) ; the same by lineage, and best rank of a creature born ; powers and artefacts laid, by key (js/decks.js)
   };
   return p;
 }
@@ -1629,7 +1629,7 @@ function updateDance(world, o, dt) {
 /* APPLE OF DISCORD (docs/05, Olympe). One enemy holds it: those around turn on him, and he fights back (u.grudge, read by acquireTarget).
  * When he falls, the nearest one picks it up. Set again at every step, so nothing outlives the power. */
 function rivalsOf(world, side, u, r) { return foesOf(world, side).filter(o => o !== u && !hasStatus(o, 'immuneRanged') && groundDist(o, u.x, u.y) <= r); }
-function quarrelMore(world) { return world.trial && world.trial.judged ? world.trial.judged.longer : 0; }   // seconds more: Aphrodite, spurned in the Judgement (js/judgement.js)
+function quarrelMore(world, last) { return (world.trial && world.trial.judged ? world.trial.judged.longer : 0) - (world.feat && world.feat.kind === 'pomme' && world.feat.help >= 2 ? last * FEATS.pomme.short : 0); }   // seconds more: Aphrodite, spurned in the Judgement (js/judgement.js) ; less: the lesson of the banquet (js/feats.js)
 function throwApple(world, p, idx, x, y) {
   const R = powerDef(p, idx).radius, u = nearestTo(foesOf(world, p.side), x, y, CFG.discorde.pick);
   if (!u) return { ok: false, why: 'Aucun ennemi à cet endroit' };
@@ -1642,7 +1642,7 @@ function updateQuarrel(world, o, dt) {
   o.left -= dt;
   if (!o.prey.dead) { o.x = o.prey.x; o.y = o.prey.y; }
   let taken = false;
-  if (o.phase === 'fly') { if (o.left > 0) return false; o.phase = 'quarrel'; o.left = o.last + (o.side === 'right' ? quarrelMore(world) : 0); taken = true; }
+  if (o.phase === 'fly') { if (o.left > 0) return false; o.phase = 'quarrel'; o.left = o.last + (o.side === 'right' ? quarrelMore(world, o.last) : 0); taken = true; }
   if (o.left <= 0) return true;
   if (o.prey.dead) {
     const next = nearestTo(foesOf(world, o.side), o.x, o.y, o.r); if (!next) return true;

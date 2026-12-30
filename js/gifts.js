@@ -23,7 +23,6 @@ const MFGifts = (function () {
     }
     for (const sky of Object.keys(gift.skies || {})) { const l = at(at(was, 'collection'), 'skies'); if (!Array.isArray(l) || l.indexOf(sky) < 0) o.collection = top(o.collection, { own: gift.skies[sky] }); }
     for (const mode of Object.keys(gift.reveal || {})) { const r = gift.reveal[mode]; if (num(was, r[0]) < r[1] && num(o, r[0]) >= r[1]) o.progress = top(o.progress, { opened: [mode] }); }
-    for (const id of Object.keys(at(gift.raise, 'quests') || {})) { const q = at(at(was, 'quests'), id); if (at(q, 'pick')) o.quests[id] = Object.assign({}, o.quests[id], { due: !!q.due }); }   // the apple is already given: she does not come back for it
     return o;
   }
   return { plain: plain, top: top, raise: raise, adds: (save, gift) => JSON.stringify(raise(save, gift)) !== JSON.stringify(save) };

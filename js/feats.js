@@ -271,6 +271,70 @@ const FEAT_RULES = {
     died(world, F, u) { const K = FEATS.biere, j = F.jars.filter((q) => q.fed < K.dead && groundDist(u, q.x, LANE_Y) <= K.r)[0]; if (j) { j.fed++; if (j.fed >= K.dead) featNews(F, 'red', { x: j.x }); } },
   },
   /* ANUBIS. Before the fight the player swears three oaths out of six, words of the Book of the Dead, then has to live by them. */
+  /* ERIS. Her golden apple bars the road, and swells with every blow struck near it (Aesop, « Heracles and Athena »); left in peace, it shrinks, but only while Eris has another fight to look at. Small enough, it can be carried to the player's Sanctuary: that wins.
+   * The player's soldiers cannot help striking it ; a flag on the road tells them where to stop, so that the battle comes to them, far from it. `help`: lessons learnt in Delphi: 1 the apple (the trainee carries it, unarmed ; else a soldier, who strikes it as he walks), 2 the banquet (shorter quarrels, js/sim.js), 3 the truce, 4 the Judgement (js/judgement.js).
+   * F.at: 'road' or 'held' ; F.size ; F.who, F.state: '' → 'home' → 'go' → 'carry' → 'home' ; F.quiet: s since the last blow near it, F.away: s since the last one elsewhere ; F.hits: blows since the last step ; F.roll: dropped, it rolls back to the middle of the road ; F.flag: where the troops stop, or null. */
+  pomme: {
+    start(world, F, again, help) {
+      const K = FEATS.pomme, me = world.players.left, home = me.sanctuaire.x + K.who.home; Object.assign(F, { help: again ? 4 : help || 0, at: 'road', x: K.x, y: LANE_Y + K.y, far: K.x - home, home: home, size: K.size[0], quiet: 0, away: 99, hits: 0, flag: null, who: null, state: '', stay: false, left: 0, truce: 0, wait: 0, down: 0, swing: 0 });
+      me.gold += K.gold * F.help; if (F.help >= 1) this.come(world, F);
+    },
+    come(world, F) { const V = FEATS.pomme.who, u = F.who = featSpawn(world, 'left', V.ref, 1, F.home, V.hp); u.formation = false; u.speed = V.speed; u.bears = V.guard; u.trainee = true; F.state = 'home'; F.stay = false; u.errand = { x: F.home, y: LANE_Y - 10 }; },
+    body: (F) => (FEATS.pomme.body[0] + FEATS.pomme.body[1] * F.size) * F.size, small: (F) => F.size <= FEATS.pomme.size[1],
+    takes: (u) => !!u && !u.dead && u.side === 'left' && !!u.creatureId && !u.type && !u.spectral && !u.bears,
+    grow(F, n) { F.size = clamp(F.size + n, 1, FEATS.pomme.size[2]); },
+    step(world, F, dt) {
+      const K = FEATS.pomme, V = K.who, held = F.at === 'held'; F.truce = Math.max(0, F.truce - dt); F.wait = Math.max(0, F.wait - dt);
+      if (F.who && (F.who.dead || !world.units.includes(F.who))) this.fallen(world, F);
+      if (!F.who && F.help >= 1 && (F.left -= dt) <= 0) { this.come(world, F); featNews(F, 'another'); }
+      this.line(world, F, dt); if (F.truce > 0 && F.who) for (const u of world.units) if (!u.dead && u !== F.who && groundDist(u, F.who.x, F.who.y) <= K.truce.r) applyStatus(u, { tag: 'treve', kind: 'treve', disarmed: true, dur: 0.2 });
+      F.away += dt; if (F.hits) { this.grow(F, Math.min(K.rush * dt, F.hits * (held ? K.jolt : K.hit)) * (world.trial.judged ? world.trial.judged.swell : 1)); F.quiet = 0; F.hits = 0; } else if ((F.quiet += dt) > K.calm && this.bored(F) && F.at === 'road') this.grow(F, -K.melt * dt);
+      if (held && F.truce > 0) this.grow(F, -K.truce.melt * dt);
+      if (F.roll) { F.x = Math.min(K.x, F.x + K.roll * dt); if (F.x >= K.x) F.roll = false; }
+      const small = this.small(F); if (small !== !!F.small) { F.small = small; if (!held) featNews(F, small ? 'small' : 'big'); }
+      return F.who ? this.walk(world, F, dt) : '';
+    },
+    /* Where the player's troops stop: at the flag, or before the apple, which they strike when nobody else is there. Those of Eris go round it. */
+    line(world, F, dt) {
+      const K = FEATS.pomme, onRoad = F.at === 'road', body = this.body(F), wall = onRoad ? F.x - body - K.stop : Infinity, foes = featUnits(world, 'right'); let idle = 0;
+      for (const u of featUnits(world, 'left')) {
+        if (u === F.who || u.type) continue; const stop = Math.min(F.flag == null ? Infinity : F.flag, u.x > F.x ? Infinity : wall); if (u.x < stop - 1) { if (u.told) { u.errand = null; u.told = false; } continue; }
+        const meet = foes.some((q) => q.x <= stop + K.leash && Math.abs(q.x - u.x) <= u.vision); u.told = !meet; u.errand = meet ? null : { x: stop, y: u.y }; if (!meet && stop === wall && u.x <= stop + 2 && !hasStatus(u, 'disarmed') && !u.grudge) { idle++; if (u.animLock <= 0 || !u.animLock) u.animLock = K.swing * 0.8; }
+      }
+      if (idle && (F.swing -= dt) <= 0) { F.swing = K.swing; this.grow(F, K.club * Math.min(3, idle)); F.quiet = 0; if (!F.clubbed) { F.clubbed = true; featNews(F, 'club', { x: F.x, y: F.y }); } }
+      if (onRoad) for (const q of foes) if (Math.abs(q.x - F.x) < body + 8) q.y = Math.min(q.y, F.y - body * 0.9);
+    },
+    walk(world, F, dt) {
+      const K = FEATS.pomme, u = F.who, V = K.who;
+      if (F.down > 0) { u.errand = { x: u.x, y: u.y }; if ((F.down -= dt) <= 0) F.state = 'back'; return ''; }
+      if (F.state === 'home') u.hp = Math.min(u.maxHp || V.hp, u.hp + V.heal * dt);
+      if (F.stay && F.state !== 'home') u.errand = { x: u.x, y: u.y };
+      else if (F.state === 'go') { u.errand = { x: F.x - this.body(F) - 6, y: LANE_Y - 4 }; }
+      else if (F.state === 'carry' || F.state === 'back' || F.state === 'home') u.errand = { x: F.home, y: LANE_Y - (F.state === 'carry' ? 0 : 10) };
+      if (F.state === 'go') { if (F.at === 'road' && !F.roll && Math.abs(u.x - F.x) <= this.body(F) + 10 && this.small(F)) { F.at = 'held'; F.state = 'carry'; F.stay = false; featNews(F, 'taken', { x: u.x, y: u.y }); } return ''; }
+      if (F.state === 'back' && Math.abs(u.x - F.home) < 4) { F.state = F.help >= 1 ? 'home' : ''; if (!F.state) this.free(F); return ''; }
+      if (F.state !== 'carry') return ''; if (F.help < 1) { this.grow(F, K.itch * dt); F.quiet = 0; }
+      F.x = u.x; F.y = u.y; u.speed = Math.max(5, K.pace[0] - K.pace[1] * F.size); if (u.x <= F.home + 3) { featNews(F, 'home', { x: u.x, y: u.y }); return 'won'; }
+      if (F.size >= K.drop) { this.drop(F); F.down = V.stun; featNews(F, 'dropped', { x: F.x, y: F.y }); if (F.help < 1) this.free(F); } return '';
+    },
+    drop(F) { F.at = 'road'; F.y = LANE_Y + FEATS.pomme.y; F.roll = F.x < FEATS.pomme.x; F.small = false; F.who.speed = F.pace || FEATS.pomme.who.speed; F.stay = false; },
+    /* A soldier who no longer carries it is a soldier like the others. */
+    free(F) { const u = F.who; u.bears = 0; u.errand = null; if (F.pace) u.speed = F.pace; F.who = null; F.state = ''; F.pace = 0; F.down = 0; },
+    fallen(world, F) { const u = F.who; if (F.at === 'held') { this.drop(F); } F.who = null; F.state = ''; F.pace = 0; F.down = 0; F.truce = 0; F.left = FEATS.pomme.who.wait; featNews(F, 'fallen', { x: u.x, y: u.y }); },
+    act(world, F, o) {
+      const K = FEATS.pomme, u = F.who;
+      if (o.a === 'flag') { if (o.x == null) { F.flag = null; return FEAT_OK; } const x = +o.x; if (!isFinite(x)) return FEAT_NO(); F.flag = clamp(x, world.players.left.sanctuaire.x + K.edge, world.players.right.sanctuaire.x - K.edge); featNews(F, 'flag', { x: F.flag }); return FEAT_OK; }
+      if (o.a === 'bear') { if (F.help >= 1 || u) return FEAT_NO('Quelqu\'un s\'en charge déjà'); const q = world.units.find((v) => v.id === o.u); if (!this.takes(q)) return FEAT_NO('Choisissez une de vos créatures'); F.who = q; F.pace = q.speed; F.state = 'go'; F.stay = false; q.bears = K.who.guard * 2; return FEAT_OK; }
+      if (o.a === 'go') { if (!u || F.state !== 'home') return FEAT_NO('Il est déjà en chemin'); F.state = 'go'; F.stay = false; return FEAT_OK; }
+      if (o.a === 'stay') { if (!u || F.state === 'home' || F.down > 0) return FEAT_NO(); F.stay = !F.stay; return FEAT_OK; }
+      if (o.a === 'truce') { if (F.help < 3 || !u) return FEAT_NO(); if (F.wait > 0) return FEAT_NO('La trêve n\'est pas encore prête'); F.truce = K.truce.last; F.wait = K.truce.every; featNews(F, 'truce', { x: u.x, y: u.y }); return FEAT_OK; }
+      return FEAT_NO();
+    },
+    /* Does she look elsewhere? */
+    bored: (F) => F.away < FEATS.pomme.watch,
+    /* Any blow a creature or a tower gives near the apple. */
+    hurt(world, F, target, attacker) { const K = FEATS.pomme, r = F.at === 'held' ? K.near : K.r; if (attacker && target !== world.players.right.sanctuaire && Math.min(Math.abs(target.x - F.x), Math.abs((attacker.x == null ? 1e9 : attacker.x) - F.x)) <= r) F.hits++; else if (attacker) F.away = 0; return target === world.players.right.sanctuaire ? 0 : 1; },
+  },
   serments: {
     start(world, F, again, help) { Object.assign(F, { oaths: [], broke: '' }); if (again || help >= FEATS.serments.scales) world.trial.last = FEATS.serments.short; },
     step(world, F) {

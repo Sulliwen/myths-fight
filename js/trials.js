@@ -22,6 +22,7 @@ function startTrial(world, def, pieces, won, again, pick) {
   if (me.trees) aiTrees(god, me, 1, 1 + god.cards.deck.length);   // and his lineage cards are as high
   const help = Object.values(QUESTS).find((q) => q.trial === def.id);
   if (help && pieces && !help.lessons && !def.feat) { if (help === QUESTS.rame) startOarTrial(world, 'left'); else startJudgedTrial(world, pick); me.gold += help.gold * pieces; }
+  else if (help === QUESTS.jugement && pick) startJudgedTrial(world, pick);
   if (won) {
     barPowers(me, won);
     const lines = me.cards ? me.cards.deck.filter((l) => l.kind !== 'pouvoir' || !me.barred[l.ref]) : [];
@@ -68,7 +69,7 @@ function updateTrial(world, dt) {
   const T = world.trial, D = T.def, god = world.players.right;
   if (world.state !== 'playing') return;
   T.t += dt; T.strike -= dt; god.gold += (D.gold || 0) * dt; godLevel(world);
-  if (T.judged) { world.players.left.gold += T.judged.gold * dt; god.gold += T.judged.tribute * dt; }
+  if (T.judged) { world.players.left.gold += T.judged.gold * dt; god.gold = Math.max(0, god.gold + T.judged.tribute * dt); }
   if (D.lit) keepLit(world); else if (D.last) floodOn(world); else if (!D.own && T.strike <= 0) {
     const idx = godPower(world), at = godAim(world, idx); T.strike = TRIAL_RETRY; T.seeks = true;
     if (at && T.judged && T.judged.charm) { charmAround(world, at); T.strike = D.every; T.casts++; T.seeks = false; }   // Aphrodite

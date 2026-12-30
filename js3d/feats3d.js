@@ -1,6 +1,6 @@
 /* =====================================================================
  * Myths Fight 3D — feats3d.js
- * The challenges of Zeus, then of Khemet, Asgard and Svarga (docs/20) on the screen: the line of each one, top left, with its buttons ; the taps that aim something at the road ;
+ * The challenges of Zeus and Eris, then of Khemet, Asgard and Svarga (docs/20) on the screen: the line of each one, top left, with its buttons ; the taps that aim something at the road ;
  * and what stands in the scene (the altar of Ra, the jars of Sekhmet, the hill of Govardhan…), drawn with the shapes of js3d/powers3d.js.
  * Rules: js/feats.js ; numbers: FEATS (js/data.js) ; the words of the gods: js3d/trials-ui.js.
  * ===================================================================== */
@@ -63,7 +63,19 @@ const Feats3D = (function () {
 
   /* --- The line: [title, note, how far along (0 to 1), buttons] ; a button: { id, label, run | aim, off, on } --- */
   const SHIELD = '<circle cx="12" cy="12" r="9" fill="#d9a441" stroke="#7a4a1c" stroke-width="1.8"/><circle cx="12" cy="12" r="5.200" fill="none" stroke="#7a4a1c" stroke-width="1.300"/><circle cx="12" cy="12" r="1.800" fill="#7a4a1c"/>', FLASH = '<path d="M13.500 2L5 13.500h5.500L9 22l9.500-12.500h-6z" fill="currentColor"/>';
+  const FLAG = '<path d="M6 22V3" stroke="#8a5a2c" stroke-width="2.4" stroke-linecap="round"/><path d="M7 4h13l-4 4.500 4 4.500H7z" fill="#c22a30"/>', NOFLAG = FLAG + '<path d="M3 3l18 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>';
+  const APPLE = '<path d="M12 8c-3-2.500-9-1.500-9 4.500C3 18 7 22 9.500 22c1.200 0 1.500-.6 2.500-.6s1.300.6 2.500.6C17 22 21 18 21 12.500 21 6.500 15 5.500 12 8z" fill="#efb63e" stroke="#7a3f0c" stroke-width="1.400"/><path d="M12 8c0-3 1-4.500 2.500-6" fill="none" stroke="#6b4a26" stroke-width="2" stroke-linecap="round"/>', OLIVE = '<path d="M3 21C8 15 13 9 19 4" fill="none" stroke="#6b4a26" stroke-width="2" stroke-linecap="round"/><path d="M8 16C3 16.500 1.500 13 2 9.500c4 0 6.500 2.500 6 6.500zM10 14.500c-.5 5 3 7 7 6.500 0-4.500-3-7-7-6.500zM13 10C8 10 6.500 6.500 7.500 3c4 .5 6 3 5.500 7zM14.500 9.500c0 4 3 6 7 5.500 0-4-3-6-7-5.500zM19 4.500c-1-2 0-3.500 2.500-3.500.5 2.500-.5 4-2.500 3.500z" fill="#6f9a44" stroke="#3f5c26" stroke-width=".8"/>';
   const LINE = {
+    pomme: (F) => {
+      const k = K(F), R = FEAT_RULES.pomme, u = F.who, held = F.at === 'held', small = R.small(F), L = [{ id: 'flag', label: F.flag == null ? tr('Planter le drapeau : vos troupes s\'y arrêtent') : tr('Déplacer le drapeau'), icon: FLAG, aim: true }];
+      if (F.flag != null) L.push({ id: 'unflag', label: tr('Retirer le drapeau'), icon: NOFLAG, run: { a: 'flag', x: null } });
+      if (F.help && u && F.state === 'home') L.push({ id: 'go', label: tr('Envoyer le stagiaire'), icon: PIC.go, run: { a: 'go' }, call: small }); else if (!F.help && !u) L.push({ id: 'bear', label: tr('Choisir un porteur'), icon: APPLE, aim: true, call: small });
+      if (u && F.state !== 'home') L.push({ id: 'stay', label: F.stay ? tr('Repartir') : tr('L\'arrêter là'), icon: F.stay ? PIC.go : PIC.stay, run: { a: 'stay' }, off: F.down > 0, on: F.stay });
+      if (F.help >= 3) L.push({ id: 'truce', label: F.wait > 0 ? fill(tr('Trêve dans {0} s'), sec(F.wait)) : tr('Appeler la trêve : plus personne ne frappe autour du stagiaire'), icon: OLIVE, run: { a: 'truce' }, off: !u || F.wait > 0, on: F.truce > 0 });
+      const near = tr('Un coup vient de la faire grossir'), now = F.quiet < 0.6 ? near : held ? (F.truce > 0 ? tr('La trêve la fait rétrécir') : F.size > k.drop * 0.75 ? tr('Trop lourde : il va la lâcher !') : tr('Écartez les coups de son porteur')) : F.roll ? tr('Elle roule vers le milieu de la route') : F.quiet > k.calm && R.bored(F) ? tr('Éris regarde ailleurs : elle rétrécit') : tr('Éris ne la quitte pas des yeux');
+      return [held ? tr('La pomme est en route') : small ? tr('La pomme est assez petite') : tr('La pomme est trop grosse'), now, held ? 0.5 + 0.5 * P1((F.far + F.home - F.x) / F.far) : 0.5 * P1((k.size[2] - F.size) / (k.size[2] - k.size[1])), L,
+        (u ? [[F.help ? tr('Le stagiaire') : tr('Le porteur'), F.truce > 0 ? fill(tr('trêve : {0} s'), sec(F.truce)) : F.down > 0 ? tr('sonné') : F.stay ? tr('attend') : BEARER[F.state]()]] : F.help ? [[fill(tr('Un autre stagiaire dans {0} s'), sec(F.left)), '']] : []).concat(MFUI.touch ? [] : [[tr('Dispute'), later(tr('imminente'), tr('dans {0} s'))]])];
+    },
     renvoi: (F) => {
       const o = F.bolt, R = FEAT_RULES.renvoi, u = F.who, shown = o && (F.help >= 1 || R.raised(F)), when = shown ? fill(tr('la foudre tombe dans {0} s'), sec(o.left)) : o || F.seeks ? tr('l\'orage gronde') : fill(tr('prochain éclair dans {0} s'), sec(F.next));
       const L = F.at === 'home' ? [{ id: 'bear', label: tr('Confier le bouclier'), icon: SHIELD, aim: true }] : F.at === 'gone' ? [] : [{ id: 'stay', label: F.stay || F.chase ? tr('Repartir') : tr('L\'arrêter là'), icon: F.stay && !F.chase ? PIC.go : PIC.stay, run: { a: 'stay' }, on: F.stay && !F.chase }];
@@ -109,11 +121,13 @@ const Feats3D = (function () {
     formes: (F) => { const W = K(F).weapons, at = (i) => W[F.list[i]] && WEAPON[W[F.list[i]][0]](); return [fill(tr('Armes repoussées : {0} sur {1}'), F.held, W.length), fill(tr('{0} dans {1} s'), at(F.i) || '', sec(F.left)) + (at(F.i + 1) ? ' · ' + fill(tr('puis : {0}'), at(F.i + 1).toLowerCase()) : ''), F.held / W.length, Object.keys(K(F).forms).map((f) => ({ id: f, label: FORM[f](), run: { a: 'form', id: f }, off: f === F.spent, on: f === F.form }))]; },
     voeu: (F) => { const h = featHour(world); return [tr('Abattez son champion'), HOUR[h.i]() + ' · ' + fill(tr('{0} dans {1} s'), HOUR[(h.i + 1) % 4]().toLowerCase(), sec(h.left)), 1 - F.who.hp / F.who.maxHp, [{ id: 'defy', label: F.wait > 0 ? fill(tr('Défier dans {0} s'), sec(F.wait)) : tr('Le défier'), aim: true, off: F.wait > 0 }], [[vow(F), '']]]; },
   };
+  const BEARER = { home: () => tr('attend votre signal'), go: () => tr('va chercher la pomme'), carry: () => tr('porte la pomme'), back: () => tr('revient') };
   const OATHS = { free: () => tr('se bat avec les vôtres'), run: () => tr('court au marteau'), ride: () => tr('ne lâche pas'), back: () => tr('revient vers les vôtres') };
   const BINDS = { free: () => tr('se bat avec les vôtres'), run: () => tr('s\'approche du loup'), tie: () => tr('passe la chaîne'), back: () => tr('revient vers les vôtres'), pledge: () => tr('a la main dans la gueule'), done: () => tr('compte ses doigts') };
-  const TIP = { horn: () => tr('Touchez un guerrier-ours, ou une vierge au bouclier'), bear: () => tr('Touchez une de vos créatures'), gift: () => (F().help >= 2 ? tr('Touchez le volontaire, ou une de vos créatures') : tr('Touchez une de vos créatures')), jar: () => tr('Touchez la route où poser la jarre'), hill: () => tr('Touchez la route sous le nuage'), give: () => tr('Touchez la route où il posera son pied'), defy: () => tr("Touchez la route où l'attendre"), butter: () => tr('Touchez le feu à nourrir'), ring: () => tr('Touchez le feu à cerner'), feast: () => tr('Touchez le feu à gaver') };
+  const TIP = { flag: () => tr('Touchez la route où vos troupes s\'arrêteront'), horn: () => tr('Touchez un guerrier-ours, ou une vierge au bouclier'), bear: () => tr('Touchez une de vos créatures'), gift: () => (F().help >= 2 ? tr('Touchez le volontaire, ou une de vos créatures') : tr('Touchez une de vos créatures')), jar: () => tr('Touchez la route où poser la jarre'), hill: () => tr('Touchez la route sous le nuage'), give: () => tr('Touchez la route où il posera son pied'), defy: () => tr("Touchez la route où l'attendre"), butter: () => tr('Touchez le feu à nourrir'), ring: () => tr('Touchez le feu à cerner'), feast: () => tr('Touchez le feu à gaver') };
   /* What the sheet before the fight says of the challenge: the rule, never the solution. */
   const GOALS = {
+    pomme: () => [tr('Rapportez la pomme d\'or à votre Sanctuaire.'), tr('Énorme, elle barre la route. Chaque coup donné près d\'elle la fait grossir, et vos troupes ne peuvent pas s\'empêcher de la frapper.'), tr('Éris la surveille. Quand on se bat plus loin, elle tourne la tête, et la pomme rétrécit.'), tr('Son Sanctuaire ne peut pas être détruit.')].concat(world.feat.help ? [tr('Le stagiaire la portera sans la frapper. Lui aussi la lâche si elle devient trop grosse.')] : []),
     renvoi: () => [fill(tr('Renvoyez {0} éclairs sur l\'autel de Zeus, devant son Sanctuaire.'), FEATS.renvoi.want), tr('Confiez le bouclier à une de vos créatures. Quand la foudre va tomber sur elle, tournez le bouclier vers le milieu : entre le nuage et l\'autel.'),
       FEATS.renvoi.reach[world.feat.help] < 0 ? tr('L\'Égide renvoie la foudre de n\'importe où sur la route.') : tr('De votre côté de la rivière, l\'autel est trop loin.'), world.feat.help >= 2 ? tr('Son Sanctuaire ne peut pas être détruit.') : tr('La foudre tue celui qui porte le bronze. Son Sanctuaire ne peut pas être détruit.')],
     serments: () => [fill(tr('Prêtez {0} serments, puis tenez {1} minutes sans en trahir un seul.'), FEATS.serments.n, world.trial.def.hold / 60), tr('Sa balance pèse vos créatures, et Ammit dévore la plus meurtrière.')],
@@ -185,7 +199,7 @@ const Feats3D = (function () {
   }
   /* The creature under the finger, or the closest one, takes the shield. */
   function arm(f) {
-    const R = FEAT_RULES.renvoi, g = pickGround(MFUI.nx, MFUI.ny); let u = pickEntity(MFUI.nx, MFUI.ny), d = 45; if (!R.takes(u) && g) { u = null; for (const q of world.units) { if (!R.takes(q)) continue; const e = groundDist(q, g.x, g.y); if (e < d) { d = e; u = q; } } }
+    const R = FEAT_RULES[f.kind], g = pickGround(MFUI.nx, MFUI.ny); let u = pickEntity(MFUI.nx, MFUI.ny), d = 45; if (!R.takes(u) && g) { u = null; for (const q of world.units) { if (!R.takes(q)) continue; const e = groundDist(q, g.x, g.y); if (e < d) { d = e; u = q; } } }
     if (!u) { refuse(tr('Touchez une de vos créatures')); return true; } order({ k: 'feat', a: 'bear', u: u.id }, (r) => { if (r.ok) { aiming = ''; Sound.quest('give'); } else if (r.why) refuse(tr(r.why)); }); return true;
   }
   /* The horn: to the warrior under the finger, or to the nearest one who may swear. */
@@ -226,10 +240,15 @@ const Feats3D = (function () {
     hit: (F) => fill(tr('{0} : votre champion est blessé, tout recommence.'), WEAPON[F.news.w]()), open: () => tr('Le vœu ne dit rien de ce lieu, ni de cette heure !'), shut: () => tr('Le vœu le protège de nouveau.'),
     held: (F) => ({ pluies: tr('La colline a tenu.'), danses: tr('Danse tenue.'), formes: '' })[F.kind], got: () => '', drunk: () => '',
   };
+  const APPLES = {   // those of the apple of Eris
+    club: () => tr('Vos troupes frappent la pomme : elle grossit. Retenez-les plus loin.'), small: () => tr('La pomme a rétréci : on peut la porter.'), big: () => tr('La pomme a trop grossi.'), taken: (F) => (F.help ? tr('Le stagiaire a la pomme. Écartez les coups de lui !') : tr('Il porte la pomme, mais il ne peut pas s\'empêcher de la frapper.')), dropped: () => tr('Trop lourde ! La pomme lui échappe et roule vers le milieu de la route.'),
+    fallen: (F) => (F.help ? tr('Le stagiaire est mort. Un autre arrive, on ne lui a rien dit.') : tr('Le porteur est mort.')), another: () => tr('Un autre stagiaire est prêt.'), truce: () => tr('Trêve ! Autour du stagiaire, plus personne ne frappe.'),
+  };
+  const CHIMES = { pomme: { small: 'open', big: 'plant', taken: 'give', dropped: 'plant', fallen: 'plant', truce: 'open', home: 'won' } };
   const CHIME = { sign: 'open', back: 'won', far: 'plant', high: 'plant', low: 'plant', shield: 'give', served: 'won', pure: 'water', soiled: 'water', poor: 'give', got: 'give', held: 'give', right: 'give', snap: 'casse', eaten: 'croc', heard: 'croc', tie: 'plant', tied: 'grogne', bitten: 'croc', shut: 'croc', bound: 'tient', full: 'open', out: 'water', sick: 'water', ring: 'plant', pupil: 'open', drunk: 'water', free: 'won', open: 'open', taken: 'give', crookfell: 'plant', returned: 'open', read: 'open', riddle: 'open', passed: 'won', blank: 'open', sworn: 'open', relay: 'open', gone: 'give', broken: 'won', hornfell: 'plant', hornback: 'give' };
   function sync() {   // every frame, after the line of the trial
-    const f = F(); if (stand && !(world.feat && ['offrandes', 'crosse', 'renvoi', 'marteau', 'liens'].includes(world.feat.kind))) clearStand(); speak(f && f.kind === 'crosse' ? f : null); mirror(f && f.kind === 'renvoi' ? f : null); jaws(f && f.state === 'pledge' ? f : null); if (el.hidden === !!f) el.hidden = !f; if (!f) { aiming = ''; return; }
-    if (f.news && f.news.n !== news) { news = f.news.n; const say = NEWS[f.news.k], text = say && say(f); if (text) { toast(text); MFUI.toastT = Math.max(3, text.length / 16); } if (CHIME[f.news.k]) Sound.quest(CHIME[f.news.k]); if (f.news.k === 'ask') aiming = 'give'; }
+    const f = F(); if (stand && !(world.feat && ['offrandes', 'crosse', 'renvoi', 'marteau', 'liens', 'pomme'].includes(world.feat.kind))) clearStand(); speak(f && f.kind === 'crosse' ? f : null); mirror(f && f.kind === 'renvoi' ? f : null); jaws(f && f.state === 'pledge' ? f : null); if (el.hidden === !!f) el.hidden = !f; if (!f) { aiming = ''; return; }
+    if (f.news && f.news.n !== news) { news = f.news.n; const say = (f.kind === 'pomme' ? APPLES : NEWS)[f.news.k], CHIMED = CHIMES[f.kind] || CHIME, text = say && say(f); if (text) { toast(text); MFUI.toastT = Math.max(3, text.length / 16); } if (CHIMED[f.news.k]) Sound.quest(CHIMED[f.news.k]); if (f.news.k === 'ask') aiming = 'give'; }
     if (aiming.startsWith('gift') && !f.basket[+aiming.slice(4)]) aiming = ''; const L = LINE[f.kind](f), b0 = L[3].find((b) => b.id === aiming); if (aiming && (!b0 || b0.off || !free())) aiming = '';
     const s = JSON.stringify([L[3].map((b) => [b.id, b.label, !!b.off, !!b.on, !!b.call]), L[4] || 0, aiming, MFI18N.getLang()]); if (s === sig) return; sig = s;
     extra.innerHTML = (L[4] || []).map(([a, b]) => `<li>${esc(a)}${b ? ` <b>${esc(b)}</b>` : ''}</li>`).join('') + (aiming ? `<li class="is-tip">${esc(TIP[aiming.replace(/\d+$/, '')]())}</li>` : ''); extra.hidden = !extra.innerHTML;
@@ -350,7 +369,31 @@ const Feats3D = (function () {
     const at = new THREE.Vector3(x, y, z), pole = new THREE.Vector3(0, -1, 0); if (hung.arms.l && hung.arms.r) { Uppsala3D.grip(hung.arms.l.slice(0, 3), at.clone().setZ(z - 0.12), pole.clone().setZ(-0.7)); Uppsala3D.grip(hung.arms.r.slice(0, 3), at.clone().setZ(z + 0.12), pole.clone().setZ(0.7)); }
   }
   function let_() { if (!hung) return; const m = hung.o.model; if (m) { m.rotation.z = 0; m.rotation.order = hung.order; m.position.x = hung.x; m.position.y = hung.y; } hung = null; }
+  /* Eris: her apple, the flag, and the trainee who carries it, posed by js3d/trainee3d.js. */
+  let strife = null, called = false, held3 = null; const paw = new THREE.Vector3();
+  function orchard() { if (!called) { called = true; Delphes3D.discord().then((l) => { strife = l; }, () => { called = false; }); } if (!stand) { stand = new THREE.Group(); stand.userData.t = 0; } if (stand.parent !== scene) scene.add(stand); stand.userData.t++; if (!strife) return false; kit = kit || []; kit[4] = strife; return true; }
   const DRAW = {
+    pomme(F, P, dt) {
+      const k = FEATS.pomme, R = FEAT_RULES.pomme, T = P.T, real = orchard(), M = held3 && held3.F === F ? held3 : (held3 = { F: F, size: F.size, x: wx(F.x), roll: 0, kick: 0, was: F.quiet, legs: 0, ux: null, body: null, of: null }), u = F.who, b = u && P.where(u.id);
+      M.size += (F.size - M.size) * Math.min(1, dt * 7); if (F.quiet < M.was) M.kick = 1; M.was = F.quiet; M.kick = Math.max(0, M.kick - dt * 3.2); const r = R.body({ size: M.size }) * MAP.sx, puff = 1 + 0.09 * M.kick * Math.sin(M.kick * 9);
+      if (b && b.o.model && F.help) {   // the trainee
+        if (M.of !== b.o) { M.of = b.o; M.body = Trainee3D.limbs(b.o.model); M.ux = b.x; } const d = Math.abs(b.x - M.ux); M.ux = b.x; b.o.model.getWorldScale(paw); M.legs += d / (1.41 * paw.y); const move = dt > 0 ? d / dt > 0.25 : M.moved; M.moved = move;
+        Trainee3D.pose(M.body, F.down > 0 ? 'stun' : F.state === 'carry' ? (move ? 'carry' : 'hold') : move ? 'sneak' : 'stand', dt, { p: M.legs }); b.o.model.updateMatrixWorld(true);
+      }
+      if (b) P.ring(b.x, b.z, b.r * 1.3, 0.12, F.truce > 0 ? '#d6f0a0' : GOLD, 0.95);
+      const o = real && plant('apple', 'pomme', 0, 0, r * puff, 4); let X = wx(F.x), Y = r * 0.93, Z = wz(F.y);
+      if (F.at === 'held' && b) {
+        const way = u.x > F.home + 1 ? -1 : 1; if (M.body && F.help) { Trainee3D.hands(M.body, paw); b.o.model.localToWorld(paw); X = paw.x + way * r * 0.72; Y = Math.max(r * 0.95, paw.y + r * 0.35); Z = paw.z; } else { X = b.x + way * (b.r * 0.5 + r); Y = Math.max(r * 0.95, b.mid); Z = b.z; }
+        M.roll = 0; if (F.truce <= 0) P.ring(b.x, b.z, k.near * MAP.sx, 0.07, M.kick > 0 ? '#ff6a4a' : '#ffd98a', 0.25 + 0.6 * M.kick);
+      } else { M.roll -= (X - M.x) / Math.max(0.3, r); if (!F.roll) M.roll *= Math.exp(-dt * 5); P.ring(X, wz(LANE_Y), k.r * MAP.sx, 0.09, M.kick > 0 ? '#ff6a4a' : '#ffd98a', 0.3 + 0.6 * M.kick); if (R.small(F) && !F.roll) P.ring(X, Z, r * 1.5 + 0.12 * Math.sin(T * 5), 0.12, GOLD, 0.95); }
+      M.x = X; if (o) { o.position.set(X, Y, Z); o.rotation.set(0.08 * Math.sin(T * 1.3) * (F.at === 'held' ? 1 : 0.2), 0.25 * Math.sin(T * 0.4), M.roll + 0.05 * M.kick * Math.sin(T * 40)); } else P.put('ball', '#efb63e', 1, 'lit', X, Y, Z, r, r, r);
+      P.lamp(X, Y + r + 0.6, Z + r + 0.6, '#ffd98a', 0.5, 5 + r * 2); if (M.kick > 0) P.sparks(X, Y, Z + r * 0.6, 12, 1 - M.kick, 0.9, 3 + r * 2, '#ff8a5a', F.x | 0, 7, 0.14);
+      if (F.at === 'road' && !F.roll && F.quiet > k.calm && R.bored(F) && F.size > 1) for (let i = 0; i < 7; i++) { const q = (T * 0.5 + i / 7) % 1, a = i * 2.4 + T * 0.3; P.put('ico', '#fff0b8', 1 - q, 'glow', X + Math.cos(a) * r * (1.25 - q * 0.6), Y + (q - 0.3) * r * 1.3, Z + Math.sin(a) * r * (1.25 - q * 0.6), 0.07, 0.07, 0.07); }
+      if (F.truce > 0 && b) { const w = k.truce.r * MAP.sx, a = Math.min(1, F.truce); P.ring(b.x, b.z, w, 0.18, '#cfe89a', 0.9 * a); P.disc(b.x, b.z, w, '#b9dc80', 0.14 * a, 'add'); }
+      const aim = spot('flag'), at = aim ? aim.X : F.flag != null ? wx(F.flag) : null;
+      if (at != null) { if (real) { const f = plant('flag', 'fanion', at, wz(LANE_Y - 26), 1.15, 4); f.rotation.y = 0.16 * Math.sin(T * 1.7); } P.seg(at, 0.12, wz(LANE_Y - 24), at, 0.12, wz(LANE_Y + 24), 0.1, '#e0443a', aim ? 0.95 : 0.55, 'glow'); }
+      if (real) for (const [id, q] of grown) if (q.userData.seen < stand.userData.t - 1) { stand.remove(q); grown.delete(id); }
+    },
     renvoi(F, P) {
       const R = FEAT_RULES.renvoi, z = wz(LANE_Y), ax = wx(F.altar), T = P.T, gold = F.help >= 4, col = gold ? '#ffcf5a' : '#c98f3c', real = armory(), disc = (x, y, Z, turn, k) => { if (!real) return; const o = plant('shield', gold ? 'egide' : 'bouclier', x, Z, 1.9 * k, 3); o.visible = true; o.position.y = y; o.rotation.set(-1.15, 0, -turn, 'ZXY'); };   // it looks up, towards the cloud, and a little towards the player
       if (real) { plant('altar', 'foudre', ax, z, 0.95, 3); const o = grown.get('shield'); if (o) o.visible = false; } P.ring(ax, z, 2.6, 0.09, '#b9a8ff', 0.6);
@@ -509,11 +552,12 @@ const Feats3D = (function () {
     if (f.kind === 'feux' && f.lit && f.help >= 2) for (const q of f.fires) text(HEARTH[q.kind](), q.x, LANE_Y, 7.4);
     if (f.kind === 'liens' && f.wolf.state !== 'bound') text(f.wolf.state === 'full' ? 'Z' + 'z'.repeat(1 + Math.floor(performance.now() / 600) % 3) : 'Fenrir', f.wolf.x, LANE_Y, f.wolf.state === 'full' ? 3 : 5.6);
     if ((f.kind === 'marteau' || f.kind === 'liens') && f.who && !f.who.dead && f.state !== 'ride') { const v = unitVis(f.who); text(tr('Porte-serment'), v.x, v.y, 3.4); }
+    if (f.kind === 'pomme' && f.who && !f.who.dead && f.help) { const v = unitVis(f.who); text(tr('Le stagiaire'), v.x, v.y, 3.6); }
     if (f.kind === 'pluies' && f.hill) text(f.hill.n + ' / ' + FEATS.pluies.need, f.hill.x, LANE_Y, 8.6);
     g.restore();
   }
   /* Why the challenge was lost, for the last screen. */
   const LOST = { offrandes: () => tr('Le soleil s\'est couché, et Rê n\'était pas satisfait.'), serments: () => fill(tr('Vous avez trahi votre serment : « {0} ».'), world.feat.broke ? OATH[world.feat.broke][0]() : ''), formes: () => tr('Votre champion est mort.'), promesse: () => tr("Vous n'avez pas tenu votre promesse.") };
   return { GIFT, SCENT, PIC, init, sync, marks, tap, catches, oaths, ready, press, goals: (kind) => GOALS[kind]().map((t) => [t]), line: (f) => LINE[f.kind](f), lost: () => (world.feat && LOST[world.feat.kind] ? LOST[world.feat.kind]() : tr('Votre Sanctuaire est tombé.')),
-    swear: (id) => send({ a: 'oath', id: id }, 'give'), stop: () => { const on = !!aiming; aiming = ''; return on; }, aiming: () => aiming, riding: riding, pledging: pledging, lend: lend, point: point, steer: steer, reset: () => { hung = null; bent = null; blows = []; clearStand(); aiming = ''; sig = ''; news = 0; } };
+    swear: (id) => send({ a: 'oath', id: id }, 'give'), stop: () => { const on = !!aiming; aiming = ''; return on; }, aiming: () => aiming, riding: riding, pledging: pledging, lend: lend, point: point, steer: steer, reset: () => { hung = null; held3 = null; bent = null; blows = []; clearStand(); aiming = ''; sig = ''; news = 0; } };
 })();
