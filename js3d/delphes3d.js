@@ -31,6 +31,7 @@ const Delphes3D = (function () {
   const SHEET = {
     ronde: () => tr('L\'Iliade décrit l\'Égide avec ses franges et la tête de la Gorgone. Un auteur tardif raconte que Zeus la tailla dans la peau de la chèvre Amalthée, qui l\'avait nourri. Dans l\'Iliade aussi, Héra détourne l\'attention de Zeus, puis il s\'endort. Et l\'aigle est bien son oiseau.'),
   };
+  Archives.keep('olympe', SHEET);
   const line = (d, w) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w || 2}" stroke-linecap="round" stroke-linejoin="round"/>`, svg = (s) => `<svg viewBox="0 0 24 24" aria-hidden="true">${s}</svg>`;
   const ICON = {
     athena: line('M3 21h18M5 21V10M9.700 21V10M14.300 21V10M19 21V10M3 10l9-6 9 6z'),

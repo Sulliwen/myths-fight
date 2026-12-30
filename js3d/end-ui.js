@@ -12,6 +12,7 @@ const EndUI = (function () {
   const SHEET = {
     rame: () => tr('Dans l\'Odyssée, le devin Tirésias annonce à Ulysse un dernier voyage : marcher, une rame sur l\'épaule, jusqu\'à des gens qui ne connaissent pas la mer. Quand un passant prendra la rame pour une pelle à grain, Ulysse la plantera en terre et offrira un sacrifice à Poséidon. Homère ne raconte pas ce voyage.'),
   };
+  Archives.keep('olympe', SHEET);
   const noted = (T, won) => { const id = Object.keys(SHEET).find((k) => QUESTS[k].trial === T.def.id); return won && id && MFQuests.count(id) ? `<div class="mfe-note" tabindex="0">${Archives.sheet(T.sky, id, SHEET[id]())}</div>` : ''; };
   let told = null;   // the game whose sheet has been unrolled: drawn again (answer of the opponent, back from the loot), it is there at once
 

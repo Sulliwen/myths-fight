@@ -37,6 +37,7 @@ const GleipnirLessons = function (kit) {
     ruban: () => tr('On tissait des rubans avec des cartons carrés, percés de quatre trous. Dans la tombe d\'Oseberg, un ouvrage inachevé était encore monté sur ses cinquante-deux cartons. Gleipnir, lui, fut fait par des nains, et il était doux comme un ruban de soie.'),
     gage: () => tr('Fenrir n\'accepta le ruban que si un dieu mettait la main dans sa gueule, en gage. Seul Týr osa. Quand le lien tint bon, tous rirent, sauf Týr, dit Snorri : il y perdit la main. Sámr, lui, est le chien de Gunnar dans la saga de Njáll : son dernier cri réveilla son maître.'),
   };
+  Archives.keep('asgard', SHEET);
   const FAULT = { bite: () => tr('Il a serré les dents. Il lui en reste trois, par chance. Attendez qu\'il se calme, et ne bougez pas un doigt quand il grogne.') };
   const ICON = {
     chat: line('M5 21v-7c0-4 2-6 7-6s7 2 7 6v7M7 9L6 3l4 4M17 9l1-6-4 4M9.500 12.500v.500M14.500 12.500v.500M11 15.500l1 1 1-1'), riens: line('M8 4h8M9 4c0 3-4 4-4 10 0 4 3 7 7 7s7-3 7-7c0-6-4-7-4-10M9 14h6'), ruban: line('M12 2l9 10-9 10L3 12zM12 6.500v.500M12 17v.500M7.500 12h.500M16 12h.500'), gage: line('M3 6l8 2 10-3-4 6M3 6v4l6 3M3 18l8-2 8 3-3-6M6 9l1 3M10 9.500l1 3M6 16l1-3M10 15l1-3'), main: line('M3 12h11M10 7l5 5-5 5M19 5v14', 2.4), oeil: line('M2 12c5-8 15-8 20 0-5 8-15 8-20 0zM12 9a3 3 0 1 0 .1 0z'),

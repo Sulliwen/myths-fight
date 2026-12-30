@@ -9,7 +9,7 @@ const CodexUI = (function () {
   const ART = 'assets/ui/menus/', NUMERALS = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII'], RANKS = [1, 2, 3, 4, 5, 6, 7];
   const esc = (s) => MFMenu.esc(s), fill = (s, ...v) => MFMenu.fill(s, ...v), pct = (v) => Math.round(v * 100);
   const img = (src, cls) => `<img${cls ? ` class="${cls}"` : ''} src="${src}" alt="" draggable="false" decoding="sync">`;
-  let chapter = -1;   // on screen ; -1: all of them, on the table
+  let chapter = -1, doc = '';   // on screen ; -1 or '': all of them, on the table
 
   const tierName = (r) => (r === 7 ? tr('Divin') : r > 4 ? tr('Mythologique') : r > 2 ? tr('Surnaturel') : tr('Mortel'));
   const btn = (act, id, label, cls) => `<button type="button" class="${cls || 'mfm-second'}" data-act="${act}" data-id="${id}">${esc(label)}</button>`;
@@ -22,12 +22,28 @@ const CodexUI = (function () {
     if (MFProgress.ended()) return card('entry', 'fiches', 'card-olympe.jpg', tr('Fiches'), tr('Tout sur chaque créature et chaque pouvoir')); const G = MFCollection.gods();
     return `<button type="button" class="mfm-big" disabled><span class="mfm-card is-back">${img(ART + 'card-dos.jpg')}<span class="mfm-label"><b>${esc(tr('Fiches'))}</b><small>${esc(fill(tr('Battez tous les dieux ({0} / {1})'), G.won, G.all))}</small></span></span></button>`;
   }
-  function hub() {   // cards of one size: what is looked at and read, then what is played again
+  function hub() {   // cards of one size, on two shelves: what fills up as one plays, then what is read and played again
     const card = (act, id, art, name, note) => `<button type="button" class="mfm-big" data-act="${act}" data-id="${id}"><span class="mfm-card"><span class="mfm-pic">${img(ART + art)}</span><b>${esc(name)}</b><small>${esc(note)}</small></span></button>`;
-    return `<div class="mfm-bg">${img(ART + 'bg-codex.jpg')}</div><div class="mfm-fade"></div><div class="mfm-page">${head(tr('Codex'))}<main class="mfm-trio mfx-hub">`
-      + card('entry', 'bestiaire', 'card-galerie.jpg', tr('Galerie 3D'), tr('Créatures, bâtiments et pouvoirs')) + card('entry', 'art', 'card-art.jpg', tr("Galerie d'art"), tr('Esquisses, peintures et musiques')) + card('entry', 'histoire', 'card-histoire.jpg', tr('Histoire'), tr('Le monde et le choc des panthéons'))
-      + card('entry', 'guide', 'card-guide.jpg', tr('Guide'), tr('Les règles, les cartes et les commandes')) + card('film', '', 'card-film.jpg', tr('Prologue'), tr("Le film d'ouverture")) + sheets(card)
-      + (MFProgress.inMenu('intro') ? '' : card('mode', 'intro', 'card-intro.jpg', tr('Introduction'), tr("Rejouer la leçon d'Athéna"))) + '</main></div>';   // the lesson has left the main menu
+    const shelf = (title, cards) => `<section><h2>${esc(title)}</h2><div>${cards}</div></section>`, A = Archives.all();
+    return `<div class="mfm-bg">${img(ART + 'bg-codex.jpg')}</div><div class="mfm-fade"></div><div class="mfm-page">${head(tr('Codex'))}<main class="mfx-hub">`
+      + shelf(tr('À découvrir'), card('entry', 'bestiaire', 'card-galerie.jpg', tr('Galerie 3D'), tr('Créatures, bâtiments et pouvoirs')) + card('entry', 'art', 'card-art.jpg', tr("Galerie d'art"), tr('Esquisses, peintures et musiques'))
+        + card('entry', 'archives', 'card-archives.jpg', tr('Archives'), fill(kept().length > 1 ? tr('{0} documents sur {1}') : tr('{0} document sur {1}'), kept().length, A.length)) + sheets(card))
+      + shelf(tr('À lire et à revoir'), card('entry', 'histoire', 'card-histoire.jpg', tr('Histoire'), tr('Le monde et le choc des panthéons')) + card('entry', 'guide', 'card-guide.jpg', tr('Guide'), tr('Les règles, les cartes et les commandes')) + card('film', '', 'card-film.jpg', tr('Prologue'), tr("Le film d'ouverture"))
+        + (MFProgress.inMenu('intro') ? '' : card('mode', 'intro', 'card-intro.jpg', tr('Introduction'), tr("Rejouer la leçon d'Athéna")))) + '</main></div>';   // the lesson has left the main menu
+  }
+
+  /* --- Archives: the documents of the mythologist, once their quest is done. All of them on the table, then the one that is picked --- */
+  const kept = () => Archives.all().filter((d) => d.found);
+  function archives() {
+    const K = kept(), at = K.findIndex((d) => d.id === doc), count = (l) => `<small>${l.filter((d) => d.found).length} / ${l.length}</small>`;
+    if (at < 0) {
+      const leaf = (d) => `<button type="button" class="mar is-${d.sky}" data-act="codex-doc" data-id="${d.id}" aria-label="${esc(Archives.DOCS[d.id][0]())}" title="${esc(Archives.DOCS[d.id][0]())}">${img(`assets/ui/archives/${d.id}.webp`)}</button>`;
+      const blank = (sky, trial, n) => `<span class="mar is-${sky} is-blank">${img('assets/ui/icons/skills/feather.webp')}${MFCollection.open(sky) ? `<b>${esc(Trials3D.godOf(trial))}</b>` : ''}<small>${esc(fill(n > 1 ? tr('{0} à découvrir') : tr('Un à découvrir'), n))}</small></span>`;   // one for each god, however many are missing
+      const rows = (l) => [...new Set(l.map((d) => d.trial))].map((T) => { const t = l.filter((d) => d.trial === T), n = t.filter((d) => !d.found).length; return t.filter((d) => d.found).map(leaf).join('') + (n ? blank(t[0].sky, T, n) : ''); }).join('');
+      return frame('bg-codex.jpg', tr('Archives'), '', `<main class="mfx-shelves" tabindex="0"><p>${esc(tr('Chaque quête menée à bien laisse ici ses documents.'))}</p>${FACTION_MENU_IDS.map((sky) => { const l = Archives.of(sky); return l.length ? `<section><h2>${esc(FACTIONS[sky].nom)} ${count(l)}</h2><div>${rows(l)}</div></section>` : ''; }).join('')}</main>`);
+    }
+    const turn = (d, label) => `<button type="button" class="mfm-second" data-act="codex-doc" data-id="${K[at + d] ? K[at + d].id : ''}"${K[at + d] ? '' : ' disabled'}>${esc(label)}</button>`;
+    return frame('bg-codex.jpg', tr('Archives'), '', `<main class="mfx-leaf"><div tabindex="0">${Archives.page(doc)}</div><nav class="mfx-turn">${turn(-1, tr('Précédent'))}<span>${at + 1} / ${K.length}</span>${turn(1, tr('Suivant'))}</nav></main>`);
   }
 
   /* --- Guide: one chapter at a time --- */
@@ -121,19 +137,19 @@ const CodexUI = (function () {
   }
 
   return {
-    hub: hub, guide: guide,
+    hub: hub, guide: guide, archives: archives,
     /* Answers a 'codex-' action. True: the same page has something else to show. */
     act: function (name, id, ui) {
-      if (name === 'codex-chapter') { chapter = +id; return true; }
+      if (name === 'codex-chapter') { chapter = +id; return true; } if (name === 'codex-doc') { doc = id; return true; }
       if (name === 'codex-story') openBestiaireOverlay(FACTIONS[id].lineages[0].creatureId + '@1', ui.codexPage);   // from the story of a sky, to its creatures
       else if (name === 'codex-powers') { const sky = MFDecks.cur().faction; openBestiaireOverlay(sky.slice(0, 3) + '_' + FACTIONS[sky].powers[0].id, ui.codexPage); }   // a card face down in the gallery gives way to the first one that is not
       else if (name === 'codex-lots') ui.mode = 'lots';
       return false;
     },
-    /* Left and right arrows: the next chapter. True when something changed. */
-    step: function (d) { const c = chapter + d; if (chapter < 0 || !CHAPTERS[c]) return false; chapter = c; return true; },
-    /* From a chapter to the table it was picked from. False: already there. */
-    back: function () { if (chapter < 0) return false; chapter = -1; return true; },
-    reset: () => { chapter = -1; },
+    /* Left and right arrows: the next chapter, or document. True when something changed. */
+    step: function (d) { if (doc) { const K = kept(), n = K[K.findIndex((k) => k.id === doc) + d]; if (n) doc = n.id; return !!n; } const c = chapter + d; if (chapter < 0 || !CHAPTERS[c]) return false; chapter = c; return true; },
+    /* From a chapter or a document to the table it was picked from. False: already there. */
+    back: function () { if (doc) { doc = ''; return true; } if (chapter < 0) return false; chapter = -1; return true; },
+    reset: () => { chapter = -1; doc = ''; },
   };
 })();

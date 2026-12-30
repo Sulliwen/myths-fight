@@ -60,6 +60,7 @@ const DiscordLessons = function (kit) {
     treve: () => tr('En grec, le même mot, spondai, désigne les libations et la trêve : on versait du vin pour la conclure. Au banquet, on en offrait souvent trois, et la dernière allait à Zeus Sauveur. L\'ordre des deux autres changeait d\'une cité à l\'autre.'),
     jugement: () => tr('Aux noces de Thétis, Éris lança la dispute entre Héra, Athéna et Aphrodite. Pâris dut choisir la plus belle. Il choisit Aphrodite, qui lui promettait Hélène, et ce fut la guerre de Troie. À Delphes, la frise du trésor de Siphnos montre peut-être ce jugement : les savants en discutent encore.'),
   };
+  Archives.keep('olympe', SHEET);
 
   /* --- Pictures. The emblems are painted like black figures on clay: f ink, h clay, s a line of ink, k a line of clay --- */
   const disc = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`, INK = '#1d1416', CLAY = '#E58A4E';

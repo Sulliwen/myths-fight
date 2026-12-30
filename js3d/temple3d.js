@@ -92,6 +92,7 @@ const Temple3D = (function () {
     cartouche: () => tr('Khoufou est le vrai nom de Khéops, qui est sa forme grecque. Il abrège une phrase : « Khnoum me protège ». Des papyrus racontent comment les pierres de sa pyramide arrivaient en bateau ; on cherche encore comment les dernières ont été montées.'),
     service: () => tr('Un papyrus de Karnak et les murs d\'Abydos décrivent le service du matin : la lumière, l\'encens, le sceau d\'argile, le verrou, les hymnes, les étoffes, les huiles. En sortant, on effaçait ses pas. En principe, le roi officiait ; un prêtre le remplaçait.'),
   };
+  Archives.keep('khemet', SHEET);
 
   /* --- Icons --- */
   const line = (d, w) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w || 2}" stroke-linecap="round" stroke-linejoin="round"/>`, svg = (s) => `<svg viewBox="0 0 24 24" aria-hidden="true">${s}</svg>`;

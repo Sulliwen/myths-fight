@@ -51,6 +51,7 @@ const Uppsala3D = (function () {
     enclume: () => tr('Les forgerons jugeaient la chaleur du fer à sa couleur. Dans les tombes, on trouve leurs outils : pinces, marteaux, petites enclumes en bloc. Thor possède une ceinture qui double sa force, dit l\'Edda.'),
     pre: () => tr('Lors des fêtes, on jurait devant tous, la main sur un sanglier ou une corne à la main. C\'est le heitstrenging. Les sagas racontent souvent des serments que l\'on regrette au matin.'),
   };
+  Archives.keep('asgard', SHEET);
 
   /* --- Icons --- */
   const line = (d, w) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w || 2}" stroke-linecap="round" stroke-linejoin="round"/>`, svg = (s) => `<svg viewBox="0 0 24 24" aria-hidden="true">${s}</svg>`;

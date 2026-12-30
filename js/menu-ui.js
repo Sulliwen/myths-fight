@@ -389,7 +389,7 @@ const MFMenu = (function () {
     compte: ['compte', () => AccountUI.page()],   // js3d/accounts-ui.js
     decks: ['decks', () => MFDeckUI.decks()], collection: ['collection', () => MFDeckUI.collection()], lignee: ['lignee', () => LineageUI.page()], lots: ['sortelle', () => MFDeckUI.sortelle()],   // js3d/decks-ui.js
     ways: ['facons', () => MFDeckUI.ways()], loot: ['butin', () => MFDeckUI.loot()] };   // only shown by the lesson on decks ; after a victory, see screen()
-  const VIEW_OF = { vol: () => EndUI.robbed(), guet: () => MFDeckUI.watch(), accueil: cardsHome, choix: cardsChoice, fresque: fresco, histoire: story, guide: () => CodexUI.guide(),   // js3d/codex-ui.js
+  const VIEW_OF = { vol: () => EndUI.robbed(), guet: () => MFDeckUI.watch(), accueil: cardsHome, choix: cardsChoice, fresque: fresco, histoire: story, guide: () => CodexUI.guide(), archives: () => CodexUI.archives(),   // js3d/codex-ui.js
      attente: loading, epilogue: () => EndUI.epilogue(game.world(), afterGame() === 'codex'), recompense: reward, arrivee: () => LineageUI.arrival(), reprise: comeback, athena: () => Trials3D.scene(duration(MFQuests.held(MFQuests.waiting()))) };   // js3d/trials-ui.js
   let looting = false;   // the end screen gives way to the opponent's deck
   Object.values(INNER).forEach((v) => { VIEW_OF[v[0]] = v[1]; });
@@ -405,7 +405,7 @@ const MFMenu = (function () {
     if (ui.mode === 'menu' || ui.mode === 'faction') return style() === 'fresque' ? 'fresque' : ui.mode === 'faction' ? 'choix' : 'accueil';
     if (!game) return '';
     if ((ui.mode === 'admin' && !MFAccount.admin()) || (ui.mode === 'testeur' && !MFAccount.name())) { ui.mode = 'menu'; return screen(); }
-    if (ui.mode === 'codextext') return ui.codexPage === 'guide' ? 'guide' : 'histoire';
+    if (ui.mode === 'codextext') return ui.codexPage === 'guide' || ui.codexPage === 'archives' ? ui.codexPage : 'histoire';
     if (ui.mode === 'play') return game.loading() == null ? '' : 'attente';
     if (ui.mode === 'over' && game.world().tutorial) return 'epilogue';   // the introduction cannot be lost
     return INNER[ui.mode] ? INNER[ui.mode][0] : '';
@@ -542,7 +542,7 @@ const MFMenu = (function () {
     last = ui.mode;   // a step back is never one more page on the way
   }
   function stepBack() {
-    if (game && ui.mode === 'codextext' && ui.codexPage === 'guide' && CodexUI.back()) { redraw(); return; }   // from a chapter to the cards of all of them
+    if (game && ui.mode === 'codextext' && ui.codexPage !== 'histoire' && CodexUI.back()) { redraw(); return; }   // from a chapter or a document to all of them
     if (ui.mode === 'jugement') { Judgement3D.back(); return; }
     if (LessonPlaces.of(ui.mode)) { LessonPlaces.of(ui.mode).back(); return; }   // from a lesson to the court first
     ui.rebinding = null; if (ui.mode === 'multi') Duel.leave(); if (screen() === 'compte' && AccountUI.back()) return;

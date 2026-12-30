@@ -47,6 +47,7 @@ const Naimisha3D = (function () {
     tracer: () => tr('De vieux traités de géométrie, les Shulba Sutras, tracent ces foyers avec un piquet et une corde. Rond à l\'ouest, carré à l\'est, en demi-lune au sud, et tous de la même surface.'),
     nourrir: () => tr('On versait le beurre fondu dans le feu avec des cuillères de bois : une petite pour puiser, une longue pour verser. Le roi qui rendit Agni malade s\'appelle Shvetaki. Toutes les versions du Mahabharata ne le connaissent pas.'),
   };
+  Archives.keep('svarga', SHEET);
 
   /* --- Icons --- */
   const line = (d, w) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w || 2}" stroke-linecap="round" stroke-linejoin="round"/>`, svg = (s) => `<svg viewBox="0 0 24 24" aria-hidden="true">${s}</svg>`;

@@ -1,10 +1,22 @@
 /* Codex (js3d/codex-ui.js): first page and guide ; the sheet and the numbers also serve the 3D gallery (gallery.css). Sizes are in --u, as in menus.css ; the cards are those of decks.css. */
 
-/* First page: one row of cards, all of one size */
-.is-codex .mfx-hub { --k: calc(var(--u) * .84); gap: calc(var(--k) * 34); }
-.is-codex .mfx-hub:has(.mfm-big:nth-child(7)) { --k: calc(var(--u) * .71); } .is-codex .mfx-hub:has(.mfm-big:nth-child(7)) .mfm-big { min-width: 0; }
-.mfx-hub .mfm-big { width: calc(var(--k) * 268); height: calc(var(--k) * 402); } .mfx-hub .mfm-big b { font-size: calc(var(--k) * 38); } .mfx-hub .mfm-big small { font-size: max(12px, calc(var(--k) * 18)); text-wrap: balance; }
-.mfx-hub .mfm-big:nth-child(3) { transform: translateY(calc(var(--k) * -8)) rotate(.8deg); } .mfx-hub .mfm-big:nth-child(4) { transform: translateY(calc(var(--k) * -20)) rotate(-1deg); } .mfx-hub .mfm-big:nth-child(5) { transform: translateY(calc(var(--k) * -8)) rotate(1deg); } .mfx-hub .mfm-big:nth-child(6) { transform: rotate(3deg); }
+/* First page: two shelves of four cards, all of one size. --w: width of a card */
+.mfx-hub { --w: calc(var(--u) * 214); display: flex; flex-direction: column; justify-content: center; gap: calc(var(--u) * 26); } .mfx-hub section { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 14); }
+.mfx-hub h2, .mfx-shelves h2 { display: flex; align-items: center; gap: .7em; font: 400 max(16px, calc(var(--u) * 27))/1.1 var(--title); color: #F3DDB4; } .mfx-hub h2 { width: calc(var(--w) * 4 + var(--u) * 180); } .mfx-hub h2::before, .mfx-hub h2::after, .mfx-shelves h2::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(232, 178, 74, .75), rgba(232, 178, 74, 0)); } .mfx-hub h2::before { transform: scaleX(-1); }
+.mfx-hub section > div { display: flex; justify-content: center; gap: calc(var(--u) * 60); }
+.mfx-hub .mfm-big { width: var(--w); height: calc(var(--w) * 1.5); min-width: 0; transform: none; } .mfx-hub .mfm-card { padding: calc(var(--w) * .055) calc(var(--w) * .055) calc(var(--w) * .04); } .mfx-hub .mfm-big b { font-size: calc(var(--w) * .135); } .mfx-hub .mfm-big small { display: block; min-height: 2.4em; margin-bottom: 0; font-size: max(12px, calc(var(--w) * .074)); line-height: 1.2; text-wrap: balance; }
+@media (hover: hover) { .mfx-hub .mfm-big:hover .mfm-card { transform: translateY(calc(var(--u) * -9)); } }
+
+/* Archives: the documents of each people, on its own paper ; those still to find are blank */
+.mfx-shelves { overflow-y: auto; display: flex; flex-direction: column; gap: calc(var(--u) * 26); padding: 4px calc(var(--u) * 14) 20px 4px; scrollbar-width: thin; scrollbar-color: #8A6A55 transparent; } .mfx-shelves > * { flex: none; } .mfx-shelves > p { font-size: max(15px, calc(var(--u) * 24)); }
+.mfx-shelves h2 small { font: 700 max(14px, calc(var(--u) * 21))/1 'Alegreya Sans', sans-serif; font-variant-numeric: tabular-nums; } .mfx-shelves section > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(98px, calc(var(--u) * 158)), 1fr)); gap: max(10px, calc(var(--u) * 18)); margin-top: calc(var(--u) * 14); }
+.mfx-shelves .mar { height: max(104px, calc(var(--u) * 160)); min-width: 0; padding: max(9px, calc(var(--u) * 14)); border: 0; align-items: center; justify-content: center; font: inherit; transition: transform .2s; } .mfx-shelves .mar.is-olympe { padding-block: 22px; } .mfx-shelves .mar.is-svarga { padding-block: 20px; } .mfx-shelves button.mar { cursor: pointer; }
+.mfx-shelves .mar img { width: 100%; height: 100%; min-height: 0; max-height: none; object-fit: cover; object-position: 50% 30%; } .mfx-shelves .mar.is-blank { filter: none; opacity: .64; gap: 4px; text-align: center; } .mfx-shelves .is-blank img { width: 38%; height: 38%; object-fit: contain; mix-blend-mode: normal; } .mfx-shelves .is-blank b { font: 400 max(16px, calc(var(--u) * 26))/1 var(--title); } .mfx-shelves .is-blank small { font-size: max(12.5px, calc(var(--u) * 17)); line-height: 1; }
+@media (hover: hover) { .mfx-shelves button.mar:hover { transform: translateY(-5px); } } .mfx-shelves button.mar:focus-visible { outline: 3px solid #FFC861; outline-offset: 3px; }
+/* The chosen document: large, with its note beside it */
+.mfx-leaf { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: calc(var(--u) * 20); } .mfx-leaf > div { width: 100%; min-height: 0; overflow-y: auto; padding: 6px; scrollbar-width: thin; scrollbar-color: #8A6A55 transparent; } .mfx-leaf .mfx-turn { flex: none; }
+.mfx-leaf .mar { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: 1fr auto auto 1fr; column-gap: calc(var(--u) * 48); padding: calc(var(--u) * 48) calc(var(--u) * 56); font-size: max(16px, calc(var(--u) * 28)); line-height: 1.4; } .mfx-leaf .mar figure { grid-row: 1 / 5; grid-column: 1; align-content: center; } .mfx-leaf .mar-mark { grid-column: 2; grid-row: 2; } .mfx-leaf .mar > p { grid-column: 2; grid-row: 3; text-wrap: pretty; }
+.mfx-leaf .mar figure img { max-height: calc(var(--u) * 470); }
 
 /* Cards laid on a table: the chapters of the guide */
 .mfx-table-top { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 18); }
@@ -61,7 +73,8 @@
 /* Phone held sideways */
 @media (max-height: 540px) and (min-aspect-ratio: 4/5) {
   .is-guide .mfm-page { padding: 8px 0 10px; } .is-guide .mfm-page > main { margin-top: 8px; }
-  .is-codex .mfx-hub { --k: min(calc(100vw / 1860), calc(100vh / 560)); gap: calc(var(--k) * 28); } .is-codex .mfx-hub:has(.mfm-big:nth-child(7)) { --k: min(calc(100vw / 2160), calc(100vh / 560)); } .is-codex .mfm-head { min-height: 0; } .mfx-hub .mfm-big b { font-size: max(14px, calc(var(--k) * 40)); }
+  .mfx-hub { --w: min(calc((100vw - 48px - 86px) / 8), calc((100vh - 110px) / 1.5)); flex-direction: row; gap: 18px; } .mfx-hub section { justify-content: center; gap: 8px; } .mfx-hub h2 { width: 100%; font-size: 15px; } .mfx-hub section > div { gap: 8px; } .is-codex .mfm-head { min-height: 0; } .mfx-hub .mfm-big { height: calc(var(--w) * 1.75); } .mfx-hub .mfm-big b { font-size: max(12.5px, calc(var(--w) * .15)); white-space: nowrap; } .mfx-hub .mfm-big small { display: none; }
+  .is-archives .mfm-page { padding: 8px 0 10px; } .is-archives .mfm-page > main { margin-top: 6px; } .mfx-leaf { gap: 6px; } .mfx-leaf .mar { padding: 16px 24px; column-gap: 20px; font-size: 15px; line-height: 1.3; } .mfx-leaf .mar.is-olympe { padding-block: 28px; } .mfx-leaf .mar figure img { max-height: 46vh; } .mfx-leaf .mar-mark { --s: 34px; }
   .mfx-table-top { justify-content: safe center; overflow-y: auto; gap: 8px; } .mfx-lay { --w: 88px !important; gap: 8px 12px; width: 100% !important; padding: 6px 0; } .mfx-lay .mfd-card { padding: 7px; border-radius: 8px; } .mfx-lay .mfd-card > b.is-long { font-size: 12px; } .mfx-lay .mfd-pic i { font-size: 18px; }
   .mfx-face { gap: 14px; } .mfx-face article.mfd-card { width: 134px; height: 201px; padding: 10px 10px 14px; border-radius: 12px; } .mfx-face article .mfd-pic i { font-size: 26px; left: 9px; top: 9px; }
   .mfx-sheet { gap: 9px; padding: 12px 16px; }
@@ -70,8 +83,8 @@
 /* Phone held upright */
 @media (max-aspect-ratio: 4/5) {
   .mfm-head:has(.mfm-gods) { flex-wrap: wrap; gap: 6px 12px; } .mfm-head .mfm-gods { order: 3; width: 100%; }
-  .is-codex .mfx-hub:has(.mfm-big:nth-child(7)) { --k: min(calc(100vw / 620), calc(100vh / 1840)); } .is-codex .mfx-hub:not(:has(.mfm-big:nth-child(7))) { --k: min(calc(100vw / 620), calc(100vh / 1440)); }
-  .is-codex .mfx-hub { flex-flow: row wrap; align-content: center; gap: calc(var(--k) * 26) calc(var(--k) * 34) !important; } .mfx-hub .mfm-big { width: calc(var(--k) * 256); height: calc(var(--k) * 366); } .mfx-hub .mfm-big:nth-child(n) { transform: rotate(-1.5deg); } .mfx-hub .mfm-big:nth-child(2n) { transform: rotate(1.5deg); } .mfx-hub .mfm-big small { display: block; }
+  .mfx-hub { --w: min(22.4vw, calc((100vh - 190px) / 3.7)); gap: 26px; } .mfx-hub section { gap: 10px; } .mfx-hub h2 { width: 100%; font-size: 19px; } .mfx-hub section > div { width: 100%; justify-content: center; gap: 6px; } .mfx-hub .mfm-big { height: calc(var(--w) * 1.85); } .mfx-hub .mfm-big b { font-size: max(12.5px, calc(var(--w) * .15)); white-space: nowrap; } .mfx-hub .mfm-big small { display: none; }
+  .mfx-shelves { gap: 20px; } .mfx-leaf .mar { display: flex; padding: 20px 20px 24px; font-size: 16.5px; } .mfx-leaf .mar.is-olympe { padding-block: 32px; } .mfx-leaf .mar.is-svarga { padding-inline: 34px; } .mfx-leaf .mar figure img { max-height: 40vh; } .mfx-leaf .mfx-turn { width: 100%; }
   .mfx-table-top { justify-content: flex-start; overflow-y: auto; gap: 12px; } .mfx-lay { --w: 27.5vw !important; gap: 12px 10px; width: 100% !important; padding: 8px 0; } .mfx-lay .mfd-card { padding: 9px; border-radius: 10px; } .mfx-lay .mfd-card > b.is-long { font-size: 14px; } .mfx-lay .mfd-pic i { font-size: 22px; left: 8px; top: 8px; }
   .mfx-guide { display: flex; flex-direction: column; gap: 14px; overflow-y: auto; } .mfx-guide > * { flex: none; }
   .mfx-face { gap: 20px; padding: 6px 4px 14px; } .mfx-face article.mfd-card { width: 196px; height: 294px; padding: 14px 14px 21px; border-radius: 16px; } .mfx-face article .mfd-pic i { font-size: 34px; left: 12px; top: 12px; } .mfx-face article > b.is-long { font-size: 18px; }

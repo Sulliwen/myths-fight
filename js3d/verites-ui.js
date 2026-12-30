@@ -51,6 +51,7 @@ const VeritesUI = (function () {
   const BRINGS = { balance: () => fill(tr('Sa Pesée s\'éteint au bout de {0} secondes, au lieu de {1}.'), FEATS.serments.short, trialsOf(SKY).find((D) => D.id === QUESTS[QUEST].trial).last) };
   /* The note of the mythologist (js3d/archives.js). Sources: docs/20. */
   const SHEET = { balance: () => tr('Dans le Livre des morts, le mort jure qu\'il n\'a pas faussé l\'aiguille de la balance. Cette aiguille pendait sous le fléau, le long d\'un fil à plomb. Mal fixée, le fléau paraît droit, et ne l\'est pas.') };
+  Archives.keep('khemet', SHEET);
   const line = (d, w) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w || 2}" stroke-linecap="round" stroke-linejoin="round"/>`, svg = (s) => `<svg viewBox="0 0 24 24" aria-hidden="true">${s}</svg>`;
   const ICON = { balance: line('M12 4v16M8 20h8M4 7h16M4 7l-2.500 6h5zM20 7l-2.500 6h5zM2 13a2.500 2.500 0 0 0 5 0M17 13a2.500 2.500 0 0 0 5 0'), clear: line('M4 9h11a5 5 0 0 1 0 10H8M8 5L4 9l4 4', 2.4), again: line('M19.500 12a7.500 7.500 0 1 1-2.300-5.400M19.500 3v4.500H15', 2.4), letter: line('M3 11h18c0 5-4 8-9 8s-9-3-9-8zM8 19.500h8M7.500 14.500h2M12 14.500h1M15.500 14.500h1M9 7c-1-1.500 1-2.500 0-4M14 7c-1-1.500 1-2.500 0-4'), eye: line('M2 12c4-7 16-7 20 0-4 7-16 7-20 0zM12 9a3 3 0 1 0 .1 0z'), lock: line('M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3'), done: line('M4 13l5 5L20 6', 3) };
 
