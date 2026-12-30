@@ -2418,6 +2418,7 @@ function damage(world, target, amount, attack, attacker) {
   if (boonHolds(world, target, attack)) return true;   // Brahma: as if parried
   if ((target.creatureId || target.kind === 'sanctuaire') && world.players && world.players[target.side].guard) amount *= world.players[target.side].guard;   // Athena, chosen in the Judgement
   if (world.feat) { amount *= featHurt(world, target, attacker); if (!(amount > 0)) return true; }   // the challenge of a god (js/feats.js)
+  if (!attacker && target.creatureId && fullGame(world)) amount *= 1 - (FACTIONS[ownerOf(world, target).faction].specialty.amulet || 0);   // no attacker = a divine power ; the amulets of Khemet (docs/05)
   if (target.ward) amount *= target.ward;   // a Sanctuary besieged by two rivals at once (js/war.js)
   if (target.bears) amount *= target.bears;   // the bearer of the oar: Hermes protects travellers (js/oar.js)
   if (attacker && attacker.creatureId) { const arms = armedBy(world, attacker); amount *= furyMight(world, attacker.side) * (arms ? arms.might : 1) * (world.players[attacker.side].might || 1); }   // Sekhmet, Durga, Athena (js/judgement.js)

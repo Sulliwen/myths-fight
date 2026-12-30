@@ -1273,7 +1273,7 @@ const FACTIONS = {
   },
   khemet: {
     nom: 'Khemet', accent: '#ffd166', banner: '#7fe3d4', sanctuaire: 'Grande Pyramide', locked: false,
-    specialty: { nom: "Peuple bâtisseur", desc: "Ses demeures et ses tours ont {0} % de vie en plus. Elles se réparent {1} % plus vite, pour {2} % d'or en moins.", solid: 0.2, mend: 0.5 },   // docs/05, « à équilibrer »
+    specialty: { nom: "Peuple bâtisseur", desc: "Ses demeures et ses tours ont {0} % de vie en plus. Elles se réparent {1} % plus vite, pour {2} % d'or en moins. Les amulettes de ses créatures retirent {3} % des dégâts des pouvoirs divins.", solid: 0.2, mend: 0.5, amulet: 0.25 },   // docs/05, « à équilibrer »
     // Pouvoirs à BASCULE (mode:'toggle') : auras non ciblées à drain de Faveur continu (voir docs/04).
     // Protection de Rê = analogue de la Foudre (premier pouvoir du panthéon) ;
     // Bouclier d'Osiris = analogue de la Colère de Poséidon (slot 1, débloqué à l'or).
@@ -1680,7 +1680,7 @@ function demeureParams(cid, rank) {
 function priceOf(id) { const d = BUILDING_DEFS[id]; return Math.round(tuned(d.type === 'tower' ? 'tower' : 'home', id, 1, { cost: d.cost }).cost); }
 
 /* The specialty of a people, in one sentence (docs/05). */
-function specialtyText(faction) { const s = FACTIONS[faction].specialty; return tr(s.desc).replace('{0}', Math.round(100 * (s.evolve || s.solid || s.zeal || s.brawn || 0))).replace('{1}', Math.round(100 * (s.mend || 0))).replace('{2}', Math.round(100 * (1 - 1 / (1 + (s.mend || 0))))); }
+function specialtyText(faction) { const s = FACTIONS[faction].specialty; return tr(s.desc).replace('{0}', Math.round(100 * (s.evolve || s.solid || s.zeal || s.brawn || 0))).replace('{1}', Math.round(100 * (s.mend || 0))).replace('{2}', Math.round(100 * (1 - 1 / (1 + (s.mend || 0))))).replace('{3}', Math.round(100 * (s.amulet || 0))); }
 
 /* Stats d'une TOUR à un rang donné, améliorations comprises (docs/04 §2). */
 function towerScale(rank) { return 1 + CFG.tower.scaleStep * (rankNum(rank) - 1); }
