@@ -1114,7 +1114,7 @@ function syncScene(world, t, dt) {
     o.group.visible = !Fog3D.hides(b);
     if (o.group.visible) selectables.push(o.group);
   }
-  for (const [id, o] of B3) if (!seenB.has(id) && !Harmony3D.holds(id)) { scene.remove(o.group); B3.delete(id); }
+  for (const [id, o] of B3) if (!seenB.has(id) && !Harmony3D.holds(id)) { if (typeof Knell3D === 'undefined' || !Knell3D.fall(o)) scene.remove(o.group); B3.delete(id); }   // during the knell, it collapses
   // projectiles (flèches / rochers) — arc + orientation purement RENDU (la sim vole à plat)
   syncPool(P3, world.projectiles, buildProjectile, (o, pr) => updateProjectile(o, pr, dt), o => {
     if (!o.group.visible) { if (o.shot) Shots3D.free(o); return; }
@@ -1234,12 +1234,13 @@ function viewCorners() {
     return { x: o.x + d.x / h * far, z: o.z + d.z / h * far };
   });
 }
-function renderScene() {
+function renderScene(dt) {
   const sh = FX.shake * 0.05;
   camera.position.set(_camBase.x + (fxr() - 0.5) * sh, _camBase.y + (fxr() - 0.5) * sh, _camBase.z + (fxr() - 0.5) * sh);
   camera.lookAt(_camTarget);
   sunLight.target.position.set(0, 0, 0);
-  renderer.render(stage, camera);
+  const back = typeof Knell3D !== 'undefined' && Knell3D.light(dt || 0);
+  renderer.render(stage, camera); if (back) back();
 }
 
 /* --- Raycast (sélection bâtiment / cible du sort) --- */

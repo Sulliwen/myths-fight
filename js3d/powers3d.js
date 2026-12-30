@@ -20,6 +20,9 @@ const makePowers3D = (from) => {
     ball: () => new THREE.IcosahedronBufferGeometry(1, 1), cone: () => new THREE.ConeBufferGeometry(1, 1, 6), leaf: () => new THREE.ConeBufferGeometry(1, 1, 3),
     cyl: () => new THREE.CylinderBufferGeometry(1, 1, 1, 8), rod: () => new THREE.CylinderBufferGeometry(1, 1, 1, 5),
     shaft: () => new THREE.CylinderBufferGeometry(0.3, 1, 1, 14, 1, true),   // light falling from a small source, wide at the foot
+    beam: () => new THREE.CylinderBufferGeometry(0.45, 1, 1, 24, 1, true),   // the same light with soft edges, lost in the sky
+    haze: () => new THREE.PlaneBufferGeometry(2, 2).rotateX(-Math.PI / 2),   // soft glow, flat
+    shard: () => { const p = [-0.5, 0, -0.22, 0.5, 0.2, 0.34, 0.5, 0, 0.24, -0.5, -0.18, -0.36], v = [], g = new THREE.BufferGeometry(); for (let i = 1; i < 5; i++) for (const j of [0, i, i + 1]) v.push(p[j * 2], 0, p[j * 2 + 1]); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return g; },   // splinter of a split in the ground
     dome: () => new THREE.SphereBufferGeometry(1, 28, 9, 0, Math.PI * 2, 0, Math.PI / 2),
     disc: () => new THREE.CircleBufferGeometry(1, 40).rotateX(-Math.PI / 2),
     ring: () => {   // the inner edge is moved per instance (aFx.y), so that the band keeps its width at any radius
@@ -28,6 +31,7 @@ const makePowers3D = (from) => {
       g.setAttribute('aInner', new THREE.BufferAttribute(a, 1)); return g;
     },
   };
+  GEO.wave = GEO.wave || (() => { const g = new THREE.RingBufferGeometry(0.5, 1, 128).rotateX(-Math.PI / 2), p = g.attributes.position, a = new Float32Array(p.count); for (let i = 0; i < p.count; i++) a[i] = Math.hypot(p.getX(i), p.getZ(i)) < 0.75 ? 1 : 0; g.setAttribute('aInner', new THREE.BufferAttribute(a, 1)); return g; });   // ring with soft edges
   const LAYER = { disc: 1, ring: 2 };
   const batches = {}, colors = {}, _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
   const root = new THREE.Group(), stack = [new THREE.Matrix4()]; let depth = 0;
@@ -37,12 +41,19 @@ const makePowers3D = (from) => {
     if (pass === 'lit' || pass === 'soft') return new THREE.MeshPhongMaterial({ side: THREE.DoubleSide, flatShading: true, shininess: 12, specular: 0x222222 });
     if (pass === 'glow') return new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
     const m = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false, fog: pass !== 'add', blending: pass === 'add' ? THREE.AdditiveBlending : THREE.NormalBlending });
-    const ring = geo === 'ring', dome = geo === 'dome';   // dome: a veil, clear in the middle and denser on its outline
+    const ring = geo === 'ring' || geo === 'wave', dome = geo === 'dome';   // dome: a veil, clear in the middle and denser on its outline
     m.onBeforeCompile = s => {
       s.vertexShader = 'attribute vec2 aFx;\nvarying float vOp;\n' + (ring ? 'attribute float aInner;\n' : '') + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvOp = aFx.x;' + (ring ? '\ntransformed.xz *= mix(1.0, 2.0 * aFx.y, aInner);' : dome ? '\nvec3 dS = vec3(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz));\nvec3 dN = normalize(mat3(modelViewMatrix) * mat3(instanceMatrix) * (normal / dS)), dV = normalize(-(modelViewMatrix * instanceMatrix * vec4(position, 1.0)).xyz);\nvOp *= 0.12 + 0.88 * pow(1.0 - abs(dot(dN, dV)), 2.0);' : ''));
       s.fragmentShader = 'varying float vOp;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vOp;');
     };
-    m.customProgramCacheKey = () => 'mfpower' + (ring ? 'ring' : dome ? 'dome' : '');
+    if (geo === 'wave' || geo === 'haze' || geo === 'beam') {   // soft edges
+      const first = m.onBeforeCompile; m.onBeforeCompile = s => {
+        first(s); s.vertexShader = 'varying vec4 vSoft;\n' + s.vertexShader.replace('vOp = aFx.x;', 'vOp = aFx.x;\n' + (geo === 'wave' ? 'vSoft = vec4(aInner);' : geo === 'haze' ? 'vSoft = vec4(position.xz, 0.0, 0.0);'
+          : 'vec3 bS = vec3(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz)); vec3 bN = normalize(mat3(modelViewMatrix) * mat3(instanceMatrix) * (normal / bS)), bV = normalize((modelViewMatrix * instanceMatrix * vec4(position, 1.0)).xyz); vSoft = vec4(bN.x, bN.y, position.y, length(cross(bN, bV)));'));
+        s.fragmentShader = 'varying vec4 vSoft;\n' + s.fragmentShader.replace('diffuseColor.a *= vOp;', 'diffuseColor.a *= vOp * ' + (geo === 'wave' ? '4.0 * vSoft.x * (1.0 - vSoft.x);' : geo === 'haze' ? 'pow(max(0.0, 1.0 - dot(vSoft.xy, vSoft.xy)), 2.0);' : 'pow(max(0.0, 1.0 - vSoft.w * vSoft.w), 0.9) * (1.0 - smoothstep(-0.1, 0.5, vSoft.z));'));
+      };
+    }
+    m.customProgramCacheKey = () => 'mfpower' + (geo === 'wave' || geo === 'haze' || geo === 'beam' ? geo : ring ? 'ring' : dome ? 'dome' : '');
     return m;
   }
   /* --- modelled props (assets/models/<pantheon>/powers, sources/pouvoirs): vertex colours, one pass per kind of matter ---
@@ -153,6 +164,8 @@ const makePowers3D = (from) => {
 
   /* --- shapes built from the pool --- */
   const disc = (x, z, r, c, o, pass, y) => { if (r > 0.02) put('disc', c, Math.min(o, 0.98), pass || 'fade', x, y == null ? 0.1 : y, z, r, 1, r); };
+  const wave = (x, z, r, w, c, o, y) => { if (r <= 0.02) return; _m.makeScale(r, 1, r).setPosition(x, y == null ? 0.2 : y, z); emit('wave', c, Math.min(o, 0.98), 'add', Math.max(0, r - w) / r); };
+  const haze = (x, z, r, c, o, y, rz, ry) => { if (r > 0.02) put('haze', c, Math.min(o, 0.98), 'add', x, y == null ? 0.16 : y, z, r, 1, rz || r, 0, ry || 0, 0); };   // glow on the ground
   const ring = (x, z, r, w, c, o, pass, y) => { if (r <= 0.02) return; _m.makeScale(r, 1, r).setPosition(x, y == null ? 0.13 : y, z); emit('ring', c, Math.min(o, 0.98), pass || 'fade', Math.max(0, r - w) / r); };
   const between = (geo, ax, ay, az, bx, by, bz, w, c, o, pass) => {   // shape stretched from a to b, w = its radius
     _b.set(bx - ax, by - ay, bz - az); const L = _b.length() || 1e-4; _q.setFromUnitVectors(UP, _b.multiplyScalar(1 / L));
@@ -160,8 +173,10 @@ const makePowers3D = (from) => {
   };
   const seg = (...a) => between('rod', ...a);
   const shaft = (ax, ay, az, bx, by, bz, w, c, o, pass) => between('shaft', bx, by, bz, ax, ay, az, w, c, o, pass);   // from the source a to the foot b, w = radius at the foot
+  const beam = (x, z, w, c, o, h) => between('beam', x, 0.05, z, x, h || 30, z, w, c, o, 'add');
+  const eye = new THREE.Vector3();   // the camera, seen from this road (a side road is turned: roads3d.js)
   const facing = (geo, x, y, z, r, c, o, pass, inner) => {   // disc or ring turned towards the camera
-    _q.setFromUnitVectors(UP, _b.set(camera.position.x - x, camera.position.y - y, camera.position.z - z).normalize()); _m.compose(_p.set(x, y, z), _q, _s.set(r, r, r)); emit(geo, c, Math.min(o, 0.98), pass, inner || 0);
+    _q.setFromUnitVectors(UP, _b.set(eye.x - x, eye.y - y, eye.z - z).normalize()); _m.compose(_p.set(x, y, z), _q, _s.set(r, r, r)); emit(geo, c, Math.min(o, 0.98), pass, inner || 0);
   };
   /* jagged bolt: coloured halo and white core, new shape 15 times a second */
   const bolt = (ax, ay, az, bx, by, bz, seed, w, c, amp, n) => {
@@ -1074,6 +1089,7 @@ const makePowers3D = (from) => {
     if (root.parent !== scene) { scene.add(root); if (!from) for (const l of lamps) scene.add(l); }
     if (world !== W) { reset(); W = world; }
     if (MFUI.mode === 'pause') dt = 0;   // the game loop keeps handing time to the scene during the pause
+    eye.copy(camera.position); if (roadMatrix) { const m = roadMatrix.elements, x = eye.x - m[12], z = eye.z - m[14]; eye.set(x * m[0] + z * m[2], eye.y, x * m[8] + z * m[10]); }   // turned about the vertical only
     T += dt; uT.value = T; lit = 0; depth = 0; for (const l of lamps) l.intensity = 0;
     byId.clear(); for (const u of world.units) byId.set(u.id, u);
     const list = world.powers.concat(wavesAsPowers(world)); for (const v of views.values()) v.here = false;
@@ -1090,12 +1106,13 @@ const makePowers3D = (from) => {
       while (v.ev.length && v.ev[0].t > 2.2) { const e = v.ev.shift(); if (F.drop) F.drop(v, e); }
     }
     syncSpectral(world, dt); syncZeus(world, dt); syncKhemet(dt); if (api.aim) drawAim(api.aim);
-    if (api.scenery) { shapes.T = T; api.scenery(shapes, dt); }
+    shapes.T = T; if (api.scenery) api.scenery(shapes, dt);
     if (typeof Harmony3D !== 'undefined') Harmony3D.scene(shapes, dt);
+    if (typeof Knell3D !== 'undefined') Knell3D.scene(shapes, dt);
     flushTints(dt); flush();
   }
   /* The same shapes for the challenges of the gods (js3d/feats3d.js), which draw their own things every frame through `scenery`. */
-  const shapes = { T: 0, put, prop, disc, ring, seg, facing, sparks, lamp, shaft, enter, leave, where, tint, cl, out, rnd, arms: ARMS };
+  const shapes = { T: 0, bolt, wave, haze, beam, put, prop, disc, ring, seg, facing, sparks, lamp, shaft, enter, leave, where, tint, cl, out, rnd, arms: ARMS };
   const api = { shared: { GEO: GEO, PROPS: PROPS, BEASTS: BEASTS, uT: uT }, scenery: null, aim: null, props: props, beast: beast, sync: sync, clear: reset, strike: strike, stats: () => { let n = 0, calls = 0; for (const k in batches) { const c = batches[k].mesh.count; n += c; if (c) calls++; } return { shapes: n, calls: calls, views: views.size }; } };
   return api;
 };

@@ -358,7 +358,17 @@ const CFG = {
   dwelling: { hp: 800, perRank: 60, short: 320 }, stone: { 1: 1, 2: 1.3, 3: 1.6, 4: 2.1, 5: 2.7, 6: 3.5, 7: 4.5 },
   // Twilight of the gods (docs/01), so that every game ends. From `start` seconds on, for each minute: the powers and the towers hurt creatures less
   // (fade, never under floor), and the creatures hurt buildings and Sanctuaries more (crack). « à équilibrer »
-  twilight: { start: 1500, fade: 0.08, floor: 0.2, crack: 0.15 },
+  twilight: { start: 1200, fade: 0.08, floor: 0.2, crack: 0.15 },
+  // The knell of the gods (docs/01 « Le Glas des dieux »): from `start` seconds on, a bell every `every` seconds opens a phase, four in all. Everything loses life all the time ; each phase strikes one kind hardest.
+  // Per second, in each phase: `flat` points, plus `share` of the whole life. The flat part is what makes the sturdiest last longer. shelter: share off the harm to a Sanctuary for `each` of its buildings still standing, `most` at most ; sturdier walls shelter it longer. « à équilibrer »
+  knell: { start: 1500, every: 15, tick: 0.5,
+    stone: { flat: [25, 20, 20, 20], share: [0.015, 0.015, 0.05, 0.2] },
+    flesh: { flat: [0, 8, 8, 8], share: [0.005, 0.03, 0.02, 0.2] },
+    temple: { flat: [0, 0, 0, 0], share: [0.004, 0.008, 0.02, 0.06] }, shelter: { each: 0.06, most: 0.6 } },
+  // The forge of the gods (docs/02): at any time, gold buys levels (statUpgrade.step each) for the creatures of one dwelling, on top of the points of the deck.
+  // Price: `cost`, plus `more` for each level already bought in this characteristic. No end to life and attack ; `max`: beyond it, the gestures of the creatures could not follow. « à équilibrer »
+  forge: { stats: ['hp', 'dmg', 'atkSpeed', 'speed'], cost: 60, more: 40, max: { atkSpeed: 5, speed: 5 } },
+  siegeLoot: 0.25,   // share of the gold put into a building that goes to those who bring it down (docs/02) « à équilibrer »
   // Harmony of the spheres (docs/01): the sounding object a god dropped, in two fragments. Where one breaks, a sphere of sound sweeps the enemy creatures away, whatever their rank.
   // at: shares of the health of the Sanctuary at which a fragment kept there breaks ; wake: seconds before a fragment that was moved can break ; charge: it tinkles before the sphere leaves ;
   // radius: of the sphere, sim units ; spread: seconds to reach it. « à équilibrer »
@@ -638,12 +648,13 @@ const AI_LEVELS = {
     nom: 'Divine', desc: 'Difficulté maximale (100 %) : build soutenu, 1 Légendaire, sorts agressifs.',
     randomFoe: true, difficulty: 1.0, evolve: 7, sanctuary: true, repairs: true, points: 1,
     cast: true, castMin: 4, castWait: 1.5, castPad: 4.0, rhythm: 0.85,
-    waves: { per: 2, stagger: 15, guard: 40, think: 0.25, until: 2400 },
+    waves: { per: 2, stagger: 15, guard: 40, think: 0.25 },
     deck: { lines: [[4, 3, 4, 2, 2, 1, 1], [3, 2, 2, 2, 1], [2, 1, 2, 2], [1, 1]], tower: [3], ranks: 3, powers: 6, artefacts: 1, influence: [2, 2] },
   },
 };
 const AI_TOWERS_PRESSED = 2;   // tours qu'une IA débordée pose avant toute autre carte. « à équilibrer »
 const AI_REPAIR = { from: 0.6, temple: 0.5, start: 80, stop: 20 };   // an AI repairs one building at a time: below this share of its life, once she has `start` gold ; she stops under `stop`. « à équilibrer »
+const AI_FORGE = { keep: 700, each: 3 };   // the Divine AI buys at the forge only what she has above `keep` gold (the price of a rank VII), `each` levels at a time. « à équilibrer »
 const AI_CARD_RESERVE = 100;   // or qu'une IA avec cartes garde après une carte payée. « à équilibrer »
 const AI_LEVEL_IDS = Object.keys(AI_LEVELS);
 const AI_LEVEL_ICONS = { debutant: 'skills/kneel', mortelle: 'creatures', mythique: 'trial' };   // a mortal, a creature, a god (paintIcon)
@@ -3281,6 +3292,7 @@ const Sound = (function () {
     death_human: 3, death_beast: 3, death_monster: 3, death_flyer: 3,   // morts d'unité
     ui_select: 1, ui_error: 1, ui_build: 2, ui_upgrade: 1, spawn: 3,
     evolve_mortel: 1, evolve_surnaturel: 1, evolve_divin: 1,            // évolution de rang, par palier atteint : cf. evolveBank
+    glas_1: 1, glas_2: 1, glas_3: 1, glas_4: 1,                         // les quatre coups du Glas des dieux : cf. Sound.knell
     codex_reveal: 1,                                                    // « Codex » apparaît au menu : cf. Sound.appear
     bld_destroy: 3, sanct_destroy: 3, win: 1, lose: 1,
     // Pouvoirs divins et capacités (2026-12-24, prises choisies par le concepteur) : cf. POWER_SFX et ABILITY_SFX
@@ -3592,6 +3604,8 @@ const Sound = (function () {
   const DELPHI_THEME = { src: 'assets/audio/delphes-1.mp3', chain: [{ src: 'assets/audio/delphes-2.mp3' }] };
   // Uppsala (js3d/uppsala3d.js): two takes of its theme too, `vol` brings them to the loudness of the temple.
   const UPPSALA_THEME = { src: 'assets/audio/uppsala-1.mp3', vol: 0.93, chain: [{ src: 'assets/audio/uppsala-2.mp3', vol: 0.9 }] };
+  // The knell of the gods (docs/01): the last minute of a game, for every people.
+  const KNELL_THEME = { src: 'assets/audio/glas.mp3' };
   // Variantes de thème par faction, choisies en jeu (menu pause). Index 0 = thème par défaut.
   // Une faction absente d'ici garde son repli procédural (TRACKS).
   // `skip` : secondes presque muettes au début du fichier, sautées quand la partie commence (pas quand la liste reboucle).
@@ -3632,6 +3646,7 @@ const Sound = (function () {
     if (name === 'temple') return TEMPLE_THEME;
     if (name === 'delphes') return DELPHI_THEME;
     if (name === 'uppsala') return UPPSALA_THEME;
+    if (name === 'glas') return KNELL_THEME;
     return FACTION_THEMES[name] ? FACTION_THEMES[name][themeIdx(name)] : null;
   }
   // Liste de lecture d'une piste : [{ src, vol }]. Une seule entrée = boucle simple ; plusieurs = enchaînement
@@ -3742,6 +3757,7 @@ const Sound = (function () {
     if (mode === 'menu' || mode === 'faction' || mode === 'multi' || mode === 'options' || mode === 'keybinds' || mode === 'codex' || mode === 'codextext' || mode === 'defis' || mode === 'sandbox' || mode === 'profil' || mode === 'empyree' || mode === 'amis' || mode === 'compte' || mode === 'admin' || mode === 'naimisha') want = 'menu';
     else if (mode === 'decks' || mode === 'collection' || mode === 'lignee' || mode === 'lots' || mode === 'ways' || mode === 'loot') want = 'decks';
     else if (mode === 'temple' || mode === 'delphes' || mode === 'uppsala') want = mode; else if (mode === 'jugement') want = 'delphes';
+    else if (mode === 'glas') want = 'glas';
     else if (mode === 'pronaia') want = 'delphes';
     else if (mode === 'verites') want = 'temple';
     else if (mode === 'play' || mode === 'pause') want = TRACKS[faction] ? faction : 'olympe';
@@ -3837,6 +3853,7 @@ const Sound = (function () {
     /* No music at all, until told otherwise. */
     still: function (on) { if (!ensure() || !musHush) return; const t = now(), g = musHush.gain; g.cancelScheduledValues(t); g.setTargetAtTime(on ? 0 : 1, t, on ? 0.5 : 1.2); },
     /* The Codex appears in the menu (docs/06): lights gather, higher and higher, then a bell chord as the word shows, `delay` s later. */
+    knell: function (n) { if (ensure()) { hushMusic(2.5); playSample('glas_' + n, { vol: 0.95 }); } },   // the bells of the knell of the gods, 1 to 4
     appear: function (delay) { if (!ensure()) return;
       if (playSample('codex_reveal', { vol: 0.45, delay: delay - 0.09 })) return;   // its chord blooms 0.3 s into the file, as the word shows. No random pitch: it is timed
       const t = now(), up = [0, 4, 7, 9, 12, 16, 19, 21, 24], bell = [0, 7, 12, 16, 24];

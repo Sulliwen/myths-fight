@@ -246,3 +246,17 @@ Moteur de rendu : TinySoundFont (liaison Python `tinysoundfont`, licence MIT) po
 reste (lecteur d'échantillons, réverbes à réponse impulsionnelle **synthétique**, compression,
 limiteur) est écrit dans `render.py`. Aucune réponse impulsionnelle ni boucle tierce.
 
+### `glas.mp3` et `sfx/glas_1.ogg` à `glas_4.ogg` — Le Glas des dieux (générés par IA, 2026-12-30)
+
+Musique : **Mureka 9.5** via fal.ai, les 85 premières secondes, fondues aux deux bouts. Vérifier les conditions de Mureka avant toute diffusion commerciale.
+
+« Le chœur du temple », choisie par le concepteur parmi trois. Prompt : *The wrath of the ancient gods falls on the world. Deep male choir chanting low wordless syllables in a stone temple, huge slow ritual war drums, low bronze horns answering from the mountains, dark sustained cellos and double basses, solemn and terrifying ancient rite, Phrygian mode, 60 bpm, swelling steadily. Purely acoustic ancient and orchestral instruments. No piano, no keyboard, no music box, no synthesizer, no bells, no lyrics. Dread and grandeur from the very first second, epic mythology game soundtrack.*
+
+Première version, au piano et au synthé, refusée par le concepteur : trop film d'horreur, pas assez mythologie.
+
+Cloches : **ElevenLabs Sound Effects v3** via fal.ai, choisies par le concepteur (la quatrième est restée la mienne) : prises 1, 2, 1 et 1. Outils et prises : `~/MythFight/glas-sons/`.
+
+- `glas_1` : *One single strike of a huge deep cracked bronze bell, the tone bends and warps down in pitch as it rings, unsettling dissonant overtones, dark cavern reverb, no music*
+- `glas_2` : *One single strike of a huge ancient bronze bell, very deep, long dark resonance, slightly detuned, cavernous stone hall reverb, ominous, no music*
+- `glas_3` : *One single strike of a monstrous low bell, heavily distorted, metallic groaning resonance sliding down in pitch, terrifying, reversed whispers of metal in the tail, no music*
+- `glas_4` : *One single final strike of a colossal broken bell, extremely low, saturated distortion, the ringing collapses and tears apart into a deep sub drone then silence, apocalyptic, no music*

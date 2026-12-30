@@ -329,20 +329,42 @@ function statUpgradeCost(level) { return Math.round(CFG.statUpgrade.baseCost * S
 function deckPoints(p, b, stat) { return ((p.statMax && p.statMax[b.defId + '.' + b.rankNum]) || {})[stat] || 0; }
 function placePoints(p, b) {
   if (!p.statMax) return;
-  const up = {}; for (const s in b.statUp) up[s] = (STAT_POINTS.base[s] || 0) + deckPoints(p, b, s);
+  const up = {}; for (const s in b.statUp) up[s] = (STAT_POINTS.base[s] || 0) + deckPoints(p, b, s) + forgeLevel(b, s);
   b.statUp = up;
 }
 
-function canUpgradeStat(world, p, b, stat) {   // null with cards: the levels come from the points
-  if (p.statMax || !b || (b.type !== 'recruit' && b.type !== 'tower') || b.side !== p.side) return null;
+/* The forge of the gods (docs/02): with cards, gold buys levels for the creatures one dwelling sends out from now on, at any time of the game. */
+function forgeLevel(b, stat) { return (b.forge && b.forge[stat]) || 0; }
+function forgeCost(level) { return CFG.forge.cost + CFG.forge.more * level; }
+function forgeOpen(world) { return fullGame(world) && !world.workshop; }   // neither in the challenges of the gods, the introduction nor the mode « Rééquilibrage »
+function forgeOffer(world, p, b, stat) {   // null: never sold here
+  const F = CFG.forge; if (!b || b.dead || b.type !== 'recruit' || b.side !== p.side || !forgeOpen(world) || F.stats.indexOf(stat) < 0) return null;
+  const level = forgeLevel(b, stat), r = { ok: true, stat: stat, cost: forgeCost(level), level: level };
+  if (level >= (F.max[stat] || Infinity)) { r.ok = false; r.full = true; r.why = 'Niveau maximum atteint'; }
+  return r;
+}
+function forgeStat(world, p, b, stat) {
+  const c = forgeOffer(world, p, b, stat);
+  if (!c) return { ok: false, why: 'Les points se placent dans le deck, avant la partie' };
+  if (!c.ok) return c;
+  if (p.gold < c.cost) return { ok: false, why: "Pas assez d'or" };
+  p.gold -= c.cost; b.invested += c.cost;
+  b.forge = Object.assign({}, b.forge); b.forge[stat] = c.level + 1; placePoints(p, b);
+  fxRing(b.x, b.y - 10, '#ffb14a', 18); fxBurst(b.x, b.y - 10, '#ffb14a', 8, 36);
+  return { ok: true };
+}
+
+function canUpgradeStat(world, p, b, stat) {   // with cards, the forge
+  if (p.statMax) return forgeOffer(world, p, b, stat);
+  if (!b || (b.type !== 'recruit' && b.type !== 'tower') || b.side !== p.side) return null;
   if ((b.type === 'tower' ? CFG.tower.stats : CFG.statUpgrade.stats).indexOf(stat) < 0) return null;
   const level = (b.statUp && b.statUp[stat]) || 0;
   return { ok: true, stat: stat, cost: statUpgradeCost(level), level: level };
 }
 
 function upgradeStat(world, p, b, stat) {
+  if (p.statMax) return forgeStat(world, p, b, stat);
   const c = canUpgradeStat(world, p, b, stat);
-  if (!c && p.statMax) return { ok: false, why: 'Les points se placent dans le deck, avant la partie' };
   if (!c) return { ok: false, why: 'Amélioration impossible' };
   if (!b.statUp) { b.statUp = {}; for (const s of CFG.statUpgrade.stats) b.statUp[s] = 0; }
   if (p.gold < c.cost) return { ok: false, why: "Pas assez d'or" };
@@ -1848,11 +1870,11 @@ const fragmentHome = (f) => { f.b = 0; f.wake = CFG.harmony.wake; };
 /* A building brought down: its fragment breaks if it is awake and an enemy is within reach, else it goes back to the Sanctuary. */
 function fragmentFalls(world, b) {
   const p = world.players[b.side], f = fragmentAt(p, b.id); if (!f) return;
-  if (fullGame(world) && f.wake <= 0 && sphereReach(world, p.side, b.x, b.y, CFG.harmony.radius).length) breakFragment(world, p, f, b.x, b.y); else fragmentHome(f);
+  if (fullGame(world) && !knellPhase(world) && f.wake <= 0 && sphereReach(world, p.side, b.x, b.y, CFG.harmony.radius).length) breakFragment(world, p, f, b.x, b.y); else fragmentHome(f);
 }
 /* The blow that would bring a Sanctuary under one of the thresholds stops there if a fragment awake is kept inside. Each threshold counts once. */
 function fragmentAtSanctuary(world, sanc, dealt) {
-  const p = world.players[sanc.side]; if (!p || !p.fragments || !fullGame(world)) return false;
+  const p = world.players[sanc.side]; if (!p || !p.fragments || !fullGame(world) || knellPhase(world)) return false;
   for (const at of CFG.harmony.at) {
     const floor = sanc.maxHp * at; if (p.rung.includes(at) || sanc.hp < floor || sanc.hp - dealt >= floor) continue;
     p.rung.push(at); const f = p.fragments.find(k => !k.spent && !k.b && k.wake <= 0); if (!f) continue;
@@ -2421,6 +2443,48 @@ function isRangedHit(attack, attacker) {
 
 /* Twilight of the gods (docs/01): minutes gone since it began, 0 before. Never in the sandbox. */
 function twilight(world) { return world.sandbox ? 0 : Math.max(0, (world.t - CFG.twilight.start) / 60); }
+/* The knell of the gods (docs/01): which bell has rung, 1 to 4, 0 before. Neither in the sandbox, the challenges of the gods nor the introduction. */
+function knellPhase(world) { const K = CFG.knell; return world.sandbox || world.workshop || !fullGame(world) || world.t < K.start ? 0 : Math.min(4, 1 + Math.floor((world.t - K.start) / K.every)); }
+/* Whole points only: the rest waits on the target. */
+function knellHarm(e, kind, phase, dt, cut) {
+  const R = CFG.knell[kind], due = (e.knellDue || 0) + (R.flat[phase - 1] + R.share[phase - 1] * e.maxHp) * dt * (cut || 1), n = Math.floor(due); e.knellDue = due - n; return n;
+}
+/* Buildings and creatures. Nobody has brought them down: neither bounty, loot nor harmony of the spheres. */
+function updateKnell(world, dt) {
+  const phase = knellPhase(world); if (!phase) return;
+  if (world.knellT == null) { world.knellT = 0; for (const b of world.buildings) b.mending = false; for (const s of ['left', 'right']) world.players[s].sanctuaire.mending = false; }   // repairs hold no more (canRepair)
+  const step = CFG.knell.tick; world.knellT += dt; if (world.knellT < step) return; world.knellT -= step;
+  for (const b of world.buildings) if (!b.dead) { b.hp -= knellHarm(b, 'stone', phase, step); b.flash = 0.12; if (b.hp <= 0) { b.hp = 0; handleDeath(world, b); } }
+  for (const u of world.units.slice()) {
+    if (u.dead || u.eternal) continue;
+    const n = knellHarm(u, 'flesh', phase, step), L = platoonLeader(u); if (n < 1) continue;
+    if (L && L.pool != null) { L.pool -= n; if (L.pool <= 0) { L.faded = true; for (const m of L.squad || []) if (m) m.faded = true; collapsePlatoon(world, L); } }
+    else { u.hp -= n; if (u.hp <= 0) { u.hp = 0; u.faded = true; handleDeath(world, u); } }
+  }
+  if (!world.war) knellTemples(world, phase, step, ['left', 'right'].map((s) => ({ sanc: world.players[s].sanctuaire, stones: world.buildings.filter((b) => b.side === s), kills: world.players[s].tally.kills })));
+}
+/* Gold a building stands for: the full price of each rank, even for Olympus, who pays less, and what the forge was paid. */
+function worthOf(b) {
+  let n = 0; for (let r = 1; r <= b.rankNum; r++) n += demeureParams(b.defId, r).cost;
+  for (const s in b.forge || {}) for (let l = 0; l < b.forge[s]; l++) n += forgeCost(l);
+  return n;
+}
+/* The Sanctuaries, one camp each ; a team shares one life (js/war.js). When all would fall at once, the last one standing is the camp that would have held longest, then the one with most gold in its buildings when the first bell rang, then with most kills. */
+function knellTemples(state, phase, dt, camps) {
+  const K = CFG.knell, worth = state.knellWorth = state.knellWorth || camps.map((c) => c.stones.reduce((n, b) => n + (b.dead ? 0 : worthOf(b)), 0));
+  const live = camps.map((c, i) => ({ c: c, i: i })).filter((o) => o.c.sanc.hp > 0);
+  for (const o of live) {
+    const cut = 1 - Math.min(K.shelter.most, o.c.stones.reduce((n, b) => n + (b.dead ? 0 : K.shelter.each), 0));
+    o.held = o.c.sanc.hp / cut / o.c.sanc.maxHp; o.n = knellHarm(o.c.sanc, 'temple', phase, dt, cut);
+  }
+  const falls = live.filter((o) => o.c.sanc.hp - o.n <= 0), last = live.length > 1 && falls.length === live.length ? falls.sort((a, b) => b.held - a.held || worth[b.i] - worth[a.i] || (b.c.kills || 0) - (a.c.kills || 0))[0] : null;
+  for (const o of live) { const s = o.c.sanc; s.hp = o === last ? Math.min(s.hp, 1) : Math.max(0, s.hp - o.n); s.flash = 0.12; if (s.hp <= 0) handleDeath(state.roads ? state.roads[0] : state, s); }
+}
+/* Gold for those who bring a building down (docs/02). */
+function siegeLoot(world, b) {
+  const n = fullGame(world) ? Math.round((b.invested || 0) * CFG.siegeLoot) : 0; if (n < 1) return;
+  world.players[opposite(b.side)].gold += n; fxFloat(b.x, b.y - 30, '+' + n + '◆', '#ffd54a');
+}
 /* A whole number of life points, at least `min` ; what is left over is kept on the creature, under `key`, for the next time. */
 function whole(u, key, v, min) { const x = v + (u[key] || 0), n = Math.max(min, Math.round(x)); u[key] = Math.max(-0.5, Math.min(0.5, x - n)); return n; }
 function damage(world, target, amount, attack, attacker) {
@@ -2529,6 +2593,7 @@ function damage(world, target, amount, attack, attacker) {
   //   visuel (flash/floater/hit) reste sur le membre EFFECTIVEMENT touché → le joueur voit où ça frappe.
   const lost = Math.min(dealt, target.hp);
   applyHpLoss(world, target, dealt);
+  if (isBuilding && target.dead) siegeLoot(world, target);
   if (world.workshop) Workshop.struck(world, attacker, target, dealt);
   weighHeart(world, attacker, target, lost);   // Khemet's scales
   if (target.creatureId) onWound(world, target, lost, attacker);   // Gleipnir, vajra
@@ -2658,7 +2723,7 @@ function repairPrice(e) { return Math.ceil(Math.max(0, e.maxHp - e.hp) * repairR
 function repairTime(e) { return Math.ceil(Math.max(0, e.maxHp - e.hp) / repairRate(e).hp); }       // s
 function repairWaits(world, e) { return !!e.mending && ownerOf(world, e).gold < 1; }
 /* Can its owner repair it? Not in a challenge of the gods nor in the introduction, which are tuned apart. */
-function canRepair(world, p, e) { return fullGame(world) && !e.dead && e.hp > 0 && owns(p, e) && (e.kind === 'sanctuaire' || e.type === 'recruit' || e.type === 'tower'); }
+function canRepair(world, p, e) { return fullGame(world) && !knellPhase(world) && !e.dead && e.hp > 0 && owns(p, e) && (e.kind === 'sanctuaire' || e.type === 'recruit' || e.type === 'tower'); }
 function setRepair(world, p, list, on) {
   const own = list.filter((e) => canRepair(world, p, e)), hurt = own.filter((e) => e.hp < e.maxHp);
   if (on && !hurt.length) return { ok: false, why: own.length ? 'Rien à réparer' : 'Impossible ici' };
@@ -3485,6 +3550,7 @@ function updateWorld(world, dt) {
   updatePowers(world, dt);   // two-step powers (docs/05)
   updateFragments(world, dt);
   updateRepairs(world, dt);
+  updateKnell(world, dt);
 
   // 1d) REPOUSSE des têtes de l'Hydre (docs/14 §9.4) : après regrowDelay, +regrowCount têtes (plafond headMax) +
   //     heal healFrac × PV max. La perte (-1) a eu lieu au moment du coup tranchant (damage()) → net +1 par cycle.
@@ -3513,7 +3579,7 @@ function updateWorld(world, dt) {
     b.flash = Math.max(0, b.flash - dt);
     if (b.sway || b.ward) updateSway(b, dt);   // Bienfaits et Fléaux (docs/18, js/cards.js)
     if (b.type === 'recruit') {
-      const pace = b.sway ? swayPace(b) : 1;
+      const pace = knellPhase(world) === 4 ? 0 : b.sway ? swayPace(b) : 1;   // the Silence: nothing is born any more
       if (!b.paused && pace > 0) {   // production interrompue par le joueur → timer gelé (reprend où il en était)
         b.spawnTimer -= dt * pace;
         // Muster (docs/04) : musterSize>0 → l'unité produite est RETENUE (b.reserve++) au lieu de sortir.

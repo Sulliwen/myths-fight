@@ -138,6 +138,8 @@ function stepWar(war, dt) {
     const both = s.held.every(near); for (const r of s.held) s.views[r].sanctuaire.ward = both ? WAR.siege.ward : 0;
   }
   for (const w of war.roads) { if (war.hook) war.hook(w.road); updateWorld(w, dt); w.tick = war.tick; }   // hook: the display wants to know which road the sounds and sparks come from
+  const phase = knellPhase(war.roads[0]);   // the knell of the gods (js/sim.js): one life for each team, whatever its number of roads
+  if (phase) { war.knellT = (war.knellT || 0) + dt; if (war.knellT >= CFG.knell.tick) { war.knellT -= CFG.knell.tick; knellTemples(war, phase, CFG.knell.tick, war.teams.map((t) => { const seat = war.seats[t.seats[0]]; return { sanc: seat.views[seat.held[0]].sanctuaire, stones: [].concat(...t.seats.map((s) => warBuildings(war, s))) }; })); } }
   for (const s of war.seats) {
     if (!s.base.isAI || s.out) continue;
     for (const r of s.held) if (!war.roads[r].shut) { if (war.hook) war.hook(r); updateAI(s.views[r], war.roads[r], dt); }

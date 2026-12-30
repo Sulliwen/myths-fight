@@ -265,6 +265,16 @@ function aiDeepen(world, p) {
   const best = list.sort((a, b) => a.cost - b.cost)[0];
   if (best && p.gold >= best.cost + AI_CARD_RESERVE) best.buy();
 }
+/* The forge of the gods (docs/02): her highest dwellings first, life and attack in turn, then the rest ; only with gold nothing else asks for. */
+function aiForge(world, p) {
+  if (!forgeOpen(world) || knellPhase(world) > 2) return;
+  const homes = world.buildings.filter(b => !b.dead && b.type === 'recruit' && owns(p, b)).sort((a, b) => b.rankNum - a.rankNum || a.id - b.id).slice(0, 4);
+  for (let n = 0; n < AI_FORGE.each; n++) {
+    let best = null; for (const b of homes) for (const s of CFG.forge.stats) { const c = forgeOffer(world, p, b, s); if (c && c.ok && (!best || c.cost / b.rankNum < best.cost / best.b.rankNum)) best = { b: b, s: s, cost: c.cost }; }
+    if (!best || p.gold < best.cost + AI_FORGE.keep) return;
+    forgeStat(world, p, best.b, best.s);
+  }
+}
 /* Repairs (docs/04): one building at a time, the dearest first, her Sanctuary when nothing else is badly hurt. Never her last gold. */
 function aiRepair(world, p) {
   const R = AI_REPAIR, mine = world.buildings.concat([p.sanctuaire]).filter(e => canRepair(world, p, e)), busy = mine.filter(e => e.mending);
@@ -371,7 +381,7 @@ function aiKhemet(world, p, lvl) {
 const AI_MAIN_POWERS = { thorfall: aiHammer, vajra: aiVajra, ra_burn: aiKhemet, foudre: aiZeus };
 
 /* Groups (docs/06 « Vagues »): her dwellings hold their creatures back, then let them all go together, as a player would with the group setting of each dwelling (order `muster`: 0 empties the reserve).
- * The slowest or the furthest leave first, so that the wave meets the enemy whole. An enemy close to her buildings: everybody out, at once. From `until` on, nobody waits any more: two armies in waves could break on each other for ever. */
+ * The slowest or the furthest leave first, so that the wave meets the enemy whole. An enemy close to her buildings: everybody out, at once. Under the knell of the gods, nobody waits any more. */
 function aiWaves(world, p, lvl, dt) {
   const G = lvl.waves; if (!G || (p.ai.waveT = (p.ai.waveT || 0) - dt) > 0) return;
   p.ai.waveT = G.think;
@@ -379,7 +389,7 @@ function aiWaves(world, p, lvl, dt) {
   const homes = all.filter(b => b.road == null || b.road === world.road), hold = CFG.muster.maxSize, foes = visibleFoes(world, p);
   for (const b of all) if (!homes.includes(b)) b.musterSize = 0;   // sent to help an ally (js/war.js): no time to lose
   const edge = Math.max(0, ...mine.map(far)) + G.guard;
-  if (world.t > G.until || foes.some(u => far(u) < edge)) { p.ai.wave = null; for (const b of homes) b.musterSize = 0; return; }
+  if (knellPhase(world) || foes.some(u => far(u) < edge)) { p.ai.wave = null; for (const b of homes) b.musterSize = 0; return; }
   const ready = homes.filter(b => b.reserve > 0), waiting = ready.reduce((n, b) => n + b.reserve, 0);
   if (!p.ai.wave && waiting && (waiting >= homes.filter(b => !b.paused).length * G.per || ready.some(b => b.reserve >= hold - 1))) {   // hold - 1: a full dwelling would leave alone
     const meet = Math.max(edge, Math.min(MAP_W * 0.6, ...foes.map(far))), walk = (b) => Math.max(0, meet - far(b)) / recruitStats(world, b).speed, last = Math.max(...ready.map(walk));
@@ -414,7 +424,7 @@ function updateAI(p, world, dt) {
       if (type) buyBuilding(world, p, type);
     }
     if (lvl.repairs) aiRepair(world, p);
-    if (lvl.sanctuary) aiDeepen(world, p);
+    if (lvl.sanctuary) { aiDeepen(world, p); aiForge(world, p); }
     if (lvl.cast) aiFragment(world, p);   // a beginner leaves both in the Sanctuary
     p.gold += aside;
   }

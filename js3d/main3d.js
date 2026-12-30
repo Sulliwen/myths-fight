@@ -20,6 +20,14 @@ const player = () => (world.war ? War3D.me().views[world.road] || War3D.me().bas
 const isMine = (e) => owns(player(), e);
 const hasWon = () => (world.war ? world.war.winner === War3D.me().team : world.winner === player().side);
 function toast(m) { MFUI.toastMsg = m; MFUI.toastT = 1.7; }
+/* The knell of the gods (docs/01): each bell is rung and named once. A game taken up again in the middle keeps quiet about what is past. */
+const KNELL = () => [tr('Premier glas : les pierres se fendent. Plus rien ne se répare.'), tr('Deuxième glas : les vivants tombent, les plus solides en dernier.'), tr('Troisième glas : les Sanctuaires se brisent.'), tr('Le Silence : plus rien ne naît. Le dernier Sanctuaire debout l’emporte.')];
+function liveKnell() {
+  const n = knellPhase(world);
+  if (MFUI.knellIn !== world) { MFUI.knellIn = world; MFUI.knell = n && world.t - CFG.knell.start - (n - 1) * CFG.knell.every > 1 ? n : 0; }
+  if (n > MFUI.knell) { MFUI.knell = n; Sound.knell(n); addShake(3 + n); toast(KNELL()[n - 1]); MFUI.toastT = 5; }
+  const el = document.getElementById('mf-knell'); if (el && el.dataset.n !== String(n)) el.dataset.n = n;
+}
 function refuse(m) { if (m) toast(m); Sound.error(); }   // the action is not possible: says why
 /* Every order of the player goes through here (js/orders.js). `done` gets the answer of the rule: at once, or, online, when both computers carry the order out. */
 function order(o, done) {
@@ -39,7 +47,7 @@ function newGame(faction, level, opts) {
   while (DEAD3.length) finishDeath(0);   // corps en train de mourir (mort jouée, render3d) de la partie précédente
   for (const o of B3.values()) scene.remove(o.group); B3.clear();
   for (const k in sanc3) scene.remove(sanc3[k].group);
-  sanc3 = {};
+  sanc3 = {}; Knell3D.clear();
   faction = FACTIONS[faction] ? faction : 'olympe';
   level = isAiLevel(level) ? level : MFUI.difficulty;
   let ai;
@@ -64,7 +72,17 @@ function newGame(faction, level, opts) {
   if (MFUI.watch) { resetCamera('left'); if (!world.war) { setZoom(laneWidth()); panX = 0; fitCamera(); } } else resetCamera(player().side);   // cadre la vue sur le camp du joueur au début de chaque partie ; un spectateur voit d'abord toute la route
 }
 // `rightFaction` fige l'adversaire (Recommencer / Rejouer) ; omis = tiré au sort.
-function startGame(faction, level, rightFaction) { MFUI.controlledSide = 'left'; newGame(faction, level, { rightFaction: rightFaction }); MFUI.mode = 'play'; }
+function startGame(faction, level, rightFaction) { MFUI.controlledSide = 'left'; newGame(faction, level, { rightFaction: rightFaction }); tryLate(); MFUI.mode = 'play'; }
+/* On this computer only (docs/06): `?essai=forge` or `?essai=glas` in the address starts a game against the AI with both sides already built and gold to spend, at the 10th minute or ten seconds before the knell tolls. It counts for nothing. */
+function tryLate() {
+  const m = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]essai=(forge|glas)\b/.exec(location.search); if (!m) return;
+  for (const s of ['left', 'right']) {
+    const p = world.players[s]; p.gold = 1e6;
+    Object.keys(BUILDING_DEFS).filter((k) => BUILDING_DEFS[k].faction === p.faction && BUILDING_DEFS[k].type === 'recruit').slice(0, 5).forEach((k, i) => { const r = buyBuilding(world, p, k, undefined, undefined, undefined, true); if (r.ok) for (let n = 0; n < 5 - i; n++) evolveBuilding(world, p, r.b, true); });
+    p.gold = 3000;
+  }
+  world.debugged = true; world.t = m[1] === 'glas' ? CFG.knell.start - 10 : 600;
+}
 /* The game left by a crash or a closed tab (js/resume.js, docs/06), where it stood. */
 function resumeGame() {
   const w = MFResume.take(); if (!w) return false;
@@ -1499,7 +1517,7 @@ function draw(now) {
   MFReport.stage(0);
   const lap = (now - last) / 1000, dt = Math.min(lap, 0.05); last = now; gt += dt;
   const film = MFIntro.sync(MFUI.mode);
-  if (!DEMO) Sound.musicFor(film ? 'film' : MFUI.mode, (world.workshop ? world.players.left : MFUI.watch ? (world.war ? world.war.seats[0].base : world.players.left) : player()).faction);   // musique pilotée par l'état du jeu (le film a la sienne)
+  if (!DEMO) Sound.musicFor(film ? 'film' : knellPhase(world) && world.state !== 'over' && (MFUI.mode === 'play' || MFUI.mode === 'pause') ? 'glas' : MFUI.mode, (world.workshop ? world.players.left : MFUI.watch ? (world.war ? world.war.seats[0].base : world.players.left) : player()).faction);   // musique pilotée par l'état du jeu (le film a la sienne)
   if (film) { MFMenu.sync(); return; }   // rien à dessiner derrière le film, sauf le menu qui l'attend
   // Bruits de combat : panoramique/atténuation selon le centre de la vue (x sim) et la demi-largeur visible.
   if (Sound.listen && typeof MAP !== 'undefined' && typeof panX !== 'undefined' && typeof _visW !== 'undefined') Sound.listen(MAP.cx + panX / MAP.sx, _visW / MAP.sx / 2);
@@ -1520,7 +1538,8 @@ function draw(now) {
       for (const s of ['left', 'right']) { const ap = world.players[s]; if (ap.isAI && !Tutorial.aiSleeps()) updateAI(ap, world, step.dt); }
     }
     if (spellsDebug(player())) world.debugged = true;   // partie aidée (bouton MAX) : elle ne compte pas pour ouvrir le Bac à sable
-    if (MFUI.duskIn !== world && !world.trial && twilight(world) > 0) { MFUI.duskIn = world; toast(tr('Crépuscule des dieux : pouvoirs et tours faiblissent, les Sanctuaires se fissurent.')); MFUI.toastT = 6; }   // told once per game
+    liveKnell();
+    if (MFUI.duskIn !== world && !world.trial && twilight(world) > 0) { MFUI.duskIn = world; toast(fill(tr('Crépuscule des dieux : pouvoirs et tours faiblissent. À {0} minutes sonnera le Glas.'), CFG.knell.start / 60)); MFUI.toastT = 6; }   // told once per game
     const spared = world.players[player().side].spared || 0; if (!MFUI.watch && MFUI.sparedIn === world && spared > MFUI.spared) { toast(tr('Les dieux ne gagnent pas seuls : à vos créatures de finir.')); MFUI.toastT = 4; } MFUI.sparedIn = world; MFUI.spared = spared;   // a divine power stopped at its floor (godsSpare, js/sim.js)
     if (DEMO) DEMO.tick(sdt); else if (!Tutorial.holdsCamera()) cameraScroll(dt);
     updateRaAim(sdt);   // mode manuel de Rê : la cible rattrape le curseur avec inertie (raAimRate)
@@ -1529,7 +1548,7 @@ function draw(now) {
       War3D.home();
       if (!world.closed && world.voided) { world.closed = true; MFResume.drop(); }   // given up too soon: nothing is recorded
       if (!world.closed) { world.closed = true; MFResume.drop(); recordWin(); world.xp = MFProfile.over(world, player().side); world.mastery = MFCollection.linesOver(world, player().side); world.learnt = MFCollection.cardsOver(world, player().side); }   // once, and at once: closing the page during the scene below loses nothing
-      if (!Pails3D.finale(dt)) { MFUI.mode = 'over'; (hasWon() ? Sound.win : Sound.lose)(); }
+      if (!Pails3D.finale(dt) && !Knell3D.finale(dt)) { MFUI.mode = 'over'; (hasWon() ? Sound.win : Sound.lose)(); }
     }
   }
   // Boucle SOUTENUE du rayon de Rê pilotée par l'état (joueur humain) : suit raFiring tant qu'on est en jeu,
@@ -1550,7 +1569,7 @@ function draw(now) {
   MFReport.stage(2); if (War3D.on()) War3D.sync(gt, sdt, dt); else { War3D.drift(dt); syncScene(world, gt, sdt); } Oar3D.scene(gt); Pails3D.scene();
   Cards3D.sync(MFUI.mode === 'pause' && !net ? 0 : sdt); RecruitRim.sync(MFUI.mode === 'pause' && !net ? 0 : sdt);
   updatePlacement3D();
-  MFReport.stage(3); Portrait3D.draw(dt); renderScene(); MFReport.stage(4);
+  MFReport.stage(3); Portrait3D.draw(dt); renderScene(dt); MFReport.stage(4);
 
   const Wpx = window.innerWidth, Hpx = window.innerHeight;
   hctx.clearRect(0, 0, Wpx, Hpx);
