@@ -28,6 +28,7 @@ Tous sont dans le domaine public ou en CC0. Réduits en WebP, certains recadrés
 | `chat` | Freyja et ses chats, Ludwig Pietsch, 1865, repris dans A. Murray, *Manual of Mythology*, 1874 | Wikimedia Commons, « Freyja riding with her cats (1874).jpg » (domaine public) |
 | `riens` | AM 738 4to, f. 43v, vers 1680, Institut Árni Magnússon | Wikimedia Commons, « Fenrir bound manuscript image.jpg » (domaine public) |
 | `gage` | SÁM 66, f. 78v, Jakob Sigurðsson | Wikimedia Commons, « SÁM 66, 78v, Fenrir and Týr.jpg » (domaine public) |
+| `rame` | Tirésias prédit l'avenir à Ulysse, Johann Heinrich Füssli, vers 1780-1785 | Wikimedia Commons, « John Henry Fuseli - Teiresias Foretells the Future to Odysseus, 1780-1785 - Google Art Project.jpg » (domaine public) |
 | `pomme` | Coupe attique à figures noires, Éris nommée par une inscription, Berlin F 1775 | Wikimedia Commons, « Eris Antikensammlung Berlin F1775.jpg » (domaine public) |
 | `banquet` | Pyxis du Peintre du Mariage, noces de Thétis et Pélée, Louvre L 55 | Wikimedia Commons, « Pyxis Peleus Thetis Louvre L55 by Wedding Painter.jpg », photographie de Marie-Lan Nguyen (domaine public) |
 | `treve` | Terracotta pelike, attribuée au Peintre d'Altamura (détail) | Metropolitan Museum, 56.171.44 (CC0) |
