@@ -30,12 +30,12 @@ const GleipnirLessons = function (kit) {
     chat: () => tr('Fenrir n\'entendra plus venir votre porte-serment.'), riens: () => tr('Le ruban de Týr ne prendra plus votre porte-serment : il sait de quoi il est fait.'),
     ruban: () => tr('Votre porte-serment aura le vrai ruban. Celui-là ne casse pas.'), gage: () => tr('Le loup le préviendra plus longtemps, et une morsure ne le fera plus reculer.'),
   };
-  /* What is known, then what the game invents. Sources: docs/20. */
+  /* The note of the mythologist (js3d/archives.js). Sources: docs/20. */
   const SHEET = {
-    chat: [() => tr('Les chats étaient précieux dans le Nord : on en a retrouvé dans de riches tombes. Dans l\'Edda, deux chats tirent le char de Freyja. Et la völva de la saga d\'Erik porte des gants en peau de chat blanc.'), () => tr('Un guerrier qui marche comme un chat après une matinée. L\'Edda ne dit pas non plus que Fenrir se couche quand il a bien mangé.')],
-    riens: [() => tr('La liste est de Snorri : le bruit du pas d\'un chat, la barbe d\'une femme, les racines d\'une montagne, les nerfs d\'un ours, le souffle d\'un poisson, la salive d\'un oiseau. Tout a servi, dit-il, et voilà pourquoi il n\'en reste plus.'), () => tr('Les pots. Et la liste triche : les ours ont des nerfs, les oiseaux de la salive. Snorri s\'amusait. Les dix choses étranges des autres pots, elles, existent toutes.')],
-    ruban: [() => tr('On tissait des rubans avec des cartons carrés, percés de quatre trous. Dans la tombe d\'Oseberg, un ouvrage inachevé était encore monté sur ses cinquante-deux cartons.'), () => tr('Un vrai carton n\'entraîne pas son voisin : ici, c\'est l\'énigme qui le veut. Gleipnir, lui, fut fait par des nains, et il était doux comme un ruban de soie.')],
-    gage: [() => tr('Fenrir n\'accepta le ruban que si un dieu mettait la main dans sa gueule, en gage. Seul Týr osa. Quand le lien tint bon, tous rirent, sauf Týr, dit Snorri : il y perdit la main.'), () => tr('L\'exercice : on ne prend jamais un os dans la gueule d\'un chien. Sámr porte le nom du chien de Gunnar, dans la saga de Njáll : son dernier cri réveilla son maître.')],
+    chat: () => tr('Les chats étaient précieux dans le Nord : on en a retrouvé dans de riches tombes. Dans l\'Edda, deux chats tirent le char de Freyja. Et la völva de la saga d\'Erik porte des gants en peau de chat blanc.'),
+    riens: () => tr('La liste est de Snorri : le bruit du pas d\'un chat, la barbe d\'une femme, les racines d\'une montagne, les nerfs d\'un ours, le souffle d\'un poisson, la salive d\'un oiseau. Tout a servi, dit-il, et voilà pourquoi il n\'en reste plus. Les ours ont pourtant des nerfs, et les oiseaux de la salive : Snorri s\'amusait.'),
+    ruban: () => tr('On tissait des rubans avec des cartons carrés, percés de quatre trous. Dans la tombe d\'Oseberg, un ouvrage inachevé était encore monté sur ses cinquante-deux cartons. Gleipnir, lui, fut fait par des nains, et il était doux comme un ruban de soie.'),
+    gage: () => tr('Fenrir n\'accepta le ruban que si un dieu mettait la main dans sa gueule, en gage. Seul Týr osa. Quand le lien tint bon, tous rirent, sauf Týr, dit Snorri : il y perdit la main. Sámr, lui, est le chien de Gunnar dans la saga de Njáll : son dernier cri réveilla son maître.'),
   };
   const FAULT = { bite: () => tr('Il a serré les dents. Il lui en reste trois, par chance. Attendez qu\'il se calme, et ne bougez pas un doigt quand il grogne.') };
   const ICON = {

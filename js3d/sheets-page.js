@@ -35,7 +35,7 @@
     return `<figure><header>${p(tierIcon(first) + esc(tierName[i] + ' · ' + ranksOf(ranks)))}<h4>${esc(names.join(' · '))}</h4></header>${body(id, first, names[0])}`
       + S.table([tr('Rang'), ...ranks.map((r) => N[r])], rows)
       + `<figcaption>${other ? `<div class="mfs-second">${body(id, ranks[1], names[names.length - 1])}${p(`<b>${esc(fill(tr('Rang {0}'), N[ranks[1]]))}</b><br>${T.second ? esc(upper(tr(T.second))) : ''}`)}</div>` : ''}${p(esc(tr(T.look)))}${lore.map((t) => p(esc(t), 'is-tale')).join('')}`
-      + [[tr('Dans les textes'), T.source], [tr('Rang inventé'), T.idea], [tr('Écart assumé'), T.gap], ['', T.note]].filter((x) => x[1]).map(([t, s]) => p((t ? `<b>${esc(t)}.</b> ` : '') + esc(tr(s)), 'is-source')).join('') + '</figcaption>'
+      + [[tr('Dans les textes'), T.source], ['', T.idea], ['', T.gap], ['', T.note]].filter((x) => x[1]).map(([t, s]) => p((t ? `<b>${esc(t)}.</b> ` : '') + esc(tr(s)), 'is-source')).join('') + '</figcaption>'
       + `<div class="mfs-rules">${p(`${statIcon(attackIcon(atk))}<span><b>${esc(tr('Attaque') + ' · ' + ATK_LABELS[atk])}</b><br>${against(tr('Forte contre'), strongAgainst(atk, true), tr('Faible contre'), strongAgainst(atk, false))}</span>`, 'is-type')}${p(`${statIcon(armorIcon(arm))}<span><b>${esc(tr('Armure') + ' · ' + ARM_LABELS[arm])}</b><br>${against(tr('Craint'), facingArmor(arm, true), tr('Résiste à'), facingArmor(arm, false))}</span>`, 'is-type')}`
       + S.block(tr('Capacités'), caps.length ? S.facts(caps) : p(esc(tr('Aucune')))) + (worn.length ? S.block(tr('Artefacts'), S.facts(worn)) : '') + (count ? more(tr('Compétences') + ' (' + count + ')', skills) : '') + '</div></figure>';
   }

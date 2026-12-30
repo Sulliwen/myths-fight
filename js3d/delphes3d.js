@@ -22,9 +22,9 @@ const Delphes3D = (function () {
     ronde: () => tr('À force d\'épier mon père, vous verrez où sa foudre va tomber, sept secondes avant.'),
     next: () => tr('Les trois morceaux sont à l\'abri dans mon temple. Rejoignez-moi : il reste à les réunir.'),
   };
-  /* What is known, then what the game invents. Sources: docs/20. */
+  /* The note of the mythologist (js3d/archives.js). Sources: docs/20. */
   const SHEET = {
-    ronde: [() => tr('L\'Iliade décrit l\'Égide avec ses franges et la tête de la Gorgone. Un auteur tardif raconte que Zeus la tailla dans la peau de la chèvre Amalthée, qui l\'avait nourri. Dans l\'Iliade aussi, Héra détourne l\'attention de Zeus, puis il s\'endort. Et l\'aigle est bien son oiseau.'), () => tr('Tout le reste. Athéna n\'a jamais caché l\'Égide en morceaux, et aucun texte ne parle d\'un stagiaire à Delphes.')],
+    ronde: () => tr('L\'Iliade décrit l\'Égide avec ses franges et la tête de la Gorgone. Un auteur tardif raconte que Zeus la tailla dans la peau de la chèvre Amalthée, qui l\'avait nourri. Dans l\'Iliade aussi, Héra détourne l\'attention de Zeus, puis il s\'endort. Et l\'aigle est bien son oiseau.'),
   };
   const line = (d, w) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w || 2}" stroke-linecap="round" stroke-linejoin="round"/>`, svg = (s) => `<svg viewBox="0 0 24 24" aria-hidden="true">${s}</svg>`;
   const ICON = {
@@ -64,7 +64,7 @@ const Delphes3D = (function () {
     const head = (t) => `<header><img src="assets/ui/menus/athena.jpg" alt="" draggable="false"><div><small>${esc(tr('Athéna'))}</small><h2>${esc(t)}</h2></div></header>`, say = (t) => `<p aria-live="polite">${esc(tie(t))}</p>`;
     if (!at) return head(tr('Bienvenue')) + (MFQuests.marked(QUEST, 'fused') ? say(tr('L\'Égide est entière, et vous savez la tenir. Allez rendre sa foudre à mon père.')) + trialButton() : Athena3D.risen() ? say(tr('J\'ai les trois morceaux. Je vous attends dans mon temple. Prenez votre temps. Enfin, pas trop.')) + main('temple', tr('Rejoindre Athéna')) : say(tr('J\'ai caché mon bouclier ici, à Delphes, en trois morceaux. Mon père surveille d\'en haut. Pour les récupérer, on m\'a envoyé un garde : le stagiaire.')) + main('go:ronde', NAME.ronde()));
     if (phase === 'intro') return head(NAME[at]()) + say(GOAL()) + `<ol class="mtp-steps">${STEPS.map(([i, when, what]) => `<li>${svg(Ronde3D.ICON[i])}<div><b>${esc(tie(when()))}</b><span>${esc(tie(what()))}</span></div></li>`).join('')}</ol><p class="mtp-lose">${esc(LOSE())}</p>` + main('begin', tr('Commencer'));
-    if (phase === 'sheet') return head(tr('L\'Égide retrouvée')) + `<div class="mtp-sheet"><p>${esc(BRINGS.next())}</p><h3>${esc(tr('Face à Zeus'))}</h3><p>${esc(BRINGS.ronde() + ' ' + fill(tr('Et {0} or de plus au départ.'), FEATS.renvoi.gold))}</p><h3>${esc(tr('Ce que l\'on sait'))}</h3><p>${esc(SHEET.ronde[0]())}</p><h3>${esc(tr('Ce que le jeu invente'))}</h3><p>${esc(SHEET.ronde[1]())}</p></div>` + main('temple', tr('Rejoindre Athéna')) + btn('court', esc(tr('Retour au sanctuaire')), 'mtp-later');
+    if (phase === 'sheet') return head(tr('L\'Égide retrouvée')) + `<div class="mtp-sheet"><p>${esc(BRINGS.next())}</p><h3>${esc(tr('Face à Zeus'))}</h3><p>${esc(BRINGS.ronde() + ' ' + fill(tr('Et {0} or de plus au départ.'), FEATS.renvoi.gold))}</p>${Archives.sheet('olympe', 'ronde', SHEET.ronde())}</div>` + main('temple', tr('Rejoindre Athéna')) + btn('court', esc(tr('Retour au sanctuaire')), 'mtp-later');
     if (phase === 'lost') return head(tr('C\'est perdu')) + say(says()) + say(Ronde3D.LOST[L.lost]() + ' ' + tr('Tout est à refaire : les trois morceaux changent de cachette.')) + main('begin', tr('Recommencer')) + btn('court', esc(tr('Retour au sanctuaire')), 'mtp-later');
     return head(NAME[at]()) + say(says()) + (L.done ? '' : board());
   }

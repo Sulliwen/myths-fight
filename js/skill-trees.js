@@ -227,7 +227,7 @@ SKILL_FORGE('asg_loup', ['La Chasse', 'Le Lien', 'La Bête'], [['Le Dévoreur', 
   R5: ['stand', 'sword', { under: 0.5, less: 0.4 }, "L'épée dans la gueule", "Une épée lui tient les mâchoires ouvertes, et il attend (Gylfaginning, 34)."],
 });
 SKILL_FORGE('asg_geant', ['La Masse', 'Le Givre', 'Le Premier Corps'], [['Le Fracasseur', 'Fend piliers et montagnes'], ["Le Souffle de l'hiver", 'Tout ralentit autour', 'R'], ['Le Glacier', 'Rien ne le presse']], {
-  A1: ['siege', 'axe', { more: 0.15 }, 'Cognée de bûcheron', 'Invention du jeu, tirée du métier du colosse des hauts.'],
+  A1: ['siege', 'axe', { more: 0.15 }, 'Cognée de bûcheron', "Sur les hauts, le colosse vit de sa cognée."],
   L1: ['chill', 'snow', { slow: 0.1, dur: 2 }, 'Barbe gelée', "Quand Hymir rentre de la chasse, sa barbe est une forêt de glace (Hymiskviða, 10)."],
   L2: ['splash', 'stone', { share: 0.18, radius: 16 }, 'Pierre de Hrungnir', "Sa pierre à aiguiser se brisa sur le marteau de Thor. Toutes les carrières de pierres à aiguiser en viennent (Skáldskaparmál, 17)."],
   L3: ['giant', 'net', { more: 0.2 }, 'Pêcheur de baleines', 'Hymir tire de la mer deux baleines à la fois (Hymiskviða, 21).'],
@@ -261,7 +261,7 @@ SKILL_FORGE('asg_valkyrie', ['Le Javelot', 'Le Choix des morts', 'Les Ailes'], [
   R5: ['five', 'wing', { left: 0.25 }, 'Norne et Valkyrie', "Skuld, la plus jeune des nornes, chevauche avec les Valkyries (Gylfaginning, 36)."],
 });
 SKILL_FORGE('asg_draugr', ['La Poigne', 'La Hantise', 'Le Tertre'], [['Le Briseur de portes', 'Entre et casse'], ['Le Revenant', 'La peur le précède', 'R'], ['Le Gardien du tertre', 'On ne le tue pas deux fois']], {
-  A1: ['ambush', 'hourglass', { more: 0.45, calm: 3 }, 'Sorti de terre', "Invention du jeu, tirée de l'histoire de l'enterré vif."],
+  A1: ['ambush', 'hourglass', { more: 0.45, calm: 3 }, 'Sorti de terre', "On l'avait enterré vif. Personne ne l'attendait plus."],
   L1: ['sunder', 'fist', { more: 0.1, dur: 3 }, "Poids d'un bœuf", "Le mort Thórólf épuisa deux bœufs, puis pesa si lourd qu'on ne put le porter plus loin (Eyrbyggja saga, 34)."],
   L2: ['siege', 'rampart', { more: 0.25 }, 'À cheval sur le toit', 'Glámr chevauche les toits la nuit, à les faire craquer (Saga de Grettir, 32).'],
   L3: ['raw', 'fang', { heal: 0.12 }, 'Mangeur de chevaux', "Dans son tertre, Aswid dévora son cheval et son chien, puis se jeta sur son ami (Saxo Grammaticus, V)."],
@@ -314,7 +314,7 @@ SKILL_FORGE('khe_bia', ['La Lame', 'Le Seuil', 'Le Métal du ciel'], [['Le Forge
   R5: ['five', 'dawn', { left: 0.28 }, 'Étoiles impérissables', "On nommait ainsi les étoiles du nord, qui ne se couchent jamais. Le roi mort les rejoint (Textes des Pyramides)."],
 });
 SKILL_FORGE('khe_serpopard', ['La Morsure', 'La Laisse', 'Les Deux Couronnes'], [['Le Fauve', 'Ouvre les villes et les ventres'], ['La Bête tenue', 'Tire, noue, effraie', 'L'], ['Les Deux Terres', 'Deux têtes, un seul souffle']], {
-  A1: ['ambush', 'leaf', { more: 0.3, calm: 3 }, 'Hautes herbes', 'Invention du jeu, tirée du récit du guetteur.'],
+  A1: ['ambush', 'leaf', { more: 0.3, calm: 3 }, 'Hautes herbes', "Le guetteur l'a vu dans les hautes herbes, mais trop tard."],
   L1: ['reach', 'neck', { reach: 0.2 }, 'Cou sans fin', 'Sur la palette de Narmer, les deux bêtes ont un cou plus long que le corps.'],
   L2: ['raw', 'drops', { heal: 0.12 }, 'Gazelle léchée', "Sur la palette aux deux chiens, à Hiérakonpolis, deux bêtes au long cou se penchent sur une gazelle."],
   L3: ['butt', 'sword', { under: 0.45, times: 2.25 }, 'Dix corps sans tête', 'Devant Narmer, dix ennemis sont couchés, la tête entre les pieds.'],
@@ -326,7 +326,7 @@ SKILL_FORGE('khe_serpopard', ['La Morsure', 'La Laisse', 'Les Deux Couronnes'], 
   B1: ['cover', 'hide', { less: 0.12 }, 'Peau de léopard', "Le prêtre sem portait une peau de léopard sur l'épaule."],
   R1: ['ward', 'ring', { less: 0.18 }, 'Fard des yeux', "Entre les deux cous, un creux rond rappelle les palettes où l'on broyait le fard."],
   R2: ['dodge', 'mask', { dodge: 0.18 }, 'Bête sans nom', "Son nom égyptien est perdu. « Serpopard » est un mot de savants modernes."],
-  R3: ['free', 'chain', {}, 'Corde rompue', 'Invention du jeu : sur la palette, la corde tient toujours.'],
+  R3: ['free', 'chain', {}, 'Corde rompue', "Sur la palette, deux hommes tiennent encore la corde."],
   R4: ['stand', 'crown', { under: 0.45, less: 0.32 }, 'La blanche et la rouge', "Narmer porte la couronne blanche sur une face, la rouge sur l'autre."],
   R5: ['five', 'heart', { left: 0.25 }, 'Un seul souffle', "Le signe qui veut dire « unir » les Deux Terres dessine des poumons et une trachée."],
 });
@@ -405,7 +405,7 @@ SKILL_FORGE('khe_aigle', ['Le Piqué', "L'Horizon", "L'Œil et l'Œuf"], [['Le H
   L3: ['giant', 'spear', { more: 0.2 }, 'Dix harpons', "À Edfou, Horus plante dix harpons dans Seth changé en hippopotame."],
   L4: ['crowd', 'flame', { each: 0.04, max: 0.24, radius: 60 }, 'Œil de Rê', "Rê envoya son Œil contre les hommes révoltés, et il fallut l'enivrer pour l'arrêter (Livre de la vache céleste)."],
   L5: ['bolt', 'bolt', { every: 5, share: 0.6, reach: 110 }, 'Rê à midi', "« Je suis Khépri le matin, Rê à midi, Atoum le soir » (papyrus de Turin)."],
-  C1: ['disarm', 'sun', { every: 8, dur: 1.2 }, 'Éblouis', 'Invention du jeu, tirée du récit du faucon qui se met devant le soleil.'],
+  C1: ['disarm', 'sun', { every: 8, dur: 1.2 }, 'Éblouis', "Le faucon se place devant le soleil avant de fondre sur sa proie."],
   C2: ['slumber', 'moon', { every: 8, dur: 2.5, radius: 60 }, 'La terre endormie', "Quand le soleil se couche, la terre est dans le noir, comme morte (Grand hymne à Aton)."],
   C3: ['hold', 'mountain', { every: 5, dur: 2 }, 'Entre deux montagnes', "L'horizon s'écrit par un soleil posé entre deux montagnes."],
   B1: ['dodge', 'feather', { dodge: 0.25 }, 'Porté par la chaleur', "Les rapaces montent sans battre des ailes dans l'air chaud du désert."],
@@ -418,7 +418,7 @@ SKILL_FORGE('khe_aigle', ['Le Piqué', "L'Horizon", "L'Œil et l'Œuf"], [['Le H
 
 /* ---------------------------------------------------------------- SVARGA ---------------------------------------------------------------- */
 SKILL_FORGE('sva_naga', ['Le Poison', 'La Corde', 'Le Joyau'], [['Takshaka', 'Sept jours, pas un de plus'], ['Le Barattage', 'Tire, noue, retient', 'L'], ['Le Joyau', "Toujours une peau d'avance"]], {
-  A1: ['leap', 'mask', { more: 0.1 }, 'La coiffe et la flèche', "Invention du jeu, tirée du récit de l'archer caché sous un capuchon de palmes."],
+  A1: ['leap', 'mask', { more: 0.1 }, 'La coiffe et la flèche', "L'archer attend, caché sous son capuchon de palmes."],
   L1: ['venom', 'snake', { share: 0.05, dur: 3 }, 'Langue fendue', "Les serpents léchèrent l'herbe où l'ambroisie avait été posée, et leur langue se fendit (Mahabharata, Adi Parva)."],
   L2: ['quick', 'rows', { more: 0.09 }, 'Les mille fils de Kadru', 'Kadru demanda mille fils serpents, tous égaux en éclat (Mahabharata, Adi Parva).'],
   L3: ['rune', 'hourglass', { after: 7, share: 0.12 }, 'Avant sept jours', 'Le roi Parikshit fut condamné à mourir de la morsure de Takshaka, avant sept jours (Mahabharata, Adi Parva).'],
@@ -503,7 +503,7 @@ SKILL_FORGE('sva_elephant', ['Les Défenses', 'Le Pas', 'Le Rempart'], [["L'Él�
   R5: ['five', 'dawn', { left: 0.35 }, "Sorti de l'océan", "Il parut quand les dieux barattèrent l'océan (Mahabharata, Adi Parva)."],
 });
 SKILL_FORGE('sva_gandharva', ["L'Arc", 'Le Chant', 'Le Soma'], [["L'Archer céleste", "Vise ce que personne ne voit"], ['Le Chanteur', 'On pose les armes pour écouter', 'L'], ['Le Gardien du soma', 'Garde la coupe et les siens']], {
-  A1: ['quick', 'bow', { more: 0.08 }, "L'arc accordé", "Invention du jeu, tirée du récit de l'archer musicien."],
+  A1: ['quick', 'bow', { more: 0.08 }, "L'arc accordé", "Archer et musicien, il accorde son arc avant de tirer."],
   L1: ['far', 'cloud', { more: 0.15 }, 'Le vent pour chevelure', "Le Rig-Veda parle des Gandharvas « à la chevelure de vent » (III, 38, 6)."],
   L2: ['fan', 'rows', { nth: 3, more: 2, share: 0.35 }, "Les 6 333", "C'est le nombre des Gandharvas dans l'Atharva-Veda (XI, 5, 2)."],
   L3: ['rush', 'run', { more: 0.35, dur: 4 }, 'Chevaux célestes', "Chitraratha offrit aux fils de Pandu des chevaux qui ne se fatiguent pas (Mahabharata, Adi Parva)."],
@@ -512,7 +512,7 @@ SKILL_FORGE('sva_gandharva', ["L'Arc", 'Le Chant', 'Le Soma'], [["L'Archer céle
   C1: ['slumber', 'moon', { every: 8, dur: 2.5, radius: 60 }, 'Les heures du soir', "Après le crépuscule, dit-il à Arjuna, les chemins sont à nous (Mahabharata, Adi Parva)."],
   C2: ['hold', 'knot', { every: 6, dur: 1.8 }, 'Duryodhana captif', 'Les Gandharvas prirent Duryodhana et l\'emmenèrent lié (Mahabharata, Vana Parva).'],
   C3: ['dread', 'lyre', { weaken: 0.12, radius: 58 }, "Chante le vrai", "« Qu'il nous chante ce qui est vrai, et ce que nous ne savons pas » (Rig-Veda, X, 139, 5)."],
-  B1: ['dodge', 'feather', { dodge: 0.18 }, "L'écharpe au vent", "Invention du jeu, tirée du récit de l'écharpe qui trompe l'œil."],
+  B1: ['dodge', 'feather', { dodge: 0.18 }, "L'écharpe au vent", "Son écharpe trompe l'œil : on vise le tissu, et non l'homme."],
   R1: ['mend', 'cup', { heal: 0.006, radius: 38 }, 'Gardien du soma', "Le Gandharva garde le séjour du soma (Rig-Veda, IX, 83, 4)."],
   R2: ['tempo', 'horn', { more: 0.1, radius: 42 }, 'Musiciens des dieux', "L'art de la musique s'appelle « science des Gandharvas »."],
   R3: ['ward', 'flame', { less: 0.25 }, 'Le char brûlé', "L'arme de feu d'Arjuna brûla son char, et il en sortit vivant (Mahabharata, Adi Parva)."],

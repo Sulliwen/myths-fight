@@ -1,0 +1,52 @@
+/* =====================================================================
+ * Myths Fight 3D — archives.js
+ * The notes of the mythologist (docs/20 « Le carnet du mythologue »): what the sources tell, on a sheet of the writing material of each people, with a picture of the period when we have one.
+ * He speaks of the myth and of its documents, never of the game nor of what it makes up. Styles: assets/ui/menus/archives.css. Pictures: assets/ui/archives/ (public domain, NOTICE.md).
+ * ===================================================================== */
+const Archives = (() => {
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => '&#' + c.charCodeAt(0) + ';');
+  /* lesson: [what the picture shows, where it comes from]. The file has the name of the lesson. A lesson left out has its note alone. */
+  const DOCS = {
+    tenir: [() => tr('On puise l\'eau d\'un bassin bordé d\'arbres.'), () => tr('Tombe de Rekhmirê, Thèbes, XVe siècle avant notre ère. Copie de Nina de Garis Davies.')],
+    marcher: [() => tr('Des ânes chargés, comme en avaient les porteurs du village.'), () => tr('Tombe de Djar, Thèbes, vers 2000 avant notre ère. Copie de Nina de Garis Davies.')],
+    encaisser: [() => tr('Les jongleuses, parmi des danseuses et des acrobates.'), () => tr('Tombe de Baqet III, Béni Hassan. Relevé au trait.')],
+    jardin: [() => tr('Nakht et son épouse devant les offrandes.'), () => tr('Tombe de Nakht, Thèbes, vers 1400 avant notre ère. Copie de Norman de Garis Davies, 1908-1910.')],
+    bassin: [() => tr('Thot verse l\'eau de la vie sur le pharaon, en une chaîne de croix ânkh.'), () => tr('Relief de Philae, vers 41 à 68 de notre ère. Metropolitan Museum.')],
+    heures: [() => tr('Une règle à ombre du temps de Thoutmôsis III.'), () => tr('Musée de Berlin. Photographie publiée par Ludwig Borchardt, 1920.')],
+    regard: [() => tr('Hiéroglyphes et hiératique sur un même éclat de pierre.'), () => tr('Vallée des Rois, vers 1300 à 1080 avant notre ère. Metropolitan Museum.')],
+    sons: [() => tr('Des hiéroglyphes tracés à l\'encre sur un éclat de pierre.'), () => tr('Vallée des Rois, vers 1427 à 1347 avant notre ère. Metropolitan Museum.')],
+    muets: [() => tr('Le Soleil, changé en chat, tue le serpent des ténèbres.'), () => tr('Livre des morts de Hounefer, vers 1275 avant notre ère. British Museum.')],
+    cartouche: [() => tr('Le bétail du roi Khoufou.'), () => tr('Relief de son règne, vers 2550 avant notre ère. Metropolitan Museum.')],
+    service: [() => tr('Un mur de la chapelle de Ramsès Ier.'), () => tr('Abydos, vers 1295 avant notre ère. Metropolitan Museum.')],
+    balance: [() => tr('La pesée du cœur, dans le Livre des morts de Hounefer.'), () => tr('Papyrus, vers 1275 avant notre ère. British Museum.')],
+    ronde: [() => tr('Jupiter enfant, nourri par la chèvre Amalthée.'), () => tr('Gravure de Giulio Bonasone, XVIe siècle. Metropolitan Museum.')],
+    tisser: [() => tr('Athéna porte l\'Égide bordée de serpents. Un dragon recrache Jason.'), () => tr('Coupe peinte par Douris, vers 480 avant notre ère. Musées du Vatican.')],
+    meduse: [() => tr('Persée s\'approche de Méduse endormie et détourne les yeux.'), () => tr('Vase attribué à Polygnotos, vers 450 à 440 avant notre ère. Metropolitan Museum.')],
+    fuse: [() => tr('La tête de la Gorgone, entourée de serpents.'), () => tr('Ornement de toit en terre cuite, Tarente, vers 540 avant notre ère. Metropolitan Museum.')],
+    allumer: [() => tr('Agni sur son bélier.'), () => tr('Peinture indienne. British Museum.')],
+    nourrir: [() => tr('Agni dévore la forêt de Khandava. Krishna et Arjuna tiennent tête à Indra.'), () => tr('Peinture de Jaipur, milieu du XIXe siècle.')],
+    soufflet: [() => tr('Le marteau de Thor, sous un visage barbu.'), () => tr('Pierre runique d\'Åby, en Suède. Dessin publié par George Stephens, 1878.')],
+    enclume: [() => tr('Thor avec son marteau, ses gants de fer et sa ceinture de force.'), () => tr('Manuscrit islandais SÁM 66, peint par Jakob Sigurðsson, 1765-1766.')],
+    pre: [() => tr('Le temple d\'Uppsala, avec sa chaîne d\'or, son arbre et sa source.'), () => tr('Gravure d\'Olaus Magnus, 1555, cinq siècles après la fin du temple.')],
+    chat: [() => tr('Freyja sur son char, tiré par deux chats.'), () => tr('Dessin de Ludwig Pietsch, 1865.')],
+    riens: [() => tr('Fenrir lié. Un fleuve coule de sa gueule.'), () => tr('Manuscrit islandais AM 738 4to, vers 1680.')],
+    gage: [() => tr('Fenrir referme sa gueule sur la main de Týr.'), () => tr('Manuscrit islandais SÁM 66, peint par Jakob Sigurðsson, 1765-1766.')],
+  };
+  /* His mark instead of a title: a scroll and a quill, between two ornaments in the ink of the people (archives.css). */
+  const EMBLEM = '<div class="mar-mark" aria-hidden="true"><span><img src="assets/ui/icons/skills/scroll.webp" alt="" draggable="false"><img src="assets/ui/icons/skills/feather.webp" alt="" draggable="false"></span></div>';
+  /* The sheet: `html` comes after the note, for a lesson that has more to show. */
+  function sheet(sky, id, note, html) {
+    const d = DOCS[id], cap = d && `<figcaption><b>${esc(d[0]())}</b><small>${esc(d[1]())}</small></figcaption>`;
+    return `<article class="mar is-${sky}" aria-label="${esc(tr('Carnet du mythologue'))}">${EMBLEM}${d ? `<figure><button type="button" data-archive aria-label="${esc(tr('Voir le document en grand'))}" title="${esc(tr('Voir le document en grand'))}"><img src="assets/ui/archives/${id}.webp" alt="${esc(d[0]())}" draggable="false"></button>${cap}</figure>` : ''}<p>${esc(note)}</p>${html || ''}</article>`;
+  }
+  /* The document in large, over everything. It takes its own clicks and keys, so that the page behind does not move. */
+  function enlarge(button) {
+    const box = document.createElement('dialog'), from = button.closest('.mar'); box.className = 'mar-large'; box.style.setProperty('--title', getComputedStyle(from).getPropertyValue('--title')); box.setAttribute('aria-label', button.querySelector('img').alt);
+    box.innerHTML = `<div class="${from.className}">${from.querySelector('figure').innerHTML}</div>`; const b = box.querySelector('button'); b.setAttribute('aria-label', tr('Fermer')); b.title = tr('Fermer'); b.removeAttribute('data-archive');
+    for (const t of ['pointerdown', 'pointerup', 'pointermove', 'wheel', 'keydown', 'keyup', 'contextmenu']) box.addEventListener(t, (e) => { e.stopPropagation(); });
+    box.addEventListener('click', (e) => { e.stopPropagation(); box.close(); }); box.addEventListener('close', () => { box.remove(); if (button.isConnected) button.focus(); });
+    document.body.appendChild(box); box.showModal();
+  }
+  if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-archive]'); if (b) { e.stopPropagation(); enlarge(b); } }, true);
+  return { sheet, DOCS };
+})();

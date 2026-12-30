@@ -2,7 +2,7 @@
  * Myths Fight 3D — uppsala3d.js
  * Uppsala, the school of Asgard (docs/20 « Le marteau de Thor », « Le loup de Týr »): a place of its own, outside of any match, where a volva teaches a young Raider to keep the oath he has sworn.
  * Two quests are taught there, one at a time (QUEST): against Thor, the lessons of this file ; against Tyr, those of js3d/gleipnir3d.js (W).
- * Same shape as js3d/temple3d.js: one touches a place, the Raider walks there, the lesson is played on the things themselves, then a sheet tells what is known from what the game invents.
+ * Same shape as js3d/temple3d.js: one touches a place, the Raider walks there, the lesson is played on the things themselves, then a sheet tells what it brings, with the note of the mythologist.
  * Rules of the lessons: js/lessons-asgard.js ; numbers: LESSONS ; what they bring: FEATS.marteau (js/data.js). Models: assets/models/sources/decor/uppsala.py.
  * Drawn by the renderer of the game on its own canvas, under the menu, which is transparent on this page (assets/ui/menus/temple.css, uppsala.css).
  * ===================================================================== */
@@ -44,12 +44,12 @@ const Uppsala3D = (function () {
     marais: () => tr('Le choc et la foudre du marteau ne feront plus rien à votre porte-serment.'), soufflet: () => tr('Votre porte-serment aura des gants de fer : il ne lâchera plus le marteau.'),
     enclume: () => tr('Votre porte-serment aura une ceinture de force. Il fera pencher le marteau bien davantage.'), pre: () => tr('Le marteau tanguera deux fois moins, et vous verrez où il va passer.'),
   };
-  /* What is known, then what the game invents. Sources: docs/20. */
+  /* The note of the mythologist (js3d/archives.js). Sources: docs/20. */
   const SHEET = {
-    marais: [() => tr('Une bonne partie du fer des Vikings sortait des marais. Des bactéries l\'y déposent, et laissent sur l\'eau une pellicule brillante. Touchée, elle se brise en plaques ; une pellicule de gras se referme. On fait encore ce test aujourd\'hui.'), () => tr('Un fer qui protège de la foudre : c\'est tout le contraire. Et il fallait des paniers entiers de minerai, puis un four, pour une seule hache.')],
-    soufflet: [() => tr('Dans l\'Edda de Snorri, Brokkr souffle pendant que son frère Sindri forge Mjöllnir. Une mouche le pique trois fois. Il la chasse un instant, et le manche est trop court. Thor le tient avec des gants de fer.'), () => tr('La forme de ces soufflets, connus par des images seulement. Et Snorri ne nomme pas la mouche. On y reconnaît Loki, qui avait parié sa tête.')],
-    enclume: [() => tr('Les forgerons jugeaient la chaleur du fer à sa couleur. Dans les tombes, on trouve leurs outils : pinces, marteaux, petites enclumes en bloc. Thor possède une ceinture qui double sa force, dit l\'Edda.'), () => tr('Une ceinture forgée en une journée par un apprenti. Celle de Thor s\'appelle Megingjörd, et personne ne raconte d\'où elle vient.')],
-    pre: [() => tr('Lors des fêtes, on jurait devant tous, la main sur un sanglier ou une corne à la main. C\'est le heitstrenging. Les sagas racontent souvent des serments que l\'on regrette au matin.'), () => tr('Cet exercice, et l\'homme emporté par le marteau. L\'idée d\'un marteau que seul un être « digne » peut lever vient des bandes dessinées Marvel, pas des mythes.')],
+    marais: () => tr('Une bonne partie du fer des Vikings sortait des marais. Des bactéries l\'y déposent, et laissent sur l\'eau une pellicule brillante. Touchée, elle se brise en plaques ; une pellicule de gras se referme. On fait encore ce test aujourd\'hui.'),
+    soufflet: () => tr('Dans l\'Edda de Snorri, Brokkr souffle pendant que son frère Sindri forge Mjöllnir. Une mouche le pique trois fois. Il la chasse un instant, et le manche est trop court. Thor le tient avec des gants de fer.'),
+    enclume: () => tr('Les forgerons jugeaient la chaleur du fer à sa couleur. Dans les tombes, on trouve leurs outils : pinces, marteaux, petites enclumes en bloc. Thor possède une ceinture qui double sa force, dit l\'Edda.'),
+    pre: () => tr('Lors des fêtes, on jurait devant tous, la main sur un sanglier ou une corne à la main. C\'est le heitstrenging. Les sagas racontent souvent des serments que l\'on regrette au matin.'),
   };
 
   /* --- Icons --- */
@@ -108,7 +108,7 @@ const Uppsala3D = (function () {
     const n = MFQuests.count(QUEST), all = ids().length, head = (title) => `<header><img src="assets/ui/menus/volva.jpg" alt="" draggable="false"><div><small>${esc(tr('La völva'))}</small><h2>${esc(title)}</h2></div></header>`, say = (t) => `<p aria-live="polite">${esc(t)}</p>`;
     if (!at) return head(n ? fill(tr('{0} leçons sur {1}'), n, all) : about().title()) + say(n === 0 ? about().hello() : n < all ? fill(tr('Il tient encore debout, c\'est un bon début. Prochaine leçon : « {0} ».'), NAME[nextOne()]()) : about().done()) + (n === all ? trialButton() : '');
     if (phase === 'intro') return head(NAME[at]()) + say(INTRO[at]()) + main('begin', tr('Commencer'));
-    if (phase === 'sheet') return head(tr('Leçon apprise')) + `<div class="mtp-sheet"><h3>${esc(about().face())}</h3><p>${esc(BRINGS[at]() + ' ' + fill(tr('Et {0} or de plus au départ.'), about().gold()))}</p><h3>${esc(tr('Ce que l\'on sait'))}</h3><p>${esc(SHEET[at][0]())}</p><h3>${esc(tr('Ce que le jeu invente'))}</h3><p>${esc(SHEET[at][1]())}</p></div>` + main('court', tr('Retour à Uppsala'));
+    if (phase === 'sheet') return head(tr('Leçon apprise')) + `<div class="mtp-sheet"><h3>${esc(about().face())}</h3><p>${esc(BRINGS[at]() + ' ' + fill(tr('Et {0} or de plus au départ.'), about().gold()))}</p>${Archives.sheet('asgard', at, SHEET[at]())}</div>` + main('court', tr('Retour à Uppsala'));
     if (!resumed) return head(NAME[at]()) + say(fault()) + main('again', tr('Recommencer'));
     return head(NAME[at]()) + say(answer(L)) + board();
   }

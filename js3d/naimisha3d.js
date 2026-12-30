@@ -41,11 +41,11 @@ const Naimisha3D = (function () {
     tracer: () => tr('Vous reconnaîtrez les trois feux sur la route : leur nom, leur forme, et le temps qu\'il leur reste.'),
     nourrir: () => tr('Votre disciple portera assez de beurre pour gaver un feu d\'un coup, sans dépenser votre or.'),
   };
-  /* What is known, then what the game invents. Sources: docs/20 « Les sources d'Agni ». */
+  /* The note of the mythologist (js3d/archives.js). Sources: docs/20 « Les sources d'Agni ». */
   const SHEET = {
-    allumer: [() => tr('Le rite védique allume le feu avec un foret : un bâton de figuier sacré, tourné par une corde sur une planche du même bois. Et c\'est bien dans le Mahabharata qu\'Agni se cache, maudit par Bhrigu.'), () => tr('Une seule personne à la corde : il fallait être au moins deux. Le contre-feu de votre disciple : on le trouve dans des textes bouddhiques, pas dans le rite. Et dans l\'épopée, Ugrashravas raconte, il n\'enseigne pas.')],
-    tracer: [() => tr('De vieux traités de géométrie, les Shulba Sutras, tracent ces foyers avec un piquet et une corde. Rond à l\'ouest, carré à l\'est, en demi-lune au sud, et tous de la même surface.'), () => tr('La taille de ces foyers, et les marques sur le sol. Le feu des ancêtres n\'est pas celui des bûchers : on y servait du riz aux ancêtres, une fois par mois.')],
-    nourrir: [() => tr('On versait le beurre fondu dans le feu avec des cuillères de bois : une petite pour puiser, une longue pour verser. Le roi qui rendit Agni malade s\'appelle Shvetaki. Toutes les versions du Mahabharata ne le connaissent pas.'), () => tr('Une seule louche pour les deux gestes, et ce filet à tenir. Les trois feux sur une route de guerre sont aussi une idée du jeu.')],
+    allumer: () => tr('Le rite védique allume le feu avec un foret : un bâton de figuier sacré, tourné par une corde sur une planche du même bois. Et c\'est bien dans le Mahabharata qu\'Agni se cache, maudit par Bhrigu.'),
+    tracer: () => tr('De vieux traités de géométrie, les Shulba Sutras, tracent ces foyers avec un piquet et une corde. Rond à l\'ouest, carré à l\'est, en demi-lune au sud, et tous de la même surface.'),
+    nourrir: () => tr('On versait le beurre fondu dans le feu avec des cuillères de bois : une petite pour puiser, une longue pour verser. Le roi qui rendit Agni malade s\'appelle Shvetaki. Toutes les versions du Mahabharata ne le connaissent pas.'),
   };
 
   /* --- Icons --- */
@@ -86,7 +86,7 @@ const Naimisha3D = (function () {
     if (!at) return head(n ? fill(tr('{0} leçons sur {1}'), n, all) : tr('Bienvenue')) + say(n === 0 ? tr('Je raconte ici les longues histoires, pendant que brûlent les trois feux. Narada m\'a dit que ceux d\'Agni vous résistent. Apprenez à les connaître. Touchez la première leçon.') : n < all ? fill(tr('Vous apprenez vite. Prochaine leçon : « {0} ».'), NAME[nextOne()]()) : tr('Vous savez faire naître un feu, lui donner sa forme et le nourrir. Vous savez donc aussi l\'affamer. Retournez voir Agni.')) + (n === all ? trialButton() : '');
     if (phase === 'intro') return head(NAME[at]()) + say(INTRO[at]()) + main('begin', tr('Commencer'));
     if (phase === 'done') return head(NAME[at]()) + say(DONE[at]()) + main('sheet', tr('Continuer'));
-    if (phase === 'sheet') return head(tr('Leçon apprise')) + `<div class="mtp-sheet"><h3>${esc(tr('Face à Agni'))}</h3><p>${esc(BRINGS[at]() + ' ' + fill(tr('Et {0} or de plus au départ.'), FEATS.feux.gold))}</p><h3>${esc(tr('Ce que l\'on sait'))}</h3><p>${esc(SHEET[at][0]())}</p><h3>${esc(tr('Ce que le jeu invente'))}</h3><p>${esc(SHEET[at][1]())}</p></div>` + main('court', tr('Retour à la clairière'));
+    if (phase === 'sheet') return head(tr('Leçon apprise')) + `<div class="mtp-sheet"><h3>${esc(tr('Face à Agni'))}</h3><p>${esc(BRINGS[at]() + ' ' + fill(tr('Et {0} or de plus au départ.'), FEATS.feux.gold))}</p>${Archives.sheet('svarga', at, SHEET[at]())}</div>` + main('court', tr('Retour à la clairière'));
     return head(NAME[at]()) + say(says()) + board();
   }
   const sig = () => [at, phase, MFI18N.getLang(), MFQuests.count(QUEST), L ? [L.word && L.word.n, L.phase, L.r, L.n].join() : ''].join('|');
