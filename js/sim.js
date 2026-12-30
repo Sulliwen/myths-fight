@@ -704,10 +704,11 @@ function applyTraitHit(world, u, best, info) {
   } else {
     // PV MIS EN COMMUN (docs/14 §9.1) : contre un membre d'un peloton FORMÉ, le Trait ne tue PAS net le membre seul →
     //   dégât de pool (maxHp de la cible). Choix design commenté dans platoonInstantKill.
-    if (platoonInstantKill(world, best)) { fxRing(best.x, best.y - 6, '#fff6d8', 18); return; }
+    if (platoonInstantKill(world, best)) { fxRing(best.x, best.y - 6, '#fff6d8', 18); if (best.dead && u && u.skills) skillKill(world, u, best); return; }
     fxFloat(best.x, best.y - 20, tr('Abattu'), '#fff6d8');   // i18n : à wrapper/traduire (agent i18n)
     fxBurst(best.x, best.y - 6, '#fff6d8', 14, 60);
     best.hp = 0; handleDeath(world, best);   // MORT (le trait qui ne manque jamais), `u` = source → prime de kill
+    if (u && u.skills) skillKill(world, u, best);   // docs/24
   }
 }
 /* CHARGE D'ARÈS (Phalange Champion, docs/14 §9.1) — capacité ACTIVABLE légendaire, jauge Faveur. Le Champion FONCE en
@@ -1227,7 +1228,7 @@ function spawnBeam(world, beam) {
   // Marqueur VISUEL transitoire (le renderer affine l'origine à l'ŒIL/tête ; ici = ligne au sol pour le hit-test/repli 2D).
   world.beams.push({ id: _uid++, srcId: u.id, side: u.side,
     x0: u.x, y0: u.y, x1: u.x + beam.dir.x * beam.portee, y1: u.y + beam.dir.y * beam.portee,
-    color: beam.color, t: BEAM_FX_LIFE, life: BEAM_FX_LIFE });
+    width: beam.beamWidth, color: beam.color, t: BEAM_FX_LIFE, life: BEAM_FX_LIFE });
 }
 
 /* Dégâts du RAYON PERÇANT : toute unité ennemie dont la PROJECTION sur l'axe ∈ [0, portee] ET la distance
@@ -2153,7 +2154,7 @@ function artefactHit(world, src, tgt, dmg, attack, shot) {
   }
   if (splash) {
     fxRing(tgt.x, tgt.y - 6, '#cfeade', splash.radius);
-    for (const u of foesOf(world, src.side)) if (u !== tgt && groundDist(u, tgt.x, tgt.y) <= splash.radius) damage(world, u, dmg * splash.share, attack, src);
+    for (const u of foesOf(world, src.side)) if (u !== tgt && groundDist(u, tgt.x, tgt.y) <= splash.radius) skillBlow(world, src, u, dmg * splash.share, attack);   // an echo of the blow: it sets off no skill and is not counted as one (docs/24)
   }
 }
 /* Upgrades bought, then artefacts: both multiply the stats of the rank. Changes `st`. */
@@ -2404,6 +2405,12 @@ function isBreakingHit(attack, attacker) {
   if (attack === 'siege' || attack === 'tranchant') return true;
   return !!(attacker && attacker.creatureId && !attacker.projectile);   // coup de contact d'une créature (mêlée)
 }
+/* A blow given by the body of a creature, a magic bite included: no projectile, no ability (another kind of attack, or from too far away). */
+function atHand(attacker, target, attack) {
+  if (!attacker.creatureId || attacker.projectile || attack !== attacker.attack) return false;
+  const more = attacker.spearWall ? CFG.phalange.spearRangeBonus : attacker.constrict ? CFG.lerne.reach + 4 : attacker.heads >= 2 ? CFG.echidna.reach : 2;
+  return SimMath.hypot(target.x - attacker.x, target.y - attacker.y) <= attacker.range + more + 8;   // same reach as a blow that lands (pendingHits)
+}
 function isRangedHit(attack, attacker) {
   if (attack === 'magie') return true;
   if (attacker && attacker.projectile) return true;                     // projectile (créature à tir)
@@ -2412,6 +2419,8 @@ function isRangedHit(attack, attacker) {
 
 /* Twilight of the gods (docs/01): minutes gone since it began, 0 before. Never in the sandbox. */
 function twilight(world) { return world.sandbox ? 0 : Math.max(0, (world.t - CFG.twilight.start) / 60); }
+/* A whole number of life points, at least `min` ; what is left over is kept on the creature, under `key`, for the next time. */
+function whole(u, key, v, min) { const x = v + (u[key] || 0), n = Math.max(min, Math.round(x)); u[key] = Math.max(-0.5, Math.min(0.5, x - n)); return n; }
 function damage(world, target, amount, attack, attacker) {
   if (target.dead || target.hp <= 0) return;
   if (target.unbroken) return true;   // the pyramid of Hapy (js/trials.js)
@@ -2422,11 +2431,12 @@ function damage(world, target, amount, attack, attacker) {
   if (target.ward) amount *= target.ward;   // a Sanctuary besieged by two rivals at once (js/war.js)
   if (target.bears) amount *= target.bears;   // the bearer of the oar: Hermes protects travellers (js/oar.js)
   if (attacker && attacker.creatureId) { const arms = armedBy(world, attacker); amount *= furyMight(world, attacker.side) * (arms ? arms.might : 1) * (world.players[attacker.side].might || 1); }   // Sekhmet, Durga, Athena (js/judgement.js)
-  if (target.statuses) for (const s of target.statuses) if (s.frail) amount *= s.frail;   // armour cut open by a skill (docs/24)
+  let craft = 1;   // what the skills of both sides make of this blow
+  if (target.statuses) for (const s of target.statuses) if (s.frail) craft *= s.frail;   // armour cut open by a skill (docs/24)
   if (attacker && attacker.creatureId) {   // skill trees (docs/24): a voice that weakens, a first leap
-    if (attacker.banner) amount *= 1 + attacker.banner;
-    if (attacker.statuses) for (const s of attacker.statuses) if (s.might) amount *= s.might;
-    if (attacker.skills) amount *= skillMight(world, attacker, target);
+    if (attacker.banner) craft *= 1 + attacker.banner;
+    if (attacker.statuses) for (const s of attacker.statuses) if (s.might) craft *= s.might;
+    if (attacker.skills) craft *= skillMight(world, attacker, target);
   }
   // PÉTRIFICATION (docs/14 §9.6) : une STATUE (immuneRanged + vulnMelee, posés par le Regard de Méduse) est BRISÉE
   // par la mêlée/siège/tranchant (= MORT instantanée, AU LIEU des dégâts) et INERTE au reste (tir/magie → 0 dégât).
@@ -2455,7 +2465,7 @@ function damage(world, target, amount, attack, attacker) {
     return true;   // comme une parade : le coup n'a pas porté, donc ni poison ni éclaboussure
   }
   if (target.skills && skillParry(world, target)) return true;   // an old skin, an illusion: as if parried (docs/24)
-  let dealt = Math.max(1, Math.round(amount * typeMult(attack, target.armor)));
+  const struck = amount * typeMult(attack, target.armor); let dealt = world.skilled && attacker && echo ? whole(attacker, 'sparks', struck, 1) : Math.max(1, Math.round(struck));
   // ÉGIDE (docs/14 §9.6) : part de dégât retirée ; la créature qui frappe AU CONTACT est pétrifiée un instant.
   const egide = target.statuses && target.statuses.find(s => s.kind === 'egide');
   if (egide) {
@@ -2467,14 +2477,15 @@ function damage(world, target, amount, attack, attacker) {
   // Dès le niveau 3, les créatures alliées aussi, d'une part plus faible.
   const ward = isBuilding || isSancT ? osirisStoneAt(osirisLevel(world, target.side)) : target.creatureId ? osirisAllies(world, target.side) : 0;
   if (ward > 0) dealt = Math.max(1, Math.round(dealt * (1 - ward)));
-  if (target.herd > 0) dealt = Math.max(1, Math.round(dealt * (1 - target.herd)));   // beside a guardian of the herd (js/skills.js)
-  if (target.skills) dealt = Math.max(1, Math.round(dealt * skillGuard(target, attack)));
+  if (target.herd > 0) dealt = whole(target, 'spared', dealt * (1 - target.herd), 1);   // beside a guardian of the herd (js/skills.js)
+  if (target.skills) { const g = skillGuard(target, attack); if (g < 1) dealt = whole(target, 'spared', dealt * g, 1); }
   const praised = armedBy(world, target); if (praised) dealt = Math.max(1, Math.round(dealt * (1 - praised.guard)));
   const dusk = twilight(world), byCreature = !!(attacker && attacker.creatureId);
   if (byCreature && (isBuilding || isSancT) && fullGame(world)) dealt = Math.max(1, Math.round(dealt / CFG.stone[attacker.rankNum || 1]));   // stone gives way less than flesh to the high ranks (docs/04)
   if (isSancT && byCreature && attacker.side !== target.side) target.touched = true;   // struck by a creature, not by a power: the challenge of Poseidon (js/trials.js)
   if (dusk > 0 && byCreature && (isBuilding || isSancT)) dealt = Math.round(dealt * (1 + CFG.twilight.crack * dusk));
   else if (dusk > 0 && !byCreature && target.creatureId) dealt = Math.max(1, Math.round(dealt * Math.max(CFG.twilight.floor, 1 - CFG.twilight.fade * dusk)));
+  if (craft !== 1) dealt = whole(attacker && attacker.creatureId ? attacker : target, 'crumbs', dealt * craft, 1);   // what the rounding leaves goes to the next blow: 6 % of a weak blow would never show
   // SYNASPISMOS (Phalange, docs/14 §9.1) : mur de boucliers — RÉDUCTION DE DÉGÂT (multiplicative, plafonnée) ∝ nb
   // d'alliés Phalange en formation (u.formCount, maintenu par updateFormations). DÉTERMINISTE (aucun world.rng). Reste
   // un % (jamais une annulation → l'AoE/venin punit encore le regroupement). N'affecte que les porteurs (u.formation).
@@ -2520,7 +2531,8 @@ function damage(world, target, amount, attack, attacker) {
   weighHeart(world, attacker, target, lost);   // Khemet's scales
   if (target.creatureId) onWound(world, target, lost, attacker);   // Gleipnir, vajra
   if (target.dead && target.creatureId && attacker && attacker.creatureId) drinkBlood(world, attacker, target);
-  if (attacker && world.skilled) skillStruck(world, attacker, target, lost, !attacker.projectile && attack !== 'magie');
+  if (world.skilled && lost > 0) wakeUp(target);   // whoever strikes: a tower or a god too
+  if (attacker && world.skilled) skillStruck(world, attacker, target, lost, atHand(attacker, target, attack));
   if (target.dead && target.creatureId && attacker && attacker.creatureId) lastBlow(world, target, attacker, attack);
   target.flash = 0.12;
   const isUnit = !!target.creatureId, isSanc = target.kind === 'sanctuaire';
@@ -2740,7 +2752,7 @@ function tickStatuses(u, dt, world) {
       s.dotAcc += s.dot * dt;
       if (s.dotAcc >= 1) {
         const hit = Math.floor(s.dotAcc); s.dotAcc -= hit;
-        applyDotDamage(world, u, hit);
+        applyDotDamage(world, u, hit, s.source);
         if (u.dead || u.hp <= 0) return;
       }
     }
@@ -2761,8 +2773,8 @@ function tickStatuses(u, dt, world) {
         u.statuses.splice(i, 1);
         // PV MIS EN COMMUN (docs/14 §9.1) : un membre de peloton FORMÉ ne meurt pas seul → mort nette convertie en
         //   amputation du pool (comme le bris de statue / le Trait). Hors carré : mort normale.
-        if (world && platoonInstantKill(world, u)) return;
-        u.hp = 0; if (world) handleDeath(world, u);
+        if (!(world && platoonInstantKill(world, u))) { u.hp = 0; if (world) handleDeath(world, u); }
+        if (world && u.dead && s.source && s.source.skills) skillKill(world, s.source, u);   // docs/24: strangled is killed
         return;
       }
     } else {
@@ -2775,7 +2787,7 @@ function tickStatuses(u, dt, world) {
 /* Applique un tick de VENIN/DoT (docs/14 §9.4 & §9.7) — dégâts DÉTERMINISTES sans aléa (pas de fxFloat/world.rng),
  * sans crédit de Faveur ni annulation (esquive) : le venin ne doit polluer NI le flux d'aléa NI l'économie de jauge.
  * Type 'magie' vs armure de la cible. Tue via handleDeath (prime de kill normale au camp du venin). */
-function applyDotDamage(world, u, amount) {
+function applyDotDamage(world, u, amount, source) {
   if (!u || u.dead || u.hp <= 0) return;
   if (boonHolds(world, u, 'magie')) return;   // Brahma's boon
   if (hasStatus(u, 'immuneRanged')) return;   // STATUE pétrifiée (docs/14 §9.6) : inerte à tout dégât à distance/magie, y c. le DoT (venin) — « ne meurt que brisée »
@@ -2785,6 +2797,7 @@ function applyDotDamage(world, u, amount) {
   const lost = Math.min(dealt, u.hp);
   applyHpLoss(world, u, dealt); u.flash = 0.12;
   onWound(world, u, lost, null);   // Gleipnir, vajra
+  if (u.dead && source && source.skills) skillKill(world, source, u);   // docs/24: its venom kills for it
 }
 
 /* Interrogation d'état (zéro coût sans statut). `kind` = nom sémantique (tag/kind) OU atome d'effet. */
@@ -2817,6 +2830,8 @@ function moveFactor(u) {
   for (const s of u.statuses) if (s.slowMove < 1) f *= s.slowMove;
   return f;
 }
+/* What a recharge overran in this step, given back to the next one: the pace is exact whatever the frame rate and the speed of the game. A longer wait came from having no target: nothing to give back. */
+function overrun(timer, dt) { return timer > -dt ? timer : 0; }
 function attackFactor(u) {
   let f = u.skills ? skillPace(u, false) : 1;
   if (u.tempo) f *= 1 + u.tempo;   // the music of an ally (docs/24)
@@ -3510,7 +3525,7 @@ function updateWorld(world, dt) {
       if (b.atkTimer > 0 || b.calm) continue;   // recharge : aucune cible à chercher
       const nt = b.hears ? nearestTarget(b, foesOf(world, b.side).filter((u) => u !== b.hears)) : nearestFoe(world, b);
       if (nt.t && nt.d <= b.range) {
-        b.atkTimer = 1 / b.atkSpeed;
+        b.atkTimer = 1 / b.atkSpeed + overrun(b.atkTimer, dt);
         const shot = BUILDING_DEFS[b.defId].shot;   // apparence du tir par faction (docs/04 « Tir des tours »)
         spawnProjectile(world, b, nt.t, b.dmg, b.attack, shot.c, shot.kind);
       }
@@ -3654,7 +3669,7 @@ function updateWorld(world, dt) {
       // cible à portée → attaque (bloquée si DÉSARMÉE : tétanie, étouffement…)
       if (canAttack(u) && u.atkTimer <= 0) {
         const cd = (1 / u.atkSpeed) / attackFactor(u);   // cadence ralentie (slowAttack) → cooldown allongé (×1 sans statut)
-        u.atkTimer = cd; u.lunge = 0.16;
+        u.atkTimer = cd + overrun(u.atkTimer, dt); u.lunge = 0.16;
         u.animLock = Math.min(cd, 1.5);   // tient l'état 'attack' ~le temps du cooldown : le clip joue (et boucle) en synchro sans être tronqué (ancien forfait 0.5 s coupait toute attaque à ~50 %). Cap 1.5 s (≥ cycle du preset heavy atkSpeed 0.7 = 1,43 s, sinon flash idle de 30 ms entre deux coups) → un attaquant très lent relâche en idle entre deux coups.
         if (u.heads >= 2) {
           // MORSURE MULTIPLE : distribue les têtes sur les créatures adjacentes (excédent cumulé sur la principale).
@@ -3806,7 +3821,7 @@ function updateWorld(world, dt) {
   // 4c) projectiles en armement (wind-up) : laissés en attente le temps que l'anim « ramasse → lève » se déroule,
   //     puis lancés. Si la source ou la cible meurt avant la fin du délai, le jet est annulé (rien à lancer).
   world.pendingProjectiles = runPending(world.pendingProjectiles, dt, q => {
-    if (q.target && !q.target.dead) spawnProjectile(world, q.src, q.target, q.dmg, q.attack, q.color, q.kind);
+    if (!q.off && q.target && !q.target.dead) spawnProjectile(world, q.src, q.target, q.dmg, q.attack, q.color, q.kind);
   });
 
   // 4d) coups de mêlée retardés (combat-sync) : le dégât a été planifié à la frame de CONTACT de l'arme (estoc).
@@ -3815,7 +3830,7 @@ function updateWorld(world, dt) {
   //     Sinon il fizzle proprement — aucun dégât sur une cible morte, aucun crash. Déterministe (délai en s).
   world.pendingHits = runPending(world.pendingHits, dt, h => {
     const tgt = h.target;
-    if (!tgt || tgt.dead || SimMath.hypot(tgt.x - h.src.x, tgt.y - h.src.y) > h.range + 8) return;
+    if (h.off || !tgt || tgt.dead || SimMath.hypot(tgt.x - h.src.x, tgt.y - h.src.y) > h.range + 8) return;
     sfxCombat('unitHit', h.src, tgt);                             // son d'impact À LA FRAME DE CONTACT (pas au windup)
     const parried = damage(world, tgt, h.dmg, h.attack, h.src);   // contact : le dégât (et le FX/flinch) tombe ICI ; `h.src` = source → crédit Faveur
     if (!parried) artefactHit(world, h.src, tgt, h.dmg, h.attack);

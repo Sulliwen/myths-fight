@@ -15,7 +15,7 @@ const SKILL_SAYS = (function () {
     reach: (n) => put(tr('Portée +{0} %.'), pct(n.reach)),
     swift: (n) => put(tr('Vitesse +{0} %.'), pct(n.more)),
     quick: (n) => put(tr('Cadence +{0} %.'), pct(n.more)),
-    dodge: (n) => put(tr('{0} % des tirs sont esquivés.'), pct(n.dodge)),
+    dodge: (n) => put(tr('{0} % des tirs et des attaques de magie sont esquivés.'), pct(n.dodge)),
     grow: (n) => put(tr("Grandit avec le temps : toutes les {0} s, PV et dégâts +{1} %, jusqu'à +{2} %."), n.every, pct(n.each), pct(n.max)),
     free: () => tr('Rien ne ralentit sa marche ni ses coups.'),
     // how hard it strikes
@@ -34,7 +34,7 @@ const SKILL_SAYS = (function () {
     nth: (n) => put(tr('Un coup sur {0} fait {1} % de dégâts en plus.'), n.nth, pct(n.more)),
     hymn: (n) => put(tr('À {0} ou plus de la lignée côte à côte, cadence +{1} %.'), n.men, pct(n.more)),
     // what a blow leaves behind
-    raw: (n) => put(tr('Rend en PV {0} % des dégâts infligés.'), pct(n.heal)),
+    raw: (n) => put(tr('Rend en PV {0} % des dégâts que ses coups infligent aux créatures.'), pct(n.heal)),
     venom: (n) => put(tr('Chaque coup empoisonne : {0} % de ses dégâts par seconde, pendant {1} s.'), pct(n.share), n.dur),
     brood: (n) => put(tr('Chaque coup ajoute une dose de venin, {0} au plus. Une dose : {1} % de ses dégâts par seconde, pendant {2} s.'), n.max, pct(n.share), n.dur),
     chill: (n) => put(tr("Chaque coup ralentit la marche et la cadence de l'ennemi de {0} % pendant {1} s."), pct(n.slow), n.dur),
@@ -57,7 +57,7 @@ const SKILL_SAYS = (function () {
     devotion: (n) => put(tr('Chaque ennemi tué rapporte {0} de Faveur.'), n.faveur),
     terror: (n) => put(tr('Quand un ennemi tombe sous ses coups, les ennemis proches infligent {0} % de dégâts en moins pendant {1} s.'), pct(n.weaken), n.dur),
     // when it is struck
-    cover: (n) => put(tr('Les tirs des créatures et des tours lui font {0} % de dégâts en moins.'), pct(n.less)),
+    cover: (n) => put(tr('Les tirs des créatures et des tours, sauf la magie, lui font {0} % de dégâts en moins.'), pct(n.less)),
     hide: (n) => put(tr('Tous les coups lui font {0} % de dégâts en moins.'), pct(n.less)),
     ward: (n) => put(tr('Les attaques de magie lui font {0} % de dégâts en moins.'), pct(n.less)),
     stand: (n) => put(tr('Sous {0} % de ses PV, tous les coups lui font {1} % de dégâts en moins.'), pct(n.under), pct(n.less)),
@@ -82,7 +82,7 @@ const SKILL_SAYS = (function () {
     dread: (n) => put(tr('Les ennemis proches infligent {0} % de dégâts en moins.'), pct(n.weaken)),
     blaze: (n) => put(tr('Brûle les ennemis proches : {0} % de ses dégâts chaque seconde.'), pct(n.share)),
     howl: (n) => put(tr("À l'entrée au combat, les ennemis proches infligent {0} % de dégâts en moins pendant {1} s."), pct(n.weaken), n.dur),
-    taunt: (n) => put(tr("À l'entrée au combat, les ennemis proches doivent l'attaquer pendant {0} s. Une fois toutes les {1} s au plus."), n.dur, n.every),
+    taunt: (n) => put(tr("Au combat, toutes les {0} s, les ennemis proches doivent l'attaquer pendant {1} s."), n.every, n.dur),
     threshold: (n) => put(tr('Un ennemi qui le dépasse est ralenti de {0} % pendant {1} s.'), pct(n.slow), n.dur),
     stomp: (n) => put(tr('Au combat, toutes les {0} s, étourdit les ennemis proches pendant {1} s.'), n.every, num(n.dur)),
     gust: (n) => put(tr('Au combat, toutes les {0} s, un souffle repousse les ennemis proches et leur inflige {1} % de ses dégâts.'), n.every, pct(n.share)),
@@ -420,7 +420,7 @@ SKILL_FORGE('khe_aigle', ['Le Piqué', "L'Horizon", "L'Œil et l'Œuf"], [['Le H
 SKILL_FORGE('sva_naga', ['Le Poison', 'La Corde', 'Le Joyau'], [['Takshaka', 'Sept jours, pas un de plus'], ['Le Barattage', 'Tire, noue, retient', 'L'], ['Le Joyau', "Toujours une peau d'avance"]], {
   A1: ['leap', 'mask', { more: 0.1 }, 'La coiffe et la flèche', "L'archer attend, caché sous son capuchon de palmes."],
   L1: ['venom', 'snake', { share: 0.05, dur: 3 }, 'Langue fendue', "Les serpents léchèrent l'herbe où l'ambroisie avait été posée, et leur langue se fendit (Mahabharata, Adi Parva)."],
-  L2: ['quick', 'rows', { more: 0.09 }, 'Les mille fils de Kadru', 'Kadru demanda mille fils serpents, tous égaux en éclat (Mahabharata, Adi Parva).'],
+  L2: ['quick', 'rows', { more: 0.2 }, 'Les mille fils de Kadru', 'Kadru demanda mille fils serpents, tous égaux en éclat (Mahabharata, Adi Parva).'],
   L3: ['rune', 'hourglass', { after: 7, share: 0.12 }, 'Avant sept jours', 'Le roi Parikshit fut condamné à mourir de la morsure de Takshaka, avant sept jours (Mahabharata, Adi Parva).'],
   L4: ['splash', 'tree', { share: 0.25, radius: 16 }, 'Le banian en cendres', "Pour montrer sa force, Takshaka mordit un banian, qui tomba en cendres (Mahabharata, Adi Parva)."],
   L5: ['plague', 'cloud', { dur: 3, radius: 32 }, 'Poison Halahala', "De l'océan baratté sortit un poison qui brûlait les mondes. Shiva le but (Ramayana, Bala Kanda, 45)."],
@@ -459,7 +459,7 @@ SKILL_FORGE('sva_rakshasa', ['Les Crocs', "L'Illusion", 'Les Dix Têtes'], [['Le
   L4: ['splash', 'spear', { share: 0.35, radius: 16 }, 'Pique de Kumbhakarna', 'Il prit sa pique de fer et marcha sur l\'armée des singes (Ramayana, Yuddha Kanda).'],
   L5: ['fan', 'sword', { nth: 2, more: 3, share: 0.5 }, 'Vingt bras', 'Ravana a dix têtes et vingt bras (Ramayana, Aranya Kanda).'],
   C1: ['stomp', 'quake', { every: 11, radius: 26, dur: 0.8 }, 'La déroute des singes', "En le voyant paraître, haut comme une montagne, les singes prirent la fuite (Ramayana, Yuddha Kanda)."],
-  C2: ['slumber', 'hourglass', { every: 7, dur: 2.2, radius: 48 }, 'Six mois de sommeil', 'Kumbhakarna dort six mois et ne veille qu\'un jour (Ramayana, Yuddha Kanda).'],
+  C2: ['slumber', 'hourglass', { every: 7, dur: 1.5, radius: 48 }, 'Six mois de sommeil', 'Kumbhakarna dort six mois et ne veille qu\'un jour (Ramayana, Yuddha Kanda).'],
   C3: ['disarm', 'mountain', { every: 6, dur: 1.8 }, 'Sous le mont Kailasa', "Ravana souleva la montagne de Shiva. Le dieu appuya de l'orteil et lui coinça les bras (Ramayana, Uttara Kanda)."],
   B1: ['cover', 'shield', { less: 0.12 }, 'Garnison de Lanka', 'Lanka était gardée par des murs, des fossés et des soldats à chaque porte (Ramayana, Sundara Kanda).'],
   R1: ['shed', 'eyes', { every: 14 }, "Cerf d'or", "Maricha se changea en cerf d'or pour éloigner Rama (Ramayana, Aranya Kanda)."],
@@ -503,7 +503,7 @@ SKILL_FORGE('sva_elephant', ['Les Défenses', 'Le Pas', 'Le Rempart'], [["L'Él�
   R5: ['five', 'dawn', { left: 0.35 }, "Sorti de l'océan", "Il parut quand les dieux barattèrent l'océan (Mahabharata, Adi Parva)."],
 });
 SKILL_FORGE('sva_gandharva', ["L'Arc", 'Le Chant', 'Le Soma'], [["L'Archer céleste", "Vise ce que personne ne voit"], ['Le Chanteur', 'On pose les armes pour écouter', 'L'], ['Le Gardien du soma', 'Garde la coupe et les siens']], {
-  A1: ['quick', 'bow', { more: 0.08 }, "L'arc accordé", "Archer et musicien, il accorde son arc avant de tirer."],
+  A1: ['quick', 'bow', { more: 0.2 }, "L'arc accordé", "Archer et musicien, il accorde son arc avant de tirer."],
   L1: ['far', 'cloud', { more: 0.15 }, 'Le vent pour chevelure', "Le Rig-Veda parle des Gandharvas « à la chevelure de vent » (III, 38, 6)."],
   L2: ['fan', 'rows', { nth: 3, more: 2, share: 0.35 }, "Les 6 333", "C'est le nombre des Gandharvas dans l'Atharva-Veda (XI, 5, 2)."],
   L3: ['rush', 'run', { more: 0.35, dur: 4 }, 'Chevaux célestes', "Chitraratha offrit aux fils de Pandu des chevaux qui ne se fatiguent pas (Mahabharata, Adi Parva)."],

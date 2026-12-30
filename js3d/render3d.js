@@ -1584,6 +1584,7 @@ function updateProjFX(dt) {
  * au release, tête à l'inclinaison max) vers le bout du couloir, et le fait
  * FONDRE sur t/life. Origine FIGÉE à la naissance (flash bref) ; pooling par id.
  * ===================================================================== */
+const BEAM_PLAIN = 20;         // beamWidth the beam below was drawn for (js/data.js)
 const BEAM_GROUND_Y = 0.8;   // hauteur monde de l'extrémité basse du rayon (niveau torse/sol → le rayon « perce » le couloir)
 function buildBeam(bm) {
   const su = (bm.srcId != null) ? U3.get(bm.srcId) : null;
@@ -1603,11 +1604,11 @@ function buildBeam(bm) {
   const dir = new THREE.Vector3(ex - ox, BEAM_GROUND_Y - oy, ez - oz);
   const len = dir.length() || 1; dir.normalize();
   const col = new THREE.Color(bm.color || '#b388ff');
-  const g = new THREE.Group();
+  const g = new THREE.Group(), wide = (bm.width || BEAM_PLAIN) / BEAM_PLAIN;   // as wide as what it strikes
   const mids = [];
   // cœur émissif fin (clair) + halo (teinté) — cylindres orientés (axe Y → dir), centrés à mi-longueur.
-  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.09 * rScale, 0.09 * rScale, len, 10), emat('#eee3ff', 0.95));
-  const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * rScale, 0.24 * rScale, len, 10), emat(col.getStyle(), 0.4));
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.09 * rScale * wide, 0.09 * rScale * wide, len, 10), emat('#eee3ff', 0.95));
+  const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * rScale * wide, 0.24 * rScale * wide, len, 10), emat(col.getStyle(), 0.4));
   for (const m of [glow, core]) {   // glow d'abord (dessous), cœur ensuite
     m.material = m.material.clone();
     m.quaternion.setFromUnitVectors(_projUp, dir);

@@ -2019,7 +2019,7 @@ const LINEAGE_SKILLS = (function () {
           myth: () => tr("À la curée, la meute reçoit sa part de la chasse.") },
         R2: { fx: 'watch', icon: 'eyes', n: { less: 0.5 }, nom: () => tr('Une tête veille'), does: () => tr('Les étourdissements durent moitié moins longtemps sur lui.'),
           myth: () => tr("À deux têtes, on ne dort jamais tout à fait.") },
-        L3: { fx: 'raw', icon: 'fang', n: { heal: 0.2 }, nom: () => tr('Chair crue'), does: (n) => put(tr('Il récupère en PV {0} % des dégâts de ses morsures.'), pct(n.heal)),
+        L3: { fx: 'raw', icon: 'fang', n: { heal: 0.2 }, nom: () => tr('Chair crue'), does: (n) => put(tr('Il récupère en PV {0} % des dégâts de ses morsures sur les créatures.'), pct(n.heal)),
           myth: () => tr('« Mangeur de chair crue » : le nom que lui donne Hésiode (Théogonie, 311).') },
         C1: { fx: 'howl', icon: 'howl', n: { weaken: 0.15, dur: 4, radius: 40, calm: 4 }, nom: () => tr("Voix d'airain"), does: (n) => put(tr('En entrant au combat, il aboie : les ennemis proches infligent {0} % de dégâts en moins pendant {1} s.'), pct(n.weaken), n.dur),
           myth: () => tr("« Le chien d'Hadès à la voix d'airain » (Hésiode, Théogonie, 311).") },
@@ -2050,7 +2050,7 @@ const LINEAGE_SKILLS = (function () {
       skills: {
         A1: { fx: 'reach', icon: 'spear', n: { reach: 0.2 }, nom: () => tr('Longue lance'), does: (n) => put(tr('Portée de sa lance +{0} % : il frappe le premier.'), pct(n.reach)),
           myth: () => tr('La lance grecque, la dory, mesurait plus de deux mètres.') },
-        B1: { fx: 'cover', icon: 'shield', n: { less: 0.15 }, nom: () => tr('Avec lui ou sur lui'), does: (n) => put(tr('Les tirs des créatures et des tours lui font {0} % de dégâts en moins.'), pct(n.less)),
+        B1: { fx: 'cover', icon: 'shield', n: { less: 0.15 }, nom: () => tr('Avec lui ou sur lui'), does: (n) => put(tr('Les tirs des créatures et des tours, sauf la magie, lui font {0} % de dégâts en moins.'), pct(n.less)),
           myth: () => tr('Une mère de Sparte tend le bouclier à son fils : reviens avec, ou dessus (Plutarque, Moralia, 241 F).') },
         L1: { fx: 'run', icon: 'run', n: { more: 0.2 }, nom: () => tr('Pas de course'), does: (n) => put(tr("Vitesse +{0} % tant qu'aucun ennemi n'est à portée de sa lance."), pct(n.more)),
           myth: () => tr('À Marathon, les Athéniens chargèrent en courant (Hérodote, VI, 112).') },

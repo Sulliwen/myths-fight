@@ -90,9 +90,17 @@ function aiSkills(world, p) {
 /* --- What the skills do --- */
 /* Something to see: { k: kind, x, y, side, id: of the creature, to: of another one, t: seconds left, life }. The renderer reads them, the rules never do. */
 function skillFx(world, k, u, life, more) { (world.skillFx = world.skillFx || []).push(Object.assign({ k: k, x: u.x, y: u.y, side: u.side, id: u.id, t: life, life: life }, more)); }
-const venomOf = (world, u, tgt, n) => applyStatus(tgt, { tag: 'crocs:' + u.side, kind: 'venin', dot: Math.max(1, u.dmg * n.share), mode: 'fixed', dur: n.dur, source: u });   // one venom for all of them: it does not add up
-/* A loss of life that is not a blow: no armour, no draw, no answer. */
-function skillHurt(world, u, amount) { if (u.dead || u.hp <= 0 || boonHolds(world, u, 'magie') || hasStatus(u, 'immuneRanged')) return; applyHpLoss(world, u, Math.max(1, Math.round(amount))); u.flash = 0.12; }
+const venomOf = (world, u, tgt, n) => lay(tgt, 'dot', { tag: 'crocs:' + u.side, kind: 'venin', dot: Math.max(1, u.dmg * n.share), mode: 'fixed', dur: n.dur, source: u });   // one venom for all of them: it does not add up
+/* A loss of life that is not a blow: no armour, no draw, no answer. by: the creature it comes from, whose kill it is. */
+function skillHurt(world, u, amount, by) { if (u.dead || u.hp <= 0 || boonHolds(world, u, 'magie') || hasStatus(u, 'immuneRanged')) return; const lost = whole(u, 'pricks', amount, 0); if (!lost) return; applyHpLoss(world, u, lost); u.flash = 0.12; if (u.dead && by && by.skills) skillKill(world, by, u); }
+/* A state shared by several creatures (one tag for all): a weaker one never takes the place of a stronger one that still lasts. key: the number that says how strong it is ('dot' and 'frail': the higher ; the others: the lower). */
+function lay(e, key, spec) {
+  const up = key === 'dot' || key === 'frail';
+  return e.statuses && e.statuses.some((s) => s.tag === spec.tag && s[key] != null && (up ? s[key] > spec[key] : s[key] < spec[key])) ? null : applyStatus(e, spec);
+}
+/* Stunned, asleep or disarmed: the blow or the shot it was winding up is lost, and its gesture stops. */
+function stagger(world, e) { if (canAttack(e)) return; for (const l of [world.pendingHits, world.pendingProjectiles]) for (const q of l) if (q.src === e) q.off = true; e.animLock = 0; }
+function wakeUp(e) { if (e.statuses && hasStatus(e, 'sommeil')) e.statuses = e.statuses.filter((s) => s.kind !== 'sommeil'); }
 
 /* Once per step, before any blow. */
 function updateSkills(world, dt) {
@@ -100,18 +108,19 @@ function updateSkills(world, dt) {
   if (!world.skilled) return;   // no creature with a skill was ever born
   const herds = [], auras = [];
   for (const u of world.units) {
-    u.herd = u.banner = u.tempo = 0; if (u.tow) towed(u, dt); if (u.feud && ((u.feudT -= dt) <= 0 || u.feud.dead)) u.feud = null;
+    u.herd = u.banner = u.tempo = u.balm = 0; if (u.tow) towed(u, dt); if (u.feud && ((u.feudT -= dt) <= 0 || u.feud.dead)) u.feud = null;
     if (u.dead || !u.skills) continue;
     const n = skill(u, 'herd'), hymn = skill(u, 'hymn'); if (n) herds.push({ u: u, n: n }); if (AURAS.some((k) => skill(u, k))) auras.push(u);
     if (hymn) { let men = 1; for (const a of world.units) if (a !== u && !a.dead && a.side === u.side && a.creatureId === u.creatureId && groundDist(a, u.x, u.y) <= hymn.radius && ++men >= hymn.men) break; u.choir = men >= hymn.men; }
   }
   for (const h of herds) for (const a of world.units) if (a !== h.u && !a.dead && a.side === h.u.side && groundDist(a, h.u.x, h.u.y) <= h.n.radius) a.herd = Math.max(a.herd, h.n.dr);   // two guardians do not add up
   for (const u of auras) updateAuras(world, u);
-  if (world.dooms) { for (const d of world.dooms) if ((d.t -= dt) <= 0 && !d.prey.dead) { skillHurt(world, d.prey, d.prey.maxHp * d.share * (d.prey.rank === 'legendaire' ? 0.5 : 1)); skillFx(world, 'rune', d.prey, 0.8); } world.dooms = world.dooms.filter((d) => d.t > 0 && !d.prey.dead); }
+  if (auras.length) for (const a of world.units) if (a.balm > 0 && !a.dead && !(a.mendT > world.t)) { a.mendT = (a.mendT > world.t - 0.05 ? a.mendT : world.t) + 1; skillHeal(a, a.maxHp * a.balm); }   // the best of the healers around, once per second
+  if (world.dooms) { for (const d of world.dooms) if ((d.t -= dt) <= 0 && !d.prey.dead) { skillHurt(world, d.prey, d.prey.maxHp * d.share * (d.prey.rank === 'legendaire' ? 0.5 : 1), d.by); skillFx(world, 'rune', d.prey, 0.8); } world.dooms = world.dooms.filter((d) => d.t > 0 && !d.prey.dead); }
   if (world.pools) {
     for (const P of world.pools) {
       P.t -= dt;
-      for (const e of foesOf(world, P.side)) if (groundDist(e, P.x, P.y) <= P.r) applyStatus(e, { tag: 'ecume:' + P.side, kind: 'venin', dot: P.dps, mode: 'maintained', dur: 0.3, source: null });
+      for (const e of foesOf(world, P.side)) if (groundDist(e, P.x, P.y) <= P.r) lay(e, 'dot', { tag: 'ecume:' + P.side, kind: 'venin', dot: P.dps, mode: 'maintained', dur: 0.3, source: P.src });
     }
     world.pools = world.pools.filter((P) => P.t > 0);
   }
@@ -123,7 +132,7 @@ function updateSkilled(world, u, dt, fights) {
   const howl = skill(u, 'howl'), gate = skill(u, 'threshold'), foam = skill(u, 'foam'), tail = skill(u, 'tail'), dir = u.side === 'left' ? 1 : -1;
   if (howl) {
     if (fights && !(u.calm < howl.calm)) {
-      for (const e of foesOf(world, u.side)) if (groundDist(e, u.x, u.y) <= howl.radius) applyStatus(e, { tag: 'airain', kind: 'effroi', might: 1 - howl.weaken, mode: 'fixed', dur: howl.dur, source: u });
+      for (const e of foesOf(world, u.side)) if (groundDist(e, u.x, u.y) <= howl.radius) lay(e, 'might', { tag: 'airain', kind: 'effroi', might: 1 - howl.weaken, mode: 'fixed', dur: howl.dur, source: u });
       skillFx(world, 'howl', u, 0.9, { r: howl.radius });
     }
     u.calm = fights ? 0 : (u.calm == null ? howl.calm : u.calm) + dt;   // the first fight of its life counts
@@ -140,7 +149,7 @@ function updateSkilled(world, u, dt, fights) {
   }
   if (foam) {
     u.foamT = Math.max(0, (u.foamT || 0) - dt);
-    if (fights && !u.foamT) { u.foamT = foam.every; (world.pools = world.pools || []).push({ id: _uid++, side: u.side, x: u.x + (u.faceX || dir) * foam.ahead, y: u.y, r: foam.radius, dps: Math.max(1, u.dmg * foam.share), t: foam.dur, life: foam.dur }); }
+    if (fights && !u.foamT) { u.foamT = foam.every; (world.pools = world.pools || []).push({ id: _uid++, src: u, side: u.side, x: u.x + (u.faceX || dir) * foam.ahead, y: u.y, r: foam.radius, dps: Math.max(1, u.dmg * foam.share), t: foam.dur, life: foam.dur }); }
   }
   if (tail) {
     u.tailT = Math.max(0, (u.tailT == null ? 0 : u.tailT) - dt);
@@ -176,7 +185,7 @@ function updateStance(world, u, dt, fights) {
 function feudWith(u, foe, dur) { u.feud = foe; u.feudT = dur; }
 /* Life given back, to the common pool of a formed square. False if there was nothing to heal. */
 function skillHeal(u, amount) {
-  const L = platoonLeader(u), chief = u.squad ? u : u.squadLeaderRef, jar = chief && skill(chief, 'jar'), more = Math.max(1, Math.round(amount)), pooled = Math.round(more * (jar ? 1 + jar.hp : 1));
+  const L = platoonLeader(u), chief = u.squad ? u : u.squadLeaderRef, jar = chief && skill(chief, 'jar'), more = whole(u, 'mended', amount, 0), pooled = Math.round(more * (jar ? 1 + jar.hp : 1));
   if (L && L.pool != null) { if (L.pool >= L.poolMax) return false; L.pool = Math.min(L.poolMax, L.pool + pooled); return true; }
   if (u.hp >= u.maxHp) return false;
   u.hp = Math.min(u.maxHp, u.hp + more); if (chief && chief.poolClosed != null) chief.poolClosed += pooled;   // the square may open again with what he has recovered
@@ -228,6 +237,7 @@ function skillMight(world, u, prey) {
   const R = rulesOf(u), body = !!prey.creatureId;
   if (R.rage) f *= 1 + R.rage.more * (1 - u.hp / u.maxHp);
   if (R.siege && !body) f *= 1 + R.siege.more;
+  if (R.ambush && u.hidden !== false) f *= 1 + R.ambush.more;   // the first blow, whatever it lands on
   if (R.nth && (u.blows || 0) % R.nth.nth === R.nth.nth - 1) f *= 1 + R.nth.more;
   if (R.far) f *= 1 + R.far.more * Math.min(1, SimMath.hypot(prey.x - u.x, prey.y - u.y) / u.range);
   if (u.trophies && R.trophy) f *= 1 + Math.min(R.trophy.max, u.trophies * R.trophy.each);
@@ -235,7 +245,7 @@ function skillMight(world, u, prey) {
   if (u.grown) f *= 1 + u.grown;
   if (R.crowd) { let k = 0; for (const e of world.units) if (!e.dead && e.side !== u.side && groundDist(e, u.x, u.y) <= R.crowd.radius) k++; f *= 1 + Math.min(R.crowd.max, k * R.crowd.each); }
   if (body) {
-    if (R.ambush && u.hidden !== false) f *= 1 + R.ambush.more; if (R.pounce && u.pounced) f *= 1 + R.pounce.more;
+    if (R.pounce && u.pounced) f *= 1 + R.pounce.more;
     if (R.giant && prey.maxHp > u.maxHp) f *= 1 + R.giant.more;
     if (R.bane && prey.armor === R.bane.armor) f *= 1 + R.bane.more;
     if (R.cruel && hindered(prey)) f *= 1 + R.cruel.more;
@@ -245,30 +255,31 @@ function skillMight(world, u, prey) {
   if (second) f *= 1 + second.more;   // he strikes over the shoulder of an ally of the wall (hasInterposingPhalange)
   return f;
 }
-/* The blow has landed, and took `lost` life. melee: given by the body of `attacker`. */
+/* The blow has landed, and took `lost` life. melee: given by the body of `attacker` (atHand). */
 function skillStruck(world, attacker, target, lost, melee) {
   if (target.creatureId && attacker.creatureId) {   // who struck it last, and who before that one
     if (target.hitBy !== attacker.id) { target.hitT2 = target.hitT; target.hitBy = attacker.id; } target.hitT = world.t;
-    if (lost > 0 && target.statuses && hasStatus(target, 'sommeil')) target.statuses = target.statuses.filter((s) => s.kind !== 'sommeil');   // a blow wakes it up
   }
+  if (target.dead && target.skills && attacker.creatureId && !attacker.dead) { const c = skill(target, 'curse'); if (c) { lay(attacker, 'might', { tag: 'maudit', kind: 'effroi', might: 1 - c.weaken, mode: 'fixed', dur: c.dur, source: target }); skillFx(world, 'curse', attacker, 1.2); } }
   if (echo) { if (target.dead && attacker.skills && target.creatureId) skillKill(world, attacker, target); return; }
-  if (attacker.skills) { attacker.blows = (attacker.blows || 0) + 1; if (target.creatureId) { skillHit(world, attacker, target); if (attacker.hidden !== false) attacker.hidden = false; } }
-  if (target.dead && target.skills && attacker.creatureId && !attacker.dead) { const c = skill(target, 'curse'); if (c) { applyStatus(attacker, { tag: 'maudit', kind: 'effroi', might: 1 - c.weaken, mode: 'fixed', dur: c.dur, source: target }); skillFx(world, 'curse', attacker, 1.2); } }
+  if (attacker.skills) { attacker.blows = (attacker.blows || 0) + 1; if (target.creatureId) skillHit(world, attacker, target); skillSpread(world, attacker, target); if (attacker.hidden !== false) attacker.hidden = false; }
   if (attacker.skills && target.creatureId) {
     if (skill(attacker, 'leap') && !(attacker.bitten && attacker.bitten.indexOf(target.id) >= 0)) { (attacker.bitten = attacker.bitten || []).push(target.id); skillFx(world, 'leap', attacker, 0.45, { to: target.id }); }
     const raw = skill(attacker, 'raw'), butt = skill(attacker, 'butt');
     if (butt && target.hp + lost < target.maxHp * butt.under && !(attacker.buttT > world.t)) { attacker.buttT = world.t + 0.5; skillFx(world, 'butt', attacker, 0.4, { to: target.id }); }
-    if (raw && lost > 0 && !attacker.dead && attacker.hp < attacker.maxHp) { attacker.hp = Math.min(attacker.maxHp, attacker.hp + Math.max(1, Math.round(lost * raw.heal))); if (!(attacker.fedT > world.t)) { attacker.fedT = world.t + 0.5; skillFx(world, 'raw', attacker, 0.5, { to: target.id }); } }
+    if (raw && lost > 0 && !attacker.dead && attacker.hp < attacker.maxHp) { attacker.hp = Math.min(attacker.maxHp, attacker.hp + whole(attacker, 'mended', lost * raw.heal, 0)); if (!(attacker.fedT > world.t)) { attacker.fedT = world.t + 0.5; skillFx(world, 'raw', attacker, 0.5, { to: target.id }); } }
     if (target.dead) skillKill(world, attacker, target);
   }
   if (melee && target.skills && attacker.creatureId && attacker.side !== target.side && !attacker.dead) {
     const spikes = skill(target, 'spikes'), snakes = skill(target, 'snakes');
     if (snakes) { venomOf(world, target, attacker, snakes); if (!(target.hissT > world.t)) { target.hissT = world.t + 0.8; skillFx(world, 'snakes', target, 0.5, { to: attacker.id }); } }
-    const frost = skill(target, 'frost'); if (frost) { applyStatus(attacker, { tag: 'givre', kind: 'froid', slowMove: 1 - frost.slow, slowAttack: 1 - frost.slow, mode: 'fixed', dur: frost.dur, source: target }); mark(world, target, 'frost', 0.4, { to: attacker.id }); }
-    if (spikes) { skillHurt(world, attacker, lost * spikes.back); if (!(target.spikeT > world.t)) { target.spikeT = world.t + 0.4; skillFx(world, 'spikes', target, 0.3, { to: attacker.id }); } }
+    const frost = skill(target, 'frost'); if (frost) { lay(attacker, 'slowMove', { tag: 'givre', kind: 'froid', slowMove: 1 - frost.slow, slowAttack: 1 - frost.slow, mode: 'fixed', dur: frost.dur, source: target }); mark(world, target, 'frost', 0.4, { to: attacker.id }); }
+    if (spikes) { skillHurt(world, attacker, lost * spikes.back, target); if (!(target.spikeT > world.t)) { target.spikeT = world.t + 0.4; skillFx(world, 'spikes', target, 0.3, { to: attacker.id }); } }
   }
 }
+/* u has killed prey: with a blow, but also with its venom, its foam, its rune, its spikes, its grip or an arrow that never misses. */
 function skillKill(world, u, prey) {
+  if (u.side === prey.side) return;   // two of the same side set against each other (feudWith)
   const rush = skill(u, 'rush'); if (rush && !u.dead) { u.frenzyT = rush.dur; skillFx(world, 'rush', u, 0.6); }
   if (skill(u, 'chain')) u.bitten = null;
   if (u.dead) return; const R = rulesOf(u), p = ownerOf(world, u);
@@ -276,7 +287,7 @@ function skillKill(world, u, prey) {
   if (R.plunder && !prey.spectral) { p.gold += R.plunder.gold; mark(world, u, 'plunder', 0.6, { to: prey.id }); }
   if (R.devotion && !prey.spectral) { p.faveur = Math.min(faveurMax(p), p.faveur + R.devotion.faveur); mark(world, u, 'devotion', 0.6, { to: prey.id }); }
   if (R.trophy) { u.trophies = (u.trophies || 0) + 1; mark(world, u, 'trophy', 0.6); }
-  if (R.terror) { for (const e of foesOf(world, u.side)) if (groundDist(e, u.x, u.y) <= R.terror.radius) applyStatus(e, { tag: 'terreur', kind: 'effroi', might: 1 - R.terror.weaken, mode: 'fixed', dur: R.terror.dur, source: u }); mark(world, u, 'terror', 0.8, { r: R.terror.radius }); }
+  if (R.terror) { for (const e of foesOf(world, u.side)) if (groundDist(e, u.x, u.y) <= R.terror.radius) lay(e, 'might', { tag: 'terreur', kind: 'effroi', might: 1 - R.terror.weaken, mode: 'fixed', dur: R.terror.dur, source: u }); mark(world, u, 'terror', 0.8, { r: R.terror.radius }); }
 }
 /* How much faster it marches (move) or strikes. It only marches when nothing is within its reach. */
 function skillPace(u, move) {
@@ -289,7 +300,7 @@ function skillPace(u, move) {
 let echo = 0;   // above 0 while a skill strikes by itself: that blow sets off no other skill
 function skillBlow(world, u, e, amount, attack) { if (e.dead || e.hp <= 0 || amount <= 0) return; echo++; try { damage(world, e, amount, attack || u.attack, u); } finally { echo--; } }
 /* Has the skill fx of this creature rested for `every` seconds? If so, it is used now. */
-function ready(world, u, fx, every) { const T = u.skillT || (u.skillT = {}); if (T[fx] > world.t) return false; T[fx] = world.t + every; return true; }
+function ready(world, u, fx, every) { const T = u.skillT || (u.skillT = {}); const due = T[fx]; if (due > world.t + 1e-9) return false; T[fx] = (due > world.t - 0.05 ? due : world.t) + every; return true; }   // due a hair ago: the next one is counted from then, whatever the frame rate
 /* A mark that would come back at each blow: drawn from time to time only. */
 function mark(world, u, k, life, more) { const T = u.markT || (u.markT = {}); if (T[k] > world.t) return; T[k] = world.t + 1.5; skillFx(world, k, u, life, more); }
 const hindered = (e) => !!e.statuses && e.statuses.some((s) => s.rooted || s.disarmed || s.dot > 0 || s.frail > 1 || s.slowMove < 1 || s.slowAttack < 1);
@@ -298,23 +309,26 @@ const isStatue = (e) => hasStatus(e, 'immuneRanged');
 function pushOff(u, e, by) { if (!isStatue(e)) e.x = clamp(e.x + (e.x > u.x || (e.x === u.x && u.side === 'left') ? by : -by), CATAPULT_X_MIN, CATAPULT_X_MAX); }
 /* A blow of u has landed on the creature e. */
 function skillHit(world, u, e) {
-  const R = rulesOf(u), S = u.side, on = !e.dead && !isStatue(e), held = (fx, spec) => { if (on && R[fx] && ready(world, u, fx, R[fx].every)) { applyStatus(e, Object.assign({ tag: fx + ':' + u.id, mode: 'fixed', dur: R[fx].dur, source: u }, spec)); skillFx(world, fx, u, Math.min(1.2, R[fx].dur), { to: e.id }); } };
+  const R = rulesOf(u), S = u.side, on = !e.dead && !isStatue(e), held = (fx, spec) => { if (on && R[fx] && ready(world, u, fx, R[fx].every)) { applyStatus(e, Object.assign({ tag: fx + ':' + u.id, mode: 'fixed', dur: R[fx].dur, source: u }, spec)); stagger(world, e); skillFx(world, fx, u, Math.min(1.2, R[fx].dur), { to: e.id }); } };
   u.pounced = false; if (R.ramp) { u.rampN = u.rampOn === e.id ? u.rampN + 1 : 1; u.rampOn = e.id; }
   if (on && R.venom) { applyStatus(e, { tag: 'dard:' + u.id, kind: 'venin', dot: u.dmg * R.venom.share, mode: 'fixed', dur: R.venom.dur, source: u }); mark(world, u, 'venom', 0.4, { to: e.id }); }
   if (on && R.brood) {
     const tag = 'dose:' + u.id, old = e.statuses && e.statuses.find((s) => s.tag === tag), n = Math.min(R.brood.max, (old ? old.doses : 0) + 1);
     const s = applyStatus(e, { tag: tag, kind: 'venin', dot: u.dmg * R.brood.share * n, mode: 'fixed', dur: R.brood.dur, source: u }); if (s) s.doses = n; mark(world, u, 'venom', 0.4, { to: e.id });
   }
-  if (on && R.chill) { applyStatus(e, { tag: 'gel:' + S, kind: 'froid', slowMove: 1 - R.chill.slow, slowAttack: 1 - R.chill.slow, mode: 'fixed', dur: R.chill.dur, source: u }); mark(world, u, 'chill', 0.4, { to: e.id }); }
-  if (on && R.sunder) { applyStatus(e, { tag: 'fendu:' + S, kind: 'fendu', frail: 1 + R.sunder.more, mode: 'fixed', dur: R.sunder.dur, source: u }); mark(world, u, 'sunder', 0.4, { to: e.id }); }
-  if (on && R.daunt) { applyStatus(e, { tag: 'abattu:' + S, kind: 'effroi', might: 1 - R.daunt.weaken, mode: 'fixed', dur: R.daunt.dur, source: u }); mark(world, u, 'daunt', 0.4, { to: e.id }); }
+  if (on && R.chill) { lay(e, 'slowMove', { tag: 'gel:' + S, kind: 'froid', slowMove: 1 - R.chill.slow, slowAttack: 1 - R.chill.slow, mode: 'fixed', dur: R.chill.dur, source: u }); mark(world, u, 'chill', 0.4, { to: e.id }); }
+  if (on && R.sunder) { lay(e, 'frail', { tag: 'fendu:' + S, kind: 'fendu', frail: 1 + R.sunder.more, mode: 'fixed', dur: R.sunder.dur, source: u }); mark(world, u, 'sunder', 0.4, { to: e.id }); }
+  if (on && R.daunt) { lay(e, 'might', { tag: 'abattu:' + S, kind: 'effroi', might: 1 - R.daunt.weaken, mode: 'fixed', dur: R.daunt.dur, source: u }); mark(world, u, 'daunt', 0.4, { to: e.id }); }
   held('thud', { kind: 'etourdi', rooted: true, disarmed: true }); held('hold', { kind: 'lien', rooted: true }); held('disarm', { kind: 'desarme', disarmed: true });
-  if (on && R.rune && !e.doomed) { e.doomed = true; (world.dooms = world.dooms || []).push({ prey: e, t: R.rune.after, share: R.rune.share }); skillFx(world, 'rune', u, 0.8, { to: e.id }); }
-  const others = (x, y, reach) => foesOf(world, S).filter((o) => o !== e && o.hp > 0 && groundDist(o, x, y) <= reach);
+  if (on && R.rune && !e.doomed) { e.doomed = true; (world.dooms = world.dooms || []).push({ by: u, prey: e, t: R.rune.after, share: R.rune.share }); skillFx(world, 'rune', u, 0.8, { to: e.id }); }
+}
+/* A blow of u has landed on e, a creature or not: what it does to the others. */
+function skillSpread(world, u, e) {
+  const R = rulesOf(u), others = (x, y, reach) => foesOf(world, u.side).filter((o) => o !== e && o.hp > 0 && groundDist(o, x, y) <= reach);
   if (R.splash) { for (const o of others(e.x, e.y, R.splash.radius)) skillBlow(world, u, o, u.dmg * R.splash.share); mark(world, u, 'splash', 0.35, { to: e.id, r: R.splash.radius }); }
-  if (R.pierce) { const dx = e.x - u.x, dy = e.y - u.y, back = nearestTo(others(e.x, e.y, R.pierce.reach).filter((o) => (o.x - e.x) * dx + (o.y - e.y) * dy > 0), e.x, e.y, Infinity); if (back) { skillBlow(world, u, back, u.dmg * R.pierce.share); mark(world, u, 'pierce', 0.35, { to: back.id }); } }
+  if (R.pierce) { const D = SimMath.hypot(e.x - u.x, e.y - u.y), dir = D > 1e-6 ? { x: (e.x - u.x) / D, y: (e.y - u.y) / D } : { x: u.side === 'left' ? 1 : -1, y: 0 }, back = nearestTo(others(e.x, e.y, R.pierce.reach).filter((o) => (o.x !== e.x || o.y !== e.y) && inCone(e.x, e.y, dir, Math.SQRT1_2, Infinity, o.x, o.y)), e.x, e.y, Infinity); if (back) { skillBlow(world, u, back, u.dmg * R.pierce.share); mark(world, u, 'pierce', 0.35, { to: back.id }); } }
   if (R.fan && u.blows % R.fan.nth === 0) { const l = others(u.x, u.y, u.range + 20).sort((a, b) => groundDist(a, u.x, u.y) - groundDist(b, u.x, u.y) || a.id - b.id).slice(0, R.fan.more); for (const o of l) { skillBlow(world, u, o, u.dmg * R.fan.share); skillFx(world, 'pierce', u, 0.35, { to: o.id }); } }
-  if (R.slumber) { const o = nearestTo(others(u.x, u.y, R.slumber.radius).filter((q) => !isStatue(q) && canAttack(q)), u.x, u.y, Infinity); if (o && ready(world, u, 'slumber', R.slumber.every)) { applyStatus(o, { tag: 'sommeil', kind: 'sommeil', rooted: true, disarmed: true, mode: 'fixed', dur: R.slumber.dur, source: u }); skillFx(world, 'slumber', u, 1.2, { to: o.id }); } }
+  if (R.slumber) { const o = nearestTo(others(u.x, u.y, R.slumber.radius).filter((q) => !isStatue(q) && canAttack(q)), u.x, u.y, Infinity); if (o && ready(world, u, 'slumber', R.slumber.every)) { applyStatus(o, { tag: 'sommeil', kind: 'sommeil', rooted: true, disarmed: true, mode: 'fixed', dur: R.slumber.dur, source: u }); stagger(world, o); skillFx(world, 'slumber', u, 1.2, { to: o.id }); } }
 }
 /* What surrounds it, once per step: the best of several, they never add up. */
 const AURAS = ['banner', 'tempo', 'mend', 'cold', 'dread', 'blaze'];
@@ -322,10 +336,9 @@ function updateAuras(world, u) {
   const R = rulesOf(u), near = (list, n) => list.filter((a) => a !== u && groundDist(a, u.x, u.y) <= n.radius), ours = () => world.units.filter((a) => !a.dead && a.side === u.side), foes = foesOf(world, u.side);
   if (R.banner) for (const a of near(ours(), R.banner)) a.banner = Math.max(a.banner, R.banner.more);
   if (R.tempo) for (const a of near(ours(), R.tempo)) a.tempo = Math.max(a.tempo, R.tempo.more);
-  if (R.mend) for (const a of near(ours(), R.mend)) if (!(a.mendT > world.t)) { a.mendT = world.t + 1; skillHeal(a, a.maxHp * R.mend.heal); }
-  const worse = (e, tag, key, v) => !(e.statuses && e.statuses.some((s) => s.tag === tag && s[key] < v));   // a stronger one already holds it
-  if (R.cold) for (const e of near(foes, R.cold)) if (worse(e, 'froidure', 'slowMove', 1 - R.cold.slow)) applyStatus(e, { tag: 'froidure', kind: 'froid', slowMove: 1 - R.cold.slow, slowAttack: 1 - R.cold.slow, mode: 'maintained', dur: 0.3, source: null });
-  if (R.dread) for (const e of near(foes, R.dread)) if (worse(e, 'crainte', 'might', 1 - R.dread.weaken)) applyStatus(e, { tag: 'crainte', kind: 'effroi', might: 1 - R.dread.weaken, mode: 'maintained', dur: 0.3, source: null });
+  if (R.mend) for (const a of near(ours(), R.mend)) a.balm = Math.max(a.balm, R.mend.heal);
+  if (R.cold) for (const e of near(foes, R.cold)) lay(e, 'slowMove', { tag: 'froidure', kind: 'froid', slowMove: 1 - R.cold.slow, slowAttack: 1 - R.cold.slow, mode: 'maintained', dur: 0.3, source: null });
+  if (R.dread) for (const e of near(foes, R.dread)) lay(e, 'might', { tag: 'crainte', kind: 'effroi', might: 1 - R.dread.weaken, mode: 'maintained', dur: 0.3, source: null });
   if (R.blaze) { const l = near(foes, R.blaze); if (l.length && ready(world, u, 'blaze', 1)) { for (const e of l) skillBlow(world, u, e, u.dmg * R.blaze.share, 'magie'); skillFx(world, 'blaze', u, 0.7, { r: R.blaze.radius }); } }
 }
 /* Pulled towards the one who holds the rope, for a second at most. */
@@ -334,15 +347,21 @@ function towed(e, dt) {
   if (e.dead || by.dead || e.tow.t <= 0 || Math.abs(gap) <= stop || isStatue(e)) { e.tow = null; return; }
   e.x += Math.sign(gap) * Math.min(Math.abs(gap) - stop, 110 * dt);
 }
+/* A venom, a slow or a bond it can shake off for good. Not what is laid again at each step by someone or something still there (an aura, a pool, the jaws of Cerberus) ; a grip can be slipped. */
+const GRIPS = ['constriction', 'etouffement'], burden = (s) => s.kind !== 'egide' && (s.mode !== 'maintained' || GRIPS.includes(s.kind)) && (s.dot > 0 || s.rooted || s.disarmed || s.slowMove < 1 || s.slowAttack < 1 || !!s.stackStep);
+function shakeOff(world, u) {
+  for (const o of world.units) if (o.constrictTargets && o.constrictTargets.some((c) => c.prey === u)) { o.constrictTargets = o.constrictTargets.filter((c) => c.prey !== u); releaseConstrictionStatuses(u, o.id); }
+  u.statuses = u.statuses.filter((s) => !burden(s));
+}
 /* What comes back every few seconds. */
 function updateTimed(world, u, dt, fights) {
   const R = rulesOf(u); if (u.pounceT > 0) u.pounceT = fights ? 0 : u.pounceT - dt;
   if (R.ambush) { u.peaceT = fights ? 0 : (u.peaceT || 0) + dt; if (u.peaceT >= R.ambush.calm) u.hidden = true; }
   if (R.regen && u.hp < u.maxHp && ready(world, u, 'regen', 1)) skillHeal(u, u.maxHp * R.regen.heal);
   if (R.grow && (u.grown || 0) < R.grow.max - 1e-9) { u.ageT = (u.ageT || 0) + dt; if (u.ageT >= R.grow.every) { u.ageT -= R.grow.every; const more = u.maxHp / (1 + (u.grown || 0)) * R.grow.each; u.grown = (u.grown || 0) + R.grow.each; u.maxHp = Math.round(u.maxHp + more); u.hp = Math.min(u.maxHp, Math.round(u.hp + more)); skillFx(world, 'grow', u, 0.8); } }
-  if (R.molt && u.statuses && u.statuses.some((s) => s.kind !== 'egide') && ready(world, u, 'molt', R.molt.every)) { u.statuses = u.statuses.filter((s) => s.kind === 'egide' || s.mode === 'lethal' || s.stackStep); skillHeal(u, u.maxHp * R.molt.heal); skillFx(world, 'molt', u, 0.7); }
+  if (R.molt && u.statuses && u.statuses.some(burden) && ready(world, u, 'molt', R.molt.every)) { shakeOff(world, u); skillHeal(u, u.maxHp * R.molt.heal); skillFx(world, 'molt', u, 0.7); }
   const near = (r) => foesOf(world, u.side).filter((e) => !isStatue(e) && groundDist(e, u.x, u.y) <= r);
-  if (fights && R.stomp) { const l = near(R.stomp.radius); if (l.length && ready(world, u, 'stomp', R.stomp.every)) { for (const e of l) applyStatus(e, { tag: 'secousse:' + u.id, kind: 'etourdi', rooted: true, disarmed: true, mode: 'fixed', dur: R.stomp.dur, source: u }); skillFx(world, 'stomp', u, 0.7, { r: R.stomp.radius }); } }
+  if (fights && R.stomp) { const l = near(R.stomp.radius); if (l.length && ready(world, u, 'stomp', R.stomp.every)) { for (const e of l) { applyStatus(e, { tag: 'secousse:' + u.id, kind: 'etourdi', rooted: true, disarmed: true, mode: 'fixed', dur: R.stomp.dur, source: u }); stagger(world, e); } skillFx(world, 'stomp', u, 0.7, { r: R.stomp.radius }); } }
   if (fights && R.gust) { const l = near(R.gust.radius); if (l.length && ready(world, u, 'gust', R.gust.every)) { for (const e of l) { skillBlow(world, u, e, u.dmg * R.gust.share, 'magie'); pushOff(u, e, R.gust.push); } skillFx(world, 'gust', u, 0.7, { r: R.gust.radius }); } }
   if (fights && R.taunt) { const l = near(R.taunt.radius); if (l.length && ready(world, u, 'taunt', R.taunt.every)) { for (const e of l) feudWith(e, u, R.taunt.dur); skillFx(world, 'taunt', u, 0.9, { r: R.taunt.radius }); } }
   if (!fights && R.pounce && canMove(u)) { const e = nearestTo(foesOf(world, u.side), u.x, u.y, u.vision); if (e && ready(world, u, 'pounce', R.pounce.every)) { u.pounceT = R.pounce.dur; u.pounced = true; skillFx(world, 'pounce', u, 0.5); } }
@@ -359,7 +378,7 @@ function skillDeath(world, u) {
   if (R.bequest) { for (const a of world.units) if (a !== u && !a.dead && a.side === u.side && groundDist(a, u.x, u.y) <= R.bequest.radius) skillHeal(a, a.maxHp * R.bequest.heal); skillFx(world, 'bequest', u, 1, { r: R.bequest.radius }); }
   if (u.statuses) for (const s of u.statuses.slice()) {   // its venom goes on to the nearest ones
     const n = s.dot > 0 && s.source && s.source.skills && skill(s.source, 'plague'); if (!n) continue;
-    for (const e of foesOf(world, s.source.side)) if (e !== u && groundDist(e, u.x, u.y) <= n.radius) applyStatus(e, { tag: 'peste:' + s.source.id, kind: 'venin', dot: s.dot, mode: 'fixed', dur: n.dur, source: s.source });
+    for (const e of foesOf(world, s.source.side)) if (e !== u && groundDist(e, u.x, u.y) <= n.radius) lay(e, 'dot', { tag: 'peste:' + s.source.id, kind: 'venin', dot: s.dot, mode: 'fixed', dur: n.dur, source: s.source });
     skillFx(world, 'plague', u, 0.8, { r: n.radius });
   }
 }
