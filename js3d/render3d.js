@@ -1117,8 +1117,8 @@ function syncScene(world, t, dt) {
   for (const [id, o] of B3) if (!seenB.has(id) && !Harmony3D.holds(id)) { scene.remove(o.group); B3.delete(id); }
   // projectiles (flèches / rochers) — arc + orientation purement RENDU (la sim vole à plat)
   syncPool(P3, world.projectiles, buildProjectile, (o, pr) => updateProjectile(o, pr, dt), o => {
-    if (!o.group.visible) return;
-    if (o.strike) spawnTowerStrike(o); else spawnProjImpact(o.lastPos, o.kind, o.color);
+    if (!o.group.visible) { if (o.shot) Shots3D.free(o); return; }
+    if (o.shot) Shots3D.land(o); else if (o.strike) spawnTowerStrike(o); else spawnProjImpact(o.lastPos, o.kind, o.color);
   });
   // RAYONS DE L'ŒIL (world.beams) — origine échantillonnée à l'ŒIL à la naissance, fondu sur t/life.
   syncPool(BEAM3, world.beams, buildBeam, updateBeam, disposeFxGroup, bm => ({ side: bm.side, x: bm.x0, y: bm.y0 }));
@@ -1157,6 +1157,7 @@ function syncScene(world, t, dt) {
     o.core.material = emat(SIDE_COL[side].accent, 0.3 + 0.65 * ratio);
     o.group.position.y = s.flash > 0 ? (fxr() - 0.5) * 0.08 : 0;
   }
+  if (world.skillFx) Shots3D.sky(world);
   if (!roadAside) Skills3D.sync(world);   // marks of the skills on the ground (skills3d.js, docs/24)
   Powers3D.sync(world, dt);   // divine powers in the scene (powers3d.js, docs/19)
 }
@@ -1329,37 +1330,34 @@ const ARROW_TAN = Math.tan(ARROW_LAUNCH_DEG * Math.PI / 180);               // p
 let _projGeo = null;
 function projGeo() {
   if (_projGeo) return _projGeo;
-  // Flèche : hampe (cylindre fin), pointe (cône), empennage (3 ailettes plates) — orientée +Z (avant).
-  const shaft = new THREE.CylinderGeometry(0.05, 0.05, 1.4, 6); shaft.rotateX(Math.PI / 2);   // axe Y → axe Z
-  const head = new THREE.ConeGeometry(0.11, 0.34, 6); head.rotateX(Math.PI / 2); head.translate(0, 0, 0.85);
-  const fletch = new THREE.PlaneGeometry(0.26, 0.3); fletch.rotateX(Math.PI / 2); fletch.translate(0, 0, -0.62);
   // Rocher : icosaèdre basse-poly légèrement déformé (caillou irrégulier).
-  const rock = new THREE.IcosahedronGeometry(0.42, 0);
-  const pos = rock.attributes.position; const rng = makeRNG(31);
-  for (let i = 0; i < pos.count; i++) {
-    const k = 0.78 + rng() * 0.42;
-    pos.setXYZ(i, pos.getX(i) * k, pos.getY(i) * k, pos.getZ(i) * k);
+  const rock = new THREE.IcosahedronGeometry(0.44, 1);
+  const pos = rock.attributes.position;
+  for (let i = 0; i < pos.count; i++) {   // faces do not share their corners: the push depends on the place of the corner, so that they stay joined
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), n = Math.sin(Math.round(x * 50) * 12.9898 + Math.round(y * 50) * 78.233 + Math.round(z * 50) * 37.719) * 43758.5453, k = 0.84 + (n - Math.floor(n)) * 0.3;
+    pos.setXYZ(i, x * k, y * k * 0.88, z * k);
   }
   rock.computeVertexNormals();
   // Javelot (Valkyries d'Asgard) : hampe longue et fine, fer en feuille aplati, sans empennage.
   const jShaft = new THREE.CylinderGeometry(0.035, 0.025, 1.9, 6); jShaft.rotateX(Math.PI / 2);
   const jHead = new THREE.ConeGeometry(0.1, 0.42, 4); jHead.scale(1, 1, 0.45); jHead.rotateX(Math.PI / 2); jHead.translate(0, 0, 1.14);
-  _projGeo = { shaft, head, fletch, rock, jShaft, jHead };
+  _projGeo = { rock, jShaft, jHead };
   return _projGeo;
 }
-// Géométries LUMINEUSES du Trait d'Atalante (flèche sublimée) — construites une seule fois, partagées par toutes les flèches.
+// Lueur ronde (tours, étincelle du javelot, éclats) et traînée du javelot : construites une seule fois.
 function traitHaloGeo() { return sharedG('traitHalo', () => new THREE.SphereGeometry(0.32, 10, 8)); }
 function traitTrailGeo() {   // cône effilé (comète) orienté vers l'arrière (−Z) : base à l'arrière de la hampe, pointe qui s'estompe
   return sharedG('traitTrail', () => new THREE.ConeGeometry(0.18, 1.7, 8).rotateX(-Math.PI / 2).translate(0, 0, -0.85));
 }
-/* Volley of Garuda's birds: one flat feather, quill at the back (−Z), pale shaft on both faces. */
-function featherGeo() {
-  return sharedG('feather', () => {
-    const s = new THREE.Shape(); s.moveTo(0, -0.62); s.quadraticCurveTo(0.2, -0.3, 0.17, 0.18); s.quadraticCurveTo(0.12, 0.5, 0, 0.68); s.quadraticCurveTo(-0.1, 0.45, -0.12, 0.1); s.quadraticCurveTo(-0.14, -0.3, 0, -0.62);
-    return new THREE.ShapeGeometry(s, 5).rotateX(Math.PI / 2);
+/* Volley of Garuda's birds: a feather folded along its quill (−Z = quill, +Z = tip), so that it is never seen edge-on ; dark = the end of the vane. */
+function featherGeo(dark) {
+  return sharedG(dark ? 'featherTip' : 'feather', () => {
+    const half = dark ? [[0, 0.72], [0.07, 0.6], [0.15, 0.38], [0, 0.3]] : [[0, 0.3], [0.15, 0.38], [0.2, 0.12], [0.18, -0.2], [0.1, -0.42], [0, -0.48]], P = [];
+    for (const side of [1, -1]) for (let k = 1; k < half.length - 1; k++) for (const [w, z] of [half[0], half[k], half[k + 1]]) P.push(side * w, w * 0.5, z);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); return g;
   });
 }
-function quillGeo() { return sharedG('quill', () => new THREE.CylinderGeometry(0.012, 0.024, 1.5, 4).rotateX(Math.PI / 2).translate(0, 0, -0.1)); }
+function quillGeo() { return sharedG('quill', () => new THREE.CylinderGeometry(0.006, 0.02, 1.3, 5).rotateX(Math.PI / 2).translate(0, 0, -0.07)); }
 /* TIR DES TOURS (docs/04) — départ du tir : `muzzle` du modèle du palier (js3d/models.js), en monde (orientation et taille de rang incluses). */
 function towerMuzzle(b, out) {
   const o = B3.get(b.id), d = BUILDING_MODELS[b.defId], m = d && ((d.tiers && d.tiers[b.rank]) || d).muzzle;
@@ -1376,30 +1374,24 @@ const _boneWorld = new THREE.Vector3();
 const _rootWorld = new THREE.Vector3();   // temp : position monde de l'os racine (suivi visuel root-motion, updateUnit)
 const _headWorld = new THREE.Vector3();   // temp : position monde de l'ŒIL (origine du Rayon de l'œil, buildBeam)
 const _qPitch = new THREE.Quaternion();   // temp : rotation de pitch additive de la tête (Rayon de l'œil, updateUnit)
-/* Tirs des créatures de Svarga (docs/04, contrat du projectile) : venin des Nagas, souffle de Vasuki, note de Vishvavasu.
- * Chaque ligne = une sphère [couleur (null = projColor), opacité, taille, allongement, x, y, z, lumineuse (true), en volume et opaque ('solid') ou voile sans profondeur ('soft')]. */
-const SVARGA_SHOTS = {
-  venom:  [[null, 1, 0.36, 1.6, 0, 0, 0, 'solid'], [null, 1, 0.2, 1.5, 0.07, -0.04, -0.32, 'solid'], [null, 1, 0.12, 1.3, -0.05, 0.04, -0.52, 'solid'], [null, 0.35, 0.6, 1.8, 0, 0, -0.08, true]],
-  breath: [[null, 0.22, 1.5, 1.3, 0.05, 0.3, -1.55, 'soft'], [null, 0.36, 1.3, 1.3, -0.1, 0.2, -1.15, 'soft'], [null, 0.5, 1.1, 1.3, 0.08, 0.1, -0.78, 'soft'],
-    ['#d8401c', 0.62, 1, 1.6, -0.04, 0.03, -0.42, 'soft'], ['#ff7a22', 0.75, 0.84, 1.7, 0.03, 0, -0.12, 'soft'], ['#ffb93c', 0.85, 0.6, 1.8, 0, -0.01, 0.12, 'soft'], ['#fff0b0', 0.9, 0.34, 1.9, 0, 0, 0.26, 'soft']],
-  note:   [['#fffbe8', 0.95, 0.42, 1, 0, 0, 0, true], [null, 0.5, 0.95, 1, 0, 0, 0, true], [null, 0.35, 0.4, 3.2, 0, 0, -0.7, true]],
-};
 const _featherMat = {};
 function featherMat(c) { return _featherMat[c] || (_featherMat[c] = new THREE.MeshLambertMaterial({ color: new THREE.Color(c), side: THREE.DoubleSide })); }
-const _softMat = {};
-function softMat(c, o) { const k = c + o; return _softMat[k] || (_softMat[k] = new THREE.MeshBasicMaterial({ color: new THREE.Color(c), transparent: true, opacity: o, depthWrite: false })); }
+/* Where a shot starts: the hand, the mouth or the eyes of the creature (launchBone, read once, at the instant of the release), the muzzle of a tower, or the chest. */
+function shotOrigin(pr) {
+  const su = pr.srcId != null ? U3.get(pr.srcId) : null, b = pr.src && pr.src.type === 'tower' ? pr.src : null;
+  if (su && su.launchBone) { su.launchBone.updateWorldMatrix(true, false); su.launchBone.getWorldPosition(_boneWorld); _boneWorld.y = Math.max(0.3, _boneWorld.y); return _boneWorld; }
+  return b ? towerMuzzle(b, _boneWorld) : _boneWorld.set(wx(pr.x), PROJ_LAUNCH_Y, wz(pr.y));
+}
 function buildProjectile(pr) {
+  if (Shots3D.makes(pr.kind)) return Shots3D.build(pr, shotOrigin(pr));   // venom, sunlight, gaze, breath, chord, arrow of light (js3d/shots3d.js)
   const G = projGeo();
   const g = new THREE.Group();
-  // On PRÉSERVE le kind exact ('rock' / 'arrow' / 'trait-arrow') : le Trait d'Atalante est une flèche SUBLIMÉE, distincte
-  //   du tir de base (halo radiant + traînée cométaire + pointe lumineuse). updateProjectile la traite comme une flèche
-  //   (arc tendu, orientée vélocité) car o.kind !== 'rock'.
-  const kind = ['rock', 'trait-arrow', 'wave', 'sunray', 'bolt', 'javelin', 'venom', 'breath', 'note', 'plume'].indexOf(pr.kind) >= 0 ? pr.kind : 'arrow';
+  const kind = ['rock', 'wave', 'sunray', 'bolt', 'javelin', 'plume'].indexOf(pr.kind) >= 0 ? pr.kind : 'arrow';
   const tower = pr.src && pr.src.type === 'tower' ? pr.src : null, size = tower ? SHOT_SIZE[tower.rank] || 1 : 1;
   const strike = kind === 'sunray' || kind === 'bolt';   // charge sur la tour, puis frappe instantanée (spawnTowerStrike)
   const tint = pr.c || '#ffe9a0';
   if (kind === 'rock') {
-    const m = new THREE.Mesh(G.rock, mat(pr.c || '#8a8276'));
+    const m = new THREE.Mesh(G.rock, mat(tower ? pr.c || '#8a8276' : '#8f8674'));
     m.castShadow = true; if (tower) m.scale.setScalar(size * 0.85); g.add(m);
   } else if (kind === 'wave') {
     // ONDE DE COR (Heimdall) : trois anneaux qui s'ouvrent vers l'avant
@@ -1410,38 +1402,19 @@ function buildProjectile(pr) {
     [[tint, 0.5, 2.1, 5], ['#ffffff', 0.9, 1, 6]].forEach(function (h) {   // halo, puis cœur ; visibles même au creux du modèle (joyau, disque)
       const m = new THREE.Mesh(traitHaloGeo(), chargeMat(h[0], h[1])); m.scale.setScalar(h[2]); m.renderOrder = h[3]; g.add(m);
     });
-  } else if (kind === 'trait-arrow') {
-    // FLÈCHE SUBLIMÉE (Trait d'Atalante, docs/14 §9.2) — or solaire d'Artémis, éclat blanc-doré. Hampe/pointe LUMINEUSES
-    //   (émissif additif) + HALO sphérique + TRAÎNÉE cométaire additive dans l'axe de vol (−Z du groupe = arrière, le
-    //   groupe est orienté le long de la vélocité). Purement RENDU (aucun impact sim).
-    const core = (typeof CFG !== 'undefined' && CFG.chasseresse && CFG.chasseresse.traitFx) ? CFG.chasseresse.traitFx : { core: '#fff6d8', glow: '#ffcf5a', trail: '#ffe49a' };
-    g.add(new THREE.Mesh(G.shaft, gmat(core.trail, 0.9)));                 // hampe radiante
-    const head = new THREE.Mesh(G.head, gmat(core.core, 0.95)); g.add(head);   // pointe blanc-doré éclatante
-    const fl = new THREE.Mesh(G.fletch, gmat(core.glow, 0.85)); fl.material.side = THREE.DoubleSide; g.add(fl);   // empennage doré
-    const halo = new THREE.Mesh(traitHaloGeo(), gmat(core.glow, 0.5)); g.add(halo);   // halo sphérique doux
-    const trail = new THREE.Mesh(traitTrailGeo(), gmat(core.trail, 0.55));            // comète effilée vers l'arrière (−Z)
-    trail.position.z = -0.9; g.add(trail);
-  } else if (SVARGA_SHOTS[kind]) {
-    let order = 0;   // drawn back to front, in the order of the table
-    for (const [c, o, k, len, x, y, z, glow] of SVARGA_SHOTS[kind]) {
-      const m = new THREE.Mesh(traitHaloGeo(), glow === 'solid' ? mat(c || tint) : glow === 'soft' ? softMat(c || tint, o) : (glow ? gmat : emat)(c || tint, o)); m.scale.set(k, k, k * len); m.position.set(x, y, z); m.renderOrder = ++order; g.add(m);
-    }
-    if (kind === 'note') { const r = new THREE.Mesh(waveGeo(), emat(tint, 0.8)); r.scale.setScalar(0.7); g.add(r); }
   } else if (kind === 'plume') {   // three feathers in a fan, each rolled its own way
     for (const [x, y, z, yaw, roll, k] of [[0, 0, 0.24, 0, 0.5, 0.8], [0.2, 0.04, -0.1, 0.16, 1.1, 0.64], [-0.2, -0.03, -0.16, -0.16, -0.5, 0.64]]) {
       const f = new THREE.Group(), vane = new THREE.Mesh(featherGeo(), featherMat(tint));
-      f.add(vane, new THREE.Mesh(quillGeo(), mat('#f4ead2'))); f.position.set(x, y, z); f.rotation.set(0, yaw, roll); f.scale.setScalar(k); g.add(f);
+      f.add(vane, new THREE.Mesh(featherGeo(true), featherMat('#33241c')), new THREE.Mesh(quillGeo(), mat('#f4ead2'))); f.position.set(x, y, z); f.rotation.set(0, yaw, roll); f.scale.setScalar(k); g.add(f);
     }
   } else if (kind === 'javelin') {
     g.add(new THREE.Mesh(G.jShaft, mat(pr.c && pr.c !== '#ffe9a0' ? '#33251d' : '#8a6a3c')), new THREE.Mesh(G.jHead, mat('#c9d2dc')));
     if (pr.c && pr.c !== '#ffe9a0') {   // projColor de la créature (rangs 3 à 7) : la pointe jette des étincelles
-      const tip = new THREE.Mesh(traitHaloGeo(), gmat(pr.c, 0.75)); tip.scale.setScalar(0.24); tip.position.z = 1.15; g.add(tip);
+      const tip = new THREE.Mesh(sharedG('javelinTip', () => new THREE.OctahedronGeometry(0.12, 0).scale(1, 0.6, 3.2)), gmat(pr.c, 0.75)); tip.position.z = 1.12; g.add(tip);
       const trail = new THREE.Mesh(traitTrailGeo(), gmat(pr.c, 0.4)); trail.scale.set(0.35, 0.35, 0.9); trail.position.z = -0.3; g.add(trail);
     }
   } else {
-    g.add(new THREE.Mesh(G.shaft, mat('#8a6a3c')));         // hampe bois
-    const head = new THREE.Mesh(G.head, mat('#d8c690')); g.add(head);   // pointe bronze
-    const fl = new THREE.Mesh(G.fletch, emat(tint, 0.85)); fl.material.side = THREE.DoubleSide; g.add(fl);  // empennage teinté
+    g.add(Shots3D.arrowOf(pr.src));   // in the colours of who shoots (js3d/shots3d.js)
   }
   // spin variée par id (le rocher culbute ; ça désuniformise aussi le rendu d'une volée)
   const spin = ((pr.id * 2654435761) % 1000) / 1000;       // [0,1) déterministe par id
@@ -1449,15 +1422,7 @@ function buildProjectile(pr) {
   //   Le rocher NAÎT à la main, pas à une hauteur de torse fixe. On échantillonne l'os UNE fois, au birth du
   //   projectile (= la frame de lancer, puisque la sim crée le projectile à releaseFrac × cycle). x/z restent
   //   pilotés par la sim (vérité de gameplay) ; on n'override que l'origine visuelle + la hauteur de départ Y.
-  let launchX = wx(pr.x), launchZ = wz(pr.y), launchY = PROJ_LAUNCH_Y;
-  const su = (pr.srcId != null) ? U3.get(pr.srcId) : null;
-  if (su && su.launchBone) {
-    su.launchBone.updateWorldMatrix(true, false);
-    su.launchBone.getWorldPosition(_boneWorld);
-    launchX = _boneWorld.x; launchY = Math.max(0.3, _boneWorld.y); launchZ = _boneWorld.z;
-  } else if (tower) {
-    towerMuzzle(tower, _boneWorld); launchX = _boneWorld.x; launchY = _boneWorld.y; launchZ = _boneWorld.z;
-  }
+  const { x: launchX, y: launchY, z: launchZ } = shotOrigin(pr);
   return {
     group: g, kind: kind, color: tint, strike: strike, size: size, hit: new THREE.Vector3(),
     spinAxis: new THREE.Vector3(0.4 + spin * 0.6, 1, 0.3 - spin * 0.6).normalize(),
@@ -1469,6 +1434,7 @@ function buildProjectile(pr) {
 }
 const _projTmp = new THREE.Vector3(), _projUp = new THREE.Vector3(0, 1, 0);
 function updateProjectile(o, pr, dt) {
+  if (o.shot) { Shots3D.fly(o, pr, dt); return; }
   // Progression le long du segment départ→cible (en sim-space), bornée [0,1].
   const dx0 = pr.x - pr.x0, dy0 = pr.y - pr.y0;
   const dxT = pr.tx - pr.x0, dyT = pr.ty - pr.y0;
@@ -1501,9 +1467,9 @@ function updateProjectile(o, pr, dt) {
   const slope0 = (o.kind === 'rock') ? ROCK_TAN : ARROW_TAN;
   const cQuad = (PROJ_LAUNCH_Y - h0 - slope0 * Dhand) / (Dhand * Dhand);
   const xh = s * Dhand;                                     // distance horizontale parcourue depuis la main
-  const flat = o.kind === 'wave' || o.kind === 'breath' || o.kind === 'note';   // onde, souffle et note filent tout droit
+  const flat = o.kind === 'wave';   // l'onde file tout droit
   const ny = flat ? h0 + (PROJ_LAUNCH_Y - h0) * s : h0 + slope0 * xh + cQuad * xh * xh;
-  if (o.kind === 'wave' || o.kind === 'breath') o.group.scale.setScalar((0.6 + 0.9 * p) * o.size);
+  if (flat) o.group.scale.setScalar((0.6 + 0.9 * p) * o.size);
   if (o.kind === 'rock') {
     o.group.position.set(nx, ny, nz);
     o.group.rotateOnAxis(o.spinAxis, o.spinSpeed * (dt || 0));   // culbute continue
@@ -1528,7 +1494,7 @@ function updateProjectile(o, pr, dt) {
 let PFX = { ring: [], debris: [], strike: [] };
 function ringGeo() { return sharedG('impactRing', () => new THREE.RingGeometry(0.2, 0.55, 16)); }
 function debrisGeo() { return sharedG('debris', () => new THREE.IcosahedronGeometry(0.12, 0)); }
-/* Éclat lumineux à l'impact : halo qui s'étend + gerbe d'étincelles (Trait d'Atalante, rayon et éclair des tours). */
+/* Éclat lumineux à l'impact : halo qui s'étend + gerbe d'étincelles (rayon et éclair des tours). */
 function spawnFlash(x, y, z, core, glow, n, k) {
   const flash = new THREE.Mesh(traitHaloGeo(), gmat(core, 0.9)); flash.material = flash.material.clone();
   flash.position.set(x, y, z); flash.scale.setScalar(0.6 * k); scene.add(flash);
@@ -1570,14 +1536,6 @@ function spawnTowerStrike(o) {
 }
 function spawnProjImpact(posVec, kind, color) {
   const x = posVec.x, y = Math.max(0.1, posVec.y), z = posVec.z;
-  if (kind === 'trait-arrow') {
-    // FLASH SUBLIMÉ (Trait d'Atalante) : éclat radiant blanc-doré à l'impact — halo additif qui s'étend + gerbe d'étincelles
-    //   dorées. Distinct du poof de flèche/rocher standard. Purement RENDU.
-    const fx = (typeof CFG !== 'undefined' && CFG.chasseresse && CFG.chasseresse.traitFx) ? CFG.chasseresse.traitFx : { core: '#fff6d8', glow: '#ffcf5a' };
-    spawnFlash(x, y, z, fx.core, fx.glow, 10, 1);
-    return;
-  }
-  if (kind === 'breath' || kind === 'note') { spawnFlash(x, y, z, kind === 'note' ? '#fffbe8' : '#ffb347', kind === 'note' ? color : '#ff6a2a', 6, 0.7); return; }
   // anneau de poussière qui s'étend (au sol sous l'impact)
   const ring = new THREE.Mesh(ringGeo(), emat(kind === 'rock' ? '#b8a888' : (color || '#ffe9a0'), 0.6));
   ring.material = ring.material.clone(); ring.rotation.x = -Math.PI / 2;
@@ -1594,6 +1552,7 @@ function spawnProjImpact(posVec, kind, color) {
   }
 }
 function updateProjFX(dt) {
+  Shots3D.tick(dt);
   for (let i = PFX.strike.length - 1; i >= 0; i--) {
     const s = PFX.strike[i]; s.life -= dt;
     if (s.life <= 0) { scene.remove(s.group); s.glow.dispose(); s.core.dispose(); PFX.strike.splice(i, 1); continue; }

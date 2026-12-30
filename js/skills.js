@@ -346,7 +346,7 @@ function updateTimed(world, u, dt, fights) {
   if (fights && R.gust) { const l = near(R.gust.radius); if (l.length && ready(world, u, 'gust', R.gust.every)) { for (const e of l) { skillBlow(world, u, e, u.dmg * R.gust.share, 'magie'); pushOff(u, e, R.gust.push); } skillFx(world, 'gust', u, 0.7, { r: R.gust.radius }); } }
   if (fights && R.taunt) { const l = near(R.taunt.radius); if (l.length && ready(world, u, 'taunt', R.taunt.every)) { for (const e of l) feudWith(e, u, R.taunt.dur); skillFx(world, 'taunt', u, 0.9, { r: R.taunt.radius }); } }
   if (!fights && R.pounce && canMove(u)) { const e = nearestTo(foesOf(world, u.side), u.x, u.y, u.vision); if (e && ready(world, u, 'pounce', R.pounce.every)) { u.pounceT = R.pounce.dur; u.pounced = true; skillFx(world, 'pounce', u, 0.5); } }
-  if (R.bolt) { const e = nearestTo(near(R.bolt.reach), u.x, u.y, Infinity); if (e && ready(world, u, 'bolt', R.bolt.every)) { skillFx(world, 'bolt', u, 0.5, { to: e.id }); skillBlow(world, u, e, u.dmg * R.bolt.share, 'magie'); } }
+  if (R.bolt) { const e = nearestTo(near(R.bolt.reach), u.x, u.y, Infinity); if (e && ready(world, u, 'bolt', R.bolt.every)) { skillFx(world, 'bolt', u, 0.5, { to: e.id }); sfxCombat('strike', u, e); skillBlow(world, u, e, u.dmg * R.bolt.share, 'magie'); } }
   if (R.drag) {   // the furthest archer it can reach: to pull a heavy fighter would only help it
     let far = null, fd = u.range + 8; for (const e of near(R.drag.reach)) { const d = groundDist(e, u.x, u.y); if (e.projectile && !e.tow && d > fd) { far = e; fd = d; } }
     if (far && ready(world, u, 'drag', R.drag.every)) { far.tow = { by: u, t: 1 }; skillFx(world, 'drag', u, 0.8, { to: far.id }); }

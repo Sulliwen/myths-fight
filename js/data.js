@@ -1157,10 +1157,10 @@ const FACTIONS = {
       //   lancé d'une main). launchBone = tête (cf. js3d/models.js). projReleaseFrac = frame où le regard/les serpents se
       //   PROJETTENT vers l'avant (apex du geste de tête/chevelure) : Gorgone & Euryale 0,58 (même rig Mixamo, geste de
       //   présentation main/serpents), Méduse 0,75 (la tête s'avance dans l'axe du regard, serpents projetés). Override
-      //   PAR RANG via rankBase. projColor verdâtre = teinte de pétrification (méta projectile, repli projKind 'arrow').
-      { id: 'gorgone', role: 'ranged', base: { hp: 26 }, b: 'Antre des Gorgones', lignee: 'Sœurs Gorgones', projReleaseFrac: 0.57, projColor: '#9fe6a0',
+      //   PAR RANG via rankBase. projKind 'gaze' : deux rayons partis des yeux (js3d/shots3d.js) ; projColor = teinte de pétrification.
+      { id: 'gorgone', role: 'ranged', base: { hp: 26 }, b: 'Antre des Gorgones', lignee: 'Sœurs Gorgones', projReleaseFrac: 0.57, projKind: 'gaze', projColor: '#4fc878',
         // Mortel (rangs 1-2) = Dame aux tresses : une archère, flèche ordinaire lâchée comme celle de la Chasseresse (0,62).
-        rankBase: { mortel: { projReleaseFrac: 0.62, projColor: '#ffe9a0' } },
+        rankBase: { mortel: { projReleaseFrac: 0.62, projKind: 'arrow', projColor: '#ffe9a0' }, mythologique: { projColor: '#2fd070' }, legendaire: { projColor: '#35d67a' } },
         // CAPACITÉS DE CRÉATURE (docs/14 §9.6) — jauge MANA partagée (régén passive), résolue par rang :
         //   - Euryale (mythique) : « Le Cri d'Euryale » — AUTO, onde en cône qui empile une entrave (→ racine au plafond).
         //   - Méduse (légendaire) : cumule Le Cri + « Regard pétrifiant » — ACTIVABLE en cône (pétrifie par rang de la cible).
@@ -1357,7 +1357,8 @@ const FACTIONS = {
       // 5. Serpent — distance ; signature Crachat de venin. Forme de serpent constante (règle 15, docs/03) : Serpent des sables → Rerek (Livre des Morts ch. 39)
       //   → Serpent de Bakhou (ch. 108) → Apophis, l'ennemi de Rê. Le venin part de l'os Mouth à l'image 14/30 → 0,467 aux quatre paliers.
       //   Licence (docs/15 §4) : Apophis ne sert personne, Khemet le lâche contre l'ennemi ; jamais « allié », jamais « Seigneur du Chaos ».
-      { id: 'serpent', role: 'ranged', base: { hp: 37 }, b: 'Marais du Nil', lignee: "Serpent du chaos", projReleaseFrac: 0.467,
+      { id: 'serpent', role: 'ranged', base: { hp: 37 }, b: 'Marais du Nil', lignee: "Serpent du chaos", projReleaseFrac: 0.467, projKind: 'spit', projColor: '#e0a92e',
+        rankBase: { mythique: { projColor: '#8aa531' }, mythologique: { projColor: '#ff7a1e' }, legendaire: { projColor: '#6a35b0' } },
         noms: { mortel: "Serpent des sables", mythique: "Rerek", mythologique: "Serpent de Bakhou", legendaire: "Apophis, l'ennemi de Rê" },
         rankLore: {
           mortel: "Deux yeux au ras de la dune, et le sable qui respire. Les caravaniers disent qu'il attend. Il attend, en effet.",
@@ -1379,7 +1380,8 @@ const FACTIONS = {
         },
         lore: "Le crocodile du Nil ; le crocodile de cire, qu'un prêtre jeta dans l'eau et qui devint vrai ; le crocodile de Ménès, qui porta le premier roi sur son dos à travers le lac ; puis Sobek, fils de Neith, seigneur de Shedet, au visage vigilant. Terreur : effraie et repousse brièvement les mêlées légères à l'engagement." },
       // 7. Faucon de Rê — volant ; signature Éclair solaire (tir perçant, anti-aérien).
-      { id: 'aigle', role: 'flyer', base: { hp: 64, dmg: 9 }, b: 'Pic de Rê', lignee: "Faucon de Rê", projReleaseFrac: 0.476,
+      { id: 'aigle', role: 'flyer', base: { hp: 64, dmg: 9 }, b: 'Pic de Rê', lignee: "Faucon de Rê", projReleaseFrac: 0.476, projKind: 'sunlance', projColor: '#ffb21e',
+        rankBase: { mythique: { projColor: '#ff7a1a' }, mythologique: { projColor: '#ffc52e' }, legendaire: { projColor: '#ff8a1e' } },
         noms: { mortel: "Faucon du désert", mythique: "Faucon solaire de Rê", mythologique: "Faucon d'or", legendaire: "Rê-Horakhty" },
         rankLore: {
           mortel: "Il tourne si haut que la chaleur le porte. À midi, on ne peut pas le regarder : il s'est mis devant le soleil.",
@@ -3149,7 +3151,7 @@ const COMBAT_SFX = {
   asg_berserker: { hit: 'blade', death: 'human' },
   asg_loup:      { hit: 'bite',  death: 'beast' },
   asg_geant:     { hit: 'blunt', death: 'monster', rank: { mortel: { death: 'human' } } },   // Mortel : un homme
-  asg_valkyrie:  { hit: 'pierce', shot: 'bow', death: 'human' },   // javelot
+  asg_valkyrie:  { hit: 'pierce', shot: ['javelin', 'bow'], death: 'human' },   // javelot
   asg_draugr:    { hit: 'blade', death: 'human', rank: { mythique: { hit: 'blunt' } } },   // pelle, puis poings nus (3-6), puis épée
   asg_serpent:   { hit: 'bite',  death: 'monster' },
   // Khemet
@@ -3168,13 +3170,15 @@ const COMBAT_SFX = {
   khe_aigle:     { hit: 'bite',   shot: 'falcon', death: ['falcon', 'flyer'],     // ranged only : `hit` is never triggered
                    rank: { legendaire: { shot: ['sunbolt', 'falcon'], death: ['falcon', 'flyer'] } } },   // Rê-Horakhty in falcon form
   // Svarga
-  sva_naga:      { hit: 'blade', shot: 'spit',  death: 'monster', rank: { mortel: { shot: 'bow', death: 'human' }, legendaire: { shot: 'magic' } } },   // archer, puis venin, puis souffle
-  sva_garuda:    { hit: 'bite',  shot: ['falcon', 'bow'], death: 'flyer' },   // volée de plumes
+  sva_naga:      { hit: 'blade', shot: 'spit',  death: 'monster', rank: { mortel: { shot: 'bow', death: 'human' }, legendaire: { shot: ['breath', 'magic'] } } },   // archer, puis venin, puis souffle
+  sva_garuda:    { hit: 'bite',  shot: ['plume', 'falcon', 'bow'], death: 'flyer' },   // volée de plumes
   sva_rakshasa:  { hit: 'blade', death: 'monster', rank: { mortel: { death: 'human' }, mythique: { hit: 'bite' }, mythologique: { hit: 'pierce' } } },   // sabre, griffes, pique, épée
   sva_vanara:    { hit: 'blunt', death: 'beast', rank: { mortel: { death: 'human' }, legendaire: { death: ['god', 'beast'] } } },   // Hanuman s'envole, il ne meurt pas
   sva_elephant:  { hit: 'blunt', death: 'beast' },
-  sva_gandharva: { hit: 'blade', shot: 'bow',   death: 'human', rank: { legendaire: { shot: 'magic' } } },   // arc, puis vina au rang 7
+  sva_gandharva: { hit: 'blade', shot: 'bow',   death: 'human', rank: { legendaire: { shot: ['note', 'magic'] } } },   // arc, puis vina au rang 7
 };
+/* What strikes from afar without a shot: the eye of the Cyclops (spawnBeam, js/sim.js) and the skill 'bolt' of three lineages (js/skills.js). Lineage → bank. */
+const STRIKE_SFX = { oly_geant: 'beam_eye', khe_bia: 'sky_star', khe_aigle: 'sky_sun', sva_elephant: 'sky_storm' };
 /* Tir des TOURS par faction (même format que COMBAT_SFX, clé = faction). Faction absente → famille 'bow'. */
 const TOWER_SFX = {
   olympe: { shot: 'rock' },     // rocher de Talos
@@ -3239,7 +3243,9 @@ const Sound = (function () {
     hit_blade: 4, hit_blunt: 4, hit_pierce: 3, hit_bite: 3,             // impacts de mêlée par arme
     shot_bow: 3, shot_spit: 3, shot_rock: 3, shot_magic: 3,             // tirs (au lâcher)
     shot_horn: 3, shot_bolt: 3,                                         // tours : Gjallarhorn, éclair du Vajra
-    imp_arrow: 3, imp_rock: 3, imp_spit: 2,                             // impacts de projectile
+    imp_arrow: 3, imp_rock: 3, imp_spit: 3,                             // impacts de projectile
+    imp_gaze: 3, shot_javelin: 3, imp_javelin: 3, shot_plume: 3, imp_plume: 3, shot_breath: 3, imp_breath: 3, shot_note: 3, imp_note: 3,   // un son par tir (2026-12-30)
+    shot_trait: 3, imp_trait: 3, imp_horn: 3, beam_eye: 3, sky_star: 3, sky_sun: 3, sky_storm: 3,
     death_human: 3, death_beast: 3, death_monster: 3, death_flyer: 3,   // morts d'unité
     ui_select: 1, ui_error: 1, ui_build: 2, ui_upgrade: 1, spawn: 3,
     evolve_mortel: 1, evolve_surnaturel: 1, evolve_divin: 1,            // évolution de rang, par palier atteint : cf. evolveBank
@@ -3399,6 +3405,8 @@ const Sound = (function () {
     hit_blade: 0.45, hit_blunt: 0.5, hit_pierce: 0.7, hit_bite: 0.6,
     shot_bow: 0.3, shot_spit: 0.45, shot_rock: 0.55, shot_magic: 0.35, shot_horn: 0.35, shot_bolt: 0.5,
     imp_arrow: 0.32, imp_rock: 0.65, imp_spit: 0.4,
+    imp_gaze: 0.4, shot_javelin: 0.32, imp_javelin: 0.45, shot_plume: 0.3, imp_plume: 0.35, shot_breath: 0.42, imp_breath: 0.4, shot_note: 0.35, imp_note: 0.35,
+    shot_trait: 0.6, imp_trait: 0.65, imp_horn: 0.4, beam_eye: 0.6, sky_star: 0.45, sky_sun: 0.42, sky_storm: 0.45,
     death_human: 0.5, death_beast: 0.5, death_monster: 0.6, death_flyer: 0.5,
     hit_jackal: 0.5, hit_croc: 0.6, hit_scorpion: 0.6, shot_cobra: 0.45,   // banques par lignée (Khemet) — à équilibrer
     death_jackal: 0.5, death_croc: 0.6, death_soldier: 0.5,
@@ -3408,7 +3416,7 @@ const Sound = (function () {
   };
   const CMB_SLOW = { shot_horn: 0.5 };   // écart minimal propre à une banque longue : quelques cors ne doivent pas prendre toutes les voix de tir
   // Famille de tir → banque d'impact du projectile (liste de candidates : même règle que COMBAT_SFX).
-  const SHOT_IMPACT = { bow: 'imp_arrow', rock: 'imp_rock', spit: 'imp_spit', magic: null, horn: null, bolt: null,
+  const SHOT_IMPACT = { bow: 'imp_arrow', rock: 'imp_rock', spit: 'imp_spit', magic: 'imp_gaze', horn: 'imp_horn', bolt: null, javelin: 'imp_javelin', plume: 'imp_plume', breath: 'imp_breath', note: 'imp_note', trait: 'imp_trait',
     cobra: ['imp_venom', 'imp_spit'], falcon: ['imp_sunbolt', 'imp_arrow'], sunbolt: ['imp_sunbolt', 'imp_arrow'], sphinx: ['imp_sunbolt', 'imp_arrow'] };
   // Première candidate dont la banque (prefix + nom) existe ; à défaut la dernière (ancien son, jamais un silence).
   function firstBank(prefix, v) {
@@ -4019,7 +4027,7 @@ const Sound = (function () {
     },
     // Tir — appelé au LÂCHER du projectile (spawnProjectile). src = unité ou tour.
     unitShot: function (src, kind) {
-      const f = kind === 'rock' ? 'rock' : cmbFamily(src).shot;
+      const f = kind === 'rock' ? 'rock' : kind === 'trait-arrow' ? 'trait' : cmbFamily(src).shot;
       if (kind === 'bolt') return;          // l'éclair se charge en silence, il claque à la frappe (unitImpact)
       if (f === 'horn') {
         combat('shot', 'shot_horn', src && src.x, src, function (t, g, pan, rec) {   // repli synthé : quinte grave, attaque douce
@@ -4029,10 +4037,10 @@ const Sound = (function () {
         });
         return;
       }
-      combat('shot', 'shot_' + f, src && src.x, src, f === 'bow' ? function (t, g, pan) {
-        tone(t, { f: 230, f2: 150, type: 'triangle', vol: 0.05 * g, dur: 0.07, pan: pan, bus: cmbBus });   // claquement de corde
-      } : null);
+      combat('shot', 'shot_' + f, src && src.x, src);
     },
+    // A blow from afar that no shot carries (STRIKE_SFX): called by the simulation at the instant of the damage.
+    strike: function (src, tgt) { combat('shot', src && STRIKE_SFX[src.creatureId], (tgt || src || {}).x, src); },
     // Impact de projectile — appelé quand le projectile touche (dégât appliqué).
     unitImpact: function (pr) {
       if (!pr) return;
@@ -4044,7 +4052,7 @@ const Sound = (function () {
         });
         return;
       }
-      const f = pr.kind === 'rock' ? 'rock' : cmbFamily(pr.src).shot;
+      const f = pr.kind === 'rock' ? 'rock' : pr.kind === 'trait-arrow' ? 'trait' : cmbFamily(pr.src).shot;
       combat('imp', firstBank('', SHOT_IMPACT[f]), pr.x, pr.src);
     },
     // Mort d'une unité (handleDeath).

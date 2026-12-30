@@ -1226,6 +1226,7 @@ function fireBeamAbility(world, u, cap, tx, ty) {
 function spawnBeam(world, beam) {
   const u = beam.src;
   applyBeamStrike(world, u, beam.dir, beam.portee, beam.beamWidth, beam.dmg, beam.attack);
+  sfxCombat('strike', u);
   // Marqueur VISUEL transitoire (le renderer affine l'origine à l'ŒIL/tête ; ici = ligne au sol pour le hit-test/repli 2D).
   world.beams.push({ id: _uid++, srcId: u.id, side: u.side,
     x0: u.x, y0: u.y, x1: u.x + beam.dir.x * beam.portee, y1: u.y + beam.dir.y * beam.portee,

@@ -60,9 +60,8 @@ conservée (44,1 / 48 / 96 kHz). En jeu : variation aléatoire de hauteur (±7 %
 | `hit_blade_4`, `hit_pierce_4`, `hit_bite_4`, `imp_arrow_4`, `imp_rock_1` | `qubodupImpactMetal`, `…Meat02`, `…Meat01`, `…Wood`, `…Stone` — *Impact* | Iwan « qubodup » Gabovitch | <https://opengameart.org/content/impact> |
 | `hit_blunt_1..4` | `hit34`, `hit02`, `hit26`, `hit33` — *37 hits/punches* | Independent.nu (déposé par qubodup) | <https://opengameart.org/content/37-hitspunches> |
 | `hit_bite_1..3`, `shot_rock_1..2`, `death_beast_1..4`, `death_monster_1..3`, `ui_select`, `ui_error`, `ui_build_1`, `ui_upgrade`, `spawn_1..2` | `NPC/beetle/bite-small{,2,3}`, `battle/swing{,2}`, `NPC/misc/wolfman`, `NPC/gutteral beast/mnstr{1,12,15}`, `NPC/giant/giant{1,4}`, `NPC/ogre/ogre3`, `interface/interface{1,6}`, `inventory/wood-small`, `inventory/coin`, `inventory/armor-light`, `inventory/chainmail1` — *RPG Sound Pack* | artisticdude | <https://opengameart.org/content/rpg-sound-pack> |
-| `shot_bow_1..3` | `swish-3`, `swish-7`, `swish-1` — *Swishes Sound Pack* | artisticdude | <https://opengameart.org/content/swishes-sound-pack> |
-| `shot_spit_1..3`, `death_monster_4`, `death_flyer_2` | `spit_01..03`, `troll_02`, `scream_01` — *80 CC0 creature SFX* | rubberduck | <https://opengameart.org/content/80-cc0-creature-sfx> |
-| `imp_spit_1..2`, `death_human_2..3` | `slime_07`, `slime_02`, `human_06`, `human_08` — *80 CC0 creature SFX #2* | rubberduck | <https://opengameart.org/content/80-cc0-creture-sfx-2> |
+| `death_monster_4`, `death_flyer_2` | `troll_02`, `scream_01` — *80 CC0 creature SFX* | rubberduck | <https://opengameart.org/content/80-cc0-creature-sfx> |
+| `death_human_2..3` | `human_06`, `human_08` — *80 CC0 creature SFX #2* | rubberduck | <https://opengameart.org/content/80-cc0-creture-sfx-2> |
 | `shot_magic_1..2` | `spell_01`, `spell_02` — *80 CC0 RPG SFX* | rubberduck | <https://opengameart.org/content/80-cc0-rpg-sfx> |
 | `imp_arrow_1..3`, `imp_rock_2`, `ui_build_2`, `bld_destroy_1..2`, `sanct_rubble` | `bfh1_wood_hit_01..03`, `bfh1_rock_breaking_02`, `bfh1_wood_hit_02`, `bfh1_breaking_01`, `bfh1_falling_04`, `bfh1_rock_breaking_01` — *75 CC0 breaking / falling / hit sfx* | rubberduck | <https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx> |
 | `death_human_1`, `death_human_4` | `die1`, `hit4` — *5 Hit Sounds + Dying* | TinyWorlds | <https://opengameart.org/content/5-hit-sounds-dying> |
@@ -125,6 +124,16 @@ Précisions sur le lot du 2026-12-21 (second passage) :
     ≈ 1,0 s sur 1,76 s, `bld_destroy_khemet` 1,1–1,2 s, `sanct_destroy_khemet` 2,3–2,5 s sur 3,0 s,
     `build_khemet_1` 0,13 s (un seul choc).
 - Outils de traitement (hors dépôt) : `~/MythFight/sfx-test/tools/` (`process2.js`, `build_loop.js`, `verify.js`, `seam.js`).
+
+### Sons des tirs (généré par IA, 2026-12-30) — prises pas encore choisies
+
+Sons **générés**, sans source tierce : **ElevenLabs Sound Effects v3** via **fal.ai**. Même traitement maison et même réserve d'usage commercial que ci-dessous.
+**Publiés avec leurs trois prises, qui alternent** : le concepteur n'a pas encore choisi celles à garder.
+
+- Lâcher et impact : `shot_` et `imp_` + `javelin`, `plume`, `breath`, `note`, `trait`, `spit`. Lâcher seul : `shot_bow`. Impact seul : `imp_gaze`, `imp_horn`.
+- Frappes sans projectile : `beam_eye`, `sky_star`, `sky_sun`, `sky_storm`.
+- `shot_bow`, `shot_spit` et `imp_spit` remplacent les fichiers CC0 de même nom, retirés du dépôt.
+- Prompts, prises brutes et outils (hors dépôt) : `~/MythFight/tirs/sons/` (`set.js`, `gen.js`, `raw/`).
 
 ### Prises choisies par le concepteur (généré par IA, 2026-12-24)
 
