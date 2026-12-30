@@ -2105,7 +2105,7 @@ const TRIALS = {
   ],
   asgard: [
     { id: 'thor', power: 0, feat: 'marteau', unbroken: true, ai: 'dieu', gold: 2, first: 25, every: 22, min: 2, level: 1 },
-    { id: 'tyr', power: 4, feat: 'liens', ai: 'dieu', gold: 0, first: 25, every: 16, min: 2, level: 1 },
+    { id: 'tyr', power: 4, feat: 'liens', unbroken: true, ai: 'dieu', gold: 3, first: 25, every: 20, min: 1, level: 1 },
     { id: 'odin', power: 3, feat: 'joute', ai: 'dieu', gold: 3, own: true, level: 1 },
   ],
   svarga: [
@@ -2125,10 +2125,14 @@ const TRIALS = {
  *   reach: how close one takes the crook ; home: from the Sanctuary, where it is brought ; wait: seconds on the ground before it goes back to the altar ; stone: share of the blows that hurts a sphinx ; spare: share of theirs that hurts the volunteer ; gold: more at the start for each lesson ; who: the volunteer, like Ra's.
  * biere: want: jars to be drunk ; rise, calm: her anger per second, in % of damage, and what one jar takes off ; dead, r: creatures that must die within r ; last, drink, every, max: life of a jar, time she drinks, delay between two, jars at once.
  * serments: n among list ; rank, lines, homes, gold: the limits sworn ; scales: lessons learnt from which his Weighing lasts only `short` seconds. No gold for the lessons: it would break an oath.
- * marteau: refs: the lineages that swear ; posts: [x, where across the road, -1 to 1], mirrored one time in two ; lane: from the middle of the road to where 1 is ; wide: how far off the hammer still strikes a pillar ; stay: s the hammer stays planted ; dash: how much faster he runs to it, hand: from how close he seizes it, reach: from how close the horn is picked up ;
+ * serment: refs: the lineages that swear ; reach: from how close the horn is picked up ; guard: share of the blows the oath-bearer takes ; hp: of the first one, then of each one who takes over ; home: from the Sanctuary, where a Raider comes ; wait: s the horn stays on the ground, or before another Raider comes.
+ * marteau: posts: [x, where across the road, -1 to 1], mirrored one time in two ; lane: from the middle of the road to where 1 is ; wide: how far off the hammer still strikes a pillar ; stay: s the hammer stays planted ; dash: how much faster he runs to it, hand: from how close he seizes it ;
  *   lift: s before it leaves, speed: of its flight, end: how far from the Sanctuary it stops, bare: s bare hands hold on, weak: how little he leans the flight without the belt, step to every: rideLean (js/feats.js) ; dmg, stun, shock: to those it goes through, and around the place where he falls ; down: s before he gets up, heal: share of his life a pillar gives back ;
- *   guard: share of the blows he takes ; hp: of the first oath-bearer, then of each one who takes over ; wait: s the horn stays on the ground, or before another Raider comes ; calm: s without another hammer.
- * joute: want: right answers ; time: to answer ; back: dead sent back after a wrong one. liens: need: ranks that snap the first bonds, snap: seconds of it ; long: how long the last one waits before it tightens.
+ *   calm: s without another hammer.
+ * joute: want: right answers ; time: to answer ; back: dead sent back after a wrong one.
+ * liens: at, range: where the wolf is, and how far he roams, from the middle of the river ; sight: how far he sees, speed, stroll: after a prey, or for no reason ; bite: from how close he eats, hear: from how close he hears the oath-bearer come ; maw: life he takes, eat: s of a meal, by chains already snapped ; full: ranks eaten before he lies down, nap: s ; fang: share of his life it costs to be heard ;
+ *   gap, near: where the oath-bearer stands beside him ; dash: how much faster he runs ; tie: s to pass the first two chains, strain: s before they snap ; shock, stun: around ; end: s the bound wolf is seen before the victory ;
+ *   nip, back: share of life, and depth, lost to a bite ; jaw: the wolf's jaws, before and after the last lesson (jawStep, js/feats.js).
  * pluies: want: rains ; r, need: size of the hill, creatures that carry it ; crush: share of life lost under it. feux: at: the three places, dealt at random ; starve: seconds a fire lasts when given nothing ; wild: how fast it starves with grass around it ; back: seconds before one that is out catches again from the others ; heat: share of the damage of the power ; grow: radius won with each meal ; gorge, digest: helpings of butter that make it ill, and what it digests per second ; price, pour: gold for one, seconds between two ; reach: how close to a fire one must tap ;
  *   edge: how far from the flames the disciple stands ; work: seconds to burn a ring around a fire, or to pour all the butter ; gold: more at the start for each lesson ; who: the disciple, like the volunteer of Ra.
  * danses: lead: silence before the count ; beats: seconds between the beats of each dance ; veil: the one without the ring ; count: drum strokes that give the pace before the first beat ; r, step, least, most: the flames ; dps. promesse: lo, hi: where ground may be given ; time: to choose ; stand: to last afterwards.
@@ -2145,10 +2149,12 @@ const FEATS = {
   crosse: { gates: [[540, 1], [625, 3], [710, 5]], side: 38, altar: 112, great: 62, stela: 24, far: 90, back: 45, sulk: 6, read: 4, blank: 9, joke: 6, riddles: [0, 1, 2, 3], reach: 16, home: 40, wait: 20, stone: 0.5, spare: 0.5, gold: 100, who: { ref: 'khe_bia', home: 50, hp: 600, speed: 22, guard: 0.2, wait: 12 } },
   biere: { want: 7, rise: 0.2, calm: 10, dead: 3, r: 42, last: 45, drink: 2.5, every: 8, max: 2 },
   serments: { n: 3, list: ['tour', 'rang', 'lignees', 'demeures', 'or', 'achat'], rank: 3, lines: 2, homes: 4, gold: 300, scales: 1, short: 12 },
-  marteau: { refs: ['asg_berserker', 'asg_valkyrie'], posts: [[590, -0.65], [690, 0.7], [790, -0.35]], bar: 70, push: 90, lane: 14, wide: 0.17, stay: 6, dash: 3, hand: 12, reach: 26, lift: 0.9, speed: 85, end: 34, bare: 1.6, weak: 0.1, step: 1.5, ease: 6, gust: [1.3, 2.1], last: 0.9, every: [0.2, 0.7],
-    dmg: 30, stun: 2, shock: 60, down: 0.8, heal: 0.35, guard: 0.3, hp: [260, 340, 420, 500], home: 50, wait: 12, calm: 5, gold: 100 },
+  serment: { refs: ['asg_berserker', 'asg_valkyrie'], reach: 26, guard: 0.3, hp: [260, 340, 420, 500], home: 50, wait: 12 },
+  marteau: { posts: [[590, -0.65], [690, 0.7], [790, -0.35]], bar: 70, push: 90, lane: 14, wide: 0.17, stay: 6, dash: 3, hand: 12, lift: 0.9, speed: 85, end: 34, bare: 1.6, weak: 0.1, step: 1.5, ease: 6, gust: [1.3, 2.1], last: 0.9, every: [0.2, 0.7],
+    dmg: 30, stun: 2, shock: 60, down: 0.8, heal: 0.35, calm: 5, gold: 100 },
   joute: { first: 40, every: 28, time: 14, want: 5, back: 6 },
-  liens: { need: [4, 8], snap: 1.5, long: 14 },
+  liens: { at: 40, range: [-30, 110], sight: 90, speed: 34, stroll: 14, bite: 16, hear: 45, maw: 260, eat: [3.2, 2.7, 2.3], full: 6, nap: 7, fang: 0.55, gap: 26, near: 7, dash: 2.2, tie: [6, 8], strain: 2.6, shock: 80, stun: 2, end: 3.5, gold: 100,
+    nip: 0.35, back: 0.3, jaw: [{ deep: 0.11, ahead: 0.12, calm: [1.3, 2.3], warn: 0.45, growl: [1, 1.8], slack: 0.035 }, { deep: 0.11, ahead: 0.12, calm: [2, 3.5], warn: 0.9, growl: [1, 1.8], slack: 0.05 }] },
   pluies: { want: 7, r: 36, need: 3, crush: 0.3 },
   feux: { fires: ['foyer', 'offrandes', 'ancetres'], at: [170, 280, 390], first: 25, starve: { foyer: 32, ancetres: 25 }, wild: 0.3, back: 25, heat: 0.5, grow: 2, gorge: 6, digest: 0.08, price: 40, pour: 0.6, reach: 60, edge: 12, work: { ring: 5, feast: 4 }, gold: 100,
     who: { ref: 'sva_vanara', home: 50, hp: 500, speed: 22, guard: 0.12, wait: 12 } },
@@ -2182,6 +2188,8 @@ const QUESTS = {
   feux: { trial: 'agni', lessons: true, place: 'naimisha', pieces: ['allumer', 'tracer', 'nourrir'].map((id) => ({ id: id, stat: id, n: 1 })) },
   /* « Uppsala » (js/lessons-asgard.js), against Thor: what each lesson brings: FEATS.marteau. */
   uppsala: { trial: 'thor', lessons: true, place: 'uppsala', pieces: ['marais', 'soufflet', 'enclume', 'pre'].map((id) => ({ id: id, stat: id, n: 1 })) },
+  /* « Gleipnir » (js/lessons-asgard.js), against Tyr, in Uppsala too: what each lesson brings: FEATS.liens. */
+  gleipnir: { trial: 'tyr', lessons: true, place: 'uppsala', pieces: ['chat', 'riens', 'ruban', 'gage'].map((id) => ({ id: id, stat: id, n: 1 })) },
   temple: { trial: 're', lessons: true, place: 'temple', pieces: ['jardin', 'bassin', 'heures', 'service'].map((id) => ({ id: id, stat: id, n: 1 })) },
 };
 /* The four lessons (js/lessons.js), « à équilibrer ». jardin: good: on the list of Ra ; wrong: not on it ; read, again: s the scroll stays open, at first and after a mistake.
@@ -2192,6 +2200,13 @@ const QUESTS = {
  * nourrir: turn: how fast the ladle tips ; lip, deep: the tilt at which it runs when full, and what an empty one adds ; gain, size: flow for the tilt, and what the ladle holds ; upright, scoop: under this tilt it fills again, per s ; lose: seconds lost per s of flood ; rounds: hold: s of good thread, band: the good flow.
  * service: order: of the rite ; rounds: how many gestures each time ; show: s for each one the priest shows. */
 const LESSONS = {
+  /* Uppsala, against Tyr. chat: cols, rows: planks of the hall ; paths: steps of the cat, for each crossing ; pace: s between two of them, for each crossing.
+   * riens: want: the things that do not exist, the sixth is given ; real: those that do, however strange ; n: jars shown at once. ruban: rows: tablets of each row ; hues: colours of a tablet ; least: turns it takes, at least ; hint: turns before the volva helps.
+   * gage: rounds: the jaws of the old dog, three times (jawStep, js/feats.js). */
+  chat: { cols: 4, rows: 6, paths: [6, 8, 10], pace: [0.7, 0.6, 0.52] },
+  riens: { want: ['pas', 'femme', 'montagne', 'poisson', 'oiseau'], real: ['moule', 'nid', 'phoque', 'dent', 'seiche', 'narval', 'glace', 'cheval', 'bourdon', 'crabe'], n: 3 },
+  ruban: { rows: [3, 4, 5], hues: 4, least: 3, hint: 12 },
+  gage: { rounds: [{ deep: 0.2, ahead: 0.16, calm: [2.2, 3.2], warn: 1, growl: [1, 1.6], slack: 0.05 }, { deep: 0.16, ahead: 0.14, calm: [1.6, 3], warn: 0.75, growl: [1, 2], slack: 0.05 }, { deep: 0.13, ahead: 0.12, calm: [1.2, 3], warn: 0.6, growl: [1, 2.4], slack: 0.05 }] },
   allumer: { full: 0.6, beat: [0.26, 0.9], warm: 0.1, cool: 0.05, pull: 14, follow: 8, last: 9, soft: 0.5, wind: 1.2, again: 0.5, glow: 0.75, fade: 0.32, breath: 0.45, low: 0.4, want: 5 },
   tracer: { figures: [{ id: 'foyer', x: -2.9, y: 0 }, { id: 'offrandes', x: 2.9, y: 0 }, { id: 'ancetres', x: 0, y: -2.6 }], r: 1.15, reach: 2.3, slack: 0.42, skip: 5,
     shape(id) {
@@ -3221,7 +3236,7 @@ const POWER_SFX = {
 /* Other powers and creature abilities with their own bank, played by the simulation when the effect lands (Sound.power). */
 const ABILITY_SFX = { tsunami: 'tsunami', shore: 'ts_arrivee', cri: 'cri_gorgones', petrify: 'petrify', aegis: 'egide', wall: 'mur' };
 /* Quests (docs/20): who arrives (id of the quest), then its steps. Generated banks only, and no synthesised fallback: silence is better. */
-const QUEST_SFX = { pas: ['me_pas', 0.9], grotte: ['me_grotte', 0.34], viperes: ['me_viperes', 0.36], haleine: ['me_souffle', 0.95], torche: ['me_torche', 0.6], coeur: ['pe_coeur', 0.75], ecailles: ['vj_vritra', 0.4], gorgones: ['cri_gorgones', 0.85], taille: ['hit_pierce', 0.9], bebe: ['cri_bebe', 0.5], chevre: ['cri_chevre', 0.5], doum: ['ch_doum', 0.95], tac: ['ch_tac', 0.8], pof: ['ch_pof', 0.9], etoile: ['har_tinte_olympe', 0.4], gong: ['mj_coup', 0.5], fused: ['evolve_divin', 0.6], verites: ['codex_reveal', 0.45], porteur: ['codex_reveal', 0.45], feux: ['codex_reveal', 0.45], temple: ['codex_reveal', 0.45], ecriture: ['codex_reveal', 0.45], jugement: ['mj_vol', 0.6], egide: ['egide', 0.6], rame: ['evolve_surnaturel', 0.45], open: ['codex_reveal', 0.45], give: ['spawn', 0.5], plant: ['imp_rock', 0.55], won: ['win', 0.8], water: ['vj_eaux', 0.4], stone: ['petrify', 0.6], uppsala: ['codex_reveal', 0.45], souffle: ['mj_vol', 0.16], fer: ['hit_pierce', 0.4], croise: ['mj_vol', 0.10], anneau: ['har_tinte_olympe', 0.30], mord: ['hit_bite', 0.7] };
+const QUEST_SFX = { pas: ['me_pas', 0.9], grotte: ['me_grotte', 0.34], viperes: ['me_viperes', 0.36], haleine: ['me_souffle', 0.95], torche: ['me_torche', 0.6], coeur: ['pe_coeur', 0.75], ecailles: ['vj_vritra', 0.4], gorgones: ['cri_gorgones', 0.85], taille: ['hit_pierce', 0.9], bebe: ['cri_bebe', 0.5], chevre: ['cri_chevre', 0.5], doum: ['ch_doum', 0.95], tac: ['ch_tac', 0.8], pof: ['ch_pof', 0.9], etoile: ['har_tinte_olympe', 0.4], gong: ['mj_coup', 0.5], fused: ['evolve_divin', 0.6], verites: ['codex_reveal', 0.45], porteur: ['codex_reveal', 0.45], feux: ['codex_reveal', 0.45], temple: ['codex_reveal', 0.45], ecriture: ['codex_reveal', 0.45], jugement: ['mj_vol', 0.6], egide: ['egide', 0.6], rame: ['evolve_surnaturel', 0.45], open: ['codex_reveal', 0.45], give: ['spawn', 0.5], plant: ['imp_rock', 0.55], won: ['win', 0.8], water: ['vj_eaux', 0.4], stone: ['petrify', 0.6], uppsala: ['codex_reveal', 0.45], souffle: ['mj_vol', 0.16], fer: ['hit_pierce', 0.4], croise: ['mj_vol', 0.10], anneau: ['har_tinte_olympe', 0.30], mord: ['hit_bite', 0.7], gleipnir: ['codex_reveal', 0.45], patte: ['imp_rock', 0.2], creak: ['pe_balance', 0.6], ruban: ['gl_serre', 0.35], grogne: ['pe_ammit', 0.35], croc: ['pe_machoire', 0.35], casse: ['gl_serre', 0.8], tient: ['gl_lien', 0.6] };
 
 /* Rank evolution (docs/07 §Audio): the bank follows the tier of the rank just reached (docs/03: 1-2, 3-4, 5-6, 7). */
 function evolveBank(rank) { const n = rankNum(rank || 1); return n >= 7 ? 'evolve_divin' : n >= 3 ? 'evolve_surnaturel' : 'evolve_mortel'; }

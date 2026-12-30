@@ -1,6 +1,6 @@
 /* =====================================================================
  * Myths Fight — lessons-asgard.js
- * What is learnt in Uppsala (docs/20 « Le marteau de Thor »): one entry of LESSON_RULES per lesson, as in js/lessons.js, whose helpers it uses ; the towing is that of the challenge (rideLean, js/feats.js).
+ * What is learnt in Uppsala (docs/20 « Le marteau de Thor », « Le loup de Týr »): one entry of LESSON_RULES per lesson, as in js/lessons.js, whose helpers it uses ; the towing and the jaws are those of the challenges (rideLean, jawStep, js/feats.js).
  * No drawing, no input, no clock, no Math.random: the screen gives them. Numbers: LESSONS (js/data.js). Screen, words and place: js3d/uppsala3d.js.
  * ===================================================================== */
 Object.assign(LESSON_RULES, {
@@ -61,5 +61,55 @@ Object.assign(LESSON_RULES, {
       if (L.x < K.long) return; if (++L.r >= K.pace.length) { L.done = true; return; } lessonSay(L, 'more'); this.run(L, K);
     },
     act(L, K, what, id) { const y = +id; if (what !== 'lead' || !Number.isFinite(y)) return ''; L.on = true; L.R.to = clamp(y, -1, 1); return 'lead'; },
+  },
+
+  /* THE CAT. She crosses the hall from plank to plank, without a sound ; he has to step where she stepped, or a plank creaks and the sleepers stir. Three crossings, longer and quicker.
+   * L.path: her steps, [row, col] ; L.show: she is crossing, L.s: s since she left ; L.n: steps he has made. */
+  chat: {
+    start(L, K, rng) { Object.assign(L, { rng: rng, r: 0, creaks: 0 }); this.cross(L, K); },
+    /* Always onwards or sideways, never back, never twice on the same plank. */
+    cross(L, K) {
+      const side = K.paths[L.r] - K.rows, at = []; while (at.length < side) { const i = Math.floor(L.rng() * K.rows); if (at.filter((q) => q === i).length < 2) at.push(i); } let c = Math.floor(L.rng() * K.cols); const p = [];
+      for (let row = 0; row < K.rows; row++) { const n = at.filter((q) => q === row).length; p.push([row, c]); const dir = c + n >= K.cols ? -1 : c - n < 0 ? 1 : L.rng() < 0.5 ? -1 : 1; for (let i = 0; i < n; i++) { c += dir; p.push([row, c]); } c = clamp(c + Math.floor(L.rng() * 3) - 1, 0, K.cols - 1); }
+      L.path = p; this.again(L);
+    },
+    again(L) { L.n = 0; L.s = 0; L.show = true; },
+    step(L, K, dt) { if (!L.show) return; L.s += dt; if (L.s >= K.pace[L.r] * (L.path.length + 1)) { L.show = false; lessonSay(L, 'yours'); } },
+    act(L, K, what, id) {
+      if (what === 'look') { if (L.show) return ''; this.again(L); return 'look'; } if (what !== 'plank' || L.show) return ''; const [r, c] = String(id).split('.').map(Number); if (!(r >= 0 && r < K.rows && c >= 0 && c < K.cols)) return '';
+      const was = L.n ? L.path[L.n - 1] : null, next = L.path[L.n]; if (was && was[0] === r && was[1] === c) return '';
+      if (next[0] !== r || next[1] !== c) { L.creaks++; lessonSay(L, 'creak', { r: r, c: c }); this.again(L); return 'wrong'; }
+      if (++L.n < L.path.length) return 'step'; if (++L.r >= K.paths.length) { L.done = true; return 'good'; } lessonSay(L, 'crossed'); this.cross(L, K); return 'more';
+    },
+  },
+  /* WHAT DOES NOT EXIST. Three jars at a time ; one is empty, since what it should hold does not exist. L.left: what is still to be found ; L.jars: { id, open } ; L.shown: the jars are open, until he goes on. */
+  riens: {
+    start(L, K, rng) { Object.assign(L, { rng: rng, left: this.mix(K.want, rng), pool: [], got: [], shown: false }); this.deal(L, K); },
+    mix(l, rng) { const q = l.slice(); for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; } return q; },
+    deal(L, K) { if (L.pool.length < K.n - 1) L.pool = L.pool.concat(this.mix(K.real.filter((id) => !L.pool.includes(id)), L.rng)); L.jars = this.mix([L.left[0]].concat(L.pool.splice(0, K.n - 1)), L.rng).map((id) => ({ id: id, open: false })); L.shown = false; },
+    step() {},
+    act(L, K, what, id) {
+      if (what === 'next') { if (!L.shown) return ''; if (!L.left.length) { L.done = true; return 'good'; } this.deal(L, K); return 'next'; }
+      const j = L.jars[+id]; if (what !== 'jar' || !j || L.shown) return ''; j.open = L.shown = true; const none = L.left.shift();
+      if (j.id === none) { L.got.push(none); lessonSay(L, 'empty', { of: none }); return 'good'; } L.left.push(none); lessonSay(L, 'there', { of: j.id }); return 'wrong';   // it comes back later, among others
+    },
+  },
+  /* THE RIBBON. Square tablets, a thread of each colour in their four holes: the one on top is the one that shows. Turning a tablet turns the next one too. L.tabs: the colour on top of each ; L.want: the row to weave ; L.woven: the rows done. */
+  ruban: {
+    start(L, K, rng) { Object.assign(L, { rng: rng, r: 0, woven: [] }); this.row(L, K); },
+    /* The turns each tablet still needs, from the left: that is the whole riddle. */
+    turns(L, K) { let from = 0; return L.tabs.map((t, i) => { from = ((L.want[i] - t - from) % K.hues + K.hues) % K.hues; return from; }); },
+    row(L, K) { const n = K.rows[L.r], any = () => Array.from({ length: n }, () => Math.floor(L.rng() * K.hues)); L.moves = 0; do { L.tabs = any(); L.want = any(); } while (this.turns(L, K).filter(Boolean).length < Math.min(n, K.least) || new Set(L.want).size < 2); },
+    step() {}, fits: (L) => L.tabs.every((t, i) => t === L.want[i]),
+    act(L, K, what, id) {
+      if (what === 'turn') { const i = +id; if (!(i in L.tabs)) return ''; for (const k of [i, i + 1]) if (k < L.tabs.length) L.tabs[k] = (L.tabs[k] + 1) % K.hues; if (++L.moves === K.hint) lessonSay(L, 'hint'); return 'turn'; }
+      if (what !== 'beat') return ''; if (!this.fits(L)) { lessonSay(L, 'loose'); return 'wrong'; } L.woven.push(L.want.slice()); if (++L.r >= K.rows.length) { L.done = true; return 'good'; } lessonSay(L, 'woven'); this.row(L, K); return 'more';
+    },
+  },
+  /* THE PLEDGE. An old dog keeps a bone at the bottom of his jaws ; the hand goes and gets it, and does not move while he growls. L.H: the hand (jawStep). */
+  gage: {
+    start(L, K, rng) { Object.assign(L, { rng: rng, r: 0, H: jawNew(K.rounds[0]) }); },
+    step(L, K, dt) { const s = jawStep(L.H, K.rounds[L.r], dt, L.rng); if (s === 'warn' || s === 'growl') { L.heard = (L.heard || 0) + 1; return; } if (s === 'bite') { L.H = jawNew(K.rounds[L.r]); lessonSay(L, 'bite'); return; } if (s !== 'in') return; if (++L.r >= K.rounds.length) { L.done = true; return; } L.H = jawNew(K.rounds[L.r]); lessonSay(L, 'bone'); },
+    act(L, K, what, id) { const d = +id; if (what !== 'hand' || !Number.isFinite(d)) return ''; jawMove(L.H, K.rounds[L.r], d); return 'hand'; },
   },
 });

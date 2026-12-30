@@ -2617,7 +2617,6 @@ function bountyOf(u) {
  * est protégé (le détruire reviendrait à perdre la partie) → renvoie false dans ce cas. */
 function playerDestroy(world, target) {
   if (!target || target.dead || target.hp <= 0 || target.kind === 'sanctuaire') return false;
-  if (world.feat) featGiven(world, target);   // js/feats.js
   target.hp = 0; target.dead = true;
   if (target.type === 'recruit' || target.type === 'tower') {   // bâtiment : recalcul de l'income + remboursement partiel
     const kept = fragmentAt(world.players[target.side], target.id); if (kept) fragmentHome(kept);

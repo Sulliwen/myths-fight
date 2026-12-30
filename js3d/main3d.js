@@ -400,6 +400,7 @@ hud.addEventListener('mousedown', e => {
   Sound.resume(); setMouse(e);
   if (Cards3D.down() || Harmony3D.down()) return;   // saisie d'une carte de la main, ou d'un fragment
   if (startPull() || drumTap() || WorkshopUI.grab()) return;
+  if (Feats3D.pledging() && !buttonAt(MFUI.mx, MFUI.my)) return;   // the mouse leads the hand into the jaws of Fenrir: no selection frame
   // Marquee : armé seulement hors bouton HUD et hors visée/placement. Les chemins HUD/visée/placement
   // restent gérés au mousedown par handlePrimaryTap, inchangés.
   const dbl = marqueeArmable3D() && doubleTapNow3D();
@@ -459,6 +460,7 @@ hud.addEventListener('touchstart', e => {
     const t = e.touches[0]; touchPt(t);
     tStart = { x: t.clientX, y: t.clientY, time: performance.now() }; tMoved = false;
     tPanLast = t.clientX; tPanLastY = t.clientY;
+    if (Feats3D.pledging()) { tStart = null; e.preventDefault(); return; }   // the finger leads the hand into the jaws of Fenrir
     if (Feats3D.riding()) { Feats3D.point(); tStart = null; e.preventDefault(); return; }   // the finger leans the flight (docs/20)
     if (Cards3D.down() || Harmony3D.down() || WorkshopUI.grab()) { tCard = true; tStart = null; e.preventDefault(); return; }   // le doigt tient une carte
     if (startPull() || drumTap()) { tStart = null; e.preventDefault(); return; }
@@ -468,6 +470,7 @@ hud.addEventListener('touchstart', e => {
 }, { passive: false });
 hud.addEventListener('touchmove', e => {
   if (bestiaireOpen()) return;
+  if (Feats3D.pledging() && e.touches.length === 1) { e.preventDefault(); return; }
   if (Feats3D.riding() && e.touches.length === 1) { touchPt(e.touches[0]); Feats3D.point(); e.preventDefault(); return; }
   if (tCard) { touchPt(e.touches[0]); Cards3D.move(); Harmony3D.move(); WorkshopUI.move(); e.preventDefault(); return; }
   if (e.touches.length === 1) {
@@ -1372,6 +1375,7 @@ function cameraScroll(dt) {
   let kx = 0, ky = 0;
   for (const code of panKeys) { kx += PAN_KEYS[code][0]; ky += PAN_KEYS[code][1]; }   // deux flèches opposées s'annulent
   if (Feats3D.riding()) { Feats3D.steer(ky * dt * 2.2); return; }   // the hammer of Thor carries the view along, and the keys lean its flight
+  if (Feats3D.pledging()) { Feats3D.lend((kx || ky) && Math.abs(kx || ky) * dt * 0.3); return; }
   if (!panH) kx = 0;
   if (!panV) ky = 0;
   const at = MFUI.overHud ? MFUI.hudAt : MFUI, E = MFUI.overHud ? EDGE_HUD_PX : EDGE_SCROLL_PX;

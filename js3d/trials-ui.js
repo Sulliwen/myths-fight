@@ -23,8 +23,8 @@ const Trials3D = (function () {
       text: () => [tr('Avant midi, tout ce qui vit m\'a déjà salué. Vous êtes en retard.'), tr('Des rois ont vidé leurs greniers pour moi. Et vous, qu\'avez-vous dans les mains ?')] },
     thor: { god: () => tr('Thor'), hit: () => tr('Marteau'), short: () => tr('Son marteau revient toujours, et trois piliers de fer gardent sa route'),
       text: () => [tr('Mon marteau revient toujours dans ma main. Toujours.'), tr("Un géant l'a gardé huit lieues sous terre. Je suis allé le reprendre, et il n'y a plus de géant.")] },
-    tyr: { god: () => tr('Týr'), hit: () => tr('Ruban'), short: () => tr('Il lie vos créatures, trois fois'),
-      text: () => [tr("Fenrir a rompu deux chaînes de fer. Il court encore après la troisième, un ruban de soie."), tr("J'y ai laissé une main. Que laisserez-vous ?")] },
+    tyr: { god: () => tr('Týr'), hit: () => tr('Ruban'), short: () => tr('Fenrir court sur la route, et aucune arme ne l\'arrête'),
+      text: () => [tr("Fenrir a rompu deux chaînes de fer. La troisième, un ruban, m'a coûté une main."), tr("Je l'ai détaché ce matin. Il n'a pas déjeuné. Qui de vous lui donnera la sienne ?")] },
     odin: { god: () => tr('Odin'), hit: () => tr('Question'), short: () => tr('Il pose des questions, et ses morts écoutent'),
       text: () => [tr("J'ai donné un œil pour savoir. Vous, vous en avez deux : voyons à quoi ils servent."), tr("Le géant Vafthrúdnir savait tout, sauf une chose. Il y avait mis sa tête en gage.")] },
     agni: { god: () => tr('Agni'), hit: () => tr('Brasier'), short: () => tr('Trois feux, et chacun a sa faim'),
@@ -51,7 +51,7 @@ const Trials3D = (function () {
     osiris: () => tr('« Un sphinx ne cède pas à la force. Il écoute celui qui sait lire ce qui est écrit à ses pieds. »'),
     re: () => tr('« Ce qui pousse au hasard, porté par des mains sales : il l\'a vu mille fois. Regardez ce que vous offrez, et qui l\'apporte. »'),
     thor: () => tr('« Rien n\'entame le fer de Thor, sauf ce qu\'il lance lui-même. Il suffit de ne pas lâcher. »'),
-    tyr: () => tr('« Pour nouer Gleipnir, Týr a donné ce qu\'il avait de meilleur. Pour le dénouer, c\'est le même prix. »'),
+    tyr: () => tr('« Le fer casse, le loup aussi l\'a remarqué. Il ne craint que ce qui n\'existe pas. »'),
     odin: () => tr('« Le vieux ne demande jamais rien que vous n\'ayez vu. Mais avez-vous regardé qui tombait ? »'),
     agni: () => tr('« Le premier mange ce qui sort de vos demeures, le dernier vos morts. L\'autre, on ne l\'affame pas : un roi l\'a gavé de beurre douze ans, il en est tombé malade. »'),
     indra: () => tr('« Krishna a levé une colline pour tout un village. Personne n\'y était seul dessous. »'),
@@ -111,6 +111,12 @@ const Trials3D = (function () {
     () => tr('Hier soir, à Uppsala, un jeune Raider a levé la corne et juré devant toute la halle qu\'il le ferait. Ce matin, il s\'en souvient.'),
     () => tr('Une völva veut bien lui apprendre à tenir parole. Allez-y. Je ne viens pas, on m\'y connaît.'),
   ] } };
+  SPEECH.gleipnir = { who: () => tr('Skírnir'), face: () => 'assets/ui/menus/skirnir.jpg', last: () => tr('Aller à Uppsala'), lines: [
+    (held) => fill(tr('Skírnir, messager. J\'ai couru jusqu\'ici pour vous dire ce que vous savez déjà : {0} face à Týr, et le loup n\'a plus faim.'), held),
+    () => tr('Deux chaînes de fer ont cassé sur Fenrir. C\'est moi qu\'Odin a envoyé chez les nains, chercher la troisième. Un ruban. J\'ai cru à une plaisanterie.'),
+    () => tr('Il tient, pourtant. Mais il faut quelqu\'un pour le nouer, et le loup ne se laisse approcher que contre un gage. Une main, en général.'),
+    () => tr('Votre porte-serment a encore levé la corne hier soir. Il a juré de lier Fenrir. La völva l\'attend, elle a déjà soupiré.'),
+  ] };
   let speaker = 'egide'; const S = () => SPEECH[speaker];
   let spoken = 0, unveiled = false;
   const dots = () => S().lines.map((_, i) => `<i${i <= spoken ? ' class="is-on"' : ''}></i>`).join(''), label = () => (spoken < S().lines.length - 1 ? tr('Continuer') : S().last());
@@ -140,6 +146,7 @@ const Trials3D = (function () {
   }
   /* The quests with lessons: their name, what is said while lessons remain, and once all are learnt. Then the places where they are taught: who speaks there, what stays open, the way in. */
   const TAUGHT = { uppsala: [() => tr('L\'école d\'Uppsala'), () => tr('Une völva apprend à votre porte-serment à tenir parole. Chaque leçon l\'aide face à Thor.'), () => tr('Votre porte-serment ne lâchera plus le marteau. Allez voir Thor.')],
+      gleipnir: [() => tr('Un second serment'), () => tr('Votre porte-serment a juré de lier Fenrir. Chaque leçon de la völva l\'aide face à Týr.'), () => tr('Votre porte-serment sait nouer Gleipnir. Allez voir Týr.')],
       egide: [() => tr("L'Égide d'Athéna"), () => tr('L\'Égide est cachée à Delphes, en trois morceaux. Retrouvez-les dans le dos de Zeus, puis rejoignez Athéna dans son temple.'), () => tr('L\'Égide est complète, et vous savez la tenir. Allez voir Zeus.')],
       porteur: [() => tr('Le porteur d\'eau'), () => tr('Un prêtre y forme votre volontaire à porter l\'eau. Chaque leçon vous aide face à Hâpy.'), () => tr('Votre volontaire ne renverse plus rien, et il sait mesurer. Allez voir Hâpy.')],
       verites: [() => tr('La salle des Deux Vérités'), () => tr('Thot vous attend, assis sur la balance. Ce que vous y apprendrez vous aide face à Anubis.'), () => tr('Vous savez peser juste. Allez voir Anubis.')],
@@ -169,7 +176,7 @@ const Trials3D = (function () {
   /* One line for the end screens: a piece just found, or how far the quest is. */
   function questLine(w) {
     if (!w.quest || !w.questId) return '';
-    if (QUESTS[w.questId].lessons) { const n = MFQuests.count(w.questId), all = QUESTS[w.questId].pieces.length; return n < all ? fill(w.questId === 'uppsala' ? tr('Uppsala, leçons apprises : {0} sur {1}') : w.questId === 'egide' ? tr("Égide d'Athéna, leçons apprises : {0} sur {1}") : w.questId === 'porteur' ? tr('Porteur d\'eau, leçons apprises : {0} sur {1}') : w.questId === 'verites' ? tr('Salle des Deux Vérités, leçons apprises : {0} sur {1}') : w.questId === 'ecriture' ? tr('Maison de Vie, leçons apprises : {0} sur {1}') : tr("Temple d'Héliopolis, leçons apprises : {0} sur {1}"), n, all) : ''; }
+    if (QUESTS[w.questId].lessons) { const n = MFQuests.count(w.questId), all = QUESTS[w.questId].pieces.length; return n < all ? fill(w.questId === 'uppsala' || w.questId === 'gleipnir' ? tr('Uppsala, leçons apprises : {0} sur {1}') : w.questId === 'egide' ? tr("Égide d'Athéna, leçons apprises : {0} sur {1}") : w.questId === 'porteur' ? tr('Porteur d\'eau, leçons apprises : {0} sur {1}') : w.questId === 'verites' ? tr('Salle des Deux Vérités, leçons apprises : {0} sur {1}') : w.questId === 'ecriture' ? tr('Maison de Vie, leçons apprises : {0} sur {1}') : tr("Temple d'Héliopolis, leçons apprises : {0} sur {1}"), n, all) : ''; }
     if (w.questId === 'jugement') { const a = w.apple; return w.quest.length ? tr("La pomme d'or est à vous. Trois déesses la réclament.") : w.trial && w.trial.judged ? tr("Regagnez la pomme d'or dans L'Arène pour choisir une autre déesse.") : a && a.far > 0 ? tr("La pomme d'or vous a échappé. Éris la relancera à votre prochaine partie.") : ''; }
     if (w.questId === 'rame') { const o = w.oar; return w.quest.length ? tr("La Rame d'Ulysse est à vous : allez défier Poséidon.") : !o || !o.quest ? '' : o.far > 0 ? fill(tr("Rame d'Ulysse : portée sur {0} % du chemin"), Math.floor(o.far * 100)) : tr("La Rame d'Ulysse attend toujours près de votre Sanctuaire."); }
     return '';

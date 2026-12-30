@@ -1,12 +1,19 @@
 /* =====================================================================
  * Myths Fight 3D — uppsala3d.js
- * Uppsala, the school of Asgard (docs/20 « Le marteau de Thor »): a place of its own, outside of any match, where a volva teaches a young Raider to keep the oath he has sworn.
+ * Uppsala, the school of Asgard (docs/20 « Le marteau de Thor », « Le loup de Týr »): a place of its own, outside of any match, where a volva teaches a young Raider to keep the oath he has sworn.
+ * Two quests are taught there, one at a time (QUEST): against Thor, the lessons of this file ; against Tyr, those of js3d/gleipnir3d.js (W).
  * Same shape as js3d/temple3d.js: one touches a place, the Raider walks there, the lesson is played on the things themselves, then a sheet tells what is known from what the game invents.
  * Rules of the lessons: js/lessons-asgard.js ; numbers: LESSONS ; what they bring: FEATS.marteau (js/data.js). Models: assets/models/sources/decor/uppsala.py.
  * Drawn by the renderer of the game on its own canvas, under the menu, which is transparent on this page (assets/ui/menus/temple.css, uppsala.css).
  * ===================================================================== */
 const Uppsala3D = (function () {
-  const esc = (s) => MFMenu.esc(s).replace(/ ([:;!?»])/g, '\u00a0$1').replace(/« /g, '«\u00a0'), fill = (s, ...v) => MFMenu.fill(s, ...v), V3 = (x, y, z) => new THREE.Vector3(x, y, z), cl = (x) => Math.max(0, Math.min(1, x)), QUEST = 'uppsala';
+  const esc = (s) => MFMenu.esc(s).replace(/ ([:;!?»])/g, '\u00a0$1').replace(/« /g, '«\u00a0'), fill = (s, ...v) => MFMenu.fill(s, ...v), V3 = (x, y, z) => new THREE.Vector3(x, y, z), cl = (x) => Math.max(0, Math.min(1, x)); let QUEST = 'uppsala', wish = '';   // wish: the quest whose door the player pushed, even long after it was completed
+  function choose(id) { wish = QUESTS[id] && QUESTS[id].place === 'uppsala' && MFQuests.isOpen(id) ? id : ''; }
+  /* What the page says of each quest. gold: at the start of the challenge, for each lesson ; hello, done: the volva, before the first lesson and after the last. */
+  const ABOUT = {
+    uppsala: { gold: () => FEATS.marteau.gold, face: () => tr('Face à Thor'), defy: () => tr('Défier Thor'), title: () => tr('La corne est levée'), hello: () => tr('Hier soir, ce jeune Raider a levé la corne et juré, devant toute la halle, de ne pas lâcher le marteau de Thor. Belle promesse. Voyons s\'il sait la tenir. Touchez le marais.'), done: () => tr('Il a tout appris, et il a toujours sa langue. Donnez-lui la corne, et allez voir Thor.') },
+    gleipnir: { gold: () => FEATS.liens.gold, face: () => tr('Face à Týr'), defy: () => tr('Défier Týr'), title: () => tr('Un second serment'), hello: () => tr('On l\'a tant félicité pour le marteau qu\'il a repris la corne. Cette fois, il a juré de lier Fenrir. Personne ne lui demandait rien. Touchez la halle, et sans bruit : ils dorment encore.'), done: () => tr('Il marche sans bruit, et sa main ne tremble plus. Qu\'il en profite : il l\'a encore. Allez voir Týr.') },
+  }, about = () => ABOUT[QUEST];
   const ids = () => QUESTS[QUEST].pieces.map((p) => p.id), piece = (id) => QUESTS[QUEST].pieces.find((p) => p.id === id), learnt = (id) => MFQuests.got(QUEST, piece(id));
   const nextOne = () => ids().find((id) => !learnt(id)) || '', open = (id) => learnt(id) || id === nextOne();
 
@@ -20,6 +27,7 @@ const Uppsala3D = (function () {
   };
   /* What the volva answers to what just happened. */
   function answer(L) {
+    if (W.has(at)) return W.answer(L);
     const w = L.word, K = LESSONS[at];
     if (at === 'marais') return !w ? tr('Touchez une mare du bout du bâton.') : w.k === 'grease' ? tr('Elle se referme : c\'est du gras, des plantes qui pourrissent. Cherchez ailleurs.') : w.k === 'plates' ? tr('Elle se brise en plaques : il y a du fer dessous. Roulez la tourbe avec le doigt.')
       : w.k === 'open' ? tr('Prenez les morceaux couleur de rouille.') : w.k === 'stone' ? tr('Une pierre grise, rien de plus. Il la repose.') : w.k === 'ore' ? tr('Voilà du fer. Il en reste un.') : K.want - L.good === 1 ? tr('Bien. Encore une mare.') : fill(tr('Bien. Encore {0} mares.'), K.want - L.good);
@@ -54,15 +62,18 @@ const Uppsala3D = (function () {
 
   /* --- State --- */
   let at = '', phase = '', L = null, resumed = true, pageEl = null, was = false, shown = '';   // at: the lesson one is in, '' in the court ; phase: intro, play, sheet
-  function go(id) { if (!open(id)) return false; at = id; phase = 'intro'; L = null; const s = SPOT[id]; walk(her, s.stand, s.via); walk(volva, s.seer); aim(id); return true; }
-  function court() { at = phase = ''; L = null; resumed = true; walk(her, HOME); walk(volva, DESK); aim('cour'); drop(); }
+  function go(id) { if (!open(id)) return false; at = id; phase = 'intro'; L = null; const s = SPOT[id]; if (s.inside) enter(s.stand); else walk(her, s.stand, s.via); walk(volva, s.seer); aim(id); return true; }
+  /* Inside the hall: another set, away from the court (js3d/gleipnir3d.js). The picture cuts, nobody walks there. */
+  const within = () => goal === 'chat'; function enter(to) { her.path = []; her.via = null; her.g.position.set(to[0], 0, to[1]); her.g.rotation.y = Math.PI / 2; view = null; }
+  function court() { if (within()) { enter(SPOT.chat.door); her.g.rotation.y = 0; } at = phase = ''; L = null; resumed = true; walk(her, HOME); walk(volva, DESK); aim('cour'); drop(); }
   function begin() { L = startLesson(at, Math.random); phase = 'play'; resumed = true; for (const p of pools) p.t = p.k = 0; heave = 9; swing = 9; }
-  function finish() { phase = 'sheet'; drop(); Sound.quest(MFQuests.learn(QUEST, at) ? 'won' : 'open'); walk(her, SPOT[at].stand, SPOT[at].via); }
+  function finish() { phase = 'sheet'; drop(); Sound.quest(MFQuests.learn(QUEST, at) ? 'won' : 'open'); if (!within()) walk(her, SPOT[at].stand, SPOT[at].via); }
   /* Alpha: the link « Terminer l'épreuve » (QuickQuests, js/quests.js). */
   function quick() { if (!ALPHA.quickQuests || phase !== 'intro' && phase !== 'play') return; if (!L) begin(); resumed = true; endLesson(L); finish(); }
   /* A gesture of the player inside a lesson. */
   function play(what, id) {
     if (phase !== 'play' || !resumed || !L || L.done) return; const from = L.at, n = L.word && L.word.n, done = actLesson(L, what, id); if (!done) return;
+    if (W.has(at)) { W.heard(L, what, done); if (L.done) finish(); return; }
     if (what === 'poke') { const p = pools[+id]; p.t = 0; p.k = L.pools[+id].iron ? 1 : 2; rod = { i: +id, t: 0 }; walk(her, [POOLS[+id][0] - 1.05, PATH]); Sound.quest('water'); }
     if (done === 'open') Sound.quest('plant'); if (what === 'lump') { if (done === 'wrong') { nudge = { i: +id, t: 0 }; Sound.select(); } else { Sound.quest('give'); if (from !== L.at) { gone = { i: from, t: 0 }; } } }
     if (what === 'pump') { heave = 0; side = id; Sound.quest('souffle'); if (hot()) spark(EMBER, 5, 0.5); }
@@ -78,7 +89,7 @@ const Uppsala3D = (function () {
   function spots() {
     if (!at) return ids().map((id, i) => { const ok = learnt(id), can = open(id), why = can ? '' : fill(tr('Après « {0} »'), NAME[ids()[i - 1]]());
       return btn('go:' + id, `<i>${svg(ICON[ok ? 'done' : can ? id : 'lock'])}</i><b>${esc(NAME[id]())}</b>${why ? `<small>${esc(why)}</small>` : ''}`, 'mtp-place' + (ok ? ' is-done' : can ? ' is-next' : ''), ` data-spot="${id}"${can ? '' : ' disabled'}`); }).join('');
-    if (phase !== 'play' || !resumed) return '';
+    if (phase !== 'play' || !resumed) return ''; if (W.has(at)) return W.spots(L);
     if (at === 'marais') return L.at < 0 ? L.pools.map((p, i) => (p.seen || p.done ? '' : touch('poke:' + i, fill(tr('Mare {0}'), i + 1), 'is-pool'))).join('') : L.roll < 1 ? `<div class="mtu-hint" data-spot="roll">${svg(ICON.rouler)}</div>` : L.lumps.map((q, i) => (q.gone ? '' : touch('lump:' + i, fill(tr('Morceau {0}'), i + 1), 'is-lump'))).join('');
     if (at === 'soufflet') return touch('pump:g', tr('Soufflet de la main gauche'), 'is-bag') + touch('pump:d', tr('Soufflet de la main droite'), 'is-bag') + (L.bite ? `<button type="button" data-tap="swat" data-spot="swat" class="mtu-fly" title="${esc(tr('Chasser la mouche'))}" aria-label="${esc(tr('Chasser la mouche'))}"></button>` : '');
     if (at === 'enclume') return L.fire ? touch('take', tr('Sortir le fer'), 'is-fire') : touch('hit', tr('Frapper'), 'is-iron') + touch('fire', tr('Remettre au feu'), 'is-fire');
@@ -86,30 +97,31 @@ const Uppsala3D = (function () {
   }
   const pips = (n, all) => `<div class="mtp-pips" role="img" aria-label="${esc(fill(tr('{0} sur {1}'), n, all))}">${Array.from({ length: all }, (_, i) => `<i${i < n ? ' class="is-on"' : ''}></i>`).join('')}</div>`;
   function board() {   // what the lesson puts under the words of the volva
-    const K = LESSONS[at];
+    const K = LESSONS[at]; if (W.has(at)) return W.board(L);
     if (at === 'marais') return pips(L.good, K.want);
     if (at === 'soufflet') return `<ul class="mtp-gauges"><li><span>${esc(tr('Le feu'))}</span><div class="mtp-bar mtu-heat"><b></b><i style="left:${K.hot * 100}%"></i></div></li><li><span>${esc(tr('Temps tenu'))}</span><div class="mtp-bar is-count"><b></b></div></li></ul><div class="mtp-tools is-two">${tap('pump:g', 'poing', tr('Main gauche'))}${tap('pump:d', 'poing', tr('Main droite'))}</div>`;
     if (at === 'enclume') return `<ul class="mtu-hues"><li style="--c:${hue(0.4)}">${esc(tr('Trop froid'))}</li><li style="--c:${hue((K.right[0] + K.right[1]) / 2)}">${esc(tr('Bon à battre'))}</li><li style="--c:${hue(0.93)}">${esc(tr('Trop chaud'))}</li></ul><ul class="mtp-gauges"><li><span>${esc(tr('La ceinture'))}</span><div class="mtp-bar is-count"><b></b></div></li></ul><div class="mtp-tools is-two">${L.fire ? tap('take', 'pinces', tr('Sortir le fer')) : tap('fire', 'feu', tr('Au feu'))}${tap('hit', 'frapper', tr('Frapper'))}</div>`;
     return pips(L.r, K.pace.length) + `<div class="mtp-pad mtu-pad" role="slider" tabindex="0" aria-label="${esc(tr('Pencher le Raider'))}" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><u></u><i>${svg(ICON.glisser)}</i></div>`;
   }
-  function trialButton() { const l = trialsOf('asgard'), i = l.findIndex((D) => D.id === QUESTS[QUEST].trial); return MFCollection.trialOpen('asgard', i) ? `<button type="button" class="mfm-play" data-act="trial" data-id="asgard.${i}">${esc(tr('Défier Thor'))}</button>` : ''; }
+  function trialButton() { const l = trialsOf('asgard'), i = l.findIndex((D) => D.id === QUESTS[QUEST].trial); return MFCollection.trialOpen('asgard', i) ? `<button type="button" class="mfm-play" data-act="trial" data-id="asgard.${i}">${esc(about().defy())}</button>` : ''; }
   function panel() {
     const n = MFQuests.count(QUEST), all = ids().length, head = (title) => `<header><img src="assets/ui/menus/volva.jpg" alt="" draggable="false"><div><small>${esc(tr('La völva'))}</small><h2>${esc(title)}</h2></div></header>`, say = (t) => `<p aria-live="polite">${esc(t)}</p>`;
-    if (!at) return head(n ? fill(tr('{0} leçons sur {1}'), n, all) : tr('La corne est levée')) + say(n === 0 ? tr('Hier soir, ce jeune Raider a levé la corne et juré, devant toute la halle, de ne pas lâcher le marteau de Thor. Belle promesse. Voyons s\'il sait la tenir. Touchez le marais.') : n < all ? fill(tr('Il tient encore debout, c\'est un bon début. Prochaine leçon : « {0} ».'), NAME[nextOne()]()) : tr('Il a tout appris, et il a toujours sa langue. Donnez-lui la corne, et allez voir Thor.')) + (n === all ? trialButton() : '');
+    if (!at) return head(n ? fill(tr('{0} leçons sur {1}'), n, all) : about().title()) + say(n === 0 ? about().hello() : n < all ? fill(tr('Il tient encore debout, c\'est un bon début. Prochaine leçon : « {0} ».'), NAME[nextOne()]()) : about().done()) + (n === all ? trialButton() : '');
     if (phase === 'intro') return head(NAME[at]()) + say(INTRO[at]()) + main('begin', tr('Commencer'));
-    if (phase === 'sheet') return head(tr('Leçon apprise')) + `<div class="mtp-sheet"><h3>${esc(tr('Face à Thor'))}</h3><p>${esc(BRINGS[at]() + ' ' + fill(tr('Et {0} or de plus au départ.'), FEATS.marteau.gold))}</p><h3>${esc(tr('Ce que l\'on sait'))}</h3><p>${esc(SHEET[at][0]())}</p><h3>${esc(tr('Ce que le jeu invente'))}</h3><p>${esc(SHEET[at][1]())}</p></div>` + main('court', tr('Retour à Uppsala'));
+    if (phase === 'sheet') return head(tr('Leçon apprise')) + `<div class="mtp-sheet"><h3>${esc(about().face())}</h3><p>${esc(BRINGS[at]() + ' ' + fill(tr('Et {0} or de plus au départ.'), about().gold()))}</p><h3>${esc(tr('Ce que l\'on sait'))}</h3><p>${esc(SHEET[at][0]())}</p><h3>${esc(tr('Ce que le jeu invente'))}</h3><p>${esc(SHEET[at][1]())}</p></div>` + main('court', tr('Retour à Uppsala'));
     if (!resumed) return head(NAME[at]()) + say(fault()) + main('again', tr('Recommencer'));
     return head(NAME[at]()) + say(answer(L)) + board();
   }
   /* What the page shows depends on this only: it is written again when it changes, never under the finger of the player. */
-  const sig = () => [at, phase, resumed, MFI18N.getLang(), MFQuests.count(QUEST), L ? at === 'marais' ? [L.at, L.good, L.roll >= 1, L.pools.map((p) => +p.seen).join(''), L.lumps.map((q) => +q.gone).join('')].join() : at === 'soufflet' ? !!L.bite : at === 'enclume' ? L.fire : L.r : ''].join('|');
+  const sig = () => [at, phase, resumed, MFI18N.getLang(), MFQuests.count(QUEST), L ? W.has(at) ? W.sig(L) : at === 'marais' ? [L.at, L.good, L.roll >= 1, L.pools.map((p) => +p.seen).join(''), L.lumps.map((q) => +q.gone).join('')].join() : at === 'soufflet' ? !!L.bite : at === 'enclume' ? L.fire : L.r : ''].join('|');
   function render() {
     if (!pageEl) return; shown = sig(); const f = document.activeElement, id = f && pageEl.contains(f) ? f.dataset.id || f.dataset.tap : '', where = at + phase + resumed;
     pageEl.querySelector('.mtp-panel').innerHTML = panel() + QuickQuests.lesson(phase, L); pageEl.querySelector('.mtp-spots').innerHTML = spots(); pageEl.dataset.at = at || 'cour'; pageEl.dataset.phase = phase;
     if (id) { const b = [...pageEl.querySelectorAll('[data-id], [data-tap]')].find((e) => (e.dataset.id || e.dataset.tap) === id && !e.disabled) || (where !== render.last && pageEl.querySelector('.mtp-panel .mfm-play')); if (b) b.focus({ preventScroll: true }); }
     render.last = where; free = null;
   }
-  const page = () => `<div class="mtp mtu" data-at="cour"><div class="mtp-cover"><img src="assets/ui/menus/bg-asgard.jpg" alt="" draggable="false"></div><div class="mtp-spots"></div><header class="mfm-head">${MFMenu.nav()}<h1>${esc(tr('Uppsala'))}</h1></header><section class="mtp-panel"></section></div>`;
+  const HERE = () => Object.keys(QUESTS).filter((id) => QUESTS[id].place === 'uppsala'), taught = () => wish || HERE().find((id) => MFQuests.isOpen(id) && MFQuests.needed(id)) || HERE().filter((id) => MFQuests.isOpen(id)).pop() || 'uppsala';
+  const page = () => (QUEST = taught(), `<div class="mtp mtu" data-at="cour"><div class="mtp-cover"><img src="assets/ui/menus/bg-asgard.jpg" alt="" draggable="false"></div><div class="mtp-spots"></div><header class="mfm-head">${MFMenu.nav()}<h1>${esc(tr('Uppsala'))}</h1></header><section class="mtp-panel"></section></div>`);
   function painted(stage) { pageEl = stage.querySelector('.mtu'); if (ready) pageEl.classList.add('is-ready'); render(); }
   function act(cmd) {
     if (!ready) return; const [name, id] = cmd.split(':');
@@ -119,7 +131,7 @@ const Uppsala3D = (function () {
   function back() { Sound.select(); if (at) { court(); render(); } else MFUI.mode = 'defis'; }
 
   /* --- Gestures: things are pressed ; the turf is rolled and the rope is leaned by sliding, anywhere on the page --- */
-  const here = () => typeof MFUI !== 'undefined' && MFUI.mode === QUEST && phase === 'play' && resumed && L && !L.done, rolling = () => here() && at === 'marais' && L.at >= 0 && L.roll < 1, led = () => here() && at === 'pre';
+  const here = () => typeof MFUI !== 'undefined' && MFUI.mode === 'uppsala' && phase === 'play' && resumed && L && !L.done, rolling = () => here() && at === 'marais' && L.at >= 0 && L.roll < 1, led = () => here() && at === 'pre', given = () => here() && at === 'gage';
   let hand = null, key = 0, held = null, calm = 0;   // hand: the finger or the mouse that slides ; held: a finger that was down when the page changed ; calm: until when clicks are not heard
   function drop() { hand = null; key = 0; }
   const px = (x, y, z) => { box.set(x, y, z).project(cam); return (box.x + 1) / 2 * window.innerWidth; };
@@ -128,13 +140,16 @@ const Uppsala3D = (function () {
     if (e.button > 0 || !e.target.closest || !here()) return; const b = e.target.closest('.mtu [data-tap]'); if (b) { const [w, i] = b.dataset.tap.split(':'); held = e.pointerId; b.classList.add('is-hit'); setTimeout(() => b.classList.remove('is-hit'), 140); play(w, i); return; }
     if (hand || e.target.closest('.mfm-head, [data-act]')) return;
     if (rolling()) { const [x] = POOLS[L.at]; held = e.pointerId; hand = { id: e.pointerId, from: e.clientX, to: L.roll, half: Math.max(60, px(x + TURF / 2, 0, PATH) - px(x - TURF / 2, 0, PATH)) }; return; }
+    if (given()) { held = e.pointerId; if (e.pointerType !== 'mouse') hand = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; }
     if (!led()) return; const pad = e.target.closest('.mtp-pad'), W = window.innerWidth, half = pad ? pad.clientWidth / 2 - 22 : Math.max(48, Math.min(170, W * 0.2)), r = pad && pad.getBoundingClientRect(); held = e.pointerId;
     hand = { id: e.pointerId, from: e.clientX, to: pad ? (e.clientX - r.left - r.width / 2) / half : L.R.to, half: half }; play('lead', hand.to);
   });
-  window.addEventListener('pointermove', (e) => { if (!hand || hand.id !== e.pointerId) return; let x = hand.to + (e.clientX - hand.from) / hand.half; if (rolling()) { play('roll', x); return; } if (!led()) return; if (Math.abs(x) > 1) { x = hand.to = Math.sign(x); hand.from = e.clientX; } play('lead', x); });
+  /* The hand in the jaws follows the mouse, no button held, or the finger that slides ; it feels every move, in any direction, while the dog growls. */
+  let mouse = null; function offer(e, from) { const dx = e.clientX - from.x, dy = e.clientY - from.y, all = Math.max(240, Math.min(620, window.innerWidth * 0.45)); from.x = e.clientX; from.y = e.clientY; play('hand', (L.H.mood === 'growl' ? Math.hypot(dx, dy) : dx) / all); }
+  window.addEventListener('pointermove', (e) => { if (given()) { if (e.pointerType === 'mouse') { if (mouse) offer(e, mouse); else mouse = { x: e.clientX, y: e.clientY }; } else if (hand && hand.id === e.pointerId) offer(e, hand); return; } mouse = null; if (!hand || hand.id !== e.pointerId) return; let x = hand.to + (e.clientX - hand.from) / hand.half; if (rolling()) { play('roll', x); return; } if (!led()) return; if (Math.abs(x) > 1) { x = hand.to = Math.sign(x); hand.from = e.clientX; } play('lead', x); });
   for (const n of ['pointerup', 'pointercancel']) window.addEventListener(n, (e) => { if (held === e.pointerId) { held = null; calm = e.timeStamp + 350; } if (hand && hand.id === e.pointerId) drop(); });
   window.addEventListener('blur', drop); window.addEventListener('contextmenu', (e) => { if (hand || here()) e.preventDefault(); });
-  window.addEventListener('keydown', (e) => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!d || !here()) return; if (at === 'soufflet') { if (!e.repeat) play('pump', d < 0 ? 'g' : 'd'); } else if (led() || rolling()) key = d; else return; e.preventDefault(); });
+  window.addEventListener('keydown', (e) => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!d || !here()) return; if (at === 'soufflet') { if (!e.repeat) play('pump', d < 0 ? 'g' : 'd'); } else if (led() || rolling() || given()) key = d; else return; e.preventDefault(); });
   window.addEventListener('keyup', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') key = 0; });
 
   /* --- The place. A person is 1.1 high --- */
@@ -150,6 +165,9 @@ const Uppsala3D = (function () {
     pre: { c: [LANE.x, 0.5, 0], w: 2.5, h: 1.75, from: [0, 0.62, 1], follow: true, tall: { w: 2.2, h: 2.4, from: [0, 0.8, 1], follow: true }, stand: [LANE.x, LANE.z], via: [[4.4, 5]], seer: [4.6, 3.4], label: [LANE.x, 0.7, 2.4] },
   };
   /* Lumps of the pit, from the middle of the strip of turf. */
+  /* The lessons against Tyr. */
+  const W = GleipnirLessons({ esc: esc, fill: fill, line: line, svg: svg, V3: V3, cl: cl, touch: touch, tap: tap, pips: pips, at: () => at, walk: (p, to) => walk(p, to), spark: (...a) => spark(...a), between: (...a) => between(...a), grip: (...a) => grip(...a), person: (...a) => person(...a), play2: (...a) => play2(...a) });
+  Object.assign(NAME, W.NAME); Object.assign(INTRO, W.INTRO); Object.assign(BRINGS, W.BRINGS); Object.assign(SHEET, W.SHEET); Object.assign(FAULT, W.FAULT); Object.assign(ICON, W.ICON); Object.assign(SPOT, W.SPOT);
   const LUMP = [[-0.46, -0.12], [-0.2, 0.17], [0.03, -0.17], [0.27, 0.13], [0.48, -0.1]], pit = (i) => [POOLS[L.at][0] + LUMP[i][0], 0.09, PATH + LUMP[i][1]];
   let S = null, cam = null, ready = false, asked = false, free = null, view = null, goal = 'cour', t = 0, her = null, volva = null, horse = null, pools = [], turf = null, lumps = [], bags = {}, iron = null, sledge = null, stick = null, fly = null, posts = [], rope = null, bits = [], glow = null, flames = [];
   let rod = null, nudge = null, gone = null, heave = 9, side = '', swing = 9, flown = 0, tilt = 0, thud = 0;   // rod: the stick in a pool ; heave, swing: s since the last breath, the last blow ; thud: posts already down
@@ -158,8 +176,9 @@ const Uppsala3D = (function () {
   const HUES = [[0, '#3a3b42'], [0.3, '#5e1f18'], [0.45, '#a82a14'], [0.54, '#ea5a14'], [0.66, '#ff8a1e'], [0.77, '#ffa62e'], [0.88, '#ffe27a'], [1, '#fffbe8']], c1 = new THREE.Color(), c2 = new THREE.Color();
   const hue = (h) => { let i = 1; while (i < HUES.length - 1 && h > HUES[i][0]) i++; const [a, A] = HUES[i - 1], [b, B] = HUES[i]; return '#' + c1.set(A).lerp(c2.set(B), cl((h - a) / (b - a))).getHexString(); };
   const canvas = (n, f) => { const c = document.createElement('canvas'); c.width = c.height = n; f(c.getContext('2d'), n); const q = new THREE.CanvasTexture(c); q.anisotropy = 4; return q; };
-  function build(up, decor, man, nag) {
-    S = new THREE.Scene(); cam = new THREE.PerspectiveCamera(32, 1, 0.3, 240); const sun = new THREE.DirectionalLight('#ffeccc', 0.86); sun.position.set(-17, 26, 17); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02; const q = sun.shadow.camera; q.left = q.bottom = -14; q.right = q.top = 14; q.near = 1; q.far = 70;
+  let sun = null;
+  function build(up, decor, man, nag, hound) {
+    S = new THREE.Scene(); cam = new THREE.PerspectiveCamera(32, 1, 0.3, 240); sun = new THREE.DirectionalLight('#ffeccc', 0.86); sun.position.set(-17, 26, 17); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02; const q = sun.shadow.camera; q.left = q.bottom = -14; q.right = q.top = 14; q.near = 1; q.far = 70;
     S.add(new THREE.HemisphereLight('#dbe8ff', '#6d7a4a', 0.6), sun, sun.target); S.background = new THREE.Color('#c3d9e4'); S.fog = new THREE.Fog('#c3d9e4', 45, 130);
     const put = (lib, name, x, z, o) => { const m = Temple3D.take(lib, name), k = Object.assign({ y: 0, r: 0, s: 1 }, o), g = new THREE.Group(); g.add(m); g.position.set(x, k.y, z); g.rotation.y = k.r; g.scale.setScalar(k.s); S.add(g); return g; };
     const flat = (w, d, x, y, z, mat) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat); m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; S.add(m); return m; };
@@ -174,7 +193,7 @@ const Uppsala3D = (function () {
     for (const [x, z, s] of [[-13, -20, 1.25], [3.5, -24, 1.35], [18, -20, 1.2]]) put(up, 'tertre', x, z, { s: s, r: x });
     for (let i = 0; i < 24; i++) { const s = i % 2 ? 1 : -1, z = LANE.z + 0.2 - (i >> 1) * 0.85; put(up, i % 3 ? 'caillou1' : 'caillou2', LANE.x + s * (LANE.half + 0.12 * Math.sin(i * 2)), z, { s: 0.8 + 0.3 * Math.sin(i * 5), r: i, y: -0.05 }); }
     for (const [n, x, z, s] of [['pine', -11, -5.5, 1.1], ['pine', -12.500, -1.500, 0.95], ['pineSnow', -9.200, -7.500, 1.2], ['birch', -4.200, -7.200, 1], ['pine', -13.200, 4, 1.05], ['birch', -10.200, 1.200, 0.9], ['pine', 13.500, -3.500, 1.15], ['birch', 11.600, 1.200, 1], ['pine', 13.800, 4, 1.1], ['pineSnow2', 14.500, -9, 1.3], ['pine', 5.200, -11.500, 1.2], ['pineSnow', -1.500, -12, 1.25], ['pine', -7, -13, 1.3], ['pineSnow2', 10, -14, 1.3], ['pine', -17, -9, 1.3], ['pine', 19, -8, 1.3], ['pineSnow', -20, -2, 1.3], ['pineSnow', 21, 1, 1.3], ['pine', -24, -14, 1.5], ['pine', 26, -14, 1.5], ['pineSnow2', -9, -28, 1.7], ['pineSnow', 11, -31, 1.7], ['pine', -26, -27, 1.7], ['pineSnow2', 28, -28, 1.7],
-      ['heather', 4.200, 0.600, 1], ['heather', -9.400, 6.600, 1], ['heather', 3.400, 6.200, 1], ['meadow', 3.200, 4.400, 1], ['meadow2', -1.400, -0.800, 1], ['meadow', 9.900, 5.200, 1], ['meadow2', 5, -3.200, 1.1], ['meadow', 9.800, -1.200, 1.1], ['meadow2', -9.600, -0.400, 1], ['reed', -8.700, 3.200, 0.9], ['reed', -0.700, 5.900, 0.8], ['reed', -7.900, 6.300, 0.85], ['boulder', 4.700, -8.800, 0.8], ['boulder2', -10.600, -3.600, 0.8], ['runestone', -0.900, -1.600, 0.85]]) put(decor, n, x, z, { s: s, r: x * 3 + z });
+      ['heather', 4.200, 0.600, 1], ['heather', -9.400, 6.600, 1], ['heather', 3.400, 6.200, 1], ['meadow', 3.200, 4.400, 1], ['meadow2', -1.400, -0.800, 1], ['meadow', 9.900, 5.200, 1], ['meadow2', 10.600, -4.600, 1.1], ['meadow', 9.800, -1.200, 1.1], ['meadow2', -9.600, -0.400, 1], ['reed', -8.700, 3.200, 0.9], ['reed', -0.700, 5.900, 0.8], ['reed', -7.900, 6.300, 0.85], ['boulder', 4.700, -8.800, 0.8], ['boulder2', -10.600, -3.600, 0.8], ['runestone', -0.900, -1.600, 0.85]]) put(decor, n, x, z, { s: s, r: x * 3 + z });
     for (const [n, x, z] of [['mountain', -44, -92], ['mountain2', 38, -98]]) put(decor, n, x, z, { s: 0.95, y: -1.5 });
     // the pools: dark water, and on it a film that shines like oil, in pieces
     const film = canvas(128, (g, n) => { for (let y = 0; y < n; y++) for (let x = 0; x < n; x += 2) { const a = Math.sin(x * 0.045 + Math.sin(y * 0.06) * 1.6) + Math.sin(y * 0.07 + x * 0.02), h = 205 + a * 95; g.fillStyle = `hsl(${h}, 52%, ${62 + 8 * Math.sin(a * 5)}%)`; g.fillRect(x, y, 2, 1); } }), R = 0.72;
@@ -194,7 +213,7 @@ const Uppsala3D = (function () {
     for (let i = 0; i < 44; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: '#ffc35a', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); s.visible = false; s.userData = { t: 9, d: 1 }; S.add(s); bits.push(s); }
     flames = [0, 1, 2, 3, 4, 5, 6].map((i) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: ['#ff6a1c', '#ffb03c', '#ff8428'][i % 3], transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); S.add(s); return s; }); glow = new THREE.PointLight('#ff9a48', 0.6, 5, 1.7); glow.position.set(EMBER[0], EMBER[1] + 0.5, EMBER[2] + 0.2); S.add(glow); const lamp = new THREE.PointLight('#ffd9a8', 0.55, 6.5, 1.2); lamp.position.set(...inForge(0.2, 1.35, 1.1)); S.add(lamp);   // under the roof, so that the hands are seen
     her = person(man, HOME, 0); horse = person(nag, [LANE.x, LANE.z - REACH], Math.PI, 0.6); her.g.traverse((n) => { if (n.isBone && (n.name === 'Axe' || n.name === 'Shield')) her.hide.push(n); });
-    const g = new THREE.Group(), staff = Temple3D.take(up, 'baton'); g.add(Temple3D.take(up, 'volva'), staff); staff.position.set(-0.25, 0, 0.17); g.position.set(DESK[0], 0, DESK[1]); S.add(g); volva = { g: g, path: [], t: 0 };
+    const g = new THREE.Group(), staff = Temple3D.take(up, 'baton'); g.add(Temple3D.take(up, 'volva'), staff); staff.position.set(-0.25, 0, 0.17); g.position.set(DESK[0], 0, DESK[1]); S.add(g); volva = { g: g, path: [], t: 0 }; W.build(up, S, put, hound);
     aim('cour'); view = null; ready = true; court(); if (pageEl) pageEl.classList.add('is-ready'); render();
   }
   function person(gltf, at, yaw, size) {
@@ -229,7 +248,7 @@ const Uppsala3D = (function () {
   /* The sculptures, loaded once, also used by the challenge of Thor (js3d/feats3d.js). */
   const sculpted = () => files || (files = get('asgard/decor/uppsala.glb').catch((e) => { files = null; throw e; }));
   function load() {
-    asked = true; Promise.all([sculpted(), get('asgard/decor/decor.glb'), get('asgard/creatures/raider_ours.glb'), get('asgard/decor/cheval_fjord.glb')]).then((l) => build(...l)).catch((e) => { asked = false; MFReport.send('modele', 'uppsala', String(e && e.message || e)); if (MFUI.mode !== QUEST) return; MFUI.mode = 'defis'; toast(tr('Uppsala n\'a pas pu s\'ouvrir. Vérifiez votre connexion.')); MFUI.toastT = 4; });
+    asked = true; Promise.all([sculpted(), get('asgard/decor/decor.glb'), get('asgard/creatures/raider_ours.glb'), get('asgard/decor/cheval_fjord.glb'), get('asgard/creatures/loup.glb')]).then((l) => build(...l)).catch((e) => { asked = false; MFReport.send('modele', 'uppsala', String(e && e.message || e)); if (MFUI.mode !== 'uppsala') return; MFUI.mode = 'defis'; toast(tr('Uppsala n\'a pas pu s\'ouvrir. Vérifiez votre connexion.')); MFUI.toastT = 4; });
   }
 
   /* --- The camera: what must be seen fits in the part of the screen that the sheet of the volva leaves free --- */
@@ -242,13 +261,13 @@ const Uppsala3D = (function () {
   function frame(dt) {
     const R = room(), upright = R.w < R.h * 0.95, dig = goal === 'marais' && L && phase === 'play' && L.at >= 0, G = dig ? Object.assign({}, SPOT.trou, { c: [POOLS[L.at][0], 0.15, (PATH + POOLS[L.at][1]) / 2 * 0.4 + PATH * 0.6] }) : SPOT[goal], F = upright && G.tall ? Object.assign({}, G, G.tall) : G, k = Math.tan(cam.fov * Math.PI / 360);
     const d = Math.max(F.h / (k * R.h / R.H), F.w / (k * R.w / R.H)), dir = LOOK.set(...F.from).normalize(), z = F.follow ? along() - 1.9 : F.c[2], want = [F.c[0], F.c[1], z, F.c[0] + dir.x * d, F.c[1] + dir.y * d, z + dir.z * d, R.x + R.w / 2 - R.W / 2, R.y + R.h / 2 - R.H / 2];
-    S.fog.near = d + 28; S.fog.far = d + 120; const s = view ? 1 - Math.exp(-dt * (F.follow && L && L.on ? 7 : 3.6)) : 1; view = want.map((v, i) => (view ? view[i] + (v - view[i]) * s : v));
+    const dark = !!G.inside; S.fog.near = d + (dark ? 2 : 28); S.fog.far = d + (dark ? 9 : 120); S.fog.color.set(dark ? '#1b1210' : '#c3d9e4'); S.background.copy(S.fog.color); if (sun.target.position.x !== (dark ? W.IN : 0)) { sun.target.position.x = dark ? W.IN : 0; sun.position.x = sun.target.position.x - 17; } const s = view ? 1 - Math.exp(-dt * (F.follow && L && L.on ? 7 : 3.6)) : 1; view = want.map((v, i) => (view ? view[i] + (v - view[i]) * s : v));
     cam.position.set(view[3], view[4], view[5]); cam.aspect = R.W / R.H; cam.setViewOffset(R.W, R.H, -view[6], -view[7], R.W, R.H); cam.lookAt(view[0], view[1], view[2]); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
   }
   /* The buttons stay on the things they name. */
-  const WHERE = { poke: (i) => [POOLS[i][0], 0.05, POOLS[i][1]], lump: (i) => pit(i), roll: () => [POOLS[L.at][0] - TURF / 2 + TURF * L.roll, 0.2, PATH], pump: (i) => [BAG[i][0] - 0.05, BAG[i][1] + 0.15, BAG[i][2]], swat: () => fly.position.toArray(), take: () => EMBER, fire: () => EMBER, hit: () => BLOCK };
+  const WHERE = { poke: (i) => [POOLS[i][0], 0.05, POOLS[i][1]], lump: (i) => pit(i), roll: () => [POOLS[L.at][0] - TURF / 2 + TURF * L.roll, 0.2, PATH], pump: (i) => [BAG[i][0] - 0.05, BAG[i][1] + 0.15, BAG[i][2]], swat: () => fly.position.toArray(), take: () => EMBER, fire: () => EMBER, hit: () => BLOCK, ...W.where };
   function pin() {
-    const R = room(); for (const b of pageEl.querySelectorAll('[data-spot]')) { const [w, i] = b.dataset.spot.split(':'); if (at && !L) continue; box.set(...(WHERE[w] && at ? WHERE[w](i) : SPOT[w].label)).project(cam); const X = (box.x + 1) / 2 * R.W; b.style.transform = `translate(-50%, -50%) translate(${(at ? X : Math.max(46, Math.min(R.W - 46, X))).toFixed(1)}px, ${((1 - box.y) / 2 * R.H).toFixed(1)}px)`; }
+    const R = room(); for (const b of pageEl.querySelectorAll('[data-spot]')) { const [w, i] = b.dataset.spot.split(':'); if (at && !L) continue; box.set(...(WHERE[w] && at ? WHERE[w](i) : SPOT[w].label)).project(cam); const X = (box.x + 1) / 2 * R.W; if (at) W.fit(b, w, i, cam, R.W, R.H); b.style.transform = `translate(-50%, -50%) translate(${(at ? X : Math.max(46, Math.min(R.W - 46, X))).toFixed(1)}px, ${((1 - box.y) / 2 * R.H).toFixed(1)}px)`; }
   }
 
   /* --- Every image. on: this page is shown. dt: s since the last one --- */
@@ -256,9 +275,9 @@ const Uppsala3D = (function () {
     if (!on) { if (was) { was = false; pageEl = null; if (ready) court(); at = phase = ''; L = null; } return; }
     if (!was) { was = true; view = null; if (ready) court(); hctx.clearRect(0, 0, hctx.canvas.width, hctx.canvas.height); if (!ready && !asked) load(); }
     if (!ready || !pageEl) return; dt = Math.min(dt || 0, 0.1); t += dt; if (window.innerWidth !== (free && free.W) || window.innerHeight !== free.H) free = null;
-    if (hand && !led() && !rolling()) drop(); if (key && led()) play('lead', L.R.to + key * dt * 2.4); if (key && rolling()) play('roll', L.roll + Math.max(0, key) * dt * 0.8);
+    if (hand && !led() && !rolling() && !given()) drop(); if (key && given()) play('hand', Math.abs(key) * dt * 0.3); if (key && led()) play('lead', L.R.to + key * dt * 2.4); if (key && rolling()) play('roll', L.roll + Math.max(0, key) * dt * 0.8);
     if (L && phase === 'play' && resumed && !L.done) {
-      const w = L.word && L.word.n, r = L.r; stepLesson(L, dt); if (L.word && L.word.n !== w) { if (fault()) { resumed = false; drop(); Sound.error(); } else if (L.word.k === 'burnt') Sound.error(); else if (L.word.k === 'bite') Sound.quest('open'); else if (L.word.k === 'down') Sound.quest('plant'); else if (L.word.k === 'more') Sound.quest('give'); }
+      const w = L.word && L.word.n, r = L.r; stepLesson(L, dt); if (L.word && L.word.n !== w) { if (fault()) { resumed = false; drop(); Sound.error(); } else if (W.has(at)) W.said(L.word.k); else if (L.word.k === 'burnt') Sound.error(); else if (L.word.k === 'bite') Sound.quest('open'); else if (L.word.k === 'down') Sound.quest('plant'); else if (L.word.k === 'more') Sound.quest('give'); }
       if (L.done) finish(); else if (r !== undefined && L.r !== r) drop();
     }
     if (sig() !== shown) render(); act3d(dt); frame(dt); pin(); gauges(); renderer.render(S, cam);
@@ -286,10 +305,10 @@ const Uppsala3D = (function () {
       if (run) for (const s of bits) if (s.userData.t >= s.userData.d) { s.userData = { t: 0, d: 0.4, x: q.x, y: 0.05, z: q.z + 0.1, vx: Math.sin(t * 40) * 0.5, vy: 0.7, vz: 0.6, dust: true }; break; }
     } else {
       tilt = 0; her.g.rotation.z = 0; posts.forEach((o, i) => { o.visible = true; o.rotation.x = 0; o.position.set(LANE.x + [-0.8, 0.75, -0.6][i], 0, LANE.z - [3.2, 5.9, 8.6][i] * LANE.step); }); horse.g.position.set(LANE.x, 0, LANE.z - REACH); play2(horse, horse.idle, 1, dt);
-      const look = !at ? [cam.position.x, 40] : at === 'soufflet' ? [EMBER[0], EMBER[2]] : at === 'enclume' ? [BLOCK[0], BLOCK[2]] : at === 'pre' ? [LANE.x, -20] : dug >= 0 ? [POOLS[dug][0], PATH] : rod ? POOLS[rod.i] : [POOLS[2][0], 3.6]; stepPerson(her, dt, look);
+      const look = !at ? [cam.position.x, 40] : at === 'chat' ? [W.IN + 9, q.z] : at === 'riens' ? [q.x + 2, q.z - 0.6] : at === 'ruban' ? [q.x + 3, q.z - 1] : at === 'gage' ? [W.dog().g.position.x, W.dog().g.position.z] : at === 'soufflet' ? [EMBER[0], EMBER[2]] : at === 'enclume' ? [BLOCK[0], BLOCK[2]] : at === 'pre' ? [LANE.x, -20] : dug >= 0 ? [POOLS[dug][0], PATH] : rod ? POOLS[rod.i] : [POOLS[2][0], 3.6]; stepPerson(her, dt, look);
     }
     her.g.updateMatrixWorld(true); const still = !her.path.length, yaw = her.g.rotation.y, F = V3(Math.sin(yaw), 0, Math.cos(yaw)), O = V3(F.z, 0, -F.x), hands = { g: null, d: null };   // F: before him ; O: on his left
-    rope.visible = stick.visible = sledge.visible = false;
+    rope.visible = stick.visible = sledge.visible = false; { const h = W.act3d(dt, L, at, live, her, QUEST === 'gleipnir'); if (h) hands.g = h; }
     if (at === 'pre' && still) { const h = q.clone().addScaledVector(F, lane ? 0.42 : 0.3); h.y = 0.68; hands.g = h.clone().addScaledVector(O, 0.05); hands.d = h.clone().addScaledVector(O, -0.05); rope.visible = true; horse.g.updateMatrixWorld(true); between(rope, h, V3(horse.g.position.x, 0.72, horse.g.position.z + 0.45)); }
     if (at === 'soufflet' && still) for (const s of ['g', 'd']) hands[s] = V3(BAG[s][0] - 0.5, BAG[s][1] + 0.27 * bags[s].scale.y + 0.02, BAG[s][2]);
     if (at === 'marais' && live && still && rod && (rod.t += dt) < 0.9) { const p = POOLS[rod.i], h = q.clone().addScaledVector(F, 0.3); h.y = 0.62; hands.d = h; stick.visible = true; const w = cl(rod.t / 0.18); between(stick, h.clone().add(V3(0, 0.12, 0)), V3(q.x + (p[0] - q.x) * w * 0.8, 0.32 - 0.3 * w, q.z + (p[1] - q.z) * w * 0.8)); }
@@ -300,9 +319,9 @@ const Uppsala3D = (function () {
     for (const s of bits) { const u = s.userData; u.t += dt; s.visible = u.t < u.d; if (!s.visible) continue; s.position.set(u.x + u.vx * u.t, Math.max(0.03, u.y + u.vy * u.t - 3.4 * u.t * u.t), u.z + u.vz * u.t); s.material.color.set(u.dust ? '#5a4a30' : '#ffb84a'); s.scale.setScalar(u.dust ? 0.3 + u.t : 0.07); s.material.opacity = 1 - u.t / u.d; }
   }
   function gauges() {
-    if (!L || phase !== 'play' || !resumed) return; const grow = (b, k) => { if (b) b.style.transform = `scaleX(${cl(k).toFixed(3)})`; }, bars = pageEl.querySelectorAll('.mtp-bar b'), says = pageEl.querySelector('.mtp-panel > p'), text = answer(L); if (says && says.textContent !== text) says.textContent = text;
+    if (!L || phase !== 'play' || !resumed) return; const grow = (b, k) => { if (b) b.style.transform = `scaleX(${cl(k).toFixed(3)})`; }, bars = pageEl.querySelectorAll('.mtp-bar b'), says = pageEl.querySelector('.mtp-panel > p'), text = answer(L); if (says && says.textContent !== text) says.textContent = text; if (W.has(at)) { W.gauges(L, pageEl); return; }
     if (at === 'soufflet') { grow(bars[0], L.h); grow(bars[1], L.t / LESSONS.soufflet.want); bars[0].classList.toggle('is-hot', L.h >= LESSONS.soufflet.hot); } if (at === 'enclume') grow(bars[0], L.good / LESSONS.enclume.want);
     const p = pageEl.querySelector('.mtu-pad'); if (p && at === 'pre') { const put = (e, x) => { e.style.left = `calc(22px + (100% - 44px) * ${((cl((x + 1) / 2))).toFixed(4)})`; }, next = L.posts.find((o) => L.x < o.x); put(p.children[0], next ? next.y : 0); p.children[0].hidden = !next; put(p.children[1], L.R.y); p.setAttribute('aria-valuenow', Math.round(L.R.y * 100)); }
   }
-  return { page: page, painted: painted, act: act, back: back, draw: draw, sculpted: sculpted, grip: grip, NAME: NAME, BRINGS: BRINGS, state: () => ({ at: at, phase: phase, L: L, ready: ready, resumed: resumed }) };
+  return { page: page, choose: choose, painted: painted, act: act, back: back, draw: draw, sculpted: sculpted, grip: grip, NAME: NAME, BRINGS: BRINGS, quest: () => QUEST, beast: () => get('asgard/creatures/fenrir.glb'), state: () => ({ at: at, phase: phase, L: L, ready: ready, resumed: resumed }) };
 })();

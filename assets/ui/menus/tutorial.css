@@ -153,4 +153,5 @@
 .mft-gauge.mft-mirror { grid-template-columns: min(330px, 78vw); gap: 6px; padding: 10px 14px 12px; touch-action: none; cursor: grab; user-select: none; } .mft-gauge.mft-mirror:active { cursor: grabbing; } .mft-gauge.mft-mirror p { margin: 0; text-align: center; font: 400 20px/1.15 var(--title); color: #A3271B; }
 .mft-mirror .mft-time { display: block; height: 7px; border-radius: 99px; overflow: hidden; background: #D9C7A3; } .mft-mirror .mft-time b { display: block; height: 100%; background: #6E63B8; transform-origin: left; } .mft-mirror:focus-visible { outline: 3px solid #2A1018; outline-offset: 2px; }
 @media (max-height: 540px) and (min-aspect-ratio: 4/5) { .mft-gauge.mft-mirror { top: 60px; grid-template-columns: 230px; padding: 6px 10px 8px; } .mft-gauge.mft-mirror p { font-size: 17px; } }
-@media (max-width: 420px) { .mft-gauge.mft-mirror { top: max(33%, 258px); } }
+@media (max-width: 420px) { .mft-gauge.mft-mirror { top: max(33%, 258px); } .mft-gauge.mft-mirror.mft-jaws { top: 208px; } }
+@media (min-width: 1000px) { .mft-gauge.mft-jaws { left: 25%; } } .mft-gauge.mft-jaws { cursor: ew-resize; transition: background .15s; } .mft-gauge.mft-jaws[data-mood="warn"] { background: #F6D79A; } .mft-gauge.mft-jaws[data-mood="growl"] { background: #EFB7A6; } .mft-jaws svg { overflow: hidden; border-radius: 8px; background: #CFE0E6; }

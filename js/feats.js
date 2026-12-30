@@ -2,7 +2,7 @@
  * Myths Fight — feats.js
  * The challenges of Zeus (docs/20 « La foudre renvoyée »), then of Khemet, Asgard and Svarga (docs/20 « Les défis des trois autres ciels »): in each trial the god asks for one thing of his own,
  * taken from his myth, on top of a real game. One entry of FEAT_RULES per challenge: start, step (every step of the trial, before updateWorld: 'won', 'lost' or ''),
- * act (what the player asks, order `feat`, js/orders.js), and, if needed, hurt (share of a blow that goes through), died (a creature has just fallen), given (sacrificed by its owner).
+ * act (what the player asks, order `feat`, js/orders.js), and, if needed, hurt (share of a blow that goes through), died (a creature has just fallen).
  * State: world.feat. Deterministic simulation only: no drawing, no input. Numbers: FEATS (js/data.js). Screens: js3d/feats3d.js, js3d/trials-ui.js.
  * ===================================================================== */
 const FEAT_NO = (why) => ({ ok: false, why: why }), FEAT_OK = { ok: true };
@@ -34,6 +34,44 @@ function rideLean(R, K, power, sway, dt, rng) {
   const push = R.gust > 0 ? R.blow * SimMath.sin(Math.min(1, R.gust / K.last) * Math.PI) : 0, step = K.step * power * dt, d = (R.to - R.y) * Math.min(1, K.ease * power * dt);
   R.y = clamp(R.y + clamp(d, -step, step) + push * sway * dt, -1, 1);
 }
+
+/* THE OATH, shared by Thor and Tyr (docs/20): a warrior swears on the horn (F.who, the oath-bearer). When he dies the horn falls, F.horn: where it lies, null in the hand of the player ; the next bear-warrior or shield-maiden who passes picks it up, a little stronger each time (F.falls).
+ * Without either lineage in the deck (F.able), a Raider comes from Uppsala and swears by himself. Numbers of the oath: FEATS.serment. */
+const FEAT_OATH = {
+  sworn(world, F) { Object.assign(F, { who: null, state: '', falls: 0, horn: null, left: 0, able: this.able(world) }); if (!F.able) this.raider(world, F); },
+  /* Does the deck of the player hold one of the two lineages that swear? */
+  able(world) { const p = world.players.left; return !p.cards || p.cards.deck.some((l) => FEATS.serment.refs.includes(l.ref)); },
+  raider(world, F) { const K = FEATS.serment, u = featSpawn(world, 'left', K.refs[0], 1, world.players.left.sanctuaire.x + K.home); this.swear(world, F, u); },
+  takes(u) { return !!u && !u.dead && u.side === 'left' && !u.type && !u.spectral && !u.bears && FEATS.serment.refs.some((r) => BUILDING_DEFS[r].creatureId === u.creatureId); },
+  swear(world, F, u) {
+    const K = FEATS.serment, hp = K.hp[Math.min(F.falls, K.hp.length - 1)]; if (u.maxHp < hp) u.maxHp = hp; u.hp = u.maxHp; F.who = u; F.state = 'free'; F.horn = null; featNews(F, F.falls ? 'relay' : 'sworn', { x: u.x, y: u.y });
+  },
+  free(F) { const u = F.who; F.state = 'free'; if (u) { u.bears = 0; u.errand = null; if (F.pace) u.speed = F.pace; } F.pace = 0; },
+  /* He runs, or walks, without fighting. */
+  sent(F, state, dash) { const u = F.who; F.state = state; F.pace = u.speed; u.speed *= dash; u.bears = FEATS.serment.guard; },
+  /* Nobody bears the oath: is someone there to pick the horn up? */
+  waits(world, F, dt) {
+    const K = FEATS.serment, at = F.horn; if (!F.able) { if ((F.left -= dt) <= 0) this.raider(world, F); return; } if (!at) return;
+    const q = featUnits(world, 'left').find((v) => this.takes(v) && groundDist(v, at.x, at.y) <= K.reach); if (q) this.swear(world, F, q); else if ((F.left -= dt) <= 0) { F.horn = null; featNews(F, 'hornback'); }
+  },
+  gone: (world, F) => !!F.who && (F.who.dead || !world.units.includes(F.who)),
+  fallen(world, F) {
+    const u = F.who; F.who = null; F.state = ''; F.pace = 0; F.falls++; F.left = FEATS.serment.wait; if (F.able) F.horn = { x: clamp(u.x, 40, MAP_W - 40), y: LANE_Y }; featNews(F, F.able ? 'hornfell' : 'raiderfell', { x: u.x });
+  },
+  /* Where his own fight: he runs back to them, or to his side of the river. */
+  front(world, F) { const mine = featUnits(world, 'left').filter((q) => q !== F.who && q.x < F.who.x).map((q) => q.x).sort((a, b) => b - a); return Math.max(world.players.left.sanctuaire.x + FEATS.serment.home, Math.min(MAP_W / 2, mine[Math.min(1, mine.length - 1)] || 0)); },
+  oath(world, F, o) { if (F.who) return FEAT_NO('Un serment suffit : il est déjà prêté'); if (F.horn) return FEAT_NO('La corne est tombée sur la route'); const q = world.units.find((v) => v.id === o.u); if (!this.takes(q)) return FEAT_NO('Seuls les guerriers-ours et les vierges au bouclier prêtent ce serment'); this.swear(world, F, q); return FEAT_OK; },
+};
+
+/* A hand led into jaws, little by little, by Tyr's oath-bearer or in Uppsala (js/lessons-asgard.js). H: k: how deep, 0 to 1 ; to: where the player leads it ; mood: 'calm' → 'warn' (the ears go back) → 'growl' ; shake: how much the hand moved during this growl.
+ * K: deep: how fast it goes in, ahead: how far the player may lead it ; calm, growl: [least, most] s, warn: s ; slack: how much it may move during a growl. Returns 'in' at the bottom, 'bite' for a hand that moved, 'warn' and 'growl' when they begin. */
+const jawNew = (K) => ({ k: 0, to: 0, mood: 'calm', left: K.calm[1], shake: 0 });
+function jawStep(H, K, dt, rng) {
+  const r = (l) => l[0] + rng() * (l[1] - l[0]); let said = '';
+  if ((H.left -= dt) <= 0) { if (H.mood === 'calm') { H.mood = said = 'warn'; H.left = K.warn; } else if (H.mood === 'warn') { H.mood = said = 'growl'; H.left = r(K.growl); H.to = H.k; H.shake = 0; } else { H.mood = 'calm'; H.left = r(K.calm); } }
+  if (H.mood === 'growl') return H.shake > K.slack ? 'bite' : said; H.k = Math.min(H.to, H.k + K.deep * dt); return H.k >= 0.999 ? 'in' : said;
+}
+function jawMove(H, K, d) { if (H.mood === 'growl') H.shake += Math.abs(d); else H.to = clamp(H.to + d, H.k, Math.min(1, H.k + K.ahead)); }
 
 /* Day, dusk, night and dawn over the challenge of Brahma. */
 function featHour(world) { const H = FEATS.voeu.hours; let t = world.trial.t % (H[0] + H[1] + H[2] + H[3]), i = 0; while (t >= H[i]) t -= H[i++]; return { i: i, left: H[i] - t, k: t / H[i] }; }
@@ -248,33 +286,21 @@ const FEAT_RULES = {
    * The player leans the flight up or down, to strike a pillar on the way: he falls there, and runs back to his own. Three pillars, three flights. When he dies the horn falls: the next bear-warrior or shield-maiden who passes picks it up.
    * `help`: lessons learnt in Uppsala (docs/20), in this order: 1 the bog (neither the blow nor the lightning of the hammer touches him), 2 the bellows (iron gloves: he does not let go), 3 the anvil (a belt of strength: he leans the flight far better), 4 the meadow (the hammer sways half as much, and its line is seen).
    * F.state, the oath-bearer: 'free' (he fights like the others) → 'run' → 'ride' → 'back'. F.horn: null in the hand of the player, or where it lies. */
-  marteau: {
+  marteau: Object.assign({}, FEAT_OATH, {
     start(world, F, again, help) {
       const K = FEATS.marteau, side = world.rng() < 0.5 ? 1 : -1;
-      Object.assign(F, { help: help || 0, posts: K.posts.map(([x, y]) => ({ x: x, y: y * side, down: false })), who: null, state: '', falls: 0, horn: null, left: 0, ride: null, h: null, able: this.able(world) }); world.players.left.gold += K.gold * F.help;
-      if (!F.able) this.raider(world, F);
-    },
-    /* Does the deck of the player hold one of the two lineages that swear? */
-    able(world) { const p = world.players.left; return !p.cards || p.cards.deck.some((l) => FEATS.marteau.refs.includes(l.ref)); },
-    raider(world, F) { const K = FEATS.marteau, u = featSpawn(world, 'left', K.refs[0], 1, world.players.left.sanctuaire.x + K.home); this.swear(world, F, u); },
-    takes(u) { return !!u && !u.dead && u.side === 'left' && !u.type && !u.spectral && !u.bears && FEATS.marteau.refs.some((r) => BUILDING_DEFS[r].creatureId === u.creatureId); },
-    swear(world, F, u) {
-      const K = FEATS.marteau, hp = K.hp[Math.min(F.falls, K.hp.length - 1)]; if (u.maxHp < hp) u.maxHp = hp; u.hp = u.maxHp; F.who = u; F.state = 'free'; F.horn = null; featNews(F, F.falls ? 'relay' : 'sworn', { x: u.x, y: u.y });
+      Object.assign(F, { help: help || 0, posts: K.posts.map(([x, y]) => ({ x: x, y: y * side, down: false })), ride: null, h: null }); world.players.left.gold += K.gold * F.help; this.sworn(world, F);
     },
     hammer: (world) => { const h = featPower(world, 'thorfall'); return h && h.phase === 'stuck' ? h : null; },
-    free(F) { const u = F.who; F.state = 'free'; if (u) { u.bears = 0; u.errand = null; if (F.pace) u.speed = F.pace; } F.pace = 0; },
     /* On the ground, among the others: the shock keeps those around him still, for a moment. */
     land(world, F) {
-      const K = FEATS.marteau, u = F.who, R = F.ride; F.ride = null; F.state = 'back'; u.x = R.x; u.y = LANE_Y + R.y * K.lane; u.bears = K.guard; u.errand = { x: u.x, y: LANE_Y }; F.left = K.down;
+      const K = FEATS.marteau, u = F.who, R = F.ride; F.ride = null; F.state = 'back'; u.x = R.x; u.y = LANE_Y + R.y * K.lane; u.bears = FEATS.serment.guard; u.errand = { x: u.x, y: LANE_Y }; F.left = K.down;
       for (const q of featNear(featUnits(world, 'right'), u.x, K.shock)) applyStatus(q, { tag: 'pilier', kind: 'etourdi', rooted: true, disarmed: true, dur: K.stun });
     },
     step(world, F, dt) {
       this.bar(world, F, dt); const K = FEATS.marteau, T = world.trial, h = this.hammer(world); if (h && F.h !== h) { F.h = h; h.left = K.stay; } if (!h) F.h = null;
-      if (F.who && (F.who.dead || !world.units.includes(F.who))) this.fallen(world, F); const u = F.who;
-      if (!u) {
-        const at = F.horn; if (!F.able) { if ((F.left -= dt) <= 0) this.raider(world, F); return ''; } if (!at) return '';
-        const q = featUnits(world, 'left').find((v) => this.takes(v) && groundDist(v, at.x, at.y) <= K.reach); if (q) this.swear(world, F, q); else if ((F.left -= dt) <= 0) { F.horn = null; featNews(F, 'hornback'); } return '';
-      }
+      if (this.gone(world, F)) { F.ride = null; this.fallen(world, F); } const u = F.who;
+      if (!u) { this.waits(world, F, dt); return ''; }
       if (F.help >= 1 && u.statuses) u.statuses = u.statuses.filter((s) => s.tag !== 'thorfall');
       if (F.state === 'run') { if (!h) { this.free(F); featNews(F, 'late'); } else { u.errand = { x: h.x, y: LANE_Y }; if (groundDist(u, h.x, LANE_Y) <= K.hand) this.seize(world, F, h); } return ''; }
       if (F.state === 'back') { if ((F.left -= dt) > 0) return ''; const home = this.front(world, F); u.errand = { x: home, y: LANE_Y }; if (u.x <= home + 4) this.free(F); return ''; }
@@ -286,8 +312,6 @@ const FEAT_RULES = {
       const K = FEATS.marteau, p = F.posts.find((q) => !q.down); if (!p) return; const x = p.x - K.bar;
       for (const u of featUnits(world, 'left')) { if (u === F.who && F.state !== 'free') { u.held = false; continue; } u.held = u.x >= x - 1; if (u.x > x) u.x = Math.max(x, u.x - K.push * dt); if (u.held && !F.told) { F.told = true; featNews(F, 'barred'); } }
     },
-    /* Where his own fight: he runs back to them, or to his side of the river. */
-    front(world, F) { const mine = featUnits(world, 'left').filter((q) => q !== F.who && q.x < F.who.x).map((q) => q.x).sort((a, b) => b - a); return Math.max(world.players.left.sanctuaire.x + FEATS.marteau.home, Math.min(MAP_W / 2, mine[Math.min(1, mine.length - 1)] || 0)); },
     seize(world, F, h) { const K = FEATS.marteau, u = F.who; featDrop(world, h); F.h = null; F.state = 'ride'; F.ride = Object.assign(rideNew(world.rng), { x: h.x, t: 0, struck: {} }); u.bears = 0; u.errand = null; if (F.pace) u.speed = F.pace; F.pace = 0; world.trial.strike = K.calm; featNews(F, 'gone', { x: h.x }); },
     fly(world, F, dt) {
       const K = FEATS.marteau, R = F.ride, u = F.who, end = world.players.right.sanctuaire.x - K.end, was = R.x; R.t += dt;
@@ -298,22 +322,19 @@ const FEAT_RULES = {
       if (p) { if (Math.abs(R.y - p.y) <= K.wide) { p.down = true; this.land(world, F); featNews(F, 'broken', { x: p.x, y: LANE_Y + p.y * K.lane, of: F.posts.filter((q) => q.down).length }); u.hp = Math.min(u.maxHp, u.hp + Math.round(u.maxHp * K.heal)); return F.posts.every((q) => q.down) ? 'won' : ''; } R.near = Math.abs(R.y - p.y) - K.wide; }
       if (F.help < 2 && R.t >= K.bare) { this.land(world, F); featNews(F, 'slipped'); } else if (R.x >= end) { this.land(world, F); featNews(F, 'missed'); } return '';
     },
-    fallen(world, F) {
-      const K = FEATS.marteau, u = F.who; F.who = F.ride = null; F.state = ''; F.pace = 0; F.falls++; F.left = K.wait; if (F.able) F.horn = { x: clamp(u.x, 40, MAP_W - 40), y: LANE_Y }; featNews(F, F.able ? 'hornfell' : 'raiderfell', { x: u.x });
-    },
     act(world, F, o) {
       const K = FEATS.marteau, u = F.who;
-      if (o.a === 'oath') { if (u) return FEAT_NO('Un serment suffit : il est déjà prêté'); if (F.horn) return FEAT_NO('La corne est tombée sur la route'); const q = world.units.find((v) => v.id === o.u); if (!this.takes(q)) return FEAT_NO('Seuls les guerriers-ours et les vierges au bouclier prêtent ce serment'); this.swear(world, F, q); return FEAT_OK; }
+      if (o.a === 'oath') return this.oath(world, F, o);
       if (o.a === 'grab') {
         const h = this.hammer(world); if (!u) return FEAT_NO('Personne n\'a prêté serment'); if (!h) return FEAT_NO('Le marteau n\'est pas planté'); if (F.state !== 'free') return FEAT_NO(); if (hasStatus(u, 'rooted')) return FEAT_NO('Il est encore étourdi');
-        if (groundDist(u, h.x, LANE_Y) > u.speed * K.dash * h.left + K.hand) return FEAT_NO('Il est trop loin du marteau'); F.state = 'run'; F.pace = u.speed; u.speed *= K.dash; u.bears = K.guard; return FEAT_OK;
+        if (groundDist(u, h.x, LANE_Y) > u.speed * K.dash * h.left + K.hand) return FEAT_NO('Il est trop loin du marteau'); this.sent(F, 'run', K.dash); return FEAT_OK;
       }
       if (o.a === 'lean') { const y = +o.y; if (!F.ride || !isFinite(y)) return FEAT_NO(); F.ride.to = clamp(y, -1, 1); return FEAT_OK; }
       return FEAT_NO();
     },
     /* Nothing but Mjollnir breaks what is his. In flight nobody reaches the oath-bearer ; hardened, he feels neither the blow nor the lightning (they come from nobody). */
-    hurt(world, F, target, attacker) { const u = F.who; return target === world.players.right.sanctuaire ? 0 : target !== u ? 1 : F.state === 'ride' || (F.help >= 1 && !attacker) ? 0 : u.bears ? 1 : FEATS.marteau.guard; },
-  },
+    hurt(world, F, target, attacker) { const u = F.who; return target === world.players.right.sanctuaire ? 0 : target !== u ? 1 : F.state === 'ride' || (F.help >= 1 && !attacker) ? 0 : u.bears ? 1 : FEATS.serment.guard; },
+  }),
   /* ODIN. He asks about the battle under way ; a wrong answer, or none, sends his dead back to the fight. */
   joute: {
     start(world, F) { Object.assign(F, { right: 0, q: null, next: FEATS.joute.first, fell: [], asked: '' }); },
@@ -339,24 +360,72 @@ const FEAT_RULES = {
     act(world, F, o) { if (o.a !== 'say' || !F.q || !(o.i >= 0 && o.i < F.q.opts.length)) return FEAT_NO(); this.answer(world, F, o.i | 0); return FEAT_OK; },
     died(world, F, u) { if (!u.spectral) F.fell.push({ side: u.side, c: u.creatureId, r: u.rankNum || 1 }); },
   },
-  /* TYR. Three bonds, one after the other. The first two snap if the creatures bound are strong enough together ; the last one gives way only to what its captive gives up. */
-  liens: {
-    start(world, F) { Object.assign(F, { stage: 0, strain: 0, sum: 0 }); },
+  /* TYR. Fenrir roams in the middle of the road, and devours both camps ; nothing wounds him. He has to be bound, as the gods did it: Leyding, then Dromi, that he snaps, then Gleipnir, for which he wants a hand between his teeth.
+   * The oath-bearer (FEAT_OATH) puts them on: he goes to the wolf (F.state 'run'), stays beside him while the chain is passed ('tie'), and runs back ('back'). For the last one, the player leads his hand, little by little, to the bottom of the jaws ('pledge'), and must not move while the wolf growls.
+   * F.stage: chains already snapped, 0 to 2. F.wolf: 'roam' → 'eat' ; after enough of them 'full': he lies down ; 'held': the oath-bearer is beside him ; 'strain': he pulls on a chain ; 'bound': it is over.
+   * F.hand: the hand between his teeth (jawStep). F.jaw: what it obeys, by lessons learnt.
+   * `help`: lessons learnt in Uppsala (docs/20), in this order: 1 the cat (the wolf does not hear him come), 2 what does not exist (the ribbon of Tyr never takes him), 3 the ribbon (it holds ; without it, a chain holds only if all is done before he wakes, F.sated: s left), 4 the pledge (he growls less often, warns longer, and a bite only pushes the hand back instead of driving the oath-bearer away). */
+  liens: Object.assign({}, FEAT_OATH, {
+    start(world, F, again, help) { const K = FEATS.liens; Object.assign(F, { help: help || 0, stage: 0, wolf: { x: MAP_W / 2 + K.at, side: 1, state: 'roam', left: 0, fed: 0, prey: 0 }, hand: null, sated: 0 }); world.players.left.gold += K.gold * F.help; this.sworn(world, F); },
+    busy: (F) => F.state === 'tie' || F.state === 'pledge',
+    /* Whoever is nearest, of either camp. He does not look at the oath-bearer once he walks like a cat. */
+    prey(world, F) {
+      const K = FEATS.liens, W = F.wolf; let best = null, d = K.sight;
+      for (const u of world.units) { if (u.dead || !u.creatureId || u.spectral || (u === F.who && (F.help >= 1 || this.busy(F)))) continue; const e = Math.abs(u.x - W.x); if (e < d) { d = e; best = u; } } return best;
+    },
+    roam(world, F, dt) {
+      const K = FEATS.liens, W = F.wolf, lo = MAP_W / 2 + K.range[0], hi = MAP_W / 2 + K.range[1]; W.left -= dt;
+      if (W.state === 'strain') { if (W.left <= 0) this.snap(world, F); return; } if (W.state === 'held' || W.state === 'bound') return;
+      if (W.state === 'full') { if (W.left <= 0) { W.state = 'roam'; W.fed = 0; featNews(F, 'hungry'); } return; }
+      if (W.state === 'eat') { if (W.left <= 0) { W.state = W.fed >= K.full ? 'full' : 'roam'; if (W.state === 'full') { W.left = K.nap; featNews(F, 'full', { x: W.x }); } } return; }
+      const u = this.prey(world, F), to = u ? clamp(u.x, lo, hi) : W.side > 0 ? hi : lo, d = to - W.x, step = (u ? K.speed : K.stroll) * dt; W.prey = u ? u.id : 0; if (Math.abs(d) > 1) W.side = d > 0 ? 1 : -1; if (!u && Math.abs(d) <= step) W.side = -W.side; W.x += clamp(d, -step, step);
+      if (u && Math.abs(u.x - W.x) <= (u === F.who && F.state === 'run' ? K.hear : K.bite)) this.eats(world, F, u);   // he leaps at whoever he heard coming
+    },
+    eats(world, F, u) {
+      const K = FEATS.liens, W = F.wolf; W.state = 'eat'; W.left = K.eat[F.stage]; W.fed += u.rankNum || 1; W.prey = 0;
+      if (u === F.who) { u.hp = Math.max(0, u.hp - u.maxHp * K.fang); if (u.hp <= 0) damage(world, u, 1e9, 'divine'); else { featNews(F, 'heard', { x: u.x }); this.leave(world, F); } return; }
+      featNews(F, 'eaten', { x: u.x, of: u.id, side: u.side }); applyHpLoss(world, u, K.maw);
+    },
+    /* He has pulled long enough: the chain flies in pieces, and everyone around is stunned. */
+    snap(world, F) {
+      const K = FEATS.liens, W = F.wolf, was = F.stage; F.stage = Math.min(2, was + 1); W.state = 'roam'; W.left = 0; W.fed = 0; featNews(F, 'snap', { x: W.x, of: was });
+      for (const u of featNear(world.units.filter((q) => !q.dead && q.creatureId && q !== F.who), W.x, K.shock)) applyStatus(u, { tag: 'chaine', kind: 'etourdi', rooted: true, disarmed: true, dur: K.stun });
+    },
+    leave(world, F) { const u = F.who; F.hand = null; F.state = 'back'; u.bears = FEATS.serment.guard; u.errand = { x: this.front(world, F), y: LANE_Y }; },
+    /* Side by side with the wolf. */
+    reach(world, F) {
+      const K = FEATS.liens, W = F.wolf, u = F.who; F.sated = W.state === 'full' ? W.left : 0; W.state = 'held'; W.side = u.x < W.x ? -1 : 1; W.prey = 0;
+      if (F.stage < 2) { F.state = 'tie'; F.left = K.tie[F.stage]; featNews(F, 'tie', { of: F.stage }); return; }
+      F.state = 'pledge'; F.jaw = K.jaw[F.help >= 4 ? 1 : 0]; F.hand = jawNew(F.jaw); featNews(F, 'pledge');
+    },
+    mood(world, F, dt) {
+      const K = FEATS.liens, H = F.hand, u = F.who, last = F.help >= 4, end = jawStep(H, F.jaw, dt, world.rng); if (end !== 'bite') return end === 'in';
+      u.hp = Math.max(0, u.hp - u.maxHp * K.nip); H.k = H.to = Math.max(0, H.k - K.back); H.shake = 0; H.mood = 'calm'; H.left = F.jaw.calm[0]; featNews(F, last ? 'bitten' : 'shut'); if (u.hp <= 0) damage(world, u, 1e9, 'divine'); else if (!last) { F.wolf.state = 'roam'; this.leave(world, F); }
+      return false;
+    },
     step(world, F, dt) {
-      const K = FEATS.liens, o = featPower(world, 'gleipnir'), last = F.stage >= K.need.length; F.bound = !!o; if (!o) { F.strain = 0; F.sum = 0; F.seen = 0; return ''; }
-      const list = boundFoes(world, o); F.sum = featRanks(list); F.top = Math.max(0, ...list.map((u) => u.rankNum || 1)); F.need = K.need[F.stage] || 0;
-      if (F.seen !== o.id) { F.seen = o.id; if (last) o.left = K.long; }
-      if (last) { F.strain = Math.min(1, F.strain + dt / K.long); return ''; }
-      if (o.phase === 'bound') { F.strain = F.sum >= F.need ? F.strain + dt / K.snap : 0; if (F.strain >= 1) { featDrop(world, o); F.stage++; F.strain = 0; featNews(F, 'snap', { x: o.x }); } else if (o.left <= dt) featNews(F, 'tight'); }
-      return '';
+      const K = FEATS.liens, W = F.wolf; if (W.state === 'bound') { world.trial.strike = Math.max(world.trial.strike, 1); return (W.left -= dt) <= 0 ? 'won' : ''; }
+      if (this.gone(world, F)) { if (this.busy(F)) { W.state = 'roam'; F.hand = null; } this.fallen(world, F); }
+      this.roam(world, F, dt); const u = F.who; if (!u) { this.waits(world, F, dt); return ''; }
+      if (F.help >= 2) for (const o of world.powers) if (o.kind === 'gleipnir' && o.side === 'right' && o.ids.includes(u.id)) { o.ids = o.ids.filter((i) => i !== u.id); if (u.statuses) u.statuses = u.statuses.filter((s) => s.tag !== 'gleipnir'); }
+      if (this.busy(F) && hasStatus(u, 'rooted') && u.statuses.some((s) => s.tag === 'gleipnir')) { W.state = 'roam'; featNews(F, 'caught'); this.leave(world, F); return ''; }
+      if (F.state === 'back') { if (Math.abs(u.x - u.errand.x) < 4) this.free(F); return ''; }
+      if (F.state === 'run') { if (W.state === 'strain') return ''; const x = W.x + (u.x < W.x ? -K.gap : K.gap); u.errand = { x: x, y: LANE_Y }; if (Math.abs(u.x - x) <= K.near) this.reach(world, F); return ''; }
+      if (F.state === 'tie') { if ((F.left -= dt) > 0) return ''; W.state = 'strain'; W.left = K.strain; featNews(F, 'tied', { of: F.stage }); this.leave(world, F); return ''; }
+      if (F.state !== 'pledge') return ''; F.sated = Math.max(0, F.sated - dt); if (!this.mood(world, F, dt) || u.dead) return '';
+      if (F.help >= 3 || F.sated > 0) { W.state = 'bound'; W.left = K.end; F.state = 'done'; featNews(F, 'bound', { x: W.x }); return ''; }
+      W.state = 'strain'; W.left = K.strain; u.hp = Math.max(1, u.hp - u.maxHp * K.nip); featNews(F, 'chain'); this.leave(world, F); return '';
     },
-    given(world, F, u) {
-      const o = featPower(world, 'gleipnir'); if (!o || F.stage < FEATS.liens.need.length || !o.ids.includes(u.id)) return;
-      if ((u.rankNum || 1) < Math.max(...boundFoes(world, o).map((q) => q.rankNum || 1))) { featNews(F, 'less'); return; }
-      featDrop(world, o); F.stage++; F.free = true; featNews(F, 'free', { x: u.x });
+    act(world, F, o) {
+      const u = F.who, W = F.wolf; if (o.a === 'oath') return this.oath(world, F, o); if (!u) return FEAT_NO('Personne n\'a prêté serment');
+      if (o.a === 'go') { if (F.state !== 'free') return FEAT_NO(); if (hasStatus(u, 'rooted')) return FEAT_NO('Il est encore étourdi'); this.sent(F, 'run', FEATS.liens.dash); u.errand = { x: W.x, y: LANE_Y }; return FEAT_OK; }
+      if (o.a === 'home') { if (F.state !== 'run') return FEAT_NO(); this.leave(world, F); return FEAT_OK; }
+      if (o.a === 'hand') { const d = +o.d, H = F.hand; if (!H || F.state !== 'pledge' || !isFinite(d)) return FEAT_NO(); jawMove(H, F.jaw, d); return FEAT_OK; }
+      return FEAT_NO();
     },
-    over: (F) => (F.free ? 'won' : ''),
-  },
+    /* The house of Tyr does not fall. While he keeps his hand still, the oath-bearer hardly feels the blows ; bound, the wolf ends the fight. */
+    hurt(world, F, target) { const u = F.who; return target === world.players.right.sanctuaire || F.wolf.state === 'bound' ? 0 : target !== u ? 1 : u.bears ? 1 : FEATS.serment.guard; },
+  }),
   /* INDRA. Seven rains: he marks a creature, and his vajra falls on it. The player lifts the hill of Govardhan over it ; it stands on those who shelter beneath. */
   pluies: {
     start(world, F) { Object.assign(F, { held: 0, hill: null }); },
@@ -515,9 +584,8 @@ const FEAT_OATHS = {
 
 /* help: how much of the quest against this god is done (QUESTS), if there is one. */
 function startFeat(world, def, again, help) { const F = world.feat = { kind: def.feat, news: null }; FEAT_RULES[def.feat].start(world, F, again, help); }
-function updateFeat(world, dt) { const F = world.feat, R = FEAT_RULES[F.kind], end = R.step(world, F, dt); return end || (R.over ? R.over(F) : ''); }
+function updateFeat(world, dt) { const F = world.feat; return FEAT_RULES[F.kind].step(world, F, dt); }
 function actFeat(world, p, o) { const R = world.feat && p.side === 'left' && FEAT_RULES[world.feat.kind]; return R && R.act ? R.act(world, world.feat, o) : FEAT_NO(); }
-/* Called by the simulation: share of a blow that goes through, a creature that has just fallen, one that its owner gives up. */
+/* Called by the simulation: share of a blow that goes through, a creature that has just fallen. */
 function featHurt(world, target, attacker) { const R = FEAT_RULES[world.feat.kind]; return R.hurt ? R.hurt(world, world.feat, target, attacker) : 1; }
 function featDied(world, u) { const R = FEAT_RULES[world.feat.kind]; if (R.died) R.died(world, world.feat, u); }
-function featGiven(world, u) { const R = FEAT_RULES[world.feat.kind]; if (R.given && u.creatureId) R.given(world, world.feat, u); }

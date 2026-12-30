@@ -61,8 +61,10 @@
 /* The quests already opened: always a way back to them */
 .mfm-kept { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px calc(var(--u) * 14); } .mfm-kept > b { font: 400 max(17px, calc(var(--u) * 26))/1 var(--title); }
 .mfm .mfm-kept button { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 16px 4px 5px; border-radius: 24px; background: #EADFC8; color: #2A1018; font: 700 max(15px, calc(var(--u) * 20))/1.1 'Alegreya Sans', 'Segoe UI', 'Noto Sans SC', 'Microsoft YaHei', sans-serif; text-align: left; } .mfm-kept img { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px #D9A441; } .mfm-trials .mfm-kept small { font-size: 14px; color: #3E6B2F; font-variant-numeric: tabular-nums; }
+/* A quest in hand and others kept: no room left for the words below, which this player has read already. */
+.mfm-quest ~ .mfm-kept ~ p, .mfm-quest ~ .mfm-kept ~ small { display: none; }
 .mfm-kept button:focus-visible { outline: 3px solid #F6C453; outline-offset: 2px; } @media (hover: hover) { .mfm .mfm-kept button:hover { background: #FFF3DC; } }
-@media (max-aspect-ratio: 4/5) { .mfm-kept { padding-top: 14px; } .mfm-kept > b { width: 100%; } .is-defis .mfm-page:has(.mfm-kept) { overflow: hidden auto; } .is-defis .mfm-page:has(.mfm-kept) > * { flex: none; } }
+@media (max-aspect-ratio: 4/5) { .mfm-kept { padding-top: 14px; } .mfm-kept > b { width: 100%; } .is-defis .mfm-page:has(.mfm-kept) { overflow: hidden auto; } .is-defis .mfm-page:has(.mfm-kept) > * { flex: none; } .mfm-trials:has(.mfm-kept) { padding-top: 12px; } }
 @media (max-height: 540px) and (min-aspect-ratio: 4/5) { .mfm-kept { flex-wrap: nowrap; } .mfm-kept ~ p, .mfm-kept ~ small { display: none; } .mfm .mfm-kept button { font-size: 13.5px; padding-right: 10px; gap: 7px; } .mfm-kept img { width: 30px; height: 30px; } .mfm-kept > b { display: none; } }
 @media (max-aspect-ratio: 4/5) and (max-height: 720px) { .mfm-quest.is-temple { flex-wrap: nowrap; } .mfm-trials .mfm-quest.is-temple p { display: none; } .mfm-quest.is-temple > img { display: none; } .mfm-quest.is-temple .mfm-play { width: auto; font-size: 17px; padding: 0 12px; } }
 @media (max-aspect-ratio: 4/5) { .mtp-spots small { display: none; } }   /* the lock says it already */
