@@ -16,13 +16,13 @@ const Duel = (function () {
   const LATE = 20, BUDGET = 24;            // beyond LATE turns in hand, plays as fast as it can, BUDGET ms per image
   const SPARE = 0.03, MOST = 0.45, MEMORY = 6;   // seconds of match that must always be left in hand ; that are never worth keeping ; how long, in seconds, the line is judged on
   const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', KEY = 'mythfight_duel';
-  const text = (w) => ({ begun: tr('Cette partie a déjà commencé.'), unknown: tr('Aucune partie avec ce code.'), full: tr('Cette partie est déjà complète.'), version: tr("Vos deux jeux n'ont pas la même version. Rechargez la page tous les deux."), closed: tr("L'adversaire a fermé la partie."),
+  const text = (w) => ({ begun: tr('Cette partie a déjà commencé.'), unknown: tr('Aucune partie avec ce code.'), full: tr('Cette partie est déjà complète.'), version: tr("Vos deux jeux n'ont pas la même version."), closed: tr("L'adversaire a fermé la partie."),
     late: tr("Personne n'a rejoint la partie. Créez-en une autre."), gone: tr('Cette partie est terminée.'), line: tr('Impossible de joindre le serveur de jeu.'), deck: tr("Le deck de l'adversaire n'est pas valide."), desync: tr('Les deux parties ne correspondent plus : le duel est annulé.'), long: tr('Le duel a duré trop longtemps : il est annulé.'),
     shut: tr("Cette partie n'accepte pas de spectateurs."), crowd: tr('Trop de spectateurs regardent déjà cette partie.'), left: tr('Les joueurs ont quitté la partie.') })[w] || '';
 
   let ws = null, room = null;      // room: { code, side, token, watch: only looks on, open: watchers are let in, eyes: how many there are, peer, faces: { who → icon }, faction, ok, fog, busy }
   let match = null;                // a war (js/war.js): { war, seat } too ; { turns, next, left, acc, clock, ahead, lows, live, ready, seq, waits, away, down, ended, watch, caught: a watcher has reached the present }
-  let error = '', refused = '', typed = '', rules = '', tries = 0, retryAt = 0;
+  let error = '', refused = '', rejoin = '', typed = '', rules = '', tries = 0, retryAt = 0;
   const changed = () => MFMenu.refresh();
   /* The same two questions for a duel and for a match with several roads (js/war.js). */
   const sumNow = () => (world.war ? warSum(world.war) : worldSum(world)), carry = (e) => (world.war ? runWarOrder(world.war, e[0], e[1]) : runOrder(world, e[0], e[1])), isMe = (who) => who === (world.war ? War3D.seat() : MFUI.controlledSide);
@@ -181,6 +181,7 @@ const Duel = (function () {
   function leave(why) {
     if (why && match && (match.ended || match.verdict)) { const s = ws; ws = null; room = null; if (s) s.close(); keep(); changed(); return; }
     watch = null;   // the menu will show the cards taken, if they were not seen
+    if (why === 'version') { rejoin = (room && room.watch ? '?regarder=' : '?duel=') + (room ? room.code : typed); MFUpdate.check(changed, true); }   // which of the two games is late (js/update.js)
     const was = match, id = was && was.stake && !was.ended ? was.id : 0, token = room && room.token; tell({ t: 'quit' }); const s = ws; ws = null; room = null; match = null; keep();
     if (s && id) {   // the server still has to say what this costs
       s.onclose = null; s.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === 'end') { tellLost(settle(id, token, m)); s.close(); } }; setTimeout(settleOld, 8000);
@@ -314,7 +315,7 @@ const Duel = (function () {
     watch: () => watch, reveal: reveal, live: live, opened: () => show({ o: 1 }), drew: (i) => { look = null; show({ d: i }); }, looks: (o) => { look = o; },
     typed: (v) => { typed = v; },
     link: () => location.origin + location.pathname + '?duel=' + room.code,
-    view: () => ({ room: room, error: error, refused: refused, typed: typed, ended: match && match.ended }),
+    view: () => ({ room: room, error: error, refused: refused, rejoin: rejoin, typed: typed, ended: match && match.ended }),
     debug: () => match, cutForTest: () => { if (ws) ws.close(); },
   };
 })();

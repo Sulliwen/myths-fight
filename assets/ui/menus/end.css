@@ -49,9 +49,6 @@
 .mfm .mfe.is-epilogue { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .is-epilogue .mfe-shade { background: rgba(24, 14, 22, .5); } .mfe-missing { max-height: 100%; overflow-y: auto; font-size: max(15px, calc(var(--u) * 24)); line-height: 1.35; }
 .mfe-missing p { margin: calc(var(--u) * 12) 0; } .mfe-missing dt { font-weight: 800; } .mfe-missing dd { margin: 0 0 calc(var(--u) * 14); }
 
-/* A trial won with the help of its quest: the note of the mythologist, in place of the card (archives.css) */
-.mfe.is-noted > main { order: 2; } .mfe-note { max-height: 100%; overflow-y: auto; scrollbar-width: thin; padding: calc(var(--u) * 6); font-size: max(15px, calc(var(--u) * 24)); line-height: 1.35; transform: rotate(-1deg); animation: mfe-rise .5s .3s ease-out backwards; } .mfm .mfe-note .mar img { max-height: max(150px, calc(var(--u) * 330)); }
-
 /* One thing at a time: the cards, the verdict, the sheet, its lines, the buttons (usable at once) */
 .mfe .is-fallen { animation: mfe-fall .7s .5s cubic-bezier(.3, 0, .7, 1) backwards; } @keyframes mfe-fall { from { opacity: 0; transform: translate(-22%, -26%) rotate(-2deg); } }
 .mfe .is-winner { animation: mfe-stand .6s .15s cubic-bezier(.2, .8, .2, 1) backwards; } @keyframes mfe-stand { from { opacity: 0; transform: translateY(6%) rotate(0) scale(.94); } }
@@ -71,6 +68,5 @@
   .mfm .mfe { width: calc(100% - 32px); display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 12px; padding: 14px 0; } .mfe > main { flex: 0 1 auto; gap: 12px; }
   .mfe-cards { flex: none; align-self: center; width: calc(var(--u) * 600); height: calc(var(--u) * 740); zoom: .46; } .mfe-head { justify-content: center; gap: 12px; } .mfm .mfe-sign { width: 64px; height: 64px; } .mfe-head h1 { font-size: max(38px, calc(var(--u) * 84)); } .mfe-head h1.is-long { font-size: calc(var(--u) * 58); }
   .mfe-taken { flex-direction: column; align-items: stretch; gap: 10px; } .mfe-sheet { padding: 14px 16px 8px; } .mfe-row { gap: 11px; min-height: 48px; padding: 6px 0; } .mfe-row.is-gold { margin: 0 -8px; padding-inline: 8px; } .mfe-faces i:nth-child(n + 4) { display: none; } .mfe-acts { gap: 9px; } .mfm .mfe-acts button { min-height: 48px; } .mfm .mfe-acts .mfm-play { flex-basis: 100%; } .mfe-facts .mf-paint { width: 20px; height: 20px; } .mfe-facts dd { font-size: 18px; } .mfe-facts > div { column-gap: 5px; } .mfe .is-winner small { display: none; } .mfe .mfd-lost { --h: 158px; } .mfe-backs { width: 84px; }
-  .mfm .mfe.is-noted { justify-content: flex-start; overflow-y: auto; } .is-noted > main, .is-noted > .mfe-note { flex: none; max-height: none; } .mfe.is-noted > main { order: 0; } .mfe-note { transform: none; padding: 0; } .is-noted .mfe-sheet { overflow: visible; }
   .mfm .mfe.is-epilogue { justify-content: flex-start; overflow-y: auto; } .is-epilogue > main, .is-epilogue > .mfe-missing { flex: none; max-height: none; } .is-epilogue .mfe-sheet { overflow: visible; }
 }

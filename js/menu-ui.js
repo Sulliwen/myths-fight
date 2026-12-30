@@ -245,13 +245,29 @@ const MFMenu = (function () {
 
   let warKind = '';   // the mode of the game about to be created: a duel, or one of WarUI.KINDS
   const kindPick = () => (typeof WarUI === 'undefined' || !WarUI.READY.length ? '' : `<div class="mfm-seg mfm-kinds" role="group" aria-label="${esc(tr('Mode'))}">${[['', '1 v 1', () => tr('Duel')]].concat(WarUI.KINDS.filter((k) => WarUI.READY.includes(k[0]))).map(([id, label, name]) => `<button type="button" data-act="war-kind" data-id="${id}" aria-pressed="${id === warKind}" title="${esc(name())}">${esc(label)}</button>`).join('')}</div>`);
+  /* --- Version of the game (js/update.js) --- */
+  const updateButton = () => `<button type="button" class="mfm-second" data-act="update"${MFUpdate.going() ? ' disabled' : ''}>${esc(MFUpdate.going() ? tr('Mise à jour…') : tr('Mettre à jour'))}</button>`;
+  /* At the top of the Options. Not updated while a game is paused, it would be lost. */
+  function versionRow() {
+    const s = MFUpdate.state(), paused = ui.optionsFrom === 'pause', busy = !s || s === 'asking';
+    const said = busy ? tr('Vérification…') : s === 'same' ? tr('Le jeu est à jour.') : s === 'unknown' ? tr('Impossible de vérifier la version publiée.') : fill(tr('Nouvelle version : {0}'), MFUpdate.live()) + (paused ? '. ' + tr('Mettez à jour depuis le menu, après la partie.') : '');
+    return `<div class="is-version"><span>${esc(tr('Version'))} <b>${esc(MFUpdate.mine())}</b><small role="status">${esc(said)}</small></span>${paused ? '' : busy || s === 'same' ? `<button type="button" class="mfm-link" data-act="update-check"${busy ? ' disabled' : ''}>${esc(tr('Vérifier'))}</button>` : updateButton()}</div>`;
+  }
+  /* Only this row changes: the rest of the page may be under the player's hand. */
+  function showVersion() { const r = stage.querySelector('.is-version'); if (!r) return; const had = r.contains(document.activeElement); r.outerHTML = versionRow(); const b = had && stage.querySelector('.is-version button'); if (b) b.focus({ preventScroll: true }); }
+  /* Under « Vos deux jeux n'ont pas la même version »: which one is late, and what to do about it. */
+  function versionNews() {
+    const s = MFUpdate.state(), mine = fill(tr('Votre version : {0}'), MFUpdate.mine());
+    if (s === 'same') return `<small>${esc(mine)}</small><small>${esc(tr("Votre jeu est à jour : c'est à l'autre joueur de mettre le sien à jour, dans ses Options, puis de créer une nouvelle partie."))}</small>`;
+    return `<small>${esc(mine)}</small><small>${esc(s === 'newer' ? fill(tr('Nouvelle version : {0}'), MFUpdate.live()) : s === 'unknown' ? tr('Impossible de vérifier la version publiée.') : tr('Vérification…'))}</small>${s === 'asking' ? '' : updateButton()}`;
+  }
   /* --- Online duel (js3d/duel.js): a room and its code, then a pantheon each --- */
   function multi() {
     const v = Duel.view(), r = v.room, bg = `<div class="mfm-bg">${Object.keys(SKY_ART).map((id) => `<img class="${id === (r ? r.faction : 'olympe') ? 'is-on' : ''}" src="${ART + SKY_ART[id]}" alt="" draggable="false">`).join('')}</div><div class="mfm-fade"></div>`, title = head(tr('Multijoueur'));
     if (r && r.watch) return bg + `<div class="mfm-page">${title}<main class="mfm-lobby is-watch"><section class="mfm-panel"><h2>${EYE}${esc(tr('Vous regardez'))}</h2><p role="status">${esc(r.side ? tr('Les joueurs se préparent. La partie s’affichera dès qu’elle commence.') : tr('Connexion…'))}</p><button type="button" class="mfm-second" data-act="duel-stop">${esc(tr('Arrêter de regarder'))}</button></section></main></div>`;
     if (!r || !r.side) return bg + `<div class="mfm-page">${title}<main class="mfm-lobby">${FriendsUI.lobby()}<section class="mfm-panel"><h2>${esc(tr('Créer une partie'))}</h2>${kindPick()}<p>${esc(warKind ? tr('Vous recevez un code de 5 lettres à envoyer à vos amis. L’IA tient les places vides.') : tr('Vous recevez un code de 5 lettres à envoyer à votre adversaire.'))}</p><button type="button" class="mfm-play" data-act="duel-host"${r ? ' disabled' : ''}>${esc(tr('Créer'))}</button></section>`
       + `<section class="mfm-panel"><h2>${esc(tr('Rejoindre une partie'))}</h2><p>${esc(tr("Entrez le code reçu, ou ouvrez le lien de l'invitation."))}</p><div><input type="text" data-act="duel-code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="${esc(tr('Code de la partie'))}" placeholder="ABCDE" value="${esc(v.typed)}"><button type="button" class="mfm-play" data-act="duel-join"${r ? ' disabled' : ''}>${esc(tr('Rejoindre'))}</button></div><button type="button" class="mfm-second mfm-watch" data-act="duel-watch"${r ? ' disabled' : ''}>${EYE}${esc(tr('Regarder sans jouer'))}</button></section>`
-      + `<p class="mfm-news" role="status">${esc(r ? tr('Connexion…') : v.error)}${!r && (v.refused === 'begun' || v.refused === 'full') ? ' ' + esc(tr('Vous pouvez la regarder.')) : ''}</p></main></div>`;
+      + `<p class="mfm-news" role="status">${esc(r ? tr('Connexion…') : v.error)}${!r && (v.refused === 'begun' || v.refused === 'full') ? ' ' + esc(tr('Vous pouvez la regarder.')) : ''}${!r && v.refused === 'version' ? versionNews() : ''}</p></main></div>`;
     if (r.war) { const own = unarmed() ? FACTION_MENU_IDS.filter((id) => CARD_DECKS[id]) : MFCollection.skies(); return r.table ? WarUI.lobby(r, bg, title, own.filter((id) => GOD_ART[id]), (id) => img(PORTRAIT[id])) : bg + title; }
     const foe = r.peer, lent = unarmed(), skies = (lent ? FACTION_MENU_IDS.filter((id) => CARD_DECKS[id]) : MFCollection.skies()).filter((id) => GOD_ART[id]), host = r.side === 'left';
     const state = !foe ? tr('En attente d\'un adversaire…') : !foe.on ? tr('Adversaire déconnecté') : foe.ok ? tr('Prêt') : tr('Choisit son peuple…');
@@ -276,7 +292,7 @@ const MFMenu = (function () {
     const renderer = ui.optionsFrom === 'pause' ? '' : seg('renderer', tr('Rendu'), [['3d', '3D'], ['2d', '2D']]);
     // The pointer over the battlefield: its drawing is the label, and it can be tried on its own button.
     const cursor = typeof MFCursors === 'undefined' ? '' : `<div class="mfm-row is-cursor"><span>${esc(tr('Curseur'))}</span><div class="mfm-seg" role="group" aria-label="${esc(tr('Curseur'))}">${MFCursors.list().map((c) => `<button type="button" data-act="set" data-id="cursor" data-value="${c.id}" aria-label="${esc(c.name)}" title="${esc(c.name)}" style="cursor:${esc(MFCursors.css(c.id))}">${c.icon}</button>`).join('')}</div></div>`;
-    return `<div class="mfm-bg">${img('bg-options.jpg')}</div><div class="mfm-page">${head(tr('Options'), ui.optionsFrom !== 'pause')}<main class="mfm-panels"><div class="mfm-panel">`
+    return `<div class="mfm-bg">${img('bg-options.jpg')}</div><div class="mfm-page">${head(tr('Options'), ui.optionsFrom !== 'pause')}${versionRow()}<main class="mfm-panels"><div class="mfm-panel">`
       + `<section><h2>${paintIcon('panel')}${esc(tr('Interface'))}</h2>${game ? seg('hudStyle', tr('En jeu'), [['cartes', tr('Cartes')], ['bandeau', tr('Bandeau')]]) : ''}${renderer}${cursor}${toggle('showHealthBars', tr('Barres de vie'))}</section>`
       + (game ? `<section><h2>${paintIcon('graphics')}${esc(tr('Graphismes'))}</h2>${seg('graphics', tr('Qualité'), [['legere', tr('Légère')], ['moyenne', tr('Moyenne')], ['haute', tr('Haute')]])}`
         + seg('resolution', tr('Netteté'), [['reduite', tr('Réduite')], ['pleine', tr('Pleine')]]) + seg('shadows', tr('Ombres'), [['sans', tr('Sans')], ['simples', tr('Simples')], ['nettes', tr('Nettes')]]) + seg('decor', tr('Décor'), [['leger', tr('Léger')], ['complet', tr('Complet')]]) + '</section>' : '')
@@ -589,7 +605,9 @@ const MFMenu = (function () {
     else if (name.startsWith('tk-')) TalksUI.act(name, id);   // js3d/talks-ui.js
     else if (name.startsWith('fr-')) { if (name === 'fr-open') { FriendsUI.open(ui.mode); ui.mode = 'amis'; } else FriendsUI.act(name, id, ui.mode === 'multi' ? warKind : ''); }
     else if (name.startsWith('acc-')) AccountUI.act(name, id, el);
-    else if (name === 'options') { ui.optionsFrom = ui.mode === 'pause' ? 'pause' : 'menu'; ui.mode = 'options'; }
+    else if (name === 'options') { ui.optionsFrom = ui.mode === 'pause' ? 'pause' : 'menu'; ui.mode = 'options'; MFUpdate.check(showVersion); }
+    else if (name === 'update-check') { MFUpdate.check(showVersion, true); showVersion(); }
+    else if (name === 'update') { MFUpdate.go(ui.mode === 'multi' ? Duel.view().rejoin : ''); built = ''; }   // from a refused game: back to it, with the new version
     else if (name === 'mode') {
       if (!MFProgress.unlocked(id)) return; if (game) AccountUI.explained(id);
       if (id === 'defi') { if (game) ui.mode = 'defis'; else window.MF_toggleRenderer(); }   // 3D only, as the introduction

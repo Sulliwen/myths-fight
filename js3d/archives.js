@@ -31,7 +31,6 @@ const Archives = (() => {
     chat: [() => tr('Freyja sur son char, tiré par deux chats.'), () => tr('Dessin de Ludwig Pietsch, 1865.')],
     riens: [() => tr('Fenrir lié. Un fleuve coule de sa gueule.'), () => tr('Manuscrit islandais AM 738 4to, vers 1680.')],
     gage: [() => tr('Fenrir referme sa gueule sur la main de Týr.'), () => tr('Manuscrit islandais SÁM 66, peint par Jakob Sigurðsson, 1765-1766.')],
-    rame: [() => tr('Tirésias parle à Ulysse, au pays des morts.'), () => tr('Johann Heinrich Füssli, vers 1780 à 1785.')],
     pomme: [() => tr('Éris, avec ses ailes. Son nom est écrit à côté d\'elle.'), () => tr('Coupe attique, vers 575 à 525 avant notre ère. Musée de Berlin.')],
     banquet: [() => tr('Les noces de Thétis et de Pélée : il la conduit par la main.'), () => tr('Boîte du Peintre du Mariage, Athènes, vers 470 à 460 avant notre ère. Musée du Louvre.')],
     treve: [() => tr('Un guerrier tend sa coupe. On y verse le vin de l\'offrande.'), () => tr('Vase attribué au Peintre d\'Altamura, vers 470 avant notre ère. Metropolitan Museum.')],

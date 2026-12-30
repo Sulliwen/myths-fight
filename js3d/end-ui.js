@@ -8,11 +8,6 @@
 const EndUI = (function () {
   const esc = (s) => MFMenu.esc(s), fill = (s, ...v) => MFMenu.fill(s, ...v), K = () => MFMenu.kit, number = (n) => n.toLocaleString(MFI18N.getLang());
   const NUMERALS = ['–', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
-  /* The note of the mythologist (js3d/archives.js) for the trials whose quest has no lesson: once the god is beaten with its help. Sources: docs/20. */
-  const SHEET = {
-    rame: () => tr('Dans l\'Odyssée, le devin Tirésias annonce à Ulysse un dernier voyage : marcher, une rame sur l\'épaule, jusqu\'à des gens qui ne connaissent pas la mer. Quand un passant prendra la rame pour une pelle à grain, Ulysse la plantera en terre et offrira un sacrifice à Poséidon. Homère ne raconte pas ce voyage.'),
-  };
-  const noted = (T, won) => { const id = Object.keys(SHEET).find((k) => QUESTS[k].trial === T.def.id); return won && id && MFQuests.count(id) ? `<div class="mfe-note" tabindex="0">${Archives.sheet(T.sky, id, SHEET[id]())}</div>` : ''; };
   let told = null;   // the game whose sheet has been unrolled: drawn again (answer of the opponent, back from the loot), it is there at once
 
   /* One line of the sheet: { icon (painted icon) or level (number in a laurel), title, note, more: [stronger notes], value, bar: { from, to } in %, faces: [pictures], backs: number of cards, look: 'is-gold' | 'is-quiet', status } */
@@ -77,11 +72,11 @@ const EndUI = (function () {
   }
   /* A trial of the gods (docs/20). Won: the power itself comes on the next page (reward). */
   function trial(w, me) {
-    const T = w.trial, pw = FACTIONS[T.sky].powers[T.def.power], won = w.winner === me.side, note = noted(T, won), god = Trials3D.godOf(T.def.id), all = MFCollection.gods();
+    const T = w.trial, pw = FACTIONS[T.sky].powers[T.def.power], won = w.winner === me.side, god = Trials3D.godOf(T.def.id), all = MFCollection.gods();
     const line = won ? fill(tr('{0} reconnaît votre valeur.'), god) : T.fallen ? (T.def.feat ? Feats3D.lost() : Pails3D.lost()) : tr('Votre Sanctuaire est tombé.');
     const rows = [won && T.first && MFProgress.ended() && all.won === all.all ? { icon: 'gate', look: 'is-gold', title: tr('Tous les dieux sont vaincus ! Les fiches complètes des créatures et des pouvoirs vous sont ouvertes.') } : null, quest(w), ProfileUI.gain(w.xp), embers(0, w.xp), ...LineageUI.gained(w),
       won ? null : w.watched ? { icon: 'fog', look: 'is-watched', title: tr("Quelqu'un a suivi le combat.") } : { icon: 'lesson', look: 'is-quiet', note: tr("Rien n'est perdu : une épreuve se rejoue autant de fois que vous voulez.") }];
-    return page({ of: w, sky: T.sky, won: won, cls: note ? 'is-noted' : 'is-alone', aside: note, cards: note ? '' : stands(K().img('../cards/pouvoir-' + pw.id + '.jpg'), god, pw.nom), head: verdict(won, won ? tr('Épreuve gagnée') : tr('Épreuve perdue'), line),
+    return page({ of: w, sky: T.sky, won: won, cls: 'is-alone', cards: stands(K().img('../cards/pouvoir-' + pw.id + '.jpg'), god, pw.nom), head: verdict(won, won ? tr('Épreuve gagnée') : tr('Épreuve perdue'), line),
       sheet: sheet({ facts: [time(T.t), ...fight(w, me).slice(1, 3).filter(([, n]) => n !== '0')], rows: rows }),
       acts: won || w.watched ? button('mode', won && T.first ? tr('Recevoir son pouvoir') : tr('Continuer'), true, '', 'defi') : button('restart', tr('Recommencer'), true, 'duel') + button('mode', tr('Défi des dieux'), false, 'powers', 'defi') });
   }
