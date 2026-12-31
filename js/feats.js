@@ -87,7 +87,7 @@ const FEAT_RULES = {
    * F.sneeze: the one that comes: t, all, stop: how far it goes, 1 for a real one ; F.up: s the Aegis stays raised ; F.rest: s before it can be raised again ; F.fakes: sneezes that come to nothing before the next real one ; F.cheat: he has just sneezed for good. */
   renvoi: {
     start(world, F, again, help) {
-      const K = FEATS.renvoi, n = again ? K.pieces : help || 0; Object.assign(F, { help: n, aegis: n >= K.pieces, back: 0, missed: 0, next: K.first, sneeze: null, fakes: 0, up: 0, rest: 0, cheat: false, seeks: false }); world.players.left.gold += K.gold * n;
+      const K = FEATS.renvoi, n = again ? K.pieces : help || 0; Object.assign(F, { help: n, aegis: n >= K.pieces, back: 0, struck: false, next: K.first, sneeze: null, fakes: 0, up: 0, rest: 0, cheat: false, seeks: false }); world.players.left.gold += K.gold * n;
     },
     /* How far the light has closed on the Sanctuary, 0 to 1. */
     near: (F) => (F.sneeze ? Math.min(F.sneeze.stop, F.sneeze.t / F.sneeze.all) : 0),
@@ -105,7 +105,7 @@ const FEAT_RULES = {
       if (S.stop < 1) { F.fakes--; F.next = r(K.gap); featNews(F, 'passed', { early: F.rest > 0 }); return ''; }
       world.trial.casts++; F.fakes = -1; F.next = K.calm;
       if (F.up > 0) { F.back++; featNews(F, 'back', { n: F.back }); return F.back >= K.want ? 'won' : ''; }
-      const s = world.players.left.sanctuaire; F.missed++; damage(world, s, s.maxHp * K.burn, 'divine'); featNews(F, 'hit'); return '';
+      F.struck = true; world.players.left.sanctuaire.hp = 0; featNews(F, 'hit'); return 'lost';   // one bolt on the Sanctuary, and it is over (the designer's choice)
     },
     act(world, F, o) { if (o.a !== 'raise' || !F.aegis || F.rest > 0) return FEAT_NO(); const K = FEATS.renvoi; F.up = K.up; F.rest = K.rest; featNews(F, 'raised'); return FEAT_OK; },
     /* The house of Zeus does not fall to spears. */

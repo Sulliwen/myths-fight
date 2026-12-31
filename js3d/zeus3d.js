@@ -48,7 +48,7 @@ const Zeus3D = (function () {
   ], BURST = 4.2, STOP = 6.6, OUT = 9.2, WARN = 32.6, JUMP = 33.2, FLY = 35.6, DONE = 45.2;
 
   /* --- The little window where they speak: a living face, a name, a line --- */
-  let el = null, pic = null, who = null, text = null, bars = null, skip = null, queue = [], now = null, news = 0, told = -1, opened = false, clock = 0, seen = { passed: 0, hit: 0, early: 0 };
+  let el = null, pic = null, who = null, text = null, bars = null, skip = null, queue = [], now = null, news = 0, told = -1, opened = false, clock = 0, seen = { passed: 0, early: 0 };
   function init() {
     el = document.createElement('div'); el.className = 'mft-gods'; el.hidden = true; el.setAttribute('aria-live', 'polite'); el.innerHTML = '<canvas width="128" height="128" aria-hidden="true"></canvas><p><b></b><span></span></p>'; pic = el.firstChild; who = el.querySelector('b'); text = el.querySelector('span');
     bars = document.createElement('div'); bars.className = 'mft-film'; bars.hidden = true; bars.innerHTML = '<i></i><i></i>'; skip = document.createElement('button'); skip.type = 'button'; skip.className = 'mft-skip'; skip.addEventListener('click', () => { if (show) show.t = 1e9; }); bars.appendChild(skip); document.body.appendChild(bars); document.body.appendChild(el);
@@ -87,7 +87,7 @@ const Zeus3D = (function () {
   function bust() { const g = new THREE.Group(), o = tub.getObjectByName('archimede').clone(true); o.position.set(0, 0, 0); g.add(o); return g; }
 
   /* --- During the fight --- */
-  let flash = null;   // the last bolt: { t, n: 0 for one that hits the player's Sanctuary, else which of the four }
+  let flash = null;   // the last bolt: { t, n: which of the four } ; the one that hits the player's Sanctuary has its own scene, STRIKE
   function follow(F, dt) {
     load(); clock += dt; if (F.news && F.news.n !== news) { news = F.news.n; heard(F, F.news); }
     if (F.aegis) { if (!opened) { opened = true; say(OPEN); } } else TABLE.forEach((l, i) => { if (i > told && world.trial.t >= l[0]) { told = i; say(l.slice(1)); } });
@@ -98,7 +98,6 @@ const Zeus3D = (function () {
   const turn = (l, k) => l[seen[k]++ % l.length];
   function heard(F, e) {
     if (e.k === 'passed') say([[Z, e.early ? 'soupcon' : 'gene', e.early ? turn(EARLY, 'early') : turn(PASSED, 'passed')]], true);
-    if (e.k === 'hit') { flash = { t: 0, n: 0 }; boom(1); say([[Z, 'rire', turn(HIT, 'hit')]], true); }
     if (e.k === 'back') { flash = { t: 0, n: e.n }; boom(0.8); Sound.quest('egide'); if (AWAY[e.n - 1]) say(AWAY[e.n - 1], true); }
     if (e.k === 'raised') Sound.quest('souffle');
   }
@@ -115,7 +114,7 @@ const Zeus3D = (function () {
       if (up) { P.ring(h.x, h.z, 5.2, 0.25, '#ffe08a', 0.9); P.lamp(h.x + 2, 8, h.z + 3, '#ffe08a', 1.1, 14); }
       if (S) { const k = FEAT_RULES.renvoi.near(F), hot = k >= K.ready, R = 5 + 11 * (1 - k); P.ring(h.x, h.z, 5, 0.12, '#fff3c0', 0.6); P.ring(h.x, h.z, R, 0.22 + 0.3 * k, hot ? '#ffd23a' : '#b9a8ff', 0.95); P.disc(h.x, h.z, R, hot ? '#ffd23a' : '#8a7ad0', 0.10 + 0.16 * k, 'add'); P.lamp(h.x, 9, h.z + 4, '#d9ccff', k, 18); }
     }
-    if (flash) { const f = flash, k = cl(1 - f.t / 0.55), at = [h.x + 2.2, 7, h.z + 1.2]; if (k > 0) { bolt(P, [h.x + 7, 26, h.z - 9], f.n ? at : [h.x, 3, h.z], k); if (f.n) bolt(P, at, TO[f.n](h, his()), k); } const e = f.n ? at : [h.x, 1.2, h.z]; P.sparks(e[0], e[1], e[2], 18, f.t, 0.9, 7, '#ffe08a', 7, 9, 0.2); if (!f.n) P.ring(h.x, h.z, 3 + 7 * cl(f.t / 0.8), 0.4, '#ffb24a', 1 - cl(f.t / 0.8)); }
+    if (flash) { const f = flash, k = cl(1 - f.t / 0.55), at = [h.x + 2.2, 7, h.z + 1.2]; if (k > 0) { bolt(P, [h.x + 7, 26, h.z - 9], at, k); bolt(P, at, TO[f.n](h, his()), k); } P.sparks(at[0], at[1], at[2], 18, f.t, 0.9, 7, '#ffe08a', 7, 9, 0.2); }
   }
 
   /* --- The statue on the roof of his Sanctuary, seen from below while the storm gathers, until the bolt strikes it: how the last scene opens, whoever plays it. t < 0 before the bolt. --- */
@@ -159,16 +158,18 @@ const Zeus3D = (function () {
   const fall = (P, a, b, k) => { let p = a; for (let i = 1; i <= 16; i++) { const q = i / 16, j = i < 16 ? 1.9 * (1 - q) + 0.12 : 0, w = (0.02 + 0.2 * Math.pow(1 - q, 0.8)) * k, s = Math.floor(P.T * 20) * 17 + i + Math.round(b[0] * 7), n = a.map((v, d) => v + (b[d] - v) * Math.pow(q, 0.75) + (P.rnd(s + d * 31) - 0.5) * j); P.seg(...p, ...n, w * 2.6, '#ffc93a', 0.45 * k, 'add'); P.seg(...p, ...n, w, '#fffbe6', 1, 'glow'); p = n; } };
   /* A bolt a hand long: the same thread, much finer. */
   const spark = (P, a, b, k) => { let p = a; for (let i = 1; i <= 9; i++) { const q = i / 9, j = i < 9 ? 0.15 : 0, s = Math.floor(P.T * 22) * 11 + i + Math.round(a[2] * 50), n = a.map((v, d) => v + (b[d] - v) * q + (P.rnd(s + d * 5) - 0.5) * j); P.seg(...p, ...n, 0.030 * k + 0.004, '#ffd860', 0.55, 'add'); P.seg(...p, ...n, 0.008 * k + 0.0015, '#fffbe6', 1, 'glow'); p = n; } };
-  /* --- The two scenes that end the trial: black bands, the camera, and no interface --- */
+  /* With the Aegis, a bolt that was not turned away: the same fall as when he cheats, without the sneeze, which has just been played. */
+  const STRIKE = [[SNEEZE, Z, 'colere', () => tr('ATCHOUM !')], [SNEEZE + 1.7, Z, 'rire', () => HIT[Math.floor(Math.random() * HIT.length)]()]];
+  /* --- The scenes that end the trial: black bands, the camera, and no interface --- */
   let show = null, hush = [];   // hush: what stops the musics of the scene, if it is skipped
-  function begin(won) { Sound.bring(WIND); show = { won: won, t: won ? -INTRO : 0, line: 0, cue: 0, was: [panX, panZ, zoom, camYaw, camPitch] }; queue = []; now = null; flash = null; bars.hidden = false; bars.classList.toggle('is-bare', !won); document.body.classList.toggle('is-bare', !won); skip.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5l8 7-8 7zM12 5l8 7-8 7z" fill="currentColor"/></svg>'; skip.title = tr('Passer la scène'); skip.setAttribute('aria-label', skip.title); document.body.classList.add('is-cine'); Sound.still(true); }
+  function begin(won) { Sound.bring(WIND); show = { won: won, t: won ? -INTRO : world.feat.struck ? SNEEZE : 0, line: 0, cue: 0, was: [panX, panZ, zoom, camYaw, camPitch] }; queue = []; now = null; flash = null; bars.hidden = false; bars.classList.toggle('is-bare', !won); document.body.classList.toggle('is-bare', !won); skip.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5l8 7-8 7zM12 5l8 7-8 7z" fill="currentColor"/></svg>'; skip.title = tr('Passer la scène'); skip.setAttribute('aria-label', skip.title); document.body.classList.add('is-cine'); Sound.still(true); }
   function end() { hush.forEach((h) => h()); hush = []; dusk(0); flood(0); filmCam = null; roof = null; if (vault) vault.visible = false; [panX, panZ, zoom, camYaw, camPitch] = show.was; fitCamera(); const s = sanc3.left; if (s) s.group.visible = true; if (set && set.parent) set.parent.remove(set); if (film()) film().drop(); show = null; now = null; queue = []; el.hidden = bars.hidden = true; document.body.classList.remove('is-cine', 'is-bare'); Sound.still(false); }
   /* Sounds of each scene: [when, step of QUEST_SFX, gain, rate, and for a music { rise }: see Sound.quest], or 'foudre': the thunder of his own power, or 'ecroule': his Sanctuary comes down. */
   const CUES = { cheat: [[SNEEZE, 'foudre']], bath: [[BURST, 'foudre', 0.7], [BURST + 0.1, 'water', 1], [STOP - 0.9, 'creak', 1], [STOP, 'plant', 0.9], [OUT, 'water', 0.9], [WARN, 'foudre', 1], [JUMP + 0.5, 'water', 1], [FLY, 'souffle', 5], [FLY + 0.6, 'etoile', 1]] };
   /* At each image once the game is over ; true while it plays: the last screen waits. */
   function finale(dt) {
-    const F = world && world.trial && world.feat; if (!F || F.kind !== 'renvoi' || F.shown) return false; const won = world.winner === 'left'; if (!won && !F.cheat) return false;
-    if (!show) begin(won); dt = Math.min(dt, 0.1); show.t += dt; const G = film(), L = won ? OPENING.concat(G ? G.LINES : BATH) : CHEAT, last = won ? (G ? G.DONE : DONE) : CHEATED, cues = won ? RUMBLE.concat(G ? G.CUES : CUES.bath) : CUES.cheat, t = show.t; if (t >= last) { F.shown = true; end(); return false; }
+    const F = world && world.trial && world.feat; if (!F || F.kind !== 'renvoi' || F.shown) return false; const won = world.winner === 'left'; if (!won && !F.cheat && !F.struck) return false;
+    if (!show) begin(won); dt = Math.min(dt, 0.1); show.t += dt; const G = film(), L = won ? OPENING.concat(G ? G.LINES : BATH) : F.struck ? STRIKE : CHEAT, last = won ? (G ? G.DONE : DONE) : F.struck ? SNEEZE + 5.4 : CHEATED, cues = won ? RUMBLE.concat(G ? G.CUES : CUES.bath) : CUES.cheat, t = show.t; if (t >= last) { F.shown = true; end(); return false; }
     while (show.cue < cues.length && t >= cues[show.cue][0]) { const c = cues[show.cue++]; if (c[1] === 'foudre') boom(1.1); else if (c[1] === 'ecroule') Sound.sanctuaryDestroy(world.players.right.sanctuaire); else Sound.quest(c[1], c[4] ? (h) => hush.push(h) : false, c[2], 0, c[3], c[4]); }
     while (show.line < L.length && t >= L[show.line][0]) { const l = L[show.line++], next = L[show.line] ? L[show.line][0] : last; now = { w: l[1], m: l[2], s: l[3](), t: 0, left: l[4] || Math.max(1, next - l[0]) }; queue = []; }
     speak(dt); camera3(t, won); return true;
@@ -236,6 +237,6 @@ const Zeus3D = (function () {
   return {
     init: init, draw: draw, finale: finale, portrait: portrait, playing: () => !!show, time: () => (show ? show.t : null), SIGN: SIGN,
     sync: function (dt) { const F = mine(); if (show) return; if (!F || MFUI.mode !== 'play') { if (!el.hidden) el.hidden = true; return; } if (world.state !== 'over') follow(F, dt || 0); },
-    reset: function () { if (show) end(); queue = []; now = null; news = 0; told = -1; opened = false; flash = null; clock = 0; seen = { passed: 0, hit: 0, early: 0 }; if (el) el.hidden = true; },
+    reset: function () { if (show) end(); queue = []; now = null; news = 0; told = -1; opened = false; flash = null; clock = 0; seen = { passed: 0, early: 0 }; if (el) el.hidden = true; },
   };
 })();
