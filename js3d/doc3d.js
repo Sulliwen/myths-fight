@@ -8,17 +8,17 @@ const Doc3D = (function () {
   const PI = Math.PI, sin = Math.sin, cos = Math.cos, cl = (v) => Math.max(0, Math.min(1, v)), ease = (x) => { x = cl(x); return x * x * (3 - 2 * x); }, part = (t, a, b) => cl((t - a) / (b - a));
   const Z = 'zeus', D = 'doc', FILE = 'assets/models/olympe/decor/doc.glb';
   /* s from the bolt on the golden statue: the car comes out, stops, its door opens, he is out ; the bolt beside him, he jumps back in, the door shuts, the wheels fold, it takes off, and it is gone in a flash. */
-  const BURST = 5.2, STOP = 7.8, OPEN = 9.6, OUT = 10.35, LEAVE = 1.85, WARN = 29.2, JUMP = 29.7, SHUT = 30.6, SONG = 32.2, FACE = SONG + 1, FOLD = SONG + 8.3, FLY = SONG + 9.4, DASH = FLY + 1.7, GONE = DASH + 0.62, DONE = SONG + 16.2;   // SONG: the music of the departure, sixteen seconds ; the designer set his three lines on it, at 1.4, 4 and 6.5
+  const BURST = 5.2, STOP = 7.8, OPEN = 9.6, OUT = 10.35, LEAVE = 1.85, WARN = 29.2, JUMP = 29.7, SHUT = 30.6, SONG = 32.2, FACE = SONG + 1, FOLD = SONG + 8.3, FLY = SONG + 9.4, DASH = FLY + 1.7, GONE = DASH + 0.62, RUIN = GONE + 0.9, DONE = SONG + 17.6;   // SONG: the music of the departure, sixteen seconds ; the designer set his three lines on it, at 1.4, 4 and 6.5 ; RUIN: the first tremor of the Sanctuary he came out of
   /* when, who, mood of the face, text, how long it stays (until the next one if nothing is said), then, for Doc, how long he takes for a syllable */
-  const LINES = [
-    [8.4, Z, 'ahuri', () => tr('Qu\'est-ce que…')], [12.2, D, '', () => tr('2,22 gigowatts ! 2,22 gigowatts ! Mon Dieu !')], [15.8, Z, 'colere', () => tr('Mortel ! Comment osez-vous interrompre mon défi !')],
+  const LINES = [   // he talks to himself as he gets out, and sees neither the place nor the god (the designer's choice)
+    [8.4, Z, 'ahuri', () => tr('Qu\'est-ce que…')], [OUT, D, '', () => tr('2,22 gigowatts !'), 0, 0.25], [12.3, D, '', () => tr('2,22 gigowatts ! Mon Dieu !'), 0, 0.23], [15.8, Z, 'colere', () => tr('Mortel ! Comment osez-vous interrompre mon défi !')],
     [18.8, D, '', () => tr('Nom de Zeus ! La Grèce antique !')], [21.4, D, '', () => tr('J\'avais pourtant paramétré le 5 novembre 1955 !')],
     [24.2, Z, 'colere', () => tr('« Nom de Zeus » ?! Mais c\'est MOI, Zeus ! Insolent !')], [27.0, Z, 'colere', () => tr('Partez, mortel, avant que je… ah… aah…')], [WARN, Z, 'colere', () => tr('ATCHOUM !'), 1.5], [WARN + 1.65, Z, 'colere', () => tr('Et quittez cette route !'), 2.15],   // his last word is "route", and it is over just before we see Doc, who takes it up
     [SONG + 1.4, D, '', () => tr('La route ?'), 2.6, 0.27], [SONG + 4, D, '', () => tr('Là où on va, on n\'a pas besoin…'), 2.5, 0.2], [SONG + 6.5, D, '', () => tr('… de route.'), 1.8, 0.3],
   ];
   /* when, step of QUEST_SFX, gain, rate, { rise } for a music: the one of the departure swells for two seconds (the designer's choice) ; 'foudre': his thunder. The banks do_* are generated for this scene alone (Sound.bring) ; the tune of mystery, ours, comes with the statue (js3d/zeus3d.js). */
   const SOUNDS = { do_lueurs: 0.6, do_arrivee: 0.95, do_derape: 0.8, do_fume: 0.45, do_porte: 0.7, do_claque: 0.8, do_moteur: 0.75, do_roues: 0.7, do_envol: 0.85, do_saut: 0.85 }, OWN = { depart: 0.9 };   // OWN: a file the designer may add himself, assets/audio/sfx/depart.ogg ; without it the scene plays all the same, with no music there
-  const CUES = [[BURST - 3.4, 'do_lueurs', 0.45], [BURST - 0.3, 'do_arrivee', 1], [STOP - 1.95, 'do_derape', 1], [STOP + 0.2, 'do_fume', 1], [OPEN, 'do_porte', 1], [WARN, 'foudre'], [SHUT + 0.3, 'do_claque', 1], [SHUT + 0.6, 'do_moteur', 0.8], [SONG, 'depart', 1, 1, { rise: 2 }], [FOLD, 'do_roues', 1], [DASH - 2.45, 'do_envol', 1], [GONE - 0.75, 'do_saut', 1]];
+  const CUES = [[BURST - 3.4, 'do_lueurs', 0.45], [BURST - 0.3, 'do_arrivee', 1], [STOP - 1.95, 'do_derape', 1], [STOP + 0.2, 'do_fume', 1], [OPEN, 'do_porte', 1], [WARN, 'foudre'], [SHUT + 0.3, 'do_claque', 1], [SHUT + 0.6, 'do_moteur', 0.8], [SONG, 'depart', 1, 1, { rise: 2 }], [FOLD, 'do_roues', 1], [DASH - 2.45, 'do_envol', 1], [GONE - 0.75, 'do_saut', 1], [RUIN + 0.3, 'ecroule']];
 
   let car = null, parts = null, asked = false, face = null;
   const NODES = ['voiture', 'porte_g', 'porte_d', 'roue_avg', 'roue_avd', 'roue_arg', 'roue_ard', 'doc', 'doc_tete', 'doc_bras_g', 'doc_bras_d', 'doc_avant_g', 'doc_avant_d', 'doc_jambe_g', 'doc_jambe_d',
@@ -36,8 +36,8 @@ const Doc3D = (function () {
    * bz lean back (+) or forward (-), by turn of the chest, hy hz head, gx gy gz and dx dy dz where the fingers of each hand are, from the middle of his waist: forward, up, away from the body (arm), t* the palm turned up, d how far he crouches, m mouth, b eyebrows, g gaze up or down. --- */
   const REST = { bz: 0, by: 0, hy: 0, hz: 0, gx: 0.06, gy: -0.235, gz: 0.20, dx: 0.06, dy: -0.235, dz: 0.20, tg: 0, td: 0, d: 0, m: 0, b: 0, g: 0 };
   const POSES = [
-    [0, { bz: -0.05, hz: 0 }, 0.1], [OUT + 0.3, { gx: 0.22, gy: 0.02, gz: 0.2, dx: 0.2, dy: 0.02, dz: 0.22, hz: 0.05, b: 0.5 }, 0.4], [OUT + 0.9, { gx: 0.23, gy: -0.1, gz: 0.14, dx: 0.23, dy: -0.1, dz: 0.14, hz: 0.3, b: 0.6 }, 0.45], [OUT + 1.5, { gx: 0.1, gy: -0.18, gz: 0.25, dx: 0.1, dy: -0.18, dz: 0.25, hz: 0.1, b: 1 }, 0.4],   // getting out (leave): a hand on each side, then on his knees to stand up
-    [12.2, { gx: 0.02, gy: 0.52, gz: 0.17, dx: 0.02, dy: 0.52, dz: 0.17, bz: 0.14, hz: 0.12, b: 1, m: 1 }, 0.25], [13.5, { gx: 0.02, gy: 0.52, gz: 0.17, dx: 0.34, dy: 0.14, dz: 0.24, bz: -0.12, by: 0.35, hy: 0.4, b: 1, m: 1 }, 0.25], [14.6, { gx: 0.13, gy: 0.49, gz: 0.35, dx: 0.13, dy: 0.49, dz: 0.35, bz: 0.18, hz: 0.25, b: 1, g: 0.5, m: 1 }, 0.3],   // 2.22 gigawatts: his head in his hands, then both arms to the sky
+    [0, { bz: -0.05, hz: 0 }, 0.1], [OUT + 0.3, { gx: 0.22, gy: 0.02, gz: 0.2, dx: 0.2, dy: 0.02, dz: 0.22, hz: -0.05, hy: 0.3, b: 0.5 }, 0.4], [OUT + 0.9, { gx: 0.23, gy: -0.1, gz: 0.14, dx: 0.23, dy: -0.1, dz: 0.14, hz: 0.15, hy: -0.3, b: 0.6 }, 0.45], [OUT + 1.5, { gx: 0.1, gy: -0.18, gz: 0.25, dx: 0.1, dy: -0.18, dz: 0.25, hz: -0.05, hy: 0.3, b: 1 }, 0.4],   // getting out (leave): a hand on each side, then on his knees to stand up
+    [12.2, { gx: 0.02, gy: 0.52, gz: 0.17, dx: 0.02, dy: 0.52, dz: 0.17, bz: 0.14, hz: 0.12, b: 1, m: 1 }, 0.25], [13.5, { gx: 0.02, gy: 0.52, gz: 0.17, dx: 0.34, dy: 0.14, dz: 0.24, bz: -0.12, by: 0.35, hy: 0.4, b: 1, m: 1 }, 0.25], [14.2, { gx: 0.13, gy: 0.49, gz: 0.35, dx: 0.13, dy: 0.49, dz: 0.35, bz: 0.18, hz: 0.25, b: 1, g: 0.5, m: 1 }, 0.3],   // 2.22 gigawatts: his head in his hands, then both arms to the sky
     [16.0, { gx: 0.24, gy: 0.17, gz: -0.02, dx: 0.06, dy: -0.235, dz: 0.2, bz: -0.14, hz: -0.35, hy: -0.35, b: -0.3, g: -0.6 }, 0.35], [17.2, { gx: 0.24, gy: 0.17, gz: -0.02, dx: 0.21, dy: 0.17, dz: -0.05, bz: -0.2, hz: -0.4, hy: -0.35, b: -0.4, g: -0.6 }, 0.25],   // Zeus shouts: he looks at his watch, and taps it
     [18.6, { gx: 0.12, gy: -0.14, gz: 0.3, dx: 0.12, dy: -0.14, dz: 0.3, hz: 0.05, hy: 0.5, bz: 0.05, b: 1, g: 0.2 }, 0.2], [19.4, { gx: 0.2, gy: 0.16, gz: 0.44, dx: 0.2, dy: 0.16, dz: 0.44, tg: -1.2, td: -1.2, bz: 0.2, hz: 0.22, b: 1, m: 1, g: 0.4 }, 0.45],   // ancient Greece: arms wide open
     [21.4, { gx: 0.26, gy: 0.2, gz: 0.38, dx: 0.11, dy: -0.19, dz: 0.23, bz: -0.08, by: -0.45, hy: -0.6, b: 0.5, m: 1 }, 0.25], [22.7, { gx: 0.28, gy: 0.03, gz: 0.24, dx: 0.28, dy: 0.03, dz: 0.24, tg: -1.2, td: -1.2, bz: -0.1, by: 0.1, hy: 0.1, b: -0.4, m: 1 }, 0.25],   // the date: he points at the car, then shows empty hands
@@ -55,21 +55,27 @@ const Doc3D = (function () {
   /* Where the car is: straight out of the Sanctuary, a drift that throws its tail out, a halt ; then up, a turn, and away over the trees. [x, y, z, yaw] ; its nose looks to +x in the file. */
   const HALT = PI - 0.5, kick = (t, at, soft, fast) => (t < at ? 0 : Math.exp(-soft * (t - at)) * sin(fast * (t - at)));   // kick: what a shock leaves in the springs
   /* How far it has flown: it glides, hangs in the air for an instant, then all its speed comes at the very end, faster and faster until it vanishes (the designer's choice). HEAD: how far it turns before that: it leaves the road by its right and goes over the trees (the designer's choice). */
-  const HEAD = 1.36, dash = (t) => { const h = t - DASH, k = part(t, FLY + 0.5, DASH - 0.1); return h < 0 ? 1.6 * k * k * (3 - 2 * k) - 0.35 * sin(PI / 2 * part(t, DASH - 0.3, DASH)) : 1.25 + 5 * h + (window.innerWidth < window.innerHeight ? 19 : 30) * Math.pow(h / 0.62, 2.4); };
+  const HEAD = 1.36, dash = (t) => { const h = t - DASH, k = part(t, FLY + 0.5, DASH - 0.1); return h < 0 ? 1.6 * k * k * (3 - 2 * k) - 0.35 * sin(PI / 2 * part(t, DASH - 0.3, DASH)) : 1.25 + 5 * h + 72 * Math.pow(h / 0.62, 2.4); };
   function at(t, e) {
     const a = e.x - 2, b = e.x - 17.8, k = part(t, BURST, STOP), q = 1 - Math.pow(1 - k, 2.2), f = Math.max(0, t - FLY), slip = part(t, STOP - 1.5, STOP), g = dash(t);
-    return [a + (b - a) * q + g * 0.97 * cos(HALT + HEAD), 1.5 * ease(f / 0.95) + g * 0.10 + 0.08 * sin(t * 3) * cl(f), e.z + 1.1 * sin(slip * PI) + g * 0.97 * sin(HALT + HEAD), HALT * ease(slip) + PI * (1 - ease(slip)) - 1.0 * sin(PI * ease(slip)) + HEAD * ease((f - 0.15) / 1.2)];
+    return [a + (b - a) * q + g * 0.97 * cos(HALT + HEAD), 1.5 * ease(f / 0.95) + 0.10 * g + 0.0025 * g * g + 0.08 * sin(t * 3) * cl(f), e.z + 1.1 * sin(slip * PI) + g * 0.97 * sin(HALT + HEAD), HALT * ease(slip) + PI * (1 - ease(slip)) - 1.0 * sin(PI * ease(slip)) + HEAD * ease((f - 0.15) / 1.2)];
   }
   /* x, z, width, yaw, pitch */
   function camera(t, e) {
-    if (t < BURST + 0.3) return [e.x - 2, -3, 36, -0.35, 0.36]; if (t > FLY + 0.9) { const w = window.innerWidth, h = window.innerHeight; return w > h * 2 ? [e.x - 23, -19, 56, -0.3, 0.28] : [e.x - (w < h ? 21 : 21.5), -16, 42, -0.3, 0.28]; }
+    if (t < BURST + 0.3) return [e.x - 2, -3, 36, -0.35, 0.36];
     const x = at(t, e)[0], near = ease(part(t, OUT, 15)) * (1 - ease(part(t, SHUT, FLY))), flat = window.innerWidth > window.innerHeight * 2; return [x + 0.4, flat ? -1.2 : 0, t < STOP ? 24 : (flat ? 23 : 16) - 3.2 * near, -0.35 + 0.05 * sin(t * 0.32) * near, 0.34 - 0.04 * near];   // flat: a phone on its side
   }
 
+  /* The last shot, in one move: from close behind the way it will go, the camera draws back slowly, rises, and slips to the right, at an even pace and without ever stopping, while he flies straight to the horizon: Olympus, the sky, everything open before him ; then, in the foreground, the Sanctuary he came out of falls down (the designer's choice). */
+  function away(t, e) {
+    const [x, , z] = at(FOLD, e), slim = window.innerWidth < window.innerHeight, way = HALT + HEAD, C = cos(way), S = sin(way), T = t - FOLD, D = (slim ? 19 : 9.5) + 3.28 * Math.pow(T, 1.15), side = (slim ? 11.5 : 8) * ease(part(t, slim ? DASH : FOLD, RUIN + 2)), up = 2.3 + (slim ? 10 : 8.3) * Math.pow(T / (DONE - FOLD), 1.8);
+    const eye = [x - C * D - S * side, up, z - S * D + C * side], dip = 0.045 - 0.08 * ease(part(t, FLY, GONE + 0.3)) + (slim ? 0.075 : 0.10) * ease(part(t, GONE + 0.2, RUIN + 2.2)) - 0.04 * ease(part(t, RUIN + 2, DONE + 0.5)), turn = way + (slim ? 0 : 0.05) * ease(part(t, GONE, RUIN + 1.5));
+    return { eye: eye, aim: [eye[0] + cos(turn) * 100, up - 100 * dip, eye[2] + sin(turn) * 100], roll: 0, still: true };
+  }
   /* From the front, through the windscreen, while he says his last words: his eyes in the middle, the temple behind him. The camera comes slowly closer, at an even pace, and the car stays perfectly still (the designer's choice). In world units, in place of the camera of the game. */
   function shot(t, e) {
-    if (t < FACE || t >= FOLD) return null; const [x, y, z, yaw] = at(t, e), C = cos(yaw), S = sin(yaw), k = part(t, FACE, FOLD), p = (dx, up, dz) => [x + (C * dx - S * dz) * BIG, y + up * BIG, z + (S * dx + C * dz) * BIG], far = camera.aspect < 1 ? 1.35 : 1;
-    return { eye: p(EYES[0] + (1.62 - 0.32 * k) * far, EYES[1] + 0.13, EYES[2] + 0.16), aim: p(EYES[0], EYES[1] - 0.07, EYES[2] + 0.03), roll: 0, still: true };
+    if (t >= FOLD) return away(t, e); if (t < FACE) return null; const [x, y, z, yaw] = at(t, e), C = cos(yaw), S = sin(yaw), k = part(t, FACE, FOLD), p = (dx, up, dz) => [x + (C * dx - S * dz) * BIG, y + up * BIG, z + (S * dx + C * dz) * BIG];
+    return { eye: p(EYES[0] + 1.62 - 0.32 * k, EYES[1] + 0.13, EYES[2] + 0.16), aim: p(EYES[0], EYES[1] - 0.07, EYES[2] + 0.03), roll: 0, still: true };
   }
   const blink = (u) => (u < 0 || u > 0.3 ? 0 : 0.6 * (1 - u / 0.3)), r = (i, t) => { const v = sin(i * 127.1 + Math.floor(t * 16) * 311.7) * 43758.5; return v - Math.floor(v); }, arc = (P, s, a, b, k) => { if (k > 0.02) s.bolt(P, a, b, k); };   // blink: how white the screen goes, twice at most in a second
   /* Sparks as short streaks that follow their own flight: fine from near as from far. */
@@ -78,7 +84,7 @@ const Doc3D = (function () {
   }
   /* s: { P, e, bolt, plant, flash, now } lent by Zeus3D. */
   function draw(t, s) {
-    const P = s.P, e = s.e; load(); if (car && car.parent !== scene) scene.add(car); if (parts) parts.voiture.visible = parts.doc.visible = false;
+    const P = s.P, e = s.e; load(); crumble(P, t); if (car && car.parent !== scene) scene.add(car); if (parts) parts.voiture.visible = parts.doc.visible = false;
     if (t < BURST + 0.5) for (let i = 0; i < 3; i++) { const pulse = Math.pow(Math.abs(sin(t * (2 + t * 0.7) + i * 1.3)), 8) * cl(t / 1.5), x = e.x - 2.2 - i * 0.3, z = e.z + (i - 1) * 1.6; P.lamp(x, 2.6, z + 2, i % 2 ? '#8fd0ff' : '#e8f6ff', 3 * pulse, 22); if (pulse > 0.25) arc(P, s, [x - 0.4, 3.6, z], [x - 1.6 - 2 * r(i, t), 0.2, z + 3 * (r(i + 5, t) - 0.5)], 0.35 * pulse); }   // flashes inside the temple
     if (t < BURST) return; const [x, y, z, yaw] = at(t, e), f = Math.max(0, t - FLY), run = t < STOP, g = t - BURST, C = cos(yaw), S = sin(yaw), put = (dx, dz) => [x + (C * dx - S * dz) * BIG, z + (S * dx + C * dz) * BIG];
     s.flash(Math.max(blink(g), blink(g - 0.45))); if (g < 0.9) { const v = [x, y + 1.2, z]; P.lamp(v[0], 3, v[2] + 2, '#bfe4ff', 3.5 * (1 - g / 0.9), 26); for (let i = 0; i < 7; i++) arc(P, s, v, [v[0] + 7 * (r(i, t) - 0.5), 0.1 + 4 * r(i + 9, t), v[2] + 5 * (r(i + 17, t) - 0.5)], 0.4 * (1 - g / 0.9)); }   // two flashes and it is there
@@ -91,9 +97,12 @@ const Doc3D = (function () {
     if (t > WARN && t < WARN + 1.5) { const u = t - WARN, v = [x + 2.9, z + 3]; s.plant(v[0], 9 * (1 - part(u, 0, 0.1)), v[1], 0.9); if (u < 0.5) s.bolt(P, [v[0] + 4, 24, v[1] - 8], [v[0], 0.2, v[1]], 1 - u / 0.5); streaks(P, v[0], 0.3, v[1], 34, u, 1.1, 7, '#ffe08a', 4); P.lamp(v[0], 3, v[1] + 1, '#ffd23a', 2 * cl(1 - u), 14); }
     if (f > 0 && f < 2) for (let i = 0; i < 60; i++) { const q = cl((f - 0.25 * P.rnd(i + 7)) / (0.9 + 0.7 * P.rnd(i + 31))), a2 = i / 60 * 2 * PI + P.rnd(i), d = 0.9 + (1.6 + 2.4 * P.rnd(i + 60)) * Math.sqrt(q), w = at(FLY, e), R = (0.10 + 0.34 * q) * (0.6 + 0.8 * P.rnd(i + 90)); if (q > 0 && q < 1) P.put('ball', i % 3 ? '#cfc3a8' : '#bdb095', 0.26 * (1 - q) * Math.min(1, q * 6), 'fade', w[0] + cos(a2) * d * 1.35, 0.12 + 0.5 * q * P.rnd(i + 3), w[2] + sin(a2) * d, R, R * 0.7, R); }   // the dust it blows away as it leaves the ground
     blaze(P, t, e);
-    if (t > GONE) { const u = t - GONE; s.flash(blink(u)); if (u < 0.5) { for (let i = 0; i < 7; i++) arc(P, s, [x, y + 1, z], [x + 9 * (r(i, t) - 0.5), y + 1 + 6 * (r(i + 9, t) - 0.5), z + 5 * (r(i + 17, t) - 0.5)], 0.45 * (1 - u / 0.5)); P.lamp(x, y, z + 3, '#bfe4ff', 4 * (1 - u / 0.5), 30); } streaks(P, x, y + 1, z, 34, u, 1.2, 8, '#cfeaff', 6); return; }
+    if (t > GONE) { const u = t - GONE; s.flash(blink(u)); if (u < 1.6) { const q = Math.pow(1 - u / 1.6, 2); P.facing('disc', x, y, z, 5 * q, '#dff1ff', 0.5 * q, 'add'); P.facing('disc', x, y, z, 1.8 * q, '#ffffff', q, 'add'); } if (u < 0.5) { for (let i = 0; i < 7; i++) arc(P, s, [x, y + 1, z], [x + 9 * (r(i, t) - 0.5), y + 1 + 6 * (r(i + 9, t) - 0.5), z + 5 * (r(i + 17, t) - 0.5)], 0.45 * (1 - u / 0.5)); P.lamp(x, y, z + 3, '#bfe4ff', 4 * (1 - u / 0.5), 30); } streaks(P, x, y + 1, z, 34, u, 1.2, 8, '#cfeaff', 6); return; }
     if (!car) return; moveCar(t, x, y, z, yaw, f, run); jets(P, t, f); moveDoc(t, s, x, y, z, yaw, put, f);
   }
+  /* Behind him, the Sanctuary of Zeus gives way (js3d/ruin3d.js): the bolt on its roof, then a car at full speed through its middle. Its pieces are ready from the start of the scene, so that nothing halts when it falls. */
+  let ruin = null;
+  function crumble(P, t) { const g = sanc3.right && sanc3.right.group; if (!g || typeof Ruin3D === 'undefined') return; if (!ruin || ruin.of !== g) ruin = { of: g, it: Ruin3D.of(g, 3) }; if (t > RUIN) { ruin.it.at(t - RUIN); ruin.it.dust(P, t - RUIN); } }
   /* A jet under each folded wheel, straight down from the car however it leans, and its light on the stones. */
   function jets(P, t, f) {
     const push = part(t, FOLD + 0.55, FOLD + 0.95); if (push <= 0) return; const lean = parts.voiture.getWorldQuaternion(new THREE.Quaternion()), down = new THREE.Vector3(0, -1, 0).applyQuaternion(lean), turn = new THREE.Euler().setFromQuaternion(lean.multiply(new THREE.Quaternion(1, 0, 0, 0))), o = new THREE.Vector3();
@@ -107,7 +116,7 @@ const Doc3D = (function () {
   function blaze(P, t, e) {
     const h = t - DASH; if (h < -0.35) return; const way = (u, side) => { const [x, y, z, yaw] = at(u, e), C = cos(yaw), S = sin(yaw); return [x + (C * VENTS[0] - S * side * VENTS[2]) * BIG, y + VENTS[1] * BIG, z + (S * VENTS[0] + C * side * VENTS[2]) * BIG]; }, last = Math.min(t, GONE);
     for (const side of [-1, 1]) {
-      for (let i = 0; i < 32; i++) { const u = DASH + i * 0.02, v = Math.min(u + 0.02, last); if (u >= last) break; const old = t - u, k = 1 - old / 3.2; if (k <= 0) continue; const a = way(u, side), b = way(v, side), n = 0.10 * sin(P.T * 9 + i * 0.7) * (1 - k), w = 0.10 * k * (0.92 + 0.08 * sin(P.T * 31 + i * 0.6)); a[1] -= n; b[1] -= n; P.seg(...a, ...b, w * 2.2, '#ff7a1c', 0.45 * k, 'add'); P.seg(...a, ...b, w, k > 0.6 ? '#fff0c0' : '#ffb347', 0.9 * k, 'glow'); }
+      for (let i = 0; i < 32; i++) { const u = DASH + i * 0.02, v = Math.min(u + 0.02, last); if (u >= last) break; const old = t - u, k = 1 - old / 4; if (k <= 0) continue; const a = way(u, side), b = way(v, side), n = 0.10 * sin(P.T * 9 + i * 0.7) * (1 - k), w = 0.10 * k * (0.92 + 0.08 * sin(P.T * 31 + i * 0.6)); a[1] -= n; b[1] -= n; P.seg(...a, ...b, w * 2.2, '#ff7a1c', 0.45 * k, 'add'); P.seg(...a, ...b, w, k > 0.6 ? '#fff0c0' : '#ffb347', 0.9 * k, 'glow'); }
       if (t < GONE) { const o = way(t, side), q = way(t - 0.03, side), d = [o[0] - q[0], o[1] - q[1], o[2] - q[2]], l = Math.hypot(...d) || 1, [, , , yaw] = at(t, e), D = h > 0.02 ? d.map((v) => -v / l) : [-cos(yaw), 0, -sin(yaw)], L = h < 0 ? 0.5 * (1 + h / 0.35) : 1.7 + 3 * cl(h / 0.4) + 0.35 * sin(P.T * 53 + side); for (const [c, w, m, op, how] of [['#ff8a24', 0.26, 1, 0.5, 'add'], ['#ffe39a', 0.15, 0.6, 1, 'glow']]) for (let j = 0; j < 5; j++) P.seg(o[0] + D[0] * L * m * j / 5, o[1] + D[1] * L * m * j / 5, o[2] + D[2] * L * m * j / 5, o[0] + D[0] * L * m * (j + 1) / 5, o[1] + D[1] * L * m * (j + 1) / 5, o[2] + D[2] * L * m * (j + 1) / 5, w * (1 - j / 5.5), c, op, how); if (side > 0) P.lamp(o[0], o[1], o[2] + 1, '#ff9a3a', 2.2 * cl(h * 6 + 1), 14); }
     }
   }
