@@ -48,7 +48,7 @@
   function unitSpec(id, r) {
     if (EXTRAS[id]) { const d = EXTRAS[id].def; return { url: d.url, clips: d.clips, scale: d.scale, height: d.height || 2.6, yaw: d.faceOffset || 0, lift: d.yOffset || 0 }; }
     const d = unitModelDef(UNIT_MODELS[id], tierOfRank(r), r), k = d.rankScale != null ? d.rankScale : RANK_SCALE[tierOfRank(r)];
-    return { url: d.url, clips: d.clips, scale: d.scale && d.scale * k, height: (d.height || 2.6) * k, yaw: d.faceOffset || 0, lift: (d.yOffset || 0) * (d.yOffsetRankScaled ? k : 1) };
+    return { url: d.url, clips: d.clips, shade: d.galleryShade, scale: d.scale && d.scale * k, height: (d.height || 2.6) * k, yaw: d.faceOffset || 0, lift: (d.yOffset || 0) * (d.yOffsetRankScaled ? k : 1) };
   }
   const DIM = 0.66;
   function placeSpec(id, r) {

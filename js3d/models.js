@@ -484,7 +484,7 @@ const UNIT_MODELS = {
     unarmed: { url: 'assets/models/svarga/creatures/disciple.glb', scale: 1.265, walkRate: 1.74, clips: { idle: 'Idle', walk: 'Walk', death: 'Death' }, impactSocket: null, impactFrac: null },
     byRank: { 2: { url: 'assets/models/svarga/creatures/guerrier_singe_r2.glb' } },   // + demi-masque de singe en bois, étendard dans le dos
     ranks: {
-      mythique:     { url: 'assets/models/svarga/creatures/vanara_fal.glb', scale: 1.285, walkRate: 0.81 },
+      mythique:     { url: 'assets/models/svarga/creatures/vanara_fal.glb', scale: 1.285, walkRate: 0.81, galleryShade: 0.76 },
       mythologique: { url: 'assets/models/svarga/creatures/vali.glb',       scale: 1.554, walkRate: 0.74 },
       legendaire:   { url: 'assets/models/svarga/creatures/hanuman.glb',    scale: 1.63, walkRate: 0.72 },   // Death : il salue et s'envole, il n'y a pas de cadavre
     },

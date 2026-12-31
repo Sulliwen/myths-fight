@@ -142,6 +142,7 @@ const GalleryStage = (function () {
   function makeActor(gltf, spec) {
     const body = THREE.SkeletonUtils.clone(gltf.scene), group = new THREE.Group(), box = new THREE.Box3().setFromObject(body), size = box.getSize(new V());
     body.scale.setScalar(spec.scale || spec.height / (size.y || 1)); body.position.y = -new THREE.Box3().setFromObject(body).min.y + (spec.lift || 0); body.rotation.y = spec.yaw || 0; group.add(body);
+    if (spec.shade) body.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) m.color.setScalar(spec.shade); });   // very light painting: the lamps of the Gallery would burn it
     const mixer = new THREE.AnimationMixer(body), actions = {}; for (const c of gltf.animations) actions[c.name] = mixer.clipAction(c);
     const a = { file: gltf, spec: spec, group: group, mixer: mixer, actions: actions, now: null };
     const first = actions[spec.clips && spec.clips.idle] || Object.values(actions)[0]; if (first) { a.now = first; first.play(); mixer.update(0.001); }
