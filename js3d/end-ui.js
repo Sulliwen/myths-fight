@@ -82,7 +82,7 @@ const EndUI = (function () {
   function trial(w, me) {
     const T = w.trial, pw = FACTIONS[T.sky].powers[T.def.power], won = w.winner === me.side, note = noted(T, won), god = Trials3D.godOf(T.def.id), all = MFCollection.gods();
     const line = won ? fill(tr('{0} reconnaît votre valeur.'), god) : T.fallen ? (T.def.feat ? Feats3D.lost() : Pails3D.lost()) : tr('Votre Sanctuaire est tombé.');
-    const rows = [won && T.first && MFProgress.ended() && all.won === all.all ? { icon: 'gate', look: 'is-gold', title: tr('Tous les dieux sont vaincus ! Les fiches complètes des créatures et des pouvoirs vous sont ouvertes.') } : null, quest(w), ProfileUI.gain(w.xp), embers(0, w.xp), ...LineageUI.gained(w),
+    const rows = [won && T.first && MFProgress.ended() && all.won === all.all ? { icon: 'gate', look: 'is-gold', title: tr('Tous les dieux sont vaincus ! Les fiches complètes des créatures et des pouvoirs vous sont ouvertes.') } : null, T.relived ? { icon: 'quest', look: 'is-gold', title: tr('Vous avez revécu ce défi jusqu\'au bout.') } : null, quest(w), ProfileUI.gain(w.xp), embers(0, w.xp), ...LineageUI.gained(w),
       won ? null : w.watched ? { icon: 'fog', look: 'is-watched', title: tr("Quelqu'un a suivi le combat.") } : { icon: 'lesson', look: 'is-quiet', note: tr("Rien n'est perdu : une épreuve se rejoue autant de fois que vous voulez.") }];
     return page({ of: w, sky: T.sky, won: won, cls: note ? 'is-noted' : 'is-alone', aside: note, cards: note ? '' : stands(K().img('../cards/pouvoir-' + pw.id + '.jpg'), god, pw.nom), head: verdict(won, won ? tr('Épreuve gagnée') : tr('Épreuve perdue'), line),
       sheet: sheet({ facts: [time(T.t), ...fight(w, me).slice(1, 3).filter(([, n]) => n !== '0')], rows: rows }),

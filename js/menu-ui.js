@@ -555,13 +555,14 @@ const MFMenu = (function () {
   }
   /* A question over the page, which stands still meanwhile (js3d/main3d.js). Only the button `yes` does it ; « Annuler », Escape or a right click change nothing. */
   let asked = null;
-  function ask(text, yes, then) {
+  /* more: { note: under the question, other: a second choice, then: what it does }. */
+  function ask(text, yes, then, more) {
     if (asked) return;
     const box = asked = document.createElement('dialog'), close = () => { asked = null; box.close(); box.remove(); };
-    box.className = 'mfm-ask'; box.setAttribute('aria-labelledby', 'mfm-ask');
-    box.innerHTML = `<p id="mfm-ask">${esc(text)}</p><footer><button type="button" class="mfm-second" autofocus>${esc(tr('Annuler'))}</button><button type="button" class="mfm-play">${esc(yes)}</button></footer>`;
+    box.className = 'mfm-ask' + (more ? ' is-choice' : ''); box.setAttribute('aria-labelledby', 'mfm-ask');
+    box.innerHTML = `<p id="mfm-ask">${esc(text)}</p>${more ? `<small>${esc(more.note)}</small>` : ''}<footer><button type="button" class="mfm-second" autofocus>${esc(tr('Annuler'))}</button>${more ? `<button type="button" class="mfm-second is-other">${esc(more.other)}</button>` : ''}<button type="button" class="mfm-play">${esc(yes)}</button></footer>`;
     for (const k of ['keydown', 'pointerdown', 'click', 'contextmenu']) box.addEventListener(k, (e) => e.stopPropagation());   // nothing reaches the page, nor the keys of the game
-    box.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; close(); if (b.classList.contains('mfm-play')) then(); else Sound.select(); });
+    box.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; close(); if (b.classList.contains('mfm-play')) then(); else if (b.classList.contains('is-other')) more.then(); else Sound.select(); });
     box.addEventListener('keyup', (e) => { if (e.key === ' ') e.stopPropagation(); });   // a place that keeps the space bar for itself would take it from the buttons ; it must know of the other keys let go
     box.addEventListener('contextmenu', (e) => { e.preventDefault(); close(); }); box.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
     root.appendChild(box); box.showModal(); Sound.select();
@@ -592,7 +593,7 @@ const MFMenu = (function () {
     else if (name === 'place') { const [where, quest] = id.split('.'), place = LessonPlaces.of(where); if (!place) return; if (place.choose) place.choose(quest); Sound.select(); ui.mode = where; }
     else if (name === 'quest-end') { if (ALPHA.quickQuests) ask(tr('Êtes-vous sûr de vouloir sauter cette quête ?'), tr('Sauter'), () => { if (MFQuests.finish(id)) { Sound.quest('won'); redraw(); } }); }   // alpha: QuickQuests, js/quests.js
     else if (name === 'tem') { const place = LessonPlaces.of(ui.mode); if (id === 'quick' && LessonPlaces.skips(ui.mode)) ask(tr('Êtes-vous sûr de vouloir sauter cette épreuve ?'), tr('Sauter'), () => place.act(id)); else place.act(id); }
-    else if (name === 'trial') { const at = id.split('.'); game.trial(at[0], +at[1]); }
+    else if (name === 'trial') { const at = id.split('.'), go = () => game.trial(at[0], +at[1]); if (!Trials3D.relive(at[0], +at[1], go, redraw)) go(); }
     else if (name === 'deck-lesson') game.deckLesson(id);
     else if (/^(deck|col|lot|loot|set)-/.test(name)) { if (MFDeckUI.act(name, id, ui)) redraw(); }
     else if (/^line-/.test(name)) { if (LineageUI.act(name, id, ui)) redraw(); }

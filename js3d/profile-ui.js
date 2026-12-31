@@ -17,10 +17,10 @@ const ProfileUI = (function () {
       + `<h3>${paintIcon('xp')}${esc(tr("Gagner de l'expérience"))}</h3><dl class="mfp-list">${ways.map(([t, v]) => `<div><dt>${esc(t)}</dt><dd>+${v}</dd></div>`).join('')}</dl><p class="is-hint">${esc(fill(tr('Une défaite en rapporte aussi, après {0} minutes de combat.'), XP.after / 60))}</p></section>`;
   }
   function progress() {
-    const modes = GAME_MODES.filter((m) => m.available), album = MFCollection.album(), quests = Object.keys(QUESTS).filter((id) => MFQuests.isOpen(id)), sum = (l, f) => l.reduce((a, v) => a + f(v), 0);
+    const modes = GAME_MODES.filter((m) => m.available), album = MFCollection.album(), quests = Object.keys(QUESTS).filter((id) => MFQuests.known(id)), sum = (l, f) => l.reduce((a, v) => a + f(v), 0);
     const rows = [[paintIcon('arena') + esc(tr('Modes ouverts')), modes.filter((m) => MFProgress.unlocked(m.id)).length, modes.length], [paintIcon('gate') + esc(tr('Peuples débloqués')), MFCollection.skiesOpen(), Object.keys(CARD_DECKS).length], [paintIcon('owned') + esc(tr('Cartes découvertes')), album.has, album.of]];
     if (MFProgress.unlocked('defi')) rows.push([paintIcon('powers') + esc(tr('Pouvoirs divins gagnés')), MFCollection.powersWon(), sum(Object.values(TRIALS), (l) => l.length)]);
-    if (quests.length) rows.push([paintIcon('quest') + esc(tr('Étapes des quêtes')), sum(quests, MFQuests.count), sum(quests, (id) => QUESTS[id].pieces.length)]);   // only those the player has been told about
+    if (quests.length) rows.push([paintIcon('quest') + esc(tr('Étapes des quêtes')), sum(quests, (id) => MFQuests.done(id)), sum(quests, (id) => QUESTS[id].pieces.length)]);   // only those the player has been told about
     return `<section class="mfm-panel"><h2>${esc(tr('Progression'))}</h2>${rows.map(([t, n, of]) => `<div><p class="mfp-of"><span>${t}</span><b>${number(n)} / ${number(of)}</b></p>${bar(n, of, t.replace(/<svg.*?<\/svg>/, ''))}</div>`).join('')}</section>`;
   }
   function games() {

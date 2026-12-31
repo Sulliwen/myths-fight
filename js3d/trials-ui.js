@@ -65,7 +65,8 @@ const Trials3D = (function () {
     return `<p class="mfm-riddle"><b>${esc(ADVISER[sky]())}</b> ${esc(fill(tr('à propos de {0}'), SAY[D.id].god()))}<q>${esc(RIDDLE[D.id]().replace(/^«\s*|\s*»$/g, ''))}</q></p>`;
   }
   /* The quest that is open for a power still to win, in the sky shown: one at a time, as the trials open one after the other. */
-  const quests = () => Object.keys(QUESTS).find((id) => MFQuests.isOpen(id) && MFQuests.needed(id) && skyOf(QUESTS[id].trial) === skyNow()) || '', helps = (trial) => Object.keys(QUESTS).find((id) => QUESTS[id].trial === trial && MFQuests.isOpen(id) && MFQuests.needed(id)) || '';
+  const quests = () => { const l = Object.keys(QUESTS).filter((id) => MFQuests.isOpen(id) && MFQuests.needed(id) && skyOf(QUESTS[id].trial) === skyNow()); return l.find((id) => !QUESTS[id].lessons) || l[0] || ''; },   // the oar first: a quest with lessons has its button below (keptQuests)
+    helps = (trial) => Object.keys(QUESTS).find((id) => QUESTS[id].trial === trial && MFQuests.isOpen(id) && MFQuests.needed(id)) || '';
   /* Someone watched the first defeat against a god: one line at a time, then the quest. `held`: how long the player lasted. Athena after Zeus ; after Poseidon, Tiresias, who gives Odysseus the riddle of the oar (Odyssey, XI, 121-131). */
   const SPEECH = { egide: { who: () => tr('Athéna'), face: () => 'assets/ui/menus/athena.jpg', last: () => tr('Aller à Delphes'), lines: [
     (held) => fill(tr("J'ai tout vu depuis les nuées. {0} sous la foudre de mon père : peu de mortels peuvent en dire autant."), held),
@@ -242,13 +243,22 @@ const Trials3D = (function () {
     return `<nav class="mfm-gods" aria-label="${esc(tr('Peuple'))}">${SKIES.map((sky) => { const all = trialsOf(sky), won = all.filter((D) => MFCollection.hasPower(sky, D.power)).length;
       return `<button type="button" data-act="trial-sky" data-id="${sky}" aria-pressed="${sky === skyNow()}">${esc(FACTIONS[sky].nom)}${all.length ? `<small>${won} / ${all.length}</small>` : ''}</button>`; }).join('')}</nav>`;
   }
+  const questOf = (D) => Object.keys(QUESTS).find((id) => QUESTS[id].trial === D.id) || '';
+  /* A god beaten, or whose quest is over (docs/20 « Revivre un défi »): fight him as things are, or live it all again from before the first defeat ; and once that is under way, a way out. False when there is nothing to choose. */
+  function relive(sky, i, go, redraw) {
+    const D = trialsOf(sky)[i], id = questOf(D); if (!id || !(MFQuests.reliving(id) || MFQuests.canRelive(id))) return false;
+    const anew = MFQuests.reliving(id), text = fill(tr('{0} vous attend'), SAY[D.id].god());
+    if (anew) MFMenu.ask(text, tr('Combattre'), go, { note: tr('Vous revivez ce défi depuis le début. Si vous arrêtez, vous retrouvez tout ce que vous aviez appris.'), other: tr('Arrêter de le revivre'), then: () => { MFQuests.restore(id); Sound.select(); redraw(); } });
+    else MFMenu.ask(text, tr('Combattre'), go, { note: tr('Vous pouvez aussi tout revivre, comme avant votre première défaite : le combat sans aide, puis la quête. Vos pouvoirs, vos cartes et vos récompenses restent à vous.'), other: tr('Revivre depuis le début'), then: () => { MFQuests.relive(id); go(); } });
+    return true;
+  }
   function page() {
     const img = (src) => `<img src="${src}" alt="" draggable="false">`, back = 'assets/ui/menus/card-dos.jpg', sky = skyNow(), all = trialsOf(sky), d = all.length && MFCollection.open(sky) ? MFDecks.of(sky) : null;   // a trial is faced with a deck of its own sky
     const shut = (name, why) => `<button type="button" class="mfm-big" disabled><span class="mfm-card"><span class="mfm-pic">${img(back)}</span><b>${esc(name)}</b><small>${esc(why)}</small></span></button>`;
     const cards = all.map((D, i) => {
-      const W = SAY[D.id], pw = FACTIONS[sky].powers[D.power], won = MFCollection.hasPower(sky, D.power);
-      if (!won && !MFCollection.trialOpen(sky, i)) return shut(W.god(), fill(tr("Gagnez d'abord l'épreuve de {0}"), SAY[all[i - 1].id].god()));
-      return `<button type="button" class="mfm-big${won ? ' is-won' : ''}" data-act="trial" data-id="${sky}.${i}"><span class="mfm-card"><span class="mfm-pic">${img(powerArt(pw))}</span><b>${esc(W.god())}</b><small>${esc(won ? fill(tr('{0} : gagné'), pw.nom) : W.short())}</small></span></button>`;
+      const W = SAY[D.id], pw = FACTIONS[sky].powers[D.power], had = MFCollection.hasPower(sky, D.power), anew = !!questOf(D) && MFQuests.reliving(questOf(D)), won = had && !anew;
+      if (!had && !MFCollection.trialOpen(sky, i)) return shut(W.god(), fill(tr("Gagnez d'abord l'épreuve de {0}"), SAY[all[i - 1].id].god()));
+      return `<button type="button" class="mfm-big${won ? ' is-won' : ''}" data-act="trial" data-id="${sky}.${i}"><span class="mfm-card"><span class="mfm-pic">${img(powerArt(pw))}</span><b>${esc(W.god())}</b><small>${esc(anew ? tr('Vous revivez ce défi') : won ? fill(tr('{0} : gagné'), pw.nom) : W.short())}</small></span></button>`;
     }).join('');
     const later = FACTIONS[sky].powers.filter((pw, i) => wonderOf(sky, i) === i && !trialOf(sky, i)), left = all.some((D) => !MFCollection.hasPower(sky, D.power)), help = !!quests();
     const word = left ? fill(tr('Affrontez un dieu de ce peuple avec votre deck {0}. Relevez son défi, et son pouvoir est à vous.'), FACTIONS[sky].nom) + (all.some((d) => d.feat) ? ' ' + tr("Ces défis sont en version d'essai : ils seront retravaillés.") : '') : all.length ? tr('Vous avez relevé tous les défis de ce peuple.') : tr('Les dieux de ce peuple ne vous défient pas encore.');
@@ -256,7 +266,7 @@ const Trials3D = (function () {
       + `<main class="mfm-trio">${cards}${later.map((pw) => shut(pw.nom, tr('Épreuve à venir'))).join('')}</main><footer class="mfm-trials">${help ? quest() : ''}${keptQuests()}${riddle(sky)}<p>${esc(word)}</p>${MFProgress.ended() ? `<button type="button" class="mfm-second" data-act="entry" data-id="fiches">${paintIcon('book')}${esc(tr('Fiches complètes'))}</button>` : ''}${later.length ? `<small>${esc(tr('Les pouvoirs sans épreuve sont offerts en attendant, mais ils ne servent pas face à un dieu.'))}</small>` : ''}</footer></div>`;
   }
   return {
-    goalBox: () => els.goal, init: init, sync: sync, page: page, view: view, questLine: questLine, scene: scene, say: say, unveil: () => { unveiled = true; }, godOf: (id) => SAY[id].god(),
+    goalBox: () => els.goal, init: init, sync: sync, page: page, view: view, relive: relive, questLine: questLine, scene: scene, say: say, unveil: () => { unveiled = true; }, godOf: (id) => SAY[id].god(),
     reset: (on) => { waiting = on; shown = ''; charmed = 0; },
     waits: () => waiting && !!world.trial,
     key: function (e) { if (T() && !waiting && e.key === ' ' && world.feat && world.feat.kind === 'renvoi' && world.feat.aegis && MFUI.mode === 'play' && world.state !== 'over') { if (!e.repeat) Feats3D.press('raise'); return true; } if (T() && !waiting && e.key === ' ' && world.feat && world.feat.kind === 'danses' && world.feat.o) { if (!e.repeat) Feats3D.press('beat'); return true; } if (!waiting || !T() || (e.key !== 'Enter' && e.key !== ' ')) return false; if (Feats3D.ready()) begin(); return true; },

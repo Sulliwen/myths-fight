@@ -63,7 +63,8 @@ function newGame(faction, level, opts) {
   const plain = !opts.war; if (opts.workshop && !opts.world) Workshop.start(world); if (opts.tryout) world.tryout = world.debugged = true;   // tryout: it opens nothing, gives nothing, and is not kept (docs/06 §1quater)
   world.tutorial = !!opts.tutorial; if (opts.tutorial) for (const s of ['left', 'right']) world.players[s].evolveCut = world.players[s].zeal = 0;
   Tutorial.reset(world.tutorial);
-  if (opts.trial) { const def = trialsOf(ai)[opts.trial.index], quest = Object.keys(QUESTS).find((id) => QUESTS[id].trial === def.id); startTrial(world, def, quest ? (QUESTS[quest].goddesses ? MFQuests.steps(quest) : MFQuests.count(quest)) : 0, (i) => MFCollection.wonPower(faction, i), MFCollection.hasPower(ai, def.power), quest ? MFQuests.pick(quest) : ''); world.trial.sky = ai; world.trial.index = opts.trial.index; }   // docs/20
+  if (opts.trial) { const def = trialsOf(ai)[opts.trial.index], quest = Object.keys(QUESTS).find((id) => QUESTS[id].trial === def.id), anew = !!quest && MFQuests.reliving(quest);   // anew: as before the first defeat, without the help nor the power of this god
+    startTrial(world, def, quest ? (QUESTS[quest].goddesses ? MFQuests.steps(quest) : MFQuests.count(quest)) : 0, (i) => MFCollection.wonPower(faction, i) && !(anew && wonderOf(ai, i) === def.power), !anew && MFCollection.hasPower(ai, def.power), quest ? MFQuests.pick(quest) : ''); world.trial.sky = ai; world.trial.index = opts.trial.index; }   // docs/20
   if (plain && !opts.world && !cards && !opts.sandbox && !opts.trial && !D) barPowers(world.players.left, (i) => MFCollection.hasPower(faction, i));   // powers not won yet ; with cards, they are simply not in the divine pile
   if (plain && !opts.world && !opts.sandbox && !opts.tutorial && !opts.trial && !opts.tryout && !D && MFQuests.isOpen('rame') && !MFQuests.count('rame') && MFQuests.needed('rame')) startOarQuest(world, 'left', MFQuests.tries('rame'));   // docs/20
   Trials3D.reset(!!opts.trial); Oar3D.reset(); Pails3D.reset(); Feats3D.reset(); Zeus3D.reset();
@@ -1480,7 +1481,10 @@ function recordWin() {
     if (carried && o.state !== 'done' && o.far > 0) MFQuests.tried(id);
     const got = MFQuests.record(id, player().tally); if (MFQuests.isOpen(id)) { world.quest = carried && o.state === 'done' ? QUESTS[id].pieces : got; world.questId = id; }
   }
-  if (world.trial) { if (world.winner === player().side) world.trial.first = MFCollection.winPower(world.trial.sky, world.trial.def.power); return; }   // docs/20
+  if (world.trial) {   // docs/20
+    if (world.winner === player().side) { world.trial.first = MFCollection.winPower(world.trial.sky, world.trial.def.power); const id = Object.keys(QUESTS).find((q) => QUESTS[q].trial === world.trial.def.id); world.trial.relived = !!id && MFQuests.restore(id); }
+    return;
+  }
   const foe = world.players[opposite(player().side)], won = world.winner === player().side;
   if (!world.sandbox && !world.tutorial && !world.debugged) {   // docs/17 « Contre l'IA »
     world.spoils = MFCollection.duelOver(won, foe.aiLevel, world.t);

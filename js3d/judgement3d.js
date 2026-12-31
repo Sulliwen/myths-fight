@@ -6,7 +6,7 @@
 const Judgement3D = (function () {
   const esc = (s) => MFMenu.esc(s), fill = (s, ...v) => MFMenu.fill(s, ...v);
   /* --- The Judgement: three pleas, one apple --- */
-  const helped = () => MFQuests.count('egide') > 0;
+  const helped = () => MFQuests.done('egide') > 0;
   const G = () => JUDGE.goddesses, pct = (v) => Math.round(Math.abs(v - 1) * 100);
   /* id → name, medallion, plea, what she gives, what she does when another is chosen. */
   const WHO = {

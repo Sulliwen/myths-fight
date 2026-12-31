@@ -56,7 +56,7 @@ const Archives = (() => {
   /* The collection, in the Codex (js3d/codex-ui.js, docs/07 « Archives »): only the notes that have a document. A quest played to its end leaves its own there, for ever ; nothing more is saved, it is read from the quests. */
   const NOTES = {};   // id → { sky, note }, given by each lesson
   const keep = (sky, notes) => { for (const id in notes) NOTES[id] = { sky: sky, note: notes[id] }; };
-  const found = (quest, id) => !!MFSettings.get('allCards') || (id === 'fuse' ? MFQuests.marked(quest, 'fused') : MFQuests.got(quest, QUESTS[quest].pieces.find((g) => g.id === id)));   // fuse: the Aegis made whole, once its lessons are learnt
+  const found = (quest, id) => !!MFSettings.get('allCards') || (id === 'fuse' ? MFQuests.everMarked(quest, 'fused') : MFQuests.ever(quest, QUESTS[quest].pieces.find((g) => g.id === id)));   // fuse: the Aegis made whole, once its lessons are learnt
   /* Every document of a people, in the order of its trials: { id, sky, trial, found }. */
   function of(sky) {
     return trialsOf(sky).flatMap((T) => Object.keys(QUESTS).filter((q) => QUESTS[q].trial === T.id).flatMap((q) => QUESTS[q].pieces.map((g) => g.id).concat(q === 'egide' ? ['fuse'] : []).filter((id) => DOCS[id] && NOTES[id]).map((id) => ({ id: id, sky: sky, trial: T.id, found: found(q, id) }))));

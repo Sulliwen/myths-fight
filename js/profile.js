@@ -10,7 +10,7 @@ const MFProfile = (function () {
   const KEY = 'mythfight_profile', MOST = 1e9;
   const blank = () => ({ xp: 0, since: Date.now(), old: false, paid: { intro: 0, powers: 0, quests: {}, level: 1 }, ai: { won: 0, lost: 0 }, duel: { won: 0, lost: 0 }, trials: { won: 0, lost: 0 }, time: 0, kills: 0, towers: 0, skies: {} });   // old: played before profiles existed ; time: seconds ; skies: { pantheon → games }
   let s = blank();
-  const whole = (v) => Math.min(MOST, Math.max(0, Math.floor(+v) || 0)), pieces = (id) => (MFQuests.isOpen(id) ? MFQuests.count(id) : 0);
+  const whole = (v) => Math.min(MOST, Math.max(0, Math.floor(+v) || 0)), pieces = (id) => (MFQuests.known(id) ? MFQuests.done(id) : 0);
   function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
 
   /* Pays what was earned once and not paid yet. */
