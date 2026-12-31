@@ -7,8 +7,8 @@ const Trials3D = (function () {
   const esc = (s) => MFMenu.esc(s), fill = (s, ...v) => MFMenu.fill(s, ...v), touch = () => Tutorial.touch();
   /* id of the trial → its god, what the card says of the power, and what the god says before the fight: threats and pride only, a challenged god never helps (docs/20). */
   const SAY = {
-    zeus: { god: () => 'Zeus', hit: () => tr('Foudre'), short: () => tr('Sa Foudre frappe vos troupes : renvoyez-la-lui'),
-      text: () => [tr("Vous voulez ma Foudre ? Montrez d'abord que vous savez lui résister."), tr("Les Titans aussi se croyaient de taille. Ils sont au fond du Tartare.")] },
+    zeus: { god: () => tr('Zeus'), hit: () => tr('Foudre'), short: () => tr('Il dit que vous ne tiendrez pas cinq minutes'),
+      text: () => (world.feat && world.feat.aegis ? [tr("Je n'ai pas triché. J'ai éternué."), tr("Et un dieu ne s'enrhume jamais. C'est donc que… Bref. En garde !")] : [tr("Vous, contre moi ? Vous ne tiendrez pas cinq minutes."), tr("Les Titans aussi se croyaient de taille. Ils sont au fond du Tartare.")]) },
     poseidon: { god: () => tr('Poséidon'), hit: () => tr('La vague'), short: () => tr('Sa vague ramène vos troupes chez vous'),
       text: () => [tr("Un seul coup sur mon Sanctuaire, et ma vague est à vous. Aucune armée n'est arrivée jusque-là."), tr("Ulysse m'a défié. Il a mis dix ans à rentrer chez lui.")] },
     eris: { god: () => tr('Éris'), hit: () => tr('Pomme'), short: () => tr('Sa pomme barre la route, et chaque coup la fait grossir'),
@@ -70,7 +70,7 @@ const Trials3D = (function () {
   const SPEECH = { egide: { who: () => tr('Athéna'), face: () => 'assets/ui/menus/athena.jpg', last: () => tr('Aller à Delphes'), lines: [
     (held) => fill(tr("J'ai tout vu depuis les nuées. {0} sous la foudre de mon père : peu de mortels peuvent en dire autant."), held),
     () => tr("Votre Sanctuaire est tombé. Votre courage, non. C'est pour cela que je suis descendue."),
-    () => tr("On ne gagne pas contre la foudre de Zeus : on la lui renvoie. Un seul bouclier le peut, l'Égide, le mien."),
+    () => tr("Un rhume, dit-il. Mon père triche, il éternue de la foudre. Un seul bouclier la détourne : l'Égide, le mien."),
     () => tr("Mon père ne me pardonnerait pas de vous la donner. Je l'ai donc cachée à Delphes, en trois morceaux."),
     () => tr("J'ai demandé un garde d'élite pour les récupérer dans son dos. On m'a envoyé le stagiaire. Faites pour le mieux."),
   ] }, rame: { who: () => tr('Tirésias, le devin'), face: () => SEER, last: () => tr('Emporter la rame'), lines: [
@@ -259,6 +259,6 @@ const Trials3D = (function () {
     goalBox: () => els.goal, init: init, sync: sync, page: page, view: view, questLine: questLine, scene: scene, say: say, unveil: () => { unveiled = true; }, godOf: (id) => SAY[id].god(),
     reset: (on) => { waiting = on; shown = ''; charmed = 0; },
     waits: () => waiting && !!world.trial,
-    key: function (e) { if (T() && !waiting && e.key === ' ' && world.feat && world.feat.kind === 'danses' && world.feat.o) { if (!e.repeat) Feats3D.press('beat'); return true; } if (!waiting || !T() || (e.key !== 'Enter' && e.key !== ' ')) return false; if (Feats3D.ready()) begin(); return true; },
+    key: function (e) { if (T() && !waiting && e.key === ' ' && world.feat && world.feat.kind === 'renvoi' && world.feat.aegis && MFUI.mode === 'play' && world.state !== 'over') { if (!e.repeat) Feats3D.press('raise'); return true; } if (T() && !waiting && e.key === ' ' && world.feat && world.feat.kind === 'danses' && world.feat.o) { if (!e.repeat) Feats3D.press('beat'); return true; } if (!waiting || !T() || (e.key !== 'Enter' && e.key !== ' ')) return false; if (Feats3D.ready()) begin(); return true; },
   };
 })();

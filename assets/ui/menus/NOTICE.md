@@ -8,6 +8,7 @@
 - **Cartomancienne** (`sortelle.jpg`) : peinture Nano Banana Pro via fal.ai. **Portraits des cartes** (`../cards/{oly,asg,khe,sva}_*.webp`, tours comprises) : rendus des modèles 3D du jeu (`assets/models/NOTICE.md`).
 - **Icônes des joueurs** (`../faces/*.webp`) : images Nano Banana Pro via fal.ai, découpées.
 - **Prêtre-lecteur d'Héliopolis** (`pretre.jpg`) : image FLUX 3.1 via fal.ai, recadrée.
+- **Doc** (`doc.jpg`), version gratuite seulement : image fournie par le concepteur, recadrée.
 - **La völva d'Uppsala** (`volva.jpg`) , **Loki** (`loki.jpg`) et **Skírnir** (`skirnir.jpg`) : images générées via fal.ai, recadrées.
 - **Polices** (`fonts/`, sous-ensemble latin de Google Fonts, SIL Open Font License 1.1) : Macondo, Alegreya Sans, Marcellus, Commissioner, et Noto Sans Egyptian Hieroglyphs (`noto-hiero.woff2`, les seuls signes du jeu, refaite par `tools/hiero-font.js`). Texte de la licence : https://openfontlicense.org
 

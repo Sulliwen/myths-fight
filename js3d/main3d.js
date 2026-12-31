@@ -66,7 +66,7 @@ function newGame(faction, level, opts) {
   if (opts.trial) { const def = trialsOf(ai)[opts.trial.index], quest = Object.keys(QUESTS).find((id) => QUESTS[id].trial === def.id); startTrial(world, def, quest ? (QUESTS[quest].goddesses ? MFQuests.steps(quest) : MFQuests.count(quest)) : 0, (i) => MFCollection.wonPower(faction, i), MFCollection.hasPower(ai, def.power), quest ? MFQuests.pick(quest) : ''); world.trial.sky = ai; world.trial.index = opts.trial.index; }   // docs/20
   if (plain && !opts.world && !cards && !opts.sandbox && !opts.trial && !D) barPowers(world.players.left, (i) => MFCollection.hasPower(faction, i));   // powers not won yet ; with cards, they are simply not in the divine pile
   if (plain && !opts.world && !opts.sandbox && !opts.tutorial && !opts.trial && !opts.tryout && !D && MFQuests.isOpen('rame') && !MFQuests.count('rame') && MFQuests.needed('rame')) startOarQuest(world, 'left', MFQuests.tries('rame'));   // docs/20
-  Trials3D.reset(!!opts.trial); Oar3D.reset(); Pails3D.reset(); Feats3D.reset();
+  Trials3D.reset(!!opts.trial); Oar3D.reset(); Pails3D.reset(); Feats3D.reset(); Zeus3D.reset();
   loadGameModels(world.war ? [...new Set(world.war.seats.map((s) => s.base.faction))] : [faction, ai], opts.upTo);
   MFUI.selected = null; MFUI.divineMode = null; MFUI.abilityMode = null; MFUI.placing = null; MFUI.buildMenu = false; MFUI.toastT = 0;
   if (MFUI.watch) { resetCamera('left'); if (!world.war) { setZoom(laneWidth()); panX = 0; fitCamera(); } } else resetCamera(player().side);   // cadre la vue sur le camp du joueur au début de chaque partie ; un spectateur voit d'abord toute la route
@@ -1541,14 +1541,14 @@ function draw(now) {
     liveKnell();
     if (MFUI.duskIn !== world && !world.trial && twilight(world) > 0) { MFUI.duskIn = world; toast(fill(tr('Crépuscule des dieux : pouvoirs et tours faiblissent. À {0} minutes sonnera le Glas.'), CFG.knell.start / 60)); MFUI.toastT = 6; }   // told once per game
     const spared = world.players[player().side].spared || 0; if (!MFUI.watch && MFUI.sparedIn === world && spared > MFUI.spared) { toast(tr('Les dieux ne gagnent pas seuls : à vos créatures de finir.')); MFUI.toastT = 4; } MFUI.sparedIn = world; MFUI.spared = spared;   // a divine power stopped at its floor (godsSpare, js/sim.js)
-    if (DEMO) DEMO.tick(sdt); else if (!Tutorial.holdsCamera()) cameraScroll(dt);
+    if (DEMO) DEMO.tick(sdt); else if (!Tutorial.holdsCamera() && !Zeus3D.playing()) cameraScroll(dt);
     updateRaAim(sdt);   // mode manuel de Rê : la cible rattrape le curseur avec inertie (raAimRate)
     if (world.state === 'over' && MFUI.watch) { MFUI.mode = 'over'; Sound.win(); }   // a watcher wins and loses nothing
     else if (world.state === 'over') {
       War3D.home();
       if (!world.closed && world.voided) { world.closed = true; MFResume.drop(); }   // given up too soon: nothing is recorded
       if (!world.closed) { world.closed = true; MFResume.drop(); recordWin(); world.xp = MFProfile.over(world, player().side); world.mastery = MFCollection.linesOver(world, player().side); world.learnt = MFCollection.cardsOver(world, player().side); }   // once, and at once: closing the page during the scene below loses nothing
-      if (!Pails3D.finale(dt) && !Knell3D.finale(dt)) { MFUI.mode = 'over'; (hasWon() ? Sound.win : Sound.lose)(); }
+      if (!Pails3D.finale(dt) && !Zeus3D.finale(dt) && !Knell3D.finale(dt)) { MFUI.mode = 'over'; (hasWon() ? Sound.win : Sound.lose)(); }
     }
   }
   // Boucle SOUTENUE du rayon de Rê pilotée par l'état (joueur humain) : suit raFiring tant qu'on est en jeu,
@@ -1569,7 +1569,7 @@ function draw(now) {
   MFReport.stage(2); if (War3D.on()) War3D.sync(gt, sdt, dt); else { War3D.drift(dt); syncScene(world, gt, sdt); } Oar3D.scene(gt); Pails3D.scene();
   Cards3D.sync(MFUI.mode === 'pause' && !net ? 0 : sdt); RecruitRim.sync(MFUI.mode === 'pause' && !net ? 0 : sdt);
   updatePlacement3D();
-  MFReport.stage(3); Portrait3D.draw(dt); renderScene(dt); MFReport.stage(4);
+  MFReport.stage(3); Zeus3D.portrait(dt); Portrait3D.draw(dt); renderScene(dt); MFReport.stage(4);
 
   const Wpx = window.innerWidth, Hpx = window.innerHeight;
   hctx.clearRect(0, 0, Wpx, Hpx);
@@ -1591,7 +1591,7 @@ function draw(now) {
   hctx.restore();
 
   MFReport.stage(5); if (!DEMO) HUD3D.sync();
-  Harmony3D.sync(); Tutorial.sync(); Trials3D.sync(); Oar3D.sync(); Pails3D.sync(); Feats3D.sync(); MFMenu.sync(); DeckLesson.sync(dt);
+  Harmony3D.sync(); Tutorial.sync(); Trials3D.sync(); Oar3D.sync(); Pails3D.sync(); Feats3D.sync(); Zeus3D.sync(sdt); MFMenu.sync(); DeckLesson.sync(dt);
 }
 requestAnimationFrame(frame);
 

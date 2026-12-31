@@ -138,8 +138,8 @@ const Athena3D = (function () {
   };
   const foot = () => { const K = LESSONS.chant.verses[L.verse]; return K.lines[L.line].foot; };
   const BRINGS = {
-    tisser: () => tr('La frange revient sur le bouclier. Son porteur survit à la foudre, et sa main ne tremble plus.'), reflet: () => tr('La peau revient sur le bouclier. Le trajet de l\'éclair renvoyé sera dessiné.'),
-    meduse: () => tr('Le bouclier renverra la foudre de n\'importe où sur la route, et l\'éclair pétrifiera ceux qu\'il survole.'),
+    tisser: () => tr('La frange revient sur le bouclier. Encore la peau et la tête, et il détournera la foudre.'), reflet: () => tr('La peau revient sur le bouclier. Il ne lui manque plus que son regard.'),
+    meduse: () => tr('L\'Égide est entière. Levez-la au-dessus de votre Sanctuaire juste avant l\'éclair, et elle le détournera.'),
   };
   /* The note of the mythologist (js3d/archives.js). Sources: docs/20. */
   const SHEET = {

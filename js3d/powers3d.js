@@ -1112,7 +1112,7 @@ const makePowers3D = (from) => {
     flushTints(dt); flush();
   }
   /* The same shapes for the challenges of the gods (js3d/feats3d.js), which draw their own things every frame through `scenery`. */
-  const shapes = { T: 0, bolt, wave, haze, beam, put, prop, disc, ring, seg, facing, sparks, lamp, shaft, enter, leave, where, tint, cl, out, rnd, arms: ARMS };
+  const shapes = { T: 0, bolt, wave, haze, beam, put, prop, disc, ring, seg, facing, sparks, dust, lamp, shaft, enter, leave, where, tint, cl, out, rnd, arms: ARMS };
   const api = { shared: { GEO: GEO, PROPS: PROPS, BEASTS: BEASTS, uT: uT }, scenery: null, aim: null, props: props, beast: beast, sync: sync, clear: reset, strike: strike, stats: () => { let n = 0, calls = 0; for (const k in batches) { const c = batches[k].mesh.count; n += c; if (c) calls++; } return { shapes: n, calls: calls, views: views.size }; } };
   return api;
 };

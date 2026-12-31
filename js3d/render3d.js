@@ -1234,10 +1234,12 @@ function viewCorners() {
     return { x: o.x + d.x / h * far, z: o.z + d.z / h * far };
   });
 }
+let filmCam = null;   // a shot of a scene that ends a trial (js3d/zeus3d.js): { eye, aim, roll }, in world units, in place of the camera of the game
 function renderScene(dt) {
   const sh = FX.shake * 0.05;
   camera.position.set(_camBase.x + (fxr() - 0.5) * sh, _camBase.y + (fxr() - 0.5) * sh, _camBase.z + (fxr() - 0.5) * sh);
   camera.lookAt(_camTarget);
+  if (filmCam) { const e = filmCam.eye, a = filmCam.aim, k = filmCam.still ? 0 : sh * 0.12; camera.position.set(e[0] + (fxr() - 0.5) * k, e[1] + (fxr() - 0.5) * k, e[2] + (fxr() - 0.5) * k); camera.lookAt(a[0], a[1], a[2]); camera.rotateZ(filmCam.roll || 0); }
   sunLight.target.position.set(0, 0, 0);
   const back = typeof Knell3D !== 'undefined' && Knell3D.light(dt || 0);
   renderer.render(stage, camera); if (back) back();

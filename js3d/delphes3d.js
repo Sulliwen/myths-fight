@@ -24,7 +24,7 @@ const Delphes3D = (function () {
   ];
   const LOSE = () => tr('C\'est perdu si Zeus voit un morceau, ou s\'il surprend trois fois le stagiaire hors de sa ronde.');
   const BRINGS = {
-    ronde: () => tr('À force d\'épier mon père, vous verrez où sa foudre va tomber, sept secondes avant.'),
+    ronde: () => tr('Il faut l\'Égide entière pour détourner la foudre de mon père. Vous avez déjà retrouvé ses trois morceaux.'),
     next: () => tr('Les trois morceaux sont à l\'abri dans mon temple. Rejoignez-moi : il reste à les réunir.'),
   };
   /* The note of the mythologist (js3d/archives.js). Sources: docs/20. */

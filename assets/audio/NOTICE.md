@@ -151,6 +151,9 @@ prises par son, choix fait à l'écoute. Même traitement maison (mono, découpe
 - Le chant d'Amalthée (2026-12-29) : `ch_doum` (centre de la peau), `ch_tac` (bord), `ch_pof` (coup à côté). Rien de nouveau n'a été généré : montés à partir de prises ElevenLabs déjà générées pour le jeu (`ta_tambour_3`, `hit_blunt_2`, `hit_blunt_3`), recoupées pour que le coup parte sans délai. Les étoiles de la fin reprennent `har_tinte_olympe`.
 - L'antre de Méduse (2026-12-28) : `me_pas`, `me_grotte`, `me_viperes`, `me_souffle`, `me_torche`, trois prises chacun, toutes jouées. Boucles : `me_grotte` (0,15–12,15 s), `me_viperes`
   (0,15–4,15 s). Outils et prises : `~/MythFight/temple-athena/sons-meduse/` (`gen.js`, `prep.js`).
+- La dernière scène du défi de Zeus (2026-12-30), une prise chacun, choisies sur description et mesures : `ze_vent`, `ze_gronde`, `ze_frappe` (la statue) ; version gratuite seulement : `do_lueurs`,
+  `do_arrivee`, `do_derape`, `do_fume`, `do_porte`, `do_claque`, `do_moteur`, `do_roues`, `do_envol`, `do_saut`. `ze_mystere` : les cinq premières secondes d'une composition originale faite avec
+  Mureka 9.5 (fal.ai). Chargés seulement quand la scène approche (`Sound.bring`). Outils et prises : `~/MythFight/zeus-sons/`.
 - Évolution de rang, un chœur par palier : `evolve_mortel` (prise 1), `evolve_surnaturel` (prise 3), `evolve_divin` (prise 2). Remplacent
   `ui_evolve` (CC0), retiré du dépôt.
 - Apparition de « Codex » au menu : `codex_reveal`, choisi parmi neuf prises. Prompt : *Divine reveal: tiny golden sparkles gather faster and faster with a
