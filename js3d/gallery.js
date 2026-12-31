@@ -9,7 +9,7 @@
  * ===================================================================== */
 (function () {
   const ART = 'assets/ui/menus/', RANKS = [1, 2, 3, 4, 5, 6, 7], $ = (s) => root.querySelector(s), root = document.getElementById('gallery');
-  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => '&#' + c.charCodeAt(0) + ';'), fill = (s, ...v) => s.replace(/\{(\d)\}/g, (_, i) => v[+i]);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => '&#' + c.charCodeAt(0) + ';'), fill = (s, ...v) => josa(s.replace(/\{(\d)\}/g, (_, i) => v[+i]));
   const EXTRAS = {   // models of the workshop
     oly_minotaure: { sky: 'olympe', name: tr('Minotaure'), def: { url: 'assets/models/olympe/creatures/minotaure.glb', height: 3, clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', death: 'Death' } } },
     neu_cheval: { sky: 'olympe', name: tr('Cheval'), def: UNIT_MODELS.neu_cheval },

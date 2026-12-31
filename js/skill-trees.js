@@ -8,7 +8,7 @@
 /* What an effect does, in the player's language. n: its numbers (shares of 1, seconds, distances), in LINEAGE_SKILLS. No « il » nor « elle »: every lineage reads it. */
 const SKILL_SAYS = (function () {
   const pct = (v) => Math.round(v * 100), less = (v) => Math.round((1 - v) * 100), num = (v) => String(v).replace('.', typeof MFI18N !== 'undefined' && MFI18N.getLang() !== 'fr' ? '.' : ',');
-  const put = (s, ...v) => v.reduce((t, x, i) => t.replace('{' + i + '}', x), s).replace(/ (?=[%s]( |\.|,|$))/g, '\u00a0');   // a number stays with its unit
+  const put = (s, ...v) => josa(v.reduce((t, x, i) => t.replace('{' + i + '}', x), s)).replace(/ (?=[%s]( |\.|,|$))/g, '\u00a0');   // a number stays with its unit
   return {
     // what it is
     scent: (n) => put(tr("Vision +{0} %. Parmi les ennemis à portée, vise d'abord le plus blessé."), pct(n.vision)),

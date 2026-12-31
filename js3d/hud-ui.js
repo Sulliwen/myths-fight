@@ -340,7 +340,7 @@ const HUD3D = (function () {
   const evolveBtn = () => (player().cards ? `<p class="mfh-need" data-b="need"><b>${paintIcon('evolve')}<span data-b="needTitle"></span></b><small data-b="needGold"></small><small data-b="needCard"></small></p>` : `<button type="button" class="mfh-evolve" data-act="evolve" data-b="evolve"><b>${paintIcon('evolve')}<span data-b="evTitle"></span></b><small data-b="evCost"></small></button>`);
   // Artefacts of a lineage, on its dwellings and on the creatures that got them (docs/18). What they do is in the tip.
   const relicsOf = (e) => (e.type === 'recruit' ? artefactsOf(world, e.side, e.creatureId, e.seat) : e.artefacts || []);
-  const relicNote = (ids) => `<p class="mfh-note mfh-relic" tabindex="-1" data-tip="${esc(ids.map((id) => ARTEFACTS[id].nom + '\n' + artefactText(id).slice(1).join('\n')).join('\n\n'))}">${esc(ids.map((id) => ARTEFACTS[id].nom).join(', '))}</p>`;
+  const relicNote = (ids) => `<p class="mfh-note mfh-relic" tabindex="-1" data-tip="${esc(ids.map((id) => ARTEFACTS[id].nom + '\n' + artefactText(id).slice(1).join('\n')).join('\n\n'))}">${esc(ids.map((id) => ARTEFACTS[id].nom).join(MFI18N.comma()))}</p>`;
   const relicTip = (id) => ARTEFACTS[id].nom + '\n' + artefactText(id).slice(1).join('\n') + '\n' + tr('Artefact');
   const relicBtn = (id) => `<button type="button" class="is-info" aria-label="${esc(tr('Artefact') + ' : ' + ARTEFACTS[id].nom)}" data-tip="${esc(relicTip(id))}">${artefactIcon(id)}</button>`;   // on a creature: beside its abilities
   const pauseBtn = () => `<button type="button" data-act="prod" data-b="prod"><span class="mfh-off">${svg(GLYPH.pause, 'is-bold')}</span><span class="mfh-on">${svg(GLYPH.play)}</span></button>`;   // icons, their name in the tip (docs/07 « Icônes d'abord »)
@@ -404,7 +404,7 @@ const HUD3D = (function () {
       return '<canvas class="mfh-portrait" data-b="portrait" aria-hidden="true"></canvas>' + heading(info.titre, [esc(rankLabel(e.rankNum || e.rank) + ' · ' + facNom(CREATURES[e.creatureId].faction)) + ' <em data-b="wall"></em>', typesOf(e)])
         + statCells(e, false)
         + (caps.length || relicsOf(e).length || LineageUI.treeOf(e) ? `<div class="mfh-caps">${caps.map((c, i) => `<button type="button" data-act="cap" data-id="${i}" data-b="cap${i}"${c.type === 'activable' && isMine(e) ? '' : ' class="is-info"'}>${capIcon(c.icon)}</button>`).join('')}${relicsOf(e).map(relicBtn).join('')}${LineageUI.treeOf(e)}</div>` : '') + LineageUI.note(e)
-        + `<p class="mfh-text">${esc((relicsOf(e).length ? tr('Artefact') + ' : ' + relicsOf(e).map((id) => ARTEFACTS[id].nom).join(', ') + '\n' : '') + info.lore)}</p>`;
+        + `<p class="mfh-text">${esc((relicsOf(e).length ? tr('Artefact') + ' : ' + relicsOf(e).map((id) => ARTEFACTS[id].nom).join(MFI18N.comma()) + '\n' : '') + info.lore)}</p>`;
     },
     temple: (e) => {   // what serves every power, then the powers laid, each with its three levels
       const p = player(), list = powersOf(p), mine = heldPowers(p), shut = p.cards ? [] : cellsOf(p).filter((i) => !p.unlocked[i]), none = p.cards ? !DivineUI.size(p) : !cellsOf(p).length;
@@ -439,7 +439,7 @@ const HUD3D = (function () {
       if (c.kind === 'influence') { const t = influenceText(c.ref, c.lv); return wrap(heading(INFLUENCES[c.ref].nom, [esc(influenceKind(c.ref))]) + cardSheet.lay(t[0]) + cardSheet.does([[paintIcon(influenceIcon(c.ref)), '', t[1]]])); }
       if (c.kind === 'artefact') {
         const [who, gain, rule] = artefactText(c.ref), kin = FACTIONS[p.faction].lineages.filter((l) => canCarry(c.ref, l.creatureId)).map((l) => BUILDING_DEFS[l.creatureId].nom);
-        return wrap(heading(ARTEFACTS[c.ref].nom, [esc(tr('Artefact')), esc(who)]) + cardSheet.lay(fill(tr('À poser sur : {0}'), kin.join(', '))) + cardSheet.does([[statIcon(ARTEFACTS[c.ref].stat), '', gain], [paintIcon('relics'), '', rule]]));
+        return wrap(heading(ARTEFACTS[c.ref].nom, [esc(tr('Artefact')), esc(who)]) + cardSheet.lay(fill(tr('À poser sur : {0}'), kin.join(MFI18N.comma()))) + cardSheet.does([[statIcon(ARTEFACTS[c.ref].stat), '', gain], [paintIcon('relics'), '', rule]]));
       }
       const { b: e, stats } = cardPreview(world, p, c), def = BUILDING_DEFS[c.ref], tower = e.type === 'tower', name = tower ? towerIdentity(c.ref, e.rankNum).nom : def.nom;
       const under = tower ? towerIdentity(c.ref, e.rankNum - 1).nom : def.nom, where = e.rankNum > 1 ? fill(tr('À poser sur : {0}, rang {1}'), under, CardFace.NUMERALS[e.rankNum - 1]) : tower ? tr('Peut se poser sur la route') : tr('À poser dans votre camp');

@@ -53,7 +53,7 @@ const Zeus3D = (function () {
     el = document.createElement('div'); el.className = 'mft-gods'; el.hidden = true; el.setAttribute('aria-live', 'polite'); el.innerHTML = '<canvas width="128" height="128" aria-hidden="true"></canvas><p><b></b><span></span></p>'; pic = el.firstChild; who = el.querySelector('b'); text = el.querySelector('span');
     bars = document.createElement('div'); bars.className = 'mft-film'; bars.hidden = true; bars.innerHTML = '<i></i><i></i>'; skip = document.createElement('button'); skip.type = 'button'; skip.className = 'mft-skip'; skip.addEventListener('click', () => { if (show) show.t = 1e9; }); bars.appendChild(skip); document.body.appendChild(bars); document.body.appendChild(el);
   }
-  const zh = () => MFI18N.getLang() === 'zh', long = (s) => Math.max(1.9, 1.1 + s.length / (zh() ? 6 : 17));
+  const pace = () => ({ zh: 6, ja: 7.5, ko: 8.5 }[MFI18N.getLang()]), long = (s) => Math.max(1.9, 1.1 + s.length / (pace() || 17));   // letters read in a second
   const say = (lines, cut) => { if (cut) { queue = []; now = null; } for (const l of lines) queue.push({ w: l[0], m: l[1], s: l[2]() }); };
   /* On the side of the enemy, below the small map ; beside the sheet of what is selected, when it is open there. */
   function place() {
@@ -76,7 +76,7 @@ const Zeus3D = (function () {
     if (!now || el.hidden || !pic.clientWidth) return; wait += dt; if (wait < 1 / 30) return; const d = Math.min(wait, 0.1), t = now.t; wait = 0; if (now.w === 'doc') return Doc3D.portrait(pic);
     if (!stage) { stage = new THREE.Scene(); stage.background = new THREE.Color('#5d7fa8'); eye = new THREE.PerspectiveCamera(30, 1, 0.1, 60); stage.add(new THREE.HemisphereLight(0xe4e8ff, 0x8a7464, 0.8)); const l = new THREE.DirectionalLight(0xfff0d8, 0.8); l.position.set(3, 5, 7); stage.add(l); }
     const k = Math.min(2, window.devicePixelRatio || 1), gl = renderer.domElement, n = Math.min(gl.width, gl.height, Math.round(pic.clientWidth * k)), r = renderer.getPixelRatio(); if (pic.width !== n) pic.width = pic.height = n;
-    const loud = (zh() ? now.s.includes('！！') : now.s === now.s.toUpperCase()) ? 1.6 : 1, talk = t < now.left + t - 0.5 && now.left > 0.5 ? 0.5 * loud * Math.abs(sin(t * 11)) : 0; let on = null;
+    const loud = (pace() ? /[！!]{2}/.test(now.s) : now.s === now.s.toUpperCase()) ? 1.6 : 1, talk = t < now.left + t - 0.5 && now.left > 0.5 ? 0.5 * loud * Math.abs(sin(t * 11)) : 0; let on = null;
     if (now.w === A) { if (!tub) return; on = tub.userData.bust || (tub.userData.bust = bust()); eye.position.set(1.15, 1.12, 0.3); eye.lookAt(0, 1.05, 0); on.rotation.z = 0.05 * sin(t * 9) * (talk ? 1 : 0.2); }
     else { const f = faces && faces[now.w], v = VIEW[now.w]; if (!f) return; on = f.g; eye.position.set(0, v.y, v.d); eye.lookAt(0, v.look, 0);
       f.show(now.m, d, { talk: talk, blink: t % 3.7 < 0.12 }); if (now.w === Z) f.pose(0.06 + 0.05 * sin(t * 5) * (talk ? 1 : 0.2), 0.12 * sin(t * 1.6), 0.05 * sin(t * 2.3), 0); else { f.head(0.05 + 0.05 * sin(t * 7), -0.12, 0.05 * sin(t * 3)); f.wag(0.4 * sin(t * 9) * (talk ? 1 : 0), 0.1); } }

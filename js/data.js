@@ -1957,7 +1957,7 @@ const ARTEFACT_CROP = { lion: [160, 110, 325], hydre: [100, 70, 420], freyja: [6
 function artefactIcon(id) { const [x, y, s] = ARTEFACT_CROP[id]; return '<svg class="mf-paint is-relic" aria-hidden="true" viewBox="' + [x, y, s, s].join(' ') + '"><image href="' + artefactArt(id) + '" width="640" height="857"/></svg>'; }
 /* What an artefact does, in the player's language: who carries it, the raised stat, the rule. The numbers come from ARTEFACTS. */
 function artefactText(id) {
-  const A = ARTEFACTS[id], pct = (v) => Math.round(v * 100), put = (s, a, b) => s.replace('{0}', a).replace('{1}', b).replace(/ (?=[%s]( |\.|$))/g, '\u00a0');   // a number stays with its unit
+  const A = ARTEFACTS[id], pct = (v) => Math.round(v * 100), put = (s, a, b) => josa(s.replace('{0}', a).replace('{1}', b)).replace(/ (?=[%s]( |\.|$))/g, '\u00a0');   // a number stays with its unit
   return [
     { melee: tr('Pour une lignée au corps à corps'), projectile: tr('Pour une lignée à projectiles'), magie: tr('Pour une lignée à attaque magique'), flyer: tr('Pour une lignée volante') }[A.type],
     put({ hp: tr('+{0} % de PV'), dmg: tr('+{0} % de dégâts'), speed: tr('+{0} % de vitesse'), atkSpeed: tr('+{0} % de cadence') }[A.stat], pct(A.gain)),
@@ -1982,7 +1982,7 @@ function influenceArt(id) { return 'assets/ui/cards/influence-' + id + '.jpg'; }
 const influenceLevel = (id, lv) => { const L = INFLUENCES[id].levels; return L[Math.max(1, Math.min(L.length, lv | 0)) - 1]; };
 /* What it does at this level, in the player's language: where it goes, then its effect. The numbers come from INFLUENCES. */
 function influenceText(id, lv) {
-  const I = INFLUENCES[id], L = influenceLevel(id, lv), put = (s, a, b) => s.replace('{0}', a).replace('{1}', b).replace(/ (?=[%s]( |,|\.|$))/g, '\u00a0');
+  const I = INFLUENCES[id], L = influenceLevel(id, lv), put = (s, a, b) => josa(s.replace('{0}', a).replace('{1}', b)).replace(/ (?=[%s]( |,|\.|$))/g, '\u00a0');
   return [I.bane ? tr('Sur une demeure ennemie') : tr('Sur une de vos demeures'),
     L.pace === 0 ? put(tr('Elle ne produit plus rien pendant {0} s.'), L.dur, '')
       : L.pace === 2 ? put(tr('Elle produit deux fois plus vite pendant {0} s.'), L.dur, '')
@@ -2013,7 +2013,7 @@ const SKILL_TREE = {
 /* What each lineage puts in it. branches: names of the left, middle and right ones ; paths: ready-made ones, in order of rank, followed by the AI ;
  * a skill: fx (its rule in js/skills.js), n (its numbers: shares, seconds, distances), nom, does, myth. A lineage left out has no tree yet. « à équilibrer » */
 const LINEAGE_SKILLS = (function () {
-  const pct = (v) => Math.round(v * 100), put = (s, ...v) => v.reduce((t, x, i) => t.replace('{' + i + '}', x), s).replace(/ (?=[%s]( |\.|,|$))/g, '\u00a0');   // a number stays with its unit
+  const pct = (v) => Math.round(v * 100), put = (s, ...v) => josa(v.reduce((t, x, i) => t.replace('{' + i + '}', x), s)).replace(/ (?=[%s]( |\.|,|$))/g, '\u00a0');   // a number stays with its unit
   return {
     oly_limier: {
       branches: { L: () => tr('La Traque'), C: () => tr('Le Seuil'), R: () => tr('La Garde') },
@@ -3072,7 +3072,7 @@ function codexGuide() {
   const p3 = kl((typeof Keybinds !== 'undefined') ? Keybinds.get('power3') : 'KeyE');
   const p4 = kl((typeof Keybinds !== 'undefined') ? Keybinds.get('power4') : 'KeyR');
   // tpl(clé, …valeurs) : traduit la clé FR puis substitue {0},{1}… (garde les dictionnaires propres).
-  const tpl = function (s) { const a = arguments; return tr(s).replace(/\{(\d+)\}/g, function (_, i) { return a[+i + 1]; }); };
+  const tpl = function (s) { const a = arguments; return josa(tr(s).replace(/\{(\d+)\}/g, function (_, i) { return a[+i + 1]; })); };
   return [
     { h: tr('But du jeu') },
     tr("Détruisez le Sanctuaire adverse, à l'autre bout du couloir."),

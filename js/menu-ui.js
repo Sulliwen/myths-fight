@@ -46,7 +46,7 @@ const MFMenu = (function () {
 
   const style = () => 'cartes';   // whatever the player had chosen before: 'fresque' is no longer maintained
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const fill = (s, ...v) => s.replace(/\{(\d)\}/g, (_, i) => v[+i]);
+  const fill = (s, ...v) => josa(s.replace(/\{(\d)\}/g, (_, i) => v[+i]));
   const img = (file, cls) => `<img${cls ? ` class="${cls}"` : ''} src="${ART + file}" alt="" draggable="false">`;
   const modes = () => GAME_MODES.filter((m) => MFProgress.inMenu(m.id) && (game || m.id !== 'decks')).sort((a, b) => b.available - a.available);   // finished modes first
   const shut = (id) => !!game && MFProgress.unlocked('ia') && !MFCollection.open(id);   // against the AI, a pantheon must be open (docs/17). 3D only
@@ -68,7 +68,7 @@ const MFMenu = (function () {
 
   /* --- Shared pieces --- */
   function langWidget() {
-    const cur = MFI18N.getLang(), short = cur === 'zh' ? '中' : cur.toUpperCase();
+    const cur = MFI18N.getLang(), short = MFI18N.LANGS.find((l) => l.code === cur).short || cur.toUpperCase();
     return `<div class="mfm-lang"><button type="button" data-act="lang" aria-expanded="${langOpen}" aria-label="${esc(tr('Langue') + ' : ' + MFI18N.langLabel())}">${short}</button>`
       + `<div class="mfm-lang-list"${langOpen ? '' : ' hidden'}>`
       + MFI18N.LANGS.map((l) => `<button type="button" data-act="setlang" data-id="${l.code}" lang="${l.code}" aria-pressed="${l.code === cur}">${l.label}</button>`).join('') + '</div></div>';
@@ -305,7 +305,7 @@ const MFMenu = (function () {
   /* --- Codex: the story ; its other pages are in js3d/codex-ui.js --- */
   // The story is stored as wrapped lines, one empty line between paragraphs: one page per paragraph.
   function pages(lines) {
-    const glue = MFI18N.getLang() === 'zh' && lines === CODEX_HISTOIRE ? '' : ' ', out = [[]];
+    const glue = /zh|ja/.test(MFI18N.getLang()) && lines === CODEX_HISTOIRE ? '' : ' ', out = [[]];
     lines.forEach((l) => { if (l === '') out.push([]); else out[out.length - 1].push(l); });
     return out.filter((p) => p.length).map((p) => p.join(glue));
   }
@@ -464,7 +464,7 @@ const MFMenu = (function () {
       const v = Sound.isMuted() ? 0 : Math.round(Sound.getVolume() * 100);
       l.querySelector('input').value = v; l.querySelector('output').textContent = v ? v + ' %' : tr('Coupé');
     });
-    one('.mfm-song span', (e) => { e.textContent = Sound.factionThemeLabel(game.player().faction); });
+    one('.mfm-song span', (e) => { e.textContent = tr(Sound.factionThemeLabel(game.player().faction)); });
     each('.mfm-chosen[data-side]', (c) => {
       const id = ui[c.dataset.side === 'left' ? 'sandboxLeft' : 'sandboxRight'];
       c.querySelector('img').src = ART + PORTRAIT[id]; c.querySelector('b').textContent = FACTIONS[id].nom;
@@ -472,9 +472,9 @@ const MFMenu = (function () {
     each('[data-act="side"]', (b) => b.setAttribute('aria-pressed', ui[b.dataset.side === 'left' ? 'sandboxLeft' : 'sandboxRight'] === b.dataset.id));
     showChosen();
     one('.mfm-story', (m) => {
-      const all = pages(CODEX_HISTOIRE), t = all[page = Math.max(0, Math.min(all.length - 1, page))], len = t.length * (MFI18N.getLang() === 'zh' ? 2.2 : 1);
+      const all = pages(CODEX_HISTOIRE), t = all[page = Math.max(0, Math.min(all.length - 1, page))], len = t.length * ({ zh: 2.2, ja: 2.2, ko: 1.9 }[MFI18N.getLang()] || 1);
       const p = m.querySelector('article p'), cap = document.createElement('span');
-      cap.textContent = t[0]; p.replaceChildren(cap, t.slice(1));
+      const n = t[1] === '々' ? 2 : 1; cap.textContent = t.slice(0, n); p.replaceChildren(cap, t.slice(n));   // 々 repeats the character before it: never alone
       p.style.setProperty('--size', len > 930 ? 26 : len > 780 ? 28 : 30); p.parentNode.scrollTop = 0;
       m.querySelector('.mfm-card img').src = ART + pageArt(page);
       const sky = pageSky(page), link = m.querySelector('[data-act="codex-story"]'); link.hidden = !sky; if (sky) { link.dataset.id = sky; link.textContent = tr('Voir ses créatures'); }

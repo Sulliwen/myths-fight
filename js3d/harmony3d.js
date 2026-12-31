@@ -147,7 +147,7 @@ const Harmony3D = (function () {
     words = words.filter((w) => T - w.t < 2.1);
     for (const w of words) {
       const a = T - w.t, q = project(w.x, w.y, w.h + 1.2 * Math.min(1, a) + 1.4); if (!q.vis) continue; const o = Math.min(1, a / 0.18) * (1 - Math.max(0, (a - 1.3) / 0.8)), px = Math.round(Math.min(64, Math.max(30, VW / 26)));
-      g.save(); g.globalAlpha = Math.max(0, o); g.textAlign = 'center'; g.font = px + "px Marcellus, 'Noto Serif SC', Georgia, serif"; g.lineJoin = 'round';
+      g.save(); g.globalAlpha = Math.max(0, o); g.textAlign = 'center'; g.font = px + 'px Marcellus, ' + MFI18N.faces('title') + ', Georgia, serif'; g.lineJoin = 'round';
       g.lineWidth = px / 7; g.strokeStyle = 'rgba(30,20,12,.72)'; g.strokeText(w.text, q.x, q.y); g.fillStyle = w.c; g.fillText(w.text, q.x, q.y); g.restore();
     }
   }

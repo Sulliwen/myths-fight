@@ -38,7 +38,7 @@ const Tutorial = (function () {
   const ROADSIDE = LANE_Y + CFG.separation.laneHalf + CFG.tower.footY;   // edge of the road: the tower of the lesson stands clear of the units that walk by
   const LOW_SCREEN = 1.35;     // phone on its side: the view stays wide enough to show both edges of the camp
   const num = (v) => Number(v).toLocaleString(MFI18N.getLang());
-  const fill = (s, ...v) => s.replace(/\{(\d)\}/g, (_, i) => v[+i]);
+  const fill = (s, ...v) => josa(s.replace(/\{(\d)\}/g, (_, i) => v[+i]));
   // Finger or mouse, for the wording: the last pointer used. MFEnv.touch is also true on a computer that merely has a touch driver.
   let finger = !!(window.matchMedia && matchMedia('(hover: none)').matches);
   const touch = () => finger;

@@ -19,9 +19,9 @@
 
 /* Skins */
 .mfh.is-cartes { --ground: #E9DEC8; --raise: #D6C7A8; --ink: #2A1822; --soft: #5E463D; --line: #A48F78; --well: #C6B596; --gold: #E0A526; --goldText: #6E4300; --accent: #FF8A45; --accentInk: #2A1018;
-  --title: Macondo, 'Noto Serif SC', 'Songti SC', SimSun, Georgia, serif; --r: calc(var(--u) * 10); --edge: 0px; --left: #2F6FB0; --right: #C2411C;
-  font-family: 'Alegreya Sans', 'Segoe UI', 'Noto Sans SC', 'Microsoft YaHei', sans-serif; }
-.mfh.is-bandeau { --title: Marcellus, 'Noto Serif SC', 'Songti SC', SimSun, Georgia, serif; --r: calc(var(--u) * 4); --edge: 1.5px; font-family: Commissioner, 'Segoe UI', 'Noto Sans SC', 'Microsoft YaHei', sans-serif; }
+  --title: Macondo, var(--cjk-title), Georgia, serif; --r: calc(var(--u) * 10); --edge: 0px; --left: #2F6FB0; --right: #C2411C;
+  font-family: 'Alegreya Sans', 'Segoe UI', var(--cjk), sans-serif; }
+.mfh.is-bandeau { --title: Marcellus, var(--cjk-title), Georgia, serif; --r: calc(var(--u) * 4); --edge: 1.5px; font-family: Commissioner, 'Segoe UI', var(--cjk), sans-serif; }
 .is-bandeau.fac-olympe { --ground: #F1F4F8; --raise: #FFFFFF; --ink: #16233F; --soft: #4A5874; --line: #A9B5C8; --well: #CBD4E1; --gold: #C9992E; --goldText: #7A5A10; --accent: #1F5FA8; --accentInk: #FFFFFF;
   --frieze: repeating-linear-gradient(90deg, #1F5FA8 0 14px, #F1F4F8 14px 20px, #C9992E 20px 24px, #F1F4F8 24px 30px); }
 .is-bandeau.fac-khemet { --ground: #F3E3BE; --raise: #FBF1D8; --ink: #33200C; --soft: #68491F; --line: #B99A62; --well: #DCC592; --gold: #0F6E69; --goldText: #7A4E00; --accent: #0F6E69; --accentInk: #FFFFFF;
@@ -46,7 +46,7 @@
 .mfh-camp img { width: calc(var(--u) * 60); height: calc(var(--u) * 60); flex: none; }
 .mfh-camp > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 4); }
 .mfh-camp p { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; white-space: nowrap; } .mfh-camp.is-right p, .mfh-camp.is-right .mfh-bar { flex-direction: row-reverse; } .mfh-camp.is-right .mfh-bar { display: flex; }
-.mfh-camp b { font: 400 calc(var(--u) * 23)/1 var(--title); } .mfh-camp strong { font-size: calc(var(--u) * 20); line-height: 1; }
+.mfh-camp b { font: 400 calc(var(--u) * 23)/1 var(--title); } .mfh-camp strong { font-size: calc(var(--u) * 20); line-height: 1; } .mfh:lang(ja) .mfh-camp b { font-size: calc(var(--u) * 18.5); letter-spacing: -.02em; }   /* オリュンポス, and its percentage */
 .mfh-camp.is-left, .mfh-camp.is-hue0 { --fill: var(--left); } .mfh-camp.is-right, .mfh-camp.is-hue1 { --fill: var(--right); } .mfh-camp.is-hue0 { --fill: var(--left); } .mfh-camp.is-hue2 { --fill: #E0A526; }   /* several roads: the colour of the player, not of the side */
 .mfh-camp .mfh-small { font-size: max(11px, calc(var(--u) * 14.5)); } .mfh-camp .mfh-small span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .mfh-front { display: flex; flex-direction: column; gap: calc(var(--u) * 10); align-items: center; font-size: max(11px, calc(var(--u) * 15)); font-weight: 600; color: var(--soft); }
@@ -308,7 +308,7 @@
 /* Portrait: phones and tablets */
 @media (max-aspect-ratio: 4/5) {
   .mfh { --u: clamp(.92px, calc(100vw / 420), 1.5px); } .mfh-duel, .is-cartes .mfh-duel { left: 8px; right: 8px; top: 8px; transform: none; width: auto; height: calc(var(--u) * 58); padding: 0 8px; gap: 12px; grid-template-columns: 1fr 1fr; } .is-cartes .mfh-duel { padding: 0; } .mfh-front { display: none; }
-  .mfh-camp, .is-cartes .mfh-camp, .is-cartes .mfh-camp.is-right { gap: 8px; height: calc(var(--u) * 58); padding: 0 8px; border-radius: 8px; } .is-bandeau .mfh-camp { padding: 0; } .mfh-camp img, .is-cartes .mfh-camp img { width: calc(var(--u) * 40); height: calc(var(--u) * 40); } .mfh-camp b, .is-cartes .mfh-camp b { font-size: calc(var(--u) * 17); } .mfh-camp strong, .is-cartes .mfh-camp strong { font-size: calc(var(--u) * 16); } .mfh-camp .mfh-bar { height: calc(var(--u) * 7); } .mfh-camp .mfh-small { font-size: calc(var(--u) * 11.5); }
+  .mfh-camp, .is-cartes .mfh-camp, .is-cartes .mfh-camp.is-right { gap: 8px; height: calc(var(--u) * 58); padding: 0 8px; border-radius: 8px; } .is-bandeau .mfh-camp { padding: 0; } .mfh-camp img, .is-cartes .mfh-camp img { width: calc(var(--u) * 40); height: calc(var(--u) * 40); } .mfh-camp b, .is-cartes .mfh-camp b { font-size: calc(var(--u) * 17); } .mfh:lang(ja) .mfh-camp b { font-size: calc(var(--u) * 12.5); } .mfh-camp strong, .is-cartes .mfh-camp strong { font-size: calc(var(--u) * 16); } .mfh-camp .mfh-bar { height: calc(var(--u) * 7); } .mfh-camp .mfh-small { font-size: calc(var(--u) * 11.5); }
   .mfh-tools { right: 8px; top: calc(16px + var(--u) * 58); } .mfh-aside { left: 8px; top: calc(16px + var(--u) * 58); flex-direction: column; align-items: flex-start; } .mfh-tools button, .mfh-aside button { min-width: 44px; height: 44px; font-size: calc(var(--u) * 15); } .mfh-tools .mfh-swap svg { width: 30px; height: 26px; }
   .is-docked .mfh-dock { bottom: 8px; width: calc(100vw - 16px); height: auto; padding: 20px 10px 10px; gap: 10px 14px; grid-template-columns: calc(var(--u) * 104) minmax(0, 1fr); } .mfh-sum strong, .is-cartes .mfh-sum strong { font-size: calc(var(--u) * 34); } .mfh-sum, .is-cartes .mfh-sum { font-size: calc(var(--u) * 19); gap: 6px; } .mfh-next, .is-cartes .mfh-next { font-size: calc(var(--u) * 12.5); }
   .is-docked .mfh-build { grid-row: 2; grid-column: 1 / -1; } .mfh-homes { display: none; } .is-docked .mfh-slots { gap: 5px; } .is-docked .mfh-slot { height: calc(var(--u) * 76); max-width: none; padding-bottom: 5px; } .is-docked .mfh-slot img { width: calc(var(--u) * 46); } .is-docked .mfh-slot kbd { display: none; }

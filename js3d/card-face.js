@@ -9,7 +9,7 @@
  * ===================================================================== */
 const CardFace = (function () {
   const W = 256, H = 384, INK = '#1C1018';
-  const TITLE = "Macondo, 'Noto Serif SC', 'Songti SC', SimSun, Georgia, serif", BODY = "'Alegreya Sans', 'Segoe UI', 'Noto Sans SC', 'Microsoft YaHei', sans-serif";
+  const TITLE = { toString: () => 'Macondo, ' + MFI18N.faces('title') + ', Georgia, serif' }, BODY = { toString: () => "'Alegreya Sans', 'Segoe UI', " + MFI18N.faces('text') + ', sans-serif' };
   const NUMERALS = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
   // The frame tells the tier. lo, mid, hi: the metal ; wall: its own background, when no faction gives it (WALLS) ; deco: how rich the corners are (1 to 4) ; css: class in the HTML screens
   const KINDS = {

@@ -1,8 +1,8 @@
 /* The introduction (js3d/tutorial.js): Athena's sheet, the light on a HUD element, the arrow over a place of the world.
  * Sizes are in --u, as in hud.css. Above the HUD (10), under the menus (20). Fonts are declared in menus.css. */
-.mft { --u: max(.78px, min(calc(100vw / 1600), calc(100vh / 900))); --paper: #E9DEC8; --ink: #2A1822; --soft: #5E463D; --fire: #FF8A45; --title: Macondo, 'Noto Serif SC', 'Songti SC', SimSun, Georgia, serif;
+.mft { --u: max(.78px, min(calc(100vw / 1600), calc(100vh / 900))); --paper: #E9DEC8; --ink: #2A1822; --soft: #5E463D; --fire: #FF8A45; --title: Macondo, var(--cjk-title), Georgia, serif;
   position: fixed; inset: 0; z-index: 12; pointer-events: none; color: var(--ink); user-select: none; -webkit-user-select: none;
-  font: 400 max(15px, calc(var(--u) * 21))/1.34 'Alegreya Sans', 'Segoe UI', 'Noto Sans SC', 'Microsoft YaHei', sans-serif; }
+  font: 400 max(15px, calc(var(--u) * 21))/1.34 'Alegreya Sans', 'Segoe UI', var(--cjk), sans-serif; }
 .mft[hidden], .mft [hidden] { display: none !important; }
 .mft, .mft * { box-sizing: border-box; margin: 0; padding: 0; }
 .mft i { font-style: normal; } .mft ul, .mft ol { list-style: none; }

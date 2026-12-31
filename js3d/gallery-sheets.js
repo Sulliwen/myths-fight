@@ -4,7 +4,7 @@
  * No number is written here: they all come from js/data.js, through the functions the game itself uses. A new power needs its entry in POWERS (test/codex.test.js).
  * ===================================================================== */
 const GallerySheets = (function () {
-  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => '&#' + c.charCodeAt(0) + ';'), fill = (s, ...v) => s.replace(/\{(\d)\}/g, (_, i) => v[+i]).replace(/ (?=[%s]([ ,.;:]|$))/g, '\u00a0');
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => '&#' + c.charCodeAt(0) + ';'), fill = (s, ...v) => josa(s.replace(/\{(\d)\}/g, (_, i) => v[+i])).replace(/ (?=[%s]([ ,.;:]|$))/g, '\u00a0');
   const num = (v, d) => v.toLocaleString(MFI18N.getLang(), { maximumFractionDigits: d == null ? 1 : d }), sec = (v) => num(v) + '\u00a0s', pct = (v) => num(v * 100, 0) + '\u00a0%', whole = (v) => num(v * 100);
   const L3 = [1, 2, 3], by = (list, f) => L3.map((l) => f(atLevel(list, l)));
 
@@ -40,7 +40,7 @@ const GallerySheets = (function () {
     });
   }
   function worn(id, sees) {
-    return Object.keys(ARTEFACTS).filter((a) => canCarry(a, id) && sees('artefact.' + a)).map((a) => [tr(ARTEFACTS[a].nom), artefactText(a).slice(1).map((t) => t.replace(/[.。]$/, '')).join(MFI18N.getLang() === 'zh' ? '。' : '. ') + (MFI18N.getLang() === 'zh' ? '。' : '.')]);
+    return Object.keys(ARTEFACTS).filter((a) => canCarry(a, id) && sees('artefact.' + a)).map((a) => [tr(ARTEFACTS[a].nom), artefactText(a).slice(1).map((t) => t.replace(/[.。]$/, '')).join(/zh|ja/.test(MFI18N.getLang()) ? '。' : '. ') + (/zh|ja/.test(MFI18N.getLang()) ? '。' : '.')]);
   }
   function creature(id, r, sees) {
     const can = caps(id, r), bears = worn(id, sees);

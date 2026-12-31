@@ -133,7 +133,7 @@ const MFDeckUI = (function () {
   // What an artefact does, and which lineages of this pantheon can carry it.
   function ruleHtml(c, faction) {
     const [, gain, rule] = artefactText(c.ref), kin = FACTIONS[faction].lineages.filter((L) => canCarry(c.ref, L.creatureId)).map((L) => lineage(L.creatureId));
-    return `<p><b>${esc(gain)}</b></p><p>${esc(rule)}</p><p>${esc(fill(tr('Peut le porter : {0}.'), kin.join(', ')))}</p>`;
+    return `<p><b>${esc(gain)}</b></p><p>${esc(rule)}</p><p>${esc(fill(tr('Peut le porter : {0}.'), kin.join(MFI18N.comma())))}</p>`;
   }
   /* What a boon or a bane does at each level of its card, and its rules (docs/18). */
   const swayPlay = (c) => fill(tr('{0} Pour {1} or, puis la carte part à la défausse.'), influenceText(c.ref, 1)[0] + '.', CFG.cards.influence.cost);
@@ -382,7 +382,7 @@ const MFDeckUI = (function () {
     if (!first) return box(tr('Votre premier deck'), p(fill(tr("Choisissez un peuple. Vous recevrez {0} de ses cartes, tirées au hasard. C'est offert, une seule fois."), total)) + p(fill(tr("Les autres peuples se débloqueront plus tard, pour {0} Braises chacun."), num(LOTS.faction))));
     if (!first.n) return box(F.nom, p(people(first.sky)) + `<div class="mfd-kin">${F.lineages.map((L) => `<figure><img src="${portrait(L.creatureId, 1)}" alt="" draggable="false"><figcaption>${esc(lineage(L.creatureId))}</figcaption></figure>`).join('')}</div>` + p(fill(tr('Le hasard choisira {0} de ces lignées pour votre deck.'), FIRST_DECK.tops.length)) + btn('lot-gift', '', fill(tr('Choisir ce peuple et recevoir {0} cartes'), total), 'mfd-pay'));
     if (!first.shown) return box(F.nom, p(tr('Votre premier deck')));
-    return box(tr('Votre deck est prêt'), p(fill(tr('{0} cartes de niveau 1 : {1}, et des tours.'), total, kin().map(lineage).join(', '))) + p(tr('Vous pourrez le modifier quand vous voulez, dans « Decks ».')) + btn('lot-deck', '', tr('Voir mon deck'), 'mfd-pay'));
+    return box(tr('Votre deck est prêt'), p(fill(tr('{0} cartes de niveau 1 : {1}, et des tours.'), total, kin().map(lineage).join(MFI18N.comma()))) + p(tr('Vous pourrez le modifier quand vous voulez, dans « Decks ».')) + btn('lot-deck', '', tr('Voir mon deck'), 'mfd-pay'));
   }
   function firstVisit() {
     const shown = first && first.shown;

@@ -25,7 +25,7 @@
 
 /* The sheet */
 .mfe-sheet { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: calc(var(--u) * 20) calc(var(--u) * 32) calc(var(--u) * 10); scrollbar-width: thin; scrollbar-color: #B59F7C transparent; }
-.mfe-sheet h2 { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; } .mfe-sheet h2 small { font: 700 max(13px, calc(var(--u) * 21))/1.1 'Alegreya Sans', 'Segoe UI', 'Noto Sans SC', sans-serif; color: #5A4440; text-align: right; }
+.mfe-sheet h2 { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; } .mfe-sheet h2 small { font: 700 max(13px, calc(var(--u) * 21))/1.1 'Alegreya Sans', 'Segoe UI', var(--cjk), sans-serif; color: #5A4440; text-align: right; }
 .mfe-facts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: calc(var(--u) * 12) 0 calc(var(--u) * 8); padding: calc(var(--u) * 10) 0; border-radius: calc(var(--u) * 12); background: #DBCBAB; }
 .mfe-facts:first-child { margin-top: 0; } .mfe-facts > div { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; column-gap: calc(var(--u) * 10); text-align: center; } .mfe-facts > div + div { border-left: 1px solid #BFAB86; }
 .mfe-facts .mf-paint { width: max(24px, calc(var(--u) * 42)); height: max(24px, calc(var(--u) * 42)); } .mfe-facts dd { font: 400 max(20px, calc(var(--u) * 38))/1 var(--title); font-variant-numeric: lining-nums tabular-nums; } .mfe-facts dt { flex: 0 0 100%; margin-top: calc(var(--u) * 5); font-size: max(12px, calc(var(--u) * 18)); line-height: 1.1; color: #5A4440; }

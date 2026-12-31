@@ -5,8 +5,8 @@
  * Figures and rules come from js/data.js, through js3d/gallery-sheets.js ; looks and sources from js3d/sheets-notes.js. Addresses: sheets.html#khemet, #oly_hoplite, #asg_thor.
  * ===================================================================== */
 (function () {
-  const root = document.getElementById('sheets'), $ = (s) => root.querySelector(s), S = GallerySheets, N = CardFace.NUMERALS, zh = MFI18N.getLang() === 'zh';
-  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => '&#' + c.charCodeAt(0) + ';'), fill = (s, ...v) => s.replace(/\{(\d)\}/g, (_, i) => v[+i]).replace(/ (?=[%s]([ ,.;:]|$))/g, '\u00a0');
+  const root = document.getElementById('sheets'), $ = (s) => root.querySelector(s), S = GallerySheets, N = CardFace.NUMERALS;
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => '&#' + c.charCodeAt(0) + ';'), fill = (s, ...v) => josa(s.replace(/\{(\d)\}/g, (_, i) => v[+i])).replace(/ (?=[%s]([ ,.;:]|$))/g, '\u00a0');
   const TIERS = [[1, 2], [3, 4], [5, 6], [7]], tierName = [tr('Mortel'), tr('Surnaturel'), tr('Mythologique'), tr('Divin')], ranksOf = (l) => (l.length > 1 ? fill(tr('Rangs {0} et {1}'), N[l[0]], N[l[1]]) : fill(tr('Rang {0}'), N[l[0]]));
   const ROLES = { tank: tr('Tank'), melee: tr('Mêlée'), ranged: tr('Distance'), fast: tr('Rapide'), aoe: tr('Zone'), flyer: tr('Volant'), heavy: tr('Siège') };
   const p = (html, cls) => `<p${cls ? ` class="${cls}"` : ''}>${html}</p>`, more = (title, html) => `<details><summary>${esc(title)}</summary>${html}</details>`, uniq = (l) => l.filter((x, i) => l.indexOf(x) === i);
@@ -43,7 +43,7 @@
   function tree(id) {
     const T = LINEAGE_SKILLS[id]; if (!T) return ''; const all = Object.keys(T.skills).sort((a, b) => SKILL_TREE[a].rank - SKILL_TREE[b].rank);
     const branch = (b) => `<div><h5>${esc(T.branches[b]())}</h5>${all.filter((k) => (b === 'L' ? 'AL' : b === 'R' ? 'BR' : 'C').indexOf(k[0]) >= 0).map((k) => { const s = T.skills[k]; return p(`<b>${esc(s.nom())}</b> <small>${esc(fill(tr('Rang {0}'), N[SKILL_TREE[k].rank]))}</small><br>${esc(s.does(s.n))}${s.myth ? `<em>${esc(s.myth())}</em>` : ''}`); }).join('')}</div>`;
-    return more(tr('Arbre de compétences'), `<div class="mfs-tree">${['L', 'C', 'R'].map(branch).join('')}</div><h5>${esc(tr('Voies toutes faites'))}</h5>${T.paths.map((w) => p(`<b>${esc(w.nom())}</b> · ${esc(w.why())}<br>${esc(w.own.map((k) => T.skills[k].nom()).join(zh ? '、' : ', '))}`)).join('')}`);
+    return more(tr('Arbre de compétences'), `<div class="mfs-tree">${['L', 'C', 'R'].map(branch).join('')}</div><h5>${esc(tr('Voies toutes faites'))}</h5>${T.paths.map((w) => p(`<b>${esc(w.nom())}</b> · ${esc(w.why())}<br>${esc(w.own.map((k) => T.skills[k].nom()).join(MFI18N.comma()))}`)).join('')}`);
   }
   function lineage(L) {
     const id = L.creatureId, n = SHEET_NOTES[id];

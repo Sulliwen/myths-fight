@@ -696,7 +696,7 @@ const BUILDING_STAT_KEYS = { h: 'hp', d: 'dmg', c: 'atkSpeed', t: 'range', s: 's
 /* Indice « [X] » de la touche d'amélioration pour une stat (chaîne vide si non mappée), pour les tooltips. */
 function statHotkeyHint(stat) { const l = Object.keys(BUILDING_STAT_KEYS).find(k => BUILDING_STAT_KEYS[k] === stat); return l ? '   [' + l.toUpperCase() + ']' : ''; }
 /* --- HUD (plein écran) --- */
-const HUD_FONT = "'Alegreya Sans', 'Segoe UI', 'Noto Sans SC', 'Microsoft YaHei', sans-serif";
+const HUD_FONT = { toString: () => "'Alegreya Sans', 'Segoe UI', " + MFI18N.faces('text') + ', sans-serif' };   // read at each use: the language can change
 /* Writes a text where ◆ stands for gold: the painted coin takes its place. Follows the font and the alignment of the canvas. */
 function coinText(g, s, x, y) {
   const parts = String(s).split('◆'), im = parts.length > 1 && paintImage('gold'); if (!im) { g.fillText(s, x, y); return; }

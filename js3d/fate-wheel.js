@@ -5,7 +5,7 @@
  * ===================================================================== */
 const FateWheel = (function () {
   const W = 148, H = 172, R = 60, CY = 69;   // its own units: the box, the radius and the middle of the pit
-  const TITLE = "Macondo, 'Noto Serif SC', 'Songti SC', SimSun, Georgia, serif", BODY = "'Alegreya Sans', 'Segoe UI', 'Noto Sans SC', 'Microsoft YaHei', sans-serif";
+  const TITLE = { toString: () => 'Macondo, ' + MFI18N.faces('title') + ', Georgia, serif' }, BODY = { toString: () => "'Alegreya Sans', 'Segoe UI', " + MFI18N.faces('text') + ', sans-serif' };
   const calm = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   const rnd = (i) => { const v = Math.sin(i * 127.1) * 43758.5453; return v - Math.floor(v); };   // same sky every time
   let sky = null, turn = 0;
