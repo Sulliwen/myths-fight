@@ -374,8 +374,8 @@ function visibleWorldW() { return _visW; }
 function visibleWorldD() { return _visD; }
 
 /* --- Modèles : unités --- */
-function auraRing(rank, scale) {
-  const a = RANK_AURA[rank]; if (!a) return null;
+function auraRing(rank, scale, own) {   // own: the colour of its player, when three of them fight: gold would be taken for the yellow one
+  const a = RANK_AURA[rank] && (own || RANK_AURA[rank]); if (!a) return null;
   const ring = new THREE.Mesh(sharedG('rankRing', () => new THREE.RingGeometry(0.55, 0.85, 20)), emat(a, 0.5));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; ring.scale.setScalar(scale);
   return ring;
@@ -411,9 +411,9 @@ function buildModelUnit(creatureId, side, rank, kind, rankNum, key) {   // key: 
   });
   g.add(clone);
   // anneau d'équipe (le modèle n'est pas teinté par camp) + aura de rang
-  const ring = new THREE.Mesh(sharedG('teamRing', () => new THREE.RingGeometry(0.5, 0.72, 18)), emat(SIDE_COL[side].accent, 0.6));
+  const several = typeof War3D !== 'undefined' && War3D.on(), ring = new THREE.Mesh(sharedG('teamRing', () => new THREE.RingGeometry(0.5, 0.72, 18)), emat(campColor(side), several ? 0.85 : 0.6));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; g.add(ring);
-  const aura = auraRing(rank, 1); if (aura) g.add(aura);
+  const aura = auraRing(rank, 1, several && War3D.war().map.siege ? campColor(side) : ''); if (aura) g.add(aura);
   // mixer + une action par état d'animation (via la clip map)
   const mixer = new THREE.AnimationMixer(clone);
   const byName = {}; for (const c of M.animations) byName[c.name] = c;
@@ -991,7 +991,7 @@ function buildTower(side, defId, tier) {
   g.add(box(1.4, 0.4, 1.4, '#6a6a72', 0, 0.2, 0));
   const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 2.6, 8), mat('#8a8a98')); shaft.position.y = 1.5; g.add(shaft);
   for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; g.add(box(0.3, 0.4, 0.3, '#9aa0ac', Math.cos(a) * 0.6, 2.9, Math.sin(a) * 0.6)); }
-  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.4), emat(t.accent, 0.95)); crystal.position.y = 3.2; g.add(crystal);
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.4), emat(campColor(side), 0.95)); crystal.position.y = 3.2; g.add(crystal);
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   const aura = makeAura(); g.add(aura);
   return { group: g, type: 'tower', crystal: crystal, aura: aura, base: g.children[0] };
@@ -1031,6 +1031,11 @@ function applyRank(o, rank) {
 function updateBuilding(o, b) {
   o.group.position.set(wx(b.x), 0, wz(b.y));
   if (o.type === 'tower') applyTowerRank(o, b); else applyRank(o, b.rank);
+  const spot = b.x + '|' + b.y + '|' + b.facing;
+  if (o.spot !== spot) {   // moved (docs/04 « Déplacer »): the front turns with the place, and a puff of dust says it
+    if (o.spot) { o.group.rotation.y = buildingYaw(b.defId, b.side, b.facing, b.y); if (!world.workshop && !Fog3D.hides(b)) fxBurst(b.x, b.y, '#d8c8a4', 18, 60); }
+    o.spot = spot;
+  }
   if (o.crystal) o.crystal.rotation.y += 0.04;
   if (b.flash > 0) o.group.position.y = (fxr() - 0.5) * 0.05;
 }
@@ -1154,7 +1159,7 @@ function syncScene(world, t, dt) {
   for (const side of ['left', 'right']) {
     const s = world.players[side].sanctuaire, o = sanc3[side];
     const ratio = Math.max(0, s.hp / s.maxHp);
-    o.core.material = emat(SIDE_COL[side].accent, 0.3 + 0.65 * ratio);
+    o.core.material = emat(campColor(side), 0.3 + 0.65 * ratio);
     o.group.position.y = s.flash > 0 ? (fxr() - 0.5) * 0.08 : 0;
   }
   if (world.skillFx) Shots3D.sky(world);
@@ -1163,14 +1168,14 @@ function syncScene(world, t, dt) {
 }
 
 /* --- Bâtiment fantôme + zone de construction (placement façon RTS) --- */
-let ghostGroup = null, ghostBody = null, ghostFoot = null, ghostArrow = null, ghostMeshes = [], ghostType = null, zonePlanes = null, zonePlanesKey = null;
+let ghostGroup = null, ghostBody = null, ghostFoot = null, ghostArrow = null, ghostMeshes = [], ghostType = null, ghostRank = null, zonePlanes = null, zonePlanesKey = null;
 const ghostMatArrow = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffc21a'), transparent: true, opacity: 0.95, depthWrite: false });   // or : tranche sur l'emprise blanche ou rouge
 const ghostMatOk = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffffff'), transparent: true, opacity: 0.5, depthWrite: false });
 const ghostMatBad = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff4444'), transparent: true, opacity: 0.5, depthWrite: false });
 
 function ensureZonePlanes(side, defId) {
   side = BUILD_ZONE[side] ? side : 'left';   // Bac à sable : la zone affichée suit le camp contrôlé (player().side)
-  const lots = War3D.on() ? War3D.mine().map((o) => ({ at: o, zones: buildZonesFor(o.view.side, defId, o.world) })) : [{ at: { x: 0, z: 0, a: 0 }, zones: buildZonesFor(side, defId, world) }], key = JSON.stringify(lots.map((l) => [l.at.x, l.at.z, l.at.a, l.zones]));   // several roads: the grounds of this player on each of them ; tour : route comprise, jusqu'au pont
+  const lots = War3D.on() ? War3D.mine().filter((o) => !Move3D.held() || o.world === world).map((o) => ({ at: o, zones: buildZonesFor(o.view.side, defId, o.world) })) : [{ at: { x: 0, z: 0, a: 0 }, zones: buildZonesFor(side, defId, world) }], key = JSON.stringify(lots.map((l) => [l.at.x, l.at.z, l.at.a, l.zones]));   // several roads: the grounds of this player on each of them ; tour : route comprise, jusqu'au pont
   if (zonePlanes && zonePlanesKey === key) return;
   if (zonePlanes) { for (const m of zonePlanes) { scene.remove(m.parent); m.geometry.dispose(); m.material.dispose(); } }
   zonePlanes = []; zonePlanesKey = key;
@@ -1192,12 +1197,12 @@ function ensureZonePlanes(side, defId) {
     }
   } }
 }
-function setGhost(type) {
-  if (type === ghostType) return;
+function setGhost(type, rank) {   // rank: tier of a building already standing, being moved
+  rank = rank || 'mortel'; if (type === ghostType && (!type || rank === ghostRank)) return;
   if (ghostGroup) { scene.remove(ghostGroup); ghostGroup = null; ghostMeshes = []; }
-  ghostType = type;
+  ghostType = type; ghostRank = rank;
   if (!type) return;
-  const o = buildBuilding({ type: BUILDING_DEFS[type].type, defId: type, side: 'left', rank: 'mortel' });
+  const o = buildBuilding({ type: BUILDING_DEFS[type].type, defId: type, side: 'left', rank: rank });
   ghostGroup = new THREE.Group(); ghostGroup.add(o.group); ghostBody = o.group;   // l'emprise reste alignée sur la carte, seul le corps tourne
   // Emprise au sol (= rectangle d'espacement BUILD_MIN_DX × BUILD_MIN_DY de la sim) : montre la place réellement
   // occupée → le joueur voit d'avance où le prochain bâtiment pourra (ou non) se poser.
@@ -1261,7 +1266,18 @@ function pickEntity(nx, ny) {   // unité, bâtiment ou sanctuaire sous le curse
     let o = h.object;
     while (o) { if (o.userData && o.userData.simRef) return o.userData.simRef; o = o.parent; }
   }
-  return null;
+  return cardUnder(nx, ny);
+}
+/* The building whose card lies under the pointer, frame included: the whole card can be clicked, not only what stands on it. Without a card, its footprint. */
+const CARD_EDGE = 0.3, FOOTPRINT = { w: 4.4, d: 4.3 };
+function cardUnder(nx, ny) {
+  const p = pickGround(nx, ny); if (!p) return null; let best = null, bd = Infinity;
+  for (const b of world.buildings) {
+    if (b.dead || Fog3D.hides(b)) continue; const c = b.cards ? Cards3D.PLATE : FOOTPRINT, r = b.artefact ? Cards3D.RELIC : null, x = Math.abs(wx(p.x) - wx(b.x)), z = Math.abs(wz(p.y) - wz(b.y)), d = x + z;
+    const on = x <= c.w / 2 + CARD_EDGE && z <= c.d / 2 + CARD_EDGE || r && Math.abs(wx(p.x) - wx(b.x) - r.x) <= c.w / 2 && Math.abs(wz(p.y) - wz(b.y) - r.z) <= c.d / 2;
+    if (on && d < bd) { bd = d; best = b; }
+  }
+  return best;
 }
 
 /* =====================================================================

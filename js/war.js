@@ -23,6 +23,7 @@ const WAR = {
   life: 1000,                                   // of a Sanctuary ; a team adds up those of its players. « à équilibrer »
   double: 2, swift: 2,                          // the player alone against two: `double`, all the gold ; `swift`, free draws, Favour and recharge of the powers. « à équilibrer »
   siege: { reach: 120, ward: 2 / 3 },           // 1 v 1 v 1: a Sanctuary with both rivals this close takes this share of the damage. « à équilibrer »
+  guard: { from: 220, force: 2 },               // besiegers (siege.reach) call the creatures of that player this close to the Sanctuary, on both his roads ; as many as it takes to weigh `force` times as much, by rank. « à équilibrer »
   ai: { every: 8, help: 3, calm: 0, share: 0.5 },   // an AI looks at the roads every so many seconds ; sends this share of her dwellings to an ally overrun by `help` creatures
 };
 /* What belongs to a player on one road only ; all the rest is shared by the views of a seat. */
@@ -115,6 +116,66 @@ function moveCreatures(war) {
   });
 }
 
+/* --- Defending a Sanctuary (docs/06 §2bis) ---
+ * Creatures only meet those of their own road, and only fight what they see. When a Sanctuary is besieged, those of its player that are not too far turn back for it:
+ *   - on the same road, u.call = the besieger to go to ;
+ *   - from his other road, they walk (u.errand) to the gate, where both roads touch in front of the Sanctuary, and pass over to the road under attack. u.home = the road they came from: they go back there once it is over. */
+const GUARD_Z = CATAPULT_MAP_SZ / CATAPULT_MAP_SX;   // a unit across the road is wider than one along it
+/* A spot or a direction (`dir`) of road a, on road b (war.map.place). */
+function toOtherRoad(war, a, b, x, y, dir) {
+  const A = war.map.place[a], B = war.map.place[b], sx = CATAPULT_MAP_SX, sz = CATAPULT_MAP_SZ, cx = dir ? 0 : MAP_W / 2, cy = dir ? 0 : LANE_Y;
+  const turn = (u, v, t) => ({ x: u * SimMath.cos(t) + v * SimMath.sin(t), z: v * SimMath.cos(t) - u * SimMath.sin(t) });
+  const m = turn((x - cx) * sx, (y - cy) * sz, A.a), q = turn(m.x + (dir ? 0 : A.x - B.x), m.z + (dir ? 0 : A.z - B.z), -B.a);
+  return { x: q.x / sx + cx, y: q.z / sz + cy };
+}
+/* Where a creature leaves road a for road b: at the corner of their inner edges, so that it passes over without a jump. */
+function warGate(war, seat, a, b, y) {
+  const out = (r) => (war.seats[seat].views[r].side === 'left' ? 1 : -1), h = CFG.separation.laneHalf, d = toOtherRoad(war, b, a, out(b), 0, true), c = clamp(d.x * out(a), -1, 1), up = Math.abs(d.y) < 1e-6 ? y >= LANE_Y : d.y > 0;
+  return { x: war.seats[seat].views[a].sanctuaire.x + out(a) * h * GUARD_Z * Math.sqrt((1 + c) / Math.max(1e-6, 1 - c)), y: LANE_Y + (up ? h : -h) };
+}
+const besiegers = (w, side) => { const x = w.players[side].sanctuaire.x; return w.units.filter((u) => !u.dead && u.side !== side && !u.spectral && Math.abs(u.x - x) < WAR.siege.reach); };
+/* Free to answer: nothing holds it, and no enemy in sight. An escort follows its chief. */
+function canGuard(w, u) {
+  if (u.dead || !u.creatureId || u.spectral || u.bears || u.held || u.grudge || u.feud || u.constrictLock || inGesture(u) || !canMove(u) || (u.squadLeaderRef && !u.squadLeaderRef.dead) || tiedToPower(w, u)) return false;
+  return !seesFoe(w, u);
+}
+const seesFoe = (w, u) => w.units.some((e) => !e.dead && e.side !== u.side && SimMath.hypot(e.x - u.x, (e.y - u.y) * 0.7) <= u.vision);
+/* A power follows this creature: it belongs to the road where it was cast. */
+const tiedToPower = (w, u) => (w.powers || []).some((o) => o.champion === u.id || o.ward === u.id || o.body === u || (o.ids && o.ids.includes(u.id)));
+function crossRoad(war, a, b, u) {
+  const from = war.roads[a], to = war.roads[b];
+  if ([from.pendingHits, from.pendingProjectiles].some((l) => l.some((q) => q.src === u))) return;   // a blow of its own is still to land: at the next step
+  const band = [u].concat((u.squad || []).filter((m) => m && !m.dead)), view = war.seats[u.seat].views[b];
+  for (const m of band) {
+    const q = toOtherRoad(war, a, b, m.x, m.y), f = toOtherRoad(war, a, b, m.faceX || 0, m.faceY || 0, true), n = SimMath.hypot(f.x, f.y) || 1, h = CFG.separation.laneHalf;
+    m.x = q.x; m.y = clamp(q.y, LANE_Y - h, LANE_Y + h); m.faceX = f.x / n; m.faceY = f.y / n; m.side = view.side; m.formSlot = -1; m.errand = m.call = null; m.home = m.home == null ? a : m.home === b ? undefined : m.home; m.crossed = true;
+    for (const p of from.projectiles) if (p.target === m) p.target = null;   // what was flying to it falls where it stood
+    for (const l of [from.pendingHits, from.pendingProjectiles]) for (const p of l) if (p.target === m) p.off = true;
+    if (m.skills) to.skilled = true; to.units.push(m);
+  }
+  from.units = from.units.filter((m) => !band.includes(m));
+}
+function guardSanctuaries(war) {
+  const G = WAR.guard, foes = war.roads.map((w) => (w.shut ? {} : { left: besiegers(w, 'left'), right: besiegers(w, 'right') })), weight = (l) => l.reduce((n, u) => n + rankNum(u.rankNum || u.rank), 0), cross = [];
+  const duty = new Map(); for (const w of war.roads) for (const u of w.units) { if (u.duty != null) duty.set(u.id, u.duty); if (u.duty != null || u.walks) u.errand = u.call = null; u.duty = u.walks = undefined; }
+  const far = (w, side, u) => Math.abs(u.x - w.players[side].sanctuaire.x);
+  const walk = (a, b, u) => { const g = warGate(war, u.seat, a, b, u.y); u.errand = g; u.walks = true; if (SimMath.hypot(g.x - u.x, (g.y - u.y) * GUARD_Z) < 4) cross.push([a, b, u]); };
+  war.roads.forEach((w, r) => {
+    if (w.shut) return;
+    for (const side of ['left', 'right']) {
+      const siege = foes[r][side]; if (!siege.length) continue;
+      const seat = war.map.roads[r][side === 'left' ? 0 : 1], other = war.seats[seat].held.find((q) => q !== r && !war.roads[q].shut), o = other == null ? null : { w: war.roads[other], side: war.seats[seat].views[other].side };
+      let need = G.force * weight(siege) - weight(w.units.filter((u) => !u.dead && u.side === side && far(w, side, u) < G.from && seesFoe(w, u))); if (need <= 0) continue;   // those already fighting there count
+      const near = (W, k, road) => W.units.filter((u) => u.side === k && far(W, k, u) < G.from && canGuard(W, u)).map((u) => ({ u: u, road: road, d: far(W, k, u) }));
+      const list = near(w, side, r).concat(o && !foes[other][o.side].length ? near(o.w, o.side, other).filter((c) => c.u.seat === seat) : []);
+      list.sort((a, b) => (duty.get(b.u.id) === r) - (duty.get(a.u.id) === r) || a.d - b.d || a.u.id - b.u.id);   // those on their way first: nobody hesitates
+      for (const c of list) { if (need <= 0) break; need -= weight([c.u]); c.u.duty = r; if (c.road === r) c.u.call = nearestTarget(c.u, siege).t; else walk(c.road, r, c.u); }
+    }
+  });
+  war.roads.forEach((w, r) => { for (const u of w.units) if (u.home != null) { if (war.roads[u.home].shut) u.home = undefined; else if (u.duty == null && !foes[r][u.side].length && canGuard(w, u)) walk(r, u.home, u); } });   // over: back to their own road
+  for (const [a, b, u] of cross) crossRoad(war, a, b, u);
+}
+
 /* How badly a side is overrun: enemies in its half of the road, minus its own creatures there. */
 function warPressure(w, side) {
   const x = w.players[side].sanctuaire.x; let n = 0;
@@ -137,6 +198,7 @@ function stepWar(war, dt) {
     const near = (r) => { const v = s.views[r]; return war.roads[r].units.some((u) => !u.dead && u.side !== v.side && Math.abs(u.x - v.sanctuaire.x) < WAR.siege.reach); };
     const both = s.held.every(near); for (const r of s.held) s.views[r].sanctuaire.ward = both ? WAR.siege.ward : 0;
   }
+  guardSanctuaries(war);
   for (const w of war.roads) { if (war.hook) war.hook(w.road); updateWorld(w, dt); w.tick = war.tick; }   // hook: the display wants to know which road the sounds and sparks come from
   const phase = knellPhase(war.roads[0]);   // the knell of the gods (js/sim.js): one life for each team, whatever its number of roads
   if (phase) { war.knellT = (war.knellT || 0) + dt; if (war.knellT >= CFG.knell.tick) { war.knellT -= CFG.knell.tick; knellTemples(war, phase, CFG.knell.tick, war.teams.map((t) => { const seat = war.seats[t.seats[0]]; return { sanc: seat.views[seat.held[0]].sanctuaire, stones: [].concat(...t.seats.map((s) => warBuildings(war, s))) }; })); } }

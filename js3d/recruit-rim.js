@@ -18,8 +18,8 @@ const RecruitRim = (function () {
   }
   /* { k: share of the wait, off: stopped, pause: by the player, gems: one per creature of the group, true when ready } */
   function look(b) {
-    const n = b.musterSize | 0, ready = Math.min(n, b.reserve | 0);
-    return { k: Math.max(0, Math.min(1, 1 - b.spawnTimer / b.interval)), off: !!b.paused || swayPace(b) === 0, pause: !!b.paused, gems: Array.from({ length: n }, (_, i) => i < ready) };
+    const n = b.musterSize | 0 || (b.sync ? 1 : 0), ready = Math.min(n, b.reserve | 0);   // sync: leaves with others (docs/04 « Sortir ensemble »), even one by one
+    return { k: Math.max(0, Math.min(1, 1 - b.spawnTimer / b.interval)), off: !!b.paused || swayPace(b) === 0, pause: !!b.paused, sync: !!b.sync, gems: Array.from({ length: n }, (_, i) => i < ready) };
   }
 
   /* --- Drawing --- */
@@ -61,9 +61,15 @@ const RecruitRim = (function () {
     const map = new THREE.CanvasTexture(c); map.anisotropy = 4;
     return new THREE.MeshBasicMaterial({ map: map, transparent: true, depthWrite: false });
   }
+  /* The horn of the dwellings that leave together. */
+  function hornMaterial() {
+    const c = document.createElement('canvas'), S = c.width = c.height = 128, g = c.getContext('2d'), map = new THREE.CanvasTexture(c), im = new Image(); map.anisotropy = 4;
+    const disc = (r, fill) => { g.beginPath(); g.arc(S / 2, S / 2, r, 0, 7); g.fillStyle = fill; g.fill(); }; disc(60, '#1d1017'); disc(54, '#e0a526'); disc(46, '#2a1822');
+    im.onload = () => { g.drawImage(im, 22, 22, 84, 84); map.needsUpdate = true; }; im.src = paintSrc('skills/horn'); return new THREE.MeshBasicMaterial({ map: map, transparent: true, depthWrite: false });
+  }
   function flat(material, size, order) { const m = new THREE.Mesh(geo, material); m.scale.setScalar(size); m.rotation.x = -Math.PI / 2; m.renderOrder = order; return m; }
   function build(b) {
-    if (!geo) { geo = new THREE.PlaneGeometry(1, 1); gems = { waiting: gemMaterial('waiting'), ready: gemMaterial('ready'), pause: gemMaterial('pause') }; }
+    if (!geo) { geo = new THREE.PlaneGeometry(1, 1); gems = { waiting: gemMaterial('waiting'), ready: gemMaterial('ready'), pause: gemMaterial('pause'), horn: hornMaterial() }; }
     const card = b.cards ? Cards3D.PLATE : BARE, group = new THREE.Group();
     const frame = flat(new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, extensions: { derivatives: true },
       uniforms: { size: { value: new THREE.Vector2(card.w + PAD * 2, card.d + PAD * 2) }, box: { value: new THREE.Vector2(card.w / 2, card.d / 2) }, k: { value: 0 }, off: { value: 0 }, flash: { value: 0 } } }), 1, 3);
@@ -77,6 +83,8 @@ const RecruitRim = (function () {
     u.k.value = L.k; u.off.value = L.off ? 1 : 0; u.flash.value = L.off ? 0 : o.lit;
     while (o.gems.length < L.gems.length) { const m = lay(flat(gems.waiting, GEM, 4), 0); o.gems.push(m); o.group.add(m); }
     o.gems.forEach((m, i) => { m.visible = i < L.gems.length; if (m.visible) { m.material = L.gems[i] ? gems.ready : gems.waiting; m.position.x = (i - (L.gems.length - 1) / 2) * STEP; m.position.z = foot; } });
+    if (L.sync && !o.horn) { o.horn = lay(flat(gems.horn, GEM * 1.7, 5), 0); o.group.add(o.horn); }
+    if (o.horn) { o.horn.visible = L.sync; o.horn.position.set(o.card.w / 2, 0.14, foot - 0.75); }
     if (L.pause && !o.pause) { o.pause = lay(flat(gems.pause, GEM * 1.35, 5), 0); o.group.add(o.pause); }
     if (o.pause) { o.pause.visible = L.pause; o.pause.position.set(L.gems.length ? -o.card.w / 2 : 0, 0.14, L.gems.length ? foot - 0.75 : foot); }
   }

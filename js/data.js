@@ -256,6 +256,7 @@ const KEYBIND_DEFS = [
   { id: 'power5',      label: 'Pouvoir divin 5',          def: 'KeyT' },
   { id: 'power6',      label: 'Pouvoir divin 6',          def: 'KeyY' },
   { id: 'evolve',      label: 'Évoluer la demeure',       def: 'KeyU' },
+  { id: 'move',        label: 'Déplacer une demeure',     def: 'KeyG' },
   { id: 'sacrifice',   label: 'Sacrifier la sélection',   def: 'Delete' },
   { id: 'pauseProd',   label: 'Pause de production',      def: 'Space' },
   { id: 'raAim',       label: 'Visée manuelle de Rê',     def: 'KeyA' },
@@ -334,6 +335,7 @@ const CFG = {
   // Repairs (docs/04 « Réparer »): gold as long as they last. A dwelling or a tower gets back `speed` of its life per second ; from nothing to all its life costs `share` of the gold put into it.
   // A Sanctuary: `temple.hp` per second, at `temple.gold` each. « à équilibrer »
   repair: { speed: 0.01, share: 0.3, temple: { hp: 4, gold: 0.75 } },
+  move: { share: 0.04 },                                        // déplacer une demeure (docs/04 « Déplacer ») : part de l'or investi à payer par largeur de carte parcourue « à équilibrer »
   demolishRefund: 0.5,                                          // part de l'or investi rendue au sacrifice d'un bâtiment « à équilibrer »
   bounty: { 1: 2, 2: 3, 3: 4, 4: 6, 5: 8, 6: 11, 7: 15 },   // or gagné en tuant une créature ennemie, par rang, pour une demeure à 100 or ; en proportion du prix de sa demeure (bountyOf, js/sim.js) « à équilibrer »
   // améliorations du Sanctuaire (payées en or) :
@@ -2360,12 +2362,15 @@ function aimAt(ui, x, y) {
   const dx = (x - ui.aim.x) / BUILD_MIN_DX, dy = (y - ui.aim.y) / BUILD_MIN_DY;
   if (Math.hypot(dx, dy) >= AIM_MIN) ui.facing = Math.atan2(dy, dx);
 }
-/* `world.strip` (js/war.js): only the outer side of the road is built on, road included for a tower. */
-const STRIP_ZONE = {};
+/* `world.strip` (js/war.js): only the outer side of the road is built on, road included for a tower, and twice as deep: as many places along each road as in a duel.
+ * STRIP_DEEP: outer edge, 6 rows (BUILD_MIN_DY) ; the towers that come up to the bridge keep to the usual depth. « à équilibrer » */
+const STRIP_ZONE = {}, STRIP_DEEP = 340;
 function buildZonesFor(side, defId, world) {
   const tower = !!BUILDING_DEFS[defId] && BUILDING_DEFS[defId].type === 'tower', all = tower ? towerZones(side, world) : BUILD_ZONE[side]; if (!world || !world.strip) return all;
-  const key = side + (tower ? '+' : '');
-  return STRIP_ZONE[key] || (STRIP_ZONE[key] = all.filter((z) => z.y1 > LANE_Y).map((z) => Object.assign({}, z, { y0: Math.max(z.y0, LANE_Y - CFG.separation.laneHalf) })));
+  const key = side + (tower ? '+' : ''); if (STRIP_ZONE[key]) return STRIP_ZONE[key];
+  const home = BUILD_ZONE[side][1]; if (!tower) return STRIP_ZONE[key] = [Object.assign({}, home, { y1: STRIP_DEEP })];
+  const y0 = LANE_Y - CFG.separation.laneHalf;
+  return STRIP_ZONE[key] = [Object.assign({}, home, { y0: y0, y1: STRIP_DEEP }), Object.assign({}, all[0], side === 'left' ? { x0: home.x1 } : { x1: home.x0 }, { y0: y0 })];
 }
 
 /* --- Modes de jeu (docs/06). `available: false` = à venir. --- */
@@ -3159,6 +3164,9 @@ const SIDE_COL = {
   left:  { name: 'Olympe', cloak: '#2f6fd0', accent: '#88d6ff', metal: '#c2ccd8', skin: '#f0c089', banner: '#ffd54a' },
   right: { name: 'Asgard', cloak: '#b83b2e', accent: '#ff9d6e', metal: '#cdbfa6', skin: '#e8bd86', banner: '#9fe0ff' },
 };
+/* The colour of whoever holds this side of the road on the screen. With several roads (js/war.js), one colour per player whatever the road, that of the small map. */
+function campColor(side) { return typeof War3D !== 'undefined' && War3D.on() ? War3D.tint(side) : SIDE_COL[side].accent; }
+function burstColor(side) { return typeof War3D !== 'undefined' && War3D.on() ? War3D.tint(side) : SIDE_COL[side].cloak; }
 const RANK_AURA = { mortel: null, mythique: '#d4ecff', legendaire: '#ffd24a' };
 
 /* =====================================================================

@@ -43,7 +43,7 @@ init3D(sceneCanvas); Graphics3D.apply();
 // faction adverse (sinon aléatoire ≠ joueur). Nettoie les objets 3D et réinitialise l'état d'édition.
 function newGame(faction, level, opts) {
   opts = opts || {}; if (!opts.tryout && !(opts.workshop && opts.world)) { Workshop.close(); tryouts = null; } MFUI.watch = !!opts.watch; if (!opts.world && !opts.watch) MFResume.drop(); MFReport.note('partie'); MFSettings.set('debugSpells', false); MFSettings.set('debugTools', false);   // Debug, then MAX, are chosen again in each game: one where it served does not count
-  War3D.stop(); for (const o of U3.values()) scene.remove(o.group); U3.clear();
+  War3D.stop(); Emotes.reset(); for (const o of U3.values()) scene.remove(o.group); U3.clear();
   while (DEAD3.length) finishDeath(0);   // corps en train de mourir (mort jouée, render3d) de la partie précédente
   for (const o of B3.values()) scene.remove(o.group); B3.clear();
   for (const k in sanc3) scene.remove(sanc3[k].group);
@@ -175,11 +175,12 @@ function startPlacing(type) {
   if (blocked) { refuse(tr(blocked.why)); return; }
   // on ne ferme PAS le menu de construction : il est masqué pendant le placement (buildMenu && !placing)
   // et réapparaît si on annule le placement (Échap), tout en restant fermé si on n'avait pas ouvert la grille.
-  MFUI.placing = type; MFUI.aim = null; MFUI.facing = null; MFUI.divineMode = null; MFUI.abilityMode = null; MFUI.selected = null;
+  MFUI.placing = type; MFUI.moving = null; MFUI.aim = null; MFUI.facing = null; MFUI.divineMode = null; MFUI.abilityMode = null; MFUI.selected = null;
 }
-function cancelPlacing() { MFUI.placing = null; MFUI.aim = null; hideGhost(); }
+function cancelPlacing() { MFUI.placing = null; MFUI.moving = null; MFUI.aim = null; hideGhost(); }
 /* Pose en deux temps : l'appui fixe l'emplacement (`MFUI.aim`), glisser oriente la façade vers le curseur, relâcher construit. */
 function beginPlacement(x, y) {
+  if (Move3D.held()) { Move3D.aim(x, y); return; }   // js3d/move3d.js
   const r = canPlaceBuilding(world, player(), MFUI.placing, x, y), refusal = r.ok ? buildBlocked(world, player(), MFUI.placing) : r;
   if (refusal) { refuse(tr(refusal.why)); return; }
   MFUI.aim = { x: x, y: y };
@@ -187,6 +188,7 @@ function beginPlacement(x, y) {
 function commitPlacement() {
   const a = MFUI.aim; MFUI.aim = null;
   if (!a || !MFUI.placing || MFUI.mode !== 'play') return;
+  if (Move3D.held()) { Move3D.put(a.x, a.y); return; }
   const byCard = Cards3D.busy(), type = MFUI.placing, done = (r) => {
     if (!r.ok) { refuse(tr(r.why)); return; }
     Sound.build(); if (MFUI.placing === type && ((byCard && !Cards3D.busy()) || buildBlocked(world, player(), type))) cancelPlacing();   // carte jouée, ou plus de quoi en construire un autre
@@ -236,6 +238,7 @@ function backOrCancel() {
   if (MFUI.mode === 'play' && DivineUI.back()) return true;   // pouvoir en main, puis pioche divine ouverte
   if (MFUI.aim) { MFUI.aim = null; return true; }   // orientation en cours → on relâche l'emplacement, la pose continue
   if (Oar3D.stop() || Feats3D.stop() || Pails3D.stop()) return true;
+  if (Move3D.cancel()) return true;   // the building goes back where it was
   if (MFUI.placing) { cancelPlacing(); return true; }
   if (MFUI.abilityMode !== null) { MFUI.abilityMode = null; return true; }
   if (MFUI.pull) { MFUI.pull = null; return true; }   // stretch let go, still aiming
@@ -391,12 +394,13 @@ hud.addEventListener('mousemove', e => {
   setMouse(e); trackAim(); Cards3D.move(); Harmony3D.move(); WorkshopUI.move();
   if (Marquee3D.pending) {
     Marquee3D.x1 = e.clientX; Marquee3D.y1 = e.clientY;
-    if (!Marquee3D.drag && (Math.abs(Marquee3D.x1 - Marquee3D.x0) > MARQUEE_DRAG_3D || Math.abs(Marquee3D.y1 - Marquee3D.y0) > MARQUEE_DRAG_3D)) Marquee3D.drag = true;
+    if (!Marquee3D.drag && (Math.abs(Marquee3D.x1 - Marquee3D.x0) > MARQUEE_DRAG_3D || Math.abs(Marquee3D.y1 - Marquee3D.y0) > MARQUEE_DRAG_3D)) { if (Marquee3D.lift) { const b = Marquee3D.lift; cancelMarquee3D(); Move3D.start(b, true); } else Marquee3D.drag = true; }   // slid from the selected building: it comes along
   }
 });
 window.addEventListener('mouseup', e => {
   if (e.button === 1) { if (orbiting) { orbiting = false; setMouse(e); if (!orbTurned) levelView(); } return; }
   if (e.button === 0 && WorkshopUI.busy()) { setMouse(e); WorkshopUI.up(); return; }
+  if (e.button === 0 && Move3D.dragging()) { setMouse(e); Move3D.drop(); return; }
   if (e.button === 0 && Cards3D.busy() && !MFUI.aim) { setMouse(e); if (Cards3D.up()) return; }
   if (e.button === 0 && Harmony3D.busy()) { setMouse(e); if (Harmony3D.up()) return; }
   if (e.button === 0 && MFUI.pull) { setMouse(e); endPull(); return; }
@@ -422,16 +426,16 @@ hud.addEventListener('mousedown', e => {
   // restent gérés au mousedown par handlePrimaryTap, inchangés.
   const dbl = marqueeArmable3D() && doubleTapNow3D();
   if (marqueeArmable3D() && (dbl || !buttonAt(MFUI.mx, MFUI.my))) {
-    Marquee3D.pending = true; Marquee3D.dbl = dbl; Marquee3D.drag = false; Marquee3D.x0 = Marquee3D.x1 = e.clientX; Marquee3D.y0 = Marquee3D.y1 = e.clientY;
+    Marquee3D.pending = true; Marquee3D.lift = dbl ? null : Move3D.under(); Marquee3D.dbl = dbl; Marquee3D.drag = false; Marquee3D.x0 = Marquee3D.x1 = e.clientX; Marquee3D.y0 = Marquee3D.y1 = e.clientY;
     return;   // sélection (ou désélection) résolue au mouseup
   }
   handlePrimaryTap();
 });
 hud.addEventListener('dragstart', e => e.preventDefault());
-hud.addEventListener('contextmenu', e => { e.preventDefault(); if (Marquee3D.pending) { cancelMarquee3D(); return; } if (MFUI.pull) MFUI.pull = null; else if (MFUI.aim) MFUI.aim = null; else if (Harmony3D.cancel() || Oar3D.stop() || Feats3D.stop() || Pails3D.stop() || Cards3D.cancel()) return; else if (MFUI.placing) cancelPlacing(); else if (MFUI.abilityMode !== null) MFUI.abilityMode = null; else if (MFUI.divineMode !== null) MFUI.divineMode = null; else if (e.button === 2 && e.pointerType !== 'touch') { setMouse(e); Cards3D.toss(); } });   // nothing to cancel: a card of the hand goes back to fate. A long press (touch) only reads it
+hud.addEventListener('contextmenu', e => { e.preventDefault(); if (Marquee3D.pending) { cancelMarquee3D(); return; } if (MFUI.pull) MFUI.pull = null; else if (MFUI.aim) MFUI.aim = null; else if (Move3D.cancel() || Harmony3D.cancel() || Oar3D.stop() || Feats3D.stop() || Pails3D.stop() || Cards3D.cancel()) return; else if (MFUI.placing) cancelPlacing(); else if (MFUI.abilityMode !== null) MFUI.abilityMode = null; else if (MFUI.divineMode !== null) MFUI.divineMode = null; else if (e.button === 2 && e.pointerType !== 'touch') { setMouse(e); Cards3D.toss(); } });   // nothing to cancel: a card of the hand goes back to fate. A long press (touch) only reads it
 hud.addEventListener('wheel', e => {
   e.preventDefault();
-  if (Cards3D.wheel(e.deltaY > 0 ? 1 : -1)) return;   // carte tenue : la molette oriente la façade
+  if (Cards3D.wheel(e.deltaY > 0 ? 1 : -1) || Move3D.wheel(e.deltaY > 0 ? 1 : -1)) return;   // carte tenue : la molette oriente la façade
   setZoom(zoom * (e.deltaY > 0 ? 1.08 : 0.92));
 }, { passive: false });
 
@@ -596,6 +600,7 @@ window.addEventListener('keydown', e => {
   {
     const ds = selectedBuildings(MFUI), s = ds[0];
     if (ds.length && e.code === Keybinds.get('evolve')) { evolveSelection(); e.preventDefault(); return; }
+    if (e.code === Keybinds.get('move')) { if (Move3D.held()) Move3D.cancel(); else if (Move3D.mover()) Move3D.start(Move3D.mover()); e.preventDefault(); return; }
     if (ds.length === 1 && selectionOf(MFUI).length === 1) {
       const k = e.key.toLowerCase();
       if (BUILDING_STAT_KEYS[k]) { order({ k: 'stat', b: s.id, stat: BUILDING_STAT_KEYS[k] }, (r) => { if (r.ok) Sound.upgrade(); else refuse(tr(r.why)); }); e.preventDefault(); return; }
@@ -957,7 +962,7 @@ function entityBar(g, sx, sy, ratio, side, wOverride) {
   const w = wOverride || 26, h = 4, x = sx - w / 2, y = sy;
   g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x - 1, y - 1, w + 2, h + 2);
   g.fillStyle = '#3a1414'; g.fillRect(x, y, w, h);
-  g.fillStyle = side === 'left' ? '#5bd1ff' : '#ff7a6a';
+  g.fillStyle = War3D.on() ? campColor(side) : side === 'left' ? '#5bd1ff' : '#ff7a6a';
   g.fillRect(x, y, Math.max(0, Math.round(w * ratio)), h);
 }
 /* mini-jauge de ressource flottante (Mana/Faveur de créature) sous la barre de vie — docs/14 §7 */
@@ -1259,7 +1264,7 @@ function syncAbilityAim() {
 function drawHUD(g, W, H) {
   MFUI.buttons.length = 0; MFUI.hover = null;
   const p = player();
-  for (const e of selectionOf(MFUI)) drawSelMarker(g, e);
+  for (const e of selectionOf(MFUI)) drawSelMarker(g, e); if (Move3D.held()) drawSelMarker(g, Move3D.held());
   if (p.cards) Cards3D.draw(g, W, H); else Cards3D.drawFan(g);   // docs/18 : la main remplace le menu de construction
 
   // ciblage du sort
@@ -1362,12 +1367,13 @@ function drawPull3D(g) {
 function drawSelMarker(g, e) {
   const v = unitVis(e); const base = project(v.x, v.y, 0); if (!base.vis) return;   // unitVis : suit le corps pendant une capacité anim-driven
   const e2 = project(v.x + 14, v.y, 0), r = Math.max(8, Math.abs(e2.x - base.x)), us = hudScale();   // marqueur ancré au monde (px) ; compensé par us car drawHUD est dans l'espace scalé
-  const col = e.side === 'left' ? '#7fd2ff' : e.side === 'right' ? '#ff9d6e' : '#ffd24a';
+  const col = War3D.on() && e.side ? campColor(e.side) : e.side === 'left' ? '#7fd2ff' : e.side === 'right' ? '#ff9d6e' : '#ffd24a';
   g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.ellipse(base.x / us, base.y / us, r / us, r * 0.45 / us, 0, 0, 7); g.stroke();
 }
 /* --- Placement : positionne le bâtiment fantôme sous le curseur --- */
 function updatePlacement3D() {
   if (WorkshopUI.ghost()) return;
+  if (Move3D.ghost()) { placementCursor(); return; }
   if (MFUI.mode === 'play' && (MFUI.placing || MFUI.divineMode !== null)) War3D.point();
   if (Cards3D.updateAim()) return;   // une carte tenue ou glissée pilote le fantôme et le curseur
   if (MFUI.mode === 'play' && MFUI.placing && (!MFUI.overHud || MFUI.aim)) {
@@ -1385,7 +1391,7 @@ function placementCursor() {
   // curseur : flèche de défilement (prioritaire ; horizontale puis verticale) > main fermée sur une carte > celui choisi par le joueur (js3d/cursors3d.js)
   if (MFUI.mode === 'play' && panDir !== 0) hud.style.cursor = CURSOR_PAN[panDir];
   else if (MFUI.mode === 'play' && panDirV !== 0) hud.style.cursor = CURSOR_PAN_V[panDirV];
-  else if (MFUI.mode === 'play' && MFUI.placing) hud.style.cursor = Cards3D.busy() ? 'grabbing' : MFCursors.css();   // jamais 'none' : un PC distant (Shadow, Parsec…) capture alors la souris et avale le clic suivant
+  else if (MFUI.mode === 'play' && MFUI.placing) hud.style.cursor = Cards3D.busy() || Move3D.held() ? 'grabbing' : MFCursors.css();   // jamais 'none' : un PC distant (Shadow, Parsec…) capture alors la souris et avale le clic suivant
   else hud.style.cursor = MFCursors.css();
 }
 
@@ -1409,7 +1415,7 @@ function cameraScroll(dt) {
   if (Feats3D.pledging()) { Feats3D.lend((kx || ky) && Math.abs(kx || ky) * dt * 0.3); return; }
   if (!panH) kx = 0;
   if (!panV) ky = 0;
-  const at = MFUI.overHud ? MFUI.hudAt : MFUI, E = MFUI.overHud ? EDGE_HUD_PX : EDGE_SCROLL_PX;
+  const foot = MFUI.overHud ? 0 : Cards3D.atFoot(MFUI.mx, MFUI.my), at = foot === 2 ? null : MFUI.overHud ? MFUI.hudAt : MFUI, E = MFUI.overHud || foot ? EDGE_HUD_PX : EDGE_SCROLL_PX;   // the piles and the button that sells a card lie within the band: never there
   if (at && !Harmony3D.pressing() && at.mx > -9999) {   // appuyer sur un fragment près du bord ne défile pas, ni la souris posée sur un panneau du HUD (sauf tout au bord), ni un doigt levé (-9999) ; le clavier, si
     const W = window.innerWidth, H = window.innerHeight;
     // sur un même axe, le clavier l'emporte sur la souris : les vitesses ne s'additionnent pas
@@ -1575,7 +1581,7 @@ function draw(now) {
   hctx.clearRect(0, 0, Wpx, Hpx);
   // Les FX/overlays « monde » utilisent project() (px plein écran) → JAMAIS scalés.
   if (MFUI.mode === 'play') WorkshopUI.marks(hctx);
-  if (MFUI.mode === 'play' || MFUI.mode === 'over') { drawRaReticle(hctx); drawFXOverlay(hctx); drawEntityBars(hctx, dt); if (War3D.on()) War3D.others(() => drawEntityBars(hctx, dt)); drawStatusMarkers(hctx); drawAmulets(hctx); drawSquareBadges3D(hctx); drawSways(hctx); drawRepairs(hctx); WarUI.badges(hctx); Oar3D.marks(hctx, gt); Pails3D.marks(hctx); Feats3D.marks(hctx); Harmony3D.marks(hctx); }
+  if (MFUI.mode === 'play' || MFUI.mode === 'over') { drawRaReticle(hctx); drawFXOverlay(hctx); drawEntityBars(hctx, dt); if (War3D.on()) War3D.others(() => drawEntityBars(hctx, dt)); drawStatusMarkers(hctx); drawAmulets(hctx); drawSquareBadges3D(hctx); drawSways(hctx); drawRepairs(hctx); WarUI.badges(hctx); Oar3D.marks(hctx, gt); Pails3D.marks(hctx); Feats3D.marks(hctx); Harmony3D.marks(hctx); Move3D.marks(hctx); }
   // HUD/menus agrandis sur petit écran tactile : dessinés dans un espace logique réduit, mis à l'échelle.
   const us = hudScale();
   hctx.save(); if (us !== 1) hctx.scale(us, us);

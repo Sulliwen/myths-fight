@@ -24,11 +24,13 @@ const ORDERS = (function () {
     draw: (w, p, o) => (p.cards && CARD_PILES.indexOf(o.pile) >= 0 ? buyCard(p, o.pile) : NO),
     /* Buildings */
     build: (w, p, o) => { const x = finite(o.x), y = finite(o.y), d = Object.prototype.hasOwnProperty.call(BUILDING_DEFS, o.ref) && BUILDING_DEFS[o.ref]; return x == null || y == null || !d || d.faction !== p.faction ? NO : buyBuilding(w, p, o.ref, x, y, finite(o.facing)); },
+    move: (w, p, o) => { const b = building(w, p, o.b), x = finite(o.x), y = finite(o.y); return b && x != null && y != null ? moveBuilding(w, p, b, x, y, finite(o.facing)) : NO; },   // docs/04 « Déplacer »
     evolve: (w, p, o) => evolveBuildings(w, p, homes(w, p, o.ids)),
     stat: (w, p, o) => { const b = building(w, p, o.b); return b ? upgradeStat(w, p, b, o.stat) : NO; },
     work: (w, p, o) => { const l = homes(w, p, o.ids).filter((b) => b.type === 'recruit'); return l.length ? { ok: true, paused: togglePauseAll(l) } : NO; },
     mend: (w, p, o) => setRepair(w, p, homes(w, p, o.ids).concat(o.temple ? [p.sanctuaire] : []), !!o.on),   // docs/04 « Réparer »
     muster: (w, p, o) => { const b = building(w, p, o.b); if (!b || b.type !== 'recruit') return NO; const n = o.n | 0; b.musterSize = n < CFG.muster.minSize ? 0 : Math.min(n, CFG.muster.maxSize); return { ok: true }; },
+    sync: (w, p, o) => { const l = homes(w, p, o.ids).filter((b) => b.type === 'recruit'); for (const b of l) b.sync = !!o.on; return { ok: l.length > 0 }; },   // docs/04 « Sortir ensemble »
     release: (w, p, o) => ({ ok: !w.duel && forceRecruit(w, building(w, p, o.b)) }),   // developer tool
     destroy: (w, p, o) => ({ ok: playerDestroy(w, building(w, p, o.id) || mine(w.units, p, o.id)) }),
     /* Powers of the gods and of the creatures */
@@ -63,7 +65,7 @@ function worldSum(world) {
   const f = new Float64Array(1), bits = new Uint32Array(f.buffer); let h = 2166136261;
   const add = (v) => { f[0] = +v || 0; for (let i = 0; i < 2; i++) h = Math.imul(h ^ bits[i], 16777619); h ^= h >>> 15; };
   for (const u of world.units) { add(u.id); add(u.x); add(u.y); add(u.hp); add(u.atkTimer); }
-  for (const b of world.buildings) { add(b.id); add(b.x); add(b.y); add(b.hp); add(b.rankNum); add(b.spawnTimer); add(b.artefact ? b.artefact.uid : 0); if (b.sway || b.ward) { add(b.sway ? b.sway.left : 0); add(b.ward || 0); } }
+  for (const b of world.buildings) { add(b.id); add(b.x); add(b.y); add(b.hp); add(b.rankNum); add(b.spawnTimer); add(b.artefact ? b.artefact.uid : 0); add((b.reserve || 0) * 2 + (b.sync ? 1 : 0)); if (b.sway || b.ward) { add(b.sway ? b.sway.left : 0); add(b.ward || 0); } }
   for (const s of ['left', 'right']) { const p = world.players[s]; add(p.gold); add(p.faveur); add(p.sanctuaire.hp); for (const k of p.fragments || []) { add(k.b); add(k.wake); add(k.spent ? 1 : 0); } if (p.cards) { add(p.cards.drawT); for (const c of p.cards.hand) add(c.uid); for (const s of p.cards.divine.slots) add(s ? s.cards[s.cards.length - 1].uid : 0); } for (let i = 0; i < p.powerCd.length; i++) add(p.powerLvls[i]); if (p.trees) for (const ref in p.trees) for (const id of p.trees[ref].chosen) add(Object.keys(SKILL_TREE).indexOf(id)); }
   add(world.t); return h >>> 0;
 }

@@ -21,8 +21,9 @@ uniform vec3 uP[114]; uniform float uK[6]; uniform vec4 uR[3]; uniform int uN, u
 float riverX(float z){ return (1.6*sin(z*.07)+.8*sin(z*.17+1.)-.67)*(.45+.55*smoothstep(16.,32.,abs(z)))*(1.-uBend*smoothstep(8.,25.,-z)); }
 vec3 P(int s,int i){ return uP[s*19+i]; }
 /* map -> coordinates along the nearest road; its number in r */
+vec2 onRoad(vec2 g,int i){ if(uN==1) return g; vec2 d=g-uR[i].xy; return vec2(d.x*uR[i].z-d.y*uR[i].w,d.y*uR[i].z+d.x*uR[i].w); }
 vec2 local(vec2 g,out int r){ r=0; if(uN==1) return g; vec2 best=g; float bd=1e9;
-  for(int i=0;i<3;i++){ if(i>=uN) break; vec2 d=g-uR[i].xy,l=vec2(d.x*uR[i].z-d.y*uR[i].w,d.y*uR[i].z+d.x*uR[i].w); float e=max(0.,abs(l.x)-uHalfW),k=e*e+l.y*l.y; if(k<bd){bd=k;best=l;r=i;} } return best; }
+  for(int i=0;i<3;i++){ if(i>=uN) break; vec2 l=onRoad(g,i); float e=max(0.,abs(l.x)-uHalfW),k=e*e+l.y*l.y; if(k<bd){bd=k;best=l;r=i;} } return best; }
 float between(vec2 g){ float m=1e3,w=.7*sin(g.x*.09)+.4*sin(g.x*.21+2.); for(int i=0;i<2;i++) if(i<uM) m=min(m,abs(g.y-uMid[i]-w)); return m; }
 /* small lakes where rivers meet (x, z, half width, half depth): how far inside the water, negative on land ; same outline as lakeAt in land3d.js */
 uniform vec4 uL[2]; uniform int uNL;
@@ -73,8 +74,10 @@ vec3 land(){
     if(h<.62*drift){ vec3 fl=hh(i+31.)<.6?P(s,15):P(s,16); c=mix(c,fl,fine*(1.-smoothstep(.13,.13+px*2.3,length(o)))); } }
   /* steep faces: layered rock */
   float rk=1.-smoothstep(.70,.86,slope); if(rk>0.&&vW.y>.15){ if(K==1.) rk*=.0; float ly=vn(vec2(vW.y*2.6+n2*1.6,(p.x+p.y)*.16)); c=mix(c,mix(P(s,4),P(s,5),smoothstep(.4,.6,ly)),rk); }
-  /* building ground: slightly calmer, thin dotted border */
-  for(int i=0;i<4;i++){ vec4 z=uZ[i]; vec2 d=min(p-z.xz,z.yw-p); float e=min(d.x,d.y); if(e>-.1){ float in1=smoothstep(-px,px,e); c=mix(c,mix(P(s,1),P(s,9),.35),.20*in1); float along=d.x<d.y?p.y:p.x; c=mix(c,P(s,9),.55*(1.-smoothstep(.05,.05+px,abs(e-.1)))*step(.45,fract(along*.8))); } }
+  /* building ground: slightly calmer, thin dotted border ; laid out along its own road, which is not always the nearest one near a corner of the triangle */
+  float rim=0.;
+  for(int r=0;r<3;r++){ if(r>=uN) break; vec2 o=onRoad(g,r); for(int i=0;i<4;i++){ vec4 z=uZ[i]; vec2 d=min(o-z.xz,z.yw-o); float e=min(d.x,d.y); if(e>-.1){ float in1=smoothstep(-px,px,e); c=mix(c,mix(P(s,1),P(s,9),.35),.20*in1); float along=d.x<d.y?o.y:o.x; rim=max(rim,(1.-smoothstep(.05,.05+px,abs(e-.1)))*step(.45,fract(along*.8))); } } }
+
   /* banks */
   float wet=smoothstep(-.05,-.42,vW.y); c=mix(c,P(s,3),smoothstep(-.03,-.14,vW.y+(n2-.5)*.10)); c=mix(c,P(s,3)*.55,wet);
   /* --- road: beaten earth, then the paving of the sacred way, worn out towards the front --- */
@@ -109,6 +112,7 @@ vec3 land(){
     float worn=smoothstep(.70,.72,fb(u*.5+20.)+.02); pv=mix(pv,P(s,7),worn*.8); pv*=.95+.08*n3;
     c=mix(c,c*.72,1.-smoothstep(0.,.55,-edge)); c=mix(c,jo*.85,smoothstep(-px,px,edge+.12)); c=mix(c,pv,smoothstep(-px,px,edge));
   }
+  c=mix(c,mix(P(s,9),vec3(1.),.25),.62*rim);   /* the border of the building grounds, above bank, road and court: always whole */
   /* deck of the bridge: cross laid slabs, joint in the middle where the two peoples meet */
   if(ad<4.1&&abs(p.y)<uRoad+.35&&vW.y>-.02){ vec2 q=ashlar(vec2(p.y,off),vec2(K==2.?9.:1.9,K==2.?.42:.72)); vec3 a=K==2.?mix(vec3(.45,.34,.24),vec3(.56,.44,.31),q.x):mix(P(s,10),P(s,11),q.x); a*=.9+.12*n3; c=mix(P(s,12)*.8,a,smoothstep(.03-px,.03+px,q.y)); c=mix(c,P(s,14),(1.-smoothstep(.07,.07+px,abs(ad-.10)))); }
   /* slow cloud shadows + large scale variation */

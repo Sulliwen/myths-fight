@@ -92,7 +92,7 @@ const Cards3D = (function () {
     const cw = narrow ? 62 : Math.max(82, Math.min(112, W * 0.075)), ch = cw * RATIO;
     const lying = window.innerHeight <= 540 && window.innerWidth >= window.innerHeight * 0.8;   // phone on its side: the powers sit right of the hand (hud.css, same test)
     const right = Math.max(narrow ? 14 : side, lying ? 178 / hudScale() : 0, narrow || lying || !HUD3D.altarWidth() ? 0 : HUD3D.altarWidth() / hudScale() + 40), room = W - side - right, step = n > 1 ? Math.min(cw * 0.9, (room - cw) / (n - 1)) : 0;
-    const tucked = DivineUI.isOpen() || (grab && grab.mode !== 'press') || MFUI.divineMode !== null || MFUI.abilityMode !== null;
+    const tucked = DivineUI.isOpen() || (grab && grab.mode !== 'press') || !!Move3D.held() || MFUI.divineMode !== null || MFUI.abilityMode !== null;
     const cx = narrow || lying ? side + room / 2 : Math.max(side + (cw + (n - 1) * step) / 2, Math.min(W / 2, W - right - (cw + (n - 1) * step) / 2)), top = H - (tucked ? 46 : ch * 0.99);
     layout = { W: W, H: H, cw: cw, ch: ch, top: top, tucked: tucked, narrow: narrow, pw: narrow ? 40 : 72, slots: [] };
     for (let i = 0; i < n; i++) { const k = i - (n - 1) / 2; layout.slots.push({ x: cx + k * step, y: top + ch / 2 + k * k * 1.2, r: k * 0.028 }); }
@@ -130,7 +130,7 @@ const Cards3D = (function () {
   /* A building chosen in the HUD, by a click or a key, is a held card. */
   function followPlacing() {
     if (cards()) return;
-    const on = MFUI.mode === 'play' && MFUI.placing && HUD3D.style() === 'cartes';
+    const on = MFUI.mode === 'play' && MFUI.placing && !Move3D.held() && HUD3D.style() === 'cartes';
     if (grab && grab.mode === 'held' && (!on || grab.fan.ref !== MFUI.placing)) grab = null;
     if (on && !grab) { const card = fanCard(MFUI.placing); grab = { uid: 'fan', fan: card, mode: 'held', x: 0, y: 0, t0: 0, far: 0, facing: null, ground: null, spot: null, target: null, stick: 0, over: false }; pos.delete('fan'); }
     if (grab) measureFan();
@@ -328,7 +328,7 @@ const Cards3D = (function () {
       if (!b.dead && b.sway && b.sway !== swayed.get(b.id)) struck(b);
       if (b.dead || !b.cards) continue;
       const bed = beds.get(b.id) || newBed(b), o = B3.get(b.id);
-      bed.group.visible = !Fog3D.hides(b);
+      bed.group.visible = !Fog3D.hides(b); bed.group.position.set(wx(b.x), 0, wz(b.y));   // it may be moved
       const count = b.cards.length + (b.artefact ? 1 : 0), gift = !!b.artefact && !bed.relic.visible;
       if (bed.count !== count) {   // new card on this building: born, raised in rank, or given an artefact
         bed.born = bed.count === 0; bed.t = 0; bed.dur = bed.born ? BORN_T : RANK_T; bed.count = count;
@@ -540,5 +540,10 @@ const Cards3D = (function () {
     else if (!held && kindOf(card).target === 'sol' && !grab.over && !MFEnv.compact) T(g, tr('molette = orienter'), MFUI.mx, L.H - (card.fan ? 96 : 58), '#9fe0ff', 'center', 13, 'normal');
   }
 
-  return { stuck, PLATE: { w: PLATE_W, d: PLATE_D }, active, busy, rect, readKey, read, face, faceOf, preload, choosePile, otherPile, take, down, move, up, tap, hold, holdIndex, place, spot, cancel, leave: () => { cancel(); pos.clear(); hoverUid = 0; }, toss, wheel, updateAim, sync, draw, drawFan, reset, state: () => grab, holds: () => !!gone || (!!grab && !grab.fan && grab.mode !== 'press') };
+  /* The pointer is on what lies at the foot of the screen, in the units of the canvas: the edge of the screen under it must not carry the view away (cameraScroll, main3d.js). 2: on the piles and their prices, down to the corner ; 1: on a card of the hand. */
+  function atFoot(mx, my) {
+    if (!active() || !layout) return 0; const L = layout, last = CARD_PILES[CARD_PILES.length - 1];
+    return mx <= pileX(last, L) + L.pw + 10 && my >= pileTop(L) - 6 ? 2 : cardAt(mx, my) ? 1 : 0;
+  }
+  return { stuck, atFoot, MAGNET: MAGNET_REACH, SMALL: BASE_SCALE, RELIC, PLATE: { w: PLATE_W, d: PLATE_D }, active, busy, rect, readKey, read, face, faceOf, preload, choosePile, otherPile, take, down, move, up, tap, hold, holdIndex, place, spot, cancel, leave: () => { cancel(); pos.clear(); hoverUid = 0; }, toss, wheel, updateAim, sync, draw, drawFan, reset, state: () => grab, holds: () => !!gone || (!!grab && !grab.fan && grab.mode !== 'press') };
 })();

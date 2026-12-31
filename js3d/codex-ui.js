@@ -67,6 +67,7 @@ const CodexUI = (function () {
       fill(tr("Détruire un bâtiment ennemi rapporte {0} % de l'or que son propriétaire y a mis."), pct(CFG.siegeLoot)),
       fill(tr("Forge des dieux : à tout moment, touchez une demeure, puis une caractéristique, pour renforcer contre de l'or les créatures qui en naîtront. Chaque niveau ajoute {0} % et coûte {1} or de plus que le précédent. Vie et dégâts montent sans fin, cadence et vitesse jusqu'au niveau {2}."), pct(CFG.statUpgrade.step), CFG.forge.more, CFG.forge.max.speed),
       fill(tr("Un bâtiment abîmé se répare : touchez-le, puis le marteau. L'or part peu à peu, jusqu'à {0} % de ce qu'il a coûté. Le Sanctuaire coûte {1} or pour 100 PV. Un second clic arrête tout."), pct(CFG.repair.share), Math.round(100 * CFG.repair.temple.gold)),
+      fill(tr("Une demeure mal placée se déplace, pour {0} % de l'or investi par largeur de carte parcourue : touchez-la, puis les quatre flèches, ou faites-la glisser à la souris. Elle reste sur la même route. Abîmée, elle se répare d'abord. Les tours ne bougent pas."), pct(CFG.move.share)),
       fill(tr("Détruire un de vos bâtiments rend {0} % de l'or investi."), pct(CFG.demolishRefund)),
       fill(tr('La Faveur remonte seule, jusqu\'à {0} au départ. Elle paie les pouvoirs divins.'), CFG.faveurMax)]) },
     { art: 'card-decks.jpg', title: () => tr('Jouer ses cartes'), body: () => list([

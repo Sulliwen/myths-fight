@@ -29,7 +29,8 @@ const Land3D = (function () {
     const own = far(L.roads[l.r]); L.roads.forEach((R, r) => { if (r !== l.r) l.gap = Math.min(l.gap, far(R) - own); }); return l;
   }
   function height(X, Z, L) {
-    const l = nearest(X, Z, L), x = l.x, z = l.z, dx = Math.max(0, Math.abs(x) - L.flatX), dz = Math.max(0, Math.abs(z) - L.flatZ), d = Math.hypot(dx, dz), off = x - river(z);
+    const l = nearest(X, Z, L), x = l.x, z = l.z, dx = Math.max(0, Math.abs(x) - L.flatX), dz = Math.max(0, Math.abs(z) - L.flatZ), off = x - river(z);
+    const d = L.siege ? Math.min(...L.roads.map((R) => { const q = terrainOn(R, X, Z); return Math.hypot(Math.max(0, Math.abs(q.x) - L.flatX), Math.max(0, Math.abs(q.z) - L.flatZ)); })) : Math.hypot(dx, dz);   // triangle: the building grounds reach past the corner, flat all the way
     let h = d > 0 ? hills[L.ids[l.r * 2 + (off > 0 ? 1 : 0)]](X, Z, d) * _sm(0, 14, l.gap) : 0;   // flat where the lands of two roads meet
     const bank = 1 - _sm(1.7, 4.4 + 0.35 * dz, Math.abs(off)); if (bank > 0) h = h * (1 - bank) - 1.15 * bank;
     if (L.between) { const b = 1 - _sm(1.5, 2.9 + 0.35 * dx, L.between(X, Z)); if (b > 0) h = Math.min(h, h * (1 - b) - 1.15 * b); }
@@ -65,7 +66,7 @@ const Land3D = (function () {
     const RM = roads.map((R) => _tm(R.x, 0, R.z, 0, R.a, 0)), toMap = (r, x, z) => { const R = roads[r]; return [R.x + x * R.c + z * R.s, R.z + z * R.c - x * R.s]; };
     /* a Sanctuary shared by two roads has one court, turned like the first road of its player */
     const home = (s) => { if (!war) return s; const seat = war.map.roads[s >> 1][s % 2], r = war.seats[seat].held[0]; return r * 2 + war.map.roads[r].indexOf(seat); }, court = (s) => { const q = home(s), d = q % 2 ? -1 : 1, R = roads[q >> 1], [x, z] = toMap(q >> 1, L.sanc[q % 2], 0); return new THREE.Vector4(x, z, d * R.c, d * R.s); };
-    if (siege) L.zones = L.zones.filter((z) => z.z0 > 0);   // nothing is built inside the triangle
+    if (siege) { L.zones = L.zones.filter((z) => z.z0 > 0).map((z) => Object.assign({}, z, { z1: wz(STRIP_DEEP) })); L.flatZ = wz(STRIP_DEEP) + 5; L.siege = true; }   // nothing is built inside the triangle, and twice as deep outside
     const pad = (l, n, v) => l.concat(Array(Math.max(0, n - l.length)).fill(v)), V3 = (h) => { const c = new THREE.Color(h); return new THREE.Vector3(c.r, c.g, c.b); }, sides = ids.map((_, s) => s);
     const uni = { uP: { value: pad(ids.flatMap((f) => LAND_PAL[f].map(V3)), 114, new THREE.Vector3()) }, uK: { value: pad(ids.map((f) => LAND_KINDS.indexOf(f)), 6, 0) }, uR: { value: pad(roads.map((R) => new THREE.Vector4(R.x, R.z, R.c, R.s)), 3, new THREE.Vector4()) }, uC: { value: pad(sides.map(court), 6, new THREE.Vector4()) },
       uN: { value: roads.length }, uM: { value: mids.length }, uMid: { value: pad(mids, 2, 0) }, uHalfW: { value: MAP_WORLD_W / 2 }, uZ: { value: pad(L.zones.map((z) => new THREE.Vector4(z.x0, z.x1, z.z0, z.z1)), 4, new THREE.Vector4(1, 0, 1, 0)) },
@@ -96,7 +97,7 @@ const Land3D = (function () {
     const cell = 1.75; for (let gx = mx - ex - 112; gx < mx + ex + 112; gx += cell) for (let gz = mz - ez - 74; gz < mz + ez + 74; gz += cell) {
       const X = gx + rnd() * cell, Z = gz + rnd() * cell, l = nearest(X, Z, L), x = l.x, z = l.z, r1 = rnd(), r2 = rnd(), r3 = rnd(), ry = r3 * 6.28, ax = Math.abs(x), az = Math.abs(z), rd = Math.abs(x - river(z)), e = x > river(z) ? 1 : 0, s = l.r * 2 + e, mid = L.between ? L.between(X, Z) : 99, K = F(s), fl = FLORA[K], pick = (a) => a[Math.floor(r2 * a.length)];
       const out = Math.max(ax - L.flatX, az - L.flatZ); if (out > 16 && r3 < 0.45) continue; if (lite && r2 * 7.3 % 1 < (out > 10 ? 0.75 : 0.45)) continue;   // sparser far away, and with the light scenery
-      if (az < L.roadHalf + 1.1 && ax < L.roadEnd + 3) continue; if (_inZone(x, z, L, 0.7) || courts.some((q) => Math.hypot(X - q.x, Z - q.y) < 9.2)) continue;
+      if (az < L.roadHalf + 1.1 && ax < L.roadEnd + 3) continue; if (roads.some((R) => { const q = terrainOn(R, X, Z); return _inZone(q.x, q.z, L, 0.7); }) || courts.some((q) => Math.hypot(X - q.x, Z - q.y) < 9.2)) continue;
       const lk = L.lakes.length ? lakeAt(X, Z, L) : -99;
       if (lk > 0) { if (lk > 0.7 && lk < 2.6 && r1 < (K === 'khemet' || K === 'svarga' ? 0.3 : 0.07)) put(s, 'lotus', X, Z, 0.8 + r2 * 0.6, ry, LEVEL + 0.03); continue; }
       if (lk > -2 && rd > 3.4 && mid > 2.6) { if (lk < -0.4 && r1 < 0.6) { const k = pick(fl.edge); put(s, k === 'bamboo' ? 'reed' : k, X, Z, 0.8 + r3 * 0.5, ry); } continue; }

@@ -8,6 +8,9 @@
  * ===================================================================== */
 const War3D = (function () {
   let war = null, seat = 0, focus = 0, list = [], first = null, glide = null, tilt = null, me = null;   // glide: where the camera is going ; tilt: the angle it leans back to (« level »)
+  let now = 0;   // the road whose objects are in hand
+  /* The colour of whoever holds this side of the road in hand (js3d/war-ui.js). */
+  const tint = (side) => WarUI.colorOf(war.map.roads[now][side === 'left' ? 0 : 1]);
   const on = () => !!war, wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
   const turn = (x, z, a) => ({ x: x * Math.cos(a) + z * Math.sin(a), z: z * Math.cos(a) - x * Math.sin(a) });   // as rotation.y
   const toMap = (p, x, z) => { const q = turn(x, z, p.a); return { x: q.x + p.x, z: q.z + p.z }; }, toRoad = (p, x, z) => turn(x - p.x, z - p.z, -p.a);
@@ -16,7 +19,7 @@ const War3D = (function () {
   function hold() { return { U3: U3, B3: B3, P3: P3, BEAM3: BEAM3, CRI3: CRI3, WALL3: WALL3, GAZE3: GAZE3, COIL3: COIL3, DEAD3: DEAD3, PFX: PFX, sanc3: sanc3, selectables: selectables, powers: Powers3D, root: stage }; }
   function fresh(powers) { return { U3: new Map(), B3: new Map(), P3: new Map(), BEAM3: new Map(), CRI3: new Map(), WALL3: new Map(), GAZE3: new Map(), COIL3: new Map(), DEAD3: [], PFX: { ring: [], debris: [], strike: [] }, sanc3: {}, selectables: [], powers: powers, root: new THREE.Group() }; }
   function use(c) { U3 = c.U3; B3 = c.B3; P3 = c.P3; BEAM3 = c.BEAM3; CRI3 = c.CRI3; WALL3 = c.WALL3; GAZE3 = c.GAZE3; COIL3 = c.COIL3; DEAD3 = c.DEAD3; PFX = c.PFX; sanc3 = c.sanc3; selectables = c.selectables; Powers3D = c.powers; scene = c.root; }
-  function enter(r) { const c = list[r]; use(c); world = war.roads[r]; MFUI.controlledSide = c.side; roadMatrix = r === focus ? null : c.matrix; roadAside = r !== focus; }
+  function enter(r) { const c = list[r]; now = r; use(c); world = war.roads[r]; MFUI.controlledSide = c.side; roadMatrix = r === focus ? null : c.matrix; roadAside = r !== focus; }
   function back() { enter(focus); scene = stage; }
 
   function start(w, mySeat) {
@@ -57,9 +60,9 @@ const War3D = (function () {
   const mine = () => (!war ? [] : list.map((_, r) => r).filter((r) => me.views[r] && !war.roads[r].shut).map((r) => { const g = list[r].root; return { r: r, world: war.roads[r], view: me.views[r], x: g.position.x, z: g.position.z, a: g.rotation.y }; }));
   /* The road under the pointer takes the focus, and the view does not move: a card, a power or a click goes to any road in sight, not only to the one the camera hangs over.
    * `all`: the roads of the others too (to look at what stands there) ; else those where this player may act. */
-  function point(all) {
-    if (!war || MFUI.aim || MFUI.pull || MFUI.overHud) return; const g = pickGround(MFUI.nx, MFUI.ny); if (!g) return;
-    const t = toMap(list[focus].place, wx(g.x), wz(g.y)), open = (r) => (all || me.views[r]) && !war.roads[r].shut, far = (r) => { const q = toRoad(list[r].place, t.x, t.z); return Math.hypot(Math.max(0, Math.abs(q.x) - SANCTUARY_PAN), q.z); };
+  function point(all) {   // a road that is shut can still be looked at, and its buildings pulled down
+    if (!war || MFUI.aim || MFUI.pull || MFUI.overHud || Move3D.held()) return; const g = pickGround(MFUI.nx, MFUI.ny); if (!g) return;
+    const t = toMap(list[focus].place, wx(g.x), wz(g.y)), open = (r) => all || (me.views[r] && !war.roads[r].shut), far = (r) => { const q = toRoad(list[r].place, t.x, t.z); return Math.hypot(Math.max(0, Math.abs(q.x) - SANCTUARY_PAN), q.z); };
     let best = focus, bd = open(focus) ? far(focus) - 0.5 : Infinity; list.forEach((_, r) => { if (r === focus || !open(r)) return; const d = far(r); if (d < bd) { bd = d; best = r; } });
     if (best === focus) return;
     const way = glide, a = list[focus].place, b = list[best].place; look(best, false); list[best].root.updateMatrixWorld(true);   // read by pickEntity before the next image
@@ -111,9 +114,16 @@ const War3D = (function () {
   }
   /* Every road drawn, the one in focus last: it leaves its own objects in place for the rest of the image. */
   function sync(t, dt, rdt) {
-    if (glide || tilt != null) drift(rdt); else follow();
+    if (glide || tilt != null) drift(rdt); else follow(); handOver();
     for (let r = 0; r < list.length; r++) if (r !== focus) one(r, t, dt);
     one(focus, t, dt); back();
+  }
+  /* A creature that left a road for the other one, to defend its Sanctuary (js/war.js): its body goes with it, turned as it was. */
+  function handOver() {
+    war.roads.forEach((w, r) => { for (const u of w.units) if (u.crossed) {
+      if (list[r].U3.has(u.id)) continue; const from = list.find((c) => c.U3.has(u.id)); if (!from) continue;
+      const o = from.U3.get(u.id); from.U3.delete(u.id); list[r].U3.set(u.id, o); list[r].root.add(o.group); if (o.model) o.model.rotation.y += from.root.rotation.y - list[r].root.rotation.y;
+    } });
   }
   function one(r, t, dt) {
     enter(r); const g = list[r].root, x = g.position.x, z = g.position.z, a = g.rotation.y;
@@ -135,5 +145,5 @@ const War3D = (function () {
     if (!war || (Math.abs(wz(y)) < MAP_WORLD_D_HALF + 1 && Math.abs(wx(x)) < MAP_WORLD_W / 2)) return -1;
     const t = toMap(list[focus].place, wx(x), wz(y)); return list.findIndex((c, r) => { const q = toRoad(c.place, t.x, t.z); return r !== focus && Math.abs(q.z) < MAP_WORLD_D_HALF && Math.abs(q.x) < MAP_WORLD_W / 2; });
   }
-  return { on, sit, mine, point, level, tilted, release, yaw: () => (war ? camYaw + list[focus].place.a : 0), start, stop, look, seek, sync, step, others, each, clampView, roadAt, lay, war: () => war, seat: () => seat, me: () => me, focus: () => focus, halt: free, drift, heading: () => (glide ? glide.yaw : camYaw) + (war ? list[focus].place.a : 0), home: () => { if (war) look(me.held.find((r) => !war.roads[r].shut) != null ? me.held.find((r) => !war.roads[r].shut) : me.held[0], false); } };
+  return { on, tint, sit, mine, point, level, tilted, release, yaw: () => (war ? camYaw + list[focus].place.a : 0), start, stop, look, seek, sync, step, others, each, clampView, roadAt, lay, war: () => war, seat: () => seat, me: () => me, focus: () => focus, halt: free, drift, heading: () => (glide ? glide.yaw : camYaw) + (war ? list[focus].place.a : 0), home: () => { if (war) look(me.held.find((r) => !war.roads[r].shut) != null ? me.held.find((r) => !war.roads[r].shut) : me.held[0], false); } };
 })();

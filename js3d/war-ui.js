@@ -164,5 +164,7 @@ const WarUI = (function () {
     return { won: won, best: facOf(W.map.teams[W.winner][0]), fallen: facOf(won ? W.map.teams[(W.winner + 1) % W.teams.length][0] : War3D.seat()),
       line: won ? (W.map.siege ? tr('Vous êtes le dernier debout.') : sole || W.map.double == null ? tr('Les Sanctuaires ennemis sont tombés.') : tr('Le Sanctuaire ennemi est tombé.')) : lone ? tr('Votre Sanctuaire est tombé.') : tr('Vos Sanctuaires sont tombés.'), recap: modeName()[2]() + ' : ' + versus() };
   }
-  return { verdict, versus, modeName, who, faceOf, nameOf, map, grow, fold, seek, go, goCamp, sendBtns, liveSend, send, badges, campName, lobby, KINDS, READY };
+  /* 0: our side, 1: the adversary, 2: the second rival (assets/ui/menus/hud.css, « is-hue »). */
+  const hueOf = (s) => [MINE, FOE, GOLD].indexOf(colorOf(s));
+  return { colorOf, hueOf, verdict, versus, modeName, who, faceOf, nameOf, map, grow, fold, seek, go, goCamp, sendBtns, liveSend, send, badges, campName, lobby, KINDS, READY };
 })();

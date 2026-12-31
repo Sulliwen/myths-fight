@@ -255,11 +255,11 @@ function nextRankCard(world, p, b) {
 
 /* Magnet: the valid spot closest to (x, y), within `reach` (world units), or null. Tries the point itself, then flush
  * against the edges of the zones and of the neighbouring buildings. `sx`/`sy` convert sim units to world units. */
-function snapSpot(world, p, type, x, y, facing, reach, sx, sy) {
+function snapSpot(world, p, type, x, y, facing, reach, sx, sy, self) {   // self: a building being moved
   const zones = buildZonesFor(p.side, type, world), xs = [x], ys = [y], span = buildingSpan(facing), e = 0.01;
   for (const z of zones) { xs.push(clamp(x, z.x0, z.x1)); ys.push(clamp(y, z.y0, z.y1)); }
   for (const b of world.buildings) {
-    if (b.dead || b.side !== p.side) continue;
+    if (b.dead || b === self || b.side !== p.side) continue;
     const k = (span + buildingSpan(b.facing)) / 2, dx = BUILD_MIN_DX * k + e, dy = BUILD_MIN_DY * k + e;
     if (Math.abs(b.x - x) > dx * 2 || Math.abs(b.y - y) > dy * 2) continue;
     xs.push(b.x - dx, b.x + dx); ys.push(b.y - dy, b.y + dy);
@@ -267,7 +267,7 @@ function snapSpot(world, p, type, x, y, facing, reach, sx, sy) {
   let best = null, bestD = reach;
   for (const cx of xs) for (const cy of ys) {
     const d = SimMath.hypot((cx - x) * sx, (cy - y) * sy);
-    if (d <= bestD && (!best || d < bestD) && canPlaceBuilding(world, p, type, cx, cy, facing).ok) { best = { x: cx, y: cy }; bestD = d; }
+    if (d <= bestD && (!best || d < bestD) && canPlaceBuilding(world, p, type, cx, cy, facing, self).ok) { best = { x: cx, y: cy }; bestD = d; }
   }
   return best;
 }

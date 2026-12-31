@@ -127,12 +127,14 @@ const LineageUI = (function () {
   let was = tall(); window.addEventListener('resize', () => { const t = tall(); if (t !== was) MFMenu.redraw('lignee'); was = t; });
 
   /* --- During a match: the skills within reach, above the hand (docs/24 « Pendant la partie »). The game never stops. --- */
+  let picked = null;   // the selection at the last look: the choice goes to its lineage
   let shut = false, counted = {}, asked = '';   // the player has folded the choice ; points of each lineage at the last look: a new one opens the choice again, on that lineage ; the lineage shown
   const waiting = () => { const p = player(); return p.trees && !MFUI.watch && world.state === 'playing' ? Object.keys(p.trees).filter((r) => skillsOpen(p, r).length) : []; };
   const hud = {
     key: () => {
       const p = player(), l = waiting(), now = {};
       for (const r of l) { now[r] = treePoints(p, r); if (now[r] > (counted[r] || 0)) { shut = false; asked = r; } }
+      if (picked !== MFUI.selected) { picked = MFUI.selected; const r = ownLine(); if (l.indexOf(r) >= 0) asked = r; }
       counted = now; if (l.indexOf(asked) < 0) asked = l[0] || '';
       return l.length ? asked + l.map((r) => r + treePoints(p, r) + skillsOpen(p, r).join('') + bestRank(p, r)).join('|') + shut + MFUI.controlledSide : '';
     },
@@ -148,14 +150,17 @@ const LineageUI = (function () {
   let big = '', on = '', of = null, drawn = null, fresh = false, scrolled = 0, held = null;   // lineage shown, skill on the panel, match it was opened in, last tree painted ; selecting something else on the field closes it
   const trees = () => (MFUI.watch ? [] : Object.keys(player().trees || {})), pathOf = (r) => (MFCollection.line(r) || { path: [] }).path;
   const inMatch = (p, r) => { const open = skillsOpen(p, r), own = p.trees[r].chosen; return (id) => (own.indexOf(id) >= 0 ? 'own' : open.indexOf(id) >= 0 ? 'open' : 'shut'); };
-  /* r: a lineage, or '' for the one that has a point to spend, else the one selected, else the first. The same button closes. */
+  /* The lineage of the creature or dwelling selected, when it is the player's and has a tree. */
+  const ownLine = () => { const s = MFUI.selected; return s && s.creatureId && !s.dead && isMine(s) && trees().indexOf(s.creatureId) >= 0 ? s.creatureId : ''; };
+  /* r: a lineage, or '' for the one selected, else the one that has a point to spend, else the first. The same button closes. Selecting another of one's creatures or dwellings turns the pages to its tree. */
   function consult(r) {
-    const l = trees(), s = MFUI.selected; if (!l.length) return; if (big && (!r || r === big)) { big = ''; return; }
-    show(r || (waiting().length && asked) || (s && l.indexOf(s.creatureId) >= 0 ? s.creatureId : l[0]));
+    const l = trees(); if (!l.length) return; if (big && (!r || r === big)) { big = ''; return; }
+    show(r || ownLine() || (waiting().length && asked) || l[0]);
   }
-  function show(r) { const p = player(), open = skillsOpen(p, r); big = r; of = world; held = MFUI.selected; fresh = true; on = pathOf(r).find((id) => open.indexOf(id) >= 0) || open[0] || p.trees[r].chosen.slice(-1)[0] || 'A1'; Sound.select(); }
+  function follow() { if (!big || held === MFUI.selected) return; const r = ownLine(); if (r && r !== big) show(r, true); else if (r || !MFUI.selected) held = MFUI.selected; }
+  function show(r, hush) { const p = player(), open = skillsOpen(p, r); big = r; of = world.war || world; held = MFUI.selected; fresh = true; on = pathOf(r).find((id) => open.indexOf(id) >= 0) || open[0] || p.trees[r].chosen.slice(-1)[0] || 'A1'; if (!hush) Sound.select(); }
   const book = {
-    key: () => { const p = player(); if (!big || of !== world || held !== MFUI.selected || !p.trees || !p.trees[big]) { big = ''; return ''; } return [big, on, p.trees[big].chosen.join(), skillsOpen(p, big).join(), bestRank(p, big), treePoints(p, big), tall(), trees().join(), MFUI.controlledSide].join('|'); },
+    key: () => { const p = player(); follow(); if (!big || of !== (world.war || world) || held !== MFUI.selected || !p.trees || !p.trees[big]) { big = ''; return ''; } return [big, on, p.trees[big].chosen.join(), skillsOpen(p, big).join(), bestRank(p, big), treePoints(p, big), tall(), trees().join(), MFUI.controlledSide].join('|'); },
     html: () => {
       const p = player(), r = big, T = p.trees[r], state = inMatch(p, r), S = skillsOf(r)[on], k = state(on), rank = SKILL_TREE[on].rank, pts = treePoints(p, r), l = trees();
       const why = k === 'own' ? tr('Choisie pour cette partie') : !linked(on, T.chosen) ? fill(tr('Demande {0}'), SKILL_TREE[on].from.map((id) => skillsOf(r)[id].nom()).join(' ' + tr('ou') + ' ')) : rank > bestRank(p, r) ? fill(tr("S'ouvre au rang {0}"), N[rank]) : T.chosen.length >= T.level ? tr('Tous les points de votre carte de lignée sont dépensés') : tr('Un point arrive au prochain rang');
@@ -184,7 +189,7 @@ const LineageUI = (function () {
   const skillsFor = (e) => (e.type === 'recruit' ? bornSkills(world.players[e.side], e.creatureId, e.rankNum) : e.skills) || [];
   /* Opens the tree of a lineage: an icon, its name in the tip. */
   const treeBtn = (r) => `<button type="button" class="mfh-seetree" data-act="tree" data-id="${r}" aria-label="${esc(tr("Voir l'arbre"))}" data-tip="${esc(tr("Voir l'arbre"))}">${TREE}</button>`;
-  const treeOf = (e) => (e.type === 'recruit' && isMine(e) && trees().indexOf(e.creatureId) >= 0 ? treeBtn(e.creatureId) : '');
+  const treeOf = (e) => (e.creatureId && isMine(e) && trees().indexOf(e.creatureId) >= 0 ? treeBtn(e.creatureId) : '');
   const note = (e) => { const l = skillsFor(e); return l.length ? `<div class="mfh-skills" role="group" aria-label="${esc(tr('Compétences'))}">${l.map((id) => `<span tabindex="0" data-tip="${esc(skillsOf(e.creatureId)[id].nom() + '\n' + skillText(e.creatureId, id))}">${TreeArt.medal(skillsOf(e.creatureId)[id].icon, SKILL_TREE[id].rank, 'own')}</span>`).join('')}</div>` : ''; };
   /* The same skills in full, for a sheet no tip can open on (a card of the hand): [medal, name, what it does]. */
   const written = (e) => skillsFor(e).map((id) => [TreeArt.medal(skillsOf(e.creatureId)[id].icon, SKILL_TREE[id].rank, 'own'), skillsOf(e.creatureId)[id].nom(), skillText(e.creatureId, id)]);

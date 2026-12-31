@@ -226,7 +226,8 @@ const Duel = (function () {
     const orders = match.turns.shift(), n = match.turn++; match.left = STEPS;
     if (n % SUM_EVERY === 0 && !match.watch) tell({ t: 'h', n: n, h: sumNow(), k: world.war ? undefined : tiers() });
     for (const e of orders || []) {
-      const r = carry(e), done = !match.watch && isMe(e[0]) && match.waits.get(e[1].s);
+      const word = !!e[1] && e[1].k === 'emote'; if (word) Emotes.heard(e[0], e[1].i, match.turns.length > LATE);   // said to the others, not an order: the rules never see it
+      const r = word ? { ok: true } : carry(e), done = !match.watch && isMe(e[0]) && match.waits.get(e[1].s);
       if (done) { match.waits.delete(e[1].s); done(r); }
     }
   }

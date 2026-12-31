@@ -62,6 +62,7 @@ function terrainRoads(world) {
   const biome = (id, or) => TERRAIN_BIOMES[id] || TERRAIN_BIOMES[or], make = (w, p) => ({ x: p.x, z: p.z, a: p.a, c: Math.cos(p.a), s: Math.sin(p.a), BL: biome(landOf(w, 'left'), 'olympe'), BR: biome(landOf(w, 'right'), 'asgard') });
   return world.war ? world.war.roads.map((w, r) => make(w, world.war.map.place[r])) : [make(world, { x: 0, z: 0, a: 0 })];
 }
+const terrainOn = (R, x, z) => { const dx = x - R.x, dz = z - R.z; return { x: dx * R.c - dz * R.s, z: dz * R.c + dx * R.s }; };   // spot of the map -> along that road
 function terrainLocal(x, z, L) {
   if (L.roads.length === 1) return { x: x, z: z, r: 0 };
   let best = null, bd = 1e9;

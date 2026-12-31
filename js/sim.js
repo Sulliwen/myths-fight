@@ -65,13 +65,13 @@ function inBuildZone(side, x, y, type, world) {
   for (const z of buildZonesFor(side, type, world)) if (x >= z.x0 && x <= z.x1 && y >= z.y0 && y <= z.y1) return true;
   return false;
 }
-function canPlaceBuilding(world, p, type, x, y, facing) {
+function canPlaceBuilding(world, p, type, x, y, facing, self) {   // self: the building being moved, which is not in its own way
   if (!inBuildZone(p.side, x, y, type, world)) return { ok: false, why: 'Hors de ta zone' };
   // une tour posée entre les deux zones (sur la route) ne doit pas entrer dans le Sanctuaire
-  if (!inBuildZone(p.side, x, y) && Math.abs(x - p.sanctuaire.x) < CFG.tower.sancClearX) return { ok: false, why: 'Trop proche du Sanctuaire' };
+  if (!inBuildZone(p.side, x, y, '', world) && Math.abs(x - p.sanctuaire.x) < CFG.tower.sancClearX) return { ok: false, why: 'Trop proche du Sanctuaire' };
   const span = buildingSpan(facing);
   for (const b of world.buildings) {
-    if (b.dead || b.side !== p.side) continue;
+    if (b.dead || b === self || b.side !== p.side) continue;
     // emprise rectangulaire (axes X/Y indépendants, cf. BUILD_MIN_DX/DY dans data.js), élargie si l'un des deux est tourné → pas de chevauchement
     const k = (span + buildingSpan(b.facing)) / 2;
     if (Math.abs(b.x - x) < BUILD_MIN_DX * k && Math.abs(b.y - y) < BUILD_MIN_DY * k) return { ok: false, why: "Trop proche d'un bâtiment" };
@@ -82,19 +82,16 @@ function canPlaceBuilding(world, p, type, x, y, facing) {
 // dans une colonne, rangées du couloir vers l'extérieur, en alternant zone haute / zone basse (camp équilibré).
 // Déterministe (ordre fixe, aucun aléa).
 function findFreeSpot(world, p, type) {
-  const zs = BUILD_ZONE[p.side], z0 = zs[0], xs = [];
+  const zs = buildZonesFor(p.side, '', world), z0 = BUILD_ZONE[p.side][0], xs = [], rows = 1 + Math.floor((z0.y1 - z0.y0 - 4) / BUILD_MIN_DY);   // a deeper ground (world.strip): its far rows once the near ones are full
   if (p.side === 'left') { for (let x = z0.x0 + 4; x <= z0.x1 - 4; x += BUILD_MIN_DX) xs.push(x); }
   else { for (let x = z0.x1 - 4; x >= z0.x0 + 4; x -= BUILD_MIN_DX) xs.push(x); }
-  for (const x of xs) {
-    for (let k = 0; ; k++) {
-      let any = false;
-      for (const z of zs) {
-        const y = z.y1 <= LANE_Y ? z.y1 - 4 - k * BUILD_MIN_DY : z.y0 + 4 + k * BUILD_MIN_DY;   // bord côté couloir → extérieur
-        if (y < z.y0 || y > z.y1) continue;
-        any = true;
-        if (canPlaceBuilding(world, p, type, x, y).ok) return { x: x, y: y };
-      }
-      if (!any) break;
+  for (let from = 0, any = true; any; from += rows) {
+    any = false;
+    for (const x of xs) for (let k = from; k < from + rows; k++) for (const z of zs) {
+      const y = z.y1 <= LANE_Y ? z.y1 - 4 - k * BUILD_MIN_DY : z.y0 + 4 + k * BUILD_MIN_DY;   // bord côté couloir → extérieur
+      if (y < z.y0 || y > z.y1) continue;
+      any = true;
+      if (canPlaceBuilding(world, p, type, x, y).ok) return { x: x, y: y };
     }
   }
   return null;
@@ -2296,9 +2293,23 @@ function musterSpread(b, i) {
 /* Libère la réserve d'une demeure en lot, étalée par index. Respecte unitCap : s'arrête dès que le cap est
  * plein et CONSERVE le reste en réserve (pas de silent drop → retenté au frame suivant, sortira au rang courant). */
 function releaseMuster(world, b) {
+  if (b.sync && b.reserve === 1 && !b.musterSize) { if (spawnUnit(world, b)) b.reserve = 0; return; }   // one creature: born where it would have been without waiting
   for (let i = 0; b.reserve > 0; i++) {
     if (!spawnUnit(world, b, musterSpread(b, i))) break;   // unitCap plein → garde le reste en réserve
     b.reserve--;
+  }
+}
+
+/* Leaving together (docs/04 « Sortir ensemble »): the dwellings of a player set so (`sync`), on the same road, hold their creatures back until each of them has its own ready (its group,
+ * or one), then all open at the same step. The quicker ones go on producing meanwhile: nothing is lost. A dwelling that is stopped neither sends nor keeps the others waiting.
+ * `leaving`: the unit cap was full, what is left goes out as soon as there is room. */
+function releaseTogether(world) {
+  const sets = new Map();
+  for (const b of world.buildings) if (!b.dead && b.type === 'recruit' && b.sync) { const k = b.side + (b.seat == null ? '' : b.seat); if (!sets.has(k)) sets.set(k, []); sets.get(k).push(b); }
+  for (const all of sets.values()) {
+    const at = all.filter((b) => !b.paused && !(b.sway && swayPace(b) <= 0));
+    if (at.length && at.every((b) => b.reserve >= Math.max(1, b.musterSize | 0))) for (const b of at) b.leaving = true;
+    for (const b of all) if (b.leaving) { releaseMuster(world, b); if (!b.reserve) b.leaving = false; }
   }
 }
 
@@ -2675,7 +2686,7 @@ function handleDeath(world, target) {
     for (const c of target.constrictTargets) releaseConstrictionStatuses(c.prey, target.id);
     target.constrictTargets = null; target.constrictLock = false;
   }
-  fxBurst(target.x, target.y - 6, SIDE_COL[target.side].cloak, 9, 45);
+  fxBurst(target.x, target.y - 6, burstColor(target.side), 9, 45);
   // prime de mise à mort : la créature rapporte de l'or au camp adverse (celui qui l'a tuée)
   if (!target.spectral && !target.faded && target.creatureId && !target.type) world.players[opposite(target.side)].tally.kills++;
   const bounty = bountyOf(target);
@@ -2706,10 +2717,28 @@ function playerDestroy(world, target) {
     recomputeIncome(world, ownerOf(world, target));
     fxBurst(target.x, target.y - 8, '#caa', 22, 70); addShake(3);
   } else {                                                       // créature
-    fxBurst(target.x, target.y - 6, SIDE_COL[target.side].cloak, 9, 45);
+    fxBurst(target.x, target.y - 6, burstColor(target.side), 9, 45);
   }
   sfxCombat('buildingDestroy', target);
   return true;
+}
+
+/* --- Moving a dwelling (docs/04 « Déplacer ») ---
+ * At once, on the same road, for a share of the gold put into it that grows with the distance. Not a tower, and not a dwelling that has lost life: moving would be a way out of an assault. */
+function moveBlocked(world, p, b) {
+  if (!fullGame(world) || world.shut || b.dead || !owns(p, b) || b.type !== 'recruit') return { ok: false, why: 'Impossible ici' };
+  if (b.hp < b.maxHp) return { ok: false, why: 'Cette demeure est abîmée : réparez-la d’abord' };
+  return null;
+}
+/* In card widths: the place a building takes is a square on the ground, not in these units. Turned on the spot: nothing. */
+function movePrice(b, x, y) { return Math.ceil((b.invested || 0) * CFG.move.share * SimMath.hypot((x - b.x) / BUILD_MIN_DX, (y - b.y) / BUILD_MIN_DY)); }
+function moveBuilding(world, p, b, x, y, facing) {
+  const no = moveBlocked(world, p, b); if (no) return no;
+  const turn = facing == null ? b.facing : facing, place = canPlaceBuilding(world, p, b.defId, x, y, turn, b); if (!place.ok) return place;
+  if (x === b.x && y === b.y && turn === b.facing) return { ok: true, b: b, still: true };
+  const price = movePrice(b, x, y); if (p.gold < price) return { ok: false, why: "Pas assez d'or" };
+  p.gold -= price; b.x = x; b.y = y; if (turn != null) b.facing = turn;
+  return { ok: true, b: b, paid: price };
 }
 
 /* --- Repairs (docs/04 « Réparer ») ---
@@ -3574,6 +3603,7 @@ function updateWorld(world, dt) {
   const wallX0 = world.walls.length ? new Map(world.units.map(u => [u.id, u.x])) : null;   // positions avant le pas (blockByWalls)
 
   // 3) spawns + tours
+  let together = false;   // a dwelling waits for the others (releaseTogether)
   for (const b of world.buildings) {
     if (b.dead) continue;
     b.flash = Math.max(0, b.flash - dt);
@@ -3583,11 +3613,11 @@ function updateWorld(world, dt) {
       if (!b.paused && pace > 0) {   // production interrompue par le joueur → timer gelé (reprend où il en était)
         b.spawnTimer -= dt * pace;
         // Muster (docs/04) : musterSize>0 → l'unité produite est RETENUE (b.reserve++) au lieu de sortir.
-        if (b.spawnTimer <= 0) { b.spawnTimer += b.interval; if (b.musterSize > 0) b.reserve++; else spawnUnit(world, b); }
+        if (b.spawnTimer <= 0) { b.spawnTimer += b.interval; if (b.musterSize > 0 || b.sync) b.reserve++; else spawnUnit(world, b); }
       }
       // Libération du lot dès que le quota est atteint (auto), OU vidange si le muster est repassé à 0 (UI)
       // avec une réserve encore en attente. Chaque frame → réessaie ce que l'unitCap a bloqué au frame précédent.
-      if (b.reserve > 0 && (b.musterSize === 0 || b.reserve >= b.musterSize)) releaseMuster(world, b);
+      if (b.sync) together = true; else if (b.reserve > 0 && (b.musterSize === 0 || b.reserve >= b.musterSize)) releaseMuster(world, b);
     } else { // tour — n'attaque que les unités ennemies
       b.atkTimer -= dt;
       if (b.atkTimer > 0 || b.calm) continue;   // recharge : aucune cible à chercher
@@ -3599,6 +3629,8 @@ function updateWorld(world, dt) {
       }
     }
   }
+
+  if (together) releaseTogether(world);
 
   // 4) unités : vision limitée → engage si une cible est en vue, sinon marche centrale
   for (const u of world.units) {
@@ -3718,14 +3750,15 @@ function updateWorld(world, dt) {
       else u.holdT = Math.max(0, u.holdT - dt);
     }
     const res = acquireTarget(u, atk[opposite(u.side)]);       // ciblage d'unité : ennemi le plus proche (plus de priorité Dromos depuis §9.1)
-    const tgt = !u.bears && (res.t && res.d <= u.vision) ? res.t : null;   // bears: hands full of the oar, walks on without fighting (js/oar.js)
+    const seen = !u.bears && (res.t && res.d <= u.vision) ? res.t : null;   // bears: hands full of the oar, walks on without fighting (js/oar.js)
       // n'engage que dans son champ de vision
+    const tgt = seen || (u.call && !u.call.dead && !u.bears ? u.call : null);   // call: someone besieges the Sanctuary, further than it sees (js/war.js)
     // SYNASPISMOS — MUR DE LANCES (docs/14 §9.1) : un porteur en formation dont un allié Phalange s'interpose engage la
     //   cible avec une portée ÉTENDUE (les rangs arrière frappent par-dessus). Sinon portée de mêlée normale (range+2).
     let engageRange = u.range + 2;
     if (u.formation && tgt && hasInterposingPhalange(u, tgt, atk[u.side])) { engageRange = u.range + CFG.phalange.spearRangeBonus; u.spearWall = true; }   // persisté pour le renderer (reflet/trait de lance)
     if (gripping) engageRange = u.range + CFG.lerne.reach + 4;   // as far as her grip holds: the prey itself is always within bite
-    const inRange = tgt && res.d <= engageRange;
+    const inRange = seen && res.d <= engageRange;
     if (u.skills) updateSkilled(world, u, dt, !!inRange);   // docs/24
     u.tgtTower = tgt && tgt.type === 'tower' ? tgt : null;   // on ne contourne pas la tour qu'on va frapper (avoidRoadTowers)
     if (inRange) {
