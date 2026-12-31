@@ -67,9 +67,11 @@ const MFMenu = (function () {
   const hardness = (id) => ({ debutant: tr('Facile'), mortelle: tr('Moyenne'), mythique: tr('Difficile') }[id] || '');   // the names alone do not say it: a mortal could be the player's own powers
 
   /* --- Shared pieces --- */
+  /* The one button that must be understood in a language the player cannot read: a globe and the international code, never translated. */
+  const GLOBE = '<svg class="mfm-globe" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.2" ry="9.5"/><path d="M3.6 8.5h16.8M3.6 15.5h16.8"/></svg>';
   function langWidget() {
-    const cur = MFI18N.getLang(), short = MFI18N.LANGS.find((l) => l.code === cur).short || cur.toUpperCase();
-    return `<div class="mfm-lang"><button type="button" data-act="lang" aria-expanded="${langOpen}" aria-label="${esc(tr('Langue') + ' : ' + MFI18N.langLabel())}">${short}</button>`
+    const cur = MFI18N.getLang();
+    return `<div class="mfm-lang"><button type="button" data-act="lang" lang="en" aria-expanded="${langOpen}" aria-label="${'Language: ' + cur.toUpperCase()}">${GLOBE}${cur.toUpperCase()}</button>`
       + `<div class="mfm-lang-list"${langOpen ? '' : ' hidden'}>`
       + MFI18N.LANGS.map((l) => `<button type="button" data-act="setlang" data-id="${l.code}" lang="${l.code}" aria-pressed="${l.code === cur}">${l.label}</button>`).join('') + '</div></div>';
   }

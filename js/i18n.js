@@ -15,9 +15,9 @@
   const LANGS = [
     { code: 'fr', label: 'Français' },
     { code: 'en', label: 'English' },
-    { code: 'zh', label: '中文', short: '中' },
-    { code: 'ja', label: '日本語', short: '日' },
-    { code: 'ko', label: '한국어', short: '한' },
+    { code: 'zh', label: '中文' },
+    { code: 'ja', label: '日本語' },
+    { code: 'ko', label: '한국어' },
   ];
   const KEY = 'mythfight_lang';
   const CODES = LANGS.map(function (l) { return l.code; });

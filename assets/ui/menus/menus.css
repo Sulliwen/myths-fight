@@ -97,7 +97,7 @@
 @keyframes mfm-dot { 50% { transform: scale(.7); opacity: .65; } }
 .mfm-links button { min-height: 44px; min-width: 44px; text-align: left; font-size: max(16px, calc(var(--u) * 23)); font-weight: 700; }
 @media (hover: hover) { .is-accueil .mfm-links button:hover, .mfm-choice header button:hover { color: var(--fire); } }
-.mfm-lang, .mfm-foe { position: relative; }
+.mfm-lang, .mfm-foe { position: relative; } .mfm-lang > button { white-space: nowrap; } .mfm-globe { width: 1.25em; height: 1.25em; margin-right: .35em; vertical-align: -.25em; }
 .mfm-lang-list, .mfm-foe-list { position: absolute; left: 0; bottom: 100%; z-index: 2; padding: 6px; border-radius: 10px; background: var(--paper); color: var(--ink); box-shadow: 0 10px 24px rgba(10, 4, 8, .5); }
 .mfm :is(.mfm-lang-list, .mfm-foe-list) button { display: block; width: 100%; padding: 0 18px; border-radius: 6px; color: var(--ink); font-size: 17px; }
 .mfm :is(.mfm-lang-list, .mfm-foe-list) button[aria-pressed="true"] { background: var(--ink); color: #FFE9C8; }
