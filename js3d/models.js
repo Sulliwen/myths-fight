@@ -142,22 +142,25 @@ const UNIT_MODELS = {
     //      'oeil-fulgurant'). Le renderer lit l'angle sur u.capacites et la teinte sur world.beams[].color.
     beamHeadBone: 'mixamorig:Head', beamPitchAxis: 'x', beamPitchSign: 1, beamEyeForward: 0.95, beamEyeUp: 0.15,
     ranks: {   // Corps Hyper3D, gestes des anciens Cyclopes redressés : un géant se tient droit (sources/olympe/lignees_build.py).
-      // Attaque de base = MÊLÉE à tous les rangs (contrat de lignée : main droite, 0,50 × 2,7 s).
-      // Artisan : masse de pierre dans la main droite. Pas de lancer (Mur cyclopéen).
-      mythique: { url: 'assets/models/olympe/creatures/cyclope_artisan.glb', rankScale: 1.37, walkRate: 0.56, clipDuration: 2.700 },
+      // Attaque de base = MÊLÉE à tous les rangs (contrat de lignée : 0,50 × 2,7 s), portée par l'ARME dès le rang 3 : un geste par
+      //   géant, écrit dans sources/olympe/cyclopes_attaque.py.
+      // Artisan : masse de pierre levée à deux mains, abattue au sol. Pas de lancer (Mur cyclopéen).
+      mythique: { url: 'assets/models/olympe/creatures/cyclope_artisan.glb', rankScale: 1.37, walkRate: 0.56, impactSocket: 'mixamorig:Hammer', clipDuration: 2.700 },
       // Polyphème (rangs 5-6) : corps Hyper3D, gestes de l'ancien Cyclope redressés, pin ébranché dans la main gauche (os 'Staff',
-      //   sources/olympe/mortels_build.py). Pas de clip 'Throw' : Catapulter joue la frappe sur place (duration 2,7 s, releaseFrac 0,5,
-      //   sans lunge : js/data.js). Attack est recalé pour que la main balaie l'avant à 0,50. Foulée 1.027 u/s à l'échelle 1 → walkRate.
+      //   sources/olympe/mortels_build.py). Attack : le pin couché sur l'épaule, puis un balayage à deux mains. Throw (Catapulter) : son
+      //   ancienne frappe, sur place, le pin planté, le rocher part de la main droite (duration 2,7 s, releaseFrac 0,5, sans lunge :
+      //   js/data.js). Foulée 1.027 u/s à l'échelle 1 → walkRate.
       mythologique: { url: 'assets/models/olympe/creatures/polypheme.glb', rankScale: 1.5,
-        clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', throw: 'Attack', death: 'Death' },
-        walkRate: 0.70,
-        launchBone: 'mixamorig:RightHand', clipDuration: 2.700,
-        catapultClip: 'Attack', catapultDuration: 2.700, catapultReleaseFrac: 0.50, catapultAdvanceMeters: 0 },
-      // Ouranien : marteau de forge dans la main gauche, la droite lance les rochers. Le clip 'Throw' avance le corps d'autant que
-      //   l'ancien (3,057 m × 2,754, cf. `lunge` dans js/data.js) ; lâcher à 0,58 × 2,8 s.
-      legendaire: { url: 'assets/models/olympe/creatures/cyclope_ouranien.glb', rankScale: 1.66, walkRate: 0.54,
         clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', throw: 'Throw', death: 'Death' },
-        launchBone: 'mixamorig:RightHand', clipDuration: 2.700, beamEyeForward: 0.58, beamEyeUp: 0.35,
+        walkRate: 0.70, impactSocket: 'mixamorig:Staff',
+        launchBone: 'mixamorig:RightHand', clipDuration: 2.700,
+        catapultClip: 'Throw', catapultDuration: 2.700, catapultReleaseFrac: 0.50, catapultAdvanceMeters: 0 },
+      // Ouranien : marteau de forge dans la main gauche ; Attack l'abat comme sur une enclume, avec un rebond. Throw (Catapulter) : le marteau passé dans
+      //   le dos, un bloc arraché du sol à deux mains et lancé, le marteau repris. Le bloc tenu est l'os 'Rock' du GLB, invisible dans les autres clips ;
+      //   le rocher part de lui. Même avance que l'ancien geste (3,057 m × 2,754, cf. `lunge` dans js/data.js) ; lâcher à 0,58 × 2,8 s.
+      legendaire: { url: 'assets/models/olympe/creatures/cyclope_ouranien.glb', rankScale: 1.66, walkRate: 0.54, impactSocket: 'mixamorig:Hammer',
+        clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', throw: 'Throw', death: 'Death' },
+        launchBone: 'mixamorig:Rock', clipDuration: 2.700, beamEyeForward: 0.58, beamEyeUp: 0.35,
         catapultClip: 'Throw', catapultDuration: 2.800, catapultReleaseFrac: 0.58, catapultAdvanceMeters: 2.898 },
     },
   },

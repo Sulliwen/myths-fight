@@ -697,7 +697,7 @@ function switchAction(o, want, u) {
     // Coupe nette : on arrête immédiatement 'Throw' (son offset root cesse d'être appliqué) et on démarre la
     // cible à plein poids le MÊME frame que le saut de groupe → continuité monde (ni pop avant, ni glissement arrière).
     if (o.activeAction) o.activeAction.stop();
-    next.setEffectiveWeight(1); next.play();
+    next.setEffectiveWeight(1); next.play(); o.mixer.update(0);   // the new pose now: with the bones of the throw, this picture would show him one stride too far
   } else if (o.activeAction && !same) {
     o.activeAction.fadeOut(0.15);
     next.fadeIn(0.15).play();

@@ -1143,7 +1143,7 @@ const FACTIONS = {
           };
           // MUR CYCLOPÉEN (auto, dès le rang 3, docs/14 §9.5) : temps mort seul, sans jauge. Chiffres : CFG.cyclope.wall.
           const mur = { id: 'mur-cyclopeen', nom: 'Mur cyclopéen', desc: 'Dresse un mur de blocs qui arrête les ennemis', type: 'auto', cost: 0, cooldown: 26, behavior: 'wall', cible: 'self' };
-          // Polyphème (rangs 5-6) : son modèle n'a pas le clip 'Throw' → geste d'écrasement sur place (2,7 s, main tendue à 0,5), sans lunge.
+          // Polyphème (rangs 5-6) : son clip 'Throw' est un jet sur place (2,7 s, main tendue à 0,5), sans lunge.
           const polypheme = Object.assign({}, base, { duration: 2.7, releaseFrac: 0.5 });
           return { mythique: [mur], mythologique: [mur, polypheme], legendaire: [mur, ouranien, rayon] };   // rayon = Cyclope Ouranien UNIQUEMENT
         })(),
