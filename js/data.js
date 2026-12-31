@@ -249,6 +249,7 @@ const MFSettings = (function () {
  * Le son [M], les cases de construction [1-8] et [Échap] restent fixes. */
 const KEYBIND_DEFS = [
   { id: 'build',       label: 'Ouvrir la construction',   def: 'KeyB' },
+  { id: 'turnDeck',    label: 'Passer au deck suivant',   def: 'KeyF' },
   { id: 'power1',      label: 'Pouvoir divin 1',          def: 'KeyQ' },
   { id: 'power2',      label: 'Pouvoir divin 2',          def: 'KeyW' },
   { id: 'power3',      label: 'Pouvoir divin 3',          def: 'KeyE' },
@@ -303,11 +304,10 @@ const CFG = {
   // 0.0667 ≈ 8/120 → conserve la régén de base historique (~8/s au faveurLvl 0). « à équilibrer »
   faveurRegenPct: 0.0667, // fraction de la Faveur max régénérée par seconde
   unitCap: 130,           // borne anti-explosion (perf)
-  fog: { sanctuary: 230, building: 120 },   // brouillard de guerre (docs/01) : rayon éclairé par un Sanctuaire (toute sa zone) et par un bâtiment « à équilibrer »
+  fog: { sanctuary: 230, building: 120 },   // brouillard de guerre (docs/01) : rayon éclairé par un Sanctuaire (presque toute sa zone) et par un bâtiment « à équilibrer »
   vision: 80,             // champ de vision par défaut (rayon d'acquisition de cible) — voir docs/01
   evolve: { 2: 100, 3: 180, 4: 260, 5: 360, 6: 480, 7: 640 },   // coût PAR DEMEURE pour atteindre ce rang (docs/03) « à équilibrer »
-  rankQuota: { 1: 7, 2: 6, 3: 5, 4: 4, 5: 3, 6: 2, 7: 1 },      // demeures max par joueur à ce rang, toutes lignées confondues (docs/03)
-  // Tours de défense (docs/04 §2) : 7 rangs, SANS quota ni nombre maximal, route comprise (rankQuota ne vise que les demeures). « à équilibrer »
+  // Tours de défense (docs/04 §2) : 7 rangs, sans nombre maximal, comme les demeures, route comprise. « à équilibrer »
   // PV et dégâts × RANK_MULT ; portée et cadence montent d'un pas fixe par rang (rang 7 : 110 et 1,09/s).
   tower: {
     rangeStep: 6, atkSpeedStep: 0.04,
@@ -321,6 +321,7 @@ const CFG = {
     handMax: 7,                                   // cartes en main au plus
     start: { lignee: 2, terre: 1, ciel: 2 },      // main de départ : lignées garanties, différentes si possible, puis dessus de chaque pioche
     drawEvery: 20,                                // secondes entre deux pioches gratuites
+    turnEvery: 30,                                // set de decks : secondes avant de pouvoir tourner de nouveau les pioches « à équilibrer »
     buy: { baseCost: 50, growth: 1.35 },          // pioche payante : prix × growth à chaque achat, sans plafond
     burnRefund: 0.1,                              // carte rendue au destin : part de son prix en or rendue « à équilibrer »
     // Pioche divine : une carte de pouvoir au choix, face visible, à chacune de ces secondes de partie ; posée sur l'un des `slots` emplacements, sans or.
@@ -786,7 +787,7 @@ function togglePauseAll(demeures) {
   for (const b of demeures) b.paused = pause;
   return pause;
 }
-/* Bouton d'évolution d'un groupe : ce qui montera vraiment avec l'or actuel, sinon (grisé) ce que les quotas permettraient. */
+/* Bouton d'évolution d'un groupe : ce qui montera vraiment avec l'or actuel, sinon (grisé) ce que le deck permettrait. */
 function groupEvolveView(world, p, buildings) {
   const now = evolvePlan(world, p, buildings, p.gold), any = now.list.length > 0;
   const shown = any ? now : evolvePlan(world, p, buildings, Infinity), first = shown.list[0];
@@ -1896,11 +1897,18 @@ const Balance = (function () {
  *    déborde plus sur la route (route dessinée ±4,2 u = ±laneHalf + corps des unités) ;
  *  - 52 sim de profondeur → 3 rangées de bâtiments (pas BUILD_MIN_DY) ; 218 sim de long → 6 colonnes
  *    (pas BUILD_MIN_DX). 36 emplacements « grille » par camp (l'IA), davantage en placement libre. */
+/* BUILD_ZONE : terrain court (3 rangées), celui des épreuves, de l'introduction, de l'Étau et de la Discorde. WIDE_ZONE : 1v1, 2v2 et 3v3 (demande du concepteur, 2026-12-31),
+ * plus profond vers l'extérieur : 5 rangées, 60 emplacements « grille » par camp au lieu de 36. Même longueur : le front, le lac et le pont ne bougent pas. */
 const BUILD_ZONE = {
   left:  [ { x0: 34, x1: 252, y0: 92, y1: 144 }, { x0: 34, x1: 252, y0: 216, y1: 268 } ],
   // côté droit : miroir de la gauche autour de MAP_W
   right: [ { x0: MAP_W - 252, x1: MAP_W - 34, y0: 92, y1: 144 }, { x0: MAP_W - 252, x1: MAP_W - 34, y0: 216, y1: 268 } ],
 };
+const WIDE_DEPTH = 100, WIDE_ZONE = {};
+for (const side of ['left', 'right']) WIDE_ZONE[side] = [Object.assign({}, BUILD_ZONE[side][0], { y0: BUILD_ZONE[side][0].y1 - WIDE_DEPTH }), Object.assign({}, BUILD_ZONE[side][1], { y1: BUILD_ZONE[side][1].y0 + WIDE_DEPTH })];
+/* Is this match played on the wide ground? A duel, a game against the AI, the sandbox, and parallel roads (js/war.js `rows`). */
+function wideGround(world) { return !!world && fullGame(world) && !(world.war && !world.war.map.rows); }
+function groundOf(world) { return wideGround(world) ? WIDE_ZONE : BUILD_ZONE; }
 /* Decks de départ (docs/18) : 20 cartes de Terre et 20 de Ciel. Prêtés dans l'introduction et la leçon, donnés avec un panthéon acheté ; le tout premier deck d'un joueur est tiré au hasard (FIRST_DECK, docs/17). `ref` = id de bâtiment, ou rang du pouvoir dans
  * FACTIONS[f].powers. Une faction absente ici n'a pas encore de cartes. Deux artefacts dans chacun, que ses lignées savent porter. « à équilibrer » */
 function rankCards(ref, copies, first) { return copies.map((n, i) => (i ? { kind: 'rang', ref: ref, rank: i + 1, n: n } : { kind: first || 'lignee', ref: ref, n: n })).filter(l => l.n); }
@@ -1989,7 +1997,7 @@ function influenceText(id, lv) {
       : put(I.bane ? tr('Elle produit {0} % moins vite pendant {1} s.') : tr('Elle produit {0} % plus vite pendant {1} s.'), Math.round(Math.abs(L.pace - 1) * 100), L.dur)];
 }
 /* Règles d'un deck composé par le joueur (docs/18, js/decks.js) : cartes par pioche, copies par carte, cartes de rang 7, copies d'un pouvoir ou d'un artefact à son plus haut niveau (PLAYED_CARD), artefacts en tout, copies d'un Bienfait ou d'un Fléau, et leur nombre en tout, et decks par panthéon. « à équilibrer » */
-const DECK_RULES = { pile: 20, copies: 5, divine: 1, artefact: 3, artefacts: 6, influence: 2, influences: 4, maxDecks: 4, nameMax: 18, starterName: { olympe: 'Première phalange', khemet: 'Première crue', asgard: 'Premier hiver', svarga: 'Première aube' } };
+const DECK_RULES = { pile: 20, copies: 5, divine: 1, artefact: 3, artefacts: 6, influence: 2, influences: 4, maxDecks: 6, set: 3, maxSets: 3, nameMax: 18, starterName: { olympe: 'Première phalange', khemet: 'Première crue', asgard: 'Premier hiver', svarga: 'Première aube' } };
 /* Characteristic points (docs/17 « Les points de caractéristique »): a point is one level (CFG.statUpgrade.step) of a characteristic, for free, on the buildings that stand at the rank of the card it is placed on, towers included.
  * A deck has as many points as the level of the player's profile (js/profile.js) ; a card takes as many as its own level, 1 at first, one more each time identical cards are united.
  * levelMax: of a card ; each: points in one characteristic ; base: levels every building has in a match with cards, on both sides, on top of the points.
@@ -2343,12 +2351,13 @@ const BUILD_MIN_DX = 42, BUILD_MIN_DY = 24;
  * Entre deux routes parallèles, un lac borde le pont (`world.lakes`, js/war.js) : de ce côté, l'avancée se limite à la route et à ses bords. */
 const BRIDGE_HALF = 41, TOWER_ZONE = {};
 function towerZones(side, world) {
-  const up = !!(world && world.lakes && world.lakes.up), down = !!(world && world.lakes && world.lakes.down), key = side + (up ? '^' : '') + (down ? 'v' : '');
+  const up = !!(world && world.lakes && world.lakes.up), down = !!(world && world.lakes && world.lakes.down), wide = wideGround(world), key = side + (up ? '^' : '') + (down ? 'v' : '') + (wide ? 'w' : '');
   if (TOWER_ZONE[key]) return TOWER_ZONE[key];
   const [a, b] = BUILD_ZONE[side], left = side === 'left', front = MAP_W / 2 - BRIDGE_HALF - BUILD_MIN_DX / 2, far = left ? front : MAP_W - front;
   const all = { x0: left ? a.x0 : far, x1: left ? far : a.x1, y0: a.y0, y1: b.y1 };
-  if (!up && !down) return TOWER_ZONE[key] = [all];
-  return TOWER_ZONE[key] = [{ x0: a.x0, x1: a.x1, y0: a.y0, y1: b.y1 }, Object.assign({}, all, left ? { x0: a.x1 } : { x1: a.x0 }, up ? { y0: a.y1 } : {}, down ? { y1: b.y0 } : {})];
+  if (!up && !down && !wide) return TOWER_ZONE[key] = [all];
+  const [A, B] = groundOf(world)[side];   // the outer rows of a wide ground stop where those of the dwellings do: the river winds beyond
+  return TOWER_ZONE[key] = [{ x0: a.x0, x1: a.x1, y0: A.y0, y1: B.y1 }, Object.assign({}, all, left ? { x0: a.x1 } : { x1: a.x0 }, up ? { y0: a.y1 } : {}, down ? { y1: b.y0 } : {})];
 }
 /* Orientation d'un bâtiment (docs/04 « placement ») : `facing` = direction de la façade en radians dans le plan du sol
  * (0 = vers +x, π/2 = vers le bas de la carte / la caméra) ; absent = demeure vers le chemin, tour vers l'ennemi (defaultFacing, js3d/render3d.js).
@@ -2366,7 +2375,7 @@ function aimAt(ui, x, y) {
  * STRIP_DEEP: outer edge, 6 rows (BUILD_MIN_DY) ; the towers that come up to the bridge keep to the usual depth. « à équilibrer » */
 const STRIP_ZONE = {}, STRIP_DEEP = 340;
 function buildZonesFor(side, defId, world) {
-  const tower = !!BUILDING_DEFS[defId] && BUILDING_DEFS[defId].type === 'tower', all = tower ? towerZones(side, world) : BUILD_ZONE[side]; if (!world || !world.strip) return all;
+  const tower = !!BUILDING_DEFS[defId] && BUILDING_DEFS[defId].type === 'tower', all = tower ? towerZones(side, world) : groundOf(world)[side]; if (!world || !world.strip) return all;
   const key = side + (tower ? '+' : ''); if (STRIP_ZONE[key]) return STRIP_ZONE[key];
   const home = BUILD_ZONE[side][1]; if (!tower) return STRIP_ZONE[key] = [Object.assign({}, home, { y1: STRIP_DEEP })];
   const y0 = LANE_Y - CFG.separation.laneHalf;
@@ -3089,7 +3098,7 @@ function codexGuide() {
     "",
     { h: tr('Évoluer') },
     tpl("Sélectionnez un bâtiment pour le monter d'un rang. Le rang 2 coûte {0} or, le rang 7 en coûte {1}.", CFG.evolve[2], CFG.evolve[7]),
-    tpl("Les places sont comptées : {0} demeures au rang 1, {1} au rang 2, une seule au rang 7.", CFG.rankQuota[1], CFG.rankQuota[2]),
+    tr("Aucune limite par rang : montez autant de demeures que votre or et vos cartes le permettent."),
     tr("Un double clic prend toutes les demeures identiques : elles évoluent ensemble."),
     "",
     { h: tr('Pouvoirs divins') },

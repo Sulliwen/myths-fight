@@ -19,7 +19,7 @@ function aiPickBuild(world, p) {
   // file de construction cyclique sur les bâtiments de SA faction
   const order = aiBuildOrder(world, p);
   const mine = world.buildings.filter(b => !b.dead && owns(p, b)), towers = mine.filter(b => b.type === 'tower').length;
-  // Quota du rang 1 plein : seules les tours restent constructibles. On garde une tour par cycle de demeures.
+  // Une tour par cycle de demeures.
   const towerMax = Math.max(1, Math.floor((mine.length - towers) / (order.length - 1)));
   for (let k = 0; k < order.length; k++) {
     const type = order[(p.ai.idx + k) % order.length];
@@ -33,7 +33,7 @@ function aiPickBuild(world, p) {
 }
 
 function aiTryEvolve(world, p, lvl) {
-  // fait monter le bâtiment le plus avancé que le plafond du niveau d'IA, les quotas et le trésor permettent ;
+  // fait monter le bâtiment le plus avancé que le plafond du niveau d'IA et le trésor permettent ;
   // une tour reste toujours un rang derrière la meilleure demeure (l'IA investit d'abord dans son armée)
   const mine = world.buildings.filter(b => !b.dead && owns(p, b));
   const top = Math.max(0, ...mine.filter(b => b.type === 'recruit').map(b => b.rankNum));
@@ -70,7 +70,7 @@ function aiDeck(faction, level, rng) {
 /* Points of an opponent (docs/17): `share` of those the player placed, on cards of the same ranks. Each card of the player is answered by one card of the opponent, towers by towers:
  * same rank or the nearest, not used yet, most copies first. What a card cannot take goes to the next one. */
 function aiPoints(p, foe, share) {
-  const sum = (o) => Object.values(o || {}).reduce((a, b) => a + b, 0), key = (l) => l.ref + '.' + (l.rank || 1), of = (deck) => deck.filter(hasRank).map((l) => ({ key: key(l), rank: l.rank || 1, tower: isTowerCard(l), n: l.n }));
+  const sum = (o) => Object.values(o || {}).reduce((a, b) => a + b, 0), key = (l) => l.ref + '.' + (l.rank || 1), of = (deck) => deck.filter(hasRank).map((l) => ({ key: key(l), rank: l.rank || 1, tower: isTowerCard(l), n: l.n + (l.s || []).reduce((a, b) => a + b, 0) }));
   const mine = of(p.cards.deck), theirs = of(foe.cards.deck).map((c) => Object.assign(c, { pts: sum(foe.statMax[c.key]) })).filter((c) => c.pts).sort((a, b) => a.rank - b.rank || b.pts - a.pts), full = STAT_POINTS.each * STAT_POINTS.ai.length;
   p.statMax = {}; let due = 0, given = 0;
   for (const c of theirs) {
@@ -84,8 +84,9 @@ function aiPoints(p, foe, share) {
     }
   }
 }
-function aiCards(p, seed) {
-  if (!initCards(p, seed, aiDeck(p.faction, p.aiLevel, makeRNG(seed >>> 0)))) return false;
+/* `decks`: how many she brings, as many as her opponent (docs/18 « Les sets de decks »). The first is the one she would have alone. */
+function aiCards(p, seed, decks) {
+  const rng = makeRNG(seed >>> 0); if (!initCards(p, seed, joinDecks(Array.from({ length: decks || 1 }, () => aiDeck(p.faction, p.aiLevel, rng))))) return false;
   aiFirstHand(p); return true;
 }
 /* Her opening hand holds at least one fighter, as long as her deck has one. */
@@ -111,6 +112,7 @@ function aiPressed(world, p) {
   const near = u => Math.abs(u.x - p.sanctuaire.x) < MAP_W / 2, foes = visibleFoes(world, p).filter(near).length;
   return foes > 1 && foes > alliesOf(world, p).filter(near).length;
 }
+const AI_DECK_LOW = 6;   // cards left to draw under which she passes to the next deck of her set
 const AI_SWAY_REST = 60;   // s between the end of a boon or a bane and her next one
 /* A boon or a bane goes to the dwelling, of rank 2 at least, whose creatures it changes the most: their worth, for as long as the effect lasts there. */
 function aiSwayTarget(world, p, card) {
@@ -137,13 +139,14 @@ function aiFragment(world, p) {
 }
 /* One decision with cards: raise the most advanced building, build, or else pay for one more card. Cards that serve no purpose are burnt. */
 function aiPlayCards(world, p, lvl) {
+  if (p.cards.decks.length > 1 && deckLeft(p.cards.decks[p.cards.at]) < AI_DECK_LOW && nextDeck(p) >= 0 && deckLeft(p.cards.decks[nextDeck(p)]) >= AI_DECK_LOW) turnDeck(p);
   const c = p.cards, mine = world.buildings.filter(b => !b.dead && owns(p, b)), homes = mine.filter(b => b.type === 'recruit');
   const top = Math.max(0, ...homes.map(b => b.rankNum)), gap = new Map(c.hand.map(card => [card, aiCardGap(world, p, lvl, card, mine)]));
   // Next free draw: the Sky once more dwellings wait for a high rank than for the second one, or for a new neighbour.
-  const room = (b) => b.rankNum < lvl.evolve && demeuresAtRank(world, p, b.rankNum + 1) < rankQuota(b.rankNum + 1), lacks = (b) => room(b) && !c.hand.some(k => k.kind === 'rang' && k.ref === b.defId && k.rank === b.rankNum + 1);
+  const room = (b) => b.rankNum < lvl.evolve, lacks = (b) => room(b) && !c.hand.some(k => k.kind === 'rang' && k.ref === b.defId && k.rank === b.rankNum + 1);
   const high = homes.filter(b => b.rankNum >= 2 && lacks(b)).length, low = homes.filter(b => b.rankNum === 1 && lacks(b)).length;
   chooseCardPile(p, lvl.evolve > 2 && high > low + (c.hand.some(k => k.kind === 'lignee') ? 0 : 1) ? 'ciel' : 'terre');
-  const onlyGold = (card) => [null, "Pas assez d'or"].includes(cardBlocked(world, p, card));   // neither the quota nor the ground stops it
+  const onlyGold = (card) => [null, "Pas assez d'or"].includes(cardBlocked(world, p, card));   // the ground does not stop it
   // Same order as without cards: ranks first, towers one rank behind the army, one tower for each round of dwellings. Overrun, a tower comes before anything else.
   const pressed = aiPressed(world, p), towers = mine.length - homes.length;
   // The discard brings a boon or a bane back again and again: one at a time, with a rest, or it would eat the gold of the ranks.

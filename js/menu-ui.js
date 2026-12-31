@@ -276,7 +276,7 @@ const MFMenu = (function () {
       : r.stake ? tr("La mise ne compte que si l'adversaire l'accepte aussi.") : theirs ? tr("L'adversaire met ses cartes en jeu. Faites comme lui pour accepter la mise.") : tr('Sans mise : personne ne gagne ni ne perd de cartes.');
     return bg + `<div class="mfm-page">${title}<div class="mfm-code"><span>${esc(tr('Code'))}</span><strong>${esc(r.code)}</strong>${foe ? '' : `<button type="button" class="mfm-second" data-act="duel-copy">${esc(tr('Copier le lien'))}</button>`}${FriendsUI.pick(!!foe)}</div><main class="mfm-duel">`
       + `<section class="mfm-side is-left" aria-label="${esc(tr('Vous'))}"><h2>${MFFaces.img(MFAccount.face())}${esc(tr('Vous'))}</h2><div>${chosen(r.faction)}<div class="mfm-hand">${skies.map((id) => { const ready = !!MFDecks.lines(id); return `<button type="button" data-act="duel-sky" data-id="${id}" aria-pressed="${id === r.faction}"${r.ok ? ' disabled' : ''}>${img(GOD_ART[id])}<b>${esc(FACTIONS[id].nom)}</b>${ready ? '' : `<small>${esc(lent ? tr('Deck prêté') : tr('Deck incomplet'))}</small>`}</button>`; }).join('')}</div></div>`
-      + `<p class="mfm-news">${esc(fill(tr('Deck : {0}'), MFDecks.lines(r.faction) ? MFDecks.title(MFDecks.of(r.faction)) : tr(DECK_RULES.starterName[r.faction])))}</p></section><div class="mfm-middle"><i class="mfm-versus" aria-hidden="true">${esc(tr('contre'))}</i>`
+      + `<p class="mfm-news">${esc(fill(tr('Deck : {0}'), MFDecks.lines(r.faction) ? MFDecks.label(r.faction) : tr(DECK_RULES.starterName[r.faction])))}</p></section><div class="mfm-middle"><i class="mfm-versus" aria-hidden="true">${esc(tr('contre'))}</i>`
       + `<div class="mfm-stake${r.stake && theirs ? ' is-on' : ''}"><button type="button" class="mfm-fog" role="switch" data-act="duel-stake" aria-checked="${r.stake}"${r.ok || !can ? ' disabled' : ''}><span>${esc(tr('Mettre mes cartes en jeu'))}</span><i class="mfm-toggle" aria-hidden="true"></i></button><p role="status">${esc(stake)}</p>`
       + `<button type="button" class="mfm-fog is-later" role="switch" aria-checked="false" disabled><span>${esc(tr('Miser tout mon deck'))}<small>${esc(tr('À venir, pour les joueurs expérimentés'))}</small></span><i class="mfm-toggle" aria-hidden="true"></i></button></div></div>`   // docs/17 « Mise » : its conditions are still to be decided
       + `<section class="mfm-side is-right" aria-label="${esc(tr('Adversaire'))}"><h2>${MFFaces.img(Duel.face(0))}${esc(tr('Adversaire'))}</h2><div>${foe && foe.faction && FACTIONS[foe.faction] && PORTRAIT[foe.faction] ? chosen(foe.faction) : chosen('', true)}</div><p class="mfm-news" role="status">${esc(state)}${foe && foe.on ? '<br>' + esc(theirs ? tr('Met ses cartes en jeu') : tr('Joue sans mise')) : ''}</p></section></main>`
@@ -433,7 +433,7 @@ const MFMenu = (function () {
       rival.querySelectorAll('[data-act="foe-is"]').forEach((o) => o.setAttribute('aria-pressed', o.dataset.id === foe));
     }
     const chip = root.querySelector('.mfm-deck');
-    if (chip) { const d = MFDecks.of(god); chip.hidden = shut(god); chip.classList.toggle('has-dot', MFProgress.lessonDue()); chip.innerHTML = paintIcon('toCards'); const whole = !!MFDecks.lines(god); chip.classList.toggle('is-short', !whole); name(chip, whole ? fill(tr('Deck : {0}'), MFDecks.title(d)) : tr('Deck incomplet : deck de départ')); }
+    if (chip) { chip.hidden = shut(god); chip.classList.toggle('has-dot', MFProgress.lessonDue()); chip.innerHTML = paintIcon('toCards'); const whole = !!MFDecks.lines(god); chip.classList.toggle('is-short', !whole); name(chip, whole ? fill(tr('Deck : {0}'), MFDecks.label(god)) : tr('Deck incomplet : deck de départ')); }
     const arena = root.querySelector('.mfm-arena');
     if (arena) {
       arena.querySelector('h2').textContent = F.nom;
@@ -594,7 +594,7 @@ const MFMenu = (function () {
     else if (name === 'tem') { const place = LessonPlaces.of(ui.mode); if (id === 'quick' && LessonPlaces.skips(ui.mode)) ask(tr('Êtes-vous sûr de vouloir sauter cette épreuve ?'), tr('Sauter'), () => place.act(id)); else place.act(id); }
     else if (name === 'trial') { const at = id.split('.'); game.trial(at[0], +at[1]); }
     else if (name === 'deck-lesson') game.deckLesson(id);
-    else if (/^(deck|col|lot|loot)-/.test(name)) { if (MFDeckUI.act(name, id, ui)) redraw(); }
+    else if (/^(deck|col|lot|loot|set)-/.test(name)) { if (MFDeckUI.act(name, id, ui)) redraw(); }
     else if (/^line-/.test(name)) { if (LineageUI.act(name, id, ui)) redraw(); }
     else if (name === 'profile') ui.mode = 'profil';
     else if (name === 'account' || name === 'face') { AccountUI.open(id); ui.accountFrom = ui.mode; ui.mode = 'compte'; }

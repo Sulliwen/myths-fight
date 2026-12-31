@@ -70,7 +70,7 @@
   /* --- Icons --- */
   const ICONS = [
     [tr('Monnaies et ressources'), 'game', [['gold', tr('Or')], ['income', tr('Revenu')], ['favor', tr('Faveur')], ['ember', tr('Braises')], ['glory', tr('Gloire')], ['recharge', tr('Recharge')], ['favorMax', tr('Faveur max')]]],
-    [tr('Ce qui retient une carte'), 'game', [['noDwelling', tr('Demeure manquante')], ['noTower', tr('Tour manquante')], ['noCarrier', tr('Pas de porteur')], ['quota', tr('Quota du rang atteint')], ['padlock', tr('Fermé')]]],
+    [tr('Ce qui retient une carte'), 'game', [['noDwelling', tr('Demeure manquante')], ['noTower', tr('Tour manquante')], ['noCarrier', tr('Pas de porteur')], ['quota', tr('Demeures')], ['padlock', tr('Fermé')]]],
     [tr('Capacités'), 'game', [['rally', tr('Appel aux armes')], ['charge', tr("Charge d'Arès")], ['defense-ultime', tr('Défense ultime')], ['fury', tr("Fureur de l'ourse")], ['trait', tr('Trait céleste')], ['constrict', tr('Constriction')], ['wall', tr('Mur cyclopéen')], ['catapult', tr('Catapulter')], ['beam', tr("Rayon de l'œil")], ['cri', tr('Le Cri des Gorgones')], ['petrify', tr('Regard pétrifiant')], ['aegis', tr('Égide')]]],
     [tr('États en combat'), 'game', [['stone', tr('Pétrifié')], ['choke', tr('Étouffé')], ['stun', tr('Étourdi')], ['chains', tr('Enchaîné')], ['roots', tr('Enraciné')], ['slowed', tr('Ralenti')], ['hydra', tr('Têtes de l’Hydre')], ['poison', tr('Venin')]]],
     [tr('En partie'), 'game', [['evolve', tr('Évoluer')], ['birth', tr('Naissance')], ['time', tr('Temps de partie')], ['pace', tr('Vitesse de jeu')], ['front', tr('Ligne de front')], ['aim', tr('Contrôle manuel')]]],

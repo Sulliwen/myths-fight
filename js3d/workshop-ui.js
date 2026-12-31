@@ -71,7 +71,7 @@ const WorkshopUI = (function () {
     for (let i = 0; i < k.length; i++) { const w = WORDS[k.slice(i).join('/')]; if (w) { const s = w(); return (head ? head + s : s) + tail; } }
     return '';
   }
-  const BY_RANK = { stone: () => tr('Pierre : diviseur des coups d’un rang {0}'), evolve: () => tr('Monter une demeure au rang {0} (or)'), rankQuota: () => tr('Demeures de rang {0}, au plus'), bounty: () => tr('Or pour une créature de rang {0}') };
+  const BY_RANK = { stone: () => tr('Pierre : diviseur des coups d’un rang {0}'), evolve: () => tr('Monter une demeure au rang {0} (or)'), bounty: () => tr('Or pour une créature de rang {0}') };
   /* All the numbers under a path, in their order. */
   function numbers(path, out) {
     const v = Workshop.value(path); out = out || [];
@@ -99,7 +99,7 @@ const WorkshopUI = (function () {
     [tr('Rangs'), Object.keys(RANK_MULT).map((n) => 'rang/' + n)],
     [tr('Types d’attaque et d’armure'), null],
     [tr('Bâtiments et arène'), ['sanctuaire/hp', 'dwelling/hp', 'dwelling/perRank', 'tower/rangeStep', 'tower/atkSpeedStep', 'statUpgrade/step', 'unitCap', 'harmony/radius', 'harmony/spread', 'stone', 'godsSpare'].flatMap((k) => numbers('regle/' + k))],
-    [tr('Or et Faveur'), ['startGold', 'incomeBase', 'incomeGrow', 'incomeTick', 'incomeRank', 'evolve', 'rankQuota', 'bounty', 'demolishRefund', 'repair', 'faveurMax', 'faveurRegenPct', 'divineUp/cdStep', 'divineUp/minCd', 'cards/powerLevel'].flatMap((k) => numbers('regle/' + k))],
+    [tr('Or et Faveur'), ['startGold', 'incomeBase', 'incomeGrow', 'incomeTick', 'incomeRank', 'evolve', 'bounty', 'demolishRefund', 'repair', 'faveurMax', 'faveurRegenPct', 'divineUp/cdStep', 'divineUp/minCd', 'cards/powerLevel'].flatMap((k) => numbers('regle/' + k))],
   ];
 
   /* --- Small pieces of HTML --- */

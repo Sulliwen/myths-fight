@@ -28,7 +28,7 @@ const GallerySheets = (function () {
   function worthOf(id, r) {   // [name, figure, icon, short name for the tables of js3d/sheets-page.js]
     const st = computeStats(id, r), D = demeureParams(id, r), dps = st.dmg * st.atkSpeed;
     return [[tr('Dégâts par seconde'), num(dps, dps < 20 ? 1 : 0), 'game/fury', tr('Dégâts par seconde')], [tr('Recrutement'), sec(D.interval), 'game/birth', tr('Recrutement')], [r === 1 ? tr('Prix de la demeure') : tr('Monter à ce rang'), num(priceOf(id, r)), 'game/gold', tr('Prix, en or')],
-      [fill(tr('Revenu toutes les {0} s'), CFG.incomeTick), '+' + D.income, 'game/income', fill(tr('Revenu toutes les {0} s'), CFG.incomeTick)], [tr('Or pour qui la tue'), num(bountyOf({ creatureId: id, rankNum: r })), 'game/kills', tr('Or pour qui la tue')], [tr('Demeures au plus'), num(rankQuota(r)), 'game/quota', tr('Demeures au plus')]];
+      [fill(tr('Revenu toutes les {0} s'), CFG.incomeTick), '+' + D.income, 'game/income', fill(tr('Revenu toutes les {0} s'), CFG.incomeTick)], [tr('Or pour qui la tue'), num(bountyOf({ creatureId: id, rankNum: r })), 'game/kills', tr('Or pour qui la tue')]];
   }
   const worth = (id, r) => costs(worthOf(id, r));
   /* Lists for `facts`: abilities ; artefacts it can carry (sees(key): has the player ever had this card?). */

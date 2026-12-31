@@ -153,15 +153,15 @@ const HUD3D = (function () {
     },
   };
 
-  /* --- Building: quotas by rank, then one slot (or one card) per building --- */
+  /* --- Building: dwellings by rank, then one slot (or one card) per building --- */
   const RANKS = [7, 6, 5, 4, 3, 2, 1];
   const homes = {
     key: () => (player().cards ? '' : RANKS.map((r) => demeuresAtRank(world, player(), r)).join()),
     html: () => RANKS.map((r) => {
-      const n = demeuresAtRank(world, player(), r), q = CFG.rankQuota[r];
-      return `<p class="is-r${r}">${Array.from({ length: q }, (_, i) => `<i${i < n ? ' class="is-on"' : ''}></i>`).join('')}</p>`;
+      const n = demeuresAtRank(world, player(), r);   // as many boxes as the row can hold, the tip gives the number
+      return `<p class="is-r${r}">${Array.from({ length: clamp(n, 1, 7) }, (_, i) => `<i${i < n ? ' class="is-on"' : ''}></i>`).join('')}</p>`;
     }).join(''),
-    live: () => put(parts.homes.box, 'data-tip', tr('Demeures par rang') + '\n' + RANKS.map((r) => rankLabel(r) + ' : ' + demeuresAtRank(world, player(), r) + ' / ' + CFG.rankQuota[r]).join('\n')),
+    live: () => put(parts.homes.box, 'data-tip', tr('Demeures par rang') + '\n' + RANKS.map((r) => rankLabel(r) + ' : ' + demeuresAtRank(world, player(), r)).join('\n')),
   };
   function buildTip(def) {
     const why = buildBlocked(world, player(), def.id), out = [def.nom];
@@ -382,7 +382,7 @@ const HUD3D = (function () {
   function liveRaze(b) {
     if (!b.raze) return; const l = razed(), back = l.reduce((n, e) => n + Math.round((e.invested || 0) * CFG.demolishRefund), 0), on = sure(), name = on ? tr('Confirmer la démolition') : tr('Démolir');
     put(b.raze, '.is-on', on); put(b.raze, 'aria-label', name + ', ' + fill(tr('{0} or'), num(back))); put(b.razeGold, 'html', cost('+' + num(back)));
-    put(b.raze, 'data-tip', name + '\n' + tr('Cette route est perdue. Démolir libère la place dans vos quotas et rend une partie de l’or.'));
+    put(b.raze, 'data-tip', name + '\n' + tr('Cette route est perdue. Démolir rend une partie de l’or.'));
   }
   function raze() {
     if (!sure()) { razing = MFUI.selected; razeAt = performance.now(); Sound.select(); return; }

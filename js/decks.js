@@ -40,6 +40,18 @@ function lootTier(world, side) {
 const statsOfRef = (ref) => (BUILDING_DEFS[ref].type === 'tower' ? CFG.tower.stats : CFG.statUpgrade.stats);
 /* Online, the points of a deck travel on its cards ({ kind, ref, rank, n, p }) ; read back, they stay within what a card can take. The level of the other player is only known to their own browser: it is not checked. */
 const withPoints = (lines, pts, levels, room) => lines.map((l) => { const p = pts[cardKey(l)], t = l.kind === 'lignee' && levels && levels[l.ref], r = room && room[cardPile(l)]; return p || t || r != null ? Object.assign({}, l, p ? { p: p } : {}, t ? { t: t } : {}, r != null ? { r: r } : {}) : l; });   // t: level of the lineage card (docs/24), on the rank 1 card ; r: cards its player can lose in this pile, see roomIn
+/* A deck or a set as it travels online, short enough for one message of the server (LIMITS.message, server/room.mjs): { k: card key, n: copies, or [in each deck of the set], p, t, lv, r } ; r is said once for each pile. sentLines gives the lines back: nothing in it is trusted, see `lines` in js3d/duel.js. */
+function packLines(lines) {
+  const told = {}; return lines.map((l) => { const o = { k: cardKey(l), n: l.s ? [l.n].concat(l.s) : l.n }, pile = cardPile(l); for (const f of ['p', 't', 'lv']) if (l[f] != null) o[f] = l[f]; if (l.r != null && !told[pile]) { told[pile] = 1; o.r = l.r; } return o; });
+}
+function sentLines(faction, sent) {
+  const out = [], known = {}; if (!Object.prototype.hasOwnProperty.call(CARD_DECKS, faction) || !Array.isArray(sent)) return null; for (const c of cardsOf(faction)) known[c.key] = c;
+  for (const o of sent) {
+    const c = o && known[o.k], n = c && (Array.isArray(o.n) ? o.n : [o.n]).slice(0, DECK_RULES.set).map((v) => Math.max(0, Math.min(c.max, v | 0))); if (!c || !n.length || out.some((l) => cardKey(l) === c.key)) continue;
+    const l = { kind: c.kind, ref: c.ref, rank: c.rank, n: n[0] }; if (n.length > 1) l.s = n.slice(1); for (const f of ['p', 't', 'lv', 'r']) if (o[f] != null) l[f] = o[f]; out.push(l);
+  }
+  return out;
+}
 /* Levels of the lineage cards that came with a deck: { creature id → 1 to 6 }. */
 function treesIn(lines) { const out = {}; for (const l of lines) if (l.kind === 'lignee' && BUILDING_DEFS[l.ref] && BUILDING_DEFS[l.ref].type === 'recruit') out[l.ref] = Math.max(1, Math.min(LINEAGE_CARD.levels.length, l.t | 0)); return out; }
 /* Level of a lineage card, or of a power or artefact card (docs/17), with this mastery: { level, into: mastery since that level, need: from it to the next, 0 at the top }. */
@@ -320,7 +332,7 @@ const MFCollection = (function () {
     /* Everything is drawn: puts the deck away. Returns the cards won, or null. */
     lootDone: function () { const l = s.loots[0]; if (!l || l.got.length < l.n) return null; s.loots.shift(); save(); return l.got.map((i) => l.keys[i]); },
     /* Online stake: does the player really own every card of this deck? And the cards a lost duel takes away. */
-    holds: (lines) => lines.every((l) => !isOwned(l) || real(cardKey(l)) >= l.n),
+    holds: (lines) => lines.every((l) => !isOwned(l) || real(cardKey(l)) >= (l.s || []).reduce((a, b) => a + b, l.n)),
     /* A stake needs STAKE_MIN cards of the pantheon played, so that the loser can still make a deck: { short: how many are missing, over: copies beyond the limit, which do not count }. And what can be lost in each pile, for stakeDraw. */
     stakeable: function (sky) { const t = usable(sky); return { short: Math.max(0, STAKE_MIN - t.cards), over: t.over }; },
     reserve: function (sky) { const t = usable(sky), P = DECK_RULES.pile; return { terre: Math.max(0, t.terre - P), ciel: Math.max(0, t.ciel - P) }; },
@@ -372,11 +384,12 @@ const MFCollection = (function () {
   };
 })();
 
-/* deck = { name, faction, n: { card key → copies }, p: { card key → { characteristic → points } } }. What counts of `p`: see `share`. */
+/* deck = { name, faction, n: { card key → copies }, p: { card key → { characteristic → points } } }. What counts of `p`: see `share`.
+ * set = { faction, decks: [1 to DECK_RULES.set decks, in the order they are played] } (docs/18 « Les sets de decks »). A copy the player owns serves in one deck of the set only ; the powers, which have no copies, are those of its first deck. */
 const MFDecks = (function () {
   const KEY = 'mythfight_decks', R = DECK_RULES;
   const FIRST = 'olympe';
-  let s = null, kept = null;   // kept: the player's decks, put aside during a lesson ; { decks, cur: pantheon on screen, at: { pantheon → its chosen deck } }
+  let s = null, kept = null;   // kept: the player's decks, put aside during a lesson ; { decks, cur: pantheon on screen, at: { pantheon → its chosen deck }, sets: every set, on: { pantheon → the set played there, if one is } }
   function starter(faction) {
     const n = {};
     for (const line of CARD_DECKS[faction]) n[cardKey(line)] = line.n;
@@ -408,19 +421,24 @@ const MFDecks = (function () {
   function save() {
     if (kept) return;
     const at = {}; for (const sky in s.at) at[sky] = of(sky).indexOf(s.at[sky]);
-    try { localStorage.setItem(KEY, JSON.stringify({ era: 2, decks: s.decks, cur: s.decks.indexOf(s.at[s.cur]), at: at })); } catch (e) {}
+    try { localStorage.setItem(KEY, JSON.stringify({ era: 2, decks: s.decks, cur: s.decks.indexOf(s.at[s.cur]), at: at, sets: s.sets.map((t) => ({ faction: t.faction, decks: t.decks.map((d) => s.decks.indexOf(d)), on: s.on[t.faction] === t })) })); } catch (e) {}
   }
   function load() {
     let raw = null; try { raw = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
     // era 2 (2026-12-26): the powers have left the Sky for a pile of their own.
     if (raw && Array.isArray(raw.decks) && !(raw.era >= 2)) raw.decks = raw.decks.map(partPowers);
-    const all = (raw && Array.isArray(raw.decks) ? raw.decks : []).map(clean).filter(Boolean), decks = all.filter((d) => all.filter((e) => e.faction === d.faction).indexOf(d) < R.maxDecks);
+    const made = (raw && Array.isArray(raw.decks) ? raw.decks : []).map(clean), all = made.filter(Boolean), decks = all.filter((d) => all.filter((e) => e.faction === d.faction).indexOf(d) < R.maxDecks);
     const last = decks[raw ? raw.cur | 0 : 0], open = MFCollection.mine();
     if (!open.length) for (let i = decks.length - 1; i >= 0; i--) if (sameCards(decks[i].n, starter(decks[i].faction).n)) decks.splice(i, 1);   // the deck everyone used to begin with, before the player chooses one
     const bare = open.filter((sky) => !decks.some((d) => d.faction === sky)); for (const sky of bare) decks.push(starter(sky));   // an open pantheon always has a deck
-    s = { decks: decks, cur: open[0] || FIRST, at: {} };
+    s = { decks: decks, cur: open[0] || FIRST, at: {}, sets: [], on: {} };
     for (const d of decks) if (!s.at[d.faction]) s.at[d.faction] = (raw && raw.at && of(d.faction)[raw.at[d.faction]]) || d;
     if (last && decks.indexOf(last) >= 0) { s.cur = last.faction; s.at[s.cur] = last; }
+    for (const t of (raw && Array.isArray(raw.sets) ? raw.sets : [])) {
+      if (!t || !CARD_DECKS[t.faction] || !Array.isArray(t.decks) || setsOf(t.faction).length >= R.maxSets) continue;
+      const l = []; for (const i of t.decks) { const d = made[i]; if (decks.indexOf(d) >= 0 && d.faction === t.faction && l.indexOf(d) < 0 && l.length < R.set) l.push(d); }
+      if (l.length) { const set = { faction: t.faction, decks: l }; s.sets.push(set); if (t.on) s.on[t.faction] = set; }
+    }
     const patched = decks.filter((d) => patch(d) | renew(d)).length;
     if (bare.length || patched || (raw && !(raw.era >= 2))) save();
   }
@@ -458,7 +476,7 @@ const MFDecks = (function () {
   /* Puts a power in the divine pile, an artefact in the Sky, a boon or a bane in the Earth. A full pile gives a place: one copy of its most repeated card, never the last one, so that no rank goes missing.
    * Returns { out: key of the card taken out, or '' }, or null when nothing was done. */
   function slip(d, key) {
-    const c = cardsOf(d.faction).find((k) => k.key === key); if (!c || copies(d, key) >= Math.min(c.max, MFCollection.owned(key, d.faction))) return null;
+    const c = cardsOf(d.faction).find((k) => k.key === key); if (!c || copies(d, key) >= Math.min(c.max, free(d, key))) return null;
     let out = '';
     if (c.kind === 'pouvoir') { const b = rankBefore(d.faction, c); if (divineSize(d) >= divineRoom(d.faction) || (b && !copies(d, b))) return null; }
     else if (c.kind === 'influence' ? swaySize(d) >= R.influences : relicSize(d) >= R.artefacts) return null;
@@ -466,11 +484,47 @@ const MFDecks = (function () {
     d.n[key] = copies(d, key) + 1; return { out: out };
   }
   /* Powers, artefacts, boons and banes the player has, which would serve in this deck, and which are not in it. An artefact needs a lineage of the deck to carry it. */
-  const waiting = (d) => cardsOf(d.faction).filter((c) => !hasRank(c) && !copies(d, c.key) && MFCollection.owned(c.key, d.faction)
+  const waiting = (d) => cardsOf(d.faction).filter((c) => !hasRank(c) && !copies(d, c.key) && free(d, c.key) > 0
     && (c.kind === 'pouvoir' ? divineSize(d) < divineRoom(d.faction) : c.kind === 'influence' ? swaySize(d) < R.influences && (count(d).terre < R.pile || !!spare(d, 'terre')) : relicSize(d) < R.artefacts && (count(d).ciel < R.pile || spare(d, 'ciel')) && FACTIONS[d.faction].lineages.some((L) => copies(d, L.creatureId + '.1') && canCarry(c.ref, L.creatureId)))).map((c) => c.key);
 
   /* The deck chosen for a pantheon: its starter when it has none yet, only lent if this pantheon is closed. */
   function chosen(sky) { if (!s.at[sky]) { if (!MFCollection.open(sky)) return starter(sky); s.at[sky] = starter(sky); s.decks.push(s.at[sky]); } return s.at[sky]; }
+  /* --- Sets of decks --- */
+  const setsOf = (sky) => s.sets.filter((t) => t.faction === sky), setOn = (sky) => s.on[sky] || null;
+  const mates = (d) => { const t = setOn(d.faction); return t && t.decks.indexOf(d) >= 0 ? t.decks : [d]; };
+  /* Copies of a card left to a deck once `others` have taken theirs. */
+  const beside = (key, faction, others) => Math.max(0, MFCollection.owned(key, faction) - (/^pouvoir/.test(key) ? 0 : others.reduce((t, o) => t + (o.n[key] || 0), 0)));
+  const free = (d, key) => beside(key, d.faction, mates(d).filter((o) => o !== d));   // for one more copy: every other deck of the set counts
+  const keeps = (d, key) => { const l = mates(d); return beside(key, d.faction, l.slice(0, l.indexOf(d))); };   // what the deck may keep: the decks before it are served first
+  /* The decks a match is played with: those of the set that can be played, or else the chosen one. */
+  function played(sky, alone) { const t = setOn(sky), l = (t ? t.decks : [chosen(sky)]).filter(ready); return alone ? l.slice(0, 1) : l; }
+  const main = (sky) => { const t = setOn(sky); return t ? t.decks[0] : chosen(sky); };
+  /* Fills both piles of a deck with cards that `others` leave free: few lineages, the ones that climb the highest, each rank under the next one. Returns the cards still missing. */
+  function complete(d, others) {
+    const all = cardsOf(d.faction), n = (ref, r) => copies(d, ref + '.' + r), could = (ref, r) => n(ref, r) + beside(ref + '.' + r, d.faction, others) > 0;
+    const depth = (ref) => { let r = 0; while (r < 7 && could(ref, r + 1)) r++; return r; };
+    const fits = (c) => copies(d, c.key) < Math.min(c.max, beside(c.key, d.faction, others)) && (c.rank !== 7 || divineIn(d) < R.divine) && (c.kind !== 'artefact' || relicSize(d) < R.artefacts) && (c.kind !== 'influence' || swaySize(d) < R.influences);
+    const lines = () => FACTIONS[d.faction].lineages.filter((L) => n(L.creatureId, 1)).length;
+    const worth = (c) => {
+      const k = copies(d, c.key); if (c.kind === 'artefact') return FACTIONS[d.faction].lineages.some((L) => n(L.creatureId, 1) && canCarry(c.ref, L.creatureId)) ? 13 - 4 * k : -10;
+      if (c.kind === 'influence') return 4 - 3 * k; if (c.kind === 'tour') return 15 - 4 * k;
+      if (c.kind === 'lignee') return 10 + depth(c.ref) - 3 * k - (!k && lines() >= 3 ? 8 : 0);
+      const under = n(c.ref, c.rank - 1); return !under ? -20 - c.rank : k >= under ? 5 - 3 * k : c.rank === 2 ? 11 + depth(c.ref) - 3 * k : 20 - c.rank - 3 * k;
+    };
+    for (const pile of CARD_PILES) for (let left = R.pile - count(d)[pile]; left > 0; left--) {
+      const c = all.filter((k) => k.pile === pile && fits(k)).reduce((best, k) => (!best || worth(k) > worth(best) ? k : best), null); if (!c) break; d.n[c.key] = copies(d, c.key) + 1;
+    }
+    const t = count(d); return { terre: Math.max(0, R.pile - t.terre), ciel: Math.max(0, R.pile - t.ciel) };
+  }
+  const whole = (miss) => !miss.terre && !miss.ciel;
+  /* A new deck made of what the set leaves free, with the powers of its first deck. `miss`: what the collection lacks for it. */
+  function spareDeck(t) { const d = { name: '', faction: t.faction, n: {}, p: {} }, miss = complete(d, t.decks); for (const c of divineCards(t.faction)) if (t.decks[0].n[c.key]) d.n[c.key] = 1; return { d: d, miss: miss }; }
+  /* This deck of the set, its cards already taken by the decks before it replaced by free ones. */
+  function mended(t, d) { const o = { faction: d.faction, n: {} }; for (const k in d.n) { const v = Math.min(d.n[k], keeps(d, k)); if (v) o.n[k] = v; }
+    for (const ref of [...new Set(cardsOf(d.faction).filter(hasRank).map((c) => c.ref))]) for (let r = 1, gap = false; r <= 7; r++) { if (gap) delete o.n[ref + '.' + r]; else gap = !o.n[ref + '.' + r]; }   // a rank that lost the one under it would never serve
+    return { n: o.n, miss: complete(o, t.decks.filter((e) => e !== d)) }; }
+  function forget(d) { for (const t of s.sets) t.decks = t.decks.filter((e) => e !== d); s.sets = s.sets.filter((t) => t.decks.length); for (const sky in s.on) if (s.sets.indexOf(s.on[sky]) < 0) delete s.on[sky]; }
+
   const cur = () => chosen(MFCollection.open(s.cur) ? s.cur : MFCollection.skies()[0] || FIRST);   // a pantheon opened by the test option may close again
   const list = () => { const d = cur(); return of(d.faction); };
   const copies = (d, key) => d.n[key] || 0;
@@ -481,7 +535,8 @@ const MFDecks = (function () {
     return t;
   }
   /* Copies the deck counts on but the player does not own. */
-  const lacking = (d) => cardsOf(d.faction).reduce((t, c) => t + Math.max(0, copies(d, c.key) - MFCollection.owned(c.key, d.faction)), 0);
+  const lacking = (d) => cardsOf(d.faction).reduce((t, c) => t + Math.max(0, copies(d, c.key) - keeps(d, c.key)), 0);
+  const taken = (d) => cardsOf(d.faction).reduce((t, c) => t + Math.max(0, Math.min(copies(d, c.key), MFCollection.owned(c.key, d.faction)) - keeps(d, c.key)), 0);   // those the player owns, but in a deck before this one in the set
   const ready = (d) => { const t = count(d); return t.terre === R.pile && t.ciel === R.pile && !lacking(d); };
   /* Copies of each rank (1 to 7) of a lineage, or of the tower. */
   const ranks = (d, ref) => [1, 2, 3, 4, 5, 6, 7].map((r) => copies(d, ref + '.' + r));
@@ -513,30 +568,48 @@ const MFDecks = (function () {
   return {
     count: count, waiting: waiting, ready: ready, ranks: ranks, chain: chain, copies: copies, divineIn: divineIn, relics: relicSize, sways: swaySize, lacking: lacking, load: load,
     /* Everything below is about the pantheon on screen ; `sky` changes it. `of`: the deck chosen for any pantheon. */
-    list: list, cur: cur, index: () => list().indexOf(cur()), full: () => list().length >= R.maxDecks, of: chosen,
+    list: list, cur: cur, index: () => list().indexOf(cur()), full: () => list().length >= R.maxDecks, of: main,
+    /* Sets of the pantheon on screen, and the one played (`set`). useSet(-1): a single deck again. */
+    sets: () => setsOf(cur().faction), set: (sky) => setOn(sky || cur().faction), setFull: () => setsOf(cur().faction).length >= R.maxSets, free: free, keeps: keeps, taken: taken, playedDecks: played,
+    useSet: function (i) { const sky = cur().faction, t = setsOf(sky)[i]; if (t) { s.on[sky] = t; if (t.decks.indexOf(s.at[sky]) < 0) s.at[sky] = t.decks[0]; } else delete s.on[sky]; save(); },
+    addSet: function () { const d = cur(); if (this.setFull()) return false; const t = { faction: d.faction, decks: [d] }; s.sets.push(t); s.on[d.faction] = t; save(); return true; },
+    dropSet: function () { const sky = cur().faction, t = setOn(sky); if (!t) return false; s.sets.splice(s.sets.indexOf(t), 1); delete s.on[sky]; save(); return true; },
+    /* Decks of the set played: one more, one less, one place earlier. */
+    joinSet: function (i) { const t = setOn(cur().faction), d = list()[i]; if (!t || !d || t.decks.length >= R.set || t.decks.indexOf(d) >= 0) return false; t.decks.push(d); save(); return true; },
+    leaveSet: function (k) { const t = setOn(cur().faction); if (!t || !t.decks[k] || t.decks.length < 2) return false; t.decks.splice(k, 1); save(); return true; },
+    raiseInSet: function (k) { const t = setOn(cur().faction); if (!t || !(k > 0) || !t.decks[k]) return false; t.decks.splice(k - 1, 0, t.decks.splice(k, 1)[0]); save(); return true; },
+    /* What the collection lacks for one more deck beside those of the set (or beside the one on screen), pile by pile. */
+    setMiss: function () { const t = setOn(cur().faction) || { faction: cur().faction, decks: [cur()] }; return spareDeck(t).miss; },
+    composeSet: function (base) {
+      const t = setOn(cur().faction); if (!t || t.decks.length >= R.set || this.full()) return false;
+      const o = spareDeck(t); if (!whole(o.miss)) return false; o.d.name = freshName(base); s.decks.push(o.d); t.decks.push(o.d); save(); return true;
+    },
+    mendMiss: function (k) { const t = setOn(cur().faction); return mended(t, t.decks[k]).miss; },
+    mendSet: function (k) { const t = setOn(cur().faction), d = t && t.decks[k]; if (!d) return false; const o = mended(t, d); if (!whole(o.miss)) return false; d.n = o.n; tidyDivine(d); save(); return true; },
     sky: function (sky) { if (!CARD_DECKS[sky] || !MFCollection.open(sky)) return false; s.cur = sky; chosen(sky); save(); return true; },
     /* A pantheon has just opened: it needs a deck that can be played. `show`: the screens move to it. */
     welcome: function (sky, show) { if (show) s.cur = sky; if (!of(sky).some(ready)) { const d = starter(sky); s.decks.push(d); s.at[sky] = d; } save(); },
     /* The deck given by the fortune teller: the first of the player. */
     first: function (sky, n) { const d = { name: FIRST_DECK.name, faction: sky, n: Object.assign({}, n), p: {} }; s.decks.push(d); s.at[sky] = d; s.cur = sky; save(); },
-    needed: (key) => Math.max(0, ...(/^pouvoir/.test(key) ? list() : s.decks).map((d) => copies(d, key))),   // the same copies serve in every deck ; a power key only means something within a pantheon
+    needed: (key) => Math.max(0, ...(/^pouvoir/.test(key) ? list() : s.decks).map((d) => copies(d, key)), ...Object.values(s.on).map((t) => t.decks.reduce((a, d) => a + copies(d, key), 0))),   // the same copies serve in every deck, but not within the set played ; a power key only means something within a pantheon
     pick: function (i) { const d = list()[i]; if (d) { s.at[d.faction] = d; save(); } },
     add: (base) => push({ name: freshName(base), faction: cur().faction, n: {} }),
     copy: (base) => push({ name: freshName(base), faction: cur().faction, n: Object.assign({}, cur().n), p: JSON.parse(JSON.stringify(cur().p || {})) }),
     drop: function () {   // each pantheon keeps one deck
       const l = list(), d = cur(), i = l.indexOf(d); if (l.length < 2) return false;
-      s.decks.splice(s.decks.indexOf(d), 1); s.at[d.faction] = l[i ? i - 1 : 1]; save(); return true;
+      forget(d); s.decks.splice(s.decks.indexOf(d), 1); s.at[d.faction] = l[i ? i - 1 : 1]; save(); return true;
     },
     /* Name as shown: a deck they were given and the player has not renamed follows the language of the game. */
+    label: function (sky) { const l = played(sky); return (l.length ? l : [main(sky)]).map((d) => this.title(d)).join(' → '); },   // what a match is played with
     title: (d) => (d.name === FIRST_DECK.name || Object.values(R.starterName).indexOf(d.name) >= 0 ? tr(d.name) : d.name.trim() || tr('Sans nom')),
     rename: function (name) { cur().name = String(name).slice(0, R.nameMax); save(); },
     /* Why one more copy is refused, or ''. A pile may go over 20 while the player swaps cards: `ready` decides. */
     refusal: function (key) {
       const d = cur(), c = cardsOf(d.faction).find((k) => k.key === key);
       if (c && c.kind === 'pouvoir') { const b = rankBefore(d.faction, c); if (!copies(d, key) && b && !copies(d, b)) return 'before'; if (!copies(d, key) && divineSize(d) >= divineRoom(d.faction)) return 'powers'; }
-      if (c && c.kind === 'artefact' && copies(d, key) < Math.min(c.max, MFCollection.owned(key, d.faction)) && relicSize(d) >= R.artefacts) return 'relics';
-      if (c && c.kind === 'influence' && copies(d, key) < Math.min(c.max, MFCollection.owned(key, d.faction)) && swaySize(d) >= R.influences) return 'sways';
-      return !c || copies(d, key) >= c.max ? 'max' : c.rank === 7 && divineIn(d) >= R.divine ? 'divine' : copies(d, key) >= MFCollection.owned(key, d.faction) ? 'owned' : '';
+      if (c && c.kind === 'artefact' && copies(d, key) < Math.min(c.max, free(d, key)) && relicSize(d) >= R.artefacts) return 'relics';
+      if (c && c.kind === 'influence' && copies(d, key) < Math.min(c.max, free(d, key)) && swaySize(d) >= R.influences) return 'sways';
+      return !c || copies(d, key) >= c.max ? 'max' : c.rank === 7 && divineIn(d) >= R.divine ? 'divine' : copies(d, key) >= MFCollection.owned(key, d.faction) ? 'owned' : copies(d, key) >= free(d, key) ? 'set' : '';
     },
     change: function (key, by) {
       const d = cur(), v = copies(d, key) + by;
@@ -557,18 +630,18 @@ const MFDecks = (function () {
       all[key] = p; d.p = all; save(); return true;
     },
     /* What a match needs to know of them (makeWorld, opts.points). */
-    limits: (faction) => share(chosen(faction)),
+    limits: (faction, alone) => { const out = {}; for (const d of played(faction, alone).reverse()) Object.assign(out, share(d)); return out; },   // a card present in two decks of a set has the points of the first
     /* A card just won goes into the deck played in this pantheon. See `slip`. */
     receive: function (sky, key) {
-      const m = /^pouvoir\.(\d+)$/.exec(key); if (!m) { const put = slip(chosen(sky), key); if (put) save(); return put; }
-      const d = chosen(sky), put = wonderRanks(sky, wonderOf(sky, +m[1])).filter((i) => slip(d, 'pouvoir.' + i) || copies(d, 'pouvoir.' + i)); if (put.length) save(); return put.length ? { out: '' } : null;   // the whole wonder
+      const m = /^pouvoir\.(\d+)$/.exec(key); if (!m) { const put = slip(main(sky), key); if (put) save(); return put; }
+      const d = main(sky), put = wonderRanks(sky, wonderOf(sky, +m[1])).filter((i) => slip(d, 'pouvoir.' + i) || copies(d, 'pouvoir.' + i)); if (put.length) save(); return put.length ? { out: '' } : null;   // the whole wonder
     },
     /* Puts in the current deck the powers and artefacts left out of it. Returns how many found a place. */
     fill: function () { const d = cur(), n = waiting(d).filter((key) => slip(d, key)).length; if (n) save(); return n; },
     /* Takes out of the current deck what the player does not own. */
     trim: function () {
       const d = cur();
-      for (const k in d.n) { d.n[k] = Math.min(d.n[k], MFCollection.owned(k, d.faction)); if (!d.n[k]) delete d.n[k]; }
+      for (const k in d.n) { d.n[k] = Math.min(d.n[k], keeps(d, k)); if (!d.n[k]) delete d.n[k]; }
       tidyDivine(d);
       save();
     },
@@ -576,15 +649,15 @@ const MFDecks = (function () {
     practice: function (on) {
       if (!on) { if (kept) { s = kept; kept = null; } return; }
       const own = kept || s, l = JSON.parse(JSON.stringify(own.decks)), at = {}; for (const sky in own.at) at[sky] = l[own.decks.indexOf(own.at[sky])];
-      kept = own; s = { decks: l, cur: own.cur, at: at }; const d = cur(); if (!ready(d)) { d.n = starter(d.faction).n; d.p = {}; }
+      kept = own; s = { decks: l, cur: own.cur, at: at, sets: [], on: {} }; const d = cur(); if (!ready(d)) { d.n = starter(d.faction).n; d.p = {}; }
     },
     /* The starter deck, with the powers won: for whoever has no deck that can be played. */
     starterLines: (faction) => CARD_DECKS[faction].concat(divineLines(faction, divineCards(faction).filter((c) => MFCollection.hasPower(faction, c.ref)).map((c) => ({ kind: 'pouvoir', ref: c.ref, lv: MFCollection.grown(c.key, faction).level })))),
-    /* The deck chosen for this pantheon, as makeWorld wants it (opts.cards) ; null when it cannot be played. */
-    lines: function (faction) {
+    /* The deck chosen for this pantheon, or its set, as makeWorld wants it (opts.cards) ; null when none can be played. `alone`: a single deck, the first (challenges of the gods). */
+    lines: function (faction, alone) {
       if (!CARD_DECKS[faction] || !MFCollection.open(faction)) return null;
-      const d = chosen(faction); if (!ready(d)) return null;
-      return cardsOf(faction).filter((c) => copies(d, c.key)).map((c) => Object.assign({ kind: c.kind, ref: c.ref, rank: c.rank, n: copies(d, c.key) }, c.kind === 'pouvoir' || c.kind === 'influence' ? { lv: MFCollection.grown(c.key, faction).level } : {}));
+      const l = played(faction, alone); if (!l.length) return null;
+      return joinDecks(l.map((d) => cardsOf(faction).filter((c) => copies(d, c.key)).map((c) => Object.assign({ kind: c.kind, ref: c.ref, rank: c.rank, n: copies(d, c.key) }, c.kind === 'pouvoir' || c.kind === 'influence' ? { lv: MFCollection.grown(c.key, faction).level } : {}))));
     },
   };
 })();

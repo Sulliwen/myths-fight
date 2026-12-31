@@ -11,8 +11,8 @@
  * ===================================================================== */
 
 /* roads: seats at the left and right ends. teams: seats of each. place: where a road is drawn, in world units and radians, seen from the first one (js3d/roads3d.js).
- * oneQuota: the quotas of dwellings count both roads of a player ; `double`: the seat that stands alone against two. */
-const ROAD_GAP = 36;   // between two parallel roads: their building grounds and a river
+ * `double`: the seat that stands alone against two. */
+const ROAD_GAP = 60;   // between two parallel roads: their building grounds (wideGround, js/data.js) and a river
 const WAR_MAPS = {
   duo:  { rows: true, seats: 4, teams: [[0, 1], [2, 3]], roads: [[0, 2], [1, 3]], place: [{ x: 0, z: 0, a: 0 }, { x: 0, z: ROAD_GAP, a: 0 }] },
   etau: { seats: 3, teams: [[0], [1, 2]], roads: [[1, 0], [0, 2]], place: [{ x: -88 * 1.05, z: 0, a: 0 }, { x: 0, z: 0, a: 0 }], double: 0, far: true },
@@ -79,9 +79,10 @@ function makeWar(seed, kind, players, opts) {
   /* Cards: everyone has some. The points and the skills of an AI follow those of the first human. */
   const human = players.findIndex((d) => !d.ai), ref = (human >= 0 ? war.seats[human] : null), deal = (i) => (seed ^ Math.imul(i, 0x3E91B)) >>> 0;
   war.seats.forEach((s, i) => { const d = players[i], p = s.base; p.statMax = d.points || {}; if (d.cards) { initCards(p, deal(i), d.cards); if (d.ai) aiFirstHand(p); if (d.trees) startTrees(p, d.trees); } });
+  const decks = Math.max(1, ...war.seats.map((s, i) => (players[i].cards && !players[i].ai ? s.base.cards.decks.length : 1)));   // an AI brings as many decks as the best supplied player
   war.seats.forEach((s, i) => {
     const p = s.base; if (players[i].cards) return;
-    aiCards(p, deal(i)); if (!ref) return;
+    aiCards(p, deal(i), decks); if (!ref) return;
     const share = aiLevelDef(p.aiLevel).points; aiPoints(p, ref.base, share); if (ref.base.trees) aiTrees(p, ref.base, share, deal(i));
   });
   for (const s of war.seats) recomputeIncome(war.roads[s.held[0]], s.base);
@@ -229,7 +230,7 @@ function endWar(war, team) {
   war.roads.forEach((w, r) => { const ends = war.map.roads[r], k = ends.findIndex((s) => warTeam(war.map, s) === team); w.state = 'over'; w.winner = k < 0 ? null : k ? 'right' : 'left'; });
 }
 
-const HAND_ORDERS = ['lay', 'burn', 'pile', 'skill', 'draw'];   // that touch no road
+const HAND_ORDERS = ['lay', 'burn', 'pile', 'turn', 'skill', 'draw'];   // that touch no road
 /* Orders (js/orders.js) carry the road they are given on, o.r. `road` sends dwellings elsewhere ; `bot` comes from the server only: the AI takes the seat of a player who left, or gives it back. */
 function runWarOrder(war, seat, o) {
   const s = war.seats[seat]; if (!s || s.out || war.state !== 'playing' || !o) return { ok: false };

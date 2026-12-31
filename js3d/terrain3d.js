@@ -41,17 +41,17 @@ function _tm(x, y, z, rx, ry, rz, sx, sy, sz) {
 }
 
 /* --- Layout derived from the SIM data (stays in sync if BUILD_ZONE / MAP_W / laneHalf change) --- */
-function terrainLayout() {
+function terrainLayout(world) {
   const roadHalf = CFG.separation.laneHalf * MAP.sz + 1.3;   // unit centres span ±laneHalf ; + body radius
   const zones = [];
-  for (const side of ['left', 'right']) for (const z of BUILD_ZONE[side]) {
+  for (const side of ['left', 'right']) for (const z of groundOf(world)[side]) {
     const a = wx(z.x0), b = wx(z.x1), c = wz(z.y0), d = wz(z.y1);
     zones.push({ x0: Math.min(a, b), x1: Math.max(a, b), z0: Math.min(c, d), z1: Math.max(c, d) });
   }
   const sanc = [wx(20), wx(MAP_W - 20)];
   return {
     roadHalf: roadHalf, zones: zones, sanc: sanc,
-    flatX: MAP_WORLD_W / 2 + 9, flatZ: MAP_WORLD_D_HALF + 5,   // flat playable rectangle (half extents)
+    flatX: MAP_WORLD_W / 2 + 9, flatZ: groundHalf(world) + 5,   // flat playable rectangle (half extents)
     roadEnd: MAP_WORLD_W / 2 + 7,
     plaza: { hx: 7.5, hz: 6.8 },
   };

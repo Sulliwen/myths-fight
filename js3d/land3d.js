@@ -9,6 +9,7 @@
  * ===================================================================== */
 const Land3D = (function () {
   const LEVEL = -0.42;   // water level
+  const LAKE_DEEP = ROAD_GAP / 2 - 8.7;   // half depth of the lake between two parallel roads: it starts just past the edge of each road, hence the limit of the towers (towerZones, js/data.js)
   let bend = false;      // three roads in a triangle: their rivers straighten up to meet in the middle (uBend in land-shader.js)
   const river = (z) => riverX(z) * (bend ? 1 - _sm(8, 25, -z) : 1);
   const hills = {   // relief outside the playable area; d = distance to it
@@ -56,13 +57,13 @@ const Land3D = (function () {
   const landLite = () => Graphics3D.value('decor') === 'leger';   // js3d/graphics3d.js
   function build(world) {
     const war = world.war, roads = terrainRoads(world), ids = war ? war.roads.flatMap((w) => [w.players.left.faction, w.players.right.faction]) : [landOf(world, 'left'), landOf(world, 'right')];
-    const lite = landLite(), key = 'land|' + (war ? war.kind : '') + '|' + ids.map((f) => f + (kits[f] ? '' : '?')).join('|') + (lite ? '|lite' : ''); if (TERRAIN.key === key) return; disposeTerrain(); TERRAIN.key = key; const t0 = performance.now();
-    const L = terrainLayout(); L.roads = roads; L.ids = ids; const F = (s) => ids[s], H = (x, z) => height(x, z, L), seed = ids.reduce((a, f) => a * 7 + LAND_KINDS.indexOf(f), 5), grp = new THREE.Group(); grp.name = 'terrain';
+    const lite = landLite(), key = 'land|' + (war ? war.kind : wideGround(world) ? 'wide' : '') + '|' + ids.map((f) => f + (kits[f] ? '' : '?')).join('|') + (lite ? '|lite' : ''); if (TERRAIN.key === key) return; disposeTerrain(); TERRAIN.key = key; const t0 = performance.now();
+    const L = terrainLayout(world); L.roads = roads; L.ids = ids; const F = (s) => ids[s], H = (x, z) => height(x, z, L), seed = ids.reduce((a, f) => a * 7 + LAND_KINDS.indexOf(f), 5), grp = new THREE.Group(); grp.name = 'terrain';
     const span = (k) => { const l = roads.map((R) => R[k]); return [(Math.min(...l) + Math.max(...l)) / 2, (Math.max(...l) - Math.min(...l)) / 2]; }, [mx, ex] = span('x'), [mz, ez] = span('z');   // middle and half size of the lot of roads
     const mids = war && war.map.rows ? roads.slice(1).map((R, i) => (R.z + roads[i].z) / 2) : [], siege = !!(war && war.map.siege); bend = siege;
     if (mids.length) L.between = (x, z) => Math.min(...mids.map((m) => Math.abs(z - m - 0.7 * Math.sin(x * 0.09) - 0.4 * Math.sin(x * 0.21 + 2))));   // same curve as in land-shader.js
     const heart = (riverX(18) + riverX(-18)) / 2;   // where the two halves of the road's river come out
-    L.lakes = siege ? [[roads.reduce((a, R) => a + R.x / 3, 0), roads.reduce((a, R) => a + R.z / 3, 0), 11.5, 11.5]] : mids.map((m) => [heart, m + 0.7 * Math.sin(heart * 0.09) + 0.4 * Math.sin(heart * 0.21 + 2), 13.5, 9.3]);
+    L.lakes = siege ? [[roads.reduce((a, R) => a + R.x / 3, 0), roads.reduce((a, R) => a + R.z / 3, 0), 11.5, 11.5]] : mids.map((m) => [heart, m + 0.7 * Math.sin(heart * 0.09) + 0.4 * Math.sin(heart * 0.21 + 2), 13.5, LAKE_DEEP]);
     const RM = roads.map((R) => _tm(R.x, 0, R.z, 0, R.a, 0)), toMap = (r, x, z) => { const R = roads[r]; return [R.x + x * R.c + z * R.s, R.z + z * R.c - x * R.s]; };
     /* a Sanctuary shared by two roads has one court, turned like the first road of its player */
     const home = (s) => { if (!war) return s; const seat = war.map.roads[s >> 1][s % 2], r = war.seats[seat].held[0]; return r * 2 + war.map.roads[r].indexOf(seat); }, court = (s) => { const q = home(s), d = q % 2 ? -1 : 1, R = roads[q >> 1], [x, z] = toMap(q >> 1, L.sanc[q % 2], 0); return new THREE.Vector4(x, z, d * R.c, d * R.s); };

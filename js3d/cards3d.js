@@ -88,7 +88,7 @@ const Cards3D = (function () {
 
   /* --- Hand layout --- */
   function measure(W, H) {
-    const n = cards().hand.length, narrow = W < 700, side = narrow ? 104 : 176;
+    const n = cards().hand.length, narrow = W < 700, side = (narrow ? 104 : 176) + (cards().decks.length > 1 ? (narrow ? 34 : 46) : 0);
     const cw = narrow ? 62 : Math.max(82, Math.min(112, W * 0.075)), ch = cw * RATIO;
     const lying = window.innerHeight <= 540 && window.innerWidth >= window.innerHeight * 0.8;   // phone on its side: the powers sit right of the hand (hud.css, same test)
     const right = Math.max(narrow ? 14 : side, lying ? 178 / hudScale() : 0, narrow || lying || !HUD3D.altarWidth() ? 0 : HUD3D.altarWidth() / hudScale() + 40), room = W - side - right, step = n > 1 ? Math.min(cw * 0.9, (room - cw) / (n - 1)) : 0;
@@ -295,7 +295,7 @@ const Cards3D = (function () {
     const mesh = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.75, 6, 24, 1, true), m); mesh.position.y = 3; mesh.renderOrder = 6; return mesh;
   }
   function dispose(bed) { bed.group.parent.remove(bed.group); bed.group.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); }
-  function reset() { for (const bed of beds.values()) dispose(bed); beds.clear(); swayed = new Map(); pos.clear(); sent.clear(); grab = null; gone = null; shown = 0; hoverUid = 0; hideRings(0); if (plate) plate.visible = false; }
+  function reset() { for (const bed of beds.values()) dispose(bed); beds.clear(); swayed = new Map(); pos.clear(); sent.clear(); grab = null; gone = null; shown = 0; hoverUid = 0; wasAt = 0; turnedAt = -1e9; hideRings(0); if (plate) plate.visible = false; }
   function hideRings(from) { for (let i = from; i < rings.length; i++) rings[i].visible = false; }
 
   function newBed(b) {
@@ -379,6 +379,11 @@ const Cards3D = (function () {
 
   /* --- HUD --- */
   function choosePile(pile) { if (MFUI.watch || Tutorial.refuses('pile', pile)) return; order({ k: 'pile', pile: pile }); Sound.select(); }
+  /* A set of decks (docs/18): the piles turn to the next one. */
+  function turn() {
+    if (MFUI.watch || !cards() || cards().decks.length < 2) return;
+    order({ k: 'turn' }, (r) => { if (r.ok) Sound.deal(4, 0.05); else refuse(tr(r.why)); });
+  }
   const otherPile = () => (cards().next === 'terre' ? 'ciel' : 'terre');
   /* Where a part of the cards is on the screen, for the introduction: 'hand', 'piles', one pile, the button that sells a card under it ('buy-terre', 'buy-ciel'), or the key of a card (js/decks.js), only the part its neighbour leaves in sight. { l, t, r, b } in px, or null.
    * The hand is measured at rest: the card under the pointer grows out of it without stretching it ('read' is that card, as drawn). */
@@ -387,6 +392,7 @@ const Cards3D = (function () {
     const L = layout, us = hudScale(), px = (l, t, r, b) => ({ l: l * us, t: t * us, r: r * us, b: b * us }), i = CARD_PILES.indexOf(what);
     if (what === 'piles' || i >= 0) { const next = pileStep(L); return px(14 + Math.max(0, i) * next, pileTop(L), 14 + (i < 0 ? 1 : i) * next + L.pw, L.H - 8); }
     if (/^buy-/.test(what)) { const b = buyBox(what.slice(4), L); return L.tucked ? null : px(b.x, b.y, b.x + b.w, b.y + b.h); }
+    if (what === 'turn') { const b = turnBox(L); return cards().decks.length < 2 || L.tucked ? null : px(b.x, b.y, b.x + b.w, b.y + b.h); }
     if (what === 'burn') return L.burn && px(L.burn.x, L.burn.y, L.burn.x + L.burn.w, L.burn.y + L.burn.h);
     const list = cards().hand.filter((card) => (what === 'read' ? card.uid === readUid() : what === 'hand' || cardKey(card) === what)).slice(0, what === 'hand' ? 99 : 1).map((card) => pos.get(card.uid)).filter(Boolean);
     if (!list.length) return null;
@@ -472,10 +478,30 @@ const Cards3D = (function () {
     registerButton({ x: x, y: y, w: w, h: h, disabled: dis, tooltip: tr('Acheter une carte') + ' (' + name + ')\n' + (full ? tr('Main pleine') : !left ? tr('Pioche vide') : dear ? tr("Pas assez d'or") : tr('Le prix monte à chaque achat')),
       action: () => { if (Tutorial.refuses('draw', pile)) return; order({ k: 'draw', pile: pile }, (r) => { if (r.ok) Sound.select(); else refuse(tr(r.why)); }); } });
   }
+  /* Beside the two piles: which deck of the set is in play, one small card for each (its number alone on a phone), and the button that passes to the next one. Its rim fills up again while the piles rest. */
+  const turnBox = (L) => ({ x: pileX(CARD_PILES[1], L) + L.pw + (L.narrow ? 6 : 14), y: pileTop(L), w: L.narrow ? 30 : 36, h: L.pw * RATIO });
+  let turnedAt = -1e9, wasAt = 0;
+  function drawTurn(g, L) {
+    const p = player(), c = p.cards, N = c.decks.length, b = turnBox(L), now = performance.now(), why = turnBlocked(p), next = nextDeck(p), hot = !why && MFUI.mx >= b.x && MFUI.mx <= b.x + b.w && MFUI.my >= b.y && MFUI.my <= b.y + b.h;
+    if (c.at !== wasAt) { wasAt = c.at; turnedAt = now; } if (L.tucked) return;
+    const r = Math.min(b.w, b.h) * 0.36, lit = Math.max(0, 1 - (now - turnedAt) / 900), rest = c.turnT > 0 ? 1 - c.turnT / CFG.cards.turnEvery : 1;
+    g.save(); g.shadowColor = hot || lit ? 'rgba(255,205,100,0.9)' : 'rgba(10,4,8,0.7)'; g.shadowBlur = hot ? 12 : 7 + lit * 14; box(g, b.x, b.y, b.w, b.h, r); g.fillStyle = hot ? '#4a2a34' : ENAMEL; g.fill(); g.restore();
+    box(g, b.x + 1.5, b.y + 1.5, b.w - 3, b.h - 3, r - 1.5); g.lineWidth = 3; g.strokeStyle = next < 0 ? '#6b5560' : '#3a2420'; g.stroke();
+    if (next >= 0 && rest > 0) traceRim(g, b.x + 1.5, b.y + 1.5, b.w - 3, b.h - 3, r - 1.5, rest, '255,190,96', 3);
+    const cx = b.x + b.w / 2, cw = 17, ch = 19, gap = 4, arrow = L.narrow ? 17 : 19, n = L.narrow ? 1 : N, all = n * ch + (n - 1) * gap + 7 + arrow; let y = b.y + (b.h - all) / 2;
+    for (let i = 0; i < n; i++, y += ch + gap) {
+      const k = L.narrow ? c.at : i, on = k === c.at, left = deckLeft(c.decks[k]); box(g, cx - cw / 2, y, cw, ch, 3); g.fillStyle = on ? rimOf(g, y, ch) : left ? '#6d4a1c' : 'rgba(110,90,96,0.35)'; g.fill();
+      g.font = '800 13px ' + HUD_FONT; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = on ? '#2A1822' : left ? '#FFF4E2' : '#9c8b8f'; g.fillText(String(k + 1), cx, y + ch / 2 + 1);
+    }
+    const a = cx, m = y - gap + 7 + arrow / 2, R = arrow * 0.42; g.save(); g.translate(a, m); g.rotate(lit * lit * -Math.PI * 2); g.lineWidth = 2.4; g.lineCap = 'round'; g.strokeStyle = g.fillStyle = why ? '#9c8b8f' : '#FFD54A';   // a turning arrow
+    g.beginPath(); g.arc(0, 0, R, -Math.PI * 0.35, Math.PI * 1.25); g.stroke(); const e = -Math.PI * 0.35, ex = Math.cos(e) * R, ey = Math.sin(e) * R; g.beginPath(); g.moveTo(ex - 4.6, ey - 3.4); g.lineTo(ex + 3.4, ey - 3.6); g.lineTo(ex + 1.4, ey + 4.2); g.closePath(); g.fill(); g.restore();
+    registerButton({ x: b.x, y: b.y, w: b.w, h: b.h, disabled: !!why, action: turn, tooltip: MFMenu.fill(tr('Deck {0} sur {1}'), c.at + 1, N) + '\n' + (why ? tr(why) + (next >= 0 && c.turnT > 0 ? '  ·  ' + Math.ceil(c.turnT) + ' s' : '') : MFMenu.fill(tr('Passer au deck {0}'), next + 1) + '  ·  [' + keyLabel(Keybinds.get('turnDeck')) + ']') + '\n' + tr('Votre main reste. Chaque deck garde ses pioches et sa défausse.') });
+  }
   let lastDraw = 0;
   function draw(g, W, H) {
     const p = player(), c = p.cards, now = performance.now(), dt = Math.min(0.05, (now - lastDraw) / 1000), L = measure(W, H); lastDraw = now;
     for (const pile of CARD_PILES) drawPile(g, pile, L);
+    if (c.decks.length > 1) drawTurn(g, L);
     const under = reading(), over = under || (!grab ? cardAt(MFUI.mx, MFUI.my) : null); document.body.classList.toggle('is-reading', !!under); if (!hoverUid) noteAt = now; hoverUid = over ? over.uid : 0;
     for (const uid of pos.keys()) if (!handCard(p, uid)) pos.delete(uid);
     let hovered = null, dragged = null;
@@ -543,7 +569,7 @@ const Cards3D = (function () {
   /* The pointer is on what lies at the foot of the screen, in the units of the canvas: the edge of the screen under it must not carry the view away (cameraScroll, main3d.js). 2: on the piles and their prices, down to the corner ; 1: on a card of the hand. */
   function atFoot(mx, my) {
     if (!active() || !layout) return 0; const L = layout, last = CARD_PILES[CARD_PILES.length - 1];
-    return mx <= pileX(last, L) + L.pw + 10 && my >= pileTop(L) - 6 ? 2 : cardAt(mx, my) ? 1 : 0;
+    const set = turnBox(L); return mx <= (cards().decks.length > 1 ? set.x + set.w : pileX(last, L) + L.pw) + 10 && my >= pileTop(L) - 6 ? 2 : cardAt(mx, my) ? 1 : 0;
   }
-  return { stuck, atFoot, MAGNET: MAGNET_REACH, SMALL: BASE_SCALE, RELIC, PLATE: { w: PLATE_W, d: PLATE_D }, active, busy, rect, readKey, read, face, faceOf, preload, choosePile, otherPile, take, down, move, up, tap, hold, holdIndex, place, spot, cancel, leave: () => { cancel(); pos.clear(); hoverUid = 0; }, toss, wheel, updateAim, sync, draw, drawFan, reset, state: () => grab, holds: () => !!gone || (!!grab && !grab.fan && grab.mode !== 'press') };
+  return { stuck, atFoot, MAGNET: MAGNET_REACH, SMALL: BASE_SCALE, RELIC, PLATE: { w: PLATE_W, d: PLATE_D }, active, busy, rect, readKey, read, face, faceOf, preload, choosePile, otherPile, turn, take, down, move, up, tap, hold, holdIndex, place, spot, cancel, leave: () => { cancel(); pos.clear(); hoverUid = 0; }, toss, wheel, updateAim, sync, draw, drawFan, reset, state: () => grab, holds: () => !!gone || (!!grab && !grab.fan && grab.mode !== 'press') };
 })();

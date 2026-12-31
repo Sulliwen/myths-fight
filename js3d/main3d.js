@@ -53,13 +53,13 @@ function newGame(faction, level, opts) {
   let ai;
   if (opts.rightFaction && FACTIONS[opts.rightFaction]) ai = opts.rightFaction;
   else { ai = FACTION_IDS[(Math.random() * FACTION_IDS.length) | 0]; if (ai === faction) ai = FACTION_IDS[(FACTION_IDS.indexOf(faction) + 1) % FACTION_IDS.length]; }
-  const mine = !opts.sandbox && !opts.tutorial && MFDecks.lines(faction);
+  const mine = !opts.sandbox && !opts.tutorial && MFDecks.lines(faction, !!opts.trial);
   const cards = !opts.sandbox && !!CARD_DECKS[faction] && (mine || (opts.tutorial ? introLines(faction) : MFDecks.starterLines(faction)));   // docs/18 : le deck choisi, sinon celui de départ (toujours lui dans l'Introduction, qui prête la Foudre) ; une faction sans deck joue sans cartes
   const D = opts.duel;   // online: everything comes from the server, the same for both
   if (opts.war) { const W = opts.war; War3D.start(makeWar(W.seed, W.kind, W.players, { fog: W.fog }), W.you); }   // several roads (docs/06 §2bis): `world` is the one in focus
   else if (D) { world = makeWorld(D.seed, D.left, D.right, level, { duel: true, cards: D.cards, rightCards: D.rightCards, points: D.points, rightPoints: D.rightPoints, trees: D.trees, rightTrees: D.rightTrees, fog: D.fog }); world.tick = 0; }
   else if (opts.world) world = opts.world;   // taken up again (js/resume.js)
-  else world = makeWorld((Math.random() * 1e9) | 0, faction, ai, level, { sandbox: !!opts.sandbox, cards: cards, points: mine ? MFDecks.limits(faction) : null, trees: opts.tutorial ? null : MFCollection.lineLevels(faction), fog: !opts.tutorial && !opts.trial && MFSettings.get('fogOfWar') });
+  else world = makeWorld((Math.random() * 1e9) | 0, faction, ai, level, { sandbox: !!opts.sandbox, cards: cards, points: mine ? MFDecks.limits(faction, !!opts.trial) : null, trees: opts.tutorial ? null : MFCollection.lineLevels(faction), fog: !opts.tutorial && !opts.trial && MFSettings.get('fogOfWar') });
   const plain = !opts.war; if (opts.workshop && !opts.world) Workshop.start(world); if (opts.tryout) world.tryout = world.debugged = true;   // tryout: it opens nothing, gives nothing, and is not kept (docs/06 §1quater)
   world.tutorial = !!opts.tutorial; if (opts.tutorial) for (const s of ['left', 'right']) world.players[s].evolveCut = world.players[s].zeal = 0;
   Tutorial.reset(world.tutorial);
@@ -69,7 +69,7 @@ function newGame(faction, level, opts) {
   Trials3D.reset(!!opts.trial); Oar3D.reset(); Pails3D.reset(); Feats3D.reset(); Zeus3D.reset();
   loadGameModels(world.war ? [...new Set(world.war.seats.map((s) => s.base.faction))] : [faction, ai], opts.upTo);
   MFUI.selected = null; MFUI.divineMode = null; MFUI.abilityMode = null; MFUI.placing = null; MFUI.buildMenu = false; MFUI.toastT = 0;
-  if (MFUI.watch) { resetCamera('left'); if (!world.war) { setZoom(laneWidth()); panX = 0; fitCamera(); } } else resetCamera(player().side);   // cadre la vue sur le camp du joueur au début de chaque partie ; un spectateur voit d'abord toute la route
+  fitGround(world); if (MFUI.watch) { resetCamera('left'); if (!world.war) { setZoom(laneWidth()); panX = 0; fitCamera(); } } else resetCamera(player().side);   // cadre la vue sur le camp du joueur au début de chaque partie ; un spectateur voit d'abord toute la route
 }
 // `rightFaction` fige l'adversaire (Recommencer / Rejouer) ; omis = tiré au sort.
 function startGame(faction, level, rightFaction) { MFUI.controlledSide = 'left'; newGame(faction, level, { rightFaction: rightFaction }); tryLate(); MFUI.mode = 'play'; }
@@ -212,7 +212,7 @@ function enterAbilityMode(unit, abilityId) {
   MFUI.abilityMode = (MFUI.abilityMode && MFUI.abilityMode.unit === unit && MFUI.abilityMode.abilityId === abilityId) ? null : { unit: unit, abilityId: abilityId };
 }
 
-/* Fait monter d'un rang les bâtiments sélectionnés (un ou plusieurs), dans la limite des quotas et de l'or. */
+/* Fait monter d'un rang les bâtiments sélectionnés (un ou plusieurs), dans la limite de l'or. */
 function evolveSelection() {
   if (Tutorial.refuses('evolve')) return;
   order({ k: 'evolve', ids: idsOf(selectedBuildings(MFUI)) }, (r) => { if (r.ok) Sound.evolve(r.rankNum); else refuse(tr(r.why)); });
@@ -622,6 +622,7 @@ window.addEventListener('keydown', e => {
   const homes = FACTIONS[player().faction].buildOrder;
   if (Cards3D.active()) {   // docs/18 : la touche de construction change de pioche, [1-7] prend une carte de la main
     if (e.code === Keybinds.get('build')) { Cards3D.choosePile(Cards3D.otherPile()); return; }
+    if (e.code === Keybinds.get('turnDeck')) { if (!e.repeat) Cards3D.turn(); return; }
     const nth = /^(?:Digit|Numpad)([1-7])$/.exec(e.code);
     if (nth) { Cards3D.holdIndex(+nth[1] - 1); return; }
   }

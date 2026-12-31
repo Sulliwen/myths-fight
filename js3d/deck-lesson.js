@@ -82,7 +82,12 @@ const DeckLesson = (function () {
       title: () => tr('Bienfaits et Fléaux'), text: () => [fill(tr('« {0} » est à vous.'), INFLUENCES[own('influence')[0].ref].nom), tr('Un Bienfait aide une de vos demeures. Un Fléau frappe une demeure ennemie. L’effet dure un moment, et la carte part à la défausse.')] },
     reunion: { at: ['collection'], due: () => !!MFDeckUI.ripe(), enter: () => MFDeckUI.show(MFDeckUI.tab(), MFDeckUI.ripe()), spot: () => '.mfd-either', arrive: [['.mfd-either', 0, 'translateY(40px)']],
       title: () => tr('Réunir des cartes'), text: () => [fill(tr('{0} cartes identiques, hors de vos decks, donnent au choix une carte du rang suivant, ou la même, un niveau plus haut.'), LOTS.fuse), tr('Vous pouvez aussi les brûler contre des Braises.')] },
+    sets: { at: ['decks'], due: () => MFDecks.ready(deck()) && spares(), enter: () => MFDeckUI.openSet(true), spot: () => '.mfd-setrow', arrive: [['.mfd-setbtn', 0, 'translateY(-50px)'], ['.mfd-setrow, .mfd-kitnone', 60, 'translateY(40px)']],
+      title: () => tr('Plusieurs decks dans une partie'), text: () => [fill(tr('Votre collection peut remplir un deuxième deck. Réunissez-en jusqu’à {0} dans un set : en partie, la pioche passe de l’un à l’autre.'), DECK_RULES.set), tr('Un exemplaire ne sert que dans un seul deck du set.')] },
   };
+  /* The collection can fill a second deck beside the one on screen: worked out again only when it has changed. */
+  let known = '', enough = false;
+  function spares() { const now = cardsOf(deck().faction).filter(hasRank).map((c) => MFCollection.copies(c.key) + '-' + card(c.key)).join(); if (now !== known) { known = now; const m = MFDecks.setMiss(); enough = !m.terre && !m.ciel; } return enough; }
   const ORDER = Object.keys(NEWS); let steps = STEPS, topic = '', used = false, last = '', clock = 0;   // steps: of the lesson, or the only one of a topic ; used: this visit has had its novelty ; clock: time since the last look
   const here = (id, mode) => { const at = NEWS[id].at; return typeof at === 'function' ? at() : at.indexOf(mode) >= 0; };
   /* What has just become useful on this screen, or ''. Nothing before a first game in the Arena, nor over something else to see first. The loot comes at the end of that game. */

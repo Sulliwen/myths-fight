@@ -7,7 +7,10 @@
  * sim.js is unchanged. Every card of the deck is always in exactly one place: a pile, a discard, the
  * hand, under a building (`b.cards`, or `b.artefact`), in the divine pile or in a divine slot (`p.cards.divine`). A boon or a bane goes to the discard as soon as it is played: the building only remembers its effect (`b.sway`).
  *
- * card = { uid, kind, ref, rank } ; ref = building id (js/data.js BUILDING_DEFS), a dwelling or a tower, power index for a 'pouvoir', or key of ARTEFACTS or of INFLUENCES ; rank for a 'rang' ; lv, level of the card, for a 'pouvoir' or an 'influence'.
+ * A player may bring a set of up to DECK_RULES.set decks (docs/18 « Les sets de decks »): p.cards.decks, each with its own piles and discard. c.piles and c.discard are those of the deck in play (c.at) ; turnDeck passes to the next one.
+ * Lines of a deck: { kind, ref, rank, n } ; with a set, n = copies in the first deck and s = [copies in the second, in the third].
+ *
+ * card = { uid, kind, ref, rank } ; d, its deck in the set, when it is not the first ; ref = building id (js/data.js BUILDING_DEFS), a dwelling or a tower, power index for a 'pouvoir', or key of ARTEFACTS or of INFLUENCES ; rank for a 'rang' ; lv, level of the card, for a 'pouvoir' or an 'influence'.
  * ===================================================================== */
 
 /* pile: where the card is drawn from; target: what it is played on. One card per lineage AND per rank (docs/18), towers included:
@@ -33,11 +36,12 @@ function shuffleCards(list, rng) {
 function initCards(p, seed, lines) {
   const deck = lines || CARD_DECKS[p.faction];
   if (!deck) return false;
-  const c = { deck: deck, rng: makeRNG(((seed || 1) ^ 0x5CA7D) >>> 0), piles: { terre: [], ciel: [], divin: [] }, discard: { terre: [], ciel: [] }, hand: [], divine: { t: 0, drawn: 0, slots: Array(divineRoom(p.faction)).fill(null) }, placed: [], next: 'terre', drawT: CFG.cards.drawEvery, bought: 0 };
+  const pilesOf = () => ({ piles: { terre: [], ciel: [], divin: [] }, discard: { terre: [], ciel: [] } }), decks = Array.from({ length: deckCount(deck) }, pilesOf);
+  const c = { deck: deck, decks: decks, at: 0, turnT: 0, rng: makeRNG(((seed || 1) ^ 0x5CA7D) >>> 0), piles: decks[0].piles, discard: decks[0].discard, hand: [], divine: { t: 0, drawn: 0, slots: Array(divineRoom(p.faction)).fill(null) }, placed: [], next: 'terre', drawT: CFG.cards.drawEvery, bought: 0 };
   let uid = 0;
-  for (const line of deck) for (let i = 0; i < line.n; i++) c.piles[cardPile(line)].push(Object.assign({ uid: ++uid, kind: line.kind, ref: line.ref, rank: line.rank }, line.kind === 'pouvoir' || line.kind === 'influence' ? { lv: line.lv || 1 } : {}));
+  decks.forEach((d, k) => { for (const line of deck) for (let i = 0; i < copiesIn(line, k); i++) d.piles[cardPile(line)].push(Object.assign({ uid: ++uid, kind: line.kind, ref: line.ref, rank: line.rank }, line.kind === 'pouvoir' || line.kind === 'influence' ? { lv: line.lv || 1 } : {}, k ? { d: k } : {})); if (k) d.piles.divin = c.piles.divin; });   // one divine pile for the whole set: that of its first deck
   p.unlocked = p.unlocked.map(() => false);   // with cards, no power is open before its card is laid
-  for (const pile of CARD_PILES) shuffleCards(c.piles[pile], c.rng);
+  for (const d of decks) for (const pile of CARD_PILES) shuffleCards(d.piles[pile], c.rng);
   p.cards = c;
   const S = CFG.cards.start;   // opening hand: a guaranteed number of lineages, different ones as long as the deck has some, then the top of each pile
   for (let i = 0; i < S.lignee; i++) {
@@ -47,6 +51,24 @@ function initCards(p, seed, lines) {
   for (const pile of CARD_PILES) for (let i = 0; i < S[pile]; i++) drawCard(p, pile);
   return true;
 }
+
+/* --- A set of decks (docs/18) --- */
+const copiesIn = (line, k) => (k ? (line.kind === 'pouvoir' ? 0 : (line.s && line.s[k - 1]) || 0) : line.n);
+const deckCount = (lines) => 1 + Math.max(0, ...lines.map((l) => (l.s ? l.s.length : 0)));
+/* The lines of the decks of a set, as one list. */
+function joinDecks(list) {
+  const out = list[0].map((l) => Object.assign({}, l)), same = (a, b) => a.kind === b.kind && a.ref === b.ref && (a.rank || 0) === (b.rank || 0); if (list.length < 2) return out;
+  list.slice(1).forEach((lines, k) => { for (const l of lines) if (l.kind !== 'pouvoir') { let o = out.find((m) => same(m, l)); if (!o) out.push(o = Object.assign({}, l, { n: 0 })); (o.s = o.s || Array(list.length - 1).fill(0))[k] += l.n; } });
+  return out;
+}
+const deckLeft = (d) => CARD_PILES.reduce((n, pile) => n + d.piles[pile].length + d.discard[pile].length, 0);
+/* The deck that would come next: the following one that still has cards to draw, or -1. */
+function nextDeck(p) { const c = p.cards, N = c.decks.length; for (let i = 1; i < N; i++) { const k = (c.at + i) % N; if (deckLeft(c.decks[k])) return k; } return -1; }
+/* Why the piles cannot turn now, or null. */
+function turnBlocked(p) { return p.cards.decks.length < 2 ? 'Un seul deck' : nextDeck(p) < 0 ? 'Les autres decks sont vides' : p.cards.turnT > 0 ? 'Les pioches viennent de tourner' : null; }
+/* The piles of the next deck take the place of those in play, which wait as they are until their turn comes back. The hand and the divine pile stay. */
+function turnDeck(p) { const why = turnBlocked(p); if (why) return { ok: false, why: why }; toDeck(p, nextDeck(p)); return { ok: true, at: p.cards.at }; }
+function toDeck(p, k) { const c = p.cards; c.at = k; c.piles = c.decks[k].piles; c.discard = c.decks[k].discard; c.turnT = CFG.cards.turnEvery; }
 
 /* Moves the top card of a pile to the hand. An empty pile is rebuilt from its discard; if both are empty, nothing is drawn. */
 function drawCard(p, pile) {
@@ -68,13 +90,14 @@ function updateCards(p, dt) {
     for (const card of b.cards.concat(b.artefact || [])) discardCard(p, card);
     c.placed.splice(i, 1);
   }
-  c.divine.t += dt;
+  c.divine.t += dt; c.turnT = Math.max(0, c.turnT - dt);
+  if (c.decks.length > 1 && !deckLeft(c.decks[c.at])) { const k = nextDeck(p); if (k >= 0) toDeck(p, k); }   // nothing left to draw here: the set turns by itself
   c.drawT = Math.max(0, c.drawT - dt * (p.swift || 1));   // swift: alone against two (js/war.js)
   if (c.drawT > 0) return;
   const other = c.next === 'terre' ? 'ciel' : 'terre';
   if (drawCard(p, c.next) || drawCard(p, cardsLeft(p, c.next) ? c.next : other)) c.drawT = CFG.cards.drawEvery;
 }
-function discardCard(p, card) { p.cards.discard[cardPile(card)].push(card); }
+function discardCard(p, card) { p.cards.decks[card.d || 0].discard[cardPile(card)].push(card); }   // back to its own deck
 
 /* Places on the altar of a people: also its number of draws, and of power cards in a deck. One more for Svarga. */
 function divineRoom(faction) { return FACTIONS[faction].altar || CFG.cards.divine.slots; }
@@ -192,7 +215,7 @@ const NO_TOWER = { why: 'Aucune tour au bon rang' }, NO_DWELLING = { why: 'Aucun
 /* Not enough gold for this card, whatever else blocks it: its cost turns red. */
 const cardTooDear = (p, card) => p.gold < cardCost(p, card);
 /* Icon of what blocks a card, beside its cost (docs/07 « Carte injouable »). 'gold' has none: the red cost says it. */
-const BLOCKED_ICONS = { [NO_DWELLING.why]: 'noDwelling', [NO_TOWER.why]: 'noTower', [NO_CARRIER.why]: 'noCarrier', [NO_FOE_HOME.why]: 'noDwelling', [NO_HOME.why]: 'noDwelling', 'Quota du rang visé atteint': 'quota', 'Quota de ce rang atteint': 'quota', "Pas assez d'or": 'gold' };
+const BLOCKED_ICONS = { [NO_DWELLING.why]: 'noDwelling', [NO_TOWER.why]: 'noTower', [NO_CARRIER.why]: 'noCarrier', [NO_FOE_HOME.why]: 'noDwelling', [NO_HOME.why]: 'noDwelling', "Pas assez d'or": 'gold' };
 const blockedIcon = (why) => (why ? BLOCKED_ICONS[why] || 'padlock' : '');
 const noTarget = (card) => (card.kind === 'artefact' ? NO_CARRIER : card.kind === 'influence' ? (INFLUENCES[card.ref].bane ? NO_FOE_HOME : NO_HOME) : isTowerCard(card) ? NO_TOWER : NO_DWELLING).why;
 
@@ -202,7 +225,6 @@ function cardBlocked(world, p, card) {
   if (K.target === 'sol') { const r = buildBlocked(world, p, card.ref); return r && r.why; }
   if (K.target === 'batiment') {
     if (!cardTargets(world, p, card).length) return noTarget(card);
-    if (card.kind === 'rang' && !isTowerCard(card) && demeuresAtRank(world, p, card.rank) >= rankQuota(card.rank)) return 'Quota du rang visé atteint';
   }
   return cardTooDear(p, card) ? "Pas assez d'or" : null;
 }
@@ -242,7 +264,7 @@ function playCard(world, p, uid, target) {
   if (card.kind === 'influence') { p.gold -= cardCost(p, card); layInfluence(p, card, target.b); laid(p, card); takeFromHand(p, card); discardCard(p, card); return { ok: true, b: target.b, sway: card.ref }; }
   const r = evolveBuilding(world, p, target.b, true);
   if (!r.ok) return r;
-  target.b.cards.push(card); takeFromHand(p, card);
+  (target.b.cards = target.b.cards || []).push(card); takeFromHand(p, card);
   return { ok: true, b: target.b };
 }
 

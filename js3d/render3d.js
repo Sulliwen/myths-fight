@@ -17,12 +17,16 @@ function wz(y) { return (y - MAP.cy) * MAP.sz; }
 function toWorld(x, y, h) { return new THREE.Vector3(wx(x), h || 0, wz(y)); }
 // Demi-PROFONDEUR du contenu sur l'axe Z (monde) : dérivée des zones de construction (qui flanquent le
 // couloir au-dessus/en dessous) → c'est l'étendue verticale réelle à révéler par le pan vertical. Data-driven
-// (reste synchro si les zones changent dans data.js). ≈ ±15,5 u pour les zones y:94..266 autour de LANE_Y.
-const MAP_WORLD_D_HALF = (function () {
-  let m = 0;
-  for (const side of ['left', 'right']) for (const z of BUILD_ZONE[side]) m = Math.max(m, Math.abs(wz(z.y0)), Math.abs(wz(z.y1)));
+// (reste synchro si les zones changent dans data.js). ≈ ±24,5 u sur le grand terrain, ±15,8 u sur le court (groundOf) :
+// fitGround le recale au début de chaque partie.
+let MAP_WORLD_D_HALF = groundHalf(null);
+function groundHalf(world) {
+  let m = 0; const zones = groundOf(world);
+  for (const side of ['left', 'right']) for (const z of zones[side]) m = Math.max(m, Math.abs(wz(z.y0)), Math.abs(wz(z.y1)));
   return m;
-})();
+}
+function fitGround(world) { MAP_WORLD_D_HALF = groundHalf(world); fitShadow(); }
+function fitShadow() { const sc = sunLight.shadow.camera; sc.top = MAP_WORLD_D_HALF + 10; sc.bottom = -MAP_WORLD_D_HALF - 10; sc.updateProjectionMatrix(); }
 
 /* --- Caméra : zoom (= largeur visible en unités monde) + déplacement latéral (panX) & vertical (panZ) --- */
 const ZOOM_MIN = 26;                         // vue rapprochée (tactique)
@@ -135,7 +139,7 @@ function init3D(canvas) {
   // Ombres : boîte calée sur la zone JOUABLE (couloir + zones de construction + lisière de décor), carte 2:1
   // (le champ est ~2× plus long que profond) → même densité de texels qu'avant en X, meilleure en Z.
   sunLight.shadow.mapSize.set(2048, 1024);
-  const sc = sunLight.shadow.camera; sc.left = -MAP_WORLD_W / 2 - 12; sc.right = MAP_WORLD_W / 2 + 12; sc.top = MAP_WORLD_D_HALF + 10; sc.bottom = -MAP_WORLD_D_HALF - 10; sc.near = 1; sc.far = 140;
+  const sc = sunLight.shadow.camera; sc.left = -MAP_WORLD_W / 2 - 12; sc.right = MAP_WORLD_W / 2 + 12; sc.near = 1; sc.far = 140; fitShadow();
   scene.add(sunLight); scene.add(sunLight.target);
 
   // PLAN DE PICK : plat (y=0), invisible, large. pickGround() raycaste dessus → la pose des bâtiments et la visée

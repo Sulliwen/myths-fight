@@ -77,15 +77,17 @@ const CodexUI = (function () {
       fill(tr("La main tient {0} cartes. Pleine, elle n'en reçoit plus."), CFG.cards.handMax),
       fill(tr('Une carte inutile se rend au destin : elle part à la défausse et vous rend {0} % de son prix en or.'), pct(CFG.cards.burnRefund))]) },
     { art: 'card-reprendre.jpg', title: () => tr('Monter en rang'), body: () => `<ol class="mfx-tiers">${[1, 3, 5, 7].map((r, i) => `<li>${img(ART + `tier-${i + 1}.jpg`)}<b>${esc(tierName(r))}</b><small>${esc(r === 7 ? fill(tr('Rang {0}'), 'VII') : fill(tr('Rangs {0} et {1}'), NUMERALS[r], NUMERALS[r + 1]))}</small></li>`).join('')}</ol>`
-      + list([tr('La carte du rang suivant se pose sur la demeure. Il faut toujours la carte exacte.'), tr('Les places comptent toutes vos lignées ensemble. Les tours n\'en prennent pas.'),
+      + list([tr('La carte du rang suivant se pose sur la demeure. Il faut toujours la carte exacte.'), tr("Aucune limite par rang : montez autant de demeures que votre or et vos cartes le permettent."),
         fill(tr('Olympe, peuple de héros, paie {0} % de moins pour ses demeures.'), pct(FACTIONS.olympe.specialty.evolve))])
-      + table(tr('Rang'), RANKS.map((r) => NUMERALS[r]), [[tr('Demeures au plus'), RANKS.map((r) => cell(CFG.rankQuota[r]))], [tr("Prix de l'évolution, en or"), RANKS.map((r) => cell(CFG.evolve[r] || '—'))]]) },
+      + table(tr('Rang'), RANKS.map((r) => NUMERALS[r]), [[tr("Prix de l'évolution, en or"), RANKS.map((r) => cell(CFG.evolve[r] || '—'))]]) },
     { art: 'card-multi.jpg', title: () => tr('Composer un deck'), body: () => `<p>${esc(tr('Un deck ne sert qu\'un peuple, et chacun a sa spécialité.'))}</p><dl>${FACTION_MENU_IDS.map((id) => `<dt>${esc(FACTIONS[id].nom)} · ${esc(tr(FACTIONS[id].specialty.nom))}</dt><dd>${esc(specialtyText(id))}</dd>`).join('')}</dl>` + list([
       fill(tr('Un deck compte {0} cartes : {1} de Terre et {1} de Ciel.'), DECK_RULES.pile * 2, DECK_RULES.pile),
       fill(tr("Une carte y figure {0} fois au plus. Un deck n'a qu'une carte de rang VII. Un artefact y figure une fois par niveau de sa carte, et un deck en compte {1} au plus."), DECK_RULES.copies, DECK_RULES.artefacts),
       fill(tr('Bienfaits et Fléaux vont dans la Terre : {0} de chaque carte, et {1} en tout au plus.'), DECK_RULES.influence, DECK_RULES.influences),
       fill(tr('Les pouvoirs divins forment une pioche à part, de {0} cartes au plus, {1} pour Svarga, une seule de chaque.'), CFG.cards.divine.slots, divineRoom('svarga')),
       tr('Un rang manquant bloque la lignée : sans carte de rang IV, celle de rang V ne servira jamais.'),
+      fill(tr('Un set réunit jusqu’à {0} decks du même peuple. Un exemplaire ne sert que dans un seul d’entre eux, et les pouvoirs divins sont ceux du premier.'), DECK_RULES.set),
+      fill(tr('En partie, le bouton à côté des pioches passe au deck suivant, une fois toutes les {0} s. Votre main reste, et un deck épuisé cède sa place tout seul.'), CFG.cards.turnEvery),
       tr('Le deck a autant de points que le niveau de votre profil. Une carte en reçoit au plus autant que son propre niveau.'),
       fill(tr('Un point ajoute {0} % à une caractéristique, {1} points au plus dans chacune.'), pct(CFG.statUpgrade.step), STAT_POINTS.each)]) + go('decks', '', tr('Decks'), 'decks') },
     { art: 'bg-olympe.jpg', title: () => tr('Lignées et compétences'), body: () => list([

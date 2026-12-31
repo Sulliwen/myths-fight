@@ -133,7 +133,7 @@ function commitPlacement() {
 }
 function trackAim() { aimAt(MFUI, MFUI.wx, MFUI.wy); }
 
-/* Fait monter d'un rang les bâtiments sélectionnés (un ou plusieurs), dans la limite des quotas et de l'or. */
+/* Fait monter d'un rang les bâtiments sélectionnés (un ou plusieurs), dans la limite de l'or. */
 function evolveSelection() {
   const r = evolveBuildings(world, player(), selectedBuildings(MFUI));
   if (r.ok) Sound.evolve(); else { toast(tr(r.why)); Sound.error(); }

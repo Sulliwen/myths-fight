@@ -82,7 +82,7 @@ function canPlaceBuilding(world, p, type, x, y, facing, self) {   // self: the b
 // dans une colonne, rangées du couloir vers l'extérieur, en alternant zone haute / zone basse (camp équilibré).
 // Déterministe (ordre fixe, aucun aléa).
 function findFreeSpot(world, p, type) {
-  const zs = buildZonesFor(p.side, '', world), z0 = BUILD_ZONE[p.side][0], xs = [], rows = 1 + Math.floor((z0.y1 - z0.y0 - 4) / BUILD_MIN_DY);   // a deeper ground (world.strip): its far rows once the near ones are full
+  const zs = buildZonesFor(p.side, '', world), z0 = BUILD_ZONE[p.side][0], xs = [], rows = 1 + Math.floor((z0.y1 - z0.y0 - 4) / BUILD_MIN_DY);   // a deeper ground (wideGround, world.strip): its far rows once the near ones are full
   if (p.side === 'left') { for (let x = z0.x0 + 4; x <= z0.x1 - 4; x += BUILD_MIN_DX) xs.push(x); }
   else { for (let x = z0.x1 - 4; x >= z0.x0 + 4; x -= BUILD_MIN_DX) xs.push(x); }
   for (let from = 0, any = true; any; from += rows) {
@@ -149,7 +149,7 @@ function makeWorld(seed, leftFaction, rightFaction, aiLevel, opts) {
     if (opts.trees) startTrees(world.players.left, opts.trees); if (opts.rightTrees) startTrees(world.players.right, opts.rightTrees); }
   else if (opts && opts.cards && initCards(world.players.left, seed, Array.isArray(opts.cards) ? opts.cards : null)) {
     world.players.left.statMax = opts.points || {};
-    aiCards(world.players.right, (seed || 1) ^ 0x3E91B); aiPoints(world.players.right, world.players.left, aiLevelDef(world.players.right.aiLevel).points);
+    aiCards(world.players.right, (seed || 1) ^ 0x3E91B, world.players.left.cards.decks.length); aiPoints(world.players.right, world.players.left, aiLevelDef(world.players.right.aiLevel).points);
     if (opts.trees) { startTrees(world.players.left, opts.trees); aiTrees(world.players.right, world.players.left, aiLevelDef(world.players.right.aiLevel).points, seed || 1); }
   }
   return world;
@@ -180,16 +180,13 @@ function recomputeIncome(world, p) {
   p.income = Math.round(inc * (p.double || 1));   // double: alone against two (js/war.js)
 }
 
-/* --- Rangs et quotas (docs/03) : le rang appartient à CHAQUE demeure ; les quotas sont par joueur, toutes lignées confondues --- */
-function rankQuota(rank) { return CFG.rankQuota[rank] != null ? CFG.rankQuota[rank] : Infinity; }
-/* Demeures d'un joueur à ce rang : seules elles ont un quota, les tours sont illimitées (docs/04 §2). */
+/* --- Rangs (docs/03) : le rang appartient à CHAQUE demeure, sans nombre maximal par rang (limites levées le 2026-12-31) --- */
+/* Demeures d'un joueur à ce rang, sur toutes ses routes : pour l'affichage. */
 function demeuresAtRank(world, p, rank) {
   return (world.war && !p.double ? warBuildings(world.war, p.seat) : world.buildings).filter(b => !b.dead && (world.war ? b.seat === p.seat : b.side === p.side) && b.type === 'recruit' && b.rankNum === rank).length;
 }
 /* Refus d'une nouvelle construction (hors placement), ou null si elle est permise. Un bâtiment neuf est toujours au rang 1. */
 function buildBlocked(world, p, type) {
-  const def = BUILDING_DEFS[type];
-  if (def.type === 'recruit' && demeuresAtRank(world, p, 1) >= rankQuota(1)) return { ok: false, why: 'Quota de ce rang atteint' };
   return p.gold < priceOf(type) ? { ok: false, why: "Pas assez d'or" } : null;
 }
 
@@ -251,14 +248,13 @@ function applyTowerStats(b) {
   b.dmg = st.dmg; b.range = st.range; b.atkSpeed = st.atkSpeed; b.attack = tuned('tower', b.defId, b.rankNum, { attack: BUILDING_DEFS[b.defId].attack }).attack;
 }
 
-/* --- Évolution (docs/03, docs/04 §2) : seul le bâtiment visé (demeure ou tour) monte d'un rang ; pour une demeure, refusée si le quota du rang visé est plein --- */
+/* --- Évolution (docs/03, docs/04 §2) : seul le bâtiment visé (demeure ou tour) monte d'un rang --- */
 /* Gold to raise a building to this rank. The dwellings of Olympus, people of heroes, pay less (docs/05) ; in a challenge of the gods and in the introduction, evolveCut is 0. */
 function evolveCost(p, defId, rank) { return Math.round(demeureParams(defId, rank).cost * (BUILDING_DEFS[defId].type === 'recruit' && rank > 1 ? 1 - ((p && p.evolveCut) || 0) : 1)); }
 function canEvolve(world, p, b, byCard) {
   if (!b || b.guards || (b.type !== 'recruit' && b.type !== 'tower')) return null;   // guards: the sphinxes of Osiris (js/feats.js)
   const nr = b.rankNum + 1;
   if (nr > RANK_MAX) return null;
-  if (b.type === 'recruit' && demeuresAtRank(world, p, nr) >= rankQuota(nr)) return { ok: false, why: 'Quota du rang visé atteint' };
   if (p.cards && !byCard) return { ok: false, why: 'Il faut la carte de ce rang' };   // docs/18 : une carte par montée, demeures et tours
   return { ok: true, rank: tierOfRank(nr), rankNum: nr, cost: evolveCost(p, b.defId, nr) };
 }
@@ -286,28 +282,25 @@ function evolveBuilding(world, p, b, byCard) {
 }
 
 /* Évolution groupée (docs/03) : quels bâtiments de `list` peuvent monter d'UN rang avec `gold` or, et à quel prix.
- * Les rangs élevés passent d'abord : chaque montée libère une place que la suivante peut prendre.
+ * Les rangs élevés passent d'abord.
  * Renvoie { list, cost, why } ; `why` = premier refus rencontré (null si toutes montent). */
 function evolvePlan(world, p, list, gold) {
   const order = list.filter(b => b && !b.dead && (b.type === 'recruit' || b.type === 'tower') && b.side === p.side)
     .sort((a, b) => b.rankNum - a.rankNum || a.id - b.id);
-  const plan = { list: [], cost: 0, why: null }, count = {};
-  for (let r = 1; r <= RANK_MAX; r++) count[r] = demeuresAtRank(world, p, r);
+  const plan = { list: [], cost: 0, why: null };
   for (const b of order) {
-    const nr = b.rankNum + 1, home = b.type === 'recruit';   // quotas : demeures seules
+    const nr = b.rankNum + 1;
     let why = null, cost = 0;
     if (nr > RANK_MAX) why = 'Déjà au rang max';
-    else if (home && count[nr] >= rankQuota(nr)) why = 'Quota du rang visé atteint';
     else if (p.cards) why = 'Il faut la carte de ce rang';
     else { cost = evolveCost(p, b.defId, nr); if (plan.cost + cost > gold) why = "Pas assez d'or"; }
     if (why) { if (!plan.why) plan.why = why; continue; }
-    if (home) { count[nr]++; count[b.rankNum]--; }
     plan.list.push(b); plan.cost += cost;
   }
   return plan;
 }
 
-/* Fait monter d'un rang tous les bâtiments de `list` que les quotas et le trésor permettent. `rankNum` = le plus haut rang atteint. */
+/* Fait monter d'un rang tous les bâtiments de `list` que le trésor permet. `rankNum` = le plus haut rang atteint. */
 function evolveBuildings(world, p, list) {
   const plan = evolvePlan(world, p, list, p.gold);
   if (!plan.list.length) return { ok: false, why: plan.why || 'Déjà au rang max' };

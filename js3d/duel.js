@@ -175,7 +175,7 @@ const Duel = (function () {
   function pick(ok) {
     const mine = MFDecks.lines(room.faction), lines = mine ? withPoints(mine, MFDecks.limits(room.faction), MFCollection.lineLevels(room.faction), MFCollection.reserve(room.faction)) : MFDecks.starterLines(room.faction); room.ok = !!ok;
     room.stake = room.stake && canStake(room.faction);
-    tell({ t: 'pick', faction: room.faction, deck: lines, ok: room.ok, fog: room.fog, stake: room.stake }); changed();
+    tell({ t: 'pick', faction: room.faction, deck: packLines(lines), ok: room.ok, fog: room.fog, stake: room.stake }); changed();
   }
   /* `why`: the server or the line put an end to it, not the player. The result of a finished match stays on screen. */
   function leave(why) {
@@ -195,23 +195,27 @@ const Duel = (function () {
   const levelIn = (deck, key) => Math.max(1, Math.min(PLAYED_CARD.levels.length, ...deck.filter((l) => cardKey(l) === key).map((l) => l.lv | 0)));   // of a boon or a bane, within what exists
   function lines(p) {
     if (!p || !Object.prototype.hasOwnProperty.call(CARD_DECKS, p.faction) || !Array.isArray(p.deck)) return null;
-    const n = {}, size = { terre: 0, ciel: 0 }; for (const l of p.deck) { if (!l) return null; const k = cardKey(l); n[k] = (n[k] || 0) + (l.n | 0); }
-    const out = cardsOf(p.faction).filter((c) => c.kind !== 'pouvoir' && n[c.key] > 0).map((c) => Object.assign({ kind: c.kind, ref: c.ref, rank: c.rank, n: Math.min(c.max, n[c.key]) }, c.kind === 'influence' ? { lv: levelIn(p.deck, c.key) } : {}));
-    for (const l of out) size[cardPile(l)] += l.n;
-    const many = (kind) => out.reduce((t, l) => t + (l.kind === kind ? l.n : 0), 0); if (many('artefact') > DECK_RULES.artefacts || many('influence') > DECK_RULES.influences) return null;
-    return size.terre === DECK_RULES.pile && size.ciel === DECK_RULES.pile ? out.concat(divineLines(p.faction, p.deck, divineRoom(p.faction))) : null;
+    const N = deckCount(p.deck), decks = []; if (N > DECK_RULES.set) return null;
+    for (let k = 0; k < N; k++) {   // each deck of a set follows the rules of a deck
+      const out = cardsOf(p.faction).map((c) => { const l = c.kind !== 'pouvoir' && p.deck.find((o) => cardKey(o) === c.key), n = l ? copiesIn(l, k) : 0; return n > 0 && Object.assign({ kind: c.kind, ref: c.ref, rank: c.rank, n: n }, c.kind === 'influence' ? { lv: levelIn(p.deck, c.key) } : {}); }).filter(Boolean);
+      const many = (test) => out.reduce((t, l) => t + (test(l) ? l.n : 0), 0); if (many((l) => l.kind === 'artefact') > DECK_RULES.artefacts || many((l) => l.kind === 'influence') > DECK_RULES.influences) return null;
+      if (CARD_PILES.some((pile) => many((l) => cardPile(l) === pile) !== DECK_RULES.pile)) return null; decks.push(out);
+    }
+    return joinDecks(decks).concat(divineLines(p.faction, p.deck, divineRoom(p.faction)));
   }
+  /* What came through the server, as lines again (packLines, js/decks.js). */
+  const opened = (p) => { if (p && !p.ai) p.deck = sentLines(p.faction, p.deck) || []; return p; };
   function begin(m) {
     if (match && m.again && !match.ended && match.id === m.seed) { match.ready = match.watch; match.live = false; return; }   // back after a cut: the match goes on from where it is
     watch = null; early = [];
     if (m.war) { beginWar(m); return; }
-    const left = lines(m.left), right = lines(m.right); if (!left || !right) { leave('deck'); return; }
+    opened(m.left); opened(m.right); const left = lines(m.left), right = lines(m.right); if (!left || !right) { leave('deck'); return; }
     match = { turns: [], next: 0, turn: 0, left: 0, acc: 0, clock: 0, ahead: 0, lows: [], live: false, ready: false, seq: 0, waits: new Map(), away: 0, down: false, ended: null, id: m.seed, stake: !!m.stake && !room.watch, watch: !!room.watch, caught: false };
     if (match.stake) stakes((l) => (l.some((e) => e.id === m.seed && e.token === room.token) ? l : l.concat({ id: m.seed, code: room.code, token: room.token, side: room.side, left: m.left, right: m.right })));
     startDuel({ watch: match.watch, side: room.side, seed: m.seed, fog: !!m.fog, left: m.left.faction, right: m.right.faction, cards: left, rightCards: right, points: pointsIn(m.left.deck), rightPoints: pointsIn(m.right.deck), trees: treesIn(m.left.deck), rightTrees: treesIn(m.right.deck) });
   }
   function beginWar(m) {
-    const players = m.players.map((p, i) => { if (p.ai) return { ai: isAiLevel(p.ai) ? p.ai : 'mortelle', faction: CARD_DECKS[p.faction] ? p.faction : FACTION_IDS[(m.seed + i * 7) % FACTION_IDS.length] }; const l = lines(p); return l && { faction: p.faction, cards: l, points: pointsIn(p.deck), trees: treesIn(p.deck) }; });
+    const players = m.players.map(opened).map((p, i) => { if (p.ai) return { ai: isAiLevel(p.ai) ? p.ai : 'mortelle', faction: CARD_DECKS[p.faction] ? p.faction : FACTION_IDS[(m.seed + i * 7) % FACTION_IDS.length] }; const l = lines(p); return l && { faction: p.faction, cards: l, points: pointsIn(p.deck), trees: treesIn(p.deck) }; });
     if (!WAR_MAPS[m.war] || players.length !== WAR_MAPS[m.war].seats || players.some((p) => !p)) { leave('deck'); return; }
     match = { turns: [], next: 0, turn: 0, left: 0, acc: 0, clock: 0, ahead: 0, lows: [], live: false, ready: false, seq: 0, waits: new Map(), away: 0, down: false, ended: null, id: m.seed, stake: false, watch: !!room.watch, caught: false };
     startWarGame({ watch: match.watch, kind: m.war, seed: m.seed, fog: !!m.fog, players: players, you: m.you });
