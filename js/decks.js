@@ -125,7 +125,7 @@ const MFCollection = (function () {
   function giveStarter(own, sky) { for (const line of CARD_DECKS[sky]) if (hasRank(line)) { const k = cardKey(line); own[k] = (own[k] || 0) + (line.kind === 'tour' ? L.towers : line.n); } }
   const starterOf = (sky) => { const own = {}; giveStarter(own, sky); return own; };
   function fresh() {
-    return { own: {}, met: {}, levels: {}, lines: {}, played: {}, arrivals: [], won: {}, skies: [], rewards: [], unseen: [], loots: [], losses: [], beaten: {}, embers: L.embers, wins: 0, seq: 0, era: 3 };   // era, for older collections: 2, the gods have taken their powers back ; 3, the first pantheon is chosen, and no longer Olympe for everyone
+    return { own: {}, met: {}, levels: {}, lines: {}, played: {}, arrivals: [], won: {}, skies: [], rewards: [], unseen: [], loots: [], losses: [], beaten: {}, free: {}, feted: false, embers: L.embers, wins: 0, seq: 0, era: 3 };   // era, for older collections: 2, the gods have taken their powers back ; 3, the first pantheon is chosen, and no longer Olympe for everyone
   }
   /* --- Lineage cards (docs/17 « La carte de lignée »): one per lineage met, for good. Not among the cards: no deck, no draw, no stake, no burning. --- */
   const isLineage = (ref) => !!CREATURES[ref], metLine = (ref) => [1, 2, 3, 4, 5, 6, 7].some((r) => s.met[ref + '.' + r] || s.own[ref + '.' + r] > 0);
@@ -147,6 +147,7 @@ const MFCollection = (function () {
     s = fresh(); const isNew = !raw || !raw.own;
     for (const sky of SKIES) if (raw && raw.won && Array.isArray(raw.won[sky])) s.won[sky] = trialsOf(sky).map((t) => t.power).filter((i) => raw.won[sky].indexOf(i) >= 0);   // even without cards yet: an administrator may have placed a new player further (js/stages.js)
     for (const sky of SKIES) { const n = Math.floor(+(raw && raw.beaten && raw.beaten[sky])); if (n > 0) s.beaten[sky] = Math.min(n, L.conquest.wins); }
+    for (const sky of SKIES) { const n = Math.floor(+(raw && raw.free && raw.free[sky])); if (n > 0) s.free[sky] = n; } s.feted = !!(raw && raw.feted);   // free: lots by lineage given, not drawn yet ; feted: the gift of firstWin has been given
     if (isNew) { save(); return; }
     const known = SKIES.reduce((a, sky) => a.concat(cardsOf(sky).filter(isOwned).map((c) => c.key)), []), old = Object.keys(raw.own).some((k) => OLD_TOWER.test(k)), own0 = starterOf(FIRST);
     raw.own = currentKeys(raw.own); s.own = {}; for (const k of known) if (raw.own[k] > 0) s.own[k] = raw.own[k] | 0;
@@ -247,6 +248,13 @@ const MFCollection = (function () {
       return { n: n, of: C.wins, opened: opened };
     },
     beaten: (sky) => s.beaten[sky] || 0,
+    /* The first victory in the Arena against the strongest AI, with this people: embers, and a free lot of one of its lineages. Once. Returns { embers, sky }, or null. */
+    firstWin: function (sky, level) {
+      if (s.feted || level !== L.first.level || !CARD_DECKS[sky]) return null;
+      s.feted = true; s.embers += L.first.embers; s.free[sky] = (s.free[sky] || 0) + 1; save(); return { embers: L.first.embers, sky: sky };
+    },
+    /* Free lots by lineage of this people ; the people that has one waiting, or ''. */
+    freeLots: (sky) => s.free[sky] || 0, freeSky: () => SKIES.find((sky) => s.free[sky] && isOpen(sky)) || '',
     /* The player has no pantheon yet: the fortune teller lets them choose one, once, and gives its deck (docs/17 « Le premier deck »). Returns { key → copies }, or null. */
     firstDue: () => !kept && !s.skies.length,
     firstDeck: function (sky, rnd) {
@@ -271,9 +279,9 @@ const MFCollection = (function () {
     embers: () => s.embers, unseen: () => s.unseen,
     /* These cards have been shown. */
     seen: function (keys) { for (const k of keys) { const i = s.unseen.indexOf(k); if (i >= 0) s.unseen.splice(i, 1); } save(); },
-    /* Buys a lot: of one lineage already discovered (`ref`), or of any lineage of any open pantheon. Its cards join the collection at once. Returns their keys, or null. */
+    /* Buys a lot, or takes the one that is free: of one lineage already discovered (`ref`), or of any lineage of any open pantheon. Its cards join the collection at once. Returns their keys, or null. */
     draw: function (ref, rnd) {
-      const cost = ref ? L.chosen : L.any; rnd = rnd || Math.random;
+      const free = ref && s.free[BUILDING_DEFS[ref].faction] > 0 ? BUILDING_DEFS[ref].faction : '', cost = free ? 0 : ref ? L.chosen : L.any; rnd = rnd || Math.random;
       if (s.embers < cost || (ref && !discovered(ref))) return null;
       const refs = ref ? [ref] : SKIES.filter(isOpen).reduce((a, sky) => a.concat(lineages(sky)), []), odds = ref ? L.odds.chosen : L.odds.any, keys = []; if (!refs.length) return null;
       for (let i = 0; i < L.cards; i++) keys.push(refs[Math.floor(rnd() * refs.length)] + '.' + (pick(odds, rnd) + 1));
@@ -281,7 +289,7 @@ const MFCollection = (function () {
       if (ref && !real(ref + '.1')) keys[0] = ref + '.1';
       // A random lot may bring a boon or a bane of an open pantheon, as long as a deck can use one more copy of it.
       if (!ref) { const n = {}; for (let i = 0; i < keys.length; i++) { const l = swaysOut().filter((k) => real(k) + (n[k] || 0) < DECK_RULES.influence); if (l.length && rnd() * 100 >= 100 - L.influence) { const k = keys[i] = l[Math.floor(rnd() * l.length)]; n[k] = (n[k] || 0) + 1; } } }
-      s.embers -= cost; arrive(keys);
+      s.embers -= cost; if (free && !--s.free[free]) delete s.free[free]; arrive(keys);
       for (const k of keys) s.own[k] = real(k) + 1;
       s.unseen = s.unseen.concat(keys); save(); return keys;
     },

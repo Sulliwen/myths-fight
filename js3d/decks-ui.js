@@ -15,7 +15,7 @@ const MFDeckUI = (function () {
   let part = 0;   // first lesson on decks: how much of the screen is shown, from 1 (where the deck is) to 5 (the table) ; 0: all of it
   const partly = () => (part ? ' is-part at-' + part : '');
   const has = (topic) => MFProgress.told(topic);   // a part of these screens the player has been shown (js/progress.js) ; the others are left out
-  const toLots = (cls) => (has('lots') ? btn('deck-lots', '', tr('Cartomancienne'), cls) : '');
+  const toLots = (cls) => (has('lots') ? btn('deck-lots', '', tr('Cartomancienne'), cls || (MFCollection.freeSky() ? 'has-dot' : '')) : '');
   let shelf = 'creatures';   // of the collection: 'creatures' (towers included), 'lignees', 'pouvoirs', 'artefacts', 'influences'
   let picked = '', fresh = [];   // card chosen in the collection ; cards just obtained
   let laid = [], settled = false, stored = 0;   // cards of a lot on the fortune teller's table, '' once picked up ; all face up ; picked up during this visit
@@ -334,9 +334,9 @@ const MFDeckUI = (function () {
   }
   // Pays: the button says what it does, and its price. Short of embers: greyed, the price shows how many the player has, and a click makes her say it (so never aria-disabled, which the menu ignores). `shut`: why nothing can be bought here yet.
   function pay(kind, cost, label, shut) {
-    const had = MFCollection.embers(), short = had < cost;
+    const had = MFCollection.embers(), short = had < cost;   // cost 0: a gift
     if (shut) return `<button type="button" class="mfd-pay" data-act="lot-draw" data-id="${kind}" aria-disabled="true">${esc(shut)}</button>`;
-    return `<button type="button" class="mfd-pay${short ? ' is-poor' : ''}" data-act="lot-draw" data-id="${kind}" aria-label="${esc(label + ' : ' + fill(tr('{0} Braises'), num(cost)) + (short ? '. ' + fill(tr('Il manque {0} Braises'), num(cost - had)) : ''))}"><span>${esc(label)}</span><i class="mfd-price${short ? ' is-short' : ''}">${EMBER}${short ? `<b>${num(had)}</b> / ` : ''}${num(cost)}</i></button>`;
+    return `<button type="button" class="mfd-pay${short ? ' is-poor' : ''}" data-act="lot-draw" data-id="${kind}" aria-label="${esc(label + ' : ' + (cost ? fill(tr('{0} Braises'), num(cost)) : tr('Offert')) + (short ? '. ' + fill(tr('Il manque {0} Braises'), num(cost - had)) : ''))}"><span>${esc(label)}</span><i class="mfd-price${short ? ' is-short' : ''}">${cost ? `${EMBER}${short ? `<b>${num(had)}</b> / ` : ''}${num(cost)}` : esc(tr('Offert'))}</i></button>`;
   }
   // The odds of a lot, rank by rank under the name of each tier, next to its price.
   const TIERS = () => [tr('Mortel'), tr('Surnaturel'), tr('Mythologique')];
@@ -360,7 +360,7 @@ const MFDeckUI = (function () {
     const all = MFCollection.skies(), shut = MFCollection.closed(), ids = FACTION_MENU_IDS.filter((id) => all.indexOf(id) >= 0 || shut.indexOf(id) >= 0); if (shut.indexOf(ask) < 0) ask = '';
     const card = (id, i) => {
       const F = FACTIONS[id], refs = MFCollection.lineages(id), open = all.indexOf(id) >= 0;
-      const inner = open ? `<span class="mfm-card"><span class="mfm-pic">${img(ART + 'card-' + id + '.jpg')}</span><b>${esc(F.nom)}</b><small>${esc(fill(tr('{0} lignées sur {1}'), refs.filter((r) => !isTower(r) && (held ? held.known.indexOf(r) >= 0 : MFCollection.discovered(r))).length, F.lineages.length))}</small></span>`
+      const inner = open ? `<span class="mfm-card"><span class="mfm-pic">${img(ART + 'card-' + id + '.jpg')}</span><b>${esc(F.nom)}</b><small>${esc(MFCollection.freeLots(id) ? tr('Un lot offert') : fill(tr('{0} lignées sur {1}'), refs.filter((r) => !isTower(r) && (held ? held.known.indexOf(r) >= 0 : MFCollection.discovered(r))).length, F.lineages.length))}</small></span>`
         : `<span class="mfm-card is-back">${img(ART + 'card-dos.jpg')}<span class="mfm-label"><b>${esc(F.nom)}</b><small>${esc(fill(tr('{0} Braises'), num(LOTS.faction)))}<br>${esc(fill(tr('ou {0} / {1} victoires, IA {2}'), MFCollection.beaten(id), LOTS.conquest.wins, AI_LEVELS[LOTS.conquest.level].nom))}</small></span></span>`;
       return `<button type="button" class="${id === going ? 'is-going' : id === ask ? 'is-asked' : ''}" style="--i:${i}" data-act="lot-table" data-id="${id}" aria-pressed="${id === (going || ask)}">${id === going ? MFMenu.burst() : ''}${inner}</button>`;
     };
@@ -383,11 +383,11 @@ const MFDeckUI = (function () {
   const cue = (text) => `<p class="mfd-cue">${esc(text)}</p>`;
   /* The two lots. Going from one to the other is free: only the one on the table, lit, has a button that pays ; the other is one large button (`lot-kind`). */
   function requests() {
-    const locked = step === 'lineages' && !!want && known().indexOf(want) < 0, n = LOTS.cards;
-    const one = (kind, on, title, note, foot) => `<article class="mfd-ask${on ? ' is-on' : ''}"><h2>${esc(title)}${on ? '' : `<i class="mfd-price">${EMBER}${num(LOTS[kind])}</i>`}</h2><p>${esc(note)}</p>${odds(kind)}${on ? foot : `<button type="button" class="mfd-pay mfd-go" data-act="lot-kind" data-id="${kind}"${held ? ' aria-disabled="true"' : ''} aria-label="${esc(tr('Voir ce lot') + ' : ' + title)}">${esc(tr('Voir ce lot'))}</button>`}</article>`;
-    const named = step === 'skies' ? cue(tr('Choisissez un peuple')) : !want ? cue(tr('Choisissez une lignée')) : pay('chosen', LOTS.chosen, fill(tr('Tirer {0} cartes au hasard de cette lignée'), n), locked ? tr("Débloquez cette lignée contre l'IA ou un joueur") : '');
+    const locked = step === 'lineages' && !!want && known().indexOf(want) < 0, n = LOTS.cards, free = MFCollection.freeSky(), mine = step === 'lineages' && (held ? held.free : MFCollection.freeLots(sky()) > 0);   // mine: the lot on the table is free
+    const one = (kind, on, title, note, foot) => `<article class="mfd-ask${on ? ' is-on' : ''}"><h2>${esc(title)}${on ? '' : `<i class="mfd-price">${kind === 'chosen' && free ? esc(tr('Offert')) : EMBER + num(LOTS[kind])}</i>`}</h2><p>${esc(note)}</p>${odds(kind)}${on ? foot : `<button type="button" class="mfd-pay mfd-go" data-act="lot-kind" data-id="${kind}"${held ? ' aria-disabled="true"' : ''} aria-label="${esc(tr('Voir ce lot') + ' : ' + title)}">${esc(tr('Voir ce lot'))}</button>`}</article>`;
+    const named = step === 'skies' ? cue(tr('Choisissez un peuple')) : !want ? cue(tr('Choisissez une lignée')) : pay('chosen', mine ? 0 : LOTS.chosen, fill(tr('Tirer {0} cartes au hasard de cette lignée'), n), locked ? tr("Débloquez cette lignée contre l'IA ou un joueur") : '');
     return `<div class="mfd-asks">${one('any', !step, tr('Lot du hasard'), fill(tr('{0} cartes, de tous vos peuples. Plus de chances de hauts rangs.'), n) + (MFCollection.swaysLeft() ? ' ' + glue(fill(tr('Chaque carte a {0} % de chances d’être un Bienfait ou un Fléau.'), LOTS.influence)) : ''), held && !held.ref ? cue(tr('Choisissez un paquet')) : pay('any', LOTS.any, fill(tr('Tirer {0} cartes au hasard'), n)))}`
-      + `${one('chosen', !!step, tr('Lot par lignée'), locked ? tr('Une seule carte de cette lignée suffit. Un lot du hasard peut aussi la donner.') : fill(tr("{0} cartes d'une même lignée. Plus de chances de rangs Mortels."), n), named)}</div>`;
+      + `${one('chosen', !!step, tr('Lot par lignée'), locked ? tr('Une seule carte de cette lignée suffit. Un lot du hasard peut aussi la donner.') : fill(tr("{0} cartes d'une même lignée. Plus de chances de rangs Mortels."), n) + (free && !mine ? ' ' + fill(tr('Un lot offert vous attend ({0}).'), FACTIONS[free].nom) : ''), named)}</div>`;
   }
   /* --- The first deck (docs/17 « Le premier deck »). Once: a player who has no pantheon yet chooses one of her skies, all face up, and she gives 40 cards of it. They are the player's from that click on, seen or not. --- */
   let first = null;   // { sky: chosen, n: { key → copies } once given, shown: they lie on the table, turn: they are about to turn over }
@@ -572,7 +572,7 @@ const MFDeckUI = (function () {
   function unveiled(keys) { shelf = 'creatures'; fresh = keys; picked = keys[0] || ''; }
 
   /* Would this purchase lack embers? Then `lack` says how many. */
-  function short(id) { if (held || (id === 'faction' ? !ask : id === 'any' ? !!step : (!want || MFCollection.named().indexOf(want) < 0))) return false; lack = LOTS[id] - MFCollection.embers(); return lack > 0; }
+  function short(id) { if (held || (id === 'faction' ? !ask : id === 'any' ? !!step : (!want || MFCollection.named().indexOf(want) < 0))) return false; lack = (id === 'chosen' && MFCollection.freeLots(BUILDING_DEFS[want].faction) ? 0 : LOTS[id]) - MFCollection.embers(); return lack > 0; }
 
   /* --- Actions. Returns true when the screen must be redrawn. --- */
   function act(name, id, ui) {
@@ -649,8 +649,8 @@ const MFDeckUI = (function () {
     else if (name === 'lot-draw' && id === 'faction') { if (ask && MFCollection.openSky(ask)) lay('lineages'); return false; }   // the reward screen comes first (js/menu-ui.js), then its cards
     else if (name === 'lot-draw') {
       if (held || going || (id === 'chosen' ? !want || step !== 'lineages' : step)) return false;
-      const before = known(), keys = MFCollection.draw(id === 'chosen' ? want : null); if (!keys) return false;
-      sweep(); const lot = { keys: keys, known: before };
+      const before = known(), free = id === 'chosen' && MFCollection.freeLots(sky()) > 0, keys = MFCollection.draw(id === 'chosen' ? want : null); if (!keys) return false;
+      sweep(); const lot = { keys: keys, known: before, free: free };
       if (id === 'chosen') {
         lot.ref = want; held = lot; said = 0; Sound.deal(1, 0); toView();
         setTimeout(() => { if (held !== lot || ui.mode !== 'lots') return; held = null; reveal(keys); MFMenu.refresh(); }, calm() ? 300 : PICK_MS);
@@ -670,7 +670,7 @@ const MFDeckUI = (function () {
   const pointable = () => { const d = MFDecks.cur(); return (cardsOf(d.faction).find((k) => rankOf(k) && MFDecks.copies(d, k.key) && MFDecks.room(d, k.key) > 0) || { key: '' }).key; };
   const busy = () => giving() || !!held || !!going || laid.some(Boolean);
   /* From the end of a match: to the fortune teller, to spend the embers just won. */
-  function spoils() { enter(); }
+  function spoils() { enter(); const free = MFCollection.freeSky(); if (free && !laid.length && !later && MFDecks.sky(free)) lay('lineages'); }   // straight to the gift
   /* Back at her table from the collection: laid out afresh, on the same closed sky if one was asked for. What she was doing stopped when the player left. */
   function back() { enter(step === 'skies' ? ask : ''); }
   return { openSet: (v) => { kit = v; }, playedName: (key, F) => nameOf(cardsOf(F).find((c) => c.key === key), F), skies: skies, lineage: lineage, holding: () => !!held, resume: resume, won: unveiled, spoils: spoils, back: back, decks: decks, collection: collection, sortelle: sortelle, loot: loot, watch: watch, turns: turns, follow: follow, look: look, ways: ways, lost: lost, fullName: (key) => { const { c, sky } = cardOf(key); return fullName(c, sky); }, act: act, input: input, named: named, show: show, tab: () => tab, spot: () => spot, ripe: ready, pointable: pointable, busy: busy, reveal: (n) => { part = n; } };

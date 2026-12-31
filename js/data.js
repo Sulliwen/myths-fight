@@ -2334,6 +2334,7 @@ function cardPortraits(ref) { return CARD_PORTRAITS[ref] || (BUILDING_DEFS[ref].
  * carte du rang suivant, jusqu'au rang 6 ; loot : cartes piochées dans la Terre du vaincu (rangs 1 et 2), pour toute victoire, Sanctuaire intact, ou terres jamais atteintes. */
 const LOTS = { embers: 200, towers: 5, cards: 5, any: 100, chosen: 250, influence: 8, faction: 1100, odds: { any: [40, 25, 18, 10, 5, 2], chosen: [52, 33, 9, 3, 2, 1] }, burn: [5, 5, 10, 10, 20, 30], fuse: 3,
   win: 60, loss: 25, lossAfter: 360, ai: { debutant: 0.5, mortelle: 0.75, mythique: 1 }, loot: [1, 2, 3],
+  first: { level: 'mythique', embers: 200 },   // gift of the first victory against this level of the AI, once: these embers, and a lot by lineage of the people played (docs/17 « La première victoire contre la Divine »)
   conquest: { level: 'mythique', wins: 3 } };   // a closed pantheon opens for free once its people has been beaten that many times at that level of the AI (docs/17)
 /* Experience of the player (docs/22, js/profile.js). ai: a game against the AI, times LOTS.ai of its level ; duel: online ; after: seconds a lost game must last to count (a duel given up too) ; trial: once its power is won, or lost after `after` s ;
  * intro, power, piece, quest: earned once ; old: per win from before profiles existed ; level: from level 1 to 2, then more for each next one ; embers: given at each level. « à équilibrer » */

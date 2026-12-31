@@ -45,7 +45,8 @@ const EndUI = (function () {
   }
 
   /* --- What was won, one line each --- */
-  const embers = (won, x) => { const n = (won || 0) + (x && x.embers || 0); return n ? { icon: 'ember', title: tr('Braises'), note: x && x.embers ? fill(tr('dont {0} pour le nouveau niveau'), number(x.embers)) : '', value: '+' + number(n) } : null; };
+  /* gift: of a first victory (MFCollection.firstWin), already counted in `won` */
+  const embers = (won, x, gift, ai) => { const n = (won || 0) + (x && x.embers || 0); return n ? { icon: 'ember', title: tr('Braises'), note: [gift ? fill(tr("dont {0} pour avoir vaincu l'IA {1}"), number(gift.embers), ai.nom) : '', x && x.embers ? fill(tr('dont {0} pour le nouveau niveau'), number(x.embers)) : ''].filter(Boolean).join(MFI18N.comma()), value: '+' + number(n) } : null; };
   const unlocked = (g) => (!g ? null : g.mode === 'niveau' ? { icon: AI_LEVEL_ICONS[g.level], look: 'is-gold', title: fill(tr("L'IA {0} est débloquée !"), AI_LEVELS[g.level].nom) }
     : g.opened ? { icon: 'arena', look: 'is-gold', title: g.mode === 'editeur' ? tr('Éditeur de cartes gagné ! Il arrivera plus tard.') : tr('Bac à sable débloqué !') }
       : { icon: 'arena', title: fill(g.mode === 'editeur' ? tr('Éditeur de cartes : {0} sur {1} victoires') : tr('Bac à sable : {0} sur {1} victoires'), g.wins, g.goal), bar: { from: Math.max(0, g.wins - 1) / g.goal * 100, to: g.wins / g.goal * 100 } });
@@ -64,7 +65,8 @@ const EndUI = (function () {
       net && Duel.settling() ? { icon: 'time', status: true, title: settling(won) } : null,
       n ? { icon: 'toCards', look: 'is-gold', title: n > 1 ? fill(tr('Butin : {0} cartes du deck adverse'), n) : tr('Butin : 1 carte du deck adverse'), note: ['', tr('Votre Sanctuaire est intact.'), tr("L'ennemi n'a jamais atteint vos terres.")][c.tier || 0], backs: n } : null,
       c.conquest && c.conquest.opened ? { icon: 'gate', look: 'is-gold', title: fill(tr("Peuple débloqué : {0}. Vous l'avez vaincu {1} fois contre l'IA {2}."), name(foe.faction), c.conquest.of, level.nom) } : null,
-      w.progress && (w.progress.mode === 'niveau' || w.progress.opened) ? unlocked(w.progress) : null, quest(w), ProfileUI.gain(w.xp), embers(c.embers, w.xp), ...LineageUI.gained(w), w.progress && w.progress.mode !== 'niveau' && !w.progress.opened ? unlocked(w.progress) : null,
+      c.first ? { icon: 'toCards', look: 'is-gold', title: fill(tr("IA {0} vaincue : un lot par lignée offert !"), level.nom), note: fill(tr('{0} cartes d\'une lignée de votre choix ({1}), chez la Cartomancienne.'), LOTS.cards, name(c.first.sky)) } : null,
+      w.progress && (w.progress.mode === 'niveau' || w.progress.opened) ? unlocked(w.progress) : null, quest(w), ProfileUI.gain(w.xp), embers(c.embers, w.xp, c.first, level), ...LineageUI.gained(w), w.progress && w.progress.mode !== 'niveau' && !w.progress.opened ? unlocked(w.progress) : null,
       c.shut ? { icon: 'padlock', look: 'is-quiet', note: fill(tr('Aucune carte à piocher : vous n\'avez pas encore débloqué ce peuple ({0}).'), name(c.shut)) + ' ' + K().conquest(c.shut) } : null,
       c.weaned ? { icon: 'toCards', look: 'is-quiet', note: fill(tr("Aucune carte à piocher : l'IA {0} n'en laisse prendre que tant que vous n'avez débloqué qu'un peuple. Affrontez l'IA {1}."), level.nom, AI_LEVELS[AI_LEVEL_IDS[AI_LEVEL_IDS.indexOf(foe.aiLevel) + 1]].nom) } : null,
       idle(w) ? { icon: 'time', look: 'is-quiet', note: idle(w) } : null];

@@ -1484,6 +1484,7 @@ function recordWin() {
   const foe = world.players[opposite(player().side)], won = world.winner === player().side;
   if (!world.sandbox && !world.tutorial && !world.debugged) {   // docs/17 « Contre l'IA »
     world.spoils = MFCollection.duelOver(won, foe.aiLevel, world.t);
+    if (won) { world.spoils.first = MFCollection.firstWin(player().faction, foe.aiLevel); if (world.spoils.first) world.spoils.embers += world.spoils.first.embers; }   // once
     if (won) world.spoils.conquest = MFCollection.conquer(foe.faction, foe.aiLevel);   // may open its pantheon: this victory then has its loot
     if (won && !MFCollection.open(foe.faction)) world.spoils.shut = foe.faction;   // nothing can be taken from a people whose pantheon is closed
     else if (won && MFCollection.mine().length > (AI_LEVELS[foe.aiLevel].lootSkies || Infinity)) world.spoils.weaned = true;   // the easiest AI only helps a beginner (docs/17 « Butin »)
