@@ -422,10 +422,10 @@ const Feats3D = (function () {
     },
     biere(F, P) {
       for (const j of F.jars) {
-        const x = wx(j.x), z = wz(LANE_Y), red = j.fed >= FEATS.biere.dead, beer = red ? '#c22a1e' : j.fed ? '#d9803a' : '#e6b850', k = red ? P.cl(j.drink / FEATS.biere.drink) : 1;
+        const x = wx(j.x), z = wz(LANE_Y), red = j.fed >= F.dead, beer = red ? '#c22a1e' : j.fed ? '#d9803a' : '#e6b850', k = red ? P.cl(j.drink / FEATS.biere.drink) : 1;
         P.put('ball', '#b0683a', 1, 'lit', x, 0.75, z, 0.72, 0.8, 0.72); P.put('cyl', '#8a4a28', 1, 'lit', x, 1.45, z, 0.42, 0.4, 0.42); P.put('cyl', '#c98a5a', 1, 'lit', x, 1.68, z, 0.52, 0.1, 0.52); P.put('cyl', beer, 1, 'glow', x, 1.74, z, 0.4, 0.05, 0.4);
         P.disc(x, z, 1.2, beer, 0.5); P.ring(x, z, FEATS.biere.r * MAP.sx, 0.1, red ? '#ff5a44' : '#ffe08a', 0.75);
-        for (let i = 0; i < FEATS.biere.dead; i++) P.put('ico', i < j.fed ? '#ff4a34' : '#e9dcc0', 1, 'glow', x + (i - 1) * 0.55, 2.5, z, 0.17, 0.17, 0.17);
+        for (let i = 0; i < F.dead; i++) P.put('ico', i < j.fed ? '#ff4a34' : '#e9dcc0', 1, 'glow', x + (i - (F.dead - 1) / 2) * 0.55, 2.5, z, 0.17, 0.17, 0.17);
         if (red) { for (let i = 0; i < 7; i++) { const q = (P.T * 0.9 + i / 7) % 1; P.put('ball', '#e23a26', 1, 'glow', x + Math.sin(q * 7 + i) * 0.35, 1.8 + q * 5, z, 0.14 * (1 - q), 0.2 * (1 - q), 0.14 * (1 - q)); } P.lamp(x, 3, z + 1, '#ff4a34', 1 - k * 0.4, 8); }   // she drinks: it goes up to her
       }
     },

@@ -37,7 +37,7 @@ const TesterUI = (function () {
   /* --- The workshop: on the left what a tester is here for, « Rééquilibrage » and a word to the maker of the game ; on the right the progress they play with. --- */
   const MENUS = 'assets/ui/menus/', CARDS = 'assets/ui/cards/', pic = (src) => `<img src="${src}" alt="" draggable="false">`;
   const ART = { intro: MENUS + 'card-intro.jpg', ia: MENUS + 'card-duel.jpg', lecon: MENUS + 'card-decks.jpg', defi: CARDS + 'pouvoir-foudre.jpg', multi: MENUS + 'card-multi.jpg', sandbox: MENUS + 'card-sable.jpg', editeur: MENUS + 'card-art.jpg',
-    'quete-egide': MENUS + 'athena.jpg', 'quete-rame': MENUS + 'tiresias.jpg', 'quete-jugement': MENUS + 'aphrodite.jpg', 'quete-temple': MENUS + 'pretre.jpg', 'quete-porteur': CARDS + 'artefact-thot.jpg', 'quete-ecriture': CARDS + 'artefact-thot.jpg', 'quete-verites': 'assets/ui/verites/portrait.webp', 'quete-uppsala': MENUS + 'volva.jpg', 'quete-feux': MENUS + 'narada.jpg' };
+    'quete-egide': MENUS + 'athena.jpg', 'quete-rame': MENUS + 'tiresias.jpg', 'quete-jugement': MENUS + 'aphrodite.jpg', 'quete-temple': MENUS + 'pretre.jpg', 'quete-porteur': CARDS + 'artefact-thot.jpg', 'quete-ecriture': CARDS + 'artefact-thot.jpg', 'quete-verites': 'assets/ui/verites/portrait.webp', 'quete-brasserie': 'assets/ui/brasserie/portrait.webp', 'quete-uppsala': MENUS + 'volva.jpg', 'quete-feux': MENUS + 'narada.jpg' };
   const ICON = { ciel: 'sky', cartes: 'owned', niveaux: 'mastery', niveau: 'xp', braises: 'ember', quete: 'quest', ia: 'trial', dieu: 'divine' };   // by the first word of the choice: what is not here nor in ART still has one
   function art(id) {
     if (ART[id]) return pic(ART[id]); const [kind, ...rest] = id.split('-');

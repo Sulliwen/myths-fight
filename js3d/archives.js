@@ -19,6 +19,7 @@ const Archives = (() => {
     cartouche: [() => tr('Le bétail du roi Khoufou.'), () => tr('Relief de son règne, vers 2550 avant notre ère. Metropolitan Museum.')],
     service: [() => tr('Un mur de la chapelle de Ramsès Ier.'), () => tr('Abydos, vers 1295 avant notre ère. Metropolitan Museum.')],
     balance: [() => tr('La pesée du cœur, dans le Livre des morts de Hounefer.'), () => tr('Papyrus, vers 1275 avant notre ère. British Museum.')],
+    teinte: [() => tr('Une boulangerie et une brasserie en bois, avec leurs ouvriers.'), () => tr('Tombe de Méketrê, Thèbes, vers 1980 avant notre ère. Metropolitan Museum.')],
     ronde: [() => tr('Jupiter enfant, nourri par la chèvre Amalthée.'), () => tr('Gravure de Giulio Bonasone, XVIe siècle. Metropolitan Museum.')],
     tisser: [() => tr('Athéna porte l\'Égide bordée de serpents. Un dragon recrache Jason.'), () => tr('Coupe peinte par Douris, vers 480 avant notre ère. Musées du Vatican.')],
     meduse: [() => tr('Persée s\'approche de Méduse endormie et détourne les yeux.'), () => tr('Vase attribué à Polygnotos, vers 450 à 440 avant notre ère. Metropolitan Museum.')],

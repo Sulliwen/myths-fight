@@ -230,11 +230,11 @@ const FEAT_RULES = {
   },
   /* SEKHMET. Her anger grows without end. A jar of beer on the road only looks like blood once creatures have died beside it ; then she drinks it. */
   biere: {
-    start(world, F) { Object.assign(F, { rage: 0, jars: [], drunk: 0, wait: 0 }); },
+    start(world, F, again, help) { const K = FEATS.biere; Object.assign(F, { rage: 0, jars: [], drunk: 0, wait: 0, dead: again || help >= K.dye ? K.few : K.dead }); },   // dead: creatures it takes to redden a jar
     step(world, F, dt) {
       const K = FEATS.biere, god = world.players.right; F.wait = Math.max(0, F.wait - dt); F.rage += K.rise * dt;
       for (const j of F.jars.slice()) {
-        if (j.fed >= K.dead) { j.drink -= dt; if (j.drink > 0) continue; F.drunk++; F.rage = Math.max(0, F.rage - K.calm); featNews(F, 'drunk', { x: j.x }); } else if ((j.left -= dt) > 0) continue; else featNews(F, 'spilt', { x: j.x });
+        if (j.fed >= F.dead) { j.drink -= dt; if (j.drink > 0) continue; F.drunk++; F.rage = Math.max(0, F.rage - K.calm); featNews(F, 'drunk', { x: j.x }); } else if ((j.left -= dt) > 0) continue; else featNews(F, 'spilt', { x: j.x });
         F.jars.splice(F.jars.indexOf(j), 1);
       }
       god.fury = F.rage / 4; return F.drunk >= K.want ? 'won' : '';
@@ -246,7 +246,7 @@ const FEAT_RULES = {
       F.jars.push({ x: at, fed: 0, left: K.last, drink: K.drink }); F.wait = K.every; return FEAT_OK;
     },
     hurt(world, F, target, attacker) { return attacker && attacker.creatureId && attacker.side === 'right' ? 1 + F.rage / 100 : 1; },
-    died(world, F, u) { const K = FEATS.biere, j = F.jars.filter((q) => q.fed < K.dead && groundDist(u, q.x, LANE_Y) <= K.r)[0]; if (j) { j.fed++; if (j.fed >= K.dead) featNews(F, 'red', { x: j.x }); } },
+    died(world, F, u) { const K = FEATS.biere, j = F.jars.filter((q) => q.fed < F.dead && groundDist(u, q.x, LANE_Y) <= K.r)[0]; if (j) { j.fed++; if (j.fed >= F.dead) featNews(F, 'red', { x: j.x }); } },
   },
   /* ANUBIS. Before the fight the player swears three oaths out of six, words of the Book of the Dead, then has to live by them. */
   /* ERIS. Her golden apple bars the road, and swells with every blow struck near it (Aesop, « Heracles and Athena »); left in peace, it shrinks, but only while Eris has another fight to look at. Small enough, it can be carried to the player's Sanctuary: that wins.

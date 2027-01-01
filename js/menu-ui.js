@@ -13,7 +13,7 @@
  * ===================================================================== */
 /* The places where lessons are taught (docs/20): one module per place, all with the shape of Temple3D: page, painted, act, back, draw(on, dt), NAME. The name of a place is also the name of its page (ui.mode), and `place` in QUESTS. */
 const LessonPlaces = (function () {
-  const ALL = { temple: () => Temple3D, delphes: () => Delphes3D, pronaia: () => Athena3D, naimisha: () => Naimisha3D, uppsala: () => Uppsala3D, verites: () => VeritesUI };   // js3d/temple3d.js, js3d/delphes3d.js, js3d/athena3d.js, js3d/naimisha3d.js, js3d/uppsala3d.js, js3d/verites-ui.js
+  const ALL = { temple: () => Temple3D, delphes: () => Delphes3D, pronaia: () => Athena3D, naimisha: () => Naimisha3D, uppsala: () => Uppsala3D, verites: () => VeritesUI, brasserie: () => BrasserieUI };   // js3d/temple3d.js, js3d/delphes3d.js, js3d/athena3d.js, js3d/naimisha3d.js, js3d/uppsala3d.js, js3d/verites-ui.js, js3d/brasserie-ui.js
   let due = '', direct = ''; const ids = Object.keys(ALL), of = (id) => (ids.indexOf(id) >= 0 ? ALL[id]() : null);
   return { ids: ids, of: of, pages: () => ids.reduce((o, id) => { o[id] = [id, () => of(id).page()]; return o; }, {}), 
     /* The way in, from the journal. lesson: the one to do again, entered as soon as the place is ready ; none: its court. */

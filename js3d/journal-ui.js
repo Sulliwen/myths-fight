@@ -10,7 +10,7 @@ const JournalUI = (function () {
   const ADVISER = { khemet: () => tr('Thot'), asgard: () => tr('Loki'), svarga: () => tr('Narada') };
   const RIDDLE = {
     anubis: () => tr('« Regardez votre main avant de jurer. On ne promet bien que ce qui ne coûte pas. »'),
-    sekhmet: () => tr('« J\'ai versé sept mille jarres de bière sur la plaine, et je les ai teintes. Elle n\'aurait pas touché à de la bière blonde. »'),
+    sekhmet: () => tr('« Sept mille jarres de bière sur la plaine, et Rê les avait fait teindre. J\'ai tenu le compte. Elle n\'aurait pas touché à de la bière blonde. »'),
     osiris: () => tr('« Un sphinx ne cède pas à la force. Il écoute celui qui sait lire ce qui est écrit à ses pieds. »'),
     re: () => tr('« Ce qui pousse au hasard, porté par des mains sales : il l\'a vu mille fois. Regardez ce que vous offrez, et qui l\'apporte. »'),
     thor: () => tr('« Rien n\'entame le fer de Thor, sauf ce qu\'il lance lui-même. Il suffit de ne pas lâcher. »'),
@@ -34,10 +34,11 @@ const JournalUI = (function () {
       egide: [() => tr("L'Égide d'Athéna"), () => tr('L\'Égide est cachée à Delphes, en trois morceaux. Retrouvez-les dans le dos de Zeus, puis rejoignez Athéna dans son temple.'), () => tr('L\'Égide est complète, et vous savez la tenir. Allez voir Zeus.')],
       porteur: [() => tr('Le porteur d\'eau'), () => tr('Un prêtre y forme votre volontaire à porter l\'eau. Chaque leçon vous aide face à Hâpy.'), () => tr('Votre volontaire ne renverse plus rien, et il sait mesurer. Allez voir Hâpy.')],
       verites: [() => tr('La salle des Deux Vérités'), () => tr('Thot vous attend, assis sur la balance. Ce que vous y apprendrez vous aide face à Anubis.'), () => tr('Vous savez peser juste. Allez voir Anubis.')],
+      brasserie: [() => tr('La bière rouge'), () => tr('Une doyenne y teint la bière que Sekhmet prend pour du sang. Ce que vous y apprendrez vous aide face à elle.'), () => tr('Vous savez teindre la bière. Allez voir Sekhmet.')],
       ecriture: [() => tr('La Maison de Vie'), () => tr('Un prêtre y enseigne les hiéroglyphes. À chaque leçon, votre volontaire lit une stèle de plus face à Osiris.'), () => tr('Vous lisez les hiéroglyphes. Votre volontaire comprend toutes les stèles d\'Osiris.')],
       feux: [() => tr('Les trois feux'), () => tr('Un conteur vous attend dans la forêt de Naimisha. Chaque leçon vous aide face à Agni.'), () => tr('Vous savez allumer, tracer et nourrir un feu. Allez voir Agni.')],
       temple: [() => tr("Le temple d'Héliopolis"), () => tr('Un prêtre y enseigne comment on sert Rê. Chaque leçon vous aide contre lui.'), () => tr('Vous savez servir Rê. Vos quatre leçons vous aident contre lui.')] };
-  const SCHOOL = { pronaia: ['athena', () => tr('Rejoindre Athéna')], temple: ['pretre', () => tr('Entrer au temple')], delphes: ['athena', () => tr('Aller à Delphes')], naimisha: ['conteur', () => tr('Aller dans la forêt')], verites: ['../verites/portrait.webp', () => tr('Entrer dans la salle')], uppsala: ['volva', () => tr('Aller à Uppsala')] };
+  const SCHOOL = { pronaia: ['athena', () => tr('Rejoindre Athéna')], temple: ['pretre', () => tr('Entrer au temple')], delphes: ['athena', () => tr('Aller à Delphes')], naimisha: ['conteur', () => tr('Aller dans la forêt')], verites: ['../verites/portrait.webp', () => tr('Entrer dans la salle')], brasserie: ['../brasserie/portrait.webp', () => tr('Entrer dans la brasserie')], uppsala: ['volva', () => tr('Aller à Uppsala')] };
   /* What is done in the two parts of « L'Égide d'Athéna »: their own sheets are the words of Athena, and only make sense once over. */
   const AEGIS = { ronde: () => tr('Retrouvez les trois morceaux du bouclier, dans le dos de Zeus.'), tisser: () => tr('Tressez les franges du bouclier.'), reflet: () => tr('Clouez la peau du bouclier, en rythme.'), meduse: () => tr('Rapportez la tête de Méduse, sans croiser son regard.') };
   const placeOf = (id) => (id === 'egide' && Athena3D.risen() ? 'pronaia' : QUESTS[id].place);   // the Aegis: at Delphi, then in the temple of Athena
