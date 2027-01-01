@@ -74,7 +74,7 @@ const HUD3D = (function () {
     html: () => {
       const side = (s) => {
         const f = world.players[s].faction;
-        return `<div class="mfh-camp is-${s}${world.war ? ' is-hue' + WarUI.hueOf(world.war.map.roads[world.road][s === 'left' ? 0 : 1]) : ''}" data-b="${s}"${MFUI.watch ? ` data-act="view" data-id="${s}"` : ''}>${MFFaces.img(faceOf(s)) || `<img src="${SCREENS}sanctuaries/${f}.png" alt="" draggable="false">`}<div><p><b>${esc(FACTIONS[f].nom)}</b><strong data-b="${s}Hp"></strong></p><i class="mfh-bar"><i></i></i><p class="mfh-small"><span data-b="${s}Inc"></span><span data-b="${s}Who"></span></p></div></div>`;
+        return `<div class="mfh-camp is-${s}${world.war ? ' is-hue' + WarUI.hueOf(world.war.map.roads[world.road][s === 'left' ? 0 : 1]) : ''}" data-b="${s}"${MFUI.watch ? ` data-act="view" data-id="${s}"` : ''}>${MFFaces.img(faceOf(s)) || `<img src="${artFile(`${SCREENS}sanctuaries/${f}.png`)}" alt="" draggable="false">`}<div><p><b>${esc(FACTIONS[f].nom)}</b><strong data-b="${s}Hp"></strong></p><i class="mfh-bar"><i></i></i><p class="mfh-small"><span data-b="${s}Inc"></span><span data-b="${s}Who"></span></p></div></div>`;
       };
       return side('left') + `<div class="mfh-front"><span>${paintIcon('front')}${esc(tr('Ligne de front'))}</span><i data-b="front"><i></i><i></i></i></div>` + side('right');
     },
@@ -177,7 +177,7 @@ const HUD3D = (function () {
       return order.map((id, i) => {
         const def = BUILDING_DEFS[id], d = i - (order.length - 1) / 2, look = CardFace.cssOf({ kind: def.type === 'tower' ? 'tour' : 'lignee', ref: id });
         // as a card, the creature it gives ; in the panel, the building
-        const pic = style() === 'cartes' ? CardFace.portrait(id, 1) : `${SCREENS}build-icons/${id}.png`;
+        const pic = style() === 'cartes' ? CardFace.portrait(id, 1) : artFile(`${SCREENS}build-icons/${id}.png`);
         const note = def.type === 'recruit' ? CREATURES[def.creatureId].nom.mortel + ', ' + num(def.interval, 1) + ' s' : tr('Tour de défense');
         return `<button type="button" class="mfh-slot ${look}" data-act="build" data-id="${id}" data-b="${id}" style="--d:${d};--dd:${d * d};--step:${order.length > 7 ? 112 : 126}" aria-label="${esc(def.nom + ', ' + priceOf(id) + ' ' + tr('or') + ', ' + (i + 1))}"><span class="mfh-price">${COIN}<b>${priceOf(id)}</b></span><kbd>${i + 1}</kbd><img src="${pic}" alt="" draggable="false"><b class="mfh-name">${esc(def.nom)}</b><small>${esc(note)}</small></button>`;
       }).join('');
@@ -319,7 +319,7 @@ const HUD3D = (function () {
   const SWAY = '<p class="mfh-note" data-b="sway" hidden></p>';
   const birthBar = () => `<div class="mfh-birth" data-b="birth">${paintIcon('birth')}<p><b data-b="birthIn"></b><span data-b="birthEvery"></span></p><i></i></div>`;
   const ownerOfAlly = (e) => (world.war && e.type && e.side === player().side && !MFUI.watch ? esc(WarUI.campName(e.seat)) : null);   // allies build on the same road: whose is it?
-  const picture = (e) => (e.kind === 'sanctuaire' ? `${SCREENS}sanctuaries/${e.faction}.png` : '');   // a building shows its card
+  const picture = (e) => (e.kind === 'sanctuaire' ? artFile(`${SCREENS}sanctuaries/${e.faction}.png`) : '');   // a building shows its card
   function heading(title, lines, pic) {
     return `<header>${pic ? `<img src="${pic}" alt="" draggable="false">` : ''}<div><h2>${esc(title)}</h2>${lines.map((l, i) => (l == null ? '' : `<p${i ? ' class="mfh-small"' : ''}>${l}</p>`)).join('')}</div></header>`;
   }

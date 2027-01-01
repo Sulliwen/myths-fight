@@ -92,7 +92,7 @@ const Duel = (function () {
   /* Why this deck cannot be staked, or ''. Not only must it be whole: the loser gives up as many as three cards, and must still have enough of them for a deck. */
   function stakeBar(sky) {
     if (room && room.war) return ' ';   // no stake with more than two players (docs/06 §2bis)
-    if (MFAccount.draft()) return tr("Progression d'essai : ses cartes ne peuvent pas être mises en jeu.");   // unlocked, not won (docs/21 « Testeurs »)
+    if (MFAccount.draft()) return tr("Progression d'essai : ses cartes ne peuvent pas être mises en jeu.");   // unlocked, not won (docs/21 « Contributeurs »)
     if (MFCollection.firstDue()) return tr('Deck prêté : il ne peut pas être mis en jeu.');
     const foe = room && room.peer && room.peer.faction; if (FACTIONS[foe] && !MFCollection.open(foe)) return MFMenu.fill(tr("Pour miser, il faut avoir débloqué le peuple de l'adversaire : {0}."), FACTIONS[foe].nom);   // its cards could not be taken
     const l = MFDecks.lines(sky); if (!l || !MFCollection.holds(l)) return tr('Deck incomplet : il ne peut pas être mis en jeu.');
@@ -301,7 +301,7 @@ const Duel = (function () {
   if (URL_) GAME_MODES.find((m) => m.id === 'multi').available = true;
 
   return {
-    http: () => (local ? location.origin : SERVER.replace(/^ws/, 'http')),   // the same server keeps the accounts (js/accounts.js)
+    http: () => (MFEssai.on() ? '' : local ? location.origin : SERVER.replace(/^ws/, 'http')),   // the same server keeps the accounts (js/accounts.js)
     on, send, advance, sync, host, join, resume, invited, leave, again, toRoom,
     /* The other computer has not finished loading, or has not started the clock: the match is not shown yet. */
     waiting: () => !!match && !match.live && !match.turn && !match.turns.length, behind: behind,

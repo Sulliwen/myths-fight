@@ -9,7 +9,7 @@ const MFAccount = (function () {
   const KEY = 'mythfight_account', PARTS = { progress: 'mythfight_progress', collection: 'mythfight_collection', decks: 'mythfight_decks', quests: 'mythfight_quests', stakes: 'mythfight_stakes', profile: 'mythfight_profile', mutes: 'mythfight_mutes' };
   const ASKED = 2;   // acc.tester, as in server/testers.mjs: 0 no, 1 tester, 2 asked, 3 refused
   const EVERY = 10000, PATIENCE = 12000, ROUNDS = 600000;   // ms between two looks at the progress ; ms before giving up on an answer ; rounds of PBKDF2
-  let server = '', acc = read();   // { name, token ('' : signed out by the server), face, faced: the icon of the player and when it changed (js/faces.js), admin, tester (0 no, 1 yes, 2 has asked, 3 was refused), draft: the progress of this browser is the one a tester tries things on (docs/21 « Testeurs »), rev, sum: what the server has, tries: sums sent without an answer, stamp: changes when the progress is replaced }
+  let server = '', acc = read();   // { name, token ('' : signed out by the server), face, faced: the icon of the player and when it changed (js/faces.js), admin, tester (0 no, 1 yes, 2 has asked, 3 was refused), draft: the progress of this browser is the one a tester tries things on (docs/21 « Contributeurs »), rev, sum: what the server has, tries: sums sent without an answer, stamp: changes when the progress is replaced }
   let two = null, busy = false, ask = true, offline = false, idle = () => true, heard = () => {}, todo = null;   // todo: { asks: requests, words: messages, last: number of the last one } waiting for the administrators ; two: the other progress, while the player chooses ; ask: see if another device has saved
 
   function read() { try { const a = JSON.parse(localStorage.getItem(KEY)); return a && a.name ? a : null; } catch (e) { return null; } }
@@ -91,6 +91,7 @@ const MFAccount = (function () {
       if (!r.no && !!r.admin !== !!acc.admin) { acc.admin = !!r.admin; keep(); heard('new'); }
       if (!r.no && (r.tester || 0) !== (acc.tester || 0)) { acc.tester = r.tester || 0; keep(); heard(mayTest() ? 'tester' : 'new'); }
       if (r.todo) { const more = JSON.stringify(todo) !== JSON.stringify(r.todo); todo = r.todo; if (more) heard('todo'); }
+      if (!r.no && !!r.council !== !!acc.council) { acc.council = !!r.council; keep(); heard('new'); }
       if (!r.no && !!r.rare !== !!acc.rare) { acc.rare = !!r.rare; keep(); }
       if (!r.no && Number.isInteger(r.faced)) { acc.face = r.face || ''; acc.faced = r.faced; keep(); heard('new'); }   // chosen on another device
       if (r.no === 'auth') { acc.token = ''; keep(); heard('auth'); }
@@ -101,7 +102,7 @@ const MFAccount = (function () {
         else if (moved(r) && (moved(r).all || moved(r).rev <= acc.rev)) { if (idle()) { if (moved(r).all) take(r); else merge(r); heard(word(r)); again = true; } }
         else { two = r; heard('two'); }
       }
-      else if (!r.no && mine) { acc.rev = r.rev; acc.sum = sum(now); acc.tries = []; ask = ask && !!acc.admin; keep(); }   // an administrator still wants to know what waits for them (`todo`)
+      else if (!r.no && mine) { acc.rev = r.rev; acc.sum = sum(now); acc.tries = []; ask = ask && mayTest(); keep(); }   // administrators and contributors still want to know what waits for them (`todo`)
       else if (!r.no && !r.save) ask = false;
       else if (!r.no && idle() && !dirty(collect())) { take(r); if (r.save === '{}') heard('reset'); else if (moved(r)) { heard(word(r)); again = true; } }   // played elsewhere since: here it is
     }
@@ -116,7 +117,7 @@ const MFAccount = (function () {
     /* opts: server ; idle(): no game is under way, the progress can be replaced ; heard(what): 'auth', 'two', 'new', 'reset', 'given', 'gift', 'tester', 'real', 'todo' or 'status'. */
     init: function (opts) {
       server = opts.server; idle = opts.idle; heard = opts.heard; if (!server) return;
-      base = collect(); sync(); let n = 0; setInterval(() => { if (++n % 6 === 0 && !document.hidden && acc && (acc.admin || acc.tester === ASKED)) ask = true; sync(); }, EVERY);   // once a minute, those who wait for something: an answer to their request, or the requests themselves
+      base = collect(); sync(); let n = 0; setInterval(() => { if (++n % 6 === 0 && !document.hidden && acc && (mayTest() || acc.tester === ASKED)) ask = true; sync(); }, EVERY);   // once a minute, those who wait for something: an answer to their request, or the requests themselves
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) { ask = true; sync(); return; }
         const now = acc && acc.token && !two && !busy ? collect() : ''; if (!now || !dirty(now)) return;   // the page may be closing: sent without waiting. The next sync() finds out how it ended
@@ -152,6 +153,8 @@ const MFAccount = (function () {
     },
     /* Administration (docs/21): the server checks the right again at each request. */
     admin: () => !!(acc && acc.token && acc.admin),
+    /* What waits for a contributor or the council (docs/28): { news: answers not read, works: to be judged, seats: requests }. */
+    waits: () => (mayTest() ? todo : null), council: () => !!(acc && acc.token && (acc.admin || (acc.council && acc.tester === 1))),
     todo: () => (acc && acc.token && acc.admin ? todo : null), done: (n) => { todo = Object.assign({ asks: 0, words: 0, last: 0 }, todo, n); heard('todo'); },   // the page of the administrators knows better: done(what is left)
     /* Testers (docs/21): the tools of the game for whoever tries it, and the draft, a second progress to try them on. */
     tests: mayTest, tester: () => (acc && acc.token ? acc.tester || 0 : 0), draft: () => !!(acc && acc.draft), useDraft: change,

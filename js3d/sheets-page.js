@@ -22,7 +22,7 @@
   /* --- Creatures --- */
   const bodyOf = (id, r) => (r === 2 && SHEET_NOTES[id].tiers[0].second ? 2 : cardPortraits(id)[r - 1]), upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);   // some cards show the same portrait at ranks 1 and 2, when the model changes
   function body(id, r, name) {
-    const src = (pose) => `assets/ui/sheets/${id}-${bodyOf(id, r)}-${pose}.webp`;
+    const src = (pose) => artFile(`assets/ui/sheets/${id}-${bodyOf(id, r)}-${pose}.webp`);
     return `<div class="mfs-pic"><img src="${src('idle')}" alt="${esc(name)}" loading="lazy" decoding="async"><img class="is-attack" src="${src('attack')}" alt="" loading="lazy" decoding="async"></div>`;
   }
   function tier(L, i) {

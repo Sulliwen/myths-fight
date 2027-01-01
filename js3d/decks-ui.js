@@ -22,7 +22,7 @@ const MFDeckUI = (function () {
 
   const esc = (s) => MFMenu.esc(s), fill = (s, ...v) => MFMenu.fill(s, ...v);
   const img = (src, cls) => `<img${cls ? ` class="${cls}"` : ''} src="${src}" alt="" draggable="false" decoding="sync">`;
-  const icon = (ref) => `assets/ui/build-icons/${ref}.png`;
+  const icon = (ref) => artFile(`assets/ui/build-icons/${ref}.png`);
   const portrait = CardFace.portrait;
   // Short name of a lineage, for tabs and table.
   const isTower = (ref) => BUILDING_DEFS[ref].type === 'tower';

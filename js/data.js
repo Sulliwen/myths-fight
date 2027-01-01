@@ -206,7 +206,7 @@ const MFSettings = (function () {
                                 // « toutes les cartes dans les decks »). Défaut = ACTIVÉ en local, DÉSACTIVÉ en prod.
     debugTools: false,          // bouton Debug en partie : montre MAX et « sortir maintenant » (docs/07). Coupé au début de chaque partie.
     debugSpells: false,         // GOD‑MODE (sorts illimités/niveau max + or illimité) — activé via le bouton MAX en jeu
-                                // (testeurs et administrateurs, docs/21). Coupé au début de chaque partie.
+                                // (contributeurs et administrateurs, docs/21). Coupé au début de chaque partie.
     menuTheme: 1,           // thème musical du menu : 1 (défaut, liste de quatre pistes), 2 (second seul) ou 3 (réarrangement orchestral du 1) — voir MENU_THEMES
     fogOfWar: false,        // brouillard de guerre, choisi avant la partie (docs/01, rendu 3D) ; lu une fois, au lancement
     allCards: false,        // test : toutes les cartes sont possédées dans l'éditeur de deck (docs/17), option visible en mode debug
@@ -227,7 +227,7 @@ const MFSettings = (function () {
   let s = Object.assign({}, defaults);
   try { const raw = localStorage.getItem(KEY); if (raw) s = Object.assign(s, JSON.parse(raw)); } catch (e) {}
   function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
-  /* The tools of the testers (docs/21 « Testeurs ») answer « off » for everybody else, whatever this browser remembers. allCards: on a draft only, or it would make a real progress of cards nobody won.
+  /* The tools of the testers (docs/21 « Contributeurs ») answer « off » for everybody else, whatever this browser remembers. allCards: on a draft only, or it would make a real progress of cards nobody won.
    * js/accounts.js is not loaded everywhere (2D, galleries): what it keeps is read there. No localStorage at all: a test. */
   const TOOLS = ['debugMode', 'debugTools', 'debugSpells', 'allCards'];
   function allowed(k) {
@@ -1489,6 +1489,7 @@ function buildRankComp(rankCompKeys) {
 }
 
 /* Dérivation : construit les maps plates CREATURES / BUILDING_DEFS + l'ordre de build par faction. */
+if (typeof MFEssai !== 'undefined') MFEssai.join(FACTIONS);   // a contribution being tried (docs/28)
 const CREATURES = {};
 const BUILDING_DEFS = {};
 const FACTION_IDS = Object.keys(FACTIONS);
@@ -2490,6 +2491,8 @@ function powerIcon(power) {
   return 'bolt';
 }
 /* Painted card of a power: 3D HUD, cards of a match, decks (docs/07 « HUD »). The glyphs above stay for the 2D. */
+/* Where a picture of the game is: elsewhere for a contribution being tried (js/essai.js). */
+function artFile(path) { return typeof MFEssai !== 'undefined' ? MFEssai.art(path) : path; }
 function powerArt(power) { return 'assets/ui/cards/pouvoir-' + power.id + '.jpg'; }
 /* Icônes de CAPACITÉS de créature (docs/14) par identifiant visuel. Comme POWER_ICONS, le mapping
  * capacité→icon est dérivé du `behavior` puis de l'`id` (data-driven) ; repli sûr sur 'ability'
@@ -4171,3 +4174,6 @@ const Sound = (function () {
     },
   };
 })();
+
+/* A contribution being tried (docs/28, js/essai.js). */
+if (typeof MFEssai !== 'undefined') MFEssai.rest({ FACTIONS, CREATURES, CARD_DECKS, CARD_PORTRAITS, TRIALS, COMBAT_SFX, STRIKE_SFX, rankCards });

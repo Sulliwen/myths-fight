@@ -156,3 +156,5 @@ const SHEET_NOTES = {
     { look: "Un être d’or solaire, transparent aux bords, qui semble tenir l’horizon entre ses mains. Vina à sept cordes lumineuses. L’écharpe forme un grand anneau autour de lui, où passent le soleil et la lune. Visage serein, yeux clos.", source: "Le Gandharva céleste, qui mesure l’espace (Rig-Veda X, 139)." },
   ] },
 };
+
+if (typeof MFEssai !== 'undefined') MFEssai.notes(SHEET_NOTES);   // a contribution being tried (docs/28)

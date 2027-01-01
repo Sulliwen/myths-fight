@@ -81,7 +81,7 @@ const MFProgress = (function () {
     lessonSeen: function () { s.decks = 2; save(); },
     lessonOver: openArena,   // finished, skipped or cut short, and the player has a deck of their own (js3d/deck-lesson.js)
     /* Parts of the deck screens (TOPICS): already presented ? ; presented now, all of them without a name. */
-    TOPICS: TOPICS, told: (id) => s.told.indexOf(id) >= 0 || (TOPICS.indexOf(id) >= 0 && typeof MFSettings !== 'undefined' && !!MFSettings.get('allCards')),
+    TOPICS: TOPICS, told: (id) => (typeof MFEssai !== 'undefined' && MFEssai.on()) || s.told.indexOf(id) >= 0 || (TOPICS.indexOf(id) >= 0 && typeof MFSettings !== 'undefined' && !!MFSettings.get('allCards')),
     tell: function (id) { const l = (id ? [id] : TOPICS).filter((k) => s.told.indexOf(k) < 0); if (l.length) { s.told = s.told.concat(l); save(); } },
     /* A game of the Arena is over, won or lost. */
     arenaPlayed: function () { if (!s.arena) return; openTrials(); if (!s.multi) { s.multi = true; s.opened.push('multi'); save(); } },

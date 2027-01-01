@@ -130,7 +130,7 @@ function startSandbox(leftFaction, rightFaction) {
   newGame(leftFaction, MFUI.difficulty, { sandbox: true, rightFaction: rightFaction });
   MFUI.mode = 'play';
 }
-// « Rééquilibrage » (js/workshop.js, js3d/workshop-ui.js, docs/06 §1quater) : un bac à sable où tout se place et se règle. Testeurs et administrateurs seulement.
+// « Rééquilibrage » (js/workshop.js, js3d/workshop-ui.js, docs/06 §1quater) : un bac à sable où tout se place et se règle. Contributeurs et administrateurs seulement.
 function startWorkshop() {
   if (!WorkshopUI.allowed()) return;
   const again = !!world.workshop; MFUI.controlledSide = 'left';
@@ -250,7 +250,7 @@ function backOrCancel() {
   if (MFUI.mode === 'play') { MFUI.mode = 'pause'; return true; }
   if (MFUI.mode === 'pause') { MFUI.mode = 'play'; return true; }
   if (MFUI.mode === 'faction') { MFUI.mode = 'menu'; return true; }
-  if (MFUI.mode === 'compte' || MFUI.mode === 'profil' || MFUI.mode === 'empyree' || MFUI.mode === 'amis' || MFUI.mode === 'admin' || MFUI.mode === 'testeur') { MFMenu.back(); return true; }
+  if (MFUI.mode === 'compte' || MFUI.mode === 'profil' || MFUI.mode === 'empyree' || MFUI.mode === 'amis' || MFUI.mode === 'admin' || MFUI.mode === 'testeur' || MFUI.mode === 'forge' || MFUI.mode === 'conseil') { MFMenu.back(); return true; }
   if (MFUI.mode === 'multi') { Duel.leave(); MFUI.mode = 'menu'; return true; }
   if (['sandbox', 'decks', 'defis', 'journal', 'lots', 'collection', 'lignee', 'jugement'].indexOf(MFUI.mode) >= 0) { MFMenu.back(); return true; }   // same way back as the button
   if (LessonPlaces.of(MFUI.mode)) { LessonPlaces.back(MFUI.mode); return true; }
@@ -1200,7 +1200,7 @@ const roleName = (role) => ({ tank: tr('Tank'), melee: tr('Mêlée'), ranged: tr
 const buildIcons = {};
 function buildIcon(id) {
   let im = buildIcons[id];
-  if (!im) { im = new Image(); im.src = 'assets/ui/build-icons/' + id + '.png'; buildIcons[id] = im; }
+  if (!im) { im = new Image(); im.src = artFile('assets/ui/build-icons/' + id + '.png'); buildIcons[id] = im; }
   return im;
 }
 
@@ -1467,7 +1467,9 @@ MFMenu.init({ ui: MFUI, start: startGame, game: { world: () => world, player: pl
 AccountUI.init(); FriendsUI.init(); TalksUI.init(); HUD3D.init(); Tutorial.init(); Trials3D.init(); Oar3D.init(); Pails3D.init(); Feats3D.init(); DeckLesson.init(); MFPanels.init();
 const TRY = (/[?&]essai=(\w+)/.exec(location.search) || [])[1];   // ?essai=asgard : straight into a duel with a pantheon still locked in the menu (docs/06)
 const DEMO = window.PowerDemo;   // ?pouvoir=asgard.thorfall : one divine power, over and over, for the 3D gallery
-if (DEMO) DEMO.launch(); else if (Duel.resume() || Duel.invited() || (MFResume.asked() && MFResume.waiting() && resumeGame())) {} else if (FACTIONS[TRY]) startGame(TRY, 'debutant', TRY === 'olympe' ? 'khemet' : 'olympe'); else MFIntro.launch();   // opening film, over the menu
+const BACK = /[?&](forge|conseil)=([0-9a-f]{32})\b/.exec(location.search);   // back from the trial of a contribution (js/essai.js)
+if (MFEssai.on()) {} else if (BACK && (BACK[1] === 'forge' ? MFAccount.tests() : MFAccount.council())) { history.replaceState(null, '', location.pathname); MFUI.mode = BACK[1]; (BACK[1] === 'forge' ? ForgeUI : CouncilUI).open('testeur', BACK[2]); }
+else if (DEMO) DEMO.launch(); else if (Duel.resume() || Duel.invited() || (MFResume.asked() && MFResume.waiting() && resumeGame())) {} else if (FACTIONS[TRY]) startGame(TRY, 'debutant', TRY === 'olympe' ? 'khemet' : 'olympe'); else MFIntro.launch();   // opening film, over the menu
 // Une victoire peut ouvrir un mode de jeu (js/progress.js) ; l'écran de fin lit world.progress.
 function recordWin() {
   if (!world.sandbox && !world.tutorial && !world.debugged) {   // won or lost (docs/06 « Déblocage des modes »)
@@ -1539,7 +1541,7 @@ function draw(now) {
   // Bruits de combat : panoramique/atténuation selon le centre de la vue (x sim) et la demi-largeur visible.
   if (Sound.listen && typeof MAP !== 'undefined' && typeof panX !== 'undefined' && typeof _visW !== 'undefined') Sound.listen(MAP.cx + panX / MAP.sx, _visW / MAP.sx / 2);
   // Éditeur d'équilibrage (Tweakpane) : visible UNIQUEMENT en partie de Bac à sable (idempotent).
-  if (window.MFDebugStats && !DEMO) MFDebugStats.setEnabled(MFSettings.get('debugMode') && world.sandbox && !world.workshop && !world.tryout && (MFUI.mode === 'play' || MFUI.mode === 'pause'));
+  if (window.MFDebugStats && !DEMO) MFDebugStats.setEnabled(MFSettings.get('debugMode') && world.sandbox && !world.workshop && !world.tryout && !MFEssai.on() && (MFUI.mode === 'play' || MFUI.mode === 'pause'));
   const sp = (MFUI.mode === 'play' && !DEMO) ? (MFSettings.get('gameSpeed') || 1) : 1;
   const still = MFUI.mode === 'play' && modelsReady() && (Trials3D.waits() || !Tutorial.tick(world, dt) || WorkshopUI.frozen());   // introduction : le temps s'arrête quand Athéna parle
   const net = Duel.on(), sdt = net ? Duel.advance(lap) : still ? 0 : dt * sp;   // tempo de la simulation (et des animations) à la vitesse choisie ; en ligne, celui du serveur, même derrière le menu Pause
@@ -1580,7 +1582,7 @@ function draw(now) {
   syncPull();
   syncAbilityAim();      // Trait d'Atalante : arc BANDÉ figé sur le tireur source pendant la visée (flag client, purement visuel)
 
-  if (MFUI.mode !== 'play' && MFUI.mode !== 'pause' && MFUI.mode !== 'over') { HUD3D.sync(); Tutorial.sync(); Trials3D.sync(); Oar3D.sync(); MFMenu.sync(); DeckLesson.sync(dt); TesterUI.sync(); if (!MFMenu.asking()) LessonPlaces.draw(MFUI.mode, lap); return; }   // these menus are opaque: no scene to draw behind them
+  if (MFUI.mode !== 'play' && MFUI.mode !== 'pause' && MFUI.mode !== 'over') { HUD3D.sync(); Tutorial.sync(); Trials3D.sync(); Oar3D.sync(); MFMenu.sync(); DeckLesson.sync(dt); TesterUI.sync(); ForgeUI.sync(now); if (!MFMenu.asking()) LessonPlaces.draw(MFUI.mode, lap); return; }   // these menus are opaque: no scene to draw behind them
 
   LessonPlaces.draw('');
   MFReport.stage(2); if (War3D.on()) War3D.sync(gt, sdt, dt); else { War3D.drift(dt); syncScene(world, gt, sdt); } Oar3D.scene(gt); Pails3D.scene();

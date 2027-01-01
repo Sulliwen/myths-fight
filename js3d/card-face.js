@@ -34,7 +34,7 @@ const CardFace = (function () {
     return r < 3 && isTowerCard(card) ? 'tour' : r === 5 || r === 6 ? 'mythologique' : tierOfRank(r);
   }
   const wallOf = (card) => (hasRank(card) ? BUILDING_DEFS[card.ref].faction : KINDS[kindOf(card)].wall), cssOfSky = (sky) => 'of-' + sky;
-  const portrait = (ref, rank) => `assets/ui/cards/${ref}-${cardPortraits(ref)[rank - 1]}.webp`;
+  const portrait = (ref, rank) => artFile(`assets/ui/cards/${ref}-${cardPortraits(ref)[rank - 1]}.webp`);
 
   /* --- Drawing --- */
   function box(g, x, y, w, h, r) { g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }

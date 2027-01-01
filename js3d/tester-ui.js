@@ -1,13 +1,13 @@
 /* =====================================================================
  * Myths Fight 3D — tester-ui.js
- * Testers (docs/21 « Testeurs »): the page where a player asks to be one, then their workshop, « Atelier du testeur »: which progress they play with, how far it is (js/stages.js), what it has (js/unlocks.js).
+ * Testers (docs/21 « Contributeurs »): the page where a player asks to be one, then their workshop, « Atelier du contributeur »: which progress they play with, how far it is (js/stages.js), what it has (js/unlocks.js).
  * All of it only changes the draft, a second progress apart from the real one (js/accounts.js). And the window in which they write to the administrators, from the menus, the pause or « Rééquilibrage ».
  * Shown by js/menu-ui.js (screen 'testeur'), which sends here the actions 'tst-…'.
  * ===================================================================== */
 const TesterUI = (function () {
   /* The sign of the testers: the anvil of Hephaestus, on a piece of gold. Alone, or with the word. Seen by the player, their friends and the ranking (docs/21). */
   const ANVIL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6.5H8V6H22V9C18.5 9 16 10.4 15.4 12.6C15.6 14.4 16.8 15.4 18.5 15.8V18.5H6.5V15.8C8.2 15.4 9.4 14.4 9.6 12.6C5.5 12.4 2.6 10.2 2 6.5Z"/></svg>';
-  const sign = (word) => (word ? `<span class="mfz-tag"><i class="mfz-sign">${ANVIL}</i>${esc(tr('Testeur'))}</span>` : `<i class="mfz-sign" role="img" title="${esc(tr('Testeur'))}" aria-label="${esc(tr('Testeur'))}">${ANVIL}</i>`);
+  const sign = (word) => (word ? `<span class="mfz-tag"><i class="mfz-sign">${ANVIL}</i>${esc(tr('Contributeur'))}</span>` : `<i class="mfz-sign" role="img" title="${esc(tr('Contributeur'))}" aria-label="${esc(tr('Contributeur'))}">${ANVIL}</i>`);
   /* « Rééquilibrage », their main tool: a wide button, first in the good news and in the workshop. */
   const TUNE = () => tr('Réglez les créatures, les bâtiments et les pouvoirs dans l\'arène, puis proposez vos réglages au créateur du jeu.');
   const bench = () => (WorkshopUI.allowed() ? `<button type="button" class="mfz-bench" data-act="workshop"><img src="assets/ui/cards/pouvoir-pesee.jpg" alt="" draggable="false"><span><b>${esc(tr('Rééquilibrage'))}</b><small>${esc(TUNE())}</small></span></button>` : '');
@@ -18,7 +18,7 @@ const TesterUI = (function () {
   const esc = (s) => MFMenu.esc(s), fill = (s, ...v) => MFMenu.fill(s, ...v), NOTE = 300, WORDS = 2000;   // letters, as in server/testers.mjs
   let busy = false, error = '', picks = [], tab = 'modes', typed = '', from = 'menu';   // picks: choices ticked, not given yet ; tab: the group of choices shown ; typed: what is said with the request ; from: the screen before
 
-  const why = (r) => ({ line: tr('Impossible de joindre le serveur. Réessayez dans un instant.'), auth: tr('Reconnectez-vous à votre compte.'), tester: tr('Ce compte n\'est pas testeur.'), many: tr('Vous avez déjà beaucoup écrit aujourd\'hui. Réessayez demain.'),
+  const why = (r) => ({ line: tr('Impossible de joindre le serveur. Réessayez dans un instant.'), auth: tr('Reconnectez-vous à votre compte.'), tester: tr('Ce compte n\'est pas contributeur.'), many: tr('Vous avez déjà beaucoup écrit aujourd\'hui. Réessayez demain.'),
     soon: fill(tr('Votre demande n\'a pas été retenue. Vous pourrez en refaire une dans {0} jours.'), r.wait) })[r.no] || tr('Cela n\'a pas marché. Réessayez dans un instant.');
   const redraw = () => MFMenu.redraw('testeur');
   const btn = (act, id, label, cls, off) => `<button type="button" class="${cls || 'mfm-link'}" data-act="tst-${act}" data-id="${esc(id)}"${busy || off ? ' disabled' : ''}>${esc(label)}</button>`;
@@ -26,15 +26,16 @@ const TesterUI = (function () {
 
   /* --- Not a tester yet --- */
   function asking() {
-    const state = MFAccount.tester(), GIFTS = [['points', TUNE(), tr('Rééquilibrage')], ['unite', tr('Une seconde progression : tout se débloque, sans toucher à la vraie.'), tr('Progression d\'essai')], ['panel', tr('En partie : or illimité, pouvoirs au maximum, créatures sorties tout de suite.'), tr('Outils Debug')], ['voice', tr('Un message direct au créateur du jeu, pour un problème ou une idée.'), tr('Signaler')], ['mastery', tr('L\'enclume d\'Héphaïstos sur votre portrait, à côté de votre nom.'), tr('Un signe')]];
+    const state = MFAccount.tester(), GIFTS = [['quest', tr('Une lignée ou un peuple de votre invention, proposés au conseil du jeu.'), tr('Créer pour le jeu')], ['points', TUNE(), tr('Rééquilibrage')], ['unite', tr('Une seconde progression : tout se débloque, sans toucher à la vraie.'), tr('Progression d\'essai')], ['panel', tr('En partie : or illimité, pouvoirs au maximum, créatures sorties tout de suite.'), tr('Outils Debug')], ['voice', tr('Un message direct au créateur du jeu, pour un problème ou une idée.'), tr('Signaler')], ['mastery', tr('L\'enclume d\'Héphaïstos sur votre portrait, à côté de votre nom.'), tr('Un signe')]];
     const list = `<ul class="mfz-gifts">${GIFTS.map(([icon, text, name]) => `<li>${paintIcon(icon)}<span><b>${esc(name)}</b>${esc(text)}</span></li>`).join('')}</ul>`;
     const wrap = (title, html) => `<main class="mfm-panel mfd-admin mfz mfz-join" tabindex="0"><div class="mfz-art"><img src="assets/ui/cards/pouvoir-pesee.jpg" alt="" draggable="false"></div><div class="mfz-text"><h2>${esc(title)}</h2>${html}</div></main>`;
     if (state === 2) return wrap(tr('Votre demande est envoyée'), says(tr('Un administrateur va la lire. Vos outils apparaîtront ici dès qu\'il l\'aura acceptée.')) + list + `<p>${btn('unask', '', tr('Annuler ma demande'))}</p>`);
-    return wrap(tr('Aider à tester le jeu'), says(state === 3 ? tr('Votre dernière demande n\'a pas été retenue. Vous pourrez en refaire une au bout d\'une semaine.') : tr('Un testeur reçoit :')) + list
+    return wrap(tr('Aider à faire le jeu'), says(state === 3 ? tr('Votre dernière demande n\'a pas été retenue. Vous pourrez en refaire une au bout d\'une semaine.') : tr('Un contributeur reçoit :')) + list
       + `<label class="mfz-note" for="mfz-note">${esc(tr('Un mot pour l\'administrateur (facultatif)'))}<textarea id="mfz-note" data-act="tst-note" maxlength="${NOTE}" rows="2">${esc(typed)}</textarea></label><p>${btn('ask', '', tr('Envoyer ma demande'), 'mfd-yes')}</p>`);
   }
 
   /* --- The workshop: on the left what a tester is here for, « Rééquilibrage » and a word to the maker of the game ; on the right the progress they play with. --- */
+  const count = (n) => (n ? `<em>${n}</em>` : ''), waits = () => MFAccount.waits() || {};
   const MENUS = 'assets/ui/menus/', CARDS = 'assets/ui/cards/', pic = (src) => `<img src="${src}" alt="" draggable="false">`;
   const ART = { intro: MENUS + 'card-intro.jpg', ia: MENUS + 'card-duel.jpg', lecon: MENUS + 'card-decks.jpg', defi: CARDS + 'pouvoir-foudre.jpg', multi: MENUS + 'card-multi.jpg', sandbox: MENUS + 'card-sable.jpg', editeur: MENUS + 'card-art.jpg',
     'quete-egide': MENUS + 'athena.jpg', 'quete-rame': MENUS + 'tiresias.jpg', 'quete-jugement': MENUS + 'aphrodite.jpg', 'quete-temple': MENUS + 'pretre.jpg', 'quete-porteur': CARDS + 'artefact-thot.jpg', 'quete-ecriture': CARDS + 'artefact-thot.jpg', 'quete-verites': 'assets/ui/verites/portrait.webp', 'quete-brasserie': 'assets/ui/brasserie/portrait.webp', 'quete-uppsala': MENUS + 'volva.jpg', 'quete-feux': MENUS + 'narada.jpg' };
@@ -56,7 +57,8 @@ const TesterUI = (function () {
   }
   function tools() {
     const draft = MFAccount.draft(), way = (id, icon, name, text) => `<button type="button" class="mfz-way" data-act="tst-use" data-id="${id}" aria-pressed="${draft === (id === 'draft')}"${busy ? ' disabled' : ''}>${paintIcon(icon)}<span><b>${esc(name)}</b><small>${esc(text)}</small></span></button>`;
-    const side = `<div class="mfz-side">${WorkshopUI.allowed() ? `<button type="button" class="mfz-hero" data-act="workshop">${pic(CARDS + 'pouvoir-pesee.jpg')}<span><b>${esc(tr('Rééquilibrage'))}</b><small>${esc(TUNE())}</small><i>${esc(tr('Entrer dans l\'arène'))}</i></span></button>` : ''}`
+    const side = `<div class="mfz-side"><button type="button" class="mfz-hero is-forge" data-act="frg-enter">${pic(MENUS + 'card-galerie.jpg')}<span><b>${esc(tr('Créer pour le jeu'))}</b><small>${esc(tr('Une lignée, ou un peuple entier, avec l\'IA de votre choix. Le conseil l\'essaie, puis décide.'))}</small><i>${esc(waits().news ? tr('Le conseil a répondu') : tr('Commencer'))}</i></span></button>${bench()}`
+      + (MFAccount.council() ? `<button type="button" class="mfz-letter" data-act="cnl-enter">${pic(MENUS + 'card-olympe.jpg')}<span><b>${esc(tr('Le conseil'))}${count((waits().works || 0) + (waits().seats || 0))}</b><small>${esc(tr('Lire, essayer et juger les contributions.'))}</small></span></button>` : '')
       + `<button type="button" class="mfz-letter" data-act="tst-write">${pic(MENUS + 'conteur.jpg')}<span><b>${esc(tr('Signaler'))}</b><small>${esc(tr('Un problème, une idée ? Écrivez au créateur du jeu.'))}</small></span></button></div>`;
     let html = `<h2>${esc(tr('Avec quelle progression jouer ?'))}</h2><div class="mfz-ways" role="group" aria-label="${esc(tr('Avec quelle progression jouer ?'))}">${way('real', 'victory', tr('Ma vraie progression'), tr('Vos cartes et vos victoires, telles quelles.'))}${way('draft', 'unite', tr('Progression d\'essai'), tr('Une copie où tout se débloque. La vraie est à l\'abri.'))}</div>`
       + (error || busy ? says('') : '') + (draft ? '' : `<div class="mfz-invite">${pic(MENUS + 'card-decks.jpg')}<div><p>${esc(tr('Passez à la progression d\'essai pour choisir votre avancement et débloquer ce que vous voulez.'))}</p>${btn('use', 'draft', tr('Passer à l\'essai'), 'mfm-play')}</div></div>`);
@@ -74,8 +76,8 @@ const TesterUI = (function () {
   /* --- The good news, once, in the middle of the screen: as soon as the player is in the menus. Kept with their progress, so that another device does not say it again. --- */
   function welcome() {
     const over = document.createElement('div'); over.className = 'mfm mfz-over'; over.lang = MFI18N.getLang(); news = true;
-    over.innerHTML = `<dialog class="mfm-ask mfz-write mfz-news" aria-labelledby="mfz-title">${sign()}<p id="mfz-title">${esc(tr('Vous êtes testeur !'))}</p><span>${esc(tr("L'enclume d'Héphaïstos orne maintenant votre portrait. Vos amis la voient à côté de votre nom."))}</span>`
-      + bench() + `<ul class="mfz-list">${[tr("Atelier du testeur, dans votre Profil : une progression d'essai, où tout se débloque sans toucher à la vraie."), tr('Debug, en haut à gauche pendant une partie.'), tr('Signaler, dans la pause : un problème ou une idée.')].map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`
+    over.innerHTML = `<dialog class="mfm-ask mfz-write mfz-news" aria-labelledby="mfz-title">${sign()}<p id="mfz-title">${esc(tr('Vous êtes contributeur !'))}</p><span>${esc(tr("L'enclume d'Héphaïstos orne maintenant votre portrait. Vos amis la voient à côté de votre nom."))}</span>`
+      + bench() + `<ul class="mfz-list">${[tr('Créer pour le jeu, dans l\'atelier : une lignée ou un peuple de votre invention.'), tr("Atelier du contributeur, dans votre Profil : une progression d'essai, où tout se débloque sans toucher à la vraie."), tr('Debug, en haut à gauche pendant une partie.'), tr('Signaler, dans la pause : un problème ou une idée.')].map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`
       + `<footer><button type="button" class="mfm-second" data-do="no">${esc(tr('Plus tard'))}</button><button type="button" class="mfm-play" data-do="yes">${esc(tr("Ouvrir l'atelier"))}</button></footer></dialog>`;
     const d = over.firstElementChild, close = () => { MFProgress.tell('testeur'); news = false; d.close(); over.remove(); };
     for (const k of ['keydown', 'keyup', 'pointerdown', 'pointerup', 'click', 'contextmenu', 'wheel']) over.addEventListener(k, (e) => e.stopPropagation());
@@ -106,7 +108,7 @@ const TesterUI = (function () {
   }
 
   return {
-    page: () => `<div class="mfm-bg"><img src="assets/ui/menus/bg-compte.jpg" alt="" draggable="false"></div><div class="mfm-fade"></div><div class="mfm-page"><header class="mfm-head">${MFMenu.nav()}<h1>${esc(MFAccount.tests() ? tr('Atelier du testeur') : tr('Devenir testeur'))}</h1></header>${MFAccount.tests() ? tools() : asking()}</div>`,
+    page: () => `<div class="mfm-bg"><img src="assets/ui/menus/bg-compte.jpg" alt="" draggable="false"></div><div class="mfm-fade"></div><div class="mfm-page"><header class="mfm-head">${MFMenu.nav()}<h1>${esc(MFAccount.tests() ? tr('Atelier du contributeur') : tr('Devenir contributeur'))}</h1></header>${MFAccount.tests() ? tools() : asking()}</div>`,
     open: (mode) => { from = mode === 'testeur' ? from : mode; error = ''; picks = []; }, from: () => from,
     chest: chest, anvil: ANVIL, bolt: BOLT, sign: sign, mine: (word) => (MFAccount.admin() ? chief(word) : marked() ? sign(word) : ''),   // of the player of this browser
     /* Every frame of the menus (js3d/main3d.js). */

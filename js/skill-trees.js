@@ -519,3 +519,5 @@ SKILL_FORGE('sva_gandharva', ["L'Arc", 'Le Chant', 'Le Soma'], [["L'Archer céle
   R4: ['shed', 'gate', { every: 11 }, 'Cité des Gandharvas', "En sanskrit, un mirage s'appelle « cité des Gandharvas »."],
   R5: ['herd', 'ring', { dr: 0.16, radius: 50 }, 'Le second époux', "Toute fiancée appartient d'abord à Soma, puis au Gandharva, dit l'hymne du mariage (Rig-Veda, X, 85, 40)."],
 });
+
+if (typeof MFEssai !== 'undefined') MFEssai.trees(SKILL_FORGE);   // a contribution being tried (docs/28)

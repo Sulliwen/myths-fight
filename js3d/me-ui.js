@@ -9,9 +9,10 @@ const MeUI = (function () {
 
   const level = () => MFProfile.level().level;
   /* What deserves a dot on the portrait: news for an administrator, or the progress is not saved online. */
-  const alert = () => { const s = MFAccount.status(); return todo() ? tr('Du nouveau dans Administration') : s === 'out' || s === 'offline' ? AccountUI.state() : ''; };
+  const alert = () => { const s = MFAccount.status(); return asks() ? tr('Du nouveau dans Administration') : news() ? tr('Du nouveau dans l\'atelier') : s === 'out' || s === 'offline' ? AccountUI.state() : ''; };
   /* A request, or a message of a tester not seen yet on this browser (js3d/admin-ui.js). */
-  const todo = () => { const t = MFAccount.todo(); return !!t && (t.asks > 0 || t.last > AdminUI.seen()); };
+  const todo = () => news() || asks(), news = () => { const t = MFAccount.waits() || {}; return !!(t.news || t.works || t.seats); };   // news: the contributions (docs/28)
+  const asks = () => { const t = MFAccount.todo(); return !!t && (t.asks > 0 || t.last > AdminUI.seen()); };
   const label = () => { const a = alert(); return tr('Profil et compte') + (a ? ' · ' + a : ''); };
   function box() {
     const name = MFAccount.name(), on = MFAccount.available(), item = (act, text, more, id) => `<button type="button" data-act="${act}"${id ? ` data-id="${id}"` : ''}><span>${esc(text)}</span>${more || ''}</button>`;
@@ -31,12 +32,12 @@ const MeUI = (function () {
   /* The workshop of the testers and the administration, on the page « Profil » (js3d/profile-ui.js). */
   function doors() {
     if (!MFAccount.name()) return ''; const tests = MFAccount.tests(), door = (act, cls, sign, name, text, dot) => `<button type="button" class="mfp-door${cls}" data-act="${act}">${sign}<span><b>${esc(name)}</b>${text ? `<small${dot ? ' class="has-dot"' : ''}>${esc(text)}</small>` : ''}</span></button>`;
-    return `<div class="mfp-doors">${tests ? door('tst-open', ' is-forge', FORGE(), tr('Atelier du testeur'), MFAccount.draft() ? tr('Progression d\'essai en cours') : tr('Essayer et rééquilibrer le jeu')) : door('tst-open', '', FORGE(), tr('Devenir testeur'), MFAccount.tester() === 2 ? tr('Demande envoyée') : '')}${MFAccount.admin() ? door('adm-open', ' is-throne', THRONE(), tr('Administration'), todo() ? tr('Du nouveau') : tr('Comptes, testeurs et messages'), todo()) : ''}</div>`;
+    return `<div class="mfp-doors">${tests ? door('tst-open', ' is-forge', FORGE(), tr('Atelier du contributeur'), MFAccount.draft() ? tr('Progression d\'essai en cours') : tr('Créer, essayer et rééquilibrer le jeu'), news()) : door('tst-open', '', FORGE(), tr('Devenir contributeur'), MFAccount.tester() === 2 ? tr('Demande envoyée') : '')}${MFAccount.admin() ? door('adm-open', ' is-throne', THRONE(), tr('Administration'), asks() ? tr('Du nouveau') : tr('Comptes, contributeurs et messages'), asks()) : ''}</div>`;
   }
   /* The same two at the top of the list of the main menu, above the Codex: a small plate each. */
   function tools() {
     if (!MFAccount.name()) return ''; const plate = (act, cls, sign, name, dot) => `<button type="button" class="mfm-tool ${cls}${dot ? ' has-dot' : ''}" data-act="${act}"${dot ? ` aria-label="${esc(name + ' · ' + tr('Du nouveau'))}"` : ''}>${sign}<b>${esc(name)}</b></button>`;
-    return (MFAccount.tests() ? plate('tst-open', 'is-forge', FORGE(), tr('Atelier du testeur')) : '') + (MFAccount.admin() ? plate('adm-open', 'is-throne', THRONE(), tr('Administration'), todo()) : '');
+    return (MFAccount.tests() ? plate('tst-open', 'is-forge', FORGE(), tr('Atelier du contributeur'), news()) : '') + (MFAccount.admin() ? plate('adm-open', 'is-throne', THRONE(), tr('Administration'), asks()) : '');
   }
   function update() {
     document.querySelectorAll('.mfm-tools').forEach((e) => { const html = tools(); if (e.toolsWas === html) return; const had = e.contains(document.activeElement) ? document.activeElement.dataset.act : ''; e.innerHTML = e.toolsWas = html; if (had) { const k = e.querySelector(`[data-act="${had}"]`); if (k) k.focus(); } });

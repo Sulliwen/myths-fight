@@ -632,3 +632,5 @@ function unitModelKeys(creatureId, tier, rankNum) {
   keys.push(creatureId);
   return keys;
 }
+
+if (typeof MFEssai !== 'undefined') MFEssai.models({ UNIT_MODELS, BUILDING_MODELS, SANCTUARY_MODELS, RANK_SCALE, unitModelDef });   // a contribution being tried (docs/28)

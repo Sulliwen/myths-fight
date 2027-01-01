@@ -396,16 +396,19 @@ const MFMenu = (function () {
     jugement: ['jugement', () => Judgement3D.page()],   // js3d/judgement3d.js, opened by the last lesson of Delphi against Eris
     admin: ['admin', () => AdminUI.page()],   // js3d/admin-ui.js
     testeur: ['testeur', () => TesterUI.page()],   // js3d/tester-ui.js
+    forge: ['forge', () => ForgeUI.page()], conseil: ['conseil', () => CouncilUI.page()],   // docs/28: js3d/forge-ui.js, js3d/council-ui.js
     compte: ['compte', () => AccountUI.page()],   // js3d/accounts-ui.js
     decks: ['decks', () => MFDeckUI.decks()], collection: ['collection', () => MFDeckUI.collection()], lignee: ['lignee', () => LineageUI.page()], lots: ['sortelle', () => MFDeckUI.sortelle()],   // js3d/decks-ui.js
     ways: ['facons', () => MFDeckUI.ways()], loot: ['butin', () => MFDeckUI.loot()] };   // only shown by the lesson on decks ; after a victory, see screen()
-  const VIEW_OF = { vol: () => EndUI.robbed(), guet: () => MFDeckUI.watch(), accueil: cardsHome, choix: cardsChoice, fresque: fresco, histoire: story, guide: () => CodexUI.guide(), archives: () => CodexUI.archives(),   // js3d/codex-ui.js
+  const VIEW_OF = { essai: () => EssaiUI.page(), vol: () => EndUI.robbed(), guet: () => MFDeckUI.watch(), accueil: cardsHome, choix: cardsChoice, fresque: fresco, histoire: story, guide: () => CodexUI.guide(), archives: () => CodexUI.archives(),   // js3d/codex-ui.js
      attente: loading, epilogue: () => EndUI.epilogue(game.world(), afterGame() === 'codex'), recompense: reward, arrivee: () => LineageUI.arrival(), cadeau: () => GiftUI.page(), reprise: comeback, dieu: () => Trials3D.dare(MFProgress.dare()), athena: () => Trials3D.scene(duration(MFQuests.held(MFQuests.waiting()))) };   // js3d/trials-ui.js
   let looting = false;   // the end screen gives way to the opponent's deck
   let again = false;   // « Rejouer » on the end screen: a god has a word to say first
   Object.values(INNER).forEach((v) => { VIEW_OF[v[0]] = v[1]; });
+  const TRYING = ['play', 'pause', 'over', 'options'];
   function screen() {   // '' = nothing to show, the game (or the 2D canvas menus) has the screen
-    if (game && ['menu', 'faction', 'lots', 'decks', 'collection', 'defis', 'compte', 'profil', 'empyree', 'amis', 'testeur', 'lignee', 'journal'].indexOf(ui.mode) >= 0 && AccountUI.urgent()) return 'compte';   // played on two devices at once: the player chooses first
+    if (game && MFEssai.on() && (TRYING.indexOf(ui.mode) < 0 || (ui.mode === 'over' && looting))) { ui.mode = 'menu'; return 'essai'; }   // a contribution under trial: one screen for all the menus (js3d/essai-ui.js)
+    if (game && ['menu', 'faction', 'lots', 'decks', 'collection', 'defis', 'compte', 'profil', 'empyree', 'amis', 'testeur', 'forge', 'conseil', 'lignee', 'journal'].indexOf(ui.mode) >= 0 && AccountUI.urgent()) return 'compte';   // played on two devices at once: the player chooses first
     if (game && (ui.mode === 'menu' || ui.mode === 'faction') && !MFIntro.playing() && cutShort()) return 'reprise';
     if (game && ['menu', 'faction', 'lots', 'decks', 'collection', 'defis'].indexOf(ui.mode) >= 0 && MFCollection.reward()) return 'recompense';
     if (game && ['menu', 'faction', 'defis'].indexOf(ui.mode) >= 0 && MFQuests.waiting()) return 'athena';
@@ -417,7 +420,7 @@ const MFMenu = (function () {
     if (game && (['menu', 'faction', 'lots', 'decks', 'collection', 'defis'].indexOf(ui.mode) >= 0 || (ui.mode === 'over' && again)) && MFProgress.dare() && Trials3D.dares(MFProgress.dare())) return 'dieu';   // docs/20 « Le premier défi »: right after the end screen and what it gave, whatever the way out
     if (ui.mode === 'menu' || ui.mode === 'faction') return style() === 'fresque' ? 'fresque' : ui.mode === 'faction' ? 'choix' : 'accueil';
     if (!game) return '';
-    if ((ui.mode === 'admin' && !MFAccount.admin()) || (ui.mode === 'testeur' && !MFAccount.name())) { ui.mode = 'menu'; return screen(); }
+    if ((ui.mode === 'admin' && !MFAccount.admin()) || (ui.mode === 'testeur' && !MFAccount.name()) || (ui.mode === 'forge' && !MFAccount.tests()) || (ui.mode === 'conseil' && !MFAccount.council())) { ui.mode = 'menu'; return screen(); }
     if (ui.mode === 'codextext') return ui.codexPage === 'guide' || ui.codexPage === 'archives' ? ui.codexPage : 'histoire';
     if (ui.mode === 'play') return game.loading() == null ? '' : 'attente';
     if (ui.mode === 'over' && game.world().tutorial) return 'epilogue';   // the introduction cannot be lost
@@ -532,7 +535,7 @@ const MFMenu = (function () {
     const R = rail.getBoundingClientRect(), B = b.getBoundingClientRect(), by = (lo, hi, from, to) => (lo < from ? lo - from : hi > to ? hi - to : 0);
     rail.scrollLeft += by(B.left, B.right, R.left, R.right); rail.scrollTop += by(B.top, B.bottom, R.top, R.bottom);
   }
-  const SCROLLS = 'main, .mfe-sheet, .mfd-rows, .mfd-list, .mfd-row, .mfx-rail, .mfz-shop, .mfz-tabs, .mjq-list';
+  const SCROLLS = 'main, .mfe-sheet, .mfd-rows, .mfd-list, .mfd-row, .mfx-rail, .mfz-shop, .mfz-tabs, .mfk-slots, .mjq-list';
   function redraw() {
     const a = document.activeElement, d = a && root.contains(a) && a.dataset.act ? a.dataset : null, at = d && a.type === 'search' ? a.selectionStart : 0, tops = [...stage.querySelectorAll(SCROLLS)].map((e) => [e.scrollTop, e.scrollLeft]);
     stage.innerHTML = VIEW_OF[screen()](); paint(); if (screen() === 'lignee') LineageUI.painted(stage);
@@ -560,9 +563,9 @@ const MFMenu = (function () {
     if (game && ui.mode === 'codextext' && ui.codexPage !== 'histoire' && CodexUI.back()) { redraw(); return; }   // from a chapter or a document to all of them
     if (ui.mode === 'jugement') { Judgement3D.back(); return; }
     if (LessonPlaces.of(ui.mode)) { LessonPlaces.back(ui.mode); return; }   // from a lesson to the court first
-    ui.rebinding = null; if (ui.mode === 'multi') Duel.leave(); if (screen() === 'compte' && AccountUI.back()) return;
+    ui.rebinding = null; if (ui.mode === 'multi') Duel.leave(); if (screen() === 'compte' && AccountUI.back()) return; if ((ui.mode === 'forge' && ForgeUI.back()) || (ui.mode === 'conseil' && CouncilUI.back())) return;
     const before = ['faction', 'decks', 'defis', 'collection', 'lots'].indexOf(ui.mode) >= 0 && trail[trail.length - 1];
-    ui.mode = ui.mode === 'lots' && unarmed() ? 'menu' : before ? before : ui.mode === 'lots' || ui.mode === 'collection' ? 'decks' : ui.mode === 'journal' ? 'defis' : ui.mode === 'lignee' ? LineageUI.from() : ui.mode === 'options' ? ui.optionsFrom || 'menu' : ui.mode === 'codextext' ? 'codex' : ui.mode === 'compte' ? ui.accountFrom || 'menu' : ui.mode === 'empyree' ? EmpyreanUI.from() : ui.mode === 'amis' ? FriendsUI.from() : ui.mode === 'admin' ? ui.adminFrom || 'menu' : ui.mode === 'testeur' ? TesterUI.from() : 'menu';
+    ui.mode = ui.mode === 'lots' && unarmed() ? 'menu' : before ? before : ui.mode === 'lots' || ui.mode === 'collection' ? 'decks' : ui.mode === 'journal' ? 'defis' : ui.mode === 'lignee' ? LineageUI.from() : ui.mode === 'options' ? ui.optionsFrom || 'menu' : ui.mode === 'codextext' ? 'codex' : ui.mode === 'compte' ? ui.accountFrom || 'menu' : ui.mode === 'empyree' ? EmpyreanUI.from() : ui.mode === 'amis' ? FriendsUI.from() : ui.mode === 'admin' ? ui.adminFrom || 'menu' : ui.mode === 'testeur' ? TesterUI.from() : ui.mode === 'forge' ? ForgeUI.from() : ui.mode === 'conseil' ? CouncilUI.from() : 'menu';
   }
   function goHome() {
     ui.rebinding = null; if (ui.mode === 'multi') Duel.leave(); if (screen() === 'compte' && !AccountUI.leave()) return;
@@ -621,6 +624,9 @@ const MFMenu = (function () {
     else if (name.startsWith('codex-')) { if (CodexUI.act(name, id, ui)) redraw(); }
     else if (name.startsWith('adm-')) { if (name === 'adm-open') { ui.adminFrom = ui.mode; ui.mode = 'admin'; } if (AdminUI.act(name, id)) redraw(); }
     else if (name.startsWith('tst-')) { if (name === 'tst-open') { TesterUI.open(ui.mode); ui.mode = 'testeur'; } else if (TesterUI.act(name, id)) redraw(); }
+    else if (name.startsWith('frg-')) { if (name === 'frg-enter') { const was = ui.mode; ui.mode = 'forge'; ForgeUI.open(was); } else if (ForgeUI.act(name, id)) redraw(); }
+    else if (name.startsWith('cnl-')) { if (name === 'cnl-enter') { const was = ui.mode; ui.mode = 'conseil'; CouncilUI.open(was); } else if (CouncilUI.act(name, id)) redraw(); }
+    else if (name.startsWith('ess-')) { if (EssaiUI.act(name, id)) redraw(); }
     else if (name.startsWith('emp-')) { if (name === 'emp-open') { EmpyreanUI.open(ui.mode); ui.mode = 'empyree'; } else EmpyreanUI.act(name); }
     else if (name.startsWith('tk-')) TalksUI.act(name, id);   // js3d/talks-ui.js
     else if (name.startsWith('fr-')) { if (name === 'fr-open') { FriendsUI.open(ui.mode); ui.mode = 'amis'; } else FriendsUI.act(name, id, ui.mode === 'multi' ? warKind : ''); }
@@ -709,7 +715,7 @@ const MFMenu = (function () {
       root.append(stage, toastEl);
       for (const k of ['pointermove', 'pointerdown']) root.addEventListener(k, (e) => { if (game) MFDeckUI.look(e, root); }, { passive: true });   // seen by the loser of a duel for cards
       root.addEventListener('pointerdown', () => Sound.resume());   // first gesture unlocks the audio, as on the canvas
-      root.addEventListener('contextmenu', (e) => { e.preventDefault(); if (['faction', 'sandbox', 'multi', 'options', 'codex', 'codextext', 'decks', 'collection', 'lignee', 'lots', 'defis', 'journal', ...LessonPlaces.ids, 'jugement', 'compte', 'profil', 'empyree', 'amis', 'admin', 'testeur'].indexOf(ui.mode) >= 0 && !(game && game.refuses('back'))) goBack(); });
+      root.addEventListener('contextmenu', (e) => { e.preventDefault(); if (['faction', 'sandbox', 'multi', 'options', 'codex', 'codextext', 'decks', 'collection', 'lignee', 'lots', 'defis', 'journal', ...LessonPlaces.ids, 'jugement', 'compte', 'profil', 'empyree', 'amis', 'admin', 'testeur', 'forge', 'conseil'].indexOf(ui.mode) >= 0 && !(game && game.refuses('back'))) goBack(); });
       root.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.classList.contains('mfo-add')) FriendsUI.submit(); else AccountUI.submit(); });   // the only forms are those of the account and of the friends
       root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.closest('.mfa, .mfo-add')) e.stopPropagation(); });   // there, Enter sends the form
       root.addEventListener('click', (e) => {
@@ -727,6 +733,9 @@ const MFMenu = (function () {
         if (e.target.dataset.act === 'adm-find') { AdminUI.search(e.target, root); return; }
         if (/^adm-(only|order|size)$/.test(e.target.dataset.act)) { if (AdminUI.choose(e.target)) redraw(); return; }
         if (e.target.dataset.act === 'adm-stage') { if (AdminUI.pick(e.target)) redraw(); return; }
+        if (/^frg-/.test(e.target.dataset.act)) { ForgeUI.input(e.target); return; }
+        if (/^cnl-/.test(e.target.dataset.act)) { CouncilUI.input(e.target); return; }
+        if (/^ess-/.test(e.target.dataset.act)) { EssaiUI.input(e.target); return; }
         if (e.target.dataset.act === 'tst-note') { TesterUI.note(e.target); return; }
         if (e.target.dataset.act === 'tst-stage') { TesterUI.pick(e.target); return; }
         if (e.target.dataset.act === 'duel-code') { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, ''); Duel.typed(e.target.value); return; }
