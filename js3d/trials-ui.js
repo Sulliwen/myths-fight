@@ -71,7 +71,7 @@ const Trials3D = (function () {
   const SPEECH = { egide: { who: () => tr('Athéna'), face: () => 'assets/ui/menus/athena.jpg', last: () => tr('Aller à Delphes'), lines: [
     (held) => fill(tr("J'ai tout vu depuis les nuées. {0} sous la foudre de mon père : peu de mortels peuvent en dire autant."), held),
     () => tr("Votre Sanctuaire est tombé. Votre courage, non. C'est pour cela que je suis descendue."),
-    () => tr("Un rhume, dit-il. Mon père triche, il éternue de la foudre. Un seul bouclier la détourne : l'Égide, le mien."),
+    () => tr("Un rhume, dit-il. Mon père triche : il a lancé sa foudre exprès, puis prétendu avoir éternué. Un seul bouclier la détourne : l'Égide, le mien."),
     () => tr("Mon père ne me pardonnerait pas de vous la donner. Je l'ai donc cachée à Delphes, en trois morceaux."),
     () => tr("J'ai demandé un garde d'élite pour les récupérer dans son dos. On m'a envoyé le stagiaire. Faites pour le mieux."),
   ] }, rame: { who: () => tr('Tirésias, le devin'), face: () => SEER, last: () => tr('Emporter la rame'), lines: [

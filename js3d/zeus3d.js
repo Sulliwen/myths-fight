@@ -29,8 +29,8 @@ const Zeus3D = (function () {
     [7.4, Z, 'gene', () => tr('Oh, pardon. J\'ai dû attraper froid.')], [10.2, Z, 'ahuri', () => tr('Tiens ? Votre Sanctuaire est par terre ? Déjà ?')],
     [13.2, Z, 'rire', () => tr('Même pas cinq minutes. Je l\'avais bien dit !')], [16.2, H, 'gronde', () => tr('ZEUS !')], [17.4, Z, 'gene', () => tr('J\'ARRIVE !')],
   ], SNEEZE = 4.6, CHEATED = 19.2;
-  /* With the Aegis. */
-  const OPEN = [[Z, 'rire', () => tr('Encore vous ? Avec un bouclier de ma fille ? Très joli. Très inutile.')], [H, 'blasee', () => tr('Couvre-toi, tu vas prendre froid.')], [Z, 'distrait', () => tr('Je suis un dieu, Héra. Un dieu ne prend pas froid.')]];
+  /* With the Aegis. He never understands that the player holds it (docs/20): no line of his may name it, nor the shield of his daughter. */
+  const OPEN = [[Z, 'rire', () => tr('Encore vous ? La dernière fois, vous n\'avez même pas tenu cinq minutes !')], [H, 'blasee', () => tr('Couvre-toi, tu vas prendre froid.')], [Z, 'distrait', () => tr('Je suis un dieu, Héra. Un dieu ne prend pas froid.')]];
   const AWAY = [
     [[H, 'gronde', () => tr('MA SOUPE ! Tu as foudroyé ma soupe !')], [Z, 'gene', () => tr('J\'ai éternué, ma chère ! Je dois être enrhumé.')]],
     [[Z, 'soupcon', () => tr('Enrhumé, moi ? Impossible. Je suis un dieu.')], [Z, 'distrait', () => tr('C\'est le pollen. Perséphone vient de rentrer.')], [H, 'ciel', () => tr('Nous sommes en hiver, Zeus.')]],
