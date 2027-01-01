@@ -416,13 +416,13 @@ const Cards3D = (function () {
   function rimOf(g, y, h) { const m = g.createLinearGradient(0, y, 0, y + h); GOLD_RIM.forEach((c, i) => m.addColorStop(i / 2, c)); return m; }
   function box(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
   const say = (g, s, x, y, size, color) => { g.font = '800 ' + size + 'px ' + HUD_FONT; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color; coinText(g, s, x, y); };
-  /* The two piles (docs/07 « Bourse et pioches »): the back of the cards, in the colour of what they give, its sign in the lozenge. */
-  const PILE_LOOK = { terre: { sign: 'earth', tint: '#a8642a', glow: '255,190,96' }, ciel: { sign: 'sky', tint: '#2f7fc4', glow: '150,212,255' } }, pileFaces = {};
+  /* The two piles (docs/07 « Bourse et pioches », and the divine one beside the altar, js3d/divine-ui.js): the back of the cards, in the colour of what they give, its sign in the lozenge. */
+  const PILE_LOOK = { terre: { sign: 'earth', tint: '#a8642a', glow: '255,190,96' }, ciel: { sign: 'sky', tint: '#2f7fc4', glow: '150,212,255' }, divin: { sign: 'divine', tint: '#6a3fc4', glow: '205,189,255' } }, pileFaces = {};
   const pileStep = (L) => L.pw + (L.narrow ? 8 : 16), pileX = (pile, L) => 14 + CARD_PILES.indexOf(pile) * pileStep(L), pileTop = (L) => (L.tucked ? L.H - 46 : L.H - L.pw * RATIO - (L.narrow ? 24 : 28));
-  function pileFace(pile, L) {
-    const look = PILE_LOOK[pile], im = backImage(), sign = paintImage(look.sign), k = pile + L.pw; if (pileFaces[k]) return pileFaces[k];
+  function pileFace(pile, pw) {
+    const look = PILE_LOOK[pile], im = backImage(), sign = paintImage(look.sign), k = pile + pw; if (pileFaces[k]) return pileFaces[k];
     if (!im.complete || !im.naturalWidth || !sign) return null;
-    const cv = document.createElement('canvas'), w = cv.width = L.pw * 3, h = cv.height = Math.round(w * RATIO), g = cv.getContext('2d'), cy = h * 0.465, sz = w * 0.6;
+    const cv = document.createElement('canvas'), w = cv.width = pw * 3, h = cv.height = Math.round(w * RATIO), g = cv.getContext('2d'), cy = h * 0.465, sz = w * 0.6;
     g.imageSmoothingQuality = 'high'; g.beginPath(); g.roundRect(0, 0, w, h, w * 0.075); g.clip(); g.drawImage(im, 0, 0, w, h);
     g.globalCompositeOperation = 'color'; g.globalAlpha = 0.72; g.fillStyle = look.tint; g.fillRect(0, 0, w, h);
     g.globalCompositeOperation = 'soft-light'; g.globalAlpha = 0.55; g.fillStyle = '#fff2d8'; g.fillRect(0, 0, w, h);
@@ -441,24 +441,40 @@ const Cards3D = (function () {
     if (k < 1 && at > 1) { path(); g.setLineDash([0.1, all * 2]); g.lineDashOffset = -at; g.lineWidth = size * 1.7; g.strokeStyle = '#FFFBE6'; g.shadowBlur = 12; g.stroke(); g.stroke(); }
     g.restore();
   }
+  /* The wait of a pile, in the rim of its card: dark for the part still to come, gold up to the share k. */
+  function waitRim(g, pile, x, y, w, h, r, k, size) {
+    const e = size / 2; box(g, x + e, y + e, w - e * 2, h - e * 2, r); g.lineWidth = size; g.strokeStyle = '#3a2420'; g.stroke();
+    if (k > 0) traceRim(g, x + e, y + e, w - e * 2, h - e * 2, r, k, PILE_LOOK[pile].glow, size);
+  }
+  /* The cards of a pile that lie under the first one: the fewer are left, the thinner it is. */
+  function pileDepth(g, x, y, w, h, r, deep) { for (let k = deep; k > 0; k--) { box(g, x + k * 1.6, y + k * 1.6, w, h, r); g.fillStyle = k % 2 ? '#6d4a1c' : '#2a1822'; g.fill(); } }
+  /* The divine pile, on the canvas of its button: the same card and the same rim as the two others. The canvas leaves a margin around the card, for the glow. */
+  const PILE_PAD = 12, painted = new WeakMap();
+  function paintDivine(cv, k, left) {
+    const W = cv.clientWidth, H = cv.clientHeight, w = W - PILE_PAD * 2, h = H - PILE_PAD * 2, s = Math.min(2, window.devicePixelRatio || 1); if (w <= 0 || h <= 0) return;
+    const im = pileFace('divin', Math.round(w)), key = [W, H, s, k.toFixed(3), left, !!im].join(); if (painted.get(cv) === key) return; painted.set(cv, key);
+    cv.width = Math.round(W * s); cv.height = Math.round(H * s); const g = cv.getContext('2d'), r = w * 0.075; g.scale(s, s); if (!left) return;
+    pileDepth(g, PILE_PAD, PILE_PAD, w, h, r, w < 30 ? 0 : Math.min(3, left - 1));
+    box(g, PILE_PAD, PILE_PAD, w, h, r); g.fillStyle = ENAMEL; g.fill(); if (im) { g.imageSmoothingQuality = 'high'; g.drawImage(im, PILE_PAD, PILE_PAD, w, h); }
+    waitRim(g, 'divin', PILE_PAD, PILE_PAD, w, h, r, k, w < 30 ? 2 : w < 60 ? 2.5 : 3.5 * Math.max(1, w / 72));
+  }
   let lastWait = 1e9, givenAt = -1e9;   // the moment the last free card was given: its pile lights up
   /* The pile of the next free card: its rim turns gold all around while it waits, the seconds written at its head. The other pile rests in the shade. */
   function drawPile(g, pile, L) {
     const p = player(), c = p.cards, on = c.next === pile, x = pileX(pile, L), y = pileTop(L), w = L.pw, h = w * RATIO, r = w * 0.075, full = c.hand.length >= CFG.cards.handMax;
-    const name = pile === 'terre' ? tr('Terre') : tr('Ciel'), left = cardsLeft(p, pile), im = pileFace(pile, L), over = MFUI.mx >= x && MFUI.mx <= x + w && MFUI.my >= y && MFUI.my <= y + h;
+    const name = pile === 'terre' ? tr('Terre') : tr('Ciel'), left = cardsLeft(p, pile), im = pileFace(pile, L.pw), over = MFUI.mx >= x && MFUI.mx <= x + w && MFUI.my >= y && MFUI.my <= y + h;
     const card = (cx, cy, dark, glow) => {
       g.save(); g.shadowColor = glow || 'rgba(10,4,8,0.55)'; g.shadowBlur = glow ? 18 : 9; g.shadowOffsetY = glow ? 0 : 3; box(g, cx, cy, w, h, r); g.fillStyle = ENAMEL; g.fill(); g.restore();
       if (im) { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(im, cx, cy, w, h); }
       if (dark) { box(g, cx, cy, w, h, r); g.fillStyle = 'rgba(16,8,16,' + dark + ')'; g.fill(); }
     };
     const deep = L.tucked ? 0 : Math.min(3, Math.ceil(left / 6) - 1);   // a thick pile, then a thin one
-    for (let k = deep; k > 0; k--) { box(g, x + k * 1.6, y + k * 1.6, w, h, r); g.fillStyle = k % 2 ? '#6d4a1c' : '#2a1822'; g.fill(); }
+    pileDepth(g, x, y, w, h, r, deep);
     if (left) card(x, y, on ? 0 : over ? 0.12 : 0.42, on ? 'rgba(' + PILE_LOOK[pile].glow + ',0.45)' : '');
     if (left && on) {
       const now = performance.now(); if (c.drawT > lastWait + 1 && !full) givenAt = now; lastWait = c.drawT;
-      const lit = 1 - (now - givenAt) / 600, k = full ? 0 : Math.max(0, Math.min(1, 1 - c.drawT / CFG.cards.drawEvery)), size = L.narrow ? 2.5 : 3.5, e = size / 2;
-      box(g, x + e, y + e, w - e * 2, h - e * 2, r); g.lineWidth = size; g.strokeStyle = '#3a2420'; g.stroke();   // the part still to come
-      if (k > 0) traceRim(g, x + e, y + e, w - e * 2, h - e * 2, r, k, PILE_LOOK[pile].glow, size);
+      const lit = 1 - (now - givenAt) / 600, k = full ? 0 : Math.max(0, Math.min(1, 1 - c.drawT / CFG.cards.drawEvery)), size = L.narrow ? 2.5 : 3.5;
+      waitRim(g, pile, x, y, w, h, r, k, size);
       if (lit > 0) { g.save(); g.globalAlpha = lit * 0.6; box(g, x, y, w, h, r); g.fillStyle = '#FFF3C4'; g.fill(); g.restore(); }
       if (!L.tucked) { const s = full ? tr('pleine') : Math.ceil(c.drawT) + ' s'; g.save(); g.shadowColor = 'rgba(14,6,10,1)'; g.shadowBlur = 5; for (let i = 0; i < 3; i++) say(g, s, x + w / 2, y + (L.narrow ? 11 : 17), L.narrow ? 12 : 17, full ? '#ffb0a0' : '#FFF4E2'); g.restore(); }
     }
@@ -571,5 +587,5 @@ const Cards3D = (function () {
     if (!active() || !layout) return 0; const L = layout, last = CARD_PILES[CARD_PILES.length - 1];
     const set = turnBox(L); return mx <= (cards().decks.length > 1 ? set.x + set.w : pileX(last, L) + L.pw) + 10 && my >= pileTop(L) - 6 ? 2 : cardAt(mx, my) ? 1 : 0;
   }
-  return { stuck, atFoot, MAGNET: MAGNET_REACH, SMALL: BASE_SCALE, RELIC, PLATE: { w: PLATE_W, d: PLATE_D }, active, busy, rect, readKey, read, face, faceOf, preload, choosePile, otherPile, turn, take, down, move, up, tap, hold, holdIndex, place, spot, cancel, leave: () => { cancel(); pos.clear(); hoverUid = 0; }, toss, wheel, updateAim, sync, draw, drawFan, reset, state: () => grab, holds: () => !!gone || (!!grab && !grab.fan && grab.mode !== 'press') };
+  return { stuck, atFoot, MAGNET: MAGNET_REACH, SMALL: BASE_SCALE, RELIC, PLATE: { w: PLATE_W, d: PLATE_D }, active, busy, rect, readKey, read, face, faceOf, preload, choosePile, otherPile, paintDivine, turn, take, down, move, up, tap, hold, holdIndex, place, spot, cancel, leave: () => { cancel(); pos.clear(); hoverUid = 0; }, toss, wheel, updateAim, sync, draw, drawFan, reset, state: () => grab, holds: () => !!gone || (!!grab && !grab.fan && grab.mode !== 'press') };
 })();

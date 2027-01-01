@@ -17,12 +17,12 @@ const DivineUI = (function () {
   const phases = (p) => Math.min(divineRoom(p.faction), size(p));
 
   /* --- The pile --- */
-  const pileHtml = (p) => `<button type="button" class="mfh-draw" data-act="divine" data-b="draw"><span class="mfh-back-card"><img src="assets/ui/menus/card-dos.jpg" alt="" draggable="false"><i></i></span><b data-b="drawn"></b><em data-b="wait"></em><span class="mfh-beads" aria-hidden="true">${'<i></i>'.repeat(phases(p))}</span></button>`;
+  const pileHtml = (p) => `<button type="button" class="mfh-draw" data-act="divine" data-b="draw"><span class="mfh-back-card"><canvas data-b="pile"></canvas><em data-b="wait"></em></span><b data-b="drawn"></b><span class="mfh-beads" aria-hidden="true">${'<i></i>'.repeat(phases(p))}</span></button>`;
   function pileLive(b, p) {
     if (!b.draw) return;
     const n = divineDraws(p), wait = divineWait(p), at = divineTimes(p.faction), c = p.cards.divine, next = at.findIndex((t) => c.t < t), left = p.cards.piles.divin.length;
     T.put(b.draw, '.is-ready', n > 0); T.put(b.draw, '.is-spent', !left); T.put(b.draw, 'aria-expanded', String(open));
-    T.put(b.draw, '--k', n > 0 || wait === null ? '1' : (1 - wait / (at[next] - (at[next - 1] || 0))).toFixed(3));
+    Cards3D.paintDivine(b.pile, n > 0 || wait === null ? 1 : 1 - wait / (at[next] - (at[next - 1] || 0)), left);   // its rim turns gold all around, like the two piles of the left
     T.put(b.drawn, 'text', n > 1 ? '×' + n : ''); T.put(b.wait, 'text', n > 0 || wait === null ? '' : clock(wait));
     [...b.draw.lastElementChild.children].forEach((el, i) => { T.put(el, '.is-done', i < c.drawn); T.put(el, '.is-open', i >= c.drawn && i < c.drawn + n); });
     const say = !left ? tr('Tous vos pouvoirs sont posés') : n > 0 ? tr('Choisir un pouvoir') : T.fill(tr('Prochaine pioche dans {0}'), clock(wait));
