@@ -468,19 +468,24 @@ const FEAT_RULES = {
     /* The house of Tyr does not fall. While he keeps his hand still, the oath-bearer hardly feels the blows ; bound, the wolf ends the fight. */
     hurt(world, F, target) { const u = F.who; return target === world.players.right.sanctuaire || F.wolf.state === 'bound' ? 0 : target !== u ? 1 : u.bears ? 1 : FEATS.serment.guard; },
   }),
-  /* INDRA. Seven rains: he marks a creature, and his vajra falls on it. The player lifts the hill of Govardhan over it ; it stands on those who shelter beneath. */
+  /* INDRA. Seven rains: he marks a creature, and his vajra falls on it. The player lifts the hill of Govardhan over it ; it stands on those who shelter beneath.
+   * `help`: lessons learnt in the forest of Naimisha (docs/20), in this order: 1 the sky (the cloud is seen earlier), 2 the herd (those who are near come under the hill by themselves), 3 the staff (one creature is enough to carry it). */
   pluies: {
-    start(world, F) { Object.assign(F, { held: 0, hill: null }); },
+    start(world, F, again, help) { const K = FEATS.pluies; Object.assign(F, { held: 0, hill: null, help: help || 0, need: help >= 3 ? K.alone : K.need, called: [] }); world.players.left.gold += K.gold * F.help; },
+    /* Those who ran for shelter go back to their road. */
+    free(world, F) { for (const u of world.units) if (F.called.includes(u.id)) u.errand = null; F.called = []; },
     step(world, F) {
-      const K = FEATS.pluies, v = featPower(world, 'vajra'), h = F.hill; F.mark = v && v.phase === 'coil' && !v.prey.dead ? v.prey.id : 0; F.left = F.mark ? v.left : 0;
-      if (h && h.id !== (v && v.id)) { F.hill = null; return ''; } if (!h) return '';
-      const under = featUnits(world, 'left').filter((u) => groundDist(u, h.x, LANE_Y) <= K.r); h.n = under.length; h.ok = h.n >= K.need && under.includes(v.prey);
+      const K = FEATS.pluies, v = featPower(world, 'vajra'), h = F.hill; if (v && F.help && !v.early) { v.early = true; v.left += K.early; } F.mark = v && v.phase === 'coil' && !v.prey.dead ? v.prey.id : 0; F.left = F.mark ? v.left : 0;
+      if (h && h.id !== (v && v.id)) { F.hill = null; this.free(world, F); return ''; } if (!h) return '';
+      const under = featUnits(world, 'left').filter((u) => groundDist(u, h.x, LANE_Y) <= K.r); h.n = under.length; h.ok = h.n >= F.need && under.includes(v.prey);
       if (v.phase === 'coil') { for (const u of under) applyStatus(u, { tag: 'govardhan', kind: 'abri', rooted: true, dur: 0.15 }); return ''; }
-      if (h.done) return ''; h.done = true;
+      if (h.done) return ''; h.done = true; this.free(world, F);
       if (h.ok) { featDrop(world, v); F.held++; F.hill = null; featNews(F, 'held', { x: h.x }); return F.held >= K.want ? 'won' : ''; }
       featNews(F, 'fell', { x: h.x }); for (const u of under) applyHpLoss(world, u, Math.round(u.maxHp * K.crush)); F.hill = null; return '';
     },
-    act(world, F, o) { const x = +o.x; if (o.a !== 'hill' || !isFinite(x)) return FEAT_NO(); if (!F.mark) return FEAT_NO('Aucun nuage : attendez qu\'Indra désigne une créature'); if (F.hill) return FEAT_NO('La colline est déjà levée'); F.hill = { x: clamp(x, 40, MAP_W - 40), id: featPower(world, 'vajra').id, n: 0, ok: false }; return FEAT_OK; },
+    act(world, F, o) { const x = +o.x; if (o.a !== 'hill' || !isFinite(x)) return FEAT_NO(); if (!F.mark) return FEAT_NO('Aucun nuage : attendez qu\'Indra désigne une créature'); if (F.hill) return FEAT_NO('La colline est déjà levée'); F.hill = { x: clamp(x, 40, MAP_W - 40), id: featPower(world, 'vajra').id, n: 0, ok: false };
+      if (F.help >= 2) featUnits(world, 'left').filter((u) => !u.errand && groundDist(u, F.hill.x, LANE_Y) <= FEATS.pluies.call).forEach((u, i) => { u.errand = { x: F.hill.x + ((i % 5) - 2) * 7, y: LANE_Y + ((i % 3) - 1) * 6 }; F.called.push(u.id); });
+      return FEAT_OK; },
   },
   /* AGNI. The three fires of the Vedic rite burn at the same time on the road, each with its own hunger. That of the hearth eats what leaves the player's dwellings, that of the ancestors grows with each of his dead: they go out when they are given nothing.
    * That of the offerings cannot be starved: it has to be gorged with butter, as king Shvetaki did for twelve years until Agni fell ill (Mahabharata, long version, Adi Parva 225). Butter poured on the two others only feeds them.
@@ -539,14 +544,15 @@ const FEAT_RULES = {
     },
     died(world, F, u) { if (u.side !== 'left' || u === F.who || u.spectral) return; const f = F.fires.find((q) => q.kind === 'ancetres'); if (f.o) this.feed(F, f, u, 'dead'); },
   },
-  /* SHIVA. Five dances, one for each of his acts. A beat struck in time draws the flames in, a mistake lets them out ; a dance is held if they end up smaller than they began. */
+  /* SHIVA. Five dances, one for each of his acts. A beat struck in time draws the flames in, a mistake lets them out ; a dance is held if they end up smaller than they began.
+   * `help`: 1 to count (a bright ring shows when to strike ; without it, only the drum does), 2 the silence (the ring is seen in the veiled dance too), 3 the ring of lamps (a beat in time heals the creatures caught in the flames). */
   danses: {
-    start(world, F) { Object.assign(F, { held: 0, o: null, rest: FEATS.danses.first, i: 0, good: 0, bad: 0 }); },
+    start(world, F, again, help) { F.help = help || 0; world.players.left.gold += FEATS.danses.gold * F.help; Object.assign(F, { held: 0, o: null, rest: FEATS.danses.first, i: 0, good: 0, bad: 0 }); },
     step(world, F, dt) {
       const K = FEATS.danses, T = CFG.tandava, o = F.o;
       if (!o) {
         if ((F.rest -= dt) > 0) return ''; const at = godAim(world, world.trial.def.power); if (!at) { F.rest = 1; return ''; }
-        addPower(world, world.players.right, world.trial.def.power, clamp(at.x, 60, MAP_W - 60), LANE_Y, 'dance', { r: K.r, beat: 0, next: K.lead + K.count * K.beats[F.held][0], period: K.beats[F.held][0], rest: 0, left: 0, dmg: 0, t: 0, over: false, rolled: false, held: true, veiled: F.held === K.veil });
+        addPower(world, world.players.right, world.trial.def.power, clamp(at.x, 60, MAP_W - 60), LANE_Y, 'dance', { r: K.r, beat: 0, next: K.lead + K.count * K.beats[F.held][0], period: K.beats[F.held][0], rest: 0, left: 0, dmg: 0, t: 0, over: false, rolled: false, held: true, veiled: F.help < 1 || (F.held === K.veil && F.help < 2) });
         F.o = world.powers[world.powers.length - 1]; F.i = 0; F.good = F.bad = 0; F.beats = K.beats[F.held]; featNews(F, 'dance'); return '';
       }
       const pace = K.beats[F.held][0], before = o.next; o.rest = Math.max(0, o.rest - dt); o.next -= dt;   // the drum is heard on the count, then on every beat not struck yet
@@ -557,23 +563,25 @@ const FEAT_RULES = {
       featDrop(world, o); F.o = null; F.rest = K.every; const won = o.r < K.r; if (won) F.held++; featNews(F, won ? 'held' : 'again'); return F.held >= K.beats.length ? 'won' : '';
     },
     beat(world, F, ok) {
-      const K = FEATS.danses, o = F.o; if (ok) { F.good++; o.beat++; o.log.push({ k: 'beat', r: o.r }); } else F.bad++;
+      const K = FEATS.danses, o = F.o; if (ok) { if (F.help >= 3) for (const u of world.units) if (u.side === 'left' && !u.dead && inFire(o, u)) u.hp = Math.min(u.maxHp, u.hp + Math.round(u.maxHp * K.heal)); F.good++; o.beat++; o.log.push({ k: 'beat', r: o.r }); } else F.bad++;
       o.r = clamp(o.r + (ok ? -K.step : K.step), K.least, K.most); featNews(F, ok ? 'beat' : 'miss'); F.i++; o.rest = CFG.tandava.rest; o.rolled = false; if (F.i < F.beats.length) { o.period = F.beats[F.i]; o.next += o.period; }
     },
     act(world, F, o) { if (o.a !== 'beat' || !F.o) return FEAT_NO(); if (F.o.rest > 0) return FEAT_OK; this.beat(world, F, Math.abs(F.o.next) <= CFG.tandava.tol); return FEAT_OK; },
   },
-  /* VISHNU. Bali's promise: three pieces of ground, each wider, that the player chooses to give. With no room left, or no answer, his foot comes down on the Sanctuary. Then the player must last. */
+  /* VISHNU. Bali's promise: three pieces of ground, each wider, that the player chooses to give. With no room left, or no answer, his foot comes down on the Sanctuary. Then the player must last.
+   * `help`: 1 the rope (the next step is known before he asks, and there is more time to choose), 2 the ground (each step takes less room), 3 the ship (the first promise missed costs nothing). */
   promesse: {
-    start(world, F) { Object.assign(F, { steps: [], asked: 0, foot: 0, ask: null, rest: FEATS.promesse.first, stand: 0, o: null }); },
+    wide: (F, i) => Math.round(CFG.vishnou.radii[i] * (F.help >= 2 ? FEATS.promesse.small : 1)),
+    start(world, F, again, help) { F.help = help || 0; F.spared = false; world.players.left.gold += FEATS.promesse.gold * F.help; Object.assign(F, { steps: [], asked: 0, foot: 0, ask: null, rest: FEATS.promesse.first, stand: 0, o: null }); },
     step(world, F, dt) {
       const K = FEATS.promesse, V = CFG.vishnou; if (F.o) for (const s of F.o.steps) if (s.fall <= 0 && s.left < 3) s.left = 3;
       if (F.ask) { F.ask.left -= dt; if (F.ask.left <= 0) { F.ask = null; return this.foot(world, F); } return ''; }   // to say nothing is to refuse
       if (F.asked >= V.radii.length) { F.stand += dt; return F.stand >= K.stand ? 'won' : ''; }
-      if ((F.rest -= dt) > 0) return ''; const r = V.radii[F.asked];
-      if (featGround(F).some((g) => g[1] - g[0] >= r * 2)) { F.ask = { r: r, left: K.time }; featNews(F, 'ask'); return ''; }
+      if ((F.rest -= dt) > 0) return ''; const r = this.wide(F, F.asked);
+      if (featGround(F).some((g) => g[1] - g[0] >= r * 2)) { F.ask = { r: r, left: K.time + (F.help >= 1 ? K.longer : 0), all: K.time + (F.help >= 1 ? K.longer : 0) }; featNews(F, 'ask'); return ''; }
       return this.foot(world, F);
     },
-    foot(world, F) { const s = world.players.left.sanctuaire; F.asked++; F.foot++; F.rest = FEATS.promesse.every; featNews(F, 'foot', { x: s.x }); s.hp = Math.max(1, s.hp - Math.round(s.maxHp / 2)); return F.foot >= 2 ? 'lost' : ''; },   // twice: the promise is broken
+    foot(world, F) { const s = world.players.left.sanctuaire; F.asked++; if (F.help >= 3 && !F.spared) { F.spared = true; F.rest = FEATS.promesse.every; featNews(F, 'spared', { x: s.x }); return ''; } F.foot++; F.rest = FEATS.promesse.every; featNews(F, 'foot', { x: s.x }); s.hp = Math.max(1, s.hp - Math.round(s.maxHp / 2)); return F.foot >= 2 ? 'lost' : ''; },   // twice: the promise is broken
     give(world, F, x) {
       const s = { x: x, r: F.ask.r }, god = world.players.right; F.steps.push(s); F.ask = null; F.asked++; F.rest = FEATS.promesse.every; featNews(F, 'given', { x: x });
       if (!F.o || !world.powers.includes(F.o)) { addPower(world, god, world.trial.def.power, x, LANE_Y, 'hold', { steps: [], wait: 1e6, gate: null, called: true }); F.o = world.powers[world.powers.length - 1]; }
@@ -581,36 +589,44 @@ const FEAT_RULES = {
     },
     act(world, F, o) { const x = +o.x; if (o.a !== 'give' || !isFinite(x) || !F.ask) return FEAT_NO(); if (!featFits(F, x, F.ask.r)) return FEAT_NO('Ce pas ne tient pas ici'); this.give(world, F, x); return FEAT_OK; },
   },
-  /* DURGA. Eight weapons, one after the other, on the player's champion, who changes shape. Each shape has its armour (TYPE_MULT), and she never lets the same one serve twice in a row. */
+  /* DURGA. Eight weapons, one after the other, on the player's champion, who changes shape. Each shape has its armour (TYPE_MULT), and she never lets the same one serve twice in a row. A weapon is only seen shortly before it strikes, and a shape takes a moment to come.
+   * `help`: 1 the gifts (this weapon and the next are known), 2 the shapes (they change at once), 3 the moment (a weapon held heals more). */
   formes: {
-    start(world, F) {
+    seen: (F) => F.help >= 1 || F.left <= FEATS.formes.sight,
+    start(world, F, again, help) {
+      F.help = help || 0; F.next = ''; F.turn = 0; world.players.left.gold += FEATS.formes.gold * F.help;
       const K = FEATS.formes; Object.assign(F, { held: 0, i: 0, left: K.first, form: 'homme', spent: '', list: this.deal(world) });
       const u = F.who = featSpawn(world, 'left', K.who, K.rank, K.at, K.hp); u.bears = K.guard; u.errand = { x: K.at, y: LANE_Y }; u.armor = K.forms.homme;
     },
     deal(world) { const W = FEATS.formes.weapons; let l; do l = featShuffle(world, W.map((w, i) => i)); while (l.some((w, i) => i && W[w][1] === 'contondant' && W[l[i - 1]][1] === 'perce')); return l; },   // the staff has one answer only: it never comes right after a weapon that could have used it up
     step(world, F, dt) {
-      const K = FEATS.formes, u = F.who; if (u.dead || !world.units.includes(u)) return 'lost'; if ((F.left -= dt) > 0) return '';
+      const K = FEATS.formes, u = F.who; if (u.dead || !world.units.includes(u)) return 'lost'; if (F.next && (F.turn -= dt) <= 0) this.take(F, F.next); if ((F.left -= dt) > 0) return '';
       const w = K.weapons[F.list[F.i]], ok = F.form !== F.spent && typeMult(w[1], K.forms[F.form]) < 1; F.left = K.every - K.faster * (ok ? F.held + 1 : 0);
-      if (ok) { F.held++; F.i++; F.spent = F.form; u.hp = Math.min(u.maxHp, u.hp + Math.round(u.maxHp * K.heal)); } else { F.held = 0; F.i = 0; F.spent = ''; F.list = this.deal(world); applyHpLoss(world, u, Math.round(u.maxHp * K.wound)); if (u.hp <= 0 && !u.dead) handleDeath(world, u); }
+      if (ok) { F.held++; F.i++; F.spent = F.form; u.hp = Math.min(u.maxHp, u.hp + Math.round(u.maxHp * K.heal * (F.help >= 3 ? K.care : 1))); } else { F.held = 0; F.i = 0; F.spent = ''; F.list = this.deal(world); applyHpLoss(world, u, Math.round(u.maxHp * K.wound)); if (u.hp <= 0 && !u.dead) handleDeath(world, u); }
       featNews(F, ok ? 'held' : 'hit', { w: w[0], x: u.x, y: u.y }); return F.held >= K.weapons.length ? 'won' : u.dead ? 'lost' : '';
     },
-    act(world, F, o) { const K = FEATS.formes; if (o.a !== 'form' || !Object.prototype.hasOwnProperty.call(K.forms, o.id)) return FEAT_NO(); if (o.id === F.spent) return FEAT_NO('Durga connaît déjà cette forme'); F.form = o.id; F.who.armor = K.forms[o.id]; return FEAT_OK; },
+    act(world, F, o) { const K = FEATS.formes; if (o.a !== 'form' || !Object.prototype.hasOwnProperty.call(K.forms, o.id)) return FEAT_NO(); if (o.id === F.spent) return FEAT_NO('Durga connaît déjà cette forme'); if (F.help >= 2) this.take(F, o.id); else if (o.id === F.form) F.next = ''; else if (o.id !== F.next) { F.next = o.id; F.turn = K.turn; } return FEAT_OK; },
+    take(F, id) { F.form = id; F.next = ''; F.who.armor = FEATS.formes.forms[id]; },
   },
-  /* BRAHMA. His champion was promised that nothing would kill him in some places, nor at some hours. The player draws him where, and when, the promise says nothing. */
+  /* BRAHMA. His champion was promised that nothing would kill him in some places, nor at some hours. The player draws him where, and when, the promise says nothing. The vow is read out at the start, then it has to be remembered.
+   * `help`: 1 to recite (it stays written), 2 the foam (the forgotten place shines on the road), 3 the threshold (a conch sounds before the forgotten hour, and he can be challenged twice as often). */
   voeu: {
-    start(world, F, again) {
+    pause: (F) => (F.help >= 3 ? FEATS.voeu.soon : FEATS.voeu.every),
+    start(world, F, again, help) {
+      F.help = help || 0; F.conch = false; world.players.left.gold += FEATS.voeu.gold * F.help;
       const K = FEATS.voeu, vow = K.vows[again ? Math.floor(world.rng() * K.vows.length) : 0], god = world.players.right;
       const u = F.who = featSpawn(world, 'right', K.who, K.rank, god.sanctuaire.x - 60, K.hp); Object.assign(F, { place: vow[0], hour: vow[1], open: false, wait: 0, boon: null, hp: u.hp }); this.go(world, F, world.players.left.sanctuaire.x + 26);
     },
     go(world, F, x) { F.to = x; F.who.errand = { x: x, y: LANE_Y }; },
     step(world, F, dt) {
       const K = FEATS.voeu, u = F.who, i = world.trial.def.power; if (u.dead || !world.units.includes(u)) return 'won'; F.wait = Math.max(0, F.wait - dt);
+      if (F.help >= 3) { const h = featHour(world), near = !FEAT_HOUR[F.hour](h.i) && FEAT_HOUR[F.hour]((h.i + 1) % 4) && h.left <= K.warn; if (near && !F.conch) featNews(F, 'conch'); F.conch = near; }
       const open = FEAT_PLACE[F.place](u.x) && FEAT_HOUR[F.hour](featHour(world).i); if (open !== F.open) { F.open = open; featNews(F, open ? 'open' : 'shut', { x: u.x }); }
       if (!open) u.hp = Math.max(u.hp, F.hp); F.hp = u.hp;
       if (open) { if (F.boon) { featDrop(world, F.boon); F.boon = null; } } else if (!F.boon) { addPower(world, world.players.right, i, u.x, u.y, 'boon', { ward: u.id, body: u, flaw: 'magie', left: 1e6, beat: 0, sealed: true }); F.boon = world.powers[world.powers.length - 1]; }
       if (F.boon) F.boon.left = 1e6; return '';
     },
-    act(world, F, o) { const x = +o.x; if (o.a !== 'defy' || !isFinite(x)) return FEAT_NO(); if (F.wait > 0) return FEAT_NO('Il marche déjà vers votre dernier défi'); this.go(world, F, clamp(x, 60, MAP_W - 60)); F.wait = FEATS.voeu.every; featNews(F, 'defy', { x: x }); return FEAT_OK; },
+    act(world, F, o) { const x = +o.x; if (o.a !== 'defy' || !isFinite(x)) return FEAT_NO(); if (F.wait > 0) return FEAT_NO('Il marche déjà vers votre dernier défi'); this.go(world, F, clamp(x, 60, MAP_W - 60)); F.wait = this.pause(F); featNews(F, 'defy', { x: x }); return FEAT_OK; },
     hurt(world, F, target) { return target === F.who && !F.open ? 0 : 1; },
   },
 };

@@ -1,11 +1,17 @@
 /* =====================================================================
  * Myths Fight 3D — naimisha3d.js
  * The forest of Naimisha (docs/20 « La forêt de Naimisha »): the place where the quests of Svarga are learnt, outside of any match. Same shape as the temple of Heliopolis (js3d/temple3d.js), whose page it shares (assets/ui/menus/temple.css, naimisha.css).
- * Here, « Les trois feux », against Agni: Ugrashravas, the bard who tells the epics, teaches a disciple to light a fire, to draw the three hearths, to feed them.
+ * Six quests are taught there, one at a time (QUEST). Against the five other gods, the tale of the storyteller opens onto places of their own: words in js3d/naimisha-tales.js (T), scenes and hands in js3d/naimisha-stage.js.
+ * In this file, « Les trois feux », against Agni: Ugrashravas, the bard who tells the epics, teaches a disciple to light a fire, to draw the three hearths, to feed them.
  * Rules of the lessons: js/lessons-svarga.js ; numbers: LESSONS ; what they bring: FEATS.feux (js/data.js). Models: assets/models/sources/decor/naimisha.py, assets/models/sources/svarga/disciple.
  * ===================================================================== */
 const Naimisha3D = (function () {
-  const esc = (s) => MFMenu.esc(s), fill = (s, ...v) => MFMenu.fill(s, ...v), V3 = (x, y, z) => new THREE.Vector3(x, y, z), QUEST = 'feux', SKY = 'svarga', clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+  const esc = (s) => MFMenu.esc(s), fill = (s, ...v) => MFMenu.fill(s, ...v), V3 = (x, y, z) => new THREE.Vector3(x, y, z), SKY = 'svarga', clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); }, T = NaimishaTales;
+  let QUEST = 'feux', wish = '';   // wish: the quest whose door the player pushed, even long after it was completed
+  function choose(id) { wish = QUESTS[id] && QUESTS[id].place === 'naimisha' && MFQuests.isOpen(id) ? id : ''; }
+  const HERE = () => Object.keys(QUESTS).filter((id) => QUESTS[id].place === 'naimisha'), taught = () => wish || HERE().find((id) => MFQuests.isOpen(id) && MFQuests.needed(id)) || HERE().filter((id) => MFQuests.isOpen(id)).pop() || 'feux';
+  /* This lesson is played in a place of its own ; staged: that place is on the screen now. */
+  const lively = () => QUEST !== 'feux' || learnt('allumer'), painting = () => !!at && NaimishaStage.has(at), staged = () => painting() && phase !== 'sheet';
   const ids = () => QUESTS[QUEST].pieces.map((g) => g.id), learnt = (id) => MFQuests.got(QUEST, QUESTS[QUEST].pieces.find((g) => g.id === id)), nextOne = () => ids().find((id) => !learnt(id)) || '', open = (id) => { const l = ids(), i = l.indexOf(id); return i === 0 || i > 0 && learnt(l[i - 1]); };
 
   /* --- Words --- */
@@ -41,6 +47,7 @@ const Naimisha3D = (function () {
     tracer: () => tr('Vous reconnaîtrez les trois feux sur la route : leur nom, leur forme, et le temps qu\'il leur reste.'),
     nourrir: () => tr('Votre disciple portera assez de beurre pour gaver un feu d\'un coup, sans dépenser votre or.'),
   };
+  const named = (id) => (NAME[id] || T.NAME[id])();
   /* The note of the mythologist (js3d/archives.js). Sources: docs/20 « Les sources d'Agni ». */
   const SHEET = {
     allumer: () => tr('Le rite védique allume le feu avec un foret : un bâton de figuier sacré, tourné par une corde sur une planche du même bois. Et c\'est bien dans le Mahabharata qu\'Agni se cache, maudit par Bhrigu.'),
@@ -59,7 +66,7 @@ const Naimisha3D = (function () {
   /* --- State --- */
   let at = '', phase = '', L = null, pageEl = null, was = false, shown = '';   // at: the lesson one is in, '' in the clearing ; phase: intro, play, done, sheet
   const led = () => typeof MFUI !== 'undefined' && MFUI.mode === 'naimisha' && phase === 'play' && L && !L.done, rng = () => Math.random();
-  function go(id) { if (!open(id)) return false; at = id; phase = 'intro'; L = null; walk(pupil, SPOT[id].stand); walk(bard, SPOT[id].bard); goal = id; return true; }
+  function go(id) { if (!open(id)) return false; at = id; phase = 'intro'; L = null; NaimishaStage.drop(); if (painting()) NaimishaStage.load().then(() => render()).catch(lost); walk(pupil, SPOT[id].stand); walk(bard, SPOT[id].bard); goal = id; return true; }
   function court() { at = phase = ''; L = null; drop(); walk(pupil, HOME); walk(bard, DESK); goal = 'cour'; }
   function begin() { L = startLesson(at, rng); phase = 'play'; }
   function sheet() { phase = 'sheet'; }
@@ -71,68 +78,75 @@ const Naimisha3D = (function () {
   /* --- The page --- */
   const btn = (act, inner, cls, more) => `<button type="button" data-act="tem" data-id="${act}"${cls ? ` class="${cls}"` : ''}${more || ''}>${inner}</button>`, main = (act, text) => btn(act, esc(text), 'mfm-play');
   const pips = (n, all) => `<div class="mtp-pips" role="img" aria-label="${esc(fill(tr('{0} sur {1}'), n, all))}">${Array.from({ length: all }, (_, i) => `<i${i < n ? ' class="is-on"' : ''}></i>`).join('')}</div>`;
-  const spots = () => (at ? '' : ids().map((id, i) => { const ok = learnt(id), can = open(id), why = can ? '' : fill(tr('Après « {0} »'), NAME[ids()[i - 1]]());
-    return btn('go:' + id, `<i>${svg(ICON[ok ? 'done' : can ? id : 'lock'])}</i><b>${esc(NAME[id]())}</b>${why ? `<small>${esc(why)}</small>` : ''}`, 'mtp-place' + (ok ? ' is-done' : can ? ' is-next' : ''), ` data-spot="${id}"${can ? '' : ' disabled'}`); }).join(''));
+  const spots = () => (at ? '' : ids().map((id, i) => { const ok = learnt(id), can = open(id), why = can ? '' : fill(tr('Après « {0} »'), named(ids()[i - 1]));
+    return btn('go:' + id, `<i>${ok || !can || ICON[id] ? svg(ICON[ok ? 'done' : can ? id : 'lock']) : NaimishaStage.figure(T.ICON[id])}</i><b>${esc(named(id))}</b>${why ? `<small>${esc(why)}</small>` : ''}`, 'mtp-place' + (ok ? ' is-done' : can ? ' is-next' : ''), ` data-spot="${id}"${can ? '' : ' disabled'}`); }).join(''));
   const hint = (icon, text) => `<div class="mna-hand" role="slider" tabindex="0" aria-label="${esc(text)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">${svg(ICON[icon])}<span>${esc(text)}</span></div>`, gauge = (cls, name, marks) => `<div class="mna-gauge ${cls}"><small>${esc(name)}</small><div class="mtp-bar"><b></b>${marks || ''}</div></div>`;
   function board() {
-    const K = LESSONS[at];
+    if (painting()) return T.board(at, L); const K = LESSONS[at];
     if (at === 'allumer') return L.phase === 'drill' ? gauge('is-ember', tr('Chaleur du bois')) + hint('side', tr('Tirez d\'un côté, puis de l\'autre')) : L.phase === 'carry' ? gauge('is-ember', tr('Vie de la braise')) + hint('right', tr('Glissez vers la paille')) : pips(L.n, K.want) + gauge('is-ember', tr('Éclat de la braise'), `<i style="left:${K.low * 100}%"></i>`) + hint('breath', tr('Touchez pour souffler'));
     if (at === 'tracer') return pips(L.r, L.list.length) + hint('draw', tr('Appuyez sur le trait, puis suivez-le'));
     const R = K.rounds[L.r]; return pips(L.r, K.rounds.length) + gauge('is-flow', tr('Le filet'), `<em style="left:${R.band[0] / FLOW * 100}%;width:${(R.band[1] - R.band[0]) / FLOW * 100}%"></em>`) + gauge('is-time', tr('Le feu')) + hint('down', tr('Glissez vers le bas pour pencher'));
   }
   const FLOW = 1.5;   // the flow at the end of its gauge
-  function trialButton() { const l = trialsOf(SKY), i = l.findIndex((D) => D.id === QUESTS[QUEST].trial); return MFCollection.trialOpen(SKY, i) ? `<button type="button" class="mfm-play" data-act="trial" data-id="${SKY}.${i}">${esc(tr('Défier Agni'))}</button>` : ''; }
+  function trialButton() { const l = trialsOf(SKY), i = l.findIndex((D) => D.id === QUESTS[QUEST].trial); return MFCollection.trialOpen(SKY, i) ? `<button type="button" class="mfm-play" data-act="trial" data-id="${SKY}.${i}">${esc(QUEST === 'feux' ? tr('Défier Agni') : T.ABOUT[QUEST].defy())}</button>` : ''; }
   function panel() {
     const n = MFQuests.count(QUEST), all = ids().length, head = (x) => `<header><img src="assets/ui/menus/conteur.jpg" alt="" draggable="false"><div><small>${esc(tr('Ugrashravas, le conteur'))}</small><h2>${esc(x)}</h2></div></header>`, say = (x) => `<p aria-live="polite">${esc(x)}</p>`;
-    if (!at) return head(n ? fill(tr('{0} leçons sur {1}'), n, all) : tr('Bienvenue')) + say(n === 0 ? tr('Je raconte ici les longues histoires, pendant que brûlent les trois feux. Narada m\'a dit que ceux d\'Agni vous résistent. Apprenez à les connaître. Touchez la première leçon.') : n < all ? fill(tr('Vous apprenez vite. Prochaine leçon : « {0} ».'), NAME[nextOne()]()) : tr('Vous savez faire naître un feu, lui donner sa forme et le nourrir. Vous savez donc aussi l\'affamer. Retournez voir Agni.')) + (n === all ? trialButton() : '');
-    if (phase === 'intro') return head(NAME[at]()) + say(INTRO[at]()) + main('begin', tr('Commencer'));
-    if (phase === 'done') return head(NAME[at]()) + say(DONE[at]()) + main('sheet', tr('Continuer'));
-    if (phase === 'sheet') return head(tr('Leçon apprise')) + `<div class="mtp-sheet"><h3>${esc(tr('Face à Agni'))}</h3><p>${esc(BRINGS[at]() + ' ' + fill(tr('Et {0} or de plus au départ.'), FEATS.feux.gold))}</p>${Archives.sheet('svarga', at, SHEET[at]())}</div>` + main('court', tr('Retour à la clairière'));
-    return head(NAME[at]()) + say(says()) + board();
+    if (!at) return head(n ? fill(tr('{0} leçons sur {1}'), n, all) : tr('Bienvenue')) + say(QUEST !== 'feux' && (n === 0 || n === all) ? T.ABOUT[QUEST][n ? 'done' : 'hello']() : n === 0 ? tr('Je raconte ici les longues histoires, pendant que brûlent les trois feux. Narada m\'a dit que ceux d\'Agni vous résistent. Apprenez à les connaître. Touchez la première leçon.') : n < all ? fill(tr('Vous apprenez vite. Prochaine leçon : « {0} ».'), named(nextOne())) : tr('Vous savez faire naître un feu, lui donner sa forme et le nourrir. Vous savez donc aussi l\'affamer. Retournez voir Agni.')) + (n === all ? trialButton() : '');
+    if (phase === 'intro') return head(named(at)) + say((INTRO[at] || T.INTRO[at])()) + main('begin', tr('Commencer'));
+    if (phase === 'done') return head(named(at)) + say((DONE[at] || T.DONE[at])()) + main('sheet', tr('Continuer'));
+    if (phase === 'sheet') return head(tr('Leçon apprise')) + `<div class="mtp-sheet"><h3>${esc(QUEST === 'feux' ? tr('Face à Agni') : T.ABOUT[QUEST].face())}</h3><p>${esc((BRINGS[at] || T.BRINGS[at])() + ' ' + fill(tr('Et {0} or de plus au départ.'), FEATS[QUEST === 'feux' ? 'feux' : T.ABOUT[QUEST].feat].gold))}</p>${Archives.sheet('svarga', at, (SHEET[at] || T.SHEET[at])())}</div>` + main('court', tr('Retour à la clairière'));
+    return head(named(at)) + say(painting() ? T.says(at, L) : says()) + board();
   }
-  const sig = () => [at, phase, MFI18N.getLang(), MFQuests.count(QUEST), L ? [L.word && L.word.n, L.phase, L.r, L.n].join() : ''].join('|');
+  const sig = () => [QUEST, at, phase, painting() && L && phase === 'play' ? T.sig(at, L) : '', MFI18N.getLang(), MFQuests.count(QUEST), L ? [L.word && L.word.n, L.phase, L.r, L.n].join() : ''].join('|');
   function render() {
     if (!pageEl) return; shown = sig(); const f = document.activeElement, id = f && pageEl.contains(f) ? f.dataset.id || f.className : '', where = at + phase, hold = pageEl.querySelector('.mtp-spots'), s = spots();
-    pageEl.querySelector('.mtp-panel').innerHTML = panel() + QuickQuests.lesson(phase, L); if (hold.dataset.s !== s) { hold.innerHTML = s; hold.dataset.s = s; } pageEl.dataset.at = at || 'cour'; pageEl.dataset.phase = phase;
+    pageEl.querySelector('.mtp-panel').innerHTML = panel() + QuickQuests.lesson(phase, L); if (hold.dataset.s !== s) { hold.innerHTML = s; hold.dataset.s = s; } pageEl.dataset.at = at || 'cour'; pageEl.dataset.phase = phase; pageEl.classList.toggle('is-stage', staged()); pageEl.classList.toggle('is-ready', ready && (!staged() || NaimishaStage.ready()));
     if (id) { const b = [...pageEl.querySelectorAll('[data-act], .mna-hand')].find((e) => (e.dataset.id || e.className) === id && !e.disabled) || (where !== render.last && pageEl.querySelector('.mna-hand, .mtp-panel .mfm-play')); if (b) b.focus({ preventScroll: true }); }
     render.last = where; free = null;
   }
-  const page = () => `<div class="mtp is-naimisha" data-at="cour"><div class="mtp-cover"><img src="assets/ui/menus/bg-svarga.jpg" alt="" draggable="false"></div><div class="mtp-spots"></div><header class="mfm-head">${MFMenu.nav()}<h1>${esc(tr('La forêt de Naimisha'))}</h1></header><section class="mtp-panel"></section></div>`;
-  function painted(stage) { pageEl = stage.querySelector('.mtp'); if (ready) pageEl.classList.add('is-ready'); render(); }
+  const page = () => (QUEST = taught(), `<div class="mtp is-naimisha" data-at="cour"><div class="mtp-cover"><img src="assets/ui/menus/bg-svarga.jpg" alt="" draggable="false"></div><div class="mtp-spots"></div><div class="mns-hud" aria-hidden="true"></div><header class="mfm-head">${MFMenu.nav()}<h1>${esc(tr('La forêt de Naimisha'))}</h1></header><section class="mtp-panel"></section></div>`);
+  function painted(stage) { pageEl = stage.querySelector('.mtp'); NaimishaStage.mount(pageEl.querySelector('.mns-hud')); if (ready) pageEl.classList.add('is-ready'); render(); }
   function act(cmd) {
-    if (!ready) return; const [name, id] = cmd.split(':');
-    if (name === 'go') { if (go(id)) Sound.select(); } else if (name === 'begin') { begin(); Sound.select(); } else if (name === 'court') { court(); Sound.select(); } else if (name === 'quick') quick(); else if (name === 'sheet') { sheet(); Sound.select(); }
+    if (!ready) return; const [name, id, v] = cmd.split(':');
+    if (name === 'les') { if (led() && painting()) play(id, v); render(); return; }
+    if (name === 'go') { if (go(id)) Sound.select(); } else if (name === 'begin') { if (painting() && !NaimishaStage.ready()) return; begin(); Sound.select(); } else if (name === 'court') { court(); Sound.select(); } else if (name === 'quick') quick(); else if (name === 'sheet') { sheet(); Sound.select(); }
     render();
   }
   function back() { Sound.select(); if (at) { court(); render(); } else MFUI.mode = 'journal'; }
   /* What the rules have just said, heard. */
-  function heard(k) { if (k === 'ember' || k === 'straw' || k === 'drawn' || k === 'more') Sound.quest('give'); else if (k === 'breath') Sound.quest('open'); else { Sound.error(); if (k === 'died' || k === 'wrong') drop(); } }
+  function heard(k) {
+    if (painting()) { NaimishaStage.heard(k); const tone = T.tone(k); if (k === 'tick') Sound.quest('doum'); else if (k === 'turn') Sound.quest('croise', null, 2); else if (k === 'seed' || k === 'join') Sound.quest('etoile', null, 0.7); else if (tone > 0) Sound.quest('give'); else if (tone < 0) Sound.error(); return; }
+    if (k === 'ember' || k === 'straw' || k === 'drawn' || k === 'more') Sound.quest('give'); else if (k === 'breath') Sound.quest('open'); else { Sound.error(); if (k === 'died' || k === 'wrong') drop(); } }
 
   /* --- The hand of the player, anywhere on the page: it pulls the rope, carries the ember, blows, draws, tips the ladle --- */
   let hand = null, held = null, calm = 0, keys = {};
+  /* A gesture in one of these places, and its sound. The drum sounds under the hand at once. */
+  function play(what, id) { const r = actLesson(L, what, id); if (!r) return; if (what === 'hit' && r === 'hit') { Sound.quest('doum'); NaimishaStage.heard('tick'); } else if (['stone', 'pick', 'clear', 'put', 'take', 'undo', 'beat', 'say', 'cut', 'next', 'again', 'found'].includes(r)) Sound.quest('tac', null, 0.45); }
   window.addEventListener('click', (e) => { if (e.timeStamp < calm && e.detail) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);   // the lesson may end under the finger: lifting it presses nothing
-  function drop() { hand = null; keys = {}; if (L && !L.done) { if (at === 'tracer') actLesson(L, 'lift'); else if (at === 'nourrir') actLesson(L, 'tip', 0); } }
+  function drop() { hand = null; keys = {}; NaimishaStage.drop(); if (L && !L.done) { if (at === 'tracer') actLesson(L, 'lift'); else if (at === 'nourrir') actLesson(L, 'tip', 0); } }
   const flat = (v) => { const p = v.project(cam); return [(p.x + 1) / 2 * window.innerWidth, (1 - p.y) / 2 * window.innerHeight]; }, ray = new THREE.Raycaster(), GROUND = new THREE.Plane(V3(0, 1, 0), 0);
   /* Where a point of the screen is on the ground, in the metres of LESSONS.tracer, north upwards. */
   function ground(x, y) { ray.setFromCamera({ x: x / window.innerWidth * 2 - 1, y: 1 - y / window.innerHeight * 2 }, cam); const p = ray.ray.intersectPlane(GROUND, V3(0, 0, 0)); return p && [p.x - FIRES[0], FIRES[1] - p.z]; }
   function trace(p) { if (p) { tip = p; actLesson(L, 'draw', p); } }
   window.addEventListener('pointerdown', (e) => {
-    if (hand || e.button > 0 || !e.target.closest || e.target.closest('.mfm-head, [data-act]') || !led()) return; held = e.pointerId; hand = { id: e.pointerId, x: e.clientX, y: e.clientY, from: 0, w: 90 };
+    if (hand || e.button > 0 || !e.target.closest || e.target.closest('.mfm-head, [data-act]') || !led()) return; if (painting()) { if (e.target.closest('.mtp-panel')) return; held = e.pointerId; if (NaimishaStage.down(e, at, L, LESSONS[at], play)) e.preventDefault(); return; } held = e.pointerId; hand = { id: e.pointerId, x: e.clientX, y: e.clientY, from: 0, w: 90 };
     if (at === 'tracer') trace(ground(e.clientX, e.clientY)); else if (at === 'nourrir') hand.from = L.to; else if (L.phase === 'drill') { hand.from = L.to; hand.w = Math.max(46, Math.min(110, window.innerWidth * 0.13)); } else if (L.phase === 'carry') carryFrom(); else actLesson(L, 'blow');
   });
   function carryFrom() { const a = flat(emberAt(0)), b = flat(emberAt(1)); hand.w = Math.max(60, b[0] - a[0]); hand.from = L.x; }
   window.addEventListener('pointermove', (e) => {
-    if (!hand || hand.id !== e.pointerId || !led()) return;
+    if (painting() && led()) { NaimishaStage.move(e, at, L, LESSONS[at], play); return; } if (!hand || hand.id !== e.pointerId || !led()) return;
     if (at === 'tracer') { const l = e.getCoalescedEvents ? e.getCoalescedEvents() : []; for (const q of l.length ? l : [e]) if (hand && led()) trace(ground(q.clientX, q.clientY)); return; }
     if (at === 'nourrir') { let x = hand.from + (e.clientY - hand.y) / Math.max(110, window.innerHeight * 0.2); if (x < 0 || x > 1) { x = hand.from = clamp(x, 0, 1); hand.y = e.clientY; } actLesson(L, 'tip', x); return; }
     if (L.phase === 'blow') return; if (L.phase === 'carry' && !hand.carry) { hand.carry = true; hand.x = e.clientX; carryFrom(); }   // the finger that pulled the rope takes the ember where it is
     if (L.phase === 'drill' && hand.carry) { hand.carry = false; hand.x = e.clientX; hand.from = 0; hand.w = 90; } const lo = L.phase === 'drill' ? -1 : 0; let x = hand.from + (e.clientX - hand.x) / hand.w; if (x < lo || x > 1) { x = hand.from = clamp(x, lo, 1); hand.x = e.clientX; } actLesson(L, L.phase === 'drill' ? 'pull' : 'carry', x);
   });
-  for (const n of ['pointerup', 'pointercancel']) window.addEventListener(n, (e) => { if (held === e.pointerId) { held = null; calm = e.timeStamp + 350; } if (hand && hand.id === e.pointerId) drop(); });
-  window.addEventListener('blur', drop); window.addEventListener('contextmenu', (e) => { if (hand) e.preventDefault(); });
+  for (const n of ['pointerup', 'pointercancel']) window.addEventListener(n, (e) => { if (painting()) NaimishaStage.up(at, led() ? L : null, play); if (held === e.pointerId) { held = null; if (!painting()) calm = e.timeStamp + 350; } if (hand && hand.id === e.pointerId) drop(); });
+  window.addEventListener('blur', drop); window.addEventListener('contextmenu', (e) => { if (hand || NaimishaStage.holding()) e.preventDefault(); });
   /* On a keyboard: the arrows pull, carry and tip, the space bar blows ; each hearth is drawn with the arrow of its side. */
-  window.addEventListener('keydown', (e) => { if (!led()) return; if (/^Arrow/.test(e.key)) keys[e.key] = 1; else if (e.key === ' ' && at === 'allumer' && L.phase === 'blow') { if (!e.repeat) actLesson(L, 'blow'); } else return; e.preventDefault(); });
-  window.addEventListener('keyup', (e) => { if (!keys[e.key]) return; delete keys[e.key]; if (led() && at === 'tracer') actLesson(L, 'lift'); });
+  window.addEventListener('keydown', (e) => {
+    if (!led()) return; if (painting()) { const arm = at === 'formes' && T.ARMS[+e.key - 1]; if (arm) { if (!e.repeat) play('use', arm); } else if (!NaimishaStage.key(e, at, L, LESSONS[at], play)) return; e.preventDefault(); return; }
+    if (/^Arrow/.test(e.key)) keys[e.key] = 1; else if (e.key === ' ' && at === 'allumer' && L.phase === 'blow') { if (!e.repeat) actLesson(L, 'blow'); } else return; e.preventDefault(); });
+  window.addEventListener('keyup', (e) => { NaimishaStage.release(e.key); if (!keys[e.key]) return; delete keys[e.key]; if (led() && at === 'tracer') actLesson(L, 'lift'); });
   function typed(dt) {
     const x = (keys.ArrowRight || 0) - (keys.ArrowLeft || 0), y = (keys.ArrowDown || 0) - (keys.ArrowUp || 0); if (!x && !y || !led()) return;
     if (at === 'nourrir') actLesson(L, 'tip', clamp(L.to + y * 0.6 * dt, 0, 1)); else if (at === 'allumer') { if (x && L.phase === 'drill') actLesson(L, 'pull', x); else if (x && L.phase === 'carry') actLesson(L, 'carry', clamp(L.to + x * 0.35 * dt, 0, 1)); }
@@ -148,6 +162,9 @@ const Naimisha3D = (function () {
     tracer: { c: [0, 0, 2.75], w: 4.5, h: 2.75, from: [0, 1.9, 1], stand: [-0.35, 0.35], bard: [0.55, 0.25], face: [0, 9], label: [-2.9, 1.0, 1.7] },
     nourrir: { c: [2.3, 0.6, 1.75], w: 1.75, h: 1.15, from: [0.05, 0.5, 1], near: 3.4, tall: { w: 1.55, h: 1.35, from: [0.05, 0.72, 1] }, stand: [GRIP[0] - 0.28, GRIP[2] - 0.06], bard: [2.6, 0.12], face: [2.9, 1.7], label: [2.9, 1.25, 1.7] },
   };
+  /* The lessons played elsewhere: both men stand by the seat of the storyteller ; label: where each one waits in the clearing. */
+  const MAT = { c: [3.6, 0.6, -3.6], w: 4.2, h: 2.6, from: [-0.1, 0.5, 1], stand: [2.2, -2.3], bard: [3.5, -2.9], face: [3.0, 6] }, HILL = [5.2, 1.5, -1.9], SEAT = [4.3, 1.9, -4.5], RIVER = [4.9, 0.4, 6.1], HUT = [-7.0, 1.6, -0.9], HEARTHS = [0, 0.6, 2.4], ROOF = [-0.4, 2.2, -2.6];
+  for (const [id, l] of Object.entries({ ciel: RIVER, troupeau: HILL, baton: ROOF, metres: SEAT, silence: [-5.5, 1.4, 6.0], cercle: HEARTHS, dons: HUT, formes: HILL, instant: HEARTHS, corde: HEARTHS, place: HUT, navire: RIVER, krama: SEAT, ecume: RIVER, seuil: HUT })) SPOT[id] = Object.assign({}, MAT, { label: l });
   let S = null, cam = null, sun = null, sky = null, ready = false, asked = false, free = null, pupil = null, bard = null, view = null, goal = 'cour', t = 0, light = null, files = null, solid = null, bright = null, tip = null;
   let kit = null, hearths = {}, marks = {}, traced = {}, drops = [], smoke = [], river = null, butter = 0; const box = V3(0, 0, 0), LOOK = V3(0, 0, 0), ONE = new THREE.Matrix4(), NIL = new THREE.Matrix4().makeScale(0, 0, 0);
   const emberAt = (k) => V3(DRILL[0] + STRAW[0] * k, 0.10 + 0.34 * Math.sin(k * Math.PI) + 0.02 * k, DRILL[1] + 0.22 + (STRAW[1] - 0.22) * k);
@@ -189,10 +206,11 @@ const Naimisha3D = (function () {
     for (let i = 0; i < 34; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, transparent: true, opacity: 0, depthWrite: false })); s.visible = false; s.userData = { t: 9, all: 1 }; S.add(s); smoke.push(s); } kit.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: '#ff8a3a', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); S.add(kit.halo);
     pupil = person(one, HOME, 0.4); bard = person(two, DESK, 0.2); bard.mix.update(1.2); ready = true; view = null; court(); if (pageEl) pageEl.classList.add('is-ready'); render();
   }
-  function person(gltf, to, yaw) {
+  /* in: the scene he stands in, this clearing by default. */
+  function person(gltf, to, yaw, into) {
     const body = THREE.SkeletonUtils.clone(gltf.scene), g = new THREE.Group(); body.scale.setScalar(TALL);
     body.traverse((m) => { if (!m.isMesh) return; m.castShadow = true; m.frustumCulled = false; m.material = m.material.clone(); m.material.side = THREE.DoubleSide; if (m.material.userData.mfDisplayTexture && m.material.map) m.material.map.encoding = THREE.LinearEncoding; });
-    g.add(body); g.position.set(to[0], 0, to[1]); g.rotation.y = yaw; S.add(g); const mix = new THREE.AnimationMixer(body), clip = (n) => mix.clipAction(gltf.animations.find((a) => a.name === n)), p = { g: g, mix: mix, idle: clip('Idle'), walk: clip('Walk'), path: [], on: null, body: Pails3D.limbs(body) }; p.on = p.idle; p.idle.play(); mix.update(0.1); return p;
+    g.add(body); g.position.set(to[0], 0, to[1]); g.rotation.y = yaw; (into || S).add(g); const mix = new THREE.AnimationMixer(body), clip = (n) => mix.clipAction(gltf.animations.find((a) => a.name === n)), p = { g: g, mix: mix, idle: clip('Idle'), walk: clip('Walk'), path: [], on: null, body: into ? null : Pails3D.limbs(body) }; p.on = p.idle; p.idle.play(); mix.update(0.1); return p;
   }
   /* Things nobody walks through: the shelter, and the three hearths. */
   const ROUND = [[0, -2.6, 2.9], [-2.9, 1.7, 1.55], [2.9, 1.7, 1.55], [0, 4.9, 1.7]];
@@ -225,7 +243,7 @@ const Naimisha3D = (function () {
     const on = at === 'tracer' && L && (phase === 'play' || phase === 'done'), K = LESSONS.tracer; for (const id in hearths) {
       const h = hearths[id], up = !on || L.drawn.includes(id) ? 1 : 0; h.up += (up - h.up) * Math.min(1, dt * 5); h.g.position.y = -0.62 * (1 - h.up); h.g.visible = h.up > 0.03; const mine = on && !L.done && L.want === id; marks[id].visible = !!mine && L.marked; const run = traced[id], n = mine ? L.hit.filter(Boolean).length : 0;
       if (run.userData.n !== n) { run.userData.n = n; run.userData.m.forEach((m, i, l) => run.setMatrixAt(i, mine && L.hit[i] && L.hit[(i + 1) % l.length] ? m : NIL)); run.instanceMatrix.needsUpdate = true; } run.visible = n > 1;
-      const fed = at === 'nourrir' && id === 'offrandes', lit = fed ? 0.62 + butter * 0.42 : on ? (L.done ? 0.7 : 0) : learnt('allumer') ? 0.72 : 0; blaze(h.fire, lit * (id === 'ancetres' ? 0.85 : 1), dt);
+      const fed = at === 'nourrir' && id === 'offrandes', lit = fed ? 0.62 + butter * 0.42 : on ? (L.done ? 0.7 : 0) : lively() ? 0.72 : 0; blaze(h.fire, lit * (id === 'ancetres' ? 0.85 : 1), dt);
     }
     kit.pot.visible = at !== 'tracer'; const f = on && !L.done && K.figures.find((q) => q.id === (L.on || (L.marked ? L.want : ''))); kit.peg.visible = !!f; kit.cord.visible = !!(f && L.on && tip); if (!f) return; kit.peg.position.set(FIRES[0] + f.x, 0, FIRES[1] - f.y); if (!kit.cord.visible) return;
     const l = K.shape(L.want), to = L.on === L.want && L.at >= 0 ? l[L.at] : tip, dx = to[0] - f.x, dy = to[1] - f.y; kit.cord.position.set(FIRES[0] + f.x, 0.20, FIRES[1] - f.y); kit.cord.rotation.set(0, Math.atan2(dy, dx), -Math.atan2(0.14, Math.hypot(dx, dy)), 'YZX'); kit.cord.scale.set(Math.hypot(dx, dy, 0.14), 1, 1);
@@ -250,26 +268,28 @@ const Naimisha3D = (function () {
   }
   function pin() { const R = room(); for (const b of pageEl.querySelectorAll('[data-spot]')) { box.set(...SPOT[b.dataset.spot].label).project(cam); b.style.transform = `translate(-50%, -50%) translate(${((box.x + 1) / 2 * R.W).toFixed(1)}px, ${((1 - box.y) / 2 * R.H).toFixed(1)}px)`; } }
   function gauges() {
-    if (!L || phase !== 'play') return; const b = pageEl.querySelectorAll('.mtp-bar b'), K = LESSONS[at], put = (e, v) => { if (e) e.style.transform = `scaleX(${clamp(v, 0, 1).toFixed(3)})`; }, h = pageEl.querySelector('.mna-hand'); let v = 0;
+    if (!L || phase !== 'play' || painting()) return; const b = pageEl.querySelectorAll('.mtp-bar b'), K = LESSONS[at], put = (e, v) => { if (e) e.style.transform = `scaleX(${clamp(v, 0, 1).toFixed(3)})`; }, h = pageEl.querySelector('.mna-hand'); let v = 0;
     if (at === 'allumer') { v = L.phase === 'drill' ? L.heat : L.phase === 'carry' ? L.life : L.glow; put(b[0], v); if (L.phase === 'blow') pageEl.querySelector('.mna-gauge').classList.toggle('is-now', L.glow <= K.low); } else if (at === 'nourrir') { v = L.tilt; put(b[0], L.flow / FLOW); put(b[1], L.t / K.rounds[L.r].hold); pageEl.querySelector('.is-flow').dataset.how = L.how; } else v = L.hit.filter(Boolean).length / L.hit.length;
     if (h) h.setAttribute('aria-valuenow', Math.round(v * 100));
   }
+  /* A model did not come: back to the page one came from. */
+  function lost(e) { asked = false; MFReport.send('modele', 'naimisha', String(e && e.message || e)); if (MFUI.mode !== 'naimisha') return; MFUI.mode = 'defis'; toast(tr('La forêt n\'a pas pu s\'ouvrir. Vérifiez votre connexion.')); MFUI.toastT = 4; }
   function load() {
-    asked = true; Promise.all([sculpted(), load1('creatures/disciple.glb'), load1('creatures/conteur.glb')]).then(([l, a, b]) => build(l[0], l[1], a, b)).catch((e) => { asked = false; MFReport.send('modele', 'naimisha', String(e && e.message || e)); if (MFUI.mode !== 'naimisha') return; MFUI.mode = 'defis'; toast(tr('La forêt n\'a pas pu s\'ouvrir. Vérifiez votre connexion.')); MFUI.toastT = 4; });
+    asked = true; Promise.all([sculpted(), load1('creatures/disciple.glb'), load1('creatures/conteur.glb')]).then(([l, a, b]) => build(l[0], l[1], a, b)).catch(lost);
   }
   /* Every image. on: this page is shown. dt: s since the last one. */
   function draw(on, dt) {
-    if (!on) { if (was) { was = false; pageEl = null; if (ready) court(); at = phase = ''; L = null; } return; }
+    if (!on) { if (was) { was = false; pageEl = null; if (ready) court(); at = phase = ''; L = null; NaimishaStage.leave(); } return; }
     if (!was) { was = true; view = null; if (ready) court(); hctx.clearRect(0, 0, hctx.canvas.width, hctx.canvas.height); if (!ready && !asked) load(); }
     if (!ready || !pageEl) return; dt = Math.min(dt || 0, 0.1); t += dt; if (window.innerWidth !== (free && free.W) || window.innerHeight !== free.H) free = null;
-    if (hand && !led()) hand = null; typed(dt);
+    if (hand && !led()) hand = null; if (painting()) { if (led()) NaimishaStage.typed(at, L, LESSONS[at], play, dt); } else typed(dt);
     if (L && phase === 'play') { stepLesson(L, dt); const n = L.word ? L.word.n : 0; if (n !== (L.told || 0)) { L.told = n; heard(L.word.k); } if (L.done) finish(); }
-    if (sig() !== shown) render(); drawing(dt); const lit = lighting(dt); feeding(dt);
+    if (sig() !== shown) render(); if (staged()) { if (NaimishaStage.ready()) NaimishaStage.draw(at, L, room(), dt); return; } NaimishaStage.leave(); drawing(dt); const lit = lighting(dt); feeding(dt);
     const f = at ? SPOT[at].face : null, hold = kit.hold; let mine = null; if (at === 'allumer') { hold.position.set(DRILL[0], 0.80, DRILL[1]); mine = hold; hold.userData.r = 0.20; } else if (at === 'nourrir') { hold.position.set(GRIP[0], GRIP[1] - 0.02, GRIP[2]); mine = hold; hold.userData.r = 0.06; } hold.updateMatrixWorld(true);
     stepPerson(pupil, dt, f || [0, 4], mine); stepPerson(bard, dt, at ? (at === 'tracer' ? f : [pupil.g.position.x, pupil.g.position.z + 0.5]) : [0, 3], null);
     for (const s of smoke) { const u = s.userData; u.t += dt; s.visible = u.t < u.all; if (!s.visible) continue; const k = u.t / u.all; s.position.set(u.x + Math.sin(u.a + u.t * 1.6) * 0.10 * u.t, u.y + u.t * u.up, u.z + Math.cos(u.a + u.t) * 0.05 * u.t); s.scale.setScalar(u.size + u.t * u.grow); s.material.opacity = u.dark * Math.min(1, u.t * 6) * (1 - k); }
-    const near = at === 'allumer' ? [DRILL[0] + STRAW[0], 0.5, DRILL[1] + STRAW[1] + 0.2, lit] : at === 'nourrir' ? [2.9, 0.9, 1.9, 0.7 + butter * 0.6] : [0, 1, 2.6, learnt('allumer') || at === 'tracer' && L && L.done ? 0.5 : 0]; light.position.set(near[0], near[1], near[2]); light.intensity = near[3] * (1 + 0.10 * Math.sin(t * 11) + 0.06 * Math.sin(t * 17)); river.position.y = -0.30 + Math.sin(t * 0.9) * 0.012;
+    const near = at === 'allumer' ? [DRILL[0] + STRAW[0], 0.5, DRILL[1] + STRAW[1] + 0.2, lit] : at === 'nourrir' ? [2.9, 0.9, 1.9, 0.7 + butter * 0.6] : [0, 1, 2.6, lively() || at === 'tracer' && L && L.done ? 0.5 : 0]; light.position.set(near[0], near[1], near[2]); light.intensity = near[3] * (1 + 0.10 * Math.sin(t * 11) + 0.06 * Math.sin(t * 17)); river.position.y = -0.30 + Math.sin(t * 0.9) * 0.012;
     frame(dt); pin(); gauges(); renderer.render(S, cam);
   }
-  return { page: page, painted: painted, act: act, back: back, draw: draw, at: ([x, y]) => flat(V3(FIRES[0] + x, 0, FIRES[1] - y)), sculpted: sculpted, take: take, NAME: NAME, BRINGS: BRINGS, state: () => ({ at: at, phase: phase, L: L, ready: ready }) };
+  return { page: page, choose: choose, quest: () => QUEST, painted: painted, act: act, back: back, draw: draw, at: ([x, y]) => flat(V3(FIRES[0] + x, 0, FIRES[1] - y)), sculpted: sculpted, take: take, person: person, NAME: Object.assign({}, NAME, T.NAME), BRINGS: Object.assign({}, BRINGS, T.BRINGS), state: () => ({ at: at, phase: phase, L: L, ready: ready }) };
 })();

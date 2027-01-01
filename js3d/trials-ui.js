@@ -93,6 +93,26 @@ const Trials3D = (function () {
     () => tr('Regardez à leurs pieds. Il y a des stèles, et sur ces stèles, les mots qu\'ils attendent qu\'on leur dise.'),
     () => tr('C\'est moi qui ai donné l\'écriture aux hommes. À Héliopolis, la Maison de Vie l\'enseigne encore.'),
     () => tr('Apprenez à lire nos signes. Un volontaire apprendra avec vous, et les sphinx l\'écouteront.'),
+  ] }, colline: { who: () => tr('Narada'), face: () => 'assets/ui/menus/narada.jpg', lines: [
+    (held) => fill(tr('Je suis Narada. Je passais au-dessus des nuages d\'Indra. {0} sous sa pluie : vos créatures étaient trempées.'), held),
+    () => tr('Vous levez la colline quand la foudre tombe déjà. Les bouviers de Govardhan s\'y prenaient plus tôt : ils regardaient leurs bêtes.'),
+    () => tr('Dans la forêt de Naimisha, un conteur a peint leur histoire sur une toile. Lire le ciel, rassembler, tenir : apprenez-le, puis retournez voir Indra.'),
+  ] }, tambour: { who: () => tr('Narada'), face: () => 'assets/ui/menus/narada.jpg', lines: [
+    (held) => fill(tr('Je suis Narada, et je joue de la vina. {0} face à Shiva, et pas souvent en mesure.'), held),
+    () => tr('Vous écoutez son tambour pour le suivre. Il faut l\'écouter pour savoir quand il reviendra.'),
+    () => tr('Un conteur, dans la forêt de Naimisha, garde l\'art de compter les temps, même ceux qui ne sonnent pas. Allez l\'écouter, puis retournez danser.'),
+  ] }, buffle: { who: () => tr('Narada'), face: () => 'assets/ui/menus/narada.jpg', lines: [
+    (held) => fill(tr('Je suis Narada. J\'ai vu la Déesse combattre Mahishasura, et je vous ai vu face à elle. {0} : il avait tenu plus longtemps.'), held),
+    () => tr('Huit armes, quatre formes. Vous avez changé de corps au hasard. Lui savait ce qu\'il fuyait.'),
+    () => tr('Le conteur de Naimisha a peint ce combat. Apprenez les armes et les formes, puis retournez voir Durga.'),
+  ] }, bali: { who: () => tr('Narada'), face: () => 'assets/ui/menus/narada.jpg', lines: [
+    (held) => fill(tr('Je suis Narada. J\'étais chez le roi Bali quand le nain est entré. Chez vous aussi, j\'étais là : {0}.'), held),
+    () => tr('Bali a donné sans compter, et il a tenu parole. Vous, vous avez manqué de place.'),
+    () => tr('Dans la forêt de Naimisha, on sait tendre une corde et partager un champ. Apprenez à mesurer, puis retournez voir Vishnou.'),
+  ] }, voeux: { who: () => tr('Narada'), face: () => 'assets/ui/menus/narada.jpg', lines: [
+    (held) => fill(tr('Je suis Narada, et Brahma est mon père. {0} à frapper son champion, et pas une égratignure.'), held),
+    () => tr('Un vœu de Brahma est vrai mot pour mot. Mais aucun vœu ne dit tout.'),
+    () => tr('Le conteur de Naimisha connaît tous ceux qui se sont crus à l\'abri. Écoutez leurs vœux, puis revenez écouter celui-ci.'),
   ] }, feux: { who: () => tr('Narada'), face: () => 'assets/ui/menus/narada.jpg', lines: [
     (held) => fill(tr('Je suis Narada. Je vais d\'un monde à l\'autre, et j\'écoute tout. {0} face à Agni : on en parle déjà partout.'), held),
     () => tr('Vous avez frappé ses feux comme on frappe un ennemi. Mais un feu ne se bat pas. Il mange, et il a faim.'),

@@ -10,6 +10,7 @@
 - **Prêtre-lecteur d'Héliopolis** (`pretre.jpg`) : image FLUX 3.1 via fal.ai, recadrée.
 - **Doc** (`doc.jpg`), version gratuite seulement : image fournie par le concepteur, recadrée.
 - **La völva d'Uppsala** (`volva.jpg`) , **Loki** (`loki.jpg`) et **Skírnir** (`skirnir.jpg`) : images générées via fal.ai, recadrées.
+- **Salles peintes de Naimisha** (`../naimisha/ciel.webp`, `metres.webp`, `dons.webp`, `place.webp`, `krama.webp`) : images générées pour le projet via fal.ai, réduites. **Figures des boutons** (`../naimisha/figures.webp`) : rendus des modèles 3D du jeu.
 - **Polices** (`fonts/`, sous-ensemble latin de Google Fonts, SIL Open Font License 1.1) : Macondo, Alegreya Sans, Marcellus, Commissioner, et Noto Sans Egyptian Hieroglyphs (`noto-hiero.woff2`, les seuls signes du jeu, refaite par `tools/hiero-font.js`). Texte de la licence : https://openfontlicense.org
 
 `assets/ui/athena/` (2026-12-28) : `salle.jpg`, `fachee.jpg` et `hein.jpg`, générées par IA (FLUX 3.1, via fal.ai) ; la salle d'après un rendu maison, les visages d'après `athena.jpg`.

@@ -23,6 +23,20 @@ Tous sont dans le domaine public ou en CC0. Réduits en WebP, certains recadrés
 | `fuse` | Terracotta painted gorgoneion antefix (roof tile) | Metropolitan Museum, 39.11.9 (CC0) |
 | `allumer` | Agni sur un bélier | British Museum, par Wikimedia Commons, « Agni god of fire.jpg » (domaine public) |
 | `nourrir` | Agni, Krishna et Arjuna à Khandava, Jaipur | Wikimedia Commons, « Fire vs Rain - The Defeat of Indra.jpg » (domaine public) |
+| `ciel` | Madhu Madhavi Ragini | Cleveland Museum of Art, 1925.1336 (CC0) |
+| `troupeau` | Krishna summoning the cows | Cleveland Museum of Art, 1989.339 (CC0) |
+| `baton` | Krishna Lifting Mount Govardhan | Cleveland Museum of Art, 2001.45 (CC0) |
+| `metres` | Folio 1, from a Great Poem about Twos (Dvyashraya Mahakavya) of Hemachandra with Commentary by Abhayatilaka (détail) | Cleveland Museum of Art, 1971.130 (CC0) |
+| `silence` | Three Musicians Perform Before a King: Shri Raga, from a Ragamala (détail) | Cleveland Museum of Art, 2018.131 (CC0) |
+| `cercle` | Nataraja, Shiva as the Lord of Dance | Cleveland Museum of Art, 1930.331 (CC0) |
+| `dons` | The Goddess Durga Slaying the Demon Buffalo Mahisha | Metropolitan Museum, 1993.7 (CC0) |
+| `formes` | Durga Slaying Mahisha | Cleveland Museum of Art, 1955.667 (CC0) |
+| `instant` | Durga Slaying Mahisha | Cleveland Museum of Art, 1960.51 (CC0) |
+| `corde` | Autel en forme de faucon, G. Thibaut, « On the S'ulvasutras », *Journal of the Asiatic Society of Bengal*, vol. 44, partie I, 1875, pl. XVI, fig. 11 | Internet Archive, in.ernet.dli.2015.280506 (domaine public) |
+| `place` | King Bali gives a gift of land to Vamana | Cleveland Museum of Art, 2009.315 (CC0) |
+| `navire` | Vishnu as Matsya, vers 1860-1870, IM.21-1917 | Victoria and Albert Museum, par Wikimedia Commons, « Matsya Avatar, ca 1870.jpg » (domaine public) |
+| `krama` | Rigveda, MS 2097, début du XIXe siècle | Collection Schøyen, par Wikimedia Commons, « Rigveda MS2097.jpg » (domaine public) |
+| `seuil` | Narasimha Kills the Demon-King Hiranyakashipu | Metropolitan Museum, 2015.441.1 (CC0) |
 | `soufflet` | Pierre runique Sö 86, G. Stephens, *Thunor the Thunderer*, 1878, p. 33 | Wikimedia Commons, « Sö 86, Åby ägor.jpg » (domaine public) |
 | `enclume` | SÁM 66, f. 77v, Jakob Sigurðsson | Wikimedia Commons, « SÁM 66, 77v, Thor.jpg » (domaine public) |
 | `pre` | Olaus Magnus, *Historia de gentibus septentrionalibus*, 1555, livre III | Wikimedia Commons, « Olaus Magnus - On the Glorious Temple Devoted to the Nordic Gods.jpg » (domaine public) |
