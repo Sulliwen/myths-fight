@@ -52,21 +52,6 @@
 @media (prefers-reduced-motion: reduce) { .mtp-place.is-next i { animation: none; } }
 /* The hand of the player */
 .mtp-hand { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; background: #D9CBAB; font-size: max(14px, calc(var(--u) * 19)); line-height: 1.2; } .mtp-hand svg { flex: none; width: 24px; height: 24px; color: #A3341F; } .mtp-hand:focus-visible { outline: 3px solid #A3341F; }
-/* Its line on the page of the trials */
-.mfm-quest.is-temple .mfm-play { flex: none; } .mfm-quest.is-temple ul { flex-basis: 26%; }
-@media (max-aspect-ratio: 4/5) {
-  .mfm-quest.is-temple .mfm-play { width: 100%; min-height: 46px; } .mfm-quest.is-temple ul { display: none; } .mfm-quest.is-temple ~ p { display: none; }
-  .is-defis .mfm-page:has(.is-temple) { overflow: hidden auto; } .is-defis .mfm-page:has(.is-temple) > * { flex: none; }
-}
-/* The quests already opened: always a way back to them */
-.mfm-kept { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px calc(var(--u) * 14); } .mfm-kept > b { font: 400 max(17px, calc(var(--u) * 26))/1 var(--title); }
-.mfm .mfm-kept button { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 16px 4px 5px; border-radius: 24px; background: #EADFC8; color: #2A1018; font: 700 max(15px, calc(var(--u) * 20))/1.1 'Alegreya Sans', 'Segoe UI', var(--cjk), sans-serif; text-align: left; } .mfm-kept img { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px #D9A441; } .mfm-trials .mfm-kept small { font-size: 14px; color: #3E6B2F; font-variant-numeric: tabular-nums; }
-/* A quest in hand and others kept: no room left for the words below, which this player has read already. */
-.mfm-quest ~ .mfm-kept ~ p, .mfm-quest ~ .mfm-kept ~ small { display: none; }
-.mfm-kept button:focus-visible { outline: 3px solid #F6C453; outline-offset: 2px; } @media (hover: hover) { .mfm .mfm-kept button:hover { background: #FFF3DC; } }
-@media (max-aspect-ratio: 4/5) { .mfm-kept { padding-top: 14px; } .mfm-kept > b { width: 100%; } .is-defis .mfm-page:has(.mfm-kept) { overflow: hidden auto; } .is-defis .mfm-page:has(.mfm-kept) > * { flex: none; } .mfm-trials:has(.mfm-kept) { padding-top: 12px; } }
-@media (max-height: 540px) and (min-aspect-ratio: 4/5) { .mfm-kept { flex-wrap: nowrap; } .mfm-kept ~ p, .mfm-kept ~ small { display: none; } .mfm .mfm-kept button { font-size: 13.5px; padding-right: 10px; gap: 7px; } .mfm-kept img { width: 30px; height: 30px; } .mfm-kept > b { display: none; } }
-@media (max-aspect-ratio: 4/5) and (max-height: 720px) { .mfm-quest.is-temple { flex-wrap: nowrap; } .mfm-trials .mfm-quest.is-temple p { display: none; } .mfm-quest.is-temple > img { display: none; } .mfm-quest.is-temple .mfm-play { width: auto; font-size: 17px; padding: 0 12px; } }
 @media (max-aspect-ratio: 4/5) { .mtp-spots small { display: none; } }   /* the lock says it already */
 /* The notebook of the House of Life (js3d/notebook.js): out of the left edge, between the title and the bottom, or the sheet of the priest. --top, --room: where it may be. --cw: width of the drawing. */
 .mnb { --side: 0px; --rest: calc(var(--bar) * 2 + var(--note) + 40px); --bar: max(38px, calc(var(--u) * 50)); --note: max(74px, calc(var(--u) * 132)); --cw: min(calc(var(--u) * 440), 34vw, calc((var(--room, 500px) - var(--rest)) / .86)); position: absolute; left: 0; top: calc(var(--top, 90px) + var(--room, 500px) / 2); transform: translate(-100%, -50%); transition: transform .28s ease-out; } .mnb.is-open { transform: translate(0, -50%); }

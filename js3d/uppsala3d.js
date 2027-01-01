@@ -129,7 +129,7 @@ const Uppsala3D = (function () {
     if (name === 'go') { if (go(id)) Sound.select(); } else if (name === 'begin') { begin(); Sound.select(); } else if (name === 'court') { court(); Sound.select(); } else if (name === 'quick') quick(); else if (name === 'again') { resumed = true; Sound.select(); }
     render();
   }
-  function back() { Sound.select(); if (at) { court(); render(); } else MFUI.mode = 'defis'; }
+  function back() { Sound.select(); if (at) { court(); render(); } else MFUI.mode = 'journal'; }
 
   /* --- Gestures: things are pressed ; the turf is rolled and the rope is leaned by sliding, anywhere on the page --- */
   const here = () => typeof MFUI !== 'undefined' && MFUI.mode === 'uppsala' && phase === 'play' && resumed && L && !L.done, rolling = () => here() && at === 'marais' && L.at >= 0 && L.roll < 1, led = () => here() && at === 'pre', given = () => here() && at === 'gage';

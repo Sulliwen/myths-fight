@@ -104,7 +104,7 @@ const Naimisha3D = (function () {
     if (name === 'go') { if (go(id)) Sound.select(); } else if (name === 'begin') { begin(); Sound.select(); } else if (name === 'court') { court(); Sound.select(); } else if (name === 'quick') quick(); else if (name === 'sheet') { sheet(); Sound.select(); }
     render();
   }
-  function back() { Sound.select(); if (at) { court(); render(); } else MFUI.mode = 'defis'; }
+  function back() { Sound.select(); if (at) { court(); render(); } else MFUI.mode = 'journal'; }
   /* What the rules have just said, heard. */
   function heard(k) { if (k === 'ember' || k === 'straw' || k === 'drawn' || k === 'more') Sound.quest('give'); else if (k === 'breath') Sound.quest('open'); else { Sound.error(); if (k === 'died' || k === 'wrong') drop(); } }
 

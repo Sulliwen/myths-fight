@@ -95,7 +95,7 @@ const Delphes3D = (function () {
     else if (phase === 'play') actLesson(L, name, id);
     render();
   }
-  function back() { Sound.select(); if (now().at) { court(); render(); } else MFUI.mode = 'defis'; }
+  function back() { Sound.select(); if (now().at) { court(); render(); } else MFUI.mode = 'journal'; }
   /* What the rules have just said, heard and shown. */
   function heard(k) {
     if (k === 'home') Sound.quest('give'); else if (k === 'missed') Sound.quest('jugement'); else if (k === 'caught' || k === 'bolt' || k === 'air') Sound.thunder(); else if (k === 'landed') Sound.quest('plant'); else if (k === 'found') Sound.quest('open'); else if (k === 'full' || k === 'nothing' || k === 'armed' || k === 'feet') Sound.error();

@@ -14,7 +14,7 @@ const DiscordLessons = function (kit) {
     pomme: () => tr('Une pomme d\'Éris barre l\'escalier. Le stagiaire a sa lance, et beaucoup de bonne volonté. Trouvez comment la faire tenir dans ses bras.'),
     banquet: () => tr('Thétis se marie, et le stagiaire met la table. Chaque coupe porte l\'emblème d\'un dieu. Deux dieux fâchés ne doivent pas être voisins. Touchez deux coupes pour les échanger, puis faites entrer les invités.'),
     treve: () => tr('Ces deux-là se battent depuis ce matin. Versez du vin à la terre, d\'un filet régulier : tant qu\'il coule, ils baissent les armes. Glissez vers la droite pour pencher la cruche. Plus elle se vide, plus il faut la pencher.'),
-    jugement: () => (MFQuests.pick(Q) ? tr('Éris vous a battu, et la pomme est revenue ici. Vous pouvez la donner à une autre. Je ne fais aucun commentaire.') : tr('La pomme est mûre. Trois déesses la veulent, et j\'en suis. Je ne dirai donc rien. Vous remarquerez que je ne dis rien.')),
+    jugement: () => (learnt('jugement') ? tr("Vous voulez rejuger ? Reprenez la pomme et donnez-la à qui vous voulez. Je n'ai toujours rien dit.") : MFQuests.pick(Q) ? tr('Éris vous a battu, et la pomme est revenue ici. Vous pouvez la donner à une autre. Je ne fais aucun commentaire.') : tr('La pomme est mûre. Trois déesses la veulent, et j\'en suis. Je ne dirai donc rien. Vous remarquerez que je ne dis rien.')),
   };
   /* The gods at the table: their name, and what is said of two rivals when they end up side by side. */
   const GOD = { athena: () => tr('Athéna'), ares: () => tr('Arès'), poseidon: () => tr('Poséidon'), hephaistos: () => tr('Héphaïstos'), aphrodite: () => tr('Aphrodite'), hera: () => tr('Héra'), dionysos: () => tr('Dionysos'), artemis: () => tr('Artémis'), zeus: () => tr('Zeus') };
@@ -85,7 +85,7 @@ const DiscordLessons = function (kit) {
   let at = '', phase = '', L = null, result = 0, told = 0;   // at: the lesson one is in, '' in the sanctuary ; phase: intro, play, sheet ; result: s its end stays in sight before the sheet
   let S = null, ready = false, t = 0, apple = null, table = null, cups = {}, stools = [], jug = null, men = [], stream = null, pool = null, bits = [], swing = 9, puff = 0, brawl = null, cheers = 9, cry = null, tilt = 0, hand = null, held = null, calm = 0, key = 0, gait = 0, soaked = 0;
   const playing = () => typeof MFUI !== 'undefined' && MFUI.mode === 'delphes' && kit.on() && phase === 'play' && L && !L.done;
-  function go(id) { if (!open(id)) return false; at = id; phase = id === 'jugement' && learnt(id) ? 'sheet' : 'intro'; L = null; kit.walk(SPOT[id].stand); kit.aim(id); drop(); return true; }
+  function go(id) { if (!open(id)) return false; at = id; phase = 'intro'; L = null; kit.walk(SPOT[id].stand); kit.aim(id); drop(); return true; }
   function court() { at = phase = ''; L = null; brawl = cry = null; if (ready) kit.walk(HOME); kit.aim('cour'); drop(); }
   function begin() { if (at === 'jugement') { MFUI.mode = 'jugement'; return; } L = startLesson(at, Math.random); phase = 'play'; told = 0; result = 0; brawl = cry = null; swing = cheers = 9; soaked = 0; drop(); }
   function finish() { phase = 'sheet'; drop(); cry = null; Sound.quest(MFQuests.learn(Q, at) ? 'won' : 'open'); }

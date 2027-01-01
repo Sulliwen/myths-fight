@@ -191,7 +191,7 @@ const VeritesUI = (function () {
     else if (phase === 'play' && L) { const r = actLesson(L, name, id); if (r === 'right') Sound.quest('give'); else if (['lost', 'same', 'empty', 'uneven'].includes(r)) Sound.error(); else if (r === 'falls' || r === 'level') Sound.quest('water'); else if (r === 'put') Sound.quest('open'); else if (r === 'letter') { truth = false; L.since = L.word.n; Sound.quest('give'); } else if (r === 'alone') { truth = false; Sound.select(); } else if (r === 'on') Sound.select(); else if (['next', 'again', 'show'].includes(r)) { truth = false; if (L.done) finish(); else { hand = null; L.since = L.word ? L.word.n : 0; last = -1; dress(); Sound.select(); } } }
     render();
   }
-  function back() { Sound.select(); if (at) { court(); dress(); render(); } else MFUI.mode = 'defis'; }
+  function back() { Sound.select(); if (at) { court(); dress(); render(); } else MFUI.mode = 'journal'; }
   function draw(on, dt) {
     if (!on) { if (was) { was = false; pageEl = els = null; court(); } return; }
     if (!was) { was = true; court(); if (pageEl) { dress(); render(); } } if (!pageEl) return; dt = Math.min(dt || 0, 0.1); t += dt; if (hand && !playing()) hand = null;

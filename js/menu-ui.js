@@ -14,8 +14,13 @@
 /* The places where lessons are taught (docs/20): one module per place, all with the shape of Temple3D: page, painted, act, back, draw(on, dt), NAME. The name of a place is also the name of its page (ui.mode), and `place` in QUESTS. */
 const LessonPlaces = (function () {
   const ALL = { temple: () => Temple3D, delphes: () => Delphes3D, pronaia: () => Athena3D, naimisha: () => Naimisha3D, uppsala: () => Uppsala3D, verites: () => VeritesUI };   // js3d/temple3d.js, js3d/delphes3d.js, js3d/athena3d.js, js3d/naimisha3d.js, js3d/uppsala3d.js, js3d/verites-ui.js
-  const ids = Object.keys(ALL), of = (id) => (ids.indexOf(id) >= 0 ? ALL[id]() : null);
-  return { ids: ids, of: of, pages: () => ids.reduce((o, id) => { o[id] = [id, () => of(id).page()]; return o; }, {}), draw: (mode, dt) => { for (const id of ids) of(id).draw(mode === id, dt); },
+  let due = '', direct = ''; const ids = Object.keys(ALL), of = (id) => (ids.indexOf(id) >= 0 ? ALL[id]() : null);
+  return { ids: ids, of: of, pages: () => ids.reduce((o, id) => { o[id] = [id, () => of(id).page()]; return o; }, {}), 
+    /* The way in, from the journal. lesson: the one to do again, entered as soon as the place is ready ; none: its court. */
+    open: (id, quest, lesson) => { const place = of(id); if (!place) return false; if (place.choose) place.choose(quest); due = lesson || ''; direct = ''; return true; },
+    draw: (mode, dt) => { for (const id of ids) of(id).draw(mode === id, dt); if (due && of(mode) && of(mode).state().ready !== false) { direct = due; due = ''; of(mode).act('go:' + direct); } },
+    /* From a lesson entered straight from the journal, back to the journal ; from any other, to the court first. */
+    back: (mode) => { const at = of(mode).state().at; if (due || (direct && at === (direct === 'fuse' ? '' : direct))) { due = direct = ''; Sound.select(); MFUI.mode = 'journal'; } else of(mode).back(); }, stay: () => { direct = ''; },
     /* Something is left to skip: the lesson is not won already (won: its last words are being said). */
     skips: (id) => { const s = of(id).state(); return !(s.L && s.L.done && !s.L.lost) && !s.won; } };
 })();
@@ -381,6 +386,7 @@ const MFMenu = (function () {
   /* --- State → page --- */
   const INNER = { sandbox: ['sable', sandbox], multi: ['multi', multi], options: ['options', options], codex: ['codex', () => CodexUI.hub()], pause: ['pause', pause], over: ['fin', over],
     defis: ['defis', () => Trials3D.page()],   // js3d/trials-ui.js
+    journal: ['journal', () => JournalUI.page()],   // js3d/journal-ui.js
     ...LessonPlaces.pages(),
     profil: ['profil', () => ProfileUI.page()],   // js3d/profile-ui.js
     empyree: ['empyree', () => EmpyreanUI.page()],   // js3d/empyrean-ui.js
@@ -397,7 +403,7 @@ const MFMenu = (function () {
   let again = false;   // « Rejouer » on the end screen: a god has a word to say first
   Object.values(INNER).forEach((v) => { VIEW_OF[v[0]] = v[1]; });
   function screen() {   // '' = nothing to show, the game (or the 2D canvas menus) has the screen
-    if (game && ['menu', 'faction', 'lots', 'decks', 'collection', 'defis', 'compte', 'profil', 'empyree', 'amis', 'testeur', 'lignee'].indexOf(ui.mode) >= 0 && AccountUI.urgent()) return 'compte';   // played on two devices at once: the player chooses first
+    if (game && ['menu', 'faction', 'lots', 'decks', 'collection', 'defis', 'compte', 'profil', 'empyree', 'amis', 'testeur', 'lignee', 'journal'].indexOf(ui.mode) >= 0 && AccountUI.urgent()) return 'compte';   // played on two devices at once: the player chooses first
     if (game && (ui.mode === 'menu' || ui.mode === 'faction') && !MFIntro.playing() && cutShort()) return 'reprise';
     if (game && ['menu', 'faction', 'lots', 'decks', 'collection', 'defis'].indexOf(ui.mode) >= 0 && MFCollection.reward()) return 'recompense';
     if (game && ['menu', 'faction', 'defis'].indexOf(ui.mode) >= 0 && MFQuests.waiting()) return 'athena';
@@ -503,7 +509,7 @@ const MFMenu = (function () {
     if (s === 'athena') { Sound.quest(MFQuests.waiting()); stage.querySelector('.mfm-play').focus({ preventScroll: true }); }
     if (LessonPlaces.of(s)) LessonPlaces.of(s).painted(stage);
     if (s === 'jugement') Sound.quest('rame');
-    if (s === 'defis' && stage.querySelector('.mfm-quest.is-new')) setTimeout(() => { if (screen() === s) Sound.quest('open'); }, 700);
+    if (s === 'journal') showChosen(); if (s === 'journal' && stage.querySelector('.mjq-page.is-new')) setTimeout(() => { if (screen() === s) Sound.quest('open'); }, 700);
     if (s === 'butin') Duel.opened();
     if (s === 'vol') stage.querySelector('.mfm-play').focus({ preventScroll: true });
     if (s === 'lignee') LineageUI.painted(stage); if (s === 'compte') AccountUI.painted(stage);
@@ -520,11 +526,11 @@ const MFMenu = (function () {
   // Decks and lots change under the player's hand: same page again, keyboard focus and scrolling kept.
   /* Codex: the lineage or the chapter on screen stays in sight in its column, which is a row on a phone. The page itself does not move. */
   function showChosen() {
-    const rail = stage.querySelector('.mfx-rail'), b = rail && rail.querySelector('[aria-pressed="true"]'); if (!b) return;
+    const rail = stage.querySelector('.mfx-rail, .mjq-list'), b = rail && rail.querySelector('[aria-pressed="true"]'); if (!b) return;
     const R = rail.getBoundingClientRect(), B = b.getBoundingClientRect(), by = (lo, hi, from, to) => (lo < from ? lo - from : hi > to ? hi - to : 0);
     rail.scrollLeft += by(B.left, B.right, R.left, R.right); rail.scrollTop += by(B.top, B.bottom, R.top, R.bottom);
   }
-  const SCROLLS = 'main, .mfe-sheet, .mfd-rows, .mfd-list, .mfd-row, .mfx-rail, .mfz-shop, .mfz-tabs';
+  const SCROLLS = 'main, .mfe-sheet, .mfd-rows, .mfd-list, .mfd-row, .mfx-rail, .mfz-shop, .mfz-tabs, .mjq-list';
   function redraw() {
     const a = document.activeElement, d = a && root.contains(a) && a.dataset.act ? a.dataset : null, at = d && a.type === 'search' ? a.selectionStart : 0, tops = [...stage.querySelectorAll(SCROLLS)].map((e) => [e.scrollTop, e.scrollLeft]);
     stage.innerHTML = VIEW_OF[screen()](); paint(); if (screen() === 'lignee') LineageUI.painted(stage);
@@ -534,7 +540,7 @@ const MFMenu = (function () {
     const f = stage.querySelector('.mfd-naming input'); if (f && f !== document.activeElement) { f.focus(); f.select(); }   // within the click, or a phone would not open its keyboard
   }
   /* The pages crossed to come here, so that « Retour » shows the one before, whatever the way: the decks open from the Arena, from the trials... Coming back to one of them forgets what followed. */
-  const WAYS = ['faction', 'defis', 'decks', 'collection', 'lots', 'lignee', 'codex', 'codextext'];
+  const WAYS = ['faction', 'defis', 'decks', 'collection', 'lots', 'lignee', 'codex', 'codextext', 'journal'];
   let trail = [], last = 'menu';
   function follow() {
     const to = ui.mode; if (to === last) return;
@@ -551,10 +557,10 @@ const MFMenu = (function () {
   function stepBack() {
     if (game && ui.mode === 'codextext' && ui.codexPage !== 'histoire' && CodexUI.back()) { redraw(); return; }   // from a chapter or a document to all of them
     if (ui.mode === 'jugement') { Judgement3D.back(); return; }
-    if (LessonPlaces.of(ui.mode)) { LessonPlaces.of(ui.mode).back(); return; }   // from a lesson to the court first
+    if (LessonPlaces.of(ui.mode)) { LessonPlaces.back(ui.mode); return; }   // from a lesson to the court first
     ui.rebinding = null; if (ui.mode === 'multi') Duel.leave(); if (screen() === 'compte' && AccountUI.back()) return;
-    const before = ['decks', 'defis', 'collection', 'lots'].indexOf(ui.mode) >= 0 && trail[trail.length - 1];
-    ui.mode = ui.mode === 'lots' && unarmed() ? 'menu' : before ? before : ui.mode === 'lots' || ui.mode === 'collection' ? 'decks' : ui.mode === 'lignee' ? LineageUI.from() : ui.mode === 'options' ? ui.optionsFrom || 'menu' : ui.mode === 'codextext' ? 'codex' : ui.mode === 'compte' ? ui.accountFrom || 'menu' : ui.mode === 'empyree' ? EmpyreanUI.from() : ui.mode === 'amis' ? FriendsUI.from() : ui.mode === 'admin' ? ui.adminFrom || 'menu' : ui.mode === 'testeur' ? TesterUI.from() : 'menu';
+    const before = ['faction', 'decks', 'defis', 'collection', 'lots'].indexOf(ui.mode) >= 0 && trail[trail.length - 1];
+    ui.mode = ui.mode === 'lots' && unarmed() ? 'menu' : before ? before : ui.mode === 'lots' || ui.mode === 'collection' ? 'decks' : ui.mode === 'journal' ? 'defis' : ui.mode === 'lignee' ? LineageUI.from() : ui.mode === 'options' ? ui.optionsFrom || 'menu' : ui.mode === 'codextext' ? 'codex' : ui.mode === 'compte' ? ui.accountFrom || 'menu' : ui.mode === 'empyree' ? EmpyreanUI.from() : ui.mode === 'amis' ? FriendsUI.from() : ui.mode === 'admin' ? ui.adminFrom || 'menu' : ui.mode === 'testeur' ? TesterUI.from() : 'menu';
   }
   function goHome() {
     ui.rebinding = null; if (ui.mode === 'multi') Duel.leave(); if (screen() === 'compte' && !AccountUI.leave()) return;
@@ -589,7 +595,7 @@ const MFMenu = (function () {
     else if (name === 'codex') { if (game) MFProgress.codexVisited(); ui.codexFrom = 'menu'; ui.mode = 'codex'; }
     else if (name === 'decks') { if (el.classList.contains('mfm-deck')) MFDecks.sky(god); else if (id) MFDecks.sky(id); ui.mode = 'decks'; }
     else if (name === 'reward') { const pw = MFCollection.reward().power != null; MFCollection.rewardSeen(); if (id && pw) MFDeckUI.show('autres'); if (id) { MFDecks.sky(id); ui.mode = 'decks'; } }
-    else if (name === 'athena') { if (Trials3D.say(stage)) Sound.select(); else { MFQuests.told(MFQuests.waiting()); Trials3D.unveil(); ui.mode = 'defis'; } }
+    else if (name === 'athena') { if (Trials3D.say(stage)) Sound.select(); else { const q = MFQuests.waiting(); MFQuests.told(q); JournalUI.open(q, true); ui.mode = 'journal'; } }
     else if (name === 'dare') { const sky = MFProgress.dare(), replay = again; if (!sky) return; again = false; MFProgress.dareOver(); if (id) game.trial(sky, 0); else { Sound.select(); if (replay) game.restart(); } }   // later: on to where the player was going
     else if (name === 'spoils') { MFDeckUI.spoils(); ui.mode = 'lots'; }
     else if (name === 'loss') { MFCollection.lossSeen(); built = ''; if (id) { MFDecks.sky(id); ui.mode = 'decks'; } }
@@ -598,9 +604,11 @@ const MFMenu = (function () {
     else if (name === 'loot-done') { const keys = MFCollection.lootDone(); if (!keys) return; looting = false; MFDeckUI.won(keys); if (ui.mode === 'over' && GiftUI.due()) { game.leave(); ui.mode = afterGame(); } if (id) MFDeckUI.act('col-open', '', ui); }
     else if (name === 'judge' || name === 'judge-give') { if (Judgement3D.act(name, id)) redraw(); }
     else if (name === 'trial-sky') { if (Trials3D.view(id)) redraw(); }
-    else if (name === 'place') { const [where, quest] = id.split('.'), place = LessonPlaces.of(where); if (!place) return; if (place.choose) place.choose(quest); Sound.select(); ui.mode = where; }
+    else if (name === 'journal') { JournalUI.open(id); Sound.select(); if (ui.mode === 'journal') redraw(); else ui.mode = 'journal'; }
+    else if (name === 'place') { const [where, quest] = id.split('.'), lesson = id.split('.')[2]; if (!LessonPlaces.open(where, quest, lesson)) return; Sound.select(); ui.mode = where; }
+    else if (name === 'redo') { if (id !== 'rame') return act('place', id, el); if (!MFProgress.unlocked('ia')) return; MFQuests.carry(true); Sound.select(); ui.mode = style() === 'cartes' ? 'faction' : 'menu'; }   // any step already done, from the journal (docs/20)
     else if (name === 'quest-end') { if (ALPHA.quickQuests) ask(tr('Êtes-vous sûr de vouloir sauter cette quête ?'), tr('Sauter'), () => { if (MFQuests.finish(id)) { Sound.quest('won'); redraw(); } }); }   // alpha: QuickQuests, js/quests.js
-    else if (name === 'tem') { const place = LessonPlaces.of(ui.mode); if (id === 'quick' && LessonPlaces.skips(ui.mode)) ask(tr('Êtes-vous sûr de vouloir sauter cette épreuve ?'), tr('Sauter'), () => place.act(id)); else place.act(id); }
+    else if (name === 'tem') { const place = LessonPlaces.of(ui.mode); if (id === 'quick' && LessonPlaces.skips(ui.mode)) ask(tr('Êtes-vous sûr de vouloir sauter cette épreuve ?'), tr('Sauter'), () => place.act(id)); else { if (/^(go|court|hall)\b/.test(id)) LessonPlaces.stay(); place.act(id); } }
     else if (name === 'trial') { const at = id.split('.'), go = () => game.trial(at[0], +at[1]); if (!Trials3D.relive(at[0], +at[1], go, redraw)) go(); }
     else if (name === 'deck-lesson') game.deckLesson(id);
     else if (/^(deck|col|lot|loot|set)-/.test(name)) { if (MFDeckUI.act(name, id, ui)) redraw(); }
@@ -625,7 +633,7 @@ const MFMenu = (function () {
       else if (id === 'sandbox') { ui.controlledSide = 'left'; ui.mode = 'sandbox'; }
       else if ((id === 'decks' || (id === 'multi' && canPlay(GAME_MODES.find((m) => m.id === id)))) && game) ui.mode = id;
       else if (id === 'decks') window.MF_toggleRenderer();   // from the 2D menu
-      else if (id === 'ia') ui.mode = style() === 'cartes' ? 'faction' : 'menu';
+      else if (id === 'ia') { MFQuests.carry(false); ui.mode = style() === 'cartes' ? 'faction' : 'menu'; }
     }
     else if (name === 'back') goBack();
     else if (name === 'home') goHome();
@@ -699,7 +707,7 @@ const MFMenu = (function () {
       root.append(stage, toastEl);
       for (const k of ['pointermove', 'pointerdown']) root.addEventListener(k, (e) => { if (game) MFDeckUI.look(e, root); }, { passive: true });   // seen by the loser of a duel for cards
       root.addEventListener('pointerdown', () => Sound.resume());   // first gesture unlocks the audio, as on the canvas
-      root.addEventListener('contextmenu', (e) => { e.preventDefault(); if (['faction', 'sandbox', 'multi', 'options', 'codex', 'codextext', 'decks', 'collection', 'lignee', 'lots', 'defis', ...LessonPlaces.ids, 'jugement', 'compte', 'profil', 'empyree', 'amis', 'admin', 'testeur'].indexOf(ui.mode) >= 0 && !(game && game.refuses('back'))) goBack(); });
+      root.addEventListener('contextmenu', (e) => { e.preventDefault(); if (['faction', 'sandbox', 'multi', 'options', 'codex', 'codextext', 'decks', 'collection', 'lignee', 'lots', 'defis', 'journal', ...LessonPlaces.ids, 'jugement', 'compte', 'profil', 'empyree', 'amis', 'admin', 'testeur'].indexOf(ui.mode) >= 0 && !(game && game.refuses('back'))) goBack(); });
       root.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.classList.contains('mfo-add')) FriendsUI.submit(); else AccountUI.submit(); });   // the only forms are those of the account and of the friends
       root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.closest('.mfa, .mfo-add')) e.stopPropagation(); });   // there, Enter sends the form
       root.addEventListener('click', (e) => {

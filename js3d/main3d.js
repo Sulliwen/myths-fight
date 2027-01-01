@@ -13,7 +13,7 @@ let world = makeWorld(1);
 // (js/debug-stats.js) pour ré-appliquer les stats éditées aux unités vivantes.
 window.MF_getWorld = function () { return world; };
 let last = performance.now(), gt = 0;
-/* mode : 'menu' | 'faction' | 'sandbox' | 'multi' | 'options' | 'codex' | 'codextext' | 'decks' | 'collection' | 'lignee' | 'lots' | 'ways' | 'loot' | 'defis' | 'play' | 'pause' | 'over' */
+/* mode : 'menu' | 'faction' | 'sandbox' | 'multi' | 'options' | 'codex' | 'codextext' | 'decks' | 'collection' | 'lignee' | 'lots' | 'ways' | 'loot' | 'defis' | 'journal' | 'play' | 'pause' | 'over' */
 const MFUI = { mode: 'menu', optionsFrom: 'menu', codexFrom: 'menu', codexPage: 'histoire', difficulty: 'debutant', rebinding: null, buttons: [], selected: null, group: null, lastTap: null, divineMode: null, abilityMode: null, placing: null, aim: null, facing: null, buildMenu: false, toastMsg: '', toastT: 0, hover: null, hoverPrev: null, hoverT: 0, touchHold: false, overHud: false, mx: -9999, my: -9999, nx: 0, ny: 0, touch: (typeof MFEnv !== 'undefined' && MFEnv.touch), controlledSide: 'left', sandboxLeft: 'olympe', sandboxRight: 'khemet' };
 // Camp contrôlé par le joueur humain. Toujours 'left' hors Bac à sable ; en sandbox, bascule J1/J2 (Tab).
 const player = () => (world.war ? War3D.me().views[world.road] || War3D.me().base : world.players[MFUI.controlledSide]);   // several roads: this player, seen from the road in focus
@@ -66,7 +66,7 @@ function newGame(faction, level, opts) {
   if (opts.trial) { const def = trialsOf(ai)[opts.trial.index], quest = Object.keys(QUESTS).find((id) => QUESTS[id].trial === def.id), anew = !!quest && MFQuests.reliving(quest);   // anew: as before the first defeat, without the help nor the power of this god
     startTrial(world, def, quest ? (QUESTS[quest].goddesses ? MFQuests.steps(quest) : MFQuests.count(quest)) : 0, (i) => MFCollection.wonPower(faction, i) && !(anew && wonderOf(ai, i) === def.power), !anew && MFCollection.hasPower(ai, def.power), quest ? MFQuests.pick(quest) : ''); world.trial.sky = ai; world.trial.index = opts.trial.index; }   // docs/20
   if (plain && !opts.world && !cards && !opts.sandbox && !opts.trial && !D) barPowers(world.players.left, (i) => MFCollection.hasPower(faction, i));   // powers not won yet ; with cards, they are simply not in the divine pile
-  if (plain && !opts.world && !opts.sandbox && !opts.tutorial && !opts.trial && !opts.tryout && !D && MFQuests.isOpen('rame') && !MFQuests.count('rame') && MFQuests.needed('rame')) startOarQuest(world, 'left', MFQuests.tries('rame'));   // docs/20
+  if (plain && !opts.world && !opts.sandbox && !opts.tutorial && !opts.trial && !opts.tryout && !D && (MFQuests.carrying() || (MFQuests.isOpen('rame') && !MFQuests.count('rame') && MFQuests.needed('rame')))) { startOarQuest(world, 'left', MFQuests.tries('rame')); world.oar.again = MFQuests.carrying(); }   // docs/20
   Trials3D.reset(!!opts.trial); Oar3D.reset(); Pails3D.reset(); Feats3D.reset(); Zeus3D.reset();
   loadGameModels(world.war ? [...new Set(world.war.seats.map((s) => s.base.faction))] : [faction, ai], opts.upTo);
   MFUI.selected = null; MFUI.divineMode = null; MFUI.abilityMode = null; MFUI.placing = null; MFUI.buildMenu = false; MFUI.toastT = 0;
@@ -252,8 +252,8 @@ function backOrCancel() {
   if (MFUI.mode === 'faction') { MFUI.mode = 'menu'; return true; }
   if (MFUI.mode === 'compte' || MFUI.mode === 'profil' || MFUI.mode === 'empyree' || MFUI.mode === 'amis' || MFUI.mode === 'admin' || MFUI.mode === 'testeur') { MFMenu.back(); return true; }
   if (MFUI.mode === 'multi') { Duel.leave(); MFUI.mode = 'menu'; return true; }
-  if (['sandbox', 'decks', 'defis', 'lots', 'collection', 'lignee', 'jugement'].indexOf(MFUI.mode) >= 0) { MFMenu.back(); return true; }   // same way back as the button
-  if (LessonPlaces.of(MFUI.mode)) { LessonPlaces.of(MFUI.mode).back(); return true; }
+  if (['sandbox', 'decks', 'defis', 'journal', 'lots', 'collection', 'lignee', 'jugement'].indexOf(MFUI.mode) >= 0) { MFMenu.back(); return true; }   // same way back as the button
+  if (LessonPlaces.of(MFUI.mode)) { LessonPlaces.back(MFUI.mode); return true; }
   if (MFUI.mode === 'options') { MFUI.mode = MFUI.optionsFrom || 'menu'; return true; }
   if (MFUI.mode === 'codextext') { MFMenu.back(); return true; }   // from a chapter, to its table first
   if (MFUI.mode === 'codex') { MFUI.mode = 'menu'; return true; }
@@ -1474,11 +1474,12 @@ function recordWin() {
   }
   if (world.duel) return;   // online: only the stake, settled by js3d/duel.js. No embers, or two friends could make them at will (docs/06 §2)
   if (world.trial && world.winner !== player().side) MFQuests.lost(world.trial.def.id);   // someone will have a word about it (js3d/trials-ui.js)
+  if (world.oar && world.oar.again && !world.debugged) { world.quest = world.oar.state === 'done' ? QUESTS.rame.pieces : []; world.questId = 'rame'; }   // carried once more, for the pleasure of it
   if (!world.sandbox && !world.tutorial && !world.debugged) for (const id in QUESTS) {   // the quests against the gods (docs/20): each opened by the first defeat against its god, then every game counts, won or lost
     const o = world.oar, carried = id === 'rame' && o && o.quest; if (!MFQuests.needed(id)) continue;
     if (QUESTS[id].lessons && MFQuests.isOpen(id)) { if (world.trial && world.trial.def.id === QUESTS[id].trial) { world.quest = []; world.questId = id; if (world.trial.judged && world.winner !== player().side) MFQuests.beaten(id); } continue; }   // learnt in the temple (js3d/temple3d.js)
     if (world.trial && world.trial.def.id === QUESTS[id].trial && world.winner !== player().side && MFQuests.open(id, world.trial.t))  world.watched = true;
-    if (carried && o.state !== 'done' && o.far > 0) MFQuests.tried(id);
+    if (carried && !o.again && o.state !== 'done' && o.far > 0) MFQuests.tried(id);
     const got = MFQuests.record(id, player().tally); if (MFQuests.isOpen(id)) { world.quest = carried && o.state === 'done' ? QUESTS[id].pieces : got; world.questId = id; }
   }
   if (world.trial) {   // docs/20
@@ -1548,7 +1549,7 @@ function draw(now) {
     for (let i = 0; i < step.n && !still && !net && world.state !== 'over'; i++) {
       if (world.war) { War3D.step(step.dt); continue; }
       if (world.trial) updateTrial(world, step.dt);
-      if (world.oar) { updateOar(world); if (world.oar.quest && world.oar.state === 'done' && !world.debugged) MFQuests.record('rame', player().tally); }   // kept at once, even if the game is left
+      if (world.oar) { updateOar(world); if (world.oar.quest && world.oar.state === 'done' && !world.debugged) { MFQuests.record('rame', player().tally); if (world.oar.again) MFQuests.carry(false); } }   // kept at once, even if the game is left
       updateWorld(world, step.dt);
       for (const s of ['left', 'right']) { const ap = world.players[s]; if (ap.isAI && !Tutorial.aiSleeps()) updateAI(ap, world, step.dt); }
     }

@@ -6,6 +6,7 @@
  * ===================================================================== */
 const MFQuests = (function () {
   const KEY = 'mythfight_quests';
+  let carry = false;   // the oar is to be carried once more, though it was delivered: until it is, or the page is closed
   let beaten = [];   // trials lost at least once
   let s = {};   /* { quest → { goal → how far, open, told, held: seconds the player lasted in the fight that opened it, tries: games in which the oar was carried and lost ;
     pick: the goddess who has the apple, again: Eris won all the same, it can be given to another ;
@@ -35,11 +36,12 @@ const MFQuests = (function () {
     waiting: () => Object.keys(s).find((id) => s[id].open && !s[id].told) || '',
     held: (id) => s[id].held, told: function (id) { s[id].told = true; save(); },
     tries: (id) => s[id].tries, tried: function (id) { s[id].tries++; save(); },
-    /* The Judgement (js/judgement.js), last lesson of Delphi against Eris. wants: the apple is in the hand of the player, to be given for the first time, or once more after a defeat. */
+    /* The Judgement (js/judgement.js), last lesson of Delphi against Eris. wants: the apple is in the hand of the player, to be given for the first time, or once more after a defeat. It can be judged again whenever the player likes. */
     pick: (id) => s[id].pick || '', wants: (id) => s[id].open && (!s[id].pick || s[id].again),
+    carry: (on) => { carry = on; }, carrying: () => carry && s.rame.open && s.rame.told && QUESTS.rame.pieces.every((g) => got('rame', g)),
     /* Lessons learnt one after the other, from the first one on. */
     steps: (id) => { const l = QUESTS[id].pieces, i = l.findIndex((g) => !got(id, g)); return i < 0 ? l.length : i; },
-    choose: function (id, pick) { if (!this.wants(id) || !QUESTS[id].goddesses[pick]) return false; s[id].pick = pick; s[id].again = false; for (const g of QUESTS[id].pieces) if (g.id === 'jugement') s[id][g.stat] = g.n; save(); return true; },
+    choose: function (id, pick) { if (!s[id].open || !QUESTS[id].goddesses[pick]) return false; s[id].pick = pick; s[id].again = false; for (const g of QUESTS[id].pieces) if (g.id === 'jugement') s[id][g.stat] = g.n; save(); return true; },
     beaten: function (id) { if (s[id].pick && !s[id].again) { s[id].again = true; save(); } },
     /* The power this quest helps to win is still out of reach. */
     needed: (id) => !!s[id].past || !beatenGod(id),

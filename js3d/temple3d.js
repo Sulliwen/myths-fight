@@ -188,7 +188,7 @@ const Temple3D = (function () {
     else if (phase === 'play' && resumed) play(name, id);
     render();
   }
-  function back() { Sound.select(); if (at) { court(); render(); } else MFUI.mode = 'defis'; }
+  function back() { Sound.select(); if (at) { court(); render(); } else MFUI.mode = 'journal'; }
 
   /* --- Three lessons are played by hand, not by buttons: the player drags the volunteer under the jar, and down to bend his knees. Anywhere on the page. --- */
   const led = () => typeof MFUI !== 'undefined' && MFUI.mode === 'temple' && phase === 'play' && resumed && L && !L.done && hung(), lead = (x) => actLesson(L, 'lead', '' + x), dip = (y) => { if (at === 'encaisser') actLesson(L, 'dip', '' + y); };

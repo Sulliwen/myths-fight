@@ -85,7 +85,7 @@ const FriendsUI = (function () {
   }
 
   /* --- The invitation, over the menus --- */
-  const OPEN = ['accueil', 'fresque', 'choix', 'multi', 'amis', 'profil', 'empyree', 'options', 'codex', 'histoire', 'guide', 'decks', 'collection', 'lignee', 'defis', 'sable', 'pause', 'fin'];   // screens it may cover: nothing there can be lost by leaving
+  const OPEN = ['accueil', 'fresque', 'choix', 'multi', 'amis', 'profil', 'empyree', 'options', 'codex', 'histoire', 'guide', 'decks', 'collection', 'lignee', 'defis', 'journal', 'sable', 'pause', 'fin'];   // screens it may cover: nothing there can be lost by leaving
   function join(c) {
     if (Duel.watching()) Duel.leave(); else if (inGame()) { MFResume.save(world); MFMenu.recheck(); }   // offered again at the menu, unless the online game begins
     MFFriends.answer(c.name, true); MFUI.mode = 'multi'; Duel.join(c.code);
