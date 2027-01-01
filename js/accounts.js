@@ -131,7 +131,7 @@ const MFAccount = (function () {
     available: () => !!server, name: () => (acc && acc.token ? acc.name : ''), last: () => (acc ? acc.name : ''), status: status, sync: sync, token: () => (acc && acc.token) || '',   // token: for js/visits.js
     goodName: (n) => /^[\p{L}\p{N}]{3,16}$/u.test(n.normalize('NFC')), strong: strong,
     face: () => (acc && acc.token ? MFFaces.of(acc.name, acc.face) : ''),   // '' without an account
-    faces: () => (acc && acc.token && acc.rare ? MFFaces.LIST.concat(MFFaces.RARE) : MFFaces.LIST),   // those the player may choose
+    faces: () => (acc && acc.token ? MFFaces.LIST.concat(acc.rare ? MFFaces.RARE : [], MFFaces.keptFor(acc.name)) : MFFaces.LIST),   // those the player may choose
     setFace: async function (face) { const a = acc, r = await call('face', { token: a.token, face: face }); if (!r.no && acc === a) { acc.face = face; acc.faced = r.faced; keep(); } return r; },
     /* All of these answer { no: why } when they fail. */
     create: async function (name, password) {
