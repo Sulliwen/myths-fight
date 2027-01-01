@@ -327,7 +327,7 @@ const HUD3D = (function () {
   const loreBtn = () => `<button type="button" class="mfh-icon" data-act="lore" data-b="book" aria-expanded="${loreOpen}" data-tip="${esc(tr('Son histoire'))}" aria-label="${esc(tr('Son histoire'))}">${paintIcon('book')}</button>`;
   const FOLDS = ['home', 'tower', 'towerlook', 'look', 'unit'];   // on a phone, these sheets open as a thin strip (hud.css, .is-folded)
   const foldBtn = () => `<button type="button" class="mfh-icon mfh-fold" data-act="fold" data-b="fold" aria-expanded="${unfolded}" aria-label="${esc(tr('Voir toute la fiche'))}">${svg('M5 9L12 16L19 9', 'is-bold')}</button>`;
-  const corner = (book, folds) => `<div class="mfh-corner">${folds ? foldBtn() : ''}${Harmony3D.button(MFUI.selected) && shown().length === 1 ? `<button type="button" class="mfh-icon" data-act="fragment" data-b="frag">${paintIcon('harmony')}</button>` : ''}${book ? loreBtn() : ''}<button type="button" class="mfh-icon" data-act="close" aria-label="${esc(tr('Fermer'))}" data-tip="${esc(tr('Fermer') + '  ·  ' + tr('Échap'))}">${svg(GLYPH.close)}</button></div>`;
+  const corner = (book, folds, hush) => `<div class="mfh-corner">${folds ? foldBtn() : ''}${hush || ''}${Harmony3D.button(MFUI.selected) && shown().length === 1 ? `<button type="button" class="mfh-icon" data-act="fragment" data-b="frag">${paintIcon('harmony')}</button>` : ''}${book ? loreBtn() : ''}<button type="button" class="mfh-icon" data-act="close" aria-label="${esc(tr('Fermer'))}" data-tip="${esc(tr('Fermer') + '  ·  ' + tr('Échap'))}">${svg(GLYPH.close)}</button></div>`;
   const buys = (k) => (k === 'home' || k === 'tower') && !player().statMax;   // with cards, the levels come from the points of the deck (docs/17)
   const forges = (e, k) => isMine(e) && forgeOpen(world) && !!player().statMax && !!forgeOffer(world, player(), e, k);   // the forge of the gods (docs/02)
   const levels = (e, k) => { const p = ownerOf(world, e); return p.statMax ? deckPoints(p, e, k) + (isMine(e) || MFUI.watch ? forgeLevel(e, k) : 0) : e.statUp[k] || 0; };   // with cards: the points of the deck, without the levels everyone has
@@ -388,17 +388,17 @@ const HUD3D = (function () {
     if (!sure()) { razing = MFUI.selected; razeAt = performance.now(); Sound.select(); return; }
     razing = null; const l = razed().slice(); for (const e of l) order({ k: 'destroy', id: e.id }, (r) => { if (!r.ok) refuse(tr(r.why || '')); }); setSelection(MFUI, []);
   }
-  const hushBtn = (e) => (e.defId === 'oly_gorgone' ? `<button type="button" data-act="hush" data-b="hush"><span class="mfh-off">${paintIcon('voice')}</span><span class="mfh-on">${HUSHED}</span></button>` : '');   // the scream of the Gorgons, sound only (docs/07)
+  const hushBtn = (e) => (e.defId === 'oly_gorgone' ? `<button type="button" class="mfh-icon" data-act="hush" data-b="hush"><span class="mfh-off">${paintIcon('voice')}</span><span class="mfh-on">${HUSHED}</span></button>` : '');   // the scream of the Gorgons, sound only (docs/07) ; beside the sheet, with the book: in the row it left no room for the + of the group
   const TRACKS = ['cooldown', 'faveur'], TRACK_ICONS = { cooldown: paintIcon('recharge'), faveur: paintIcon('favorMax') };
 
   const VIEW = {
     home: (e) => heading(BUILDING_DEFS[e.defId].nom, [`<span data-b="makes"></span>`, `<span data-b="life"></span>`], picture(e)) + birthBar() + SWAY
       + statCells(e, buys('home')) + (relicsOf(e).length ? relicNote(relicsOf(e)) : buys('home') ? `<p class="mfh-note">${esc(tr('Toucher une valeur l’améliore'))}</p>` : forges(e, 'hp') ? `<p class="mfh-note mfh-forge">${esc(tr('Forge des dieux : touchez une valeur pour l’améliorer'))}</p>` : '') + LineageUI.note(e) + evolveBtn()
-      + `<div class="mfh-rows"><div class="mfh-row">${pauseBtn()}${WarUI.sendBtns()}${muster()}${syncBtn()}${hushBtn(e)}${LineageUI.treeOf(e)}${debugOn() ? `<button type="button" data-act="release" data-tip="${esc(tr('Sortir maintenant') + '\n' + tr('La partie ne comptera pas'))}" aria-label="${esc(tr('Sortir maintenant'))}">${svg(GLYPH.skip)}</button>` : ''}</div>` + mendRow() + '</div>',
+      + `<div class="mfh-rows"><div class="mfh-row">${pauseBtn()}${WarUI.sendBtns()}${muster()}${syncBtn()}${LineageUI.treeOf(e)}${debugOn() ? `<button type="button" data-act="release" data-tip="${esc(tr('Sortir maintenant') + '\n' + tr('La partie ne comptera pas'))}" aria-label="${esc(tr('Sortir maintenant'))}">${svg(GLYPH.skip)}</button>` : ''}</div>` + mendRow() + '</div>',
     tower: (e) => heading(towerIdentity(e.defId, e.rankNum).nom, [esc(rankLabel(e.rankNum) + ' · ' + tr('Tour de défense')), `<span data-b="life"></span>`], picture(e))
       + statCells(e, buys('home')) + (buys('home') ? `<p class="mfh-note">${esc(tr('Toucher une valeur l’améliore'))}</p>` : '') + evolveBtn() + mendRow(),
     towerlook: (e) => heading(towerIdentity(e.defId, e.rankNum).nom, [esc(rankLabel(e.rankNum) + ' · ' + tr('Tour de défense')), `<span data-b="life"></span>`, ownerOfAlly(e)], picture(e)) + statCells(e, false) + `<p class="mfh-text">${esc(loreText(e))}</p>`,
-    look: (e) => heading(getInfo(e).titre, [e.type ? `<span data-b="makes"></span>` : esc(getInfo(e).sousTitre), `<span data-b="life"></span>`, ownerOfAlly(e)], picture(e)) + (e.type === 'recruit' ? SWAY : '') + `<p class="mfh-text">${esc(loreText(e))}</p>` + (hushBtn(e) ? `<div class="mfh-row">${hushBtn(e)}</div>` : ''),
+    look: (e) => heading(getInfo(e).titre, [e.type ? `<span data-b="makes"></span>` : esc(getInfo(e).sousTitre), `<span data-b="life"></span>`, ownerOfAlly(e)], picture(e)) + (e.type === 'recruit' ? SWAY : '') + `<p class="mfh-text">${esc(loreText(e))}</p>`,
     unit: (e) => {
       const caps = creatureCaps(e), info = getInfo(e);
       return '<canvas class="mfh-portrait" data-b="portrait" aria-hidden="true"></canvas>' + heading(info.titre, [esc(rankLabel(e.rankNum || e.rank) + ' · ' + facNom(CREATURES[e.creatureId].faction)) + ' <em data-b="wall"></em>', typesOf(e)])
@@ -493,7 +493,7 @@ const HUD3D = (function () {
       const e = MFUI.selected, p = player();
       return [Harmony3D.sign(e), k, k === 'group' ? shown().map(uid).join('.') : uid(e), e.rankNum, k === 'temple' ? p.unlocked.join() + p.powerLvls.join() : '', k === 'home' ? relicsOf(e).join() + forges(e, 'hp') : '', k === 'home' || k === 'unit' ? LineageUI.skillsFor(e).join() : '', k === 'unit' ? creatureCaps(e).map((c) => c.def.id).join() : '', debugOn(), !!world.shut].join('|');
     },
-    html: () => { const read = Cards3D.read(); if (read) return cardSheet.html(read); const k = kindOf(), e = MFUI.selected; return (k !== 'group' && e.type ? '<div class="mfh-card" data-b="card" aria-hidden="true"></div>' : '') + `<div class="mfh-in is-${k}" data-b="in">` + VIEW[k](e) + '</div>' + corner(hasStory(k), FOLDS.indexOf(k) >= 0); },
+    html: () => { const read = Cards3D.read(); if (read) return cardSheet.html(read); const k = kindOf(), e = MFUI.selected; return (k !== 'group' && e.type ? '<div class="mfh-card" data-b="card" aria-hidden="true"></div>' : '') + `<div class="mfh-in is-${k}" data-b="in">` + VIEW[k](e) + '</div>' + corner(hasStory(k), FOLDS.indexOf(k) >= 0, k === 'home' || k === 'look' ? hushBtn(e) : ''); },
     live: (b) => {
       const read = Cards3D.read(); if (read) { cardSheet.live(b, read); return; }
       const k = kindOf(), e = MFUI.selected, p = player();

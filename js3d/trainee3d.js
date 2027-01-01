@@ -26,6 +26,8 @@ const Trainee3D = (function () {
     },
     /* In a hurry, on tiptoe: knees high, back bent, one hand held out like a cat's paw. */
     sneak: (t, p) => { const w = sin(2 * PI * p), peek = ease(0.55, 0.7, (t * 0.55) % 1) * (1 - ease(0.9, 1, (t * 0.55) % 1)); return base({ hip: [0, -0.07 + 0.045 * sin(4 * PI * p + 0.6), 0], tilt: 0.22, lean: 0.38, twist: 0.12 * w, head: [-0.52, 0.9 * peek, 0.1 * w], l: foot(p, 0.10, 0.34, 0.25, 0.36, 0.95, 1.05), r: foot(p + 0.5, -0.10, 0.34, 0.25, 0.36, 0.95, 1.05), hl: [0.17, -0.02 + 0.07 * w, 0.33], el: [1, -0.6, -0.5], fl: 0.5, hr: [-0.30, -0.24 - 0.05 * w, 0.14], er: [-0.8, 0, -1], spear: [0.12, 0.06, 1] }); },
+    /* As fast as he can, both arms stretched towards the spear he should never have left. */
+    dash: (t, p) => { const w = sin(2 * PI * p); return base({ hip: [0, -0.02 + 0.10 * Math.abs(sin(2 * PI * p)), 0], tilt: 0.26, lean: 0.30, side: 0.08 * w, twist: 0.14 * w, head: [-0.50, 0, 0.1 * w], l: foot(p, 0.11, 0.26, 0.34, 0.44, 0.5, 1.25), r: foot(p + 0.5, -0.11, 0.26, 0.34, 0.44, 0.5, 1.25), hl: [0.20, 0.10 + 0.10 * w, 0.42], hr: [-0.20, 0.10 - 0.10 * w, 0.42], el: [1, -0.5, -0.3], er: [-1, -0.5, -0.3], fl: 0, fr: 0, grip: 0 }); },
     /* The same, with a treasure in his arms: he leans back under it, and looks over it. */
     carry: (t, p) => { const w = sin(2 * PI * p); return base({ hip: [0, -0.05 + 0.045 * sin(4 * PI * p + 0.6), 0], tilt: 0.02, lean: 0.02, side: 0.07 * w, twist: 0.05 * w, head: [-0.10, 0.45 * sin(t * 2.1), 0.05 * w], l: foot(p, 0.10, 0.34, 0.24, 0.30, 0.95, 1.05), r: foot(p + 0.5, -0.10, 0.34, 0.24, 0.30, 0.95, 1.05), hl: [0.17, -0.12, 0.31], hr: [-0.17, -0.12, 0.31], el: [1, -0.7, -0.3], er: [-1, -0.7, -0.3], fl: 0.4, fr: 0.4, grip: 0 }); },
     hold: (t) => { const p = POSE.carry(t, 0.17); p.l = [0.14, 0, 0.06, 0.5]; p.r = [-0.14, 0, -0.02, 0.5]; p.hip = [0, -0.02, 0]; p.side = 0; p.head = [0, 0.8 * sin(t * 2.6), 0]; return p; },
@@ -84,5 +86,17 @@ const Trainee3D = (function () {
   }
   /* The middle of his two hands, in the world: what he carries is there. */
   function hands(b, out) { return out.copy(b.at.LeftHand).add(b.at.RightHand).multiplyScalar(0.5); }
-  return { limbs: limbs, pose: pose, hands: hands, GROUND: GROUND, POSE: POSE };
+  /* His spear on its own, to stand in the ground: cut out of him, its butt at 0, its point up. bone: what bears it on him ; size: how long. */
+  function spear(body, b) {
+    const up = Q().setFromUnitVectors(SPEAR, Y), g = new THREE.Group(), v = V(), m3 = new THREE.Matrix3(); let lo = Infinity, hi = -Infinity; const cut = [];
+    body.traverse((m) => {
+      if (!m.isSkinnedMesh) return; const G = m.geometry, n = m.skeleton.bones.indexOf(b.B.Spear), I = G.attributes.skinIndex, W = G.attributes.skinWeight, of = (i) => { let k = 0; for (const c of ['X', 'Y', 'Z', 'W']) if (I['get' + c](i) === n) k += W['get' + c](i); return k > 0.5; }; if (n < 0) return;
+      const turn = new THREE.Matrix4().makeRotationFromQuaternion(up).multiply(m.skeleton.boneInverses[n]).multiply(m.bindMatrix), ix = G.index, N = ix ? ix.count : G.attributes.position.count, keep = []; for (let i = 0; i < N; i += 3) { const t = [0, 1, 2].map((k) => (ix ? ix.getX(i + k) : i + k)); if (t.every(of)) keep.push(...t); } if (!keep.length) return;
+      const P = [], O = [], C = G.attributes.color, K = [], U = G.attributes.uv, T = []; m3.getNormalMatrix(turn); for (const i of keep) { v.fromBufferAttribute(G.attributes.position, i).applyMatrix4(turn); lo = Math.min(lo, v.y); hi = Math.max(hi, v.y); P.push(v.x, v.y, v.z); v.fromBufferAttribute(G.attributes.normal, i).applyMatrix3(m3).normalize(); O.push(v.x, v.y, v.z); if (C) K.push(C.getX(i), C.getY(i), C.getZ(i)); if (U) T.push(U.getX(i), U.getY(i)); }
+      const o = new THREE.BufferGeometry(), put = (k, l, s) => { if (l.length) o.setAttribute(k, new THREE.Float32BufferAttribute(l, s)); }; put('position', P, 3); put('normal', O, 3); put('color', K, 3); put('uv', T, 2); cut.push([o, m.material]);
+    });
+    for (const [o, mat] of cut) { o.translate(0, -lo, 0); const M = mat.clone(); M.skinning = false; if (M.emissive) M.emissive = M.emissive.clone(); const m = new THREE.Mesh(o, M); m.castShadow = true; m.frustumCulled = false; g.add(m); }
+    return { g: g, bone: b.B.Spear, lo: lo, size: hi - lo, unup: up.clone().invert() };
+  }
+  return { limbs: limbs, spear: spear, SPEAR: SPEAR, pose: pose, hands: hands, GROUND: GROUND, POSE: POSE };
 })();

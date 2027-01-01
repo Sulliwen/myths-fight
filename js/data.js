@@ -634,21 +634,21 @@ const CFG = {
  * ===================================================================== */
 const AI_BUILD_BASE = [2.4, 4.2];   // cadence de construction à 100 % (Mythique) — ai.js la divise par difficulty
 const AI_POWER_FROM = 3, AI_POWER_SHARE = 0.4, AI_POWER_MAX = 2;   // rang de demeure à partir duquel l'IA met de côté pour un pouvoir divin, part de son revenu, achats au plus par partie. « à équilibrer »
-/* The names shown (decided 2026-12-26) are one step above the ids, which are written in the saves of the players: 'debutant' is « Mortelle », 'mortelle' is « Mythique », 'mythique' is « Divine ». */
+/* The names shown are not the ids, which are written in the saves of the players: 'debutant' is « Satyre », 'mortelle' is « Sphinx », 'mythique' is « Titan ». Since 2027-01-01 they are creatures of legend that no people fields, from the most careless to the strongest, and no longer share the words of the tiers of creatures (Mortel, Mythologique, Divin). */
 const AI_LEVELS = {
   debutant: {
-    nom: 'Mortelle', desc: 'Apprentissage (4 %) : très lent, reste au rang Mortel, pas de pouvoir divin.',
+    nom: 'Satyre', desc: 'Apprentissage (4 %) : très lent, reste au rang Mortel, pas de pouvoir divin.',
     lootSkies: 1, difficulty: 0.25, cardPace: 0.04, evolve: 2, sanctuary: false, cast: false, points: 0.5,
     deck: { lines: [[5, 2, 4, 3], [4, 2, 3, 3], [3, 1, 3, 3]], tower: [2, 1, 1] },   // she stays at ranks 1 and 2: more dwellings
   },
   mortelle: {
-    nom: 'Mythique', desc: "Difficulté moyenne (12 %) : s'arrête au premier rang Mythique, lance des pouvoirs divins.",
+    nom: 'Sphinx', desc: "Difficulté moyenne (12 %) : s'arrête au premier rang Mythique, lance des pouvoirs divins.",
     difficulty: 0.35, cardPace: 0.12, evolve: 3, sanctuary: false, repairs: true, points: 0.75,
     cast: true, castMin: 8, castWait: 2.0, castPad: 4.0, rhythm: 0.6,   // a big crowd only: her powers are what makes her hard (docs/18)
     deck: { lines: [[5, 2, 4, 3], [4, 2, 3, 3], [3, 1, 3, 3]], tower: [2, 1, 1], ranks: 1, powers: 1, influence: [1, 1] },
   },
   mythique: {
-    nom: 'Divine', desc: 'Difficulté maximale (100 %) : build soutenu, 1 Légendaire, sorts agressifs.',
+    nom: 'Titan', desc: 'Difficulté maximale (100 %) : build soutenu, 1 Légendaire, sorts agressifs.',
     randomFoe: true, difficulty: 1.0, evolve: 7, sanctuary: true, repairs: true, points: 1,
     cast: true, castMin: 4, castWait: 1.5, castPad: 4.0, rhythm: 0.85,
     waves: { per: 2, stagger: 15, guard: 40, think: 0.25 },
@@ -2271,12 +2271,12 @@ const LESSONS = {
   /* « La fausse ronde » (js/lessons-olympe.js, js3d/ronde3d.js): the trainee looks for the three pieces of the Aegis in Delphi while Zeus looks elsewhere.
    * map: where he stands at each place, [x, floor, z] ; start: [x, z] ; body: how wide he is, from his middle. The ground, measured on the sculpted sanctuary (delphes.py) ; test/delphes.test.js checks it: zones: where his middle may be, [x0, x1, z0, z1] ; blocks: what stands there, the same or [x, z, radius] ;
    *   stairs: [x0, x1, z0, z1, where they begin, where they end, floor below, floor above] ; slack: how far off a corner he passes, and what a tighter one costs him, in length ; bend: how early he starts to turn ; beat: his round: how far each way, pace: steps per second, halt: s at each end. hides: where something can be hidden, `far`: where the pieces are at first, and where the one he held flies when he is struck.
-   * speed, load: steps per second, without and with a piece ; search: s to look behind something ; toss: s a piece flies ; warn: s between the first sign and the look: enough to throw, then to go back to the round ; miss: how likely he is to miss a place: base, far: more per step of distance, most ; near: it then lands in one of the n nearest ; scare: s he stays frozen when seen on tiptoe ;
+   * speed, load: steps per second, without and with a piece ; search: s to look behind something ; pause: s before he walks his round again once he has searched, or brought a piece home ; slip: s before Zeus sees him, when he is sent off under his very eyes ; toss: s a piece flies ; warn: s between the first sign and the look: enough to throw, then to go back to the round ; miss: how likely he is to miss a place: base, far: more per step of distance, most ; near: it then lands in one of the n nearest ; scare: s he stays frozen when seen on tiptoe ;
    * away: s Zeus is busy, by reason ; look: s he watches ; feint: chance that he looks back at once, once a piece is home ; eyes: how many times he may see him on tiptoe: the last one loses the round, as does, at once, a piece in his arms or in the air ; stun: s under the small bolt before the round is over. */
   ronde: {
-    speed: 3.3, load: 2.7, search: 0.8, toss: 0.9, warn: 3.4, miss: { base: 0.12, far: 0.035, most: 0.6, near: 3 }, scare: 1.1, away: { sieste: [9, 12], hera: [6.5, 8.5], aigle: [5, 6.5] }, look: [3, 4.2], feint: { odds: 0.22, away: 1.6, warn: 2.6 }, eyes: 3, stun: 2.4,
-    map: { athena: [-9.7, 0, 5.3], metier: [-6.7, 0, 0], cypres: [-6.4, 0, 6], olivier: [-3.1, 0, 0.3], lauriers: [2.4, 0, 6], trepied: [6.7, 0.8, 4.3], jarres: [10.2, 0.8, 4.6], omphalos: [-0.65, 1.6, -5.5], autel: [5.35, 1.6, -5.2], salle: [7.6, 1.6, -7.3], verger: [1.1, 1.6, -9.8] },
-    start: [-4.8, 2.9], body: 0.4, slack: [[0.6, 0], [0.4, 0.25], [0.2, 0.6]], bend: 1.2, beat: { far: 2.4, pace: 1.5, halt: 0.5 },
+    speed: 4.2, load: 3.4, search: 1.2, slip: 0.35, toss: 0.9, warn: 3.8, miss: { base: 0.12, far: 0.035, most: 0.6, near: 3 }, scare: 1.1, away: { sieste: [9, 12], hera: [6.5, 8.5], aigle: [5, 6.5] }, look: [3, 4.2], feint: { odds: 0.22, away: 1.6, warn: 3 }, eyes: 3, stun: 2.4,
+    map: { athena: [-9.7, 0, 5.3], metier: [-6.7, 0, 0], cypres: [-6.4, 0, 6], olivier: [-3.1, 0, 0.3], lauriers: [2.4, 0, 6], trepied: [6.7, 0.8, 4.3], jarres: [10.2, 0.8, 4.6], omphalos: [-0.65, 1.6, -5.5], autel: [5.35, 1.6, -5.2], salle: [7.6, 1.6, -7.3], verger: [1.1, 1.6, -9.8], poste: [0.3, 0, 3.4] },   // poste: where his spear stands when he leaves his round ; dash: how fast he runs back to it, and the s it takes at most
+    start: [0.3, 3.4], dash: [8, 1.5], body: 0.4, slack: [[0.6, 0], [0.4, 0.25], [0.2, 0.6]], bend: 1.2, beat: { far: 2.4, pace: 1.5, halt: 0.5 },
     zones: [[-12.2, -2.7, -0.9, 6.4], [-4, 3.2, 1.2, 6.4], [-1.6, 3.2, 5, 8.3], [-1.15, 0.95, -5, 2.6], [-8.4, 12.2, -12.2, -3.75], [1.8, 7, 1.7, 3.1], [4.8, 12.2, -0.9, 5]],
     blocks: [[-11.9, -7.4, -1.2, 4.5], [-7.6, -0.6, 0.5], [-6.35, -3.85, 0.6, 1.7], [-3.2, -1.7, 1.2], [-3.7, -2.5, 3.8, 4.9], [-7.4, 6.9, 0.6], [-9.5, 7, 0.5], [-5.9, 7, 0.5], [-2.9, 6.9, 0.8], [3.4, 6.8, 0.8], [3.4, 0.8, 0.8], [-2.15, -1.6, -3, 0.7], [1.4, 1.9, -3, 0.7],
       [6.9, 10.7, -0.8, 3.45], [5.9, -0.8, 1.1], [5.8, 4.9, 0.5], [11.4, 5.05, 0.6], [12.2, 5.2, 0.75], [12.3, -0.6, 0.8], [-8.2, -1.3, -13, -4], [0.6, -5.4, 0.65], [2.35, 4.45, -5.9, -4.5], [2.1, -7, 0.5], [6.3, -4, 0.7], [9, -3.7, 0.5], [12.4, -4, 0.95], [3.7, 11.5, -11.6, -7.75], [-0.6, -12.2, 0.95], [1.3, -12.4, 0.95], [2.5, -11, 1.25]],
@@ -2334,7 +2334,7 @@ function cardPortraits(ref) { return CARD_PORTRAITS[ref] || (BUILDING_DEFS[ref].
  * carte du rang suivant, jusqu'au rang 6 ; loot : cartes piochées dans la Terre du vaincu (rangs 1 et 2), pour toute victoire, Sanctuaire intact, ou terres jamais atteintes. */
 const LOTS = { embers: 200, towers: 5, cards: 5, any: 100, chosen: 250, influence: 8, faction: 1100, odds: { any: [40, 25, 18, 10, 5, 2], chosen: [52, 33, 9, 3, 2, 1] }, burn: [5, 5, 10, 10, 20, 30], fuse: 3,
   win: 60, loss: 25, lossAfter: 360, ai: { debutant: 0.5, mortelle: 0.75, mythique: 1 }, loot: [1, 2, 3],
-  first: { level: 'mythique', embers: 200, cards: 15, ranks: [4, 3, 3, 2, 2, 1] },   // gift of the first victory of each people against this level of the AI: these embers, and that many cards of one lineage of the people played ; ranks: weights of ranks 1 to 6 in the draw (giftRanks, js/decks.js) (docs/17 « La première victoire contre la Divine »)
+  first: { level: 'mythique', embers: 200, cards: 15, ranks: [4, 3, 3, 2, 2, 1] },   // gift of the first victory of each people against this level of the AI: these embers, and that many cards of one lineage of the people played ; ranks: weights of ranks 1 to 6 in the draw (giftRanks, js/decks.js) (docs/17 « La première victoire contre le Titan »)
   conquest: { level: 'mythique', wins: 3 } };   // a closed pantheon opens for free once its people has been beaten that many times at that level of the AI (docs/17)
 /* Experience of the player (docs/22, js/profile.js). ai: a game against the AI, times LOTS.ai of its level ; duel: online ; after: seconds a lost game must last to count (a duel given up too) ; trial: once its power is won, or lost after `after` s ;
  * intro, power, piece, quest: earned once ; old: per win from before profiles existed ; level: from level 1 to 2, then more for each next one ; embers: given at each level. « à équilibrer » */
@@ -3197,23 +3197,24 @@ const RANK_AURA = { mortel: null, mythique: '#d4ecff', legendaire: '#ffd24a' };
  * Lignée absente / champ omis → repli par type d'attaque, projKind et kind (cf. Sound.cmbFamily).
  * Une famille peut être une LISTE de candidates (['leopard', 'bite']) : la première dont la banque existe dans
  * SFX_BANKS est jouée, sinon la dernière (qui doit donc toujours être une banque présente) — une banque pas
- * encore livrée retombe ainsi sur l'ancien son, jamais sur un silence. `rank` surcharge par rang
+ * encore livrée retombe ainsi sur l'ancien son, jamais sur un silence. Un nom de banque entier ('shot_cobra') vaut aussi : un
+ * serpent mord avec le sifflement du cobra. `bite` et `beast` sont des prises de LOUP : chiens et loups seulement (retour d'un testeur, 2027-01-01). `rank` surcharge par rang
  * (mortel / mythique / mythologique, rangs 5-6 / legendaire) : un dieu à forme humaine ne mord pas comme la bête du rang Mortel. */
 const COMBAT_SFX = {
   // Olympe
   oly_hoplite:  { hit: 'pierce', death: 'human' },
-  oly_chasseur: { hit: 'blade',  shot: 'bow',   death: 'human' },
+  oly_chasseur: { hit: 'blade',  shot: 'bow',   death: ['woman', 'human'] },
   oly_limier:   { hit: 'bite',   death: 'beast' },
-  oly_serpent:  { hit: 'bite',   death: 'monster' },
+  oly_serpent:  { hit: ['serpent', 'shot_cobra'], death: ['serpent', 'cobra'], rank: { mythologique: { death: 'monster' }, legendaire: { death: 'monster' } } },   // a snake, then the Hydra of Lerna
   oly_geant:    { hit: 'blunt',  shot: 'rock',  death: 'monster', rank: { mortel: { death: 'human' } } },   // Mortel : un homme
-  oly_gorgone:  { hit: 'bite',   shot: 'magic', death: 'monster', rank: { mortel: { hit: 'blade', shot: 'bow', death: 'human' } } },   // Mortel : une archère
+  oly_gorgone:  { hit: ['serpent', 'shot_cobra'], shot: 'magic', death: 'goddess', rank: { mortel: { hit: 'blade', shot: 'bow', death: ['woman', 'human'] } } },   // Mortel : une archère
   // Asgard
   asg_berserker: { hit: 'blade', death: 'human' },
   asg_loup:      { hit: 'bite',  death: 'beast' },
   asg_geant:     { hit: 'blunt', death: 'monster', rank: { mortel: { death: 'human' } } },   // Mortel : un homme
-  asg_valkyrie:  { hit: 'pierce', shot: ['javelin', 'bow'], death: 'human' },   // javelot
+  asg_valkyrie:  { hit: 'pierce', shot: ['javelin', 'bow'], death: 'goddess', rank: { mortel: { death: ['woman', 'human'] } } },   // javelot
   asg_draugr:    { hit: 'blade', death: 'human', rank: { mythique: { hit: 'blunt' } } },   // pelle, puis poings nus (3-6), puis épée
-  asg_serpent:   { hit: 'bite',  death: 'monster' },
+  asg_serpent:   { hit: ['serpent', 'shot_cobra'], death: ['serpent', 'cobra'], rank: { mythologique: { death: 'monster' }, legendaire: { death: 'monster' } } },   // a viper, a lindworm, then Fáfnir and Jörmungandr
   // Khemet
   // Khemet — every sound must come from the faction's OWN AI-generated set (cf. assets/audio/NOTICE.md).
   //   All banks are delivered (2026-12-21). The candidate lists are kept as a safety net : if a bank is ever
@@ -3225,16 +3226,16 @@ const COMBAT_SFX = {
   khe_chacal:    { hit: 'jackal', death: 'jackal',
                    rank: { legendaire: { hit: ['khopesh', 'jackal'], death: ['god', 'jackal'] } } },
   khe_scorpion:  { hit: 'scorpion', death: ['scorpion', 'monster'] },   // Isis-Hededyt (rank 7) keeps the scorpion body, so its sounds too
-  khe_serpent:   { hit: 'bite',   shot: 'cobra', death: ['cobra', 'monster'] },   // ranged only : `hit` is never triggered
+  khe_serpent:   { hit: ['serpent', 'shot_cobra'],   shot: 'cobra', death: ['cobra', 'monster'] },   // ranged only : `hit` is never triggered
   khe_sobek:     { hit: 'croc',   death: 'croc' },   // Sobek, fils de Neith, is a crocodile at every rank (rule 15)
-  khe_aigle:     { hit: 'bite',   shot: 'falcon', death: ['falcon', 'flyer'],     // ranged only : `hit` is never triggered
+  khe_aigle:     { hit: 'pierce',   shot: 'falcon', death: ['falcon', 'flyer'],     // ranged only : `hit` is never triggered
                    rank: { legendaire: { shot: ['sunbolt', 'falcon'], death: ['falcon', 'flyer'] } } },   // Rê-Horakhty in falcon form
   // Svarga
-  sva_naga:      { hit: 'blade', shot: 'spit',  death: 'monster', rank: { mortel: { shot: 'bow', death: 'human' }, legendaire: { shot: ['breath', 'magic'] } } },   // archer, puis venin, puis souffle
-  sva_garuda:    { hit: 'bite',  shot: ['plume', 'falcon', 'bow'], death: 'flyer' },   // volée de plumes
-  sva_rakshasa:  { hit: 'blade', death: 'monster', rank: { mortel: { death: 'human' }, mythique: { hit: 'bite' }, mythologique: { hit: 'pierce' } } },   // sabre, griffes, pique, épée
-  sva_vanara:    { hit: 'blunt', death: 'beast', rank: { mortel: { death: 'human' }, legendaire: { death: ['god', 'beast'] } } },   // Hanuman s'envole, il ne meurt pas
-  sva_elephant:  { hit: 'blunt', death: 'beast' },
+  sva_naga:      { hit: 'blade', shot: 'spit',  death: ['serpent', 'cobra'], rank: { mortel: { shot: 'bow', death: 'human' }, legendaire: { shot: ['breath', 'magic'] } } },   // archer, puis venin, puis souffle
+  sva_garuda:    { hit: 'pierce',  shot: ['plume', 'falcon', 'bow'], death: 'flyer' },   // volée de plumes
+  sva_rakshasa:  { hit: 'blade', death: 'monster', rank: { mortel: { death: 'human' }, mythique: { hit: ['claw', 'leopard'] }, mythologique: { hit: 'pierce' } } },   // sabre, griffes, pique, épée
+  sva_vanara:    { hit: 'blunt', death: ['monkey', 'human'], rank: { mortel: { death: 'human' }, legendaire: { death: ['god', 'human'] } } },   // Hanuman s'envole, il ne meurt pas
+  sva_elephant:  { hit: ['elephant', 'blunt'], death: ['elephant', 'monster'] },
   sva_gandharva: { hit: 'blade', shot: 'bow',   death: 'human', rank: { legendaire: { shot: ['note', 'magic'] } } },   // arc, puis vina au rang 7
 };
 /* What strikes from afar without a shot: the eye of the Cyclops (spawnBeam, js/sim.js) and the skill 'bolt' of three lineages (js/skills.js). Lineage → bank. */
@@ -3307,6 +3308,7 @@ const Sound = (function () {
     imp_gaze: 3, shot_javelin: 3, imp_javelin: 3, shot_plume: 3, imp_plume: 3, shot_breath: 3, imp_breath: 3, shot_note: 3, imp_note: 3,   // un son par tir (2026-12-30)
     shot_trait: 3, imp_trait: 3, imp_horn: 3, beam_eye: 3, sky_star: 3, sky_sun: 3, sky_storm: 3,
     death_human: 3, death_beast: 3, death_monster: 3, death_flyer: 3,   // morts d'unité
+    hit_serpent: 3, hit_claw: 3, hit_elephant: 3, death_serpent: 3, death_elephant: 3, death_monkey: 3, death_woman: 3,   // à chaque bête sa voix (2027-01-01)
     ui_select: 1, ui_error: 1, ui_build: 2, ui_upgrade: 1, spawn: 3,
     evolve_mortel: 1, evolve_surnaturel: 1, evolve_divin: 1,            // évolution de rang, par palier atteint : cf. evolveBank
     glas_1: 1, glas_2: 1, glas_3: 1, glas_4: 1,                         // les quatre coups du Glas des dieux : cf. Sound.knell
@@ -3470,6 +3472,7 @@ const Sound = (function () {
     imp_gaze: 0.4, shot_javelin: 0.32, imp_javelin: 0.45, shot_plume: 0.3, imp_plume: 0.35, shot_breath: 0.42, imp_breath: 0.4, shot_note: 0.35, imp_note: 0.35,
     shot_trait: 0.6, imp_trait: 0.65, imp_horn: 0.4, beam_eye: 0.6, sky_star: 0.45, sky_sun: 0.42, sky_storm: 0.45,
     death_human: 0.5, death_beast: 0.5, death_monster: 0.6, death_flyer: 0.5,
+    hit_serpent: 0.5, hit_claw: 0.5, hit_elephant: 0.6, death_serpent: 0.5, death_elephant: 0.55, death_monkey: 0.4, death_woman: 0.45,
     hit_jackal: 0.5, hit_croc: 0.6, hit_scorpion: 0.6, shot_cobra: 0.45,   // banques par lignée (Khemet) — à équilibrer
     death_jackal: 0.5, death_croc: 0.6, death_soldier: 0.5,
     shot_falcon: 0.3, shot_sphinx: 0.5,
@@ -3483,9 +3486,10 @@ const Sound = (function () {
   // Première candidate dont la banque (prefix + nom) existe ; à défaut la dernière (ancien son, jamais un silence).
   function firstBank(prefix, v) {
     if (!Array.isArray(v)) return v;
-    for (const f of v) if (SFX_BANKS[prefix + f]) return f;
+    for (const f of v) if (SFX_BANKS[prefix + f] || SFX_BANKS[f]) return f;
     return v[v.length - 1];
   }
+  const named = (prefix, f) => (SFX_BANKS[f] ? f : prefix + f);   // a family, or the name of a whole bank
   // Faction d'une entité de sim (Sanctuaire : champ direct ; bâtiment/tour : BUILDING_DEFS ; créature : CREATURES).
   function factionOf(e) {
     if (!e) return null;
@@ -4092,7 +4096,7 @@ const Sound = (function () {
     cmbFamily: cmbFamily,
     // Impact de mêlée — appelé À L'INSTANT où le dégât est appliqué (frame de contact).
     unitHit: function (src, tgt) {
-      combat('hit', 'hit_' + cmbFamily(src).hit, tgt ? tgt.x : (src && src.x), src);
+      combat('hit', named('hit_', cmbFamily(src).hit), tgt ? tgt.x : (src && src.x), src);
     },
     // Tir — appelé au LÂCHER du projectile (spawnProjectile). src = unité ou tour.
     unitShot: function (src, kind) {
@@ -4126,7 +4130,7 @@ const Sound = (function () {
     },
     // Mort d'une unité (handleDeath).
     unitDeath: function (u) {
-      combat('death', 'death_' + cmbFamily(u).death, u && u.x, u);
+      combat('death', named('death_', cmbFamily(u).death), u && u.x, u);
     },
   };
 })();

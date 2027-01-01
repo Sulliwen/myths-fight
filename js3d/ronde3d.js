@@ -12,7 +12,7 @@ const Ronde3D = (function () {
   const SKY = [0.6, 9.6, -14.6], WIFE = [10.9, 9.0, -17.0], WAY = [[20, 6.5, -25.5], [12.5, 8.4, -24.5], WIFE], SIZE = 2.7, BIG = 1.9;   // where the head of Zeus is, where Hera comes, both in the gorge between the two cliffs, by which way: from behind the one on the right, and how big ; how much taller the trainee is here than in the lessons: his gestures must be read from afar
   const line = (d, w) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w || 2}" stroke-linecap="round" stroke-linejoin="round"/>`;
   const ICON = {
-    ronde: line('M12 3v18M12 3c4 1 6 3 5 6h-5M7 21h10M4 9l3 3-3 3'), ask: line('M8.500 9a3.500 3.500 0 1 1 5 3.200c-1 .5-1.500 1.200-1.500 2.300M12 18v.3', 2.6), none: line('M6 12h12', 2.6), home: line('M3 10l9-6 9 6M5 10v9M10 10v9M14 10v9M19 10v9M3 20h18'), eye: line('M2 12c5-8 15-8 20 0-5 8-15 8-20 0z') + '<circle cx="12" cy="12" r="3.200" fill="currentColor"/>',
+    lance: line('M12 9v13M8 22h8M12 2l3 5-3 3-3-3z'), ask: line('M8.500 9a3.500 3.500 0 1 1 5 3.200c-1 .5-1.500 1.200-1.500 2.300M12 18v.3', 2.6), none: line('M6 12h12', 2.6), home: line('M3 10l9-6 9 6M5 10v9M10 10v9M14 10v9M19 10v9M3 20h18'), eye: line('M2 12c5-8 15-8 20 0-5 8-15 8-20 0z') + '<circle cx="12" cy="12" r="3.200" fill="currentColor"/>',
     tisser: line('M4 5h16M6 5c0 5-3 5-1 10M10 5c0 6 3 6 1 13M14 5c0 6-3 6-1 13M18 5c0 5 3 5 1 10'), reflet: line('M5 8h14v9H5zM8 8c-3-1-3 9 0 9M12 5c-3-3-5 0-3 3M12 5c3-3 5 0 3 3'), meduse: line('M12 8a5 5 0 1 0 .1 0zM8 10C4 10 5 6 3 5M10 8c-2-2 0-4-2-6M14 8c2-2 0-4 2-6M16 10c4 0 3-4 5-5M11 16v2.500M13 16v2.500'),
   };
 
@@ -30,7 +30,7 @@ const Ronde3D = (function () {
   function says(L) {
     const w = L.word, n = w ? w.n : 0; if (!w) return tr('« Marche droit, il te regarde. Dès qu\'il tourne la tête, tu files. »');
     switch (w.k) {
-      case 'go': return GO[w.why](); case 'warn': return w.hold ? tr('« Il remue ! Jette ça, et à ta ronde ! »') : w.round ? tr('« Il remue ! Continue, marche droit. »') : tr('« Il remue ! À ta ronde ! »'); case 'wait': return tr('« Pas maintenant, il regarde ! Dès qu\'il se détourne. »');
+      case 'go': return GO[w.why](); case 'warn': return w.hold ? tr('« Il remue ! Jette ça, et fais semblant de garder ! »') : w.round ? tr('« Il remue ! Continue, marche droit. »') : tr('« Il remue ! Fais semblant de garder ! »');
       case 'thrown': return w.piece !== 'meduse' ? pick(LOUD, n) : pick(THROWN, n); case 'landed': return pick(LANDED, n); case 'missed': return pick(MISSED, n); case 'armed': return tr('« Et ça, dans tes bras ? Jette-le d\'abord ! »');
       case 'caught': return tr('« En flagrant délit, l\'Égide dans les bras… Tu fumes. Rien de cassé ? »'); case 'bolt': return tr('« Trois fois qu\'il te trouve louche… Tu fumes. Rien de cassé ? »');
       case 'feet': return w.again >= K().eyes - 1 ? tr('« Fais attention ! Encore une fois, et c\'est perdu. »') : tr('« Il t\'a vu ! C\'est une ronde, pas un ballet. »'); case 'air': return tr('« Il l\'a vu passer, juste sous son nez… Tu fumes. Rien de cassé ? »');
@@ -45,10 +45,10 @@ const Ronde3D = (function () {
   /* What the player can do now: [icon, words]. */
   function now(L) {
     const warn = L.god === 'warn', piece = K().hides.some((h) => L.seen[h] && K().pieces.indexOf(L.items[h]) >= 0); if (L.lost) return ['eye', tr('Zeus a tout vu.')];
-    if (L.god === 'look') return ['eye', L.goal ? tr('Zeus regarde. Le stagiaire partira dès qu\'il se détourne.') : tr('Zeus regarde. Attendez qu\'il se détourne.')];
-    if (warn) return L.hold ? ['lancer', tr('Zeus va regarder ! Touchez une cachette pour y lancer le morceau.')] : L.body !== 'round' ? ['ronde', tr('Zeus va regarder ! Touchez « À ta ronde ! ».')] : ['eye', tr('Zeus va regarder. Le stagiaire fait sa ronde, tout va bien.')];
-    if (L.hold) return L.goal === 'athena' ? ['home', tr('Le stagiaire rapporte le morceau. Surveillez Zeus.')] : ['home', tr('Touchez le temple d\'Athéna pour rapporter le morceau.')];
-    if (L.goal) return ['eye', tr('Le stagiaire y va. Surveillez Zeus.')];
+    if (L.god === 'look') return ['eye', tr('Zeus regarde. Ne touchez à rien avant qu\'il se détourne.')];
+    if (warn) return L.hold ? ['lancer', tr('Zeus va regarder ! Touchez une cachette, sous une flèche, pour y lancer le morceau.')] : L.body === 'fetch' ? ['lance', tr('Zeus va regarder ! Le stagiaire court reprendre sa lance.')] : L.body !== 'round' ? ['lance', tr('Zeus va regarder ! Touchez la lance, sous la flèche : le stagiaire la reprend et fait semblant de monter la garde.')] : ['eye', tr('Zeus va regarder. Le stagiaire fait semblant de monter la garde, tout va bien.')];
+    if (L.hold) return L.goal === 'athena' ? ['home', tr('Le stagiaire rapporte le morceau. Surveillez Zeus.')] : ['home', tr('Touchez le temple d\'Athéna, sous la flèche, pour y rapporter le morceau.')];
+    if (L.body === 'search') return ['ask', tr('Le stagiaire fouille. Surveillez Zeus.')]; if (L.goal) return ['eye', tr('Le stagiaire y va. Surveillez Zeus.')];
     return piece ? ['ask', tr('Zeus est occupé. Touchez le morceau pour aller le reprendre.')] : ['ask', tr('Zeus est occupé. Touchez un « ? » pour y fouiller.')];
   }
   /* What is heard from the clouds. */
@@ -62,7 +62,13 @@ const Ronde3D = (function () {
   /* What each place shows: '' for not looked at yet. */
   const known = (L, h) => (!L.seen[h] ? '' : L.items[h] && K().pieces.indexOf(L.items[h]) >= 0 ? L.items[h] : 'none');
   const places = () => K().hides.concat('athena');
-  const LABEL = (id) => (id === 'athena' ? V3(-9.7, 1.1, 5.0) : V3(LIES[id][0], LIES[id][1] + 1.0, LIES[id][2]));
+  /* Where an arrow points, and whether the hiding places are targets now. Before the round, all of it is shown at once. */
+  const target = (L, h) => h !== 'athena' && L.god === 'warn' && !!L.hold && known(L, h) in { '': 1, none: 1 } && !(L.toss && L.toss.to === h);
+  function pointed(L, h) {
+    if (!L) return true; if (L.lost || L.god === 'look') return false; if (L.god === 'warn') return target(L, h); if (L.goal || L.toss || L.body === 'search') return false;
+    if (L.hold) return h === 'athena'; if (h === 'athena') return false; const k = known(L, h); return PIECE[k] ? true : !k && !Object.keys(L.seen).length;
+  }
+  const LABEL = (id) => (id === 'lance' ? post().clone().setY(post().y + long() / 2) : id === 'athena' ? V3(-9.7, 1.1, 5.0) : V3(LIES[id][0], LIES[id][1] + 1.0, LIES[id][2]));
 
   /* --- The scene --- */
   const way = new THREE.CatmullRomCurve3(WAY.map((p) => V3(...p))), smooth = ease;
@@ -137,24 +143,35 @@ const Ronde3D = (function () {
     const odds = show ? LESSON_RULES.ronde.odds(L, K(), aimed) : 0, n = dots.length; dots.forEach((m, i) => { m.visible = show; if (!show) return; const k = ((i + (t * 1.4) % 1) / n), w = odds * 1.5 * k; fly(tmp, LIES[aimed], k, 0, m.position); m.position.x += w * sin(t * 5 + k * 5); m.position.y += w * 0.5 * sin(t * 6.3 + k * 4); m.scale.setScalar(0.7 + 0.5 * k); });
   }
 
+  /* His spear. On his round he bears it ; as soon as he leaves, he throws it at his post, and it stands there until he comes back. Touched, or called for by a Zeus about to look, it glows and trembles. */
+  let lance = null, near = false; const at0 = V3(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), e1 = new THREE.Euler(), LAND = 0.34;
+  const post = () => tmpPost.set(...K().map.poste), tmpPost = V3(), long = () => (lance ? lance.size * lance.g.scale.x : 2.6), planted = (L) => ['idle', 'sneak', 'search'].indexOf(L.body) >= 0;
+  function spear(L, me, dt, t) {
+    if (!lance) { lance = Trainee3D.spear(me.g, me.body); lance.g.visible = false; S.add(lance.g); const m = lance.glint = new THREE.Sprite(new THREE.SpriteMaterial({ map: pool.material.map, color: '#ffd76a', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); m.visible = false; S.add(m); } const O = lance, g = O.g, out = L.body !== 'round';
+    if (!out) { O.t = -1; g.visible = O.glint.visible = false; g.children.forEach((m) => m.scale.set(1, 1, 1)); O.bone.scale.setScalar(1); O.bone.getWorldPosition(at0); O.bone.getWorldQuaternion(q0); O.bone.getWorldScale(g.scale); at0.addScaledVector(tmp.copy(Trainee3D.SPEAR).applyQuaternion(q0), O.lo * g.scale.x); q0.multiply(O.unup); return; }
+    O.bone.scale.setScalar(1e-4); O.t = O.t < 0 ? 0 : O.t + dt; g.visible = true; const k = clamp01(O.t / LAND), s = O.t - LAND, call = L.god === 'warn' && !L.hold && planted(L), shake = (s > 0 ? 0.20 * Math.exp(-4.5 * s) * sin(s * 30) : 0) + (call ? 0.045 * sin(t * 44) : 0);
+    q1.setFromEuler(e1.set(0.05, 0, -0.09 + shake)); g.quaternion.copy(q0).slerp(q1, k); g.position.copy(at0).lerp(post(), k); g.position.y += 1.5 * 4 * k * (1 - k) - 0.10 * k;
+    const glow = near && planted(L) && L.god !== 'look' ? 0.9 : call ? 0.65 + 0.35 * sin(t * 9) : 0, wide = 1 + 1.1 * k; for (const m of g.children) { m.scale.set(wide, 1, wide); if (m.material.emissive) { m.material.emissive.set('#ffb52e'); m.material.emissiveIntensity = glow; } }   // a little thicker in the ground: it must be seen from afar
+    O.glint.visible = glow > 0; O.glint.position.set(0, O.size * 0.96, 0).applyMatrix4(g.updateMatrixWorld(true) || g.matrixWorld); O.glint.scale.setScalar(1.1 + 0.9 * glow); O.glint.material.opacity = Math.min(1, glow);
+  }
   /* The trainee: where the rules say, and what his body does. me: { g, body, p } */
   let pace = 0, gest = null, before = '';
   function trainee(L, me, dt, t) {
     const k = K(), g = me.g.position, p = LESSON_RULES.ronde.spot(L, k), step = Math.hypot(p[0] - g.x, p[2] - g.z), way = [p[0] - g.x, p[2] - g.z]; g.set(...p); let name = 'stand', yaw = null, look = false;
     if (gest) { gest.t += dt; if (gest.t > gest.all) gest = null; }
     if (L.toss && L.toss !== before) { gest = { name: 'toss', t: 0, all: 0.75, to: L.toss.aim || L.toss.to }; } else if (L.word && L.word.k === 'warn' && me.word !== L.word.n && L.body !== 'round') gest = null;
-    if (L.word && me.word !== L.word.n) { me.word = L.word.n; if (L.word.k === 'home' && L.body === 'idle') gest = { name: 'cheer', t: 0, all: 1.3 }; else if (L.word.k === 'found') gest = { name: 'hold', t: 0, all: 0.4 }; else if (L.word.k === 'sandale' || L.word.k === 'fromage') gest = { name: 'hold', t: 0, all: 1.6 }; } before = L.toss; if (gest && L.body === 'round' && !L.toss) gest = null;
-    if (gest && L.body !== 'sneak') { name = gest.name; if (gest.to) { const b = LIES[gest.to]; yaw = Math.atan2(b[0] - g.x, b[2] - g.z); } }
+    if (L.word && me.word !== L.word.n) { me.word = L.word.n; if (L.word.k === 'home') gest = { name: 'cheer', t: 0, all: 1.3 }; else if (L.word.k === 'found') gest = { name: 'hold', t: 0, all: 0.4 }; else if (L.word.k === 'sandale' || L.word.k === 'fromage') gest = { name: 'hold', t: 0, all: 1.6 }; } before = L.toss; if (gest && L.body === 'round' && !L.toss && (L.god === 'look' || L.halt <= 0 || gest.name === 'toss')) gest = null;   // he stops playing about when Zeus looks
+    if (gest && L.body !== 'sneak' && (L.body !== 'fetch' || step < 1e-4)) { name = gest.name; if (gest.to) { const b = LIES[gest.to]; yaw = Math.atan2(b[0] - g.x, b[2] - g.z); } }
     else { gest = null; if (step > 1e-4) yaw = Math.atan2(way[0], way[1]);
-      if (L.body === 'stun') name = 'stun'; else if (L.body === 'scare') name = 'scare'; else if (L.body === 'idle') name = L.hold ? 'hold' : 'stand'; else if (L.body === 'search') { name = 'search'; const b = LIES[L.near]; if (b) yaw = Math.atan2(b[0] - g.x, b[2] - g.z); } else if (L.body === 'sneak') { name = L.hold ? 'carry' : 'sneak'; pace += step / 1.3; } else { name = L.hold ? 'carry' : 'march'; pace += L.halt > 0 ? dt * 0.9 : step / (0.88 * BIG); look = true; if (L.beat && !L.toss) { const b = L.beat[L.beat[2]]; yaw = Math.atan2(b[0] - g.x, b[1] - g.z); } } if (aimed && L.hold && L.body !== 'sneak') { const b = LIES[aimed]; yaw = Math.atan2(b[0] - g.x, b[2] - g.z); } }
+      if (L.body === 'stun') name = 'stun'; else if (L.body === 'scare') name = 'scare'; else if (L.body === 'idle') name = L.hold ? 'hold' : 'stand'; else if (L.body === 'search') { name = 'search'; const b = LIES[L.near]; if (b) yaw = Math.atan2(b[0] - g.x, b[2] - g.z); } else if (L.body === 'sneak') { name = L.hold ? 'carry' : 'sneak'; pace += step / 1.3; } else if (L.body === 'fetch') { name = 'dash'; pace += Math.min(step / 2.6, dt * 4.5); } else { name = L.hold ? 'carry' : 'march'; pace += L.halt > 0 ? dt * 0.9 : step / (0.88 * BIG); look = true; if (L.beat && !L.toss) { const b = L.beat[L.beat[2]]; yaw = Math.atan2(b[0] - g.x, b[1] - g.z); } } if (aimed && L.hold && L.body !== 'sneak') { const b = LIES[aimed]; yaw = Math.atan2(b[0] - g.x, b[2] - g.z); } }
     if (yaw !== null) { let a = (yaw - me.g.rotation.y) % (2 * PI); if (a > PI) a -= 2 * PI; if (a < -PI) a += 2 * PI; me.g.rotation.y += a * Math.min(1, dt * (look ? 8 : 14)); }
-    Trainee3D.pose(me.body, name, dt, { p: pace, k: gest ? gest.t / gest.all : L.body === 'scare' ? 1 - L.stun / k.scare : 0 }); me.g.updateMatrixWorld(true);
+    Trainee3D.pose(me.body, name, dt, { p: pace, k: gest ? gest.t / gest.all : L.body === 'scare' ? 1 - L.stun / k.scare : 0 }); me.g.updateMatrixWorld(true); spear(L, me, dt, t);
     // struck: a small bolt, then smoke
     if (L.body === 'stun' && !zap) { zap = 1; const a = zeus.at.localToWorld(V3(1.89, -1.60, 2.3)), V = [], I = [], n = 9; for (let i = 0; i <= n; i++) { const f = i / n, j = i && i < n ? 0.5 : 0, x = a.x + (g.x - a.x) * f + (Math.random() - 0.5) * j * 2, y = a.y + (g.y + 1.5 - a.y) * f, z = a.z + (g.z - a.z) * f, w = 0.13 * (1 - f * 0.7); V.push(x - w, y, z, x + w, y, z); if (i) { const o = i * 2; I.push(o - 2, o - 1, o, o - 1, o + 1, o); } } pool.bolt.geometry.dispose(); pool.bolt.geometry = new THREE.BufferGeometry(); pool.bolt.geometry.setAttribute('position', new THREE.Float32BufferAttribute(V, 3)); pool.bolt.geometry.setIndex(I); }
     pool.bolt.visible = L.body === 'stun' && L.stun > k.stun - 0.25; if (L.body !== 'stun') zap = 0; const burnt = L.body === 'stun' ? Math.min(1, L.stun / k.stun * 2) : 0; for (const [m, c] of me.cloth) m.color.copy(c).multiplyScalar(1 - 0.72 * burnt);
     smoke.forEach((m, i) => { m.visible = L.body === 'stun'; if (!m.visible) return; const f = (t * 0.7 + i / 6) % 1; m.position.set(g.x + 0.12 * sin(i * 2.4 + t), g.y + 1.7 + f * 1.8, g.z + 0.12 * cos(i * 2.4)); m.scale.setScalar(0.5 + f); m.material.opacity = 0.7 * (1 - f); });
   }
-  function reset() { aim(''); pace = 0; gest = null; before = null; zap = 0; goods.left = 0; goods.n = 0; for (const m of smoke) m.visible = false; if (pool) pool.bolt.visible = false; }
+  function reset() { aim(''); pace = 0; gest = null; before = null; zap = 0; goods.left = 0; goods.n = 0; near = false; if (lance) { lance.t = -1; lance.g.visible = lance.glint.visible = false; lance.bone.scale.setScalar(1); } for (const m of smoke) m.visible = false; if (pool) pool.bolt.visible = false; }
   /* Every image. on: the round is on screen ; L: its state ; have: pieces kept by Athena. */
   function draw(shown, L, me, have, dt, t) {
     on = shown; zeus.at.visible = shown; aiming(shown ? L : null, me, t); eagle.g.visible = false; if (!shown) { hera.near = 0; hera.g.visible = false; god.why = ''; pool.visible = beam.visible = pool.bolt.visible = false; pool.glow = 0; for (const m of smoke) m.visible = false; goods(null, me, have, t); return; }
@@ -164,5 +181,5 @@ const Ronde3D = (function () {
   function mouth(L) { if (L && L.god === 'away' && L.why === 'hera') return row(L).her ? { at: V3(WIFE[0], WIFE[1] - 4.7, WIFE[2] + 2), side: 0 } : { at: zeus.at.localToWorld(V3(-1.15, -0.1, 0.4)), side: -1 }; return { at: zeus.at.localToWorld(V3(1.12, -0.15, 0.6)), side: 1 }; }
   /* The light of the day: 1 when he watches. */
   const watch = () => (on ? pool.glow || 0 : 0);
-  return { build: build, draw: draw, trainee: trainee, reset: reset, watch: watch, aim: aim, says: says, now: now, cloudSays: cloudSays, known: known, places: places, label: LABEL, mouth: mouth, BIG: BIG, PIECE: PIECE, PLACE: PLACE, LOST: LOST, ICON: ICON, state: () => ({ gest: gest, N: N, mood: zeus && zeus.mood }) };
+  return { build: build, draw: draw, trainee: trainee, reset: reset, watch: watch, aim: aim, over: (v) => { near = v; }, planted: planted, post: post, long: long, says: says, now: now, cloudSays: cloudSays, known: known, places: places, target: target, pointed: pointed, label: LABEL, mouth: mouth, BIG: BIG, PIECE: PIECE, PLACE: PLACE, LOST: LOST, ICON: ICON, state: () => ({ gest: gest, N: N, mood: zeus && zeus.mood }) };
 })();

@@ -126,7 +126,7 @@ const Feats3D = (function () {
   /* What the sheet before the fight says of the challenge: the rule, never the solution. */
   const GOALS = {
     pomme: () => [tr('Rapportez la pomme d\'or à votre Sanctuaire.'), tr('Énorme, elle barre la route. Chaque coup donné près d\'elle la fait grossir, et vos troupes ne peuvent pas s\'empêcher de la frapper.'), tr('Éris la surveille. Quand on se bat plus loin, elle tourne la tête, et la pomme rétrécit.'), tr('Son Sanctuaire ne peut pas être détruit.')].concat(world.feat.help ? [tr('Le stagiaire la portera sans la frapper. Lui aussi la lâche si elle devient trop grosse.')] : []),
-    renvoi: () => (world.feat.aegis ? [fill(tr('Détournez {0} fois la foudre de Zeus avec l\'Égide.'), FEATS.renvoi.want), tr('Un cercle se referme sur votre Sanctuaire. Levez l\'Égide quand il devient doré, juste avant l\'éclair.'), tr('Un seul éclair sur votre Sanctuaire, et le défi est perdu.'), tr('Trop tôt, elle retombe, et il faut attendre pour la relever. Son Sanctuaire ne peut pas être détruit.')]
+    renvoi: () => (world.feat.aegis ? [fill(tr('Détournez {0} fois la foudre de Zeus avec l\'Égide.'), FEATS.renvoi.want), tr('Un cercle se referme sur votre Sanctuaire. Quand il devient doré, juste avant l\'éclair, levez l\'Égide : touchez le bouclier, ou la barre d\'espace.'), tr('Un seul éclair sur votre Sanctuaire, et le défi est perdu.'), tr('Trop tôt, elle retombe, et il faut attendre pour la relever. Son Sanctuaire ne peut pas être détruit.')]
       : [fill(tr('Tenez {0} minutes sans perdre votre Sanctuaire.'), world.trial.def.hold / 60), tr('Sa foudre tombe sur vos troupes. Son Sanctuaire ne peut pas être détruit.')]),
     serments: () => [fill(tr('Prêtez {0} serments, puis tenez {1} minutes sans en trahir un seul.'), FEATS.serments.n, world.trial.def.hold / 60), tr('Sa balance pèse vos créatures, et Ammit dévore la plus meurtrière.')],
     biere: () => [fill(tr('Faites-lui boire {0} jarres de bière. Sa fureur monte tant qu\'elle a soif.'), FEATS.biere.want), tr('Elle ne boit que ce qui ressemble à du sang.')],
@@ -178,7 +178,7 @@ const Feats3D = (function () {
   function lurking(f) { const W = f.wolf; if (!f.who || f.state !== 'free' || W.state === 'strain') return null; const m = tip(), a = project(W.x, LANE_Y, 1), c = project(W.x, LANE_Y, 4); return a.vis && Math.abs(m.x - a.x) < (MFUI.touch ? 60 : 50) && m.y > c.y - 14 && m.y < a.y + 26 ? W : null; }
   /* The offering under the finger, ripe or not. */
   function under() {
-    const f = F(); if (f && f.kind === 'marteau' && free()) return planted(f); if (f && f.kind === 'liens' && free()) return lurking(f); if (!f || f.kind !== 'offrandes' || !free()) return null; const m = tip(); let best = null, d = MFUI.touch ? 34 : 24;
+    const f = F(); if (f && f.kind === 'marteau' && free()) return planted(f); if (f && f.kind === 'liens' && free()) return lurking(f); if (f && f.kind === 'renvoi') return f.aegis && free() && Zeus3D.touched(tip(), MFUI.touch) ? f : null; if (!f || f.kind !== 'offrandes' || !free()) return null; const m = tip(); let best = null, d = MFUI.touch ? 34 : 24;
     for (const q of f.finds.concat(f.grove)) { const p = project(q.x, q.y, 0.7); if (!p.vis) continue; const e = Math.hypot(p.x - m.x, p.y - m.y); if (e < d) { d = e; best = q; } } return best;
   }
   /* A tap on the road that belongs to the challenge: something aimed, something to gather, or the drum of Shiva. */
@@ -186,6 +186,7 @@ const Feats3D = (function () {
   function tap() {
     const f = F(); if (!f || !catches()) return false; if (hitButtons(MFUI.mx, MFUI.my)) return true; if (riding()) { point(); return true; }
     if (!aiming && f.kind === 'marteau') { send({ a: 'grab' }, 'plant'); return true; }
+    if (!aiming && f.kind === 'renvoi') { press('raise'); return true; }   // the shield itself
     if (!aiming && f.kind === 'liens') { send({ a: 'go' }, 'patte'); return true; }
     if (!aiming) { const q = under(); if (q) order({ k: 'feat', a: 'pick', id: q.id }, (r) => { if (r.ok) { Sound.quest('give'); aiming = 'gift' + (f.basket.length - 1); } else if (r.why) refuse(tr(r.why)); }); else send({ a: 'beat' }); return true; }   // gathered: at once in hand
     const g = pickGround(MFUI.nx, MFUI.ny); if (!g) return true; if (aiming.startsWith('gift')) return entrust(f, g); if (aiming === 'horn') return swears(g); const a = aiming, prey = a === 'hill' && world.units.find((u) => u.id === f.mark), x = prey && Math.abs(prey.x - g.x) < 14 ? prey.x : g.x;
@@ -522,6 +523,8 @@ const Feats3D = (function () {
   }
   /* Why the challenge was lost, for the last screen. */
   const LOST = { renvoi: () => (world.feat.cheat ? tr('Il manquait une seconde. Quel rhume !') : world.feat.struck ? tr('La foudre a frappé votre Sanctuaire.') : tr('Votre Sanctuaire est tombé.')), offrandes: () => tr('Le soleil s\'est couché, et Rê n\'était pas satisfait.'), serments: () => fill(tr('Vous avez trahi votre serment : « {0} ».'), world.feat.broke ? OATH[world.feat.broke][0]() : ''), formes: () => tr('Votre champion est mort.'), promesse: () => tr("Vous n'avez pas tenu votre promesse.") };
-  return { GIFT, SCENT, PIC, init, sync, marks, tap, catches, oaths, ready, press, goals: (kind) => GOALS[kind]().map((t) => [t]), line: (f) => LINE[f.kind](f), lost: () => (world.feat && LOST[world.feat.kind] ? LOST[world.feat.kind]() : tr('Votre Sanctuaire est tombé.')),
+  /* The Aegis lies under the pointer, and can be raised now: the hand shows it. */
+  const hot = () => { const f = F(); return !!f && f.kind === 'renvoi' && f.rest <= 0 && !!under(); };
+  return { hot, GIFT, SCENT, PIC, init, sync, marks, tap, catches, oaths, ready, press, goals: (kind) => GOALS[kind]().map((t) => [t]), line: (f) => LINE[f.kind](f), lost: () => (world.feat && LOST[world.feat.kind] ? LOST[world.feat.kind]() : tr('Votre Sanctuaire est tombé.')),
     swear: (id) => send({ a: 'oath', id: id }, 'give'), stop: () => { const on = !!aiming; aiming = ''; return on; }, aiming: () => aiming, riding: riding, pledging: pledging, lend: lend, point: point, steer: steer, reset: () => { hung = null; held3 = null; bent = null; blows = []; clearStand(); aiming = ''; sig = ''; news = 0; } };
 })();

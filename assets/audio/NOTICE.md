@@ -125,6 +125,19 @@ Précisions sur le lot du 2026-12-21 (second passage) :
     `build_khemet_1` 0,13 s (un seul choc).
 - Outils de traitement (hors dépôt) : `~/MythFight/sfx-test/tools/` (`process2.js`, `build_loop.js`, `verify.js`, `seam.js`).
 
+### À chaque bête sa voix (généré par IA, 2027-01-01)
+
+Sons **générés**, sans source tierce : **ElevenLabs Sound Effects v3** via **fal.ai**, trois prises par son, qui alternent. Même traitement maison et même réserve d'usage commercial que ci-dessous.
+Outils et prises brutes (hors dépôt) : `~/MythFight/sons-betes/` (`set.js`, `gen.js`, `prep.js`).
+
+- `hit_serpent` : *Large snake striking: fast sharp hiss and a sudden lunge, fangs snapping into flesh with a small wet puncture, close and dry, no growl, no bark, no voice*.
+- `death_serpent` : *Giant snake dying: furious hiss breaking into a long weak rattling exhale, heavy scaly coils thudding and sliding on the ground, no growl, no roar*.
+- `hit_claw` : *Big feline claws swiping: fast double whoosh then a sharp ripping of thick leather and cloth, short low growl, close and dry, no dog, no bark*.
+- `hit_elephant` : *War elephant attack: heavy tusks and foot slamming into armor, deep powerful thud with a short nasal snort, close and dry, no long trumpet*.
+- `death_elephant` : *War elephant dying: pained falling trumpet cry, short and broken, then an enormous body collapsing with a deep ground-shaking thud*.
+- `death_monkey` : *Large monkey warrior struck down: sharp high primate shriek cut short into a weak whimper, then a body falling on the ground, no human words, no dog*.
+- `death_woman` : *Female warrior dying in battle: short pained gasp and low cry, then a light armored body collapsing to the ground, close and dry, no words, no echo*.
+
 ### Sons des tirs (généré par IA, 2026-12-30) — prises pas encore choisies
 
 Sons **générés**, sans source tierce : **ElevenLabs Sound Effects v3** via **fal.ai**. Même traitement maison et même réserve d'usage commercial que ci-dessous.

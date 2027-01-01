@@ -18,9 +18,10 @@ const Delphes3D = (function () {
   /* The rules, before the round: what is wanted, one thing to do at a time, how it is lost. */
   const GOAL = () => tr('Rapportez dans mon temple les trois morceaux de mon bouclier, sans que mon père s\'en aperçoive.');
   const STEPS = [
-    ['ask', () => tr('Zeus regarde ailleurs'), () => tr('Touchez un « ? ». Le stagiaire y court et fouille.')],
-    ['home', () => tr('Le stagiaire a un morceau'), () => tr('Touchez mon temple, à gauche. Il l\'y rapporte.')],
-    ['eye', () => tr('Zeus dit « Hm ? »'), () => tr('Il va regarder ! Touchez une cachette : le stagiaire y lance le morceau. Puis touchez « À ta ronde ! ».')],
+    ['ask', () => tr('Zeus regarde ailleurs'), () => tr('Touchez une cachette, marquée « ? ». Le stagiaire y court, fouille, puis reprend sa ronde.')],
+    ['home', () => tr('Le stagiaire a un morceau'), () => tr('Touchez mon temple, à gauche, sous la flèche. Il l\'y rapporte.')],
+    ['eye', () => tr('Zeus dit « Hm ? »'), () => tr('Il va regarder ! Les cachettes servent de cibles : touchez-en une, et le stagiaire y lance le morceau.')],
+    ['lance', () => tr('Ses bras sont vides'), () => tr('Touchez sa lance, plantée à son poste. Il court la reprendre et fait semblant de monter la garde.')],
   ];
   const LOSE = () => tr('C\'est perdu si Zeus voit un morceau, ou s\'il surprend trois fois le stagiaire hors de sa ronde.');
   const BRINGS = {
@@ -35,7 +36,7 @@ const Delphes3D = (function () {
   const line = (d, w) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w || 2}" stroke-linecap="round" stroke-linejoin="round"/>`, svg = (s) => `<svg viewBox="0 0 24 24" aria-hidden="true">${s}</svg>`;
   const ICON = {
     athena: line('M3 21h18M5 21V10M9.700 21V10M14.300 21V10M19 21V10M3 10l9-6 9 6z'),
-    lock: line('M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3'), done: line('M4 13l5 5L20 6', 3), lancer: line('M4 19C5 7 15 4 20 13M20 7v6h-6', 2.4),
+    lock: line('M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3'), done: line('M4 13l5 5L20 6', 3), lancer: line('M4 19C5 7 15 4 20 13M20 7v6h-6', 2.4), cible: line('M12 3v4M12 17v4M3 12h4M17 12h4M12 7.500a4.500 4.500 0 1 0 .1 0z', 2.4) + '<circle cx="12" cy="12" r="1.600" fill="currentColor"/>',
   };
 
   /* --- State --- */
@@ -56,14 +57,17 @@ const Delphes3D = (function () {
   const btn = (act, inner, cls, more) => `<button type="button" data-act="tem" data-id="${act}"${cls ? ` class="${cls}"` : ''}${more || ''}>${inner}</button>`, main = (act, text) => btn(act, esc(text), 'mfm-play');
   function spots() {
     if (eris) return W.spots();
-    if (!at) return btn('go:ronde', `<i>${svg(whole() ? ICON.done : Ronde3D.ICON.ronde)}</i><b>${esc(NAME.ronde())}</b>`, 'mtp-place ' + (whole() ? 'is-done' : 'is-next'), ' data-spot="ronde"') + (() => { const ok = MFQuests.marked(QUEST, 'fused'), can = Athena3D.risen();
+    if (!at) return btn('go:ronde', `<i>${svg(whole() ? ICON.done : Ronde3D.ICON.lance)}</i><b>${esc(NAME.ronde())}</b>`, 'mtp-place ' + (whole() ? 'is-done' : 'is-next'), ' data-spot="ronde"') + (() => { const ok = MFQuests.marked(QUEST, 'fused'), can = Athena3D.risen();
       return btn('temple:athena', `<i>${svg(ICON[ok ? 'done' : can ? 'athena' : 'lock'])}</i><b>${esc(NAME.athena())}</b>${can ? '' : `<small>${esc(fill(tr('Après « {0} »'), NAME.ronde()))}</small>`}`, 'mtp-place' + (ok ? ' is-done' : can ? ' is-next' : ''), ` data-spot="athena"${can ? '' : ' disabled'}`); })();
-    if (at === 'ronde' && phase === 'play' && !L.done) return Ronde3D.places().map((h) => { const k = h === 'athena' ? 'home' : Ronde3D.known(L, h), name = Ronde3D.PLACE[h]() + (k === 'none' ? ', ' + tr('rien') : Ronde3D.PIECE[k] ? ', ' + Ronde3D.PIECE[k]() : ''); return btn('hide:' + h, `<i>${svg(Ronde3D.ICON[k || 'ask'])}</i>`, 'mtp-hide' + (k ? ' is-' + (Ronde3D.PIECE[k] ? 'piece' : k) : '') + (L.goal === h ? ' is-goal' : '') + (h === 'athena' && L.hold ? ' is-called' : ''), ` data-spot="h-${h}" aria-label="${esc(name)}" title="${esc(name)}"`); }).join('');
+    if (at === 'ronde' && phase === 'intro') return Ronde3D.places().map((h) => `<span class="mtp-hide is-shown${h === 'athena' ? ' is-home' : ''}" data-spot="h-${h}" aria-hidden="true">${ARROW}<i>${svg(Ronde3D.ICON[h === 'athena' ? 'home' : 'ask'])}</i>${h === 'athena' ? TEMPLE() : ''}</span>`).join('');
+    if (at === 'ronde' && phase === 'play' && !L.done) return (Ronde3D.planted(L) ? btn('round', L.god === 'warn' && !L.hold ? ARROW : '', 'mtp-spear', ` data-spot="h-lance" aria-label="${esc(tr('Sa lance : reprendre la ronde'))}" title="${esc(tr('Sa lance : reprendre la ronde'))}"`) : '') + Ronde3D.places().map((h) => { const k = h === 'athena' ? 'home' : Ronde3D.known(L, h), aim = Ronde3D.target(L, h), search = L.body === 'search' && L.near === h, name = Ronde3D.PLACE[h]() + (k === 'none' ? ', ' + tr('rien') : Ronde3D.PIECE[k] ? ', ' + Ronde3D.PIECE[k]() : ''); return btn('hide:' + h, (Ronde3D.pointed(L, h) ? ARROW : '') + `<i>${svg(aim ? ICON.cible : Ronde3D.ICON[k || 'ask'])}</i>` + (search ? '<u class="mtp-load"><b></b></u>' : '') + (h === 'athena' ? TEMPLE() : ''), 'mtp-hide' + (aim ? ' is-target' : k ? ' is-' + (Ronde3D.PIECE[k] ? 'piece' : k) : '') + (L.goal === h || search ? ' is-goal' : '') + (h === 'athena' && L.hold && L.god !== 'warn' ? ' is-called' : ''), ` data-spot="h-${h}" aria-label="${esc(name)}" title="${esc(name)}"`); }).join('');
     return '';
   }
+  /* The arrow over what to touch, and the name under the temple. */
+  const ARROW = `<em class="mtp-arrow">${svg('<path d="M8 2h8v10h5l-9 10-9-10h5z" fill="currentColor" stroke="#2A1018" stroke-width="1.600" stroke-linejoin="round"/>')}</em>`, TEMPLE = () => `<s>${esc(Ronde3D.PLACE.athena())}</s>`;
   const tie = (t) => t.replace(/ ([?!:;»])/g, '\u00a0$1').replace(/« /g, '«\u00a0');   // French punctuation never starts a line
   function board() {
-    const K = LESSONS.ronde, eyes = fill(tr('Méfiance de Zeus : {0} sur {1}'), L.eyes, K.eyes), now = Ronde3D.now(L); return `<div class="mtp-watch"><div class="mtp-found">${K.pieces.map((p) => `<i class="${L.got.indexOf(p) >= 0 ? 'is-on' : L.hold === p ? 'is-held' : ''}" title="${esc(Ronde3D.PIECE[p]())}">${svg(Ronde3D.ICON[p])}</i>`).join('')}</div><div class="mtp-eyes" role="img" aria-label="${esc(eyes)}" title="${esc(eyes)}">${Array.from({ length: K.eyes }, (_, i) => `<i${i < L.eyes ? ' class="is-on"' : ''}>${svg(Ronde3D.ICON.eye)}</i>`).join('')}</div></div>` + `<div class="mtp-now${L.god === 'warn' ? ' is-warn' : ''}" role="status">${svg(ICON[now[0]] || Ronde3D.ICON[now[0]])}<b>${esc(tie(now[1]))}</b></div>` + btn('round', svg(Ronde3D.ICON.ronde) + `<span>${esc(tr('À ta ronde !'))}</span>`, 'mfm-play mtp-round' + (L.god === 'warn' ? ' is-urgent' : ''), L.body === 'round' || L.body === 'stun' || L.body === 'scare' ? ' disabled' : '');
+    const K = LESSONS.ronde, eyes = fill(tr('Méfiance de Zeus : {0} sur {1}'), L.eyes, K.eyes), now = Ronde3D.now(L); return `<div class="mtp-watch"><div class="mtp-found">${K.pieces.map((p) => `<i class="${L.got.indexOf(p) >= 0 ? 'is-on' : L.hold === p ? 'is-held' : ''}" title="${esc(Ronde3D.PIECE[p]())}">${svg(Ronde3D.ICON[p])}</i>`).join('')}</div><div class="mtp-eyes" role="img" aria-label="${esc(eyes)}" title="${esc(eyes)}">${Array.from({ length: K.eyes }, (_, i) => `<i${i < L.eyes ? ' class="is-on"' : ''}>${svg(Ronde3D.ICON.eye)}</i>`).join('')}</div></div>` + `<div class="mtp-now${L.god === 'warn' ? ' is-warn' : ''}" role="status">${svg(ICON[now[0]] || Ronde3D.ICON[now[0]])}<b>${esc(tie(now[1]))}</b></div>`;
   }
   const head = (t) => `<header><img src="assets/ui/menus/athena.jpg" alt="" draggable="false"><div><small>${esc(tr('Athéna'))}</small><h2>${esc(tie(t))}</h2></div></header>`, say = (t) => `<p aria-live="polite">${esc(tie(t))}</p>`;
   /* The lessons against Eris. */
@@ -80,7 +84,7 @@ const Delphes3D = (function () {
     return head(NAME[at]()) + say(says()) + (L.done ? '' : board());
   }
   const now = () => (eris ? W.state() : { at: at, phase: phase, L: L });
-  const sig = () => (eris ? W.sig() + MFI18N.getLang() : sigRound()), sigRound = () => [at, phase, MFI18N.getLang(), MFQuests.count(QUEST), Athena3D.risen(), L ? [L.word && L.word.n, L.done, [L.god, L.body, L.hold, L.goal, L.eyes, Object.keys(L.seen).join('.'), Object.keys(L.items).join('.')].join()].join() : ''].join('|');
+  const sig = () => (eris ? W.sig() + MFI18N.getLang() : sigRound()), sigRound = () => [at, phase, MFI18N.getLang(), MFQuests.count(QUEST), Athena3D.risen(), L ? [L.word && L.word.n, L.done, [L.god, L.body, L.hold, L.goal, L.eyes, L.toss ? L.toss.to : '', Object.keys(L.seen).join('.'), Object.keys(L.items).join('.')].join()].join() : ''].join('|');
   function render() {
     if (!pageEl) return; shown = sig(); const f = document.activeElement, id = f && pageEl.contains(f) ? f.dataset.id || f.dataset.tap || f.className : '', N = now(), where = N.at + N.phase, hold = pageEl.querySelector('.mtp-spots'), s = spots();
     pageEl.querySelector('.mtp-panel').innerHTML = panel() + QuickQuests.lesson(N.phase, N.L); if (hold.dataset.s !== s) { hold.dataset.s = ''; hold.innerHTML = s; hold.dataset.s = s; } pageEl.dataset.at = N.at || 'cour'; pageEl.dataset.phase = N.phase;
@@ -103,6 +107,7 @@ const Delphes3D = (function () {
 
   /* The round: with a piece in his arms, the place under the mouse, or under the keyboard, is where he would throw it. */
   function aiming() {
+    Ronde3D.over(rounds() && !!pageEl.querySelector('.mtp-spear:hover, .mtp-spear:focus-visible'));
     const b = rounds() && L.hold && L.god !== 'look' && pageEl.querySelector(window.matchMedia('(hover: hover)').matches ? '.mtp-hide:hover, .mtp-hide:focus-visible' : '.mtp-hide:focus-visible'), id = b ? b.dataset.spot.slice(2) : ''; Ronde3D.aim(id !== 'athena' && id && LESSON_RULES.ronde.odds(L, LESSONS.ronde, id) > 0 ? id : '');
   }
   window.addEventListener('keydown', (e) => { if (e.key !== ' ' || !rounds()) return; e.preventDefault(); if (!e.repeat) act('round'); });
@@ -172,7 +177,10 @@ const Delphes3D = (function () {
     cam.position.set(view[3], view[4], view[5]); cam.aspect = R.W / R.H; cam.setViewOffset(R.W, R.H, -view[6], -view[7], R.W, R.H); cam.lookAt(view[0], view[1], view[2]); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
   }
   function pin() {
-    const R = room(); for (const b of pageEl.querySelectorAll('[data-spot]')) { const id = b.dataset.spot; if (id.startsWith('w-')) box.set(...W.where(id.slice(2), b, cam, R.W, R.H)); else if (SPOT[id]) box.set(...SPOT[id].label); else box.copy(Ronde3D.label(id.slice(2))); box.project(cam); b.style.transform = `translate(-50%, -50%) translate(${((box.x + 1) / 2 * R.W).toFixed(1)}px, ${((1 - box.y) / 2 * R.H).toFixed(1)}px)`; }
+    const R = room(); for (const b of pageEl.querySelectorAll('[data-spot]')) { const id = b.dataset.spot; if (id.startsWith('w-')) box.set(...W.where(id.slice(2), b, cam, R.W, R.H)); else if (SPOT[id]) box.set(...SPOT[id].label); else box.copy(Ronde3D.label(id.slice(2))); box.project(cam); let x = (box.x + 1) / 2 * R.W, y = (1 - box.y) / 2 * R.H; if (id.startsWith('h-')) { const e = id === 'h-athena' ? 40 : 28; x = Math.max(28, Math.min(R.W - 28, x)); y = Math.max(28, Math.min(R.H - (upright() ? 28 : e), y)); } b.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`; }   // a hiding place never leaves the screen: a finger must reach it
+    const name = pageEl.querySelector('.mtp-hide s'); if (name) { box.copy(Ronde3D.label('athena')).project(cam); name.style.marginLeft = Math.max(0, name.offsetWidth / 2 + 6 - Math.max(28, (box.x + 1) / 2 * R.W)).toFixed(0) + 'px'; }   // the name of the temple stays whole on a phone
+    const spear = pageEl.querySelector('.mtp-spear'); if (spear) { const y = (h) => (1 - box.copy(Ronde3D.post()).setY(Ronde3D.post().y + h).project(cam).y) / 2 * R.H; spear.style.height = Math.max(60, y(0) - y(Ronde3D.long()) + 14).toFixed(0) + 'px'; }   // as tall as the spear itself
+    const load = pageEl.querySelector('.mtp-load b'); if (load && L) load.style.transform = `scaleX(${Math.max(0, Math.min(1, 1 - L.wait / LESSONS.ronde.search)).toFixed(3)})`;
     const cry = pageEl.querySelector('.mtp-cry'), high = upright() ? 46 : 0, own = eris && W.cry(), text = own ? own.text : at === 'ronde' && L && phase === 'play' ? Ronde3D.cloudSays(L) : ''; if (cry.textContent !== text) cry.textContent = text; if (text) { const M = own || Ronde3D.mouth(L), w = cry.offsetWidth; box.copy(M.at).project(cam); const x = (box.x + 1) / 2 * R.W - (M.side < 0 ? w : M.side ? 0 : w / 2); cry.dataset.side = M.side; cry.style.transform = `translate(0, -50%) translate(${Math.max(R.x + 8, Math.min(R.x + R.w - w - 8, x)).toFixed(1)}px, ${Math.max(R.y + 18, (1 - box.y) / 2 * R.H - (M.side ? high : 0)).toFixed(1)}px)`; }
   }
   function shine() { sun.intensity = 0.72 * (at === 'ronde' ? 0.82 + 0.30 * Ronde3D.watch() : 1); sky.intensity = 0.55; const gold = MFQuests.marked(QUEST, 'fused'); shield.gold.visible = gold; shield.bronze.visible = !gold; for (const o of only) o.visible = !eris; }

@@ -107,10 +107,16 @@ const Zeus3D = (function () {
   const bolt = (P, a, b, k) => { for (const [w, c, o, how] of [[0.34, '#ffc93a', 0.6, 'add'], [0.13, '#fffbe0', 1, 'glow']]) { let p = a; for (let i = 1; i <= 8; i++) { const q = i / 8, j = i < 8 ? 1.1 : 0, s = Math.floor(P.T * 24) * 13 + i, n = a.map((v, d) => v + (b[d] - v) * q + (P.rnd(s + d * 40) - 0.5) * j); P.seg(...p, ...n, w * k, c, o * k, how); p = n; } } };
   const home = () => ({ x: wx(world.players.left.sanctuaire.x), z: wz(LANE_Y) }), his = () => ({ x: wx(world.players.right.sanctuaire.x), z: wz(LANE_Y) }), NIKE = 6.1;
   const TO = [null, (h, e) => [h.x + 13, 24, h.z - 16], (h) => [h.x - 9, 24, h.z - 14], (h) => [h.x + 24, 22, h.z - 20], (h, e) => [e.x, NIKE, e.z]];
+  /* The shield under the pointer m, in pixels of the screen: touching it raises it (js3d/feats3d.js). */
+  let at3 = null;
+  function touched(m, finger) {
+    if (!at3 || show) return false; const v = new THREE.Vector3(...at3).project(camera), e = new THREE.Vector3(at3[0], at3[1] + 1.35, at3[2]).project(camera); if (v.z > 1) return false;
+    return Math.hypot((v.x + 1) / 2 * VW - m.x, (1 - v.y) / 2 * VH - m.y) < Math.max(finger ? 54 : 40, Math.abs(e.y - v.y) / 2 * VH * 1.15);
+  }
   function draw(F, P, dt, shield) {
     if (show) return scene3(F, P, dt); const h = home(), K = FEATS.renvoi;
     if (F.aegis) {
-      const up = F.up > 0, S = F.sneeze; shield(h.x + 2.2, up ? 6.4 : 1.5 + 0.08 * sin(P.T * 2), h.z + (up ? 1.2 : 3.6), up ? 2.6 : 1.1, up);
+      const up = F.up > 0, S = F.sneeze, now3 = S && !up && F.rest <= 0 && FEAT_RULES.renvoi.near(F) >= K.ready; at3 = [h.x + 2.2, up ? 6.4 : 1.5 + 0.08 * sin(P.T * 2), h.z + (up ? 1.2 : 3.6)]; shield(...at3, up ? 2.6 : 1.1 * (1 + (now3 ? 0.16 * Math.abs(sin(P.T * 9)) : 0)), up);   // it beats when it must be raised
       if (up) { P.ring(h.x, h.z, 5.2, 0.25, '#ffe08a', 0.9); P.lamp(h.x + 2, 8, h.z + 3, '#ffe08a', 1.1, 14); }
       if (S) { const k = FEAT_RULES.renvoi.near(F), hot = k >= K.ready, R = 5 + 11 * (1 - k); P.ring(h.x, h.z, 5, 0.12, '#fff3c0', 0.6); P.ring(h.x, h.z, R, 0.22 + 0.3 * k, hot ? '#ffd23a' : '#b9a8ff', 0.95); P.disc(h.x, h.z, R, hot ? '#ffd23a' : '#8a7ad0', 0.10 + 0.16 * k, 'add'); P.lamp(h.x, 9, h.z + 4, '#d9ccff', k, 18); }
     }
@@ -235,7 +241,7 @@ const Zeus3D = (function () {
   const SIGN = { rame_g: -1, rame_d: 1, leg: 1, arm: 1 }, WING = 1.9, SEAT = [-0.25, 0.25, 0], BIG = 1.6;   // BIG: how much larger they are here than in the file
 
   return {
-    init: init, draw: draw, finale: finale, portrait: portrait, playing: () => !!show, time: () => (show ? show.t : null), SIGN: SIGN,
+    init: init, draw: draw, finale: finale, portrait: portrait, playing: () => !!show, alone: () => !!show && show.won, touched: touched, time: () => (show ? show.t : null), SIGN: SIGN,
     sync: function (dt) { const F = mine(); if (show) return; if (!F || MFUI.mode !== 'play') { if (!el.hidden) el.hidden = true; return; } if (world.state !== 'over') follow(F, dt || 0); },
     reset: function () { if (show) end(); queue = []; now = null; news = 0; told = -1; opened = false; flash = null; clock = 0; seen = { passed: 0, early: 0 }; if (el) el.hidden = true; },
   };

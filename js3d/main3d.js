@@ -1366,7 +1366,8 @@ function drawPull3D(g) {
   g.beginPath(); g.arc(s.mx, s.my, 5, 0, 7); g.fill(); g.beginPath(); g.arc(MFUI.mx, MFUI.my, 12, 0, 7); g.stroke(); g.restore();
   if (aim) T(g, aim.cost + ' ' + tr('Faveur') + (aim.short ? '  ·  ' + tr('pas plus loin') : ''), MFUI.mx, MFUI.my - 22, col, 'center', 16);
 }
-function drawSelMarker(g, e) {
+function drawSelMarker(g, e) {   // a creature ; a building is outlined by its card (js3d/select-rim.js)
+  if (SelectRim.takes(e)) return;
   const v = unitVis(e); const base = project(v.x, v.y, 0); if (!base.vis) return;   // unitVis : suit le corps pendant une capacité anim-driven
   const e2 = project(v.x + 14, v.y, 0), r = Math.max(8, Math.abs(e2.x - base.x)), us = hudScale();   // marqueur ancré au monde (px) ; compensé par us car drawHUD est dans l'espace scalé
   const col = War3D.on() && e.side ? campColor(e.side) : e.side === 'left' ? '#7fd2ff' : e.side === 'right' ? '#ff9d6e' : '#ffd24a';
@@ -1394,7 +1395,7 @@ function placementCursor() {
   if (MFUI.mode === 'play' && panDir !== 0) hud.style.cursor = CURSOR_PAN[panDir];
   else if (MFUI.mode === 'play' && panDirV !== 0) hud.style.cursor = CURSOR_PAN_V[panDirV];
   else if (MFUI.mode === 'play' && MFUI.placing) hud.style.cursor = Cards3D.busy() || Move3D.held() ? 'grabbing' : MFCursors.css();   // jamais 'none' : un PC distant (Shadow, Parsec…) capture alors la souris et avale le clic suivant
-  else hud.style.cursor = MFCursors.css();
+  else hud.style.cursor = MFUI.mode === 'play' && !MFUI.overHud && Feats3D.hot() ? 'pointer' : MFCursors.css();   // the hand: this can be touched
 }
 
 /* --- Déplacement de la caméra : la souris bute contre un bord de l'écran (façon RTS), ou flèches du clavier --- */
@@ -1583,7 +1584,7 @@ function draw(now) {
 
   LessonPlaces.draw('');
   MFReport.stage(2); if (War3D.on()) War3D.sync(gt, sdt, dt); else { War3D.drift(dt); syncScene(world, gt, sdt); } Oar3D.scene(gt); Pails3D.scene();
-  Cards3D.sync(MFUI.mode === 'pause' && !net ? 0 : sdt); RecruitRim.sync(MFUI.mode === 'pause' && !net ? 0 : sdt);
+  Cards3D.sync(MFUI.mode === 'pause' && !net ? 0 : sdt); RecruitRim.sync(MFUI.mode === 'pause' && !net ? 0 : sdt); SelectRim.sync(dt);
   updatePlacement3D();
   MFReport.stage(3); Zeus3D.portrait(dt); Portrait3D.draw(dt); renderScene(dt); MFReport.stage(4);
 

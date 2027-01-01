@@ -1,6 +1,6 @@
 /* =====================================================================
  * Myths Fight 3D — gift-ui.js
- * The gift of the first victory against the strongest AI with a people (docs/17 « La première victoire contre la Divine »): one lot for each lineage of that people, the player takes one, and receives cards of it, drawn at random.
+ * The gift of the first victory against the strongest AI with a people (docs/17 « La première victoire contre le Titan »): one lot for each lineage of that people, the player takes one, and receives cards of it, drawn at random.
  * Shown by js/menu-ui.js right after the end screen, staged as a people just won (reward(), same classes): the large card turns over in its rays, the text comes, then the lots one by one. Rules: firstWin, giftSky and openGift in js/decks.js. Look: assets/ui/menus/gift.css.
  * ===================================================================== */
 const GiftUI = (function () {

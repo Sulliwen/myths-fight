@@ -1096,21 +1096,21 @@ function syncScene(world, t, dt) {
   selectables.push(sanc3.left.group, sanc3.right.group);
   if (!roadAside) Fog3D.sync();
   // unités
-  const seen = new Set(); wantUnarmed(world);
+  const seen = new Set(), alone = typeof Zeus3D !== 'undefined' && Zeus3D.alone(); wantUnarmed(world);   // alone: the last scene of Zeus is played on an empty road
   for (const u of world.units) {
     seen.add(u.id);
     let o = U3.get(u.id); const bare = bareKey(world, u);
     if (o && (o.bare || '') !== bare) { scene.remove(o.group); U3.delete(u.id); o = null; }   // he takes up his weapons, or lays them down
     if (!o) { o = buildUnit(u.kind, u.side, u.rank, u.creatureId, u.rankNum, bare); o.bare = bare; o.modelKey = bestModelKey(u.creatureId, u.rank, u.rankNum); o.group.userData.simRef = u; scene.add(o.group); U3.set(u.id, o); }
     updateUnit(o, u, t, dt);
-    o.group.visible = !Fog3D.hides(u);   // brouillard de guerre (fog3d.js) : ni vue, ni cliquable
+    o.group.visible = !alone && !Fog3D.hides(u);   // brouillard de guerre (fog3d.js) : ni vue, ni cliquable
     if (o.group.visible) selectables.push(o.group);
   }
   // MORT JOUÉE (docs/10 « Mort jouée en jeu ») : une unité retirée de la sim dont le modèle porte clips.death reste en
   //   scène le temps du clip Death (hors selectables/HUD : elle n'est plus dans world.units), puis s'enfonce et disparaît.
   //   Sans clip death (ou statue pétrifiée) → retrait immédiat (comportement historique). Purement visuel.
   for (const [id, o] of U3) if (!seen.has(id)) { if (!startDeath(o)) scene.remove(o.group); U3.delete(id); }
-  updateDying(dt);
+  updateDying(dt); for (const d of DEAD3) d.o.group.visible = !alone;
   // bâtiments
   const seenB = new Set();
   for (const b of world.buildings) {
@@ -1126,7 +1126,7 @@ function syncScene(world, t, dt) {
   for (const [id, o] of B3) if (!seenB.has(id) && !Harmony3D.holds(id)) { if (typeof Knell3D === 'undefined' || !Knell3D.fall(o)) scene.remove(o.group); B3.delete(id); }   // during the knell, it collapses
   // projectiles (flèches / rochers) — arc + orientation purement RENDU (la sim vole à plat)
   syncPool(P3, world.projectiles, buildProjectile, (o, pr) => updateProjectile(o, pr, dt), o => {
-    if (!o.group.visible) { if (o.shot) Shots3D.free(o); return; }
+    if (alone || !o.group.visible) { if (o.shot) Shots3D.free(o); return; }
     if (o.shot) Shots3D.land(o); else if (o.strike) spawnTowerStrike(o); else spawnProjImpact(o.lastPos, o.kind, o.color);
   });
   // RAYONS DE L'ŒIL (world.beams) — origine échantillonnée à l'ŒIL à la naissance, fondu sur t/life.
