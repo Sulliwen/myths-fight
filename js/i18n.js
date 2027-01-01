@@ -6691,6 +6691,19 @@
     "Démolir": "Demolish",
     "Confirmer la démolition": "Confirm demolition",
     "Rayon de la zone": "Area radius",
+    "{0} vous défie": "{0} challenges you",
+    "À gagner : {0}, pour vos decks {1}.": "To be won: {0}, for your {1} decks.",
+    "Relever le défi": "Take up the challenge",
+    "Son défi restera ouvert dans « Défi des dieux ».": "The challenge will stay open in “Trials of the Gods”.",
+    "Se fait défier par un dieu": "Being challenged by a god",
+    "Vous avez gagné. Contre un mortel, certes. J'étais à table, j'ai tout de même levé un sourcil.": "You won. Against a mortal, granted. I was at table, and I raised an eyebrow all the same.",
+    "Un mortel qui gagne finit toujours par se croire grand. Venez donc vérifier. Si vous me battez, ma Foudre est à vous. Je ne risque rien.": "A mortal who wins always ends up thinking himself great. Come and find out, then. Beat me, and my Lightning is yours. I am risking nothing.",
+    "Une victoire. La première. Mon fleuve aussi a commencé par une goutte.": "A victory. The first. My river, too, began with a drop.",
+    "Chaque année je monte, et l'Égypte mange. On me remercie, on ne me défie pas. Essayez donc : ma crue n'obéira qu'à celui qui connaît sa mesure.": "Every year I rise, and Egypt eats. People thank me, they do not challenge me. Try, then: my flood will obey only the one who knows its measure.",
+    "Ha ! Une victoire ! On l'a entendue jusqu'à ma table, et ma table est bruyante.": "Ha! A victory! We heard it all the way to my table, and my table is a loud one.",
+    "Vous avez battu un mortel. Moi, je chasse le géant. Venez goûter à mon marteau : si vous tenez encore debout après, il frappera pour vous. Sinon, je vous garde une corne d'hydromel.": "You beat a mortal. I hunt giants. Come and have a taste of my hammer: if you are still standing afterwards, it will strike for you. If not, I'll keep you a horn of mead.",
+    "Votre victoire fumait encore. J'ai suivi l'odeur.": "Your victory was still smoking. I followed the smell.",
+    "Je meurs chaque soir, je renais chaque matin, et j'ai toujours faim. Vous croyez tenir la flamme ? Regardez mieux qui tient l'autre. Sortez de mes feux, et mon brasier brûlera pour vous.": "I die every evening, I am born again every morning, and I am always hungry. You think you hold the flame? Look again at which one holds the other. Come out of my fires, and my pyre will burn for you.",
     /* DICT_EN_END */
   });
 
@@ -13259,6 +13272,19 @@
     "Démolir": "拆除",
     "Confirmer la démolition": "确认拆除",
     "Rayon de la zone": "范围半径",
+    "{0} vous défie": "{0}向你发起挑战",
+    "À gagner : {0}, pour vos decks {1}.": "可赢得：{0}，用于你的{1}卡组。",
+    "Relever le défi": "接受挑战",
+    "Son défi restera ouvert dans « Défi des dieux ».": "他的挑战会一直留在“众神试炼”中。",
+    "Se fait défier par un dieu": "正被神明挑战",
+    "Vous avez gagné. Contre un mortel, certes. J'étais à table, j'ai tout de même levé un sourcil.": "你赢了。当然，对手只是个凡人。我正在用餐，不过还是挑了挑眉毛。",
+    "Un mortel qui gagne finit toujours par se croire grand. Venez donc vérifier. Si vous me battez, ma Foudre est à vous. Je ne risque rien.": "凡人一赢，总会自以为了不起。那就来验证一下吧。你若能打败我，我的雷霆就归你。反正我毫无风险。",
+    "Une victoire. La première. Mon fleuve aussi a commencé par une goutte.": "一场胜利。第一场。我的河流，当初也始于一滴水。",
+    "Chaque année je monte, et l'Égypte mange. On me remercie, on ne me défie pas. Essayez donc : ma crue n'obéira qu'à celui qui connaît sa mesure.": "每年我涨起，埃及便有饭吃。人们感谢我，从不挑战我。那就试试吧：我的洪水，只听命于懂得它分量的人。",
+    "Ha ! Une victoire ! On l'a entendue jusqu'à ma table, et ma table est bruyante.": "哈！赢了一场！连我的酒桌上都听见了，我那桌可吵得很。",
+    "Vous avez battu un mortel. Moi, je chasse le géant. Venez goûter à mon marteau : si vous tenez encore debout après, il frappera pour vous. Sinon, je vous garde une corne d'hydromel.": "你打败的是凡人，我猎的可是巨人。来尝尝我的锤子：挨过之后你要是还站着，它就为你而战。站不住的话，我给你留一角蜜酒。",
+    "Votre victoire fumait encore. J'ai suivi l'odeur.": "你的胜利还冒着烟。我循着气味来了。",
+    "Je meurs chaque soir, je renais chaque matin, et j'ai toujours faim. Vous croyez tenir la flamme ? Regardez mieux qui tient l'autre. Sortez de mes feux, et mon brasier brûlera pour vous.": "我每晚死去，每早重生，永远饥饿。你以为是你握着火焰？再看清楚，究竟是谁握着谁。若能走出我的火，我的圣火便为你燃烧。",
     /* DICT_ZH_END */
   });
 
@@ -19803,6 +19829,19 @@
     "Démolir": "取り壊す",
     "Confirmer la démolition": "取り壊しを確定",
     "Rayon de la zone": "範囲の半径",
+    "{0} vous défie": "{0}からの挑戦",
+    "À gagner : {0}, pour vos decks {1}.": "勝てば手に入る力：{0}（{1}のデッキ用）",
+    "Relever le défi": "挑戦を受ける",
+    "Son défi restera ouvert dans « Défi des dieux ».": "この挑戦は「神々の試練」でいつでも受けられます。",
+    "Se fait défier par un dieu": "神に挑まれている",
+    "Vous avez gagné. Contre un mortel, certes. J'étais à table, j'ai tout de même levé un sourcil.": "勝ったか。相手は人間だがな。わしは食事中だったが、それでも片方の眉くらいは上げてやったぞ。",
+    "Un mortel qui gagne finit toujours par se croire grand. Venez donc vérifier. Si vous me battez, ma Foudre est à vous. Je ne risque rien.": "勝った人間は、決まって自分を大物だと思い込む。ならば確かめに来い。わしを倒せたら、雷霆はくれてやる。わしに損はないからな。",
+    "Une victoire. La première. Mon fleuve aussi a commencé par une goutte.": "勝利か。初めての勝利だな。我が大河もまた、一滴から始まった。",
+    "Chaque année je monte, et l'Égypte mange. On me remercie, on ne me défie pas. Essayez donc : ma crue n'obéira qu'à celui qui connaît sa mesure.": "年ごとに我は満ち、エジプトは食べる。人は我に感謝こそすれ、挑みはせぬ。ならば試すがよい。我が氾濫は、その量を知る者にしか従わぬ。",
+    "Ha ! Une victoire ! On l'a entendue jusqu'à ma table, et ma table est bruyante.": "ハッ！勝ったか！俺の宴の席まで聞こえたぞ。うちの席は騒がしいんだがな。",
+    "Vous avez battu un mortel. Moi, je chasse le géant. Venez goûter à mon marteau : si vous tenez encore debout après, il frappera pour vous. Sinon, je vous garde une corne d'hydromel.": "お前が倒したのは人間だ。俺が狩るのは巨人だ。この槌を味わいに来い。そのあとも立っていられたら、槌はお前のために振るわれる。倒れたら、蜜酒の角杯を一つ取っておいてやる。",
+    "Votre victoire fumait encore. J'ai suivi l'odeur.": "お前の勝利は、まだ煙を上げていた。その匂いをたどってきた。",
+    "Je meurs chaque soir, je renais chaque matin, et j'ai toujours faim. Vous croyez tenir la flamme ? Regardez mieux qui tient l'autre. Sortez de mes feux, et mon brasier brûlera pour vous.": "夕べごとに死に、朝ごとに生まれ、いつも飢えている。炎を手にしたつもりか？よく見ろ、どちらがどちらを握っているのか。我が火から出てこられたら、この業火はお前のために燃えよう。",
     /* DICT_JA_END */
   });
 
@@ -26347,6 +26386,19 @@
     "Démolir": "철거",
     "Confirmer la démolition": "철거 확인",
     "Rayon de la zone": "범위 반지름",
+    "{0} vous défie": "{0}의 도전",
+    "À gagner : {0}, pour vos decks {1}.": "승리 보상: {0} ({1} 덱에서 사용)",
+    "Relever le défi": "도전 받아들이기",
+    "Son défi restera ouvert dans « Défi des dieux ».": "이 도전은 '신들의 시련'에서 언제든 받을 수 있습니다.",
+    "Se fait défier par un dieu": "신에게 도전받는 중",
+    "Vous avez gagné. Contre un mortel, certes. J'étais à table, j'ai tout de même levé un sourcil.": "이겼더구나. 상대가 인간이긴 했다만. 식사 중이었는데도 내가 눈썹 한쪽은 치켜올려 주었다.",
+    "Un mortel qui gagne finit toujours par se croire grand. Venez donc vérifier. Si vous me battez, ma Foudre est à vous. Je ne risque rien.": "이긴 인간은 꼭 제가 대단한 줄 알지. 그럼 와서 확인해 보아라. 나를 이기면 내 번개는 네 것이다. 내가 손해 볼 일은 없으니.",
+    "Une victoire. La première. Mon fleuve aussi a commencé par une goutte.": "승리로구나. 첫 승리. 내 강도 한 방울에서 시작되었지.",
+    "Chaque année je monte, et l'Égypte mange. On me remercie, on ne me défie pas. Essayez donc : ma crue n'obéira qu'à celui qui connaît sa mesure.": "해마다 내가 차오르면 이집트가 먹는다. 다들 내게 감사할 뿐, 도전하지는 않지. 그래, 해 보아라. 내 범람은 그 양을 아는 자만을 따를 것이다.",
+    "Ha ! Une victoire ! On l'a entendue jusqu'à ma table, et ma table est bruyante.": "하! 이겼구나! 내 술상까지 들리더라. 내 술상은 꽤 시끄러운데도 말이야.",
+    "Vous avez battu un mortel. Moi, je chasse le géant. Venez goûter à mon marteau : si vous tenez encore debout après, il frappera pour vous. Sinon, je vous garde une corne d'hydromel.": "너는 인간을 이겼지. 나는 거인을 사냥한다. 와서 내 망치 맛을 봐라. 그러고도 서 있으면 망치가 너를 위해 내리칠 거다. 쓰러지면, 벌꿀술 한 뿔은 남겨 두마.",
+    "Votre victoire fumait encore. J'ai suivi l'odeur.": "네 승리에서 아직 연기가 나더군. 냄새를 따라왔다.",
+    "Je meurs chaque soir, je renais chaque matin, et j'ai toujours faim. Vous croyez tenir la flamme ? Regardez mieux qui tient l'autre. Sortez de mes feux, et mon brasier brûlera pour vous.": "나는 저녁마다 죽고 아침마다 다시 태어나며, 늘 배가 고프다. 네가 불꽃을 쥐고 있다고 믿느냐? 누가 누구를 쥐고 있는지 다시 보아라. 내 불에서 걸어 나온다면, 내 불길은 너를 위해 타오를 것이다.",
     /* DICT_KO_END */
   });
 

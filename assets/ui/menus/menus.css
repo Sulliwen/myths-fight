@@ -315,6 +315,12 @@
 .mfm-kin img { width: 100%; height: calc(var(--u) * 180); object-fit: contain; } .mfm-kin figure:nth-child(2) { animation-delay: 3.1s; } .mfm-kin figure:nth-child(3) { animation-delay: 3.4s; }
 .mfm-next { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 18); } .mfm-reward section > .mfm-next { animation-delay: 3.9s; } .mfm-next .mfm-second { min-height: max(44px, calc(var(--u) * 84)); }
 
+/* « Le premier défi » (docs/20): a god speaks after the first victory. His card, his words one after the other, what there is to win, the answer. */
+.mfm-reward.is-dare section { gap: calc(var(--u) * 24); } .mfm-reward.is-dare h1 { font-size: calc(var(--u) * 88); }
+.is-dare blockquote { margin: 0; padding-left: calc(var(--u) * 28); border-left: max(3px, calc(var(--u) * 5)) solid #D9A441; display: flex; flex-direction: column; gap: calc(var(--u) * 16); font-size: max(17px, calc(var(--u) * 32)); line-height: 1.4; } .mfm-reward.is-dare section > blockquote { animation: none; } .is-dare blockquote p { animation: mfm-in .7s 2.4s ease-out backwards; } .is-dare blockquote p + p { animation-delay: 3.4s; }
+.is-dare .mfm-tribute { display: flex; align-items: center; gap: .6em; color: #F6C453; font-weight: 700; } .is-dare .mfm-tribute > :first-child { flex: none; width: 1.7em; height: 1.7em; } .mfm-reward.is-dare section > .mfm-tribute { animation-delay: 4.2s; } .mfm-reward.is-dare section > .mfm-next { animation-delay: 4.5s; }
+.is-dare .mfm-next > small { flex-basis: 100%; font-size: max(13px, calc(var(--u) * 22)); opacity: .8; }
+
 /* End of the introduction */
 
 /* Phone on its side */
@@ -372,7 +378,7 @@
   .mfm-chosen { width: calc(var(--u) * 240); height: calc(var(--u) * 326); } .mfm-hand button { height: calc(var(--u) * 156); } .mfm-bg.is-right { inset: 0; -webkit-mask-image: linear-gradient(transparent 30%, #000 50%); mask-image: linear-gradient(transparent 30%, #000 50%); } .is-sable .mfm-bg img { height: 74vh; }
   .is-sable footer { flex-direction: column; align-items: stretch; } .is-sable footer .mfm-play { width: 100%; }
   .mfm-plate { display: none; } .mfm-story > div:last-child { width: 100%; } .mfm-sheet { padding: 22px 20px; } .mfm-story { padding-top: 12px; } .mfm-sheet p { font-size: 17px; } .mfm-story nav .mfm-play, .mfm-story nav .mfm-second { min-width: 0; width: auto; padding: 0 14px; } .mfm-dots button { width: calc(var(--u) * 13); } .mfm-dots button::after { width: 4px; } .mfm-dots [aria-current]::after { width: 7px; }
-  .mfm-reward { display: flex; flex-direction: column; justify-content: safe center; gap: 22px; overflow: visible; } .mfm-prize { flex: none; width: calc(var(--u) * 260); height: calc(var(--u) * 380); } .mfm-prize b { font-size: calc(var(--u) * 40); } .mfm-reward section { align-items: center; text-align: center; gap: 14px; } .mfm-reward .mfm-gain { align-self: center; } .mfm-reward h1 { font-size: calc(var(--u) * 64); } .mfm-kin img { height: calc(var(--u) * 120); } .mfm-kin figure { width: calc(var(--u) * 150); } .mfm-next { justify-content: center; }
+  .mfm-reward { display: flex; flex-direction: column; justify-content: safe center; gap: 22px; overflow: visible; } .mfm-prize { flex: none; width: calc(var(--u) * 260); height: calc(var(--u) * 380); } .mfm-prize b { font-size: calc(var(--u) * 40); } .mfm-reward section { align-items: center; text-align: center; gap: 14px; } .mfm-reward .mfm-gain { align-self: center; } .mfm-reward h1 { font-size: calc(var(--u) * 64); } .mfm-kin img { height: calc(var(--u) * 120); } .mfm-kin figure { width: calc(var(--u) * 150); } .mfm-next { justify-content: center; } .is-dare blockquote { padding-left: 0; border-left: 0; } .is-dare .mfm-prize { width: calc(var(--u) * 200); height: calc(var(--u) * 285); } .is-dare .mfm-prize b { font-size: calc(var(--u) * 34); } .mfm-reward.is-dare section { gap: 12px; } .mfm-reward.is-dare h1 { font-size: calc(var(--u) * 54); } .is-dare blockquote { gap: 8px; font-size: 16px; line-height: 1.35; } .is-dare .mfm-tribute { font-size: 15px; text-align: left; }
   .mfm-shade { background: linear-gradient(to top, rgba(24, 14, 22, .95) 34%, rgba(24, 14, 22, 0) 70%); }
 }
 @media (prefers-reduced-motion: reduce) { .mfm *, .mfm *::before { transition: none !important; animation: none !important; } }

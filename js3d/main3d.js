@@ -1496,7 +1496,10 @@ function recordWin() {
   }
   if (world.sandbox || world.winner !== player().side) return;
   if (world.tutorial) world.progress = { opened: MFProgress.finishIntro() };
-  else if (!world.debugged) world.progress = MFProgress.winDuel(world.players.right.aiLevel);
+  else if (!world.debugged) {
+    const g = world.progress = MFProgress.winDuel(world.players.right.aiLevel), sky = g && g.level === 'mortelle' ? MFCollection.firstSky() || player().faction : '';   // the first level of the AI is beaten for the first time
+    if (sky && Trials3D.dares(sky)) MFProgress.dared(sky);   // the first god of the people chosen at the start has something to say (docs/20 « Le premier défi »)
+  }
 }
 /* An error must not stop the game: it is reported, and the next image has its chance. Too many in a row: the player is told, and offered to take the game up again. */
 function frame(now) {
@@ -1529,7 +1532,7 @@ function draw(now) {
   MFReport.stage(0);
   const lap = (now - last) / 1000, dt = Math.min(lap, 0.05); last = now; gt += dt;
   const film = MFIntro.sync(MFUI.mode);
-  if (!DEMO) Sound.musicFor(film ? 'film' : knellPhase(world) && world.state !== 'over' && (MFUI.mode === 'play' || MFUI.mode === 'pause') ? 'glas' : MFUI.mode, (world.workshop ? world.players.left : MFUI.watch ? (world.war ? world.war.seats[0].base : world.players.left) : player()).faction);   // musique pilotée par l'état du jeu (le film a la sienne)
+  if (!DEMO) Sound.musicFor(film ? 'film' : knellPhase(world) && world.state !== 'over' && (MFUI.mode === 'play' || MFUI.mode === 'pause') ? 'glas' : MFMenu.screen() === 'dieu' ? 'over' : MFUI.mode, (world.workshop ? world.players.left : MFUI.watch ? (world.war ? world.war.seats[0].base : world.players.left) : player()).faction);   // musique pilotée par l'état du jeu (le film a la sienne) ; un dieu qui défie le joueur parle dans le silence de l'écran de victoire, quelle que soit la page demandée
   if (film) { MFMenu.sync(); return; }   // rien à dessiner derrière le film, sauf le menu qui l'attend
   // Bruits de combat : panoramique/atténuation selon le centre de la vue (x sim) et la demi-largeur visible.
   if (Sound.listen && typeof MAP !== 'undefined' && typeof panX !== 'undefined' && typeof _visW !== 'undefined') Sound.listen(MAP.cx + panX / MAP.sx, _visW / MAP.sx / 2);

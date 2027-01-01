@@ -8,7 +8,7 @@
 .mfe > main { min-height: 0; max-height: 100%; display: flex; flex-direction: column; justify-content: center; gap: calc(var(--u) * 18); }
 
 /* The winner stands in the light, the loser lies behind */
-.mfe-cards { position: relative; height: calc(var(--u) * 740); }
+.mfe-cards { position: relative; height: calc(var(--u) * 740); pointer-events: none; }   /* its rays reach over the buttons: they must not take their clicks */
 .is-won .mfe-cards::before { content: ''; position: absolute; left: calc(var(--u) * 262); top: calc(var(--u) * 340); width: calc(var(--u) * 1300); height: calc(var(--u) * 1300); translate: -50% -50%; border-radius: 50%; opacity: .55; animation: mfe-turn 90s linear infinite;
   background: radial-gradient(circle, rgba(255, 224, 150, .75) 16%, rgba(255, 186, 90, .3) 40%, rgba(255, 170, 70, 0) 66%), repeating-conic-gradient(rgba(255, 220, 140, .4) 0 6deg, rgba(255, 220, 140, 0) 11deg 20deg); -webkit-mask-image: radial-gradient(circle, #000 28%, transparent 68%); mask-image: radial-gradient(circle, #000 28%, transparent 68%); }
 @keyframes mfe-turn { to { rotate: 360deg; } }

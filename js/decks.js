@@ -125,7 +125,7 @@ const MFCollection = (function () {
   function giveStarter(own, sky) { for (const line of CARD_DECKS[sky]) if (hasRank(line)) { const k = cardKey(line); own[k] = (own[k] || 0) + (line.kind === 'tour' ? L.towers : line.n); } }
   const starterOf = (sky) => { const own = {}; giveStarter(own, sky); return own; };
   function fresh() {
-    return { own: {}, met: {}, levels: {}, lines: {}, played: {}, arrivals: [], won: {}, skies: [], rewards: [], unseen: [], loots: [], losses: [], beaten: {}, free: {}, feted: [], embers: L.embers, wins: 0, seq: 0, era: 3 };   // era, for older collections: 2, the gods have taken their powers back ; 3, the first pantheon is chosen, and no longer Olympe for everyone
+    return { own: {}, met: {}, levels: {}, lines: {}, played: {}, arrivals: [], won: {}, skies: [], rewards: [], unseen: [], loots: [], losses: [], beaten: {}, free: {}, feted: [], first: '', embers: L.embers, wins: 0, seq: 0, era: 3 };   // era, for older collections: 2, the gods have taken their powers back ; 3, the first pantheon is chosen, and no longer Olympe for everyone
   }
   /* --- Lineage cards (docs/17 « La carte de lignée »): one per lineage met, for good. Not among the cards: no deck, no draw, no stake, no burning. --- */
   const isLineage = (ref) => !!CREATURES[ref], metLine = (ref) => [1, 2, 3, 4, 5, 6, 7].some((r) => s.met[ref + '.' + r] || s.own[ref + '.' + r] > 0);
@@ -182,6 +182,7 @@ const MFCollection = (function () {
     const due = Object.keys(TRIAL_GIFT).filter((sky) => s.skies.indexOf(sky) >= 0 && (sky === FIRST ? !raw.won : !(raw.era >= 2)));
     if (due.length || !(raw.era >= 2)) { for (const sky of due) { const k = TRIAL_GIFT[sky]; s.own[k] = (s.own[k] || 0) + 1; } save(); }
     if (!(raw.era >= 3) && untried()) { const e = s.embers; s = fresh(); s.embers = e; save(); }
+    s.first = s.skies.indexOf(raw.first) >= 0 ? raw.first : s.skies.length === 1 ? s.skies[0] : '';   // the people chosen at the start ; not known for who already had several before it was written down
   }
   /* Came before 2026-12-26, got the deck everyone had then, and never even finished the introduction: a new player all the same, who will choose. */
   function untried() {
@@ -268,9 +269,10 @@ const MFCollection = (function () {
     firstDeck: function (sky, rnd) {
       if (kept || !CARD_DECKS[sky]) return null;
       reread(); if (s.skies.length) { MFDecks.load(); return null; }   // already chosen in another window
-      const n = randomDeck(sky, rnd || Math.random); s.skies.push(sky); for (const k in n) s.own[k] = (s.own[k] || 0) + n[k];
+      const n = randomDeck(sky, rnd || Math.random); s.skies.push(sky); s.first = sky; for (const k in n) s.own[k] = (s.own[k] || 0) + n[k];
       save(); MFDecks.first(sky, n); return n;
     },
+    firstSky: () => s.first,   // the people chosen with the first deck, '' when it is not known
     mine: () => s.skies.slice(),   // really open, whatever the test option says
     /* The reward waiting to be shown (js/menu-ui.js), or null. */
     reward: () => s.rewards[0] || null,

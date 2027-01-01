@@ -102,7 +102,7 @@ const DeckLesson = (function () {
     if (MFUI.mode === 'play' || (MFUI.mode === 'menu' && !MFCollection.loot())) used = false;
     if (MFUI.mode === 'lignee') MFProgress.tell('arbre');   // found by another way
     clock += dt; if (used || (MFUI.mode === last && clock < 0.4)) return; last = MFUI.mode; clock = 0;
-    if (MFCollection.reward() || MFCollection.arrival() || MFCollection.giftSky()) return;
+    if (MFCollection.reward() || MFCollection.arrival() || MFCollection.giftSky() || MFMenu.screen() === 'dieu') return;   // something else is on screen first
     const id = due(MFUI.mode); if (id) present(id);
   }
 

@@ -42,6 +42,22 @@ const Trials3D = (function () {
     hapy: { god: () => tr('Hâpy'), hit: () => tr('La crue'), short: () => tr('Sa crue ralentit vos troupes et soigne les siennes'),
       text: () => [tr("Mon fleuve nourrit l'Égypte depuis le premier jour. Je sais ce qu'il contient, à la goutte près."), tr('Beaucoup sont venus avec leurs jarres. Aucun ne m\'a rapporté la juste mesure.')] },
   };
+  /* « Le premier défi » (docs/20): after the first victory against the AI, the first god of the people chosen at the start comes to defy the player, in his own voice. Each first god of TRIALS needs his words here. sound: as his card turns over. */
+  const DARE = {
+    zeus: { sound: () => Sound.thunder(), text: () => [tr("Vous avez gagné. Contre un mortel, certes. J'étais à table, j'ai tout de même levé un sourcil."), tr("Un mortel qui gagne finit toujours par se croire grand. Venez donc vérifier. Si vous me battez, ma Foudre est à vous. Je ne risque rien.")] },
+    hapy: { sound: () => Sound.quest('water'), text: () => [tr('Une victoire. La première. Mon fleuve aussi a commencé par une goutte.'), tr("Chaque année je monte, et l'Égypte mange. On me remercie, on ne me défie pas. Essayez donc : ma crue n'obéira qu'à celui qui connaît sa mesure.")] },
+    thor: { sound: () => Sound.quest('gong'), text: () => [tr("Ha ! Une victoire ! On l'a entendue jusqu'à ma table, et ma table est bruyante."), tr("Vous avez battu un mortel. Moi, je chasse le géant. Venez goûter à mon marteau : si vous tenez encore debout après, il frappera pour vous. Sinon, je vous garde une corne d'hydromel.")] },
+    agni: { sound: () => Sound.quest('brasier'), text: () => [tr("Votre victoire fumait encore. J'ai suivi l'odeur."), tr("Je meurs chaque soir, je renais chaque matin, et j'ai toujours faim. Vous croyez tenir la flamme ? Regardez mieux qui tient l'autre. Sortez de mes feux, et mon brasier brûlera pour vous.")] },
+  };
+  const darer = (sky) => { const D = trialsOf(sky)[0]; return D && DARE[D.id] ? D : null; };
+  /* Nobody defies a player who already fought him. */
+  const dares = (sky) => { const D = darer(sky); return !!D && !MFCollection.hasPower(sky, D.power) && !MFQuests.isLost(D.id); };
+  function dare(sky) {
+    const D = darer(sky), pw = FACTIONS[sky].powers[D.power], god = SAY[D.id].god();
+    return `<div class="mfm-bg"><img src="assets/ui/menus/bg-${sky}.jpg" alt="" draggable="false"></div><div class="mfm-fade"></div><i class="mfm-shade"></i><div class="mfm-page"><main class="mfm-reward is-dare"><div class="mfm-prize is-new">${MFMenu.burst()}<div class="mfm-card"><span class="mfm-pic"><img src="${powerArt(pw)}" alt="" draggable="false"></span><b>${esc(god)}</b><small>${esc(pw.nom)}</small><img class="mfm-veil" src="assets/ui/menus/card-dos.jpg" alt="" draggable="false"></div></div>`
+      + `<section><p class="mfm-gain">${esc(tr('Défi des dieux'))}</p><h1>${esc(fill(tr('{0} vous défie'), god))}</h1><blockquote>${DARE[D.id].text().map((t) => `<p>${esc(t)}</p>`).join('')}</blockquote><p class="mfm-tribute">${paintIcon('powers')}<span>${esc(fill(tr('À gagner : {0}, pour vos decks {1}.'), pw.nom, FACTIONS[sky].nom))}</span></p>`
+      + `<div class="mfm-next"><button type="button" class="mfm-play" data-act="dare" data-id="go">${esc(tr('Relever le défi'))}</button><button type="button" class="mfm-second" data-act="dare" data-id="">${esc(tr('Plus tard'))}</button><small>${esc(tr('Son défi restera ouvert dans « Défi des dieux ».'))}</small></div></section></main></div>`;
+  }
   const SEER = 'assets/ui/menus/tiresias.jpg';
   /* In the three other skies nobody opens a quest: after a first defeat, someone else than the god leaves a riddle on the page (docs/20). */
   const ADVISER = { khemet: () => tr('Thot'), asgard: () => tr('Loki'), svarga: () => tr('Narada') };
@@ -266,7 +282,7 @@ const Trials3D = (function () {
       + `<main class="mfm-trio">${cards}${later.map((pw) => shut(pw.nom, tr('Épreuve à venir'))).join('')}</main><footer class="mfm-trials">${help ? quest() : ''}${keptQuests()}${riddle(sky)}<p>${esc(word)}</p>${MFProgress.ended() ? `<button type="button" class="mfm-second" data-act="entry" data-id="fiches">${paintIcon('book')}${esc(tr('Fiches complètes'))}</button>` : ''}${later.length ? `<small>${esc(tr('Les pouvoirs sans épreuve sont offerts en attendant, mais ils ne servent pas face à un dieu.'))}</small>` : ''}</footer></div>`;
   }
   return {
-    goalBox: () => els.goal, init: init, sync: sync, page: page, view: view, relive: relive, questLine: questLine, scene: scene, say: say, unveil: () => { unveiled = true; }, godOf: (id) => SAY[id].god(),
+    goalBox: () => els.goal, init: init, sync: sync, page: page, view: view, relive: relive, questLine: questLine, dares: dares, dare: dare, dareSound: (sky) => { const D = darer(sky); if (D) DARE[D.id].sound(); }, scene: scene, say: say, unveil: () => { unveiled = true; }, godOf: (id) => SAY[id].god(),
     reset: (on) => { waiting = on; shown = ''; charmed = 0; },
     waits: () => waiting && !!world.trial,
     key: function (e) { if (T() && !waiting && e.key === ' ' && world.feat && world.feat.kind === 'renvoi' && world.feat.aegis && MFUI.mode === 'play' && world.state !== 'over') { if (!e.repeat) Feats3D.press('raise'); return true; } if (T() && !waiting && e.key === ' ' && world.feat && world.feat.kind === 'danses' && world.feat.o) { if (!e.repeat) Feats3D.press('beat'); return true; } if (!waiting || !T() || (e.key !== 'Enter' && e.key !== ' ')) return false; if (Feats3D.ready()) begin(); return true; },
