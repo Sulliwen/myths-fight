@@ -155,7 +155,7 @@ const AdminUI = (function () {
     decks: tr('Dans Decks'), collection: tr('Dans la Collection'), lignee: tr('Arbre de compétences'), sortelle: tr('Chez la Cartomancienne'), facons: tr('Leçon des decks'), lecon: tr('Leçon des decks'),
     codex: tr('Dans le Codex'), histoire: tr('Codex : Histoire'), guide: tr('Codex : Guide'), archives: tr('Codex : Archives'), galerie: tr('Dans la Galerie 3D'), art: tr("Dans la Galerie d'art"), fiches: tr('Dans les fiches complètes'), film: tr("Vidéo d'introduction"),
     profil: tr('Page Profil'), empyree: tr("À l'Empyrée"), amis: tr('Page Amis'), compte: tr('Page du compte'), options: tr('Dans les Options'), admin: tr('Administration'), testeur: tr("Dans l'Atelier du testeur"),
-    recompense: tr('Découvre une récompense'), arrivee: tr('Découvre une lignée'), butin: tr('Pioche son butin'), guet: tr('Voit ses cartes prises'), vol: tr('Voit ses cartes prises'),
+    recompense: tr('Découvre une récompense'), arrivee: tr('Découvre une lignée'), cadeau: tr('Choisit son cadeau'), butin: tr('Pioche son butin'), guet: tr('Voit ses cartes prises'), vol: tr('Voit ses cartes prises'),
     athena: tr('Écoute une quête'), jugement: tr('Choisit une déesse'), reprise: tr('Partie à reprendre'), absent: tr('Onglet caché') });
   /* Said by a browser we know nothing about, or by a page of another version: nothing is shown without words for it. */
   function where(place) {

@@ -102,7 +102,7 @@ const DeckLesson = (function () {
     if (MFUI.mode === 'play' || (MFUI.mode === 'menu' && !MFCollection.loot())) used = false;
     if (MFUI.mode === 'lignee') MFProgress.tell('arbre');   // found by another way
     clock += dt; if (used || (MFUI.mode === last && clock < 0.4)) return; last = MFUI.mode; clock = 0;
-    if (MFCollection.reward() || MFCollection.arrival()) return;
+    if (MFCollection.reward() || MFCollection.arrival() || MFCollection.giftSky()) return;
     const id = due(MFUI.mode); if (id) present(id);
   }
 
@@ -206,7 +206,7 @@ const DeckLesson = (function () {
     root.classList.toggle('is-flip', hidden(true) < hidden(false));   // its usual side when both hide as much
   }
   function sync(dt) {   // after the menu, every frame
-    if (!on && MFUI.mode === 'decks' && MFProgress.lessonDue() && !MFCollection.firstDue() && !MFCollection.reward() && !MFCollection.arrival()) start();   // first visit with a deck
+    if (!on && MFUI.mode === 'decks' && MFProgress.lessonDue() && !MFCollection.firstDue() && !MFCollection.reward() && !MFCollection.arrival() && !MFCollection.giftSky()) start();   // first visit with a deck
     if (!on) { watch(dt); if (on) return; }   // the screen is drawn again first, with its new part
     if (on && (topic ? !here(topic, MFUI.mode) : MFUI.mode !== (shownStep().mode || 'decks') && (past() || MFUI.mode !== STEPS[at].to))) stop();   // the player left
     if (root.hidden === on) root.hidden = !on;

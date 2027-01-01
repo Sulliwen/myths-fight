@@ -15,7 +15,7 @@
 .mfl-node .halo, .mfh-pick .halo, .mfh-skills .halo { fill: none; stroke: #fff; stroke-width: 3; opacity: 0; } .mfl-node .pick, .mfh-pick .pick, .mfh-skills .pick { fill: none; stroke: #fff; stroke-width: 4; opacity: 0; } .mfl-node[aria-pressed="true"] .pick { opacity: 1; }
 .mfl-node.is-open .halo { animation: mfl-call 1.9s ease-out infinite; } @keyframes mfl-call { 0% { transform: scale(.82); opacity: .95; } 100% { transform: scale(1.28); opacity: 0; } }
 .mfl-flow { animation: mfl-flow 1.6s linear infinite; } @keyframes mfl-flow { to { stroke-dashoffset: -44; } }
-.mfl-new .mfm-pic { background: var(--sky); } .mfl-new .mfm-pic img { object-fit: contain; }
+.mfl-new .mfm-pic { background: var(--sky); } .mfl-new .mfm-pic img { object-fit: contain; } .mfl-new .mfm-card b { white-space: normal; text-wrap: balance; }
 :is(.mfm, .mfh) .is-tall .mfl-node { width: 23cqw; margin-left: -11.500cqw; margin-top: calc(max(44px, 10cqw) / -2); } .is-tall .mfl-node svg { width: max(44px, 10cqw); height: max(44px, 10cqw); } .is-tall .mfl-node span { font-size: max(12px, 2.300cqw); }
 /* Panel */
 .mfm .mfl-panel { min-height: 0; overflow-y: auto; padding: calc(var(--u) * 22); display: flex; flex-direction: column; gap: calc(var(--u) * 16); font-size: max(13px, calc(var(--u) * 20)); line-height: 1.3; }

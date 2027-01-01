@@ -392,7 +392,7 @@ const MFMenu = (function () {
     decks: ['decks', () => MFDeckUI.decks()], collection: ['collection', () => MFDeckUI.collection()], lignee: ['lignee', () => LineageUI.page()], lots: ['sortelle', () => MFDeckUI.sortelle()],   // js3d/decks-ui.js
     ways: ['facons', () => MFDeckUI.ways()], loot: ['butin', () => MFDeckUI.loot()] };   // only shown by the lesson on decks ; after a victory, see screen()
   const VIEW_OF = { vol: () => EndUI.robbed(), guet: () => MFDeckUI.watch(), accueil: cardsHome, choix: cardsChoice, fresque: fresco, histoire: story, guide: () => CodexUI.guide(), archives: () => CodexUI.archives(),   // js3d/codex-ui.js
-     attente: loading, epilogue: () => EndUI.epilogue(game.world(), afterGame() === 'codex'), recompense: reward, arrivee: () => LineageUI.arrival(), reprise: comeback, athena: () => Trials3D.scene(duration(MFQuests.held(MFQuests.waiting()))) };   // js3d/trials-ui.js
+     attente: loading, epilogue: () => EndUI.epilogue(game.world(), afterGame() === 'codex'), recompense: reward, arrivee: () => LineageUI.arrival(), cadeau: () => GiftUI.page(), reprise: comeback, athena: () => Trials3D.scene(duration(MFQuests.held(MFQuests.waiting()))) };   // js3d/trials-ui.js
   let looting = false;   // the end screen gives way to the opponent's deck
   Object.values(INNER).forEach((v) => { VIEW_OF[v[0]] = v[1]; });
   function screen() {   // '' = nothing to show, the game (or the 2D canvas menus) has the screen
@@ -403,6 +403,7 @@ const MFMenu = (function () {
     if (game && (ui.mode === 'menu' || ui.mode === 'faction') && MFCollection.loss()) return 'vol';
     if (game && ui.mode === 'over' && Duel.watch() && Duel.watch().open) return 'guet';   // the winner draws from this player's deck
     if (game && (ui.mode === 'menu' || ui.mode === 'faction' || (ui.mode === 'over' && looting)) && MFCollection.loot()) return 'butin';   // cards left undrawn wait here
+    if (game && ['menu', 'faction', 'lots', 'decks', 'collection', 'defis'].indexOf(ui.mode) >= 0 && GiftUI.due()) return 'cadeau';   // docs/17: first victory of a people against the Divine
     if (game && ['menu', 'faction', 'lots', 'decks', 'collection', 'defis'].indexOf(ui.mode) >= 0 && MFCollection.arrival() && !MFDeckUI.holding()) return 'arrivee';   // docs/17: a lineage never met before
     if (ui.mode === 'menu' || ui.mode === 'faction') return style() === 'fresque' ? 'fresque' : ui.mode === 'faction' ? 'choix' : 'accueil';
     if (!game) return '';
@@ -504,6 +505,7 @@ const MFMenu = (function () {
     if (s === 'butin') Duel.opened();
     if (s === 'vol') stage.querySelector('.mfm-play').focus({ preventScroll: true });
     if (s === 'lignee') LineageUI.painted(stage); if (s === 'compte') AccountUI.painted(stage);
+    if (s === 'cadeau') chime(s);   // no focus: Enter must not take a lot by mistake
     if (s === 'recompense' || s === 'arrivee') { chime(s); stage.querySelector('.mfm-play').focus({ preventScroll: true }); }   // Enter goes on
     if (had) { const b = s === 'compte' ? AccountUI.first(stage) : stage.querySelector('button:not([disabled])'); if (b) b.focus({ preventScroll: true }); }   // keyboard users keep their place
     if (!preloaded) {   // the next screen's pictures, once this one is on its way
@@ -589,7 +591,7 @@ const MFMenu = (function () {
     else if (name === 'loss') { MFCollection.lossSeen(); built = ''; if (id) { MFDecks.sky(id); ui.mode = 'decks'; } }
     else if (name === 'watched') { Duel.reveal(); }
     else if (name === 'loot') looting = true;
-    else if (name === 'loot-done') { const keys = MFCollection.lootDone(); if (!keys) return; looting = false; MFDeckUI.won(keys); if (id) MFDeckUI.act('col-open', '', ui); }
+    else if (name === 'loot-done') { const keys = MFCollection.lootDone(); if (!keys) return; looting = false; MFDeckUI.won(keys); if (ui.mode === 'over' && GiftUI.due()) { game.leave(); ui.mode = afterGame(); } if (id) MFDeckUI.act('col-open', '', ui); }
     else if (name === 'judge' || name === 'judge-give') { if (Judgement3D.act(name, id)) redraw(); }
     else if (name === 'trial-sky') { if (Trials3D.view(id)) redraw(); }
     else if (name === 'place') { const [where, quest] = id.split('.'), place = LessonPlaces.of(where); if (!place) return; if (place.choose) place.choose(quest); Sound.select(); ui.mode = where; }
@@ -598,6 +600,7 @@ const MFMenu = (function () {
     else if (name === 'trial') { const at = id.split('.'), go = () => game.trial(at[0], +at[1]); if (!Trials3D.relive(at[0], +at[1], go, redraw)) go(); }
     else if (name === 'deck-lesson') game.deckLesson(id);
     else if (/^(deck|col|lot|loot|set)-/.test(name)) { if (MFDeckUI.act(name, id, ui)) redraw(); }
+    else if (/^gift-/.test(name)) { if (GiftUI.act(name, id, ui)) redraw(); }   // js3d/gift-ui.js
     else if (/^line-/.test(name)) { if (LineageUI.act(name, id, ui)) redraw(); }
     else if (name === 'profile') ui.mode = 'profil';
     else if (name === 'account' || name === 'face') { AccountUI.open(id); ui.accountFrom = ui.mode; ui.mode = 'compte'; }
@@ -728,7 +731,7 @@ const MFMenu = (function () {
       follow(); if (ui.mode !== 'over') looting = false;
       const now = screen();
       if (!now) { if (!root.hidden) { root.hidden = true; langOpen = false; built = ''; } return; }
-      const key = now + '|' + MFI18N.getLang() + '|' + langOpen + '|' + MFProgress.stamp() + (game ? '.' + MFCollection.skiesOpen() : '') + (now === 'recompense' ? MFCollection.reward().sky + MFCollection.reward().power : now === 'arrivee' ? MFCollection.arrival().ref : now === 'butin' ? MFCollection.loot().id : now === 'guet' ? Duel.watch().got.length : '');
+      const key = now + '|' + MFI18N.getLang() + '|' + langOpen + '|' + MFProgress.stamp() + (game ? '.' + MFCollection.skiesOpen() : '') + (now === 'recompense' ? MFCollection.reward().sky + MFCollection.reward().power : now === 'arrivee' ? MFCollection.arrival().ref : now === 'cadeau' ? GiftUI.key() : now === 'butin' ? MFCollection.loot().id : now === 'guet' ? Duel.watch().got.length : '');
       if (key !== built || ((now === 'accueil' || now === 'fresque') && (codexDue() || fresh().length))) { build(); built = key; foeOpen = false; }
       if (root.hidden) { root.hidden = false; paint(); if (game) AccountUI.point(stage); }
       if (game && watched !== watch()) paint();

@@ -102,7 +102,7 @@ const CodexUI = (function () {
       fill(tr("L'IA {0} ne laisse prendre ses cartes que tant que vous n'avez débloqué qu'un peuple."), AI_LEVELS.debutant.nom),
       fill(tr('Battre un joueur : si vos deux decks sont en jeu, le gagnant pioche dans celui du perdant. Pour miser, il faut {0} cartes du peuple joué, et avoir débloqué le peuple adverse.'), STAKE_MIN),
       fill(tr('La Cartomancienne : {0} cartes pour {1} Braises au hasard, ou pour {2} dans la lignée de votre choix.'), LOTS.cards, LOTS.any, LOTS.chosen),
-      fill(tr("La première victoire contre l'IA {0} offre {1} Braises et un lot par lignée du peuple que vous avez joué."), AI_LEVELS[LOTS.first.level].nom, LOTS.first.embers),
+      fill(tr("Votre première victoire contre l'IA {0} avec chaque peuple offre {1} Braises et {2} cartes au hasard d'une lignée de ce peuple, à choisir."), AI_LEVELS[LOTS.first.level].nom, LOTS.first.embers, MFCollection.giftSize()),
       fill(tr('{0} cartes identiques et libres en font une du rang suivant, ou la même, un niveau plus haut.'), LOTS.fuse),
       fill(tr('Un nouveau peuple coûte {0} Braises et arrive avec son deck. Chaque niveau de votre profil offre {1} Braises.'), LOTS.faction, XP.embers),
       fill(tr("Dans L'Arène, l'adversaire est tiré au hasard parmi les autres peuples. Vous pouvez aussi le choisir, votre propre peuple compris, sauf contre l'IA {0}."), AI_LEVELS[LOTS.conquest.level].nom),
