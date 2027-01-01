@@ -49,6 +49,11 @@ Le jeu (`js3d/render3d.js`) ne charge que `*/creatures/*.glb`, `*/buildings/*.gl
 - Armatures, poids, animations, armes, bijoux, instruments, bras de Ravana et retouches de texture : faits pour le projet (scripts dans `sources/svarga/`). Aucun clip Mixamo.
 - Les anciens modèles `naga`, `suparna`, `rakshasa`, `vanara`, `elephant` et `kinnara` ne sont plus affichés en jeu ; ils restent en réserve.
 
+### Kunlun, Singes au bâton — corps générés par IA (2026-12-31)
+
+- Les corps et textures de `kunlun/creatures/` `danseur`, `yuan`, `wuzhiqi` et `wukong` viennent de fal.ai : maillage et texture par **Hyper3D Low Poly**, d'après nos images de concept (`sources/kunlun/<id>/fal/`). Mêmes conditions que les corps d'Asgard et de Khemet.
+- Armatures, poids, animations, armes, tissus, cheveux et retouches de texture : faits pour le projet (`sources/biped/`). Aucun clip Mixamo.
+
 ### Asgard, rangs 1 à 7 — corps générés par IA (2026-12-24)
 
 - Les corps et textures de `asgard/creatures/` `raider_ours`, `raider_ours_r2`, `berserker_ours`, `bjarki`, `einheri`, `loup_museau`, `loup_museau_r2`, `vargr`, `skoll`, `hati`, `fenrir`, `colosse`, `colosse_r2`, `jotunn`, `hymir`, `ymir`, `vierge_bouclier`, `vierge_bouclier_r2`, `valkyrie`, `brynhild`, `skuld`, `enterre_vif`, `enterre_vif_r2`, `draugr_fal`, `haugbui`, `glamr`, `champion_hel`, `vipere_or`, `vipere_or_r2`, `lindorm`, `fafnir` et `jormungandr` viennent de fal.ai : maillage et texture par **Hyper3D Low Poly** (`hyper3d/lowpoly/image-to-3d`), d'après les images de concept `sources/asgard/<id>/fal/concept.png`. Vérifier les conditions des fournisseurs avant toute redistribution.

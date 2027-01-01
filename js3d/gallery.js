@@ -12,6 +12,10 @@
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => '&#' + c.charCodeAt(0) + ';'), fill = (s, ...v) => josa(s.replace(/\{(\d)\}/g, (_, i) => v[+i]));
   const EXTRAS = {   // models of the workshop
     oly_minotaure: { sky: 'olympe', name: tr('Minotaure'), def: { url: 'assets/models/olympe/creatures/minotaure.glb', height: 3, clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', death: 'Death' } } },
+    kun_danseur: { sky: 'svarga', name: 'Danseur-singe 沐猴舞者', def: { url: 'assets/models/kunlun/creatures/danseur.glb', scale: 1.3, galleryShade: 0.85, clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', death: 'Death' } } },   // Kunlun: model only, not in the game yet
+    kun_yuan: { sky: 'svarga', name: 'Vieux Yuan 袁公', def: { url: 'assets/models/kunlun/creatures/yuan.glb', scale: 1.42, galleryShade: 0.76, clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', death: 'Death' } } },   // Kunlun: model only, not in the game yet
+    kun_wuzhiqi: { sky: 'svarga', name: 'Wuzhiqi 无支祁', def: { url: 'assets/models/kunlun/creatures/wuzhiqi.glb', scale: 1.72, height: 3.3, galleryShade: 0.85, clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', death: 'Death' } } },   // Kunlun: model only, not in the game yet
+    kun_wukong: { sky: 'svarga', name: 'Sun Wukong 孙悟空', def: { url: 'assets/models/kunlun/creatures/wukong.glb', scale: 1.5, galleryShade: 0.85, clips: { idle: 'Idle', walk: 'Walk', attack: 'Attack', death: 'Death' } } },   // Kunlun: model only, not in the game yet
     neu_cheval: { sky: 'olympe', name: tr('Cheval'), def: UNIT_MODELS.neu_cheval },
   };
   const hash = () => location.hash.slice(1), workshop = /[?&]atelier=1/.test(location.search) || !!EXTRAS[hash()];
@@ -46,7 +50,7 @@
 
   /* --- Models, sized as in the game (js3d/render3d.js: buildModelUnit, instBuildingModel) --- */
   function unitSpec(id, r) {
-    if (EXTRAS[id]) { const d = EXTRAS[id].def; return { url: d.url, clips: d.clips, scale: d.scale, height: d.height || 2.6, yaw: d.faceOffset || 0, lift: d.yOffset || 0 }; }
+    if (EXTRAS[id]) { const d = EXTRAS[id].def; return { url: d.url, clips: d.clips, shade: d.galleryShade, scale: d.scale, height: d.height || 2.6, yaw: d.faceOffset || 0, lift: d.yOffset || 0 }; }
     const d = unitModelDef(UNIT_MODELS[id], tierOfRank(r), r), k = d.rankScale != null ? d.rankScale : RANK_SCALE[tierOfRank(r)];
     return { url: d.url, clips: d.clips, shade: d.galleryShade, scale: d.scale && d.scale * k, height: (d.height || 2.6) * k, yaw: d.faceOffset || 0, lift: (d.yOffset || 0) * (d.yOffsetRankScaled ? k : 1) };
   }
