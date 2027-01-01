@@ -347,14 +347,14 @@ const HUD3D = (function () {
   /* Repairs (docs/04 « Réparer »): the hammer, and the gold still to pay. One click starts, another stops. For a group, all its damaged buildings together. */
   const menders = () => shown().filter((e) => isMine(e) && canRepair(world, player(), e));
   const mendBtn = () => (menders().length && !world.shut ? `<button type="button" class="mfh-mend" data-act="mend" data-b="mend">${paintIcon('skills/hammer')}<b data-b="mendCost"></b></button>` : '');
-  const mendOn = (hurt) => hurt.length > 0 && hurt.every((e) => e.mending);
   function liveMend(b) {
     if (!b.mend) return;
-    const hurt = menders().filter((e) => e.hp < e.maxHp), on = mendOn(hurt), price = hurt.reduce((n, e) => n + repairPrice(e), 0), time = Math.max(0, ...hurt.map(repairTime)), waits = hurt.some((e) => repairWaits(world, e));
+    const hurt = menders().filter((e) => e.hp < e.maxHp), on = repairsOn(world, hurt), price = hurt.reduce((n, e) => n + repairPrice(e), 0), time = Math.max(0, ...hurt.map(repairTime)), waits = hurt.some((e) => repairWaits(world, e));
+    const seen = on ? hurt.filter((e) => e.mending) : hurt, held = seen.length ? Math.ceil(Math.min(...seen.map((e) => repairHeld(world, e)))) : 0;   // all were just hit: the seconds to wait, in the place of the price
     const name = on ? tr('Arrêter la réparation') : tr('Réparer');
-    put(b.mendCost, 'text', hurt.length ? num(price) : ''); put(b.mend, '.is-on', on); put(b.mend, '.is-short', on && waits); put(b.mend, 'aria-disabled', hurt.length ? null : 'true'); put(b.mend, 'aria-pressed', String(on));
+    put(b.mendCost, 'text', held ? held + ' s' : hurt.length ? num(price) : ''); put(b.mend, '.is-on', on); put(b.mend, '.is-short', on && waits); put(b.mend, 'aria-disabled', hurt.length && (on || !held) ? null : 'true'); put(b.mend, 'aria-pressed', String(on));
     put(b.mend, 'aria-label', name + (hurt.length ? ', ' + fill(tr('{0} or'), num(price)) : ''));
-    put(b.mend, 'data-tip', name + '\n' + (!hurt.length ? tr('Rien à réparer') : fill(on ? tr('Encore {0} or et {1} s') : tr('{0} or en tout, payés peu à peu pendant {1} s'), num(price), num(time)) + (on && waits ? '\n' + tr('Il manque de l’or : la réparation reprendra seule') : '')));
+    put(b.mend, 'data-tip', name + '\n' + (!hurt.length ? tr('Rien à réparer') : held && !on ? fill(tr('Attaqué à l’instant : réparation possible dans {0} s'), held) : fill(on ? tr('Encore {0} or et {1} s') : tr('{0} or en tout, payés peu à peu pendant {1} s'), num(price), num(time)) + (on && held ? '\n' + fill(tr('Attaqué à l’instant : la réparation reprendra seule dans {0} s'), held) : on && waits ? '\n' + tr('Il manque de l’or : la réparation reprendra seule') : '')));
   }
   /* Moving a dwelling (docs/04 « Déplacer », js3d/move3d.js). */
   const moveBtn = () => (Move3D.mover() ? `<button type="button" class="mfh-move" data-act="move" data-b="move">${svg('M12 3V21M3 12H21M9 6L12 3L15 6M9 18L12 21L15 18M6 9L3 12L6 15M18 9L21 12L18 15')}</button>` : '');

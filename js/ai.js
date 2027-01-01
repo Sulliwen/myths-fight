@@ -278,9 +278,9 @@ function aiForge(world, p) {
     forgeStat(world, p, best.b, best.s);
   }
 }
-/* Repairs (docs/04): one building at a time, the dearest first, her Sanctuary when nothing else is badly hurt. Never her last gold. */
+/* Repairs (docs/04): one building at a time, the dearest first, her Sanctuary when nothing else is badly hurt. Never her last gold, and nothing that was just hit. */
 function aiRepair(world, p) {
-  const R = AI_REPAIR, mine = world.buildings.concat([p.sanctuaire]).filter(e => canRepair(world, p, e)), busy = mine.filter(e => e.mending);
+  const R = AI_REPAIR, mine = world.buildings.concat([p.sanctuaire]).filter(e => canRepair(world, p, e) && !repairHeld(world, e)), busy = mine.filter(e => e.mending);
   if (busy.length) { if (p.gold < R.stop) setRepair(world, p, busy, false); return; }
   if (p.gold < R.start) return;
   const hurt = mine.filter(e => e.hp < e.maxHp * (e.kind ? R.temple : R.from)).sort((a, b) => (a.kind ? 1 : 0) - (b.kind ? 1 : 0) || b.invested - a.invested || a.id - b.id);

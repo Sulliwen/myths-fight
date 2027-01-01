@@ -52,6 +52,7 @@ function makeWar(seed, kind, players, opts) {
     const seat = map.roads[r][side === 'left' ? 0 : 1], team = war.teams[warTeam(map, seat)], s = makePlayer(side, false, players[seat].faction).sanctuaire;
     delete s.hp; delete s.maxHp;
     Object.defineProperty(s, 'hp', { get: () => team.hp, set: (v) => { team.hp = v; }, enumerable: true }); Object.defineProperty(s, 'maxHp', { get: () => team.max, enumerable: true });
+    Object.defineProperty(s, 'struck', { get: () => team.struck, set: (v) => { team.struck = v; }, enumerable: true });   // hit on one road, it is repaired from none
     s.seat = seat; return s;
   };
   const sancs = map.roads.map((_, r) => ({ left: sanctuary(r, 'left'), right: sanctuary(r, 'right') }));

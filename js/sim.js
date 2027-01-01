@@ -983,6 +983,7 @@ function platoonPool(u) {
  * MORT NETTE en amputation du pool du maxHp). PUR routage + mort : AUCUN world.rng. */
 function applyHpLoss(world, target, dealt) {
   if (target.eternal) return;                    // js/workshop.js : encaisse sans perdre de vie
+  if (dealt > 0 && (target.kind === 'sanctuaire' || target.type === 'recruit' || target.type === 'tower')) target.struck = clockOf(world);   // a building under attack: no repair for a while (docs/04)
   const L = platoonLeader(target);
   if (L && L.pool != null) {                     // membre d'un peloton FORMÉ → tout le dégât draine le POOL (hp gelé)
     L.pool -= dealt;
@@ -2735,7 +2736,7 @@ function moveBuilding(world, p, b, x, y, facing) {
 }
 
 /* --- Repairs (docs/04 « Réparer ») ---
- * A building being repaired (`mending`) gets its life back little by little, and its owner pays as it goes. Without gold it waits, and goes on by itself. */
+ * A building being repaired (`mending`) gets its life back little by little, and its owner pays as it goes. Without gold, or just after a blow, it waits, and goes on by itself. */
 function repairRate(e) {   // life per second, and gold for each point of life
   const R = CFG.repair; if (e.kind === 'sanctuaire') return R.temple;
   const skill = 1 + (FACTIONS[BUILDING_DEFS[e.defId].faction].specialty.mend || 0);   // Khemet, people of builders (docs/05): the same gold per second gives back more life
@@ -2743,18 +2744,23 @@ function repairRate(e) {   // life per second, and gold for each point of life
 }
 function repairPrice(e) { return Math.ceil(Math.max(0, e.maxHp - e.hp) * repairRate(e).gold); }   // gold to all its life
 function repairTime(e) { return Math.ceil(Math.max(0, e.maxHp - e.hp) / repairRate(e).hp); }       // s
-function repairWaits(world, e) { return !!e.mending && ownerOf(world, e).gold < 1; }
+const clockOf = (world) => (world.war ? world.war.t : world.t);   // the roads of a match share one clock
+function repairHeld(world, e) { return e.struck == null ? 0 : Math.max(0, CFG.repair.calm - (clockOf(world) - e.struck)); }   // seconds before it can be repaired again, after a blow
+function repairWaits(world, e) { return !!e.mending && (repairHeld(world, e) > 0 || ownerOf(world, e).gold < 1); }
+/* Are these damaged buildings already seen to? Those under attack do not count, unless all are. */
+function repairsOn(world, hurt) { return hurt.some((e) => e.mending) && hurt.every((e) => e.mending || repairHeld(world, e) > 0); }
 /* Can its owner repair it? Not in a challenge of the gods nor in the introduction, which are tuned apart. */
 function canRepair(world, p, e) { return fullGame(world) && !knellPhase(world) && !e.dead && e.hp > 0 && owns(p, e) && (e.kind === 'sanctuaire' || e.type === 'recruit' || e.type === 'tower'); }
 function setRepair(world, p, list, on) {
-  const own = list.filter((e) => canRepair(world, p, e)), hurt = own.filter((e) => e.hp < e.maxHp);
-  if (on && !hurt.length) return { ok: false, why: own.length ? 'Rien à réparer' : 'Impossible ici' };
-  for (const e of on ? hurt : own) e.mending = !!on;
+  const own = list.filter((e) => canRepair(world, p, e)), hurt = own.filter((e) => e.hp < e.maxHp), calm = hurt.filter((e) => !repairHeld(world, e));
+  if (on && !calm.length) return { ok: false, why: hurt.length ? 'Attaqué trop récemment pour être réparé' : own.length ? 'Rien à réparer' : 'Impossible ici' };
+  for (const e of on ? calm : own) e.mending = !!on;
   return { ok: true, on: !!on };
 }
 function repairStep(world, e, dt) {
   if (!e.mending) return;
   if (e.hp >= e.maxHp) { e.mending = false; return; }
+  if (repairHeld(world, e) > 0) return;
   const p = ownerOf(world, e), r = repairRate(e); e.mendT = Math.min((e.mendT || 0) + dt * r.hp, Math.max(1, dt * r.hp) + 1);   // held back while it waits for gold
   const n = Math.min(Math.floor(e.mendT), Math.ceil(e.maxHp - e.hp)); if (n < 1) return;
   const due = (e.mendDue || 0) + n * r.gold, pay = Math.floor(due); if (p.gold < pay) return;

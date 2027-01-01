@@ -660,7 +660,7 @@ function updateRaAim(dt) {
 function toggleWork(ds) { order({ k: 'work', ids: idsOf(ds) }, (r) => { if (r.ok) toast(r.paused ? tr('Production en pause') : tr('Production reprise')); }); }
 /* Repairs (docs/04): starts those that wait, or stops them all if every damaged one is already under repair. */
 function toggleRepair(list) {
-  const hurt = list.filter((e) => e.hp < e.maxHp), on = !hurt.length || !hurt.every((e) => e.mending), of = on && hurt.length ? hurt : list;
+  const hurt = list.filter((e) => e.hp < e.maxHp), on = !repairsOn(world, hurt), of = on && hurt.length ? hurt : list;
   order({ k: 'mend', ids: idsOf(of.filter((e) => e.kind !== 'sanctuaire')), temple: of.some((e) => e.kind === 'sanctuaire'), on }, (r) => { if (r.ok) { Sound.select(); toast(r.on ? tr('Réparation en cours') : tr('Réparation arrêtée')); } else refuse(tr(r.why)); });
 }
 function tryDivineMode(idx) {

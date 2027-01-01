@@ -334,8 +334,8 @@ const CFG = {
     influence: { cost: 100, ward: 60, highRank: 6, highShare: 0.5 },
   },
   // Repairs (docs/04 « Réparer »): gold as long as they last. A dwelling or a tower gets back `speed` of its life per second ; from nothing to all its life costs `share` of the gold put into it.
-  // A Sanctuary: `temple.hp` per second, at `temple.gold` each. « à équilibrer »
-  repair: { speed: 0.01, share: 0.3, temple: { hp: 4, gold: 0.75 } },
+  // A Sanctuary: `temple.hp` per second, at `temple.gold` each. Nothing is repaired for `calm` seconds after a blow. « à équilibrer »
+  repair: { speed: 0.01, share: 0.3, calm: 10, temple: { hp: 2, gold: 0.75 } },
   move: { share: 0.04 },                                        // déplacer une demeure (docs/04 « Déplacer ») : part de l'or investi à payer par largeur de carte parcourue « à équilibrer »
   demolishRefund: 0.5,                                          // part de l'or investi rendue au sacrifice d'un bâtiment « à équilibrer »
   bounty: { 1: 2, 2: 3, 3: 4, 4: 6, 5: 8, 6: 11, 7: 15 },   // or gagné en tuant une créature ennemie, par rang, pour une demeure à 100 or ; en proportion du prix de sa demeure (bountyOf, js/sim.js) « à équilibrer »
