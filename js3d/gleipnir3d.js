@@ -76,7 +76,7 @@ const GleipnirLessons = function (kit) {
     chat: { c: [IN - 0.15, 0.1, 0.05], w: 4.1, h: 2.35, from: [0, 1.35, 1], tall: { c: [IN - 0.15, 0.1, 0], w: 1.75, h: 2.7, from: [-1, 1.75, 0] }, inside: true, stand: [IN - 3.3, 0], seer: [-1.2, -3.6], label: [-1.9, 1.75, -4.6], door: [-2.2, -4.2] },
     riens: { c: [TABLE[0], 0.72, TABLE[1]], w: 1.45, h: 0.8, from: [0, 0.62, 1], tall: { w: 1.2, h: 1, from: [0, 0.7, 1] }, stand: [TABLE[0] - 1.65, TABLE[1] + 0.5], seer: [TABLE[0] + 1.65, TABLE[1] + 0.1], label: [TABLE[0] - 0.3, 0.5, TABLE[1] + 0.9] },
     ruban: { c: [LOOM[0], 1.02, LOOM[1]], w: 1.3, h: 0.9, from: [0, 0.16, 1], tall: { w: 1.05, h: 1, from: [0, 0.16, 1] }, stand: [LOOM[0] - 1.7, LOOM[1] + 0.55], seer: [LOOM[0] + 1.75, LOOM[1] + 0.4], label: [LOOM[0] - 0.5, 1.45, LOOM[1]] },
-    gage: { c: [DOG[0] - 0.92, 0.80, DOG[1]], w: 0.62, h: 0.42, from: [-0.12, 0.3, 1], stand: [DOG[0] - 1.32, DOG[1] + 0.06], via: [[5.8, 2.6], [6.1, -0.8]], seer: [DOG[0] - 1.6, DOG[1] - 1.4], label: [DOG[0] + 0.5, 1.35, DOG[1] - 0.3] },
+    gage: { c: [DOG[0] - 0.92, 0.80, DOG[1]], w: 0.62, h: 0.42, from: [-0.12, 0.3, 1], stand: [DOG[0] - 1.32, DOG[1] + 0.06], seer: [DOG[0] - 1.6, DOG[1] - 1.4], label: [DOG[0] + 0.5, 1.35, DOG[1] - 0.3] },
   };
   const INK = { moule: '#3a2f3a', nid: '#7d6a35', phoque: '#bcd8e2', dent: '#efe6d2', seiche: '#f4f0e6', narval: '#e9dfc6', glace: '#a9dcec', cheval: '#8a6a4a', bourdon: '#e8a92c', crabe: '#3f74c8' };   // what a full jar shows
   let planks = [], men = [], cat = null, jars = [], tabs = [], threads = [], band = null, dog = null, bone = null, room = null, stuff = [], bad = null, jump = 9, step = 0, seen = null, pop = 9, thump = 9, lean = 0, drawn = '', t = 0, reach = 0;

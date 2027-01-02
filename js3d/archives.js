@@ -45,7 +45,7 @@ const Archives = (() => {
     seuil: [() => tr('Narasimha tue Hiranyakashipu, couché sur ses cuisses.'), () => tr('Lithographie de Calcutta, vers 1875 à 1880. Metropolitan Museum.')],
     soufflet: [() => tr('Le marteau de Thor, sous un visage barbu.'), () => tr('Pierre runique d\'Åby, en Suède. Dessin publié par George Stephens, 1878.')],
     enclume: [() => tr('Thor avec son marteau, ses gants de fer et sa ceinture de force.'), () => tr('Manuscrit islandais SÁM 66, peint par Jakob Sigurðsson, 1765-1766.')],
-    pre: [() => tr('Le temple d\'Uppsala, avec sa chaîne d\'or, son arbre et sa source.'), () => tr('Gravure d\'Olaus Magnus, 1555, cinq siècles après la fin du temple.')],
+    pre: [() => tr('Odin sur Sleipnir, son cheval à huit pattes.'), () => tr('Manuscrit islandais SÁM 66, 1765-1766.')],
     chat: [() => tr('Freyja sur son char, tiré par deux chats.'), () => tr('Dessin de Ludwig Pietsch, 1865.')],
     riens: [() => tr('Fenrir lié. Un fleuve coule de sa gueule.'), () => tr('Manuscrit islandais AM 738 4to, vers 1680.')],
     gage: [() => tr('Fenrir referme sa gueule sur la main de Týr.'), () => tr('Manuscrit islandais SÁM 66, peint par Jakob Sigurðsson, 1765-1766.')],

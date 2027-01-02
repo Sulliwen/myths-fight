@@ -210,20 +210,17 @@ const Naimisha3D = (function () {
   function person(gltf, to, yaw, into) {
     const body = THREE.SkeletonUtils.clone(gltf.scene), g = new THREE.Group(); body.scale.setScalar(TALL);
     body.traverse((m) => { if (!m.isMesh) return; m.castShadow = true; m.frustumCulled = false; m.material = m.material.clone(); m.material.side = THREE.DoubleSide; if (m.material.userData.mfDisplayTexture && m.material.map) m.material.map.encoding = THREE.LinearEncoding; });
-    g.add(body); g.position.set(to[0], 0, to[1]); g.rotation.y = yaw; (into || S).add(g); const mix = new THREE.AnimationMixer(body), clip = (n) => mix.clipAction(gltf.animations.find((a) => a.name === n)), p = { g: g, mix: mix, idle: clip('Idle'), walk: clip('Walk'), path: [], on: null, body: into ? null : Pails3D.limbs(body) }; p.on = p.idle; p.idle.play(); mix.update(0.1); return p;
+    g.add(body); g.position.set(to[0], 0, to[1]); g.rotation.y = yaw; (into || S).add(g); const mix = new THREE.AnimationMixer(body), clip = (n) => mix.clipAction(gltf.animations.find((a) => a.name === n)), p = { g: g, mix: mix, idle: clip('Idle'), walk: clip('Walk'), path: [], on: null, body: into ? null : Pails3D.limbs(body) }; p.on = p.idle; p.idle.play(); mix.update(0.1); return into ? p : Gait3D.ready(p, gltf, body, TALL);
   }
   /* Things nobody walks through: the shelter, and the three hearths. */
   const ROUND = [[0, -2.6, 2.9], [-2.9, 1.7, 1.55], [2.9, 1.7, 1.55], [0, 4.9, 1.7]];
   function walk(p, to) {
-    if (!p) return; const a = [p.g.position.x, p.g.position.z], path = []; let from = a;
-    for (let n = 0; n < 5; n++) { const dx = to[0] - from[0], dz = to[1] - from[1], d2 = dx * dx + dz * dz || 1, hit = ROUND.map(([x, z, r]) => { const k = clamp(((x - from[0]) * dx + (z - from[1]) * dz) / d2, 0, 1), px = from[0] + dx * k - x, pz = from[1] + dz * k - z, m = Math.hypot(px, pz) || 0.01; return { k: k, x: x, z: z, r: r, px: px / m, pz: pz / m, m: m }; }).filter((h) => h.m < h.r - 0.05 && h.k > 0.03 && h.k < 0.97).sort((u, v) => u.k - v.k)[0]; if (!hit) break; from = [hit.x + hit.px * (hit.r + 0.25), hit.z + hit.pz * (hit.r + 0.25)]; path.push(from); }
-    p.path = path.concat([to]);
+    if (!p) return;
+    p.path = Gait3D.route(ROUND, [p.g.position.x, p.g.position.z], to);
   }
   const angle = (d) => { d %= Math.PI * 2; return d > Math.PI ? d - Math.PI * 2 : d < -Math.PI ? d + Math.PI * 2 : d; };
   function stepPerson(p, dt, face, hold) {
-    const q = p.g.position, to = p.path[0]; let yaw = Math.atan2(face[0] - q.x, face[1] - q.z), want = p.idle;
-    if (to) { const dx = to[0] - q.x, dz = to[1] - q.z, d = Math.hypot(dx, dz), go = 3.4 * dt; if (d <= go) { q.x = to[0]; q.z = to[1]; p.path.shift(); } else { q.x += dx / d * go; q.z += dz / d * go; yaw = Math.atan2(dx, dz); want = p.walk; } }
-    p.g.rotation.y += angle(yaw - p.g.rotation.y) * Math.min(1, dt * 9); if (want !== p.on) { want.reset().play(); want.crossFadeFrom(p.on, 0.2); p.on = want; } p.walk.timeScale = 1.7; p.mix.update(dt); p.g.updateMatrixWorld(true); Pails3D.carry(p.body, p.g.rotation.y, null, { hold: to ? null : hold });
+    Gait3D.step(p, dt, { face: face }); const to = p.path[0]; p.g.updateMatrixWorld(true); Pails3D.carry(p.body, p.g.rotation.y, null, { hold: to ? null : hold });
   }
   function puff(x, y, z, o) { const s = smoke.find((q) => q.userData.t >= q.userData.all); if (!s) return; s.userData = Object.assign({ t: 0, all: 2.2, x: x, y: y, z: z, a: Math.random() * 6, up: 0.5, size: 0.10, grow: 0.22, dark: 0.42 }, o); s.material.color.set((o && o.color) || '#d9d4c8'); }
 

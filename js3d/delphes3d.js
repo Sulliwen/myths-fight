@@ -149,8 +149,8 @@ const Delphes3D = (function () {
   function stepHer(dt) {
     if (eris && W.pose(her, dt)) return; if (at === 'ronde' && L && phase !== 'intro') { Ronde3D.trainee(L, her, dt, t); return; }
     const q = her.g.position; let yaw = null, name = 'stand';
-    if (her.to) { const dx = her.to[0] - q.x, dz = her.to[1] - q.z, d = Math.hypot(dx, dz), go = 2.7 * dt; her.p += go / 1.05; name = 'march'; if (d <= go) { q.x = her.to[0]; q.z = her.to[1]; her.to = null; } else { q.x += dx / d * go; q.z += dz / d * go; yaw = Math.atan2(dx, dz); } }
-    else yaw = Math.atan2(-2, 12 - q.z);
+    if (her.to) { const dx = her.to[0] - q.x, dz = her.to[1] - q.z, d = Math.hypot(dx, dz), run = d > (her.v > 1.3 ? 0.7 : 1.6); her.v = (her.v || 0) + ((run ? 2.5 : 0.9) - (her.v || 0)) * Math.min(1, dt * 7); const go = her.v * dt; name = her.v > 1.3 ? 'run' : 'march'; her.p += go / (Trainee3D.STEP[name] * TALL); if (d <= go) { q.x = her.to[0]; q.z = her.to[1]; her.to = null; } else { q.x += dx / d * go; q.z += dz / d * go; yaw = Math.atan2(dx, dz); } }
+    else { her.v = 0; yaw = Math.atan2(-2, 12 - q.z); }
     her.g.rotation.y += angle(yaw - her.g.rotation.y) * Math.min(1, dt * 9); Trainee3D.pose(her.body, name, dt, { p: her.p }); her.g.updateMatrixWorld(true);
   }
 

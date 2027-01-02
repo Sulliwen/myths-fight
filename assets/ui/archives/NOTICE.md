@@ -42,7 +42,7 @@ Tous sont dans le domaine public ou en CC0. Réduits en WebP, certains recadrés
 | `seuil` | Narasimha Kills the Demon-King Hiranyakashipu | Metropolitan Museum, 2015.441.1 (CC0) |
 | `soufflet` | Pierre runique Sö 86, G. Stephens, *Thunor the Thunderer*, 1878, p. 33 | Wikimedia Commons, « Sö 86, Åby ägor.jpg » (domaine public) |
 | `enclume` | SÁM 66, f. 77v, Jakob Sigurðsson | Wikimedia Commons, « SÁM 66, 77v, Thor.jpg » (domaine public) |
-| `pre` | Olaus Magnus, *Historia de gentibus septentrionalibus*, 1555, livre III | Wikimedia Commons, « Olaus Magnus - On the Glorious Temple Devoted to the Nordic Gods.jpg » (domaine public) |
+| `pre` | Odin sur Sleipnir, manuscrit islandais SÁM 66, f. 80v, 1765-1766, Institut Árni Magnússon | Wikimedia Commons, « SÁM 66, 80v, Odin on Sleipnir.jpg » (domaine public) |
 | `chat` | Freyja et ses chats, Ludwig Pietsch, 1865, repris dans A. Murray, *Manual of Mythology*, 1874 | Wikimedia Commons, « Freyja riding with her cats (1874).jpg » (domaine public) |
 | `riens` | AM 738 4to, f. 43v, vers 1680, Institut Árni Magnússon | Wikimedia Commons, « Fenrir bound manuscript image.jpg » (domaine public) |
 | `gage` | SÁM 66, f. 78v, Jakob Sigurðsson | Wikimedia Commons, « SÁM 66, 78v, Fenrir and Týr.jpg » (domaine public) |

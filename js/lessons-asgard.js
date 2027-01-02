@@ -51,16 +51,49 @@ Object.assign(LESSON_RULES, {
       L.good++; L.h = Math.max(0, L.h - K.chill); L.done = L.good >= K.want; lessonSay(L, 'good'); return 'good';
     },
   },
-  /* THE MEADOW. Towed by a horse at the end of a rope, he knocks three stakes down, three times, faster and faster. L.x: how far along ; L.R: where he is across (rideNew) ; L.posts: [x, across, down]. */
+  /* THE MEADOW. On horseback, a wooden mallet in hand, he knocks stakes down on both sides: walking, trotting, then galloping. The player leads the horse and strikes when the stake comes.
+   * L.r: the run ; L.x: how far along ; L.v: speed ; L.R: { y: where he is across, to: where he is led } ; L.posts: { x, y, down, gone, trod } ; L.things: { x, y, kind, hit } ; L.got: stakes down ; L.down: s left on the ground, while the horse walks around what stopped it, to L.away ; L.mud: s slowed ; L.blow: { side, post, n, k, on }, the last one ; k: 'down', 'soft' (it touched, too weakly) or 'air' ; on: the stake it touched, or -1. */
   pre: {
-    start(L, K, rng) { Object.assign(L, { rng: rng, r: 0, on: false, all: K.long }); this.run(L, K); },
-    run(L, K) { let side = L.rng() < 0.5 ? 1 : -1; L.on = false; L.x = 0; L.R = rideNew(L.rng); L.posts = K.at.map((x) => { side = -side; return { x: x, y: side * (K.off[0] + L.rng() * (K.off[1] - K.off[0])), down: false }; }); },
-    step(L, K, dt) {
-      if (!L.on) return; const was = L.x; rideLean(L.R, K, 1, 1, dt, L.rng); L.x += K.pace[L.r] * dt; const p = L.posts.find((q) => was < q.x && L.x >= q.x);
-      if (p) { if (Math.abs(L.R.y - p.y) <= K.wide) { p.down = true; lessonSay(L, 'down'); } else { lessonSay(L, 'missed', { side: p.y > L.R.y ? 1 : -1 }); this.run(L, K); return; } }
-      if (L.x < K.long) return; if (++L.r >= K.pace.length) { L.done = true; return; } lessonSay(L, 'more'); this.run(L, K);
+    start(L, K, rng) { Object.assign(L, { rng: rng, r: 0, falls: 0, blow: { side: 1, post: -1, n: 0 } }); this.run(L, K); },
+    run(L, K) {
+      const r = K.runs[L.r], r0 = K.first * r.pace, far = (r.long - r0 - r.pace) / (r.posts - 1), rn = L.rng; let side = rn() < 0.5 ? 1 : -1; Object.assign(L, { on: false, x: 0, v: 0, want: 0, h: 0, look: 0, C: { turn: 0, gas: 0, to: null, pace: null }, hold: false, R: { y: 0, to: 0 }, got: 0, down: 0, mud: 0, since: 9, things: [] });
+      L.posts = Array.from({ length: r.posts }, (_, i) => { if (rn() < 0.75) side = -side; return { x: r0 + i * far, y: side * (K.side[0] + rn() * (K.side[1] - K.side[0])), down: false, gone: false, trod: false }; });
+      r.things.forEach((kind, i) => { const g = Math.min(r.posts - 2, Math.floor((i + 0.5) * (r.posts - 1) / r.things.length)), a = L.posts[g], b = L.posts[g + 1]; L.things.push({ x: (a.x + b.x) / 2, y: clamp((a.y + b.y) / 2 + (rn() - 0.5) * 0.3, -0.8, 0.8), kind: kind, hit: false }); });   // on the way from one stake to the next: he must go around
     },
-    act(L, K, what, id) { const y = +id; if (what !== 'lead' || !Number.isFinite(y)) return ''; L.on = true; L.R.to = clamp(y, -1, 1); return 'lead'; },
+    step(L, K, dt) {
+      if (!L.on) return; const r = K.runs[L.r], was = L.x; L.since += dt; if (L.down > 0) { L.v = L.want = L.h = L.look = 0; L.hold = false; L.down = Math.max(0, L.down - dt); L.R.y += clamp(L.away - L.R.y, -0.5 * dt, 0.5 * dt); if (!L.down) L.want = r.pace; return; } L.mud = Math.max(0, L.mud - dt);
+      this.reins(L, K, r, dt); let y = L.R.y + Math.sin(L.h) * Math.max(L.v, L.look ? K.creep : 0) / K.wide * dt, x = L.x + Math.cos(L.h) * L.v * dt; y = clamp(y, -1, 1);
+      for (const o of L.things) {
+        const flat = o.kind === 'flaque', w = K.body + (flat ? 0.1 : 0.05); if (o.hit || Math.abs(o.y - y) >= w || x < o.x - (flat ? 0 : K.stop) || was > o.x + K.past) continue; if (flat) { o.hit = true; L.mud = K.mud[1]; lessonSay(L, 'splash'); continue; }
+        if (was >= o.x - K.stop) { y = o.y + (L.R.y >= o.y ? w : -w); if (Math.abs(y) > 1) { y = L.R.y; x = was; } continue; }   // beside it already: he brushes past
+        if (L.v < K.brave) { x = was; L.v = Math.min(L.v, 0.2); if (!L.shy) lessonSay(L, 'shy', { of: o.kind }); L.shy = 0.5; continue; }   // at a walk he just stops: the player goes around
+        o.hit = true; L.down = K.fall; L.v = 0; L.R.y = y; L.away = o.y + (y >= o.y ? 1 : -1) * (K.body + 0.15) * (Math.abs(o.y) > 0.5 ? (y >= o.y ? 1 : -1) * -Math.sign(o.y) : 1); L.falls++; lessonSay(L, 'fall', { of: o.kind, n0: L.falls }); return;
+      }
+      L.shy = Math.max(0, (L.shy || 0) - dt); L.R.y = y; L.x = x; if (L.hold) { const q = this.next(L)[0]; if (!q) L.hold = false; else if (q.t <= K.early) { L.hold = false; this.blow(L, K, q); } }
+      for (const p of L.posts) if (!p.gone && !p.down && L.x - p.x > L.v * K.late) { p.gone = true; p.trod = Math.abs(p.y - L.R.y) < K.near; lessonSay(L, p.trod ? 'trod' : 'missed'); }
+      if (L.x < r.long) return; if (L.got < r.need) { lessonSay(L, 'short', { got: L.got, need: r.need }); this.run(L, K); return; } if (L.r + 1 >= K.runs.length) { L.done = true; return; } L.r++; lessonSay(L, 'more'); this.run(L, K);
+    },
+    /* What the player asks, what the horse does. By the reins (keys, finger): turn and gas, -1 to 1 ; let go, he goes straight on, and keeps his gait. By the mouse: a place across the lane, and how fast. */
+    reins(L, K, r, dt) {
+      const C = L.C, led = C.to !== null; if (led) L.want = C.pace === null ? r.pace : C.pace <= 0 ? 0 : Math.max(K.gaits[0], C.pace * r.top);
+      else if (C.gas > 0) L.want = clamp(Math.min(Math.max(L.want, K.gaits[0]) + K.spur * C.gas * dt, Math.max(K.gaits[0], L.v + 0.5)), 0, r.top); else if (C.gas < 0) L.want = clamp(Math.max(L.want + K.brake * C.gas * dt, L.v - 0.9), 0, r.top);   // never far from what he does: let go, he stays there
+      else { const i = K.turns.filter((v) => L.want >= v).length, g = i ? Math.min(K.gaits[i - 1], r.top) : C.turn ? K.gaits[0] : 0; L.want += clamp(g - L.want, -K.settle * dt, (i ? K.settle : K.spur) * dt); }
+      const want = L.want * (L.mud > 0 ? K.mud[0] : 1); L.v += clamp((want - L.v) * Math.min(1, K.start * dt), -K.push[1] * dt, K.push[0] * dt); if (L.v < 0.02 && !want) L.v = 0;
+      const k = clamp((L.v - K.gaits[0]) / (K.gaits[2] - K.gaits[0]), 0, 1), most = K.lean[0] + (K.lean[1] - K.lean[0]) * k, v = Math.max(L.v, K.creep) / K.wide; let h = led ? Math.asin(clamp((C.to - L.R.y) * K.follow / v, -1, 1)) : C.turn * most;
+      const edge = (1 - Math.sign(h) * L.R.y) * 5 / v; h = clamp(h, -most, most); if (edge < 1) h = Math.sign(h) * Math.min(Math.abs(h), Math.asin(Math.max(0, edge))); if (led && !L.want && L.v < 0.1) h = 0;   // along the fence he straightens up by himself
+      L.look = Math.abs(h) < 0.01 ? 0 : h; L.h += (h - L.h) * (1 - Math.exp(-K.turn * dt));
+    },
+    go(L, K) { if (!L.on) { L.on = true; L.want = K.runs[L.r].pace; } },   // the first gesture: he sets off at the gait of this run
+    next(L) { const v = Math.max(0.5, L.v); return L.posts.map((p, i) => ({ p: p, i: i, t: (p.x - L.x) / v })).filter((o) => !o.p.down && !o.p.gone); },
+    blow(L, K, q) {
+      const side = q ? (q.p.y > L.R.y ? 1 : -1) : -L.blow.side, air = (k, x) => { lessonSay(L, k, x); return 'miss'; }; L.since = 0; L.blow = { side: side, post: -1, n: L.blow.n + 1, k: 'air', on: -1 }; if (!q || q.t > 1.2) return air('air'); if (q.t > K.early) return air('early');
+      if (Math.abs(q.p.y - L.R.y) > K.reach) return air('wide', { side: side }); if (L.v < K.runs[L.r].min * (L.mud > 0 ? K.mud[0] : 1)) { L.blow.k = 'soft'; L.blow.on = q.i; return air('soft'); } q.p.down = true; L.blow.post = L.blow.on = q.i; L.blow.k = 'down'; L.got++; lessonSay(L, 'down'); return 'good';
+    },
+    act(L, K, what, id) {
+      if (what === 'rein') { const [t, g] = String(id).split(':').map(Number); if (!Number.isFinite(t) || !Number.isFinite(g)) return ''; this.go(L, K); L.C = { turn: clamp(t, -1, 1), gas: clamp(g, -1, 1), to: null, pace: null }; return 'rein'; }
+      if (what === 'lead') { const [y, p] = String(id).split(':').map(Number); if (!Number.isFinite(y) || Number.isNaN(p)) return ''; this.go(L, K); L.C = { turn: 0, gas: 0, to: clamp(y, -1, 1), pace: p === undefined ? null : clamp(p, 0, 1) }; return 'lead'; } if (what !== 'hit' || !L.on || L.down > 0 || L.hold || L.since < K.gap) return '';
+      const q = this.next(L)[0]; if (q && q.t > K.early && q.t <= K.early + K.buffer && Math.abs(q.p.y - L.R.y) <= K.reach) { L.hold = true; return 'hold'; } return this.blow(L, K, q);
+    },
   },
 
   /* THE CAT. She crosses the hall from plank to plank, without a sound ; he has to step where she stepped, or a plank creaks and the sleepers stir. Three crossings, longer and quicker.

@@ -24,6 +24,8 @@ const Trainee3D = (function () {
       const f = (q, x) => { q -= Math.floor(q); if (q < 0.56) return [x, 0, 0.24 - 0.52 * q / 0.56, q > 0.44 ? (q - 0.44) * 5 : 0]; const u = (q - 0.56) / 0.44, up = ease(0.05, 0.55, u), down = ease(0.62, 1, u); return [x, 0.44 * up * (1 - down), -0.28 + 0.90 * up - 0.38 * down, 0.6 * (1 - up) - 0.75 * up * (1 - down)]; };
       const w = sin(2 * PI * (p - 0.80)), bob = Math.abs(sin(2 * PI * p)); return base({ hip: [0.03 * w, 0.005 + 0.025 * bob, 0], tilt: -0.04, lean: -0.13, twist: 0.10 * w, head: [-0.16, 0.06 * w, 0], l: f(p, 0.13), r: f(p + 0.5, -0.13), hl: [0.33, -0.33 + 0.24 * Math.abs(w), 0.02 - 0.36 * w], el: [0.5, -0.2, -1], fl: 0.95, hr: [-0.20, -0.06, 0.24], er: [-0.6, -1, -0.2], spear: [0.02, 0.86, -0.5] });
     },
+    /* He runs: late, as usual. */
+    run: (t, p) => { const w = sin(2 * PI * (p - 0.02)), c = Math.cos(2 * PI * p); return base({ hip: [0, -0.07 - 0.035 * Math.cos(4 * PI * (p - 0.18)), 0], tilt: 0.10, lean: 0.16, twist: -0.14 * c, head: [-0.2, 0.05 * w, 0], l: foot(p, 0.09, 0.36, 0.41, 0.36, 0.12, 1.1), r: foot(p + 0.5, -0.09, 0.36, 0.41, 0.36, 0.12, 1.1), hl: [0.27, -0.10 - 0.06 * c, 0.16 - 0.24 * c], el: [0.5, -0.5, -1], fl: 0.8, hr: [-0.27, -0.10 + 0.06 * c, 0.16 + 0.20 * c], er: [-0.6, -0.5, -1], spear: [-0.05, 0.45, 0.9] }); },
     /* In a hurry, on tiptoe: knees high, back bent, one hand held out like a cat's paw. */
     sneak: (t, p) => { const w = sin(2 * PI * p), peek = ease(0.55, 0.7, (t * 0.55) % 1) * (1 - ease(0.9, 1, (t * 0.55) % 1)); return base({ hip: [0, -0.07 + 0.045 * sin(4 * PI * p + 0.6), 0], tilt: 0.22, lean: 0.38, twist: 0.12 * w, head: [-0.52, 0.9 * peek, 0.1 * w], l: foot(p, 0.10, 0.34, 0.25, 0.36, 0.95, 1.05), r: foot(p + 0.5, -0.10, 0.34, 0.25, 0.36, 0.95, 1.05), hl: [0.17, -0.02 + 0.07 * w, 0.33], el: [1, -0.6, -0.5], fl: 0.5, hr: [-0.30, -0.24 - 0.05 * w, 0.14], er: [-0.8, 0, -1], spear: [0.12, 0.06, 1] }); },
     /* As fast as he can, both arms stretched towards the spear he should never have left. */
@@ -46,6 +48,8 @@ const Trainee3D = (function () {
     /* The piece is home: he hops, spear in the air. */
     cheer: (t) => { const u = Math.abs(sin(t * 6)); return base({ hip: [0, 0.16 * u, 0], lean: -0.10, side: 0.10 * sin(t * 6), head: [-0.25, 0, 0], l: [0.18, 0.18 * u, 0.05, 0.7 * u], r: [-0.18, 0.18 * u, 0.02, 0.7 * u], hl: [0.27, 0.42, 0.08], hr: [-0.30, 0.38, 0.08], el: [1, -0.2, 0], er: [-1, -0.2, 0], fl: 0.9, spear: [-0.1, 1, 0.12 * sin(t * 6)] }); },
   };
+  /* How far one cycle of steps takes him, in units of the model: what covers ground must count its steps with it, or his feet slide. */
+  const STEP = { march: 0.52 / 0.56, run: 0.82 / 0.36, sneak: 0.50 / 0.34, carry: 0.48 / 0.34 };
   const LONG = { strike: 0.05, pour: 0.25, stand: 0.16, march: 0.14, toss: 0.05, scare: 0.04, stun: 0.04, search: 0.12 };   // s to slip into a pose
 
   /* --- The body --- */
@@ -98,5 +102,5 @@ const Trainee3D = (function () {
     for (const [o, mat] of cut) { o.translate(0, -lo, 0); const M = mat.clone(); M.skinning = false; if (M.emissive) M.emissive = M.emissive.clone(); const m = new THREE.Mesh(o, M); m.castShadow = true; m.frustumCulled = false; g.add(m); }
     return { g: g, bone: b.B.Spear, lo: lo, size: hi - lo, unup: up.clone().invert() };
   }
-  return { limbs: limbs, spear: spear, SPEAR: SPEAR, pose: pose, hands: hands, GROUND: GROUND, POSE: POSE };
+  return { limbs: limbs, spear: spear, SPEAR: SPEAR, pose: pose, hands: hands, STEP: STEP, GROUND: GROUND, POSE: POSE };
 })();

@@ -297,26 +297,20 @@ const Temple3D = (function () {
     const body = THREE.SkeletonUtils.clone(gltf.scene), g = new THREE.Group(), cloth = []; body.scale.setScalar(TALL);
     body.traverse((m) => { if (!m.isMesh) return; m.castShadow = true; m.frustumCulled = false; m.material = m.material.clone(); m.material.side = THREE.DoubleSide; if (m.material.userData.mfDisplayTexture && m.material.map) m.material.map.encoding = THREE.LinearEncoding; cloth.push(m.material); });
     g.add(body); g.position.set(at[0], 0, at[1]); g.rotation.y = yaw; S.add(g); const mix = new THREE.AnimationMixer(body), clip = (n) => mix.clipAction(gltf.animations.find((a) => a.name === n)), p = { g: g, mix: mix, idle: clip('Idle'), walk: clip('Walk'), path: [], on: null, old: !!old, linen: !!old };
-    p.on = p.idle; p.idle.play(); mix.update(old ? 1.3 : 0.1); return p;
+    p.on = p.idle; p.idle.play(); mix.update(old ? 1.3 : 0.1); return Gait3D.ready(p, gltf, body, TALL);
   }
-  const PACE = 3.4, SINK = 0.62;
+  const SINK = 0.62;
   /* Straight there, but around the altar in the middle of the court. */
-  function walk(p, to) {
-    if (!p) return; const a = [p.g.position.x, p.g.position.z], dx = to[0] - a[0], dz = to[1] - a[1], n = dx * dx + dz * dz, k = n ? Math.max(0, Math.min(1, ((0 - a[0]) * dx + (1 - a[1]) * dz) / n)) : 0, near = Math.hypot(a[0] + k * dx, a[1] + k * dz - 1);
-    p.path = near < 1.9 ? [[(a[0] + k * dx >= 0 ? 1 : -1) * 2.5, 1], to] : [to];
-  }
-  function stepPerson(p, dt, face, go) {   // go: led by the lesson: { x, y, pace }, and z and yaw when it is not along the road ; soft: he does not jump there
-    const q = p.g.position, to = p.path[0]; let yaw = null;
-    if (go) { q.x += (go.x - q.x) * (go.soft ? Math.min(1, dt * 16) : 1); q.z = go.z || ROAD.z; q.y += (go.y - q.y) * Math.min(1, dt * 14); p.path = []; let d = ((go.yaw === undefined ? Math.PI / 2 : go.yaw) - p.g.rotation.y) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; p.g.rotation.y += d * Math.min(1, dt * 9); const want = go.pace ? p.walk : p.idle; if (want !== p.on) { want.reset().play(); want.crossFadeFrom(p.on, 0.2); p.on = want; } p.walk.timeScale = 0.45 + 0.4 * go.pace; p.mix.update(dt); return; }
-    if (to) { const dx = to[0] - q.x, dz = to[1] - q.z, d = Math.hypot(dx, dz), go = PACE * dt; if (d <= go) { q.x = to[0]; q.z = to[1]; p.path.shift(); } else { q.x += dx / d * go; q.z += dz / d * go; yaw = Math.atan2(dx, dz); } }
-    else yaw = Math.atan2(face[0] - q.x, face[1] - q.z);
-    if (yaw !== null) { let d = (yaw - p.g.rotation.y) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; p.g.rotation.y += d * Math.min(1, dt * 9); }
+  const ALTAR = [[0, 1, 1.5]]; function walk(p, to) { if (p) p.path = Gait3D.route(ALTAR, [p.g.position.x, p.g.position.z], to); }
+  function stepPerson(p, dt, face, go) {   // go: led by the lesson: { x, y, pace }, and z and yaw when it is not along the road ; soft: he does not jump there ; side: he steps to the side
+    const q = p.g.position;
+    if (go) { const x0 = q.x; q.x += (go.x - q.x) * (go.soft ? Math.min(1, dt * 16) : 1); q.z = go.z || ROAD.z; p.v = (p.v || 0) + (Math.abs(q.x - x0) / Math.max(dt, 1e-3) - (p.v || 0)) * Math.min(1, dt * 12); q.y += (go.y - q.y) * Math.min(1, dt * 14); p.path = []; let d = ((go.yaw === undefined ? Math.PI / 2 : go.yaw) - p.g.rotation.y) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; p.g.rotation.y += d * Math.min(1, dt * 9); if (go.side) Gait3D.side(p, dt); else Gait3D.legs(p, dt, go.pace ? p.v : 0); return; }
+    Gait3D.step(p, dt, { face: face, run: !p.old });
     const inPool = Math.abs(q.x - POOL[0]) < 2.6 && Math.abs(q.z - POOL[1]) < 1.9; q.y += ((inPool ? -SINK : 0) - q.y) * Math.min(1, dt * 7);
-    const want = to ? p.walk : p.idle; if (want !== p.on) { want.reset().play(); want.crossFadeFrom(p.on, 0.2); p.on = want; } p.walk.timeScale = 1.7; p.mix.update(dt);
   }
   /* Water that falls from the jar. */
   function spill(n) { const o = pots[0].position; let k = 0; for (const s of drops) if (s.userData.t >= 1 && k < n) { const a = k * 2.4; s.userData = { t: -k * 0.012, x: o.x + Math.cos(a) * 0.1, y: o.y + 0.5, z: o.z + Math.sin(a) * 0.1, vx: Math.cos(a) * (0.5 + k % 3 * 0.25), vy: 0.9 + k % 4 * 0.25, vz: Math.sin(a) * (0.5 + k % 3 * 0.25) }; k++; } }
-  let bent = 0, stir = 0;   // stir: he is stepping sideways
+  let bent = 0;
   /* Everything that moves in the quest of the water carrier, after the persons. */
   function bearing(dt) {
     yard.visible = bears(); for (const p of mates) p.g.visible = yard.visible; for (const s of drops) { const u = s.userData; u.t += dt; s.visible = yard.visible && u.t > 0 && u.t < 0.9; if (s.visible) { s.position.set(u.x + u.vx * u.t, Math.max(0.05, u.y + u.vy * u.t - 4.9 * u.t * u.t), u.z + u.vz * u.t); s.material.opacity = 0.9 * (1 - u.t / 0.9); } }
@@ -385,7 +379,7 @@ const Temple3D = (function () {
     if (L && !paused() && !L.done) { const n = L.word && L.word.n; stepLesson(L, dt); if (L.word && L.word.n !== n) { if (fault()) { resumed = false; doors = 0; Sound.error(); if (bears()) spill(22); } else if (L.word.k === 'held') Sound.quest('give'); else if (L.word.k === 'more' && at === 'encaisser') Sound.quest('open'); else if (L.word.k === 'hard') { Sound.quest('water'); spill(16); } } if (L.done && bears()) finish(); if (at === 'service') { const b = L.show; if (b !== beat) { beat = b; if (b >= 0) Sound.select(); } } }
     if (sig() !== shown) render(); house.visible = reads(); for (const id in stones) stones[id].g.visible = id !== FRONT[at];
     if (at === 'service' && L && !L.done) doors = (L.show >= 0 ? L.show >= 3 : L.at >= 4) ? 1 : 0; doorAt += (doors - doorAt) * Math.min(1, dt * 3); parts.g.rotation.y = doorAt * 1.9; parts.d.rotation.y = -doorAt * 1.9; flame.intensity = doorAt * (1.5 + Math.sin(t * 9) * 0.12);
-    stir += ((L && hung() && !paused() ? Math.min(1, Math.abs(L.to - L.x) * 12) : 0) - stir) * Math.min(1, dt * 7); const face = at ? SPOT[at].c : null; const road = at === 'marcher' && L && phase !== 'intro' && LESSONS.marcher; stepPerson(her, dt, bears() ? [her.g.position.x + 0.2, 9] : at ? [face[0], face[2]] : [0, 1], road ? Object.assign(along(), { soft: true, pace: paused() || !L.on ? 0 : 0.6 + 1.4 * LESSONS.marcher.grounds[L.g || 'dalle'].pace }) : hung() && L && !her.path.length ? { x: SPOT[at].stand[0] + L.x * amp(), y: 0, z: SPOT[at].stand[1], yaw: 0, soft: true, pace: stir > 0.25 ? 2.4 : 0 } : null); stepPerson(priest, dt, [her.g.position.x, her.g.position.z]);
+    const face = at ? SPOT[at].c : null; const road = at === 'marcher' && L && phase !== 'intro' && LESSONS.marcher; stepPerson(her, dt, bears() ? [her.g.position.x + 0.2, 9] : at ? [face[0], face[2]] : [0, 1], road ? Object.assign(along(), { soft: true, pace: paused() || !L.on ? 0 : 0.6 + 1.4 * LESSONS.marcher.grounds[L.g || 'dalle'].pace }) : hung() && L && !her.path.length ? { x: SPOT[at].stand[0] + L.x * amp(), y: 0, z: SPOT[at].stand[1], yaw: 0, soft: true, side: true } : null); stepPerson(priest, dt, [her.g.position.x, her.g.position.z]);
     for (const r of rings) { const k = r.userData.t += dt; r.scale.setScalar(0.3 + Math.max(0, k) * 1.1); r.material.opacity = k > 0 && k < 1.2 ? 0.7 * (1 - k / 1.2) : 0; } water.position.y = -0.06 + Math.sin(t * 1.3) * 0.008;
     for (const s of smoke) { const u = s.userData; u.t += dt; s.visible = u.t > 0 && u.t < 3; if (!s.visible) continue; s.position.set(u.x + Math.sin(u.a + u.t * 1.6) * 0.14 * u.t, u.y + u.t * 0.6, u.z + Math.cos(u.a + u.t) * 0.08 * u.t); s.scale.setScalar(0.18 + u.t * 0.26); s.material.opacity = 0.5 * Math.min(1, u.t * 4) * (1 - u.t / 3); }
     bearing(dt); shine(dt); frame(dt); pin(); gauges(); renderer.render(S, cam);
