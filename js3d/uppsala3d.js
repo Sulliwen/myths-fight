@@ -1,7 +1,7 @@
 /* =====================================================================
  * Myths Fight 3D — uppsala3d.js
  * Uppsala, the school of Asgard (docs/20 « Le marteau de Thor », « Le loup de Týr »): a place of its own, outside of any match, where a volva teaches a young Raider to keep the oath he has sworn.
- * Two quests are taught there, one at a time (QUEST): against Thor, the lessons of this file ; against Tyr, those of js3d/gleipnir3d.js (W).
+ * Three quests are taught there, one at a time (QUEST): against Thor, the lessons of this file ; against Tyr, those of js3d/gleipnir3d.js (W) ; against Odin, those of js3d/raven3d.js (R), runestone3d.js (P) and hall3d.js (H), each in a scene of its own.
  * Same shape as js3d/temple3d.js: one touches a place, the Raider walks there, the lesson is played on the things themselves, then a sheet tells what it brings, with the note of the mythologist.
  * Rules of the lessons: js/lessons-asgard.js ; numbers: LESSONS ; what they bring: FEATS.marteau (js/data.js). Models: assets/models/sources/decor/uppsala.py.
  * Drawn by the renderer of the game on its own canvas, under the menu, which is transparent on this page (assets/ui/menus/temple.css, uppsala.css).
@@ -13,6 +13,7 @@ const Uppsala3D = (function () {
   const ABOUT = {
     uppsala: { gold: () => FEATS.marteau.gold, face: () => tr('Face à Thor'), defy: () => tr('Défier Thor'), title: () => tr('La corne est levée'), hello: () => tr('Hier soir, ce jeune Raider a levé la corne et juré, devant toute la halle, de ne pas lâcher le marteau de Thor. Belle promesse. Voyons s\'il sait la tenir. Touchez le marais.'), done: () => tr('Il a tout appris, et il a toujours sa langue. Donnez-lui la corne, et allez voir Thor.') },
     gleipnir: { gold: () => FEATS.liens.gold, face: () => tr('Face à Týr'), defy: () => tr('Défier Týr'), title: () => tr('Un second serment'), hello: () => tr('On l\'a tant félicité pour le marteau qu\'il a repris la corne. Cette fois, il a juré de lier Fenrir. Personne ne lui demandait rien. Touchez la halle, et sans bruit : ils dorment encore.'), done: () => tr('Il marche sans bruit, et sa main ne tremble plus. Qu\'il en profite : il l\'a encore. Allez voir Týr.') },
+    hote: { gold: () => FEATS.joute.gold, face: () => tr('Face à Odin'), defy: () => tr('Défier Odin'), who: () => tr('Gestumblindi, caché'), img: 'assets/ui/hote/gestumblindi.webp', title: () => tr('L\'hôte aveugle'), hello: () => tr('Par ici. Non, ne regardez pas la pierre ! Je suis derrière. Odin porte mes habits, et un roi me cherche à cause de lui. Touchez la pierre, l\'air de rien.'), done: () => tr('Vous savez tout ce que je sais. Allez voir Odin. Et demandez-lui mes habits.') },
   }, about = () => ABOUT[QUEST];
   const ids = () => QUESTS[QUEST].pieces.map((p) => p.id), piece = (id) => QUESTS[QUEST].pieces.find((p) => p.id === id), learnt = (id) => MFQuests.got(QUEST, piece(id));
   const nextOne = () => ids().find((id) => !learnt(id)) || '', open = (id) => learnt(id) || id === nextOne();
@@ -27,7 +28,7 @@ const Uppsala3D = (function () {
   };
   /* What the volva answers to what just happened. */
   function answer(L) {
-    if (W.has(at)) return W.answer(L);
+    if (M()) return M().answer(L);
     const w = L.word, K = LESSONS[at];
     if (at === 'marais') return !w ? tr('Touchez une mare du bout du bâton.') : w.k === 'grease' ? tr('Elle se referme : c\'est du gras, des plantes qui pourrissent. Cherchez ailleurs.') : w.k === 'plates' ? tr('Elle se brise en plaques : il y a du fer dessous. Roulez la tourbe avec le doigt.')
       : w.k === 'open' ? tr('Prenez les morceaux couleur de rouille.') : w.k === 'stone' ? tr('Une pierre grise, rien de plus. Il la repose.') : w.k === 'ore' ? tr('Voilà du fer. Il en reste un.') : K.want - L.good === 1 ? tr('Bien. Encore une mare.') : fill(tr('Bien. Encore {0} mares.'), K.want - L.good);
@@ -64,18 +65,18 @@ const Uppsala3D = (function () {
 
   /* --- State --- */
   let at = '', phase = '', L = null, resumed = true, pageEl = null, was = false, shown = '';   // at: the lesson one is in, '' in the court ; phase: intro, play, sheet
-  function go(id) { if (!open(id)) return false; at = id; phase = 'intro'; L = null; const s = SPOT[id]; if (s.inside) enter(s.stand); else walk(her, s.stand); walk(volva, s.seer); aim(id); return true; }
+  function go(id) { if (!open(id) || [R, P, H].some((m) => m.has(id) && !m.ready())) return false; at = id; phase = 'intro'; L = null; const s = SPOT[id]; if (s.own) view = null; else if (s.inside) enter(s.stand); else walk(her, s.stand); walk(volva, s.seer); aim(id); return true; }
   /* Inside the hall: another set, away from the court (js3d/gleipnir3d.js). The picture cuts, nobody walks there. */
   const within = () => goal === 'chat'; function enter(to) { her.path = []; her.g.position.set(to[0], 0, to[1]); her.g.rotation.y = Math.PI / 2; view = null; }
-  function court() { if (within()) { enter(SPOT.chat.door); her.g.rotation.y = 0; } at = phase = ''; L = null; resumed = true; walk(her, HOME); walk(volva, DESK); aim('cour'); drop(); }
+  function court() { if (alone()) { view = null; if (alone().leave) alone().leave(); } if (within()) { enter(SPOT.chat.door); her.g.rotation.y = 0; } at = phase = ''; L = null; resumed = true; walk(her, HOME); walk(volva, DESK); aim('cour'); drop(); }
   function begin() { L = startLesson(at, Math.random); phase = 'play'; resumed = true; for (const p of pools) p.t = p.k = 0; heave = 9; swing = 9; }
-  function finish() { phase = 'sheet'; drop(); Sound.quest(MFQuests.learn(QUEST, at) ? 'won' : 'open'); if (!within()) walk(her, SPOT[at].stand); }
+  function finish() { phase = 'sheet'; drop(); Sound.quest(MFQuests.learn(QUEST, at) ? 'won' : 'open'); if (!within() && !alone()) walk(her, SPOT[at].stand); }
   /* Alpha: the link « Terminer l'épreuve » (QuickQuests, js/quests.js). */
   function quick() { if (!ALPHA.quickQuests || phase !== 'intro' && phase !== 'play') return; if (!L) begin(); resumed = true; endLesson(L); finish(); }
   /* A gesture of the player inside a lesson. */
   function play(what, id) {
     if (phase !== 'play' || !resumed || !L || L.done) return; const from = L.at, n = L.word && L.word.n, done = actLesson(L, what, id); if (!done) return;
-    if (W.has(at)) { W.heard(L, what, done); if (L.done) finish(); return; }
+    if (M()) { M().heard(L, what, done); if (L.done) finish(); return; }
     if (what === 'poke') { const p = pools[+id]; p.t = 0; p.k = L.pools[+id].iron ? 1 : 2; rod = { i: +id, t: 0 }; walk(her, [POOLS[+id][0] - 1.05, PATH]); Sound.quest('water'); }
     if (done === 'open') Sound.quest('plant'); if (what === 'lump') { if (done === 'wrong') { nudge = { i: +id, t: 0 }; Sound.select(); } else { Sound.quest('give'); if (from !== L.at) { gone = { i: from, t: 0 }; } } }
     if (what === 'pump') { heave = 0; side = id; Sound.quest('souffle'); if (hot()) spark(EMBER, 5, 0.5); }
@@ -92,7 +93,7 @@ const Uppsala3D = (function () {
   function spots() {
     if (!at) return ids().map((id, i) => { const ok = learnt(id), can = open(id), why = can ? '' : fill(tr('Après « {0} »'), NAME[ids()[i - 1]]());
       return btn('go:' + id, `<i>${svg(ICON[ok ? 'done' : can ? id : 'lock'])}</i><b>${esc(NAME[id]())}</b>${why ? `<small>${esc(why)}</small>` : ''}`, 'mtp-place' + (ok ? ' is-done' : can ? ' is-next' : ''), ` data-spot="${id}"${can ? '' : ' disabled'}`); }).join('');
-    if (phase !== 'play' || !resumed) return ''; if (W.has(at)) return W.spots(L);
+    if (phase !== 'play' || !resumed) return ''; if (M()) return M().spots(L);
     if (at === 'marais') return L.at < 0 ? L.pools.map((p, i) => (p.seen || p.done ? '' : touch('poke:' + i, fill(tr('Mare {0}'), i + 1), 'is-pool'))).join('') : L.roll < 1 ? `<div class="mtu-hint" data-spot="roll">${svg(ICON.rouler)}</div>` : L.lumps.map((q, i) => (q.gone ? '' : touch('lump:' + i, fill(tr('Morceau {0}'), i + 1), 'is-lump'))).join('');
     if (at === 'soufflet') return touch('pump:g', tr('Soufflet de la main gauche'), 'is-bag') + touch('pump:d', tr('Soufflet de la main droite'), 'is-bag') + (L.bite ? `<button type="button" data-tap="swat" data-spot="swat" class="mtu-fly" title="${esc(tr('Chasser la mouche'))}" aria-label="${esc(tr('Chasser la mouche'))}"></button>` : '');
     if (at === 'enclume') return L.fire ? touch('take', tr('Sortir le fer'), 'is-fire') : touch('hit', tr('Frapper'), 'is-iron') + touch('fire', tr('Remettre au feu'), 'is-fire');
@@ -100,10 +101,10 @@ const Uppsala3D = (function () {
   }
   /* How the horse is led: by the mouse, the keys or a finger. */
   const WAY = { mouse: line('M12 2.500c-3.300 0-5.500 2.300-5.500 5.500v8c0 3.200 2.200 5.500 5.500 5.500s5.500-2.300 5.500-5.500V8c0-3.200-2.200-5.500-5.500-5.500zM12 6v4', 2), keys: line('M9 3h6v6H9zM2 12h6v6H2zM9 12h6v6H9zM16 12h6v6h-6z', 2), finger: line('M8 12V5a2 2 0 0 1 4 0v6l5 1c2 .5 3 2 2.500 4l-1 5H10l-4.500-6c-1-1.500 1-3 2.500-1.500zM3 5h2M15 5h3', 2) };
-  const fine = () => window.matchMedia('(hover: hover) and (pointer: fine)').matches, ways = () => `<ul class="mtu-ways">${(fine() ? [['mouse', tr('Le cheval suit la souris. Plus loin devant, plus vite. Un clic pour frapper.')], ['keys', tr('Flèches ou ZQSD : tourner, accélérer, ralentir. Espace pour frapper.')]] : [['finger', tr('Glissez un doigt : de côté pour tourner, en avant pour accélérer. Touchez pour frapper.')]]).map(([i, t]) => `<li>${svg(WAY[i])}<span>${esc(t)}</span></li>`).join('')}</ul>`;
+  const fine = () => window.matchMedia('(hover: hover) and (pointer: fine)').matches, ways = (own) => `<ul class="mtu-ways">${(own ? own.filter(([i]) => (i === 'finger') !== fine()) : fine() ? [['mouse', tr('Le cheval suit la souris. Plus loin devant, plus vite. Un clic pour frapper.')], ['keys', tr('Flèches ou ZQSD : tourner, accélérer, ralentir. Espace pour frapper.')]] : [['finger', tr('Glissez un doigt : de côté pour tourner, en avant pour accélérer. Touchez pour frapper.')]]).map(([i, t]) => `<li>${svg(WAY[i])}<span>${esc(t)}</span></li>`).join('')}</ul>`;
   const pips = (n, all) => `<div class="mtp-pips" role="img" aria-label="${esc(fill(tr('{0} sur {1}'), n, all))}">${Array.from({ length: all }, (_, i) => `<i${i < n ? ' class="is-on"' : ''}></i>`).join('')}</div>`;
   function board() {   // what the lesson puts under the words of the volva
-    const K = LESSONS[at]; if (W.has(at)) return W.board(L);
+    const K = LESSONS[at]; if (M()) return M().board(L);
     if (at === 'marais') return pips(L.good, K.want);
     if (at === 'soufflet') return `<ul class="mtp-gauges"><li><span>${esc(tr('Le feu'))}</span><div class="mtp-bar mtu-heat"><b></b><i style="left:${K.hot * 100}%"></i></div></li><li><span>${esc(tr('Temps tenu'))}</span><div class="mtp-bar is-count"><b></b></div></li></ul><div class="mtp-tools is-two">${tap('pump:g', 'poing', tr('Main gauche'))}${tap('pump:d', 'poing', tr('Main droite'))}</div>`;
     if (at === 'enclume') return `<ul class="mtu-hues"><li style="--c:${hue(0.4)}">${esc(tr('Trop froid'))}</li><li style="--c:${hue((K.right[0] + K.right[1]) / 2)}">${esc(tr('Bon à battre'))}</li><li style="--c:${hue(0.93)}">${esc(tr('Trop chaud'))}</li></ul><ul class="mtp-gauges"><li><span>${esc(tr('La ceinture'))}</span><div class="mtp-bar is-count"><b></b></div></li></ul><div class="mtp-tools is-two">${L.fire ? tap('take', 'pinces', tr('Sortir le fer')) : tap('fire', 'feu', tr('Au feu'))}${tap('hit', 'frapper', tr('Frapper'))}</div>`;
@@ -111,15 +112,15 @@ const Uppsala3D = (function () {
   }
   function trialButton() { const l = trialsOf('asgard'), i = l.findIndex((D) => D.id === QUESTS[QUEST].trial); return MFCollection.trialOpen('asgard', i) ? `<button type="button" class="mfm-play" data-act="trial" data-id="asgard.${i}">${esc(about().defy())}</button>` : ''; }
   function panel() {
-    const n = MFQuests.count(QUEST), all = ids().length, head = (title) => `<header><img src="assets/ui/menus/volva.jpg" alt="" draggable="false"><div><small>${esc(tr('La völva'))}</small><h2>${esc(title)}</h2></div></header>`, say = (t) => `<p aria-live="polite">${esc(t)}</p>`;
+    const n = MFQuests.count(QUEST), all = ids().length, head = (title) => `<header><img src="${about().img || 'assets/ui/menus/volva.jpg'}" alt="" draggable="false"><div><small>${esc(about().who ? about().who() : tr('La völva'))}</small><h2>${esc(title)}</h2></div></header>`, say = (t) => `<p aria-live="polite">${esc(t)}</p>`;
     if (!at) return head(n ? fill(tr('{0} leçons sur {1}'), n, all) : about().title()) + say(n === 0 ? about().hello() : n < all ? fill(tr('Il tient encore debout, c\'est un bon début. Prochaine leçon : « {0} ».'), NAME[nextOne()]()) : about().done()) + (n === all ? trialButton() : '');
-    if (phase === 'intro') return head(NAME[at]()) + say(INTRO[at]()) + (at === 'pre' ? ways() : '') + main('begin', tr('Commencer'));
+    if (phase === 'intro') return head(NAME[at]()) + say(INTRO[at]()) + (at === 'pre' ? ways() : M() && M().WAYS ? ways(M().WAYS()) : '') + main('begin', tr('Commencer'));
     if (phase === 'sheet') return head(tr('Leçon apprise')) + `<div class="mtp-sheet"><h3>${esc(about().face())}</h3><p>${esc(BRINGS[at]() + ' ' + fill(tr('Et {0} or de plus au départ.'), about().gold()))}</p>${Archives.sheet('asgard', at, SHEET[at]())}</div>` + main('court', tr('Retour à Uppsala'));
     if (!resumed) return head(NAME[at]()) + say(fault()) + main('again', tr('Recommencer'));
     return head(NAME[at]()) + say(answer(L)) + board();
   }
   /* What the page shows depends on this only: it is written again when it changes, never under the finger of the player. */
-  const sig = () => [at, phase, resumed, MFI18N.getLang(), MFQuests.count(QUEST), L ? W.has(at) ? W.sig(L) : at === 'marais' ? [L.at, L.good, L.roll >= 1, L.pools.map((p) => +p.seen).join(''), L.lumps.map((q) => +q.gone).join('')].join() : at === 'soufflet' ? !!L.bite : at === 'enclume' ? L.fire : L.r + (at === 'pre' && L.on ? 'on' : '') : ''].join('|');
+  const sig = () => [at, phase, resumed, MFI18N.getLang(), MFQuests.count(QUEST), L ? M() ? M().sig(L) : at === 'marais' ? [L.at, L.good, L.roll >= 1, L.pools.map((p) => +p.seen).join(''), L.lumps.map((q) => +q.gone).join('')].join() : at === 'soufflet' ? !!L.bite : at === 'enclume' ? L.fire : L.r + (at === 'pre' && L.on ? 'on' : '') : ''].join('|');
   function render() {
     if (!pageEl) return; shown = sig(); const f = document.activeElement, id = f && pageEl.contains(f) ? f.dataset.id || f.dataset.tap : '', where = at + phase + resumed;
     pageEl.querySelector('.mtp-panel').innerHTML = panel() + QuickQuests.lesson(phase, L); pageEl.querySelector('.mtp-spots').innerHTML = spots(); pageEl.dataset.at = at || 'cour'; pageEl.dataset.phase = phase;
@@ -137,15 +138,15 @@ const Uppsala3D = (function () {
   function back() { Sound.select(); if (at) { court(); render(); } else MFUI.mode = 'journal'; }
 
   /* --- Gestures: things are pressed ; the turf is rolled and the rope is leaned by sliding, anywhere on the page --- */
-  const here = () => typeof MFUI !== 'undefined' && MFUI.mode === 'uppsala' && phase === 'play' && resumed && L && !L.done, rolling = () => here() && at === 'marais' && L.at >= 0 && L.roll < 1, led = () => here() && at === 'pre', given = () => here() && at === 'gage';
+  const here = () => typeof MFUI !== 'undefined' && MFUI.mode === 'uppsala' && phase === 'play' && resumed && L && !L.done, rolling = () => here() && at === 'marais' && L.at >= 0 && L.roll < 1, led = () => here() && (at === 'pre' || at === 'corbeau' && !L.ask && !L.told), given = () => here() && at === 'gage', carving = () => here() && at === 'pierre' && L.part !== 'read', riddling = () => here() && at === 'enigmes' && H.slides();   // the picture is wider than the screen: it slides under the finger
   let hand = null, key = 0, held = null, calm = 0;   // hand: the finger or the mouse that slides ; held: a finger that was down when the page changed ; calm: until when clicks are not heard
   function drop() { hand = null; key = 0; keys = {}; rested = 0; }
   /* The reins, read at every image: by the keys as long as one is held or was the last thing used, by the mouse when it moves, by the finger that slides.
    * keys: those held ; by: who leads ; typed: s since a key was last held ; moved: how far the mouse has gone since ; rested: s since the horse was brought back to the start ; far: how far along he was. */
   const REIN = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd' }, SLIDE = [64, 90]; let keys = {}, by = 'mouse', typed = 9, moved = 0, rested = 0, far = 0, mx = 0, my = 0;
-  const spot = (x, y, z) => { box.set(x, y, z).project(cam); return [(box.x + 1) / 2 * window.innerWidth, (1 - box.y) / 2 * window.innerHeight]; }, set = () => rested > 0.45 && Rider3D.mounted();
+  const spot = (x, y, z) => { box.set(x, y, z).project(cam); return [(box.x + 1) / 2 * window.innerWidth, (1 - box.y) / 2 * window.innerHeight]; }, seated = () => at !== 'pre' || Rider3D.mounted(), set = () => rested > 0.45 && seated();
   /* From the horse up to the top of the picture: the farther ahead the mouse, the faster ; on him or behind him, he stops. Across: the place of the meadow under it. */
-  function pointed() { const [, y] = spot(LANE.x + L.R.y * Rider3D.WIDE, 0.5, along()), p = (y - my) / Math.max(80, (y - room().y) * 0.6), ahead = 1 + 2.6 * Math.max(0, Math.min(1, p)), z = along() - ahead, a = spot(LANE.x, 0, z)[0]; return Math.max(-1, Math.min(1, (mx - a) / Math.max(40, spot(LANE.x + Rider3D.WIDE, 0, z)[0] - a))).toFixed(3) + ':' + (p < 0.06 ? 0 : Math.min(1, p)).toFixed(3); }
+  function pointed() { if (at === 'corbeau') return R.pointed(L, spot, mx, my, window.innerHeight); const [, y] = spot(LANE.x + L.R.y * Rider3D.WIDE, 0.5, along()), p = (y - my) / Math.max(80, (y - room().y) * 0.6), ahead = 1 + 2.6 * Math.max(0, Math.min(1, p)), z = along() - ahead, a = spot(LANE.x, 0, z)[0]; return Math.max(-1, Math.min(1, (mx - a) / Math.max(40, spot(LANE.x + Rider3D.WIDE, 0, z)[0] - a))).toFixed(3) + ':' + (p < 0.06 ? 0 : Math.min(1, p)).toFixed(3); }
   function reins(dt) {
     if (L.x < far) drop(); far = L.x; rested += dt; const turn = (keys.r ? 1 : 0) - (keys.l ? 1 : 0), gas = (keys.u ? 1 : 0) - (keys.d ? 1 : 0), typing = keys.l || keys.r || keys.u || keys.d; typed = typing ? 0 : typed + dt; if (typing) { by = 'keys'; moved = 0; } if (!set() || !L.on && !(typing && (turn || gas > 0)) && !(hand && by === 'finger')) return;
     if (by === 'mouse') { play('lead', pointed()); return; } if (by === 'keys' || !hand) { play('rein', turn + ':' + gas); return; }
@@ -155,20 +156,22 @@ const Uppsala3D = (function () {
   const px = (x, y, z) => { box.set(x, y, z).project(cam); return (box.x + 1) / 2 * window.innerWidth; };
   window.addEventListener('click', (e) => { if (e.timeStamp < calm && e.detail) { e.stopImmediatePropagation(); e.preventDefault(); return; } const b = here() && !e.detail && e.target.closest && e.target.closest('.mtu [data-tap]'); if (b) { const [w, i] = b.dataset.tap.split(':'); play(w, i); } }, true);   // no detail: the button was pressed from the keyboard
   window.addEventListener('pointerdown', (e) => {
-    if (e.button > 0 || !e.target.closest || !here()) return; const b = e.target.closest('.mtu [data-tap]'); if (b) { const [w, i] = b.dataset.tap.split(':'); held = e.pointerId; b.classList.add('is-hit'); setTimeout(() => b.classList.remove('is-hit'), 140); play(w, i); return; }
+    if (e.button > 0 || !e.target.closest || !here()) return; const b = e.target.closest('.mtu [data-tap]'); if (b && !(riddling() && b.dataset.spot)) { const [w, i] = b.dataset.tap.split(':'); held = e.pointerId; b.classList.add('is-hit'); setTimeout(() => b.classList.remove('is-hit'), 140); play(w, i); return; }
+    if (riddling() && !e.target.closest('.mfm-head, .mtp-panel')) { if (!hand) { held = e.pointerId; hand = { id: e.pointerId, x0: e.clientX, x: e.clientX }; } return; }
+    if (carving()) { if (!hand) { held = e.pointerId; hand = { id: e.pointerId }; play('pen', P.pen(cam, e.clientX, e.clientY)); } return; }
     if (hand && led() && e.pointerId !== hand.id) { held = e.pointerId; play('hit'); return; }   // a second finger strikes
     if (hand || e.target.closest('.mfm-head, [data-act]')) return;
     if (rolling()) { const [x] = POOLS[L.at]; held = e.pointerId; hand = { id: e.pointerId, from: e.clientX, to: L.roll, half: Math.max(60, px(x + TURF / 2, 0, PATH) - px(x - TURF / 2, 0, PATH)) }; return; }
     if (given()) { held = e.pointerId; if (e.pointerType !== 'mouse') hand = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; }
-    if (!led() || !Rider3D.mounted()) return; held = e.pointerId; if (e.pointerType === 'mouse') { mx = e.clientX; my = e.clientY; if (L.on) play('hit'); else if (set()) { by = 'mouse'; play('lead', pointed()); } return; }
+    if (!led() || !seated()) return; held = e.pointerId; if (e.pointerType === 'mouse') { mx = e.clientX; my = e.clientY; if (L.on) play('hit'); else if (set()) { by = 'mouse'; play('lead', pointed()); } return; }
     by = 'finger'; hand = { id: e.pointerId, at: e.timeStamp, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, px: e.clientX, py: e.clientY, go: L.on }; if (!L.on && set()) play('rein', '0:0');
   });
   /* The hand in the jaws follows the mouse, no button held, or the finger that slides ; it feels every move, in any direction, while the dog growls. */
   let mouse = null; function offer(e, from) { const dx = e.clientX - from.x, dy = e.clientY - from.y, all = Math.max(240, Math.min(620, window.innerWidth * 0.45)); from.x = e.clientX; from.y = e.clientY; play('hand', (L.H.mood === 'growl' ? Math.hypot(dx, dy) : dx) / all); }
-  window.addEventListener('pointermove', (e) => { if (led() && e.pointerType === 'mouse') { if (typed > 1.2 && (moved += Math.hypot(e.clientX - mx, e.clientY - my)) > 14) by = 'mouse'; mx = e.clientX; my = e.clientY; return; } if (led()) { if (hand && hand.id === e.pointerId) { hand.x = e.clientX; hand.y = e.clientY; } return; } if (given()) { if (e.pointerType === 'mouse') { if (mouse) offer(e, mouse); else mouse = { x: e.clientX, y: e.clientY }; } else if (hand && hand.id === e.pointerId) offer(e, hand); return; } mouse = null; if (!hand || hand.id !== e.pointerId) return; let x = hand.to + (e.clientX - hand.from) / hand.half; if (rolling()) play('roll', x); });
-  for (const n of ['pointerup', 'pointercancel']) window.addEventListener(n, (e) => { if (held === e.pointerId) { held = null; calm = e.timeStamp + 350; } if (hand && hand.id === e.pointerId) { if (led() && hand.go && e.type === 'pointerup' && e.timeStamp - hand.at < 260 && Math.hypot(e.clientX - hand.px, e.clientY - hand.py) < 12) play('hit'); hand = null; } });
+  window.addEventListener('pointermove', (e) => { if (riddling()) { if (hand && hand.id === e.pointerId) { H.slide(e.clientX - hand.x); hand.x = e.clientX; hand.far = Math.max(hand.far || 0, Math.abs(e.clientX - hand.x0)); } return; } if (carving()) { if (hand && hand.id === e.pointerId && hand.x === undefined) play('pen', P.pen(cam, e.clientX, e.clientY)); return; } if (led() && e.pointerType === 'mouse') { if (typed > 1.2 && (moved += Math.hypot(e.clientX - mx, e.clientY - my)) > 14) by = 'mouse'; mx = e.clientX; my = e.clientY; return; } if (led()) { if (hand && hand.id === e.pointerId) { hand.x = e.clientX; hand.y = e.clientY; } return; } if (given()) { if (e.pointerType === 'mouse') { if (mouse) offer(e, mouse); else mouse = { x: e.clientX, y: e.clientY }; } else if (hand && hand.id === e.pointerId) offer(e, hand); return; } mouse = null; if (!hand || hand.id !== e.pointerId) return; let x = hand.to + (e.clientX - hand.from) / hand.half; if (rolling()) play('roll', x); });
+  for (const n of ['pointerup', 'pointercancel']) window.addEventListener(n, (e) => { if (held === e.pointerId) { held = null; calm = e.timeStamp + 350; } if (hand && hand.id === e.pointerId) { if (led() && hand.go && e.type === 'pointerup' && e.timeStamp - hand.at < 260 && Math.hypot(e.clientX - hand.px, e.clientY - hand.py) < 12) play('hit'); const tapped = riddling() && e.type === 'pointerup' && (hand.far || 0) < 10 && document.elementFromPoint(e.clientX, e.clientY), b = tapped && tapped.closest('.mtu [data-spot]'); hand = null; if (at === 'pierre') play('lift'); if (b) play(...b.dataset.tap.split(':')); } });
   window.addEventListener('blur', drop); window.addEventListener('contextmenu', (e) => { if (hand || here()) e.preventDefault(); });
-  window.addEventListener('keydown', (e) => { if (led() && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === ' ' || REIN[e.code])) { if (!e.repeat) { if (REIN[e.code]) keys[REIN[e.code]] = true; else if (L.on) play('hit'); else if (set()) { by = 'keys'; play('rein', '0:0'); } } e.preventDefault(); return; } const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!d || !here()) return; if (at === 'soufflet') { if (!e.repeat) play('pump', d < 0 ? 'g' : 'd'); } else if (rolling() || given()) key = d; else return; e.preventDefault(); });
+  window.addEventListener('keydown', (e) => { if (led() && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === ' ' || REIN[e.code])) { if (!e.repeat) { if (REIN[e.code]) keys[REIN[e.code]] = true; else if (L.on) play('hit'); else if (set()) { by = 'keys'; play('rein', '0:0'); } } e.preventDefault(); return; } if (e.key === ' ' && carving() && !e.ctrlKey && !e.metaKey && !e.altKey) { play('strike'); e.preventDefault(); return; } const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!d || !here()) return; if (at === 'soufflet') { if (!e.repeat) play('pump', d < 0 ? 'g' : 'd'); } else if (rolling() || given()) key = d; else return; e.preventDefault(); });
   window.addEventListener('keyup', (e) => { if (REIN[e.code]) keys[REIN[e.code]] = false; if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') key = 0; });
 
   /* --- The place. A person is 1.1 high --- */
@@ -186,6 +189,8 @@ const Uppsala3D = (function () {
   /* Lumps of the pit, from the middle of the strip of turf. */
   /* The lessons against Tyr. */
   const W = GleipnirLessons({ esc: esc, fill: fill, line: line, svg: svg, V3: V3, cl: cl, touch: touch, tap: tap, pips: pips, at: () => at, walk: walk, spark: (...a) => spark(...a), between: (...a) => between(...a), grip: (...a) => grip(...a), person: (...a) => person(...a), play2: (...a) => play2(...a) });
+  const R = RavenLesson({ esc: esc, fill: fill, line: line, V3: V3, cl: cl, tap: tap, pips: pips, ways: ways, L: () => L }), P = StoneLesson(Object.assign({ L: () => L }, { esc: esc, fill: fill, line: line, V3: V3, cl: cl, tap: tap, pips: pips, ways: ways }), R), H = HallLesson({ esc: esc, fill: fill, line: line, V3: V3, cl: cl, tap: tap, pips: pips, ways: ways, L: () => L, at: () => at }), M = () => [W, R, P, H].find((m) => m.has(at)) || null, alone = () => [R, P, H].find((m) => m.has(goal)) || null;   // alone: the page shows the plain, not the court
+  for (const m of [R, P, H]) for (const k of ['NAME', 'INTRO', 'BRINGS', 'SHEET', 'FAULT', 'ICON', 'SPOT']) Object.assign({ NAME, INTRO, BRINGS, SHEET, FAULT, ICON, SPOT }[k], m[k]);
   Object.assign(NAME, W.NAME); Object.assign(INTRO, W.INTRO); Object.assign(BRINGS, W.BRINGS); Object.assign(SHEET, W.SHEET); Object.assign(FAULT, W.FAULT); Object.assign(ICON, W.ICON); Object.assign(SPOT, W.SPOT);
   const LUMP = [[-0.46, -0.12], [-0.2, 0.17], [0.03, -0.17], [0.27, 0.13], [0.48, -0.1]], pit = (i) => [POOLS[L.at][0] + LUMP[i][0], 0.09, PATH + LUMP[i][1]];
   let out = [], S = null, cam = null, ready = false, asked = false, free = null, view = null, goal = 'cour', t = 0, her = null, volva = null, pools = [], turf = null, lumps = [], bags = {}, iron = null, sledge = null, stick = null, fly = null, bits = [], glow = null, flames = [];
@@ -196,7 +201,7 @@ const Uppsala3D = (function () {
   const hue = (h) => { let i = 1; while (i < HUES.length - 1 && h > HUES[i][0]) i++; const [a, A] = HUES[i - 1], [b, B] = HUES[i]; return '#' + c1.set(A).lerp(c2.set(B), cl((h - a) / (b - a))).getHexString(); };
   const canvas = (n, f) => { const c = document.createElement('canvas'); c.width = c.height = n; f(c.getContext('2d'), n); const q = new THREE.CanvasTexture(c); q.anisotropy = 4; return q; };
   let sun = null;
-  function build(up, decor, man, nag, hound, seer) {
+  function build(up, decor, man, nag, hound, seer, birds) {
     const land = UppsalaLand.build(up, decor), put = land.put; out = land.out; S = land.S; sun = land.sun; pools = land.pools; cam = new THREE.PerspectiveCamera(FOV, 1, 0.3, 240);
     turf = { g: new THREE.Group() }; turf.strip = Temple3D.take(up, 'bande'); turf.roll = Temple3D.take(up, 'rouleau'); turf.pit = new THREE.Mesh(new THREE.PlaneGeometry(TURF, 0.8), new THREE.MeshLambertMaterial({ color: '#2a1c12' })); turf.pit.rotation.x = -Math.PI / 2; turf.pit.position.y = 0.022; turf.pit.receiveShadow = true; turf.roll.scale.z = 0.8; turf.g.add(turf.strip, turf.roll, turf.pit); S.add(turf.g);
     lumps = LUMP.map((_, i) => { const g = new THREE.Group(); for (const n of [i % 2 ? 'fer1' : 'fer2', i % 2 ? 'caillou1' : 'caillou2']) g.add(Temple3D.take(up, n)); g.rotation.y = i * 1.3; S.add(g); return g; });
@@ -207,7 +212,7 @@ const Uppsala3D = (function () {
     for (let i = 0; i < 44; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: '#ffc35a', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); s.visible = false; s.userData = { t: 9, d: 1 }; S.add(s); bits.push(s); }
     flames = [0, 1, 2, 3, 4, 5, 6].map((i) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: ['#ff6a1c', '#ffb03c', '#ff8428'][i % 3], transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); S.add(s); return s; }); glow = new THREE.PointLight('#ff9a48', 0.6, 5, 1.7); glow.position.set(EMBER[0], EMBER[1] + 0.5, EMBER[2] + 0.2); S.add(glow); const lamp = new THREE.PointLight('#ffd9a8', 0.55, 6.5, 1.2); lamp.position.set(...inForge(0.2, 1.35, 1.1)); S.add(lamp);   // under the roof, so that the hands are seen
     her = person(man, HOME, 0); Rider3D.build({ S: S, take: Temple3D.take, lib: up, decor: decor, LANE: LANE, between: between, walk: walk, dust: dust, sound: clop }, nag); her.g.traverse((n) => { if (n.isBone && (n.name === 'Axe' || n.name === 'Shield')) her.hide.push(n); });
-    volva = person(seer, DESK, 0, 1); for (const n of ['Talk', 'Point']) volva[n] = volva.clip(n); volva.still = volva.idle; W.build(up, S, put, hound);
+    volva = person(seer, DESK, 0, 1); for (const n of ['Talk', 'Point']) volva[n] = volva.clip(n); volva.still = volva.idle; W.build(up, S, put, hound); if (birds) flown2(up, decor, birds);
     aim('cour'); view = null; ready = true; court(); if (pageEl) pageEl.classList.add('is-ready'); render();
   }
   function person(gltf, at, yaw, size) {
@@ -236,8 +241,12 @@ const Uppsala3D = (function () {
   const DIR = 'assets/models/', get = (u) => new Promise((ok, no) => new THREE.GLTFLoader().load(DIR + u, ok, undefined, no)); let files = null;
   /* The sculptures, loaded once, also used by the challenge of Thor (js3d/feats3d.js). */
   const sculpted = () => files || (files = get('asgard/decor/uppsala.glb').catch((e) => { files = null; throw e; }));
+  /* The birds and those who fight, only when this quest is the one taught here: with the rest, or later if another quest opened the place first. */
+  function flown2(up, decor, l) { const f = Object.assign({ up: up, decor: decor }, l); R.build(f); P.build(f); H.build(f); bare = new THREE.Group(); bare.add(Temple3D.take(f.hote, 'pierre_nue')); bare.scale.setScalar(0.62); bare.position.set(...BARE); bare.rotation.y = -0.35; S.add(bare); }
+  const BARE = [3.7, 0, 1.3]; let bare = null, late = false; function birds() { if (QUEST !== 'hote' || R.ready() || late) return; late = true; Promise.all([sculpted(), get('asgard/decor/decor.glb'), flock()]).then(([up, decor, l]) => flown2(up, decor, l)).catch((e) => { late = false; MFReport.send('modele', 'corbeau', String(e && e.message || e)); }); }
+  function flock() { if (QUEST !== 'hote') return null; const f = R.files(), names = Object.keys(f); return Promise.all(names.map((n) => get(f[n]))).then((l) => Object.fromEntries(names.map((n, i) => [n, l[i]]))); }
   function load() {
-    asked = true; Promise.all([sculpted(), get('asgard/decor/decor.glb'), get('asgard/creatures/raider_ours.glb'), get('asgard/decor/cheval_fjord.glb'), get('asgard/creatures/loup.glb'), get('asgard/decor/volva.glb')]).then((l) => build(...l)).catch((e) => { asked = false; MFReport.send('modele', 'uppsala', String(e && e.message || e)); if (MFUI.mode !== 'uppsala') return; MFUI.mode = 'defis'; toast(tr('Uppsala n\'a pas pu s\'ouvrir. Vérifiez votre connexion.')); MFUI.toastT = 4; });
+    asked = true; Promise.all([sculpted(), get('asgard/decor/decor.glb'), get('asgard/creatures/raider_ours.glb'), get('asgard/decor/cheval_fjord.glb'), get('asgard/creatures/loup.glb'), get('asgard/decor/volva.glb'), flock()]).then((l) => build(...l)).catch((e) => { asked = false; MFReport.send('modele', 'uppsala', String(e && e.message || e)); if (MFUI.mode !== 'uppsala') return; MFUI.mode = 'defis'; toast(tr('Uppsala n\'a pas pu s\'ouvrir. Vérifiez votre connexion.')); MFUI.toastT = 4; });
   }
 
   /* --- The camera: what must be seen fits in the part of the screen that the sheet of the volva leaves free --- */
@@ -249,30 +258,35 @@ const Uppsala3D = (function () {
   const FOV = 32, along = () => (at === 'pre' && L ? LANE.z - L.x - Rider3D.over() * 0.8 : LANE.z);
   let lens = 0, tilt = 0, jolt = 0, blows = 0; const STILL = window.matchMedia('(prefers-reduced-motion: reduce)').matches;   // on horseback: the picture opens with speed, leans in the turns, and shakes when the mallet lands
   function frame(dt) {
-    cam.fov = FOV;
+    cam.fov = FOV; if (alone()) { if (alone().shoot) alone().shoot(dt, L, cam, room()); else glide(dt); return; }
     const R = room(), upright = R.w < R.h * 0.95, dig = goal === 'marais' && L && phase === 'play' && L.at >= 0, G = dig ? Object.assign({}, SPOT.trou, { c: [POOLS[L.at][0], 0.15, (PATH + POOLS[L.at][1]) / 2 * 0.4 + PATH * 0.6] }) : SPOT[goal], F = upright && G.tall ? Object.assign({}, G, G.tall) : G, k = Math.tan(cam.fov * Math.PI / 360);
     const d = Math.max(F.h / (k * R.h / R.H), F.w / (k * R.w / R.H)), dir = LOOK.set(...F.from).normalize(), z = F.follow ? along() - 0.9 - (L && L.v || 0) * 0.3 : F.c[2], want = [F.c[0], F.c[1], z, F.c[0] + dir.x * d, F.c[1] + dir.y * d, z + dir.z * d, R.x + R.w / 2 - R.W / 2, R.y + R.h / 2 - R.H / 2];
     const rides = F.follow && L && at === 'pre' && phase === 'play'; if (rides) { const x = L.R.y * Rider3D.WIDE; want[0] += x * 0.42; want[3] += x * 0.55; } const knock = Rider3D.hits(); if (rides && knock.n !== blows) jolt = knock.force; blows = knock.n; jolt = Math.max(0, jolt - dt * 4.5); lens += ((rides && !STILL ? cl((L.v - 1) / 3.6) : 0) - lens) * (1 - Math.exp(-dt * 3)); tilt += ((rides && !STILL ? L.h : 0) - tilt) * (1 - Math.exp(-dt * 6));
     const dark = !!G.inside; S.fog.near = d + (dark ? 2 : 28); S.fog.far = d + (dark ? 9 : 120); S.fog.color.set(dark ? '#1b1210' : '#c3d9e4'); S.background.copy(S.fog.color); if (sun.target.position.x !== (dark ? W.IN : 0)) { sun.target.position.x = dark ? W.IN : 0; sun.position.x = sun.target.position.x - 17; } const s = view ? 1 - Math.exp(-dt * (F.follow && L && L.on ? 7 : 3.6)) : 1; view = want.map((v, i) => (view ? view[i] + (v - view[i]) * s : v));
     cam.position.set(view[3], view[4], view[5]); cam.aspect = R.W / R.H; cam.setViewOffset(R.W, R.H, -view[6], -view[7], R.W, R.H); cam.fov = FOV * (1 + 0.2 * lens - (STILL ? 0 : 0.03 * jolt)); cam.lookAt(view[0], view[1], view[2]); cam.rotateZ(-tilt * 0.055); if (jolt && !STILL) { cam.position.y -= 0.06 * jolt * Math.sin(jolt * 14); cam.position.x += 0.03 * jolt * Math.sin(jolt * 19); } cam.updateMatrixWorld(); cam.updateProjectionMatrix();
   }
+  /* Over the plain: behind the raven, and under the mist with him. */
+  function glide(dt) {
+    const Q = room(), fly = !!L && L.on !== undefined && !L.ask && !L.told && !L.done, want = R.gaze(L), cut = !view || view.fly !== fly || view.r !== (L && L.r); if (cut) { view = want.slice(); jolt = 0; } else { const s = 1 - Math.exp(-dt * 9), z = want[2] - view[2]; view = want.map((v, i) => (i === 2 || i === 5 ? view[i] + z + (v - z - view[i]) * s : view[i] + (v - view[i]) * s)); } view.fly = fly; view.r = L && L.r;
+    if (L && L.daze && !STILL) jolt = Math.max(jolt, L.daze); jolt = Math.max(0, jolt - dt * 3); cam.fov = Q.w < Q.h * 0.95 ? 62 : 50; cam.aspect = Q.W / Q.H; cam.setViewOffset(Q.W, Q.H, -(Q.x + Q.w / 2 - Q.W / 2), -(Q.y + Q.h / 2 - Q.H / 2), Q.W, Q.H); cam.position.set(view[3] + 0.08 * jolt * Math.sin(t * 50), view[4], view[5]); cam.lookAt(view[0], view[1], view[2]); tilt += ((fly && !STILL ? L.h / 1.5 : 0) - tilt) * (1 - Math.exp(-dt * 6)); cam.rotateZ(-tilt * 0.06); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
+  }
   /* The buttons stay on the things they name. */
-  const WHERE = { poke: (i) => [POOLS[i][0], 0.05, POOLS[i][1]], lump: (i) => pit(i), roll: () => [POOLS[L.at][0] - TURF / 2 + TURF * L.roll, 0.2, PATH], pump: (i) => [BAG[i][0] - 0.05, BAG[i][1] + 0.15, BAG[i][2]], swat: () => fly.position.toArray(), take: () => EMBER, fire: () => EMBER, hit: () => BLOCK, post: () => (Rider3D.mark(L) || { at: [LANE.x, -9, 0] }).at, ...W.where };
+  const WHERE = { poke: (i) => [POOLS[i][0], 0.05, POOLS[i][1]], lump: (i) => pit(i), roll: () => [POOLS[L.at][0] - TURF / 2 + TURF * L.roll, 0.2, PATH], pump: (i) => [BAG[i][0] - 0.05, BAG[i][1] + 0.15, BAG[i][2]], swat: () => fly.position.toArray(), take: () => EMBER, fire: () => EMBER, hit: () => BLOCK, post: () => (Rider3D.mark(L) || { at: [LANE.x, -9, 0] }).at, ...W.where, ...R.where, ...P.where, ...H.where };
   function pin() {
-    const R = room(); for (const b of pageEl.querySelectorAll('[data-spot]')) { const [w, i] = b.dataset.spot.split(':'); if (at && !L) continue; box.set(...(WHERE[w] && at ? WHERE[w](i) : SPOT[w].label)).project(cam); const X = (box.x + 1) / 2 * R.W; if (at) W.fit(b, w, i, cam, R.W, R.H); b.style.transform = `translate(-50%, -50%) translate(${(at ? X : Math.max(46, Math.min(R.W - 46, X))).toFixed(1)}px, ${((1 - box.y) / 2 * R.H).toFixed(1)}px)`; }
+    const R = room(); for (const b of pageEl.querySelectorAll('[data-spot]')) { const [w, i] = b.dataset.spot.split(':'); if (at && !L || H.has(at) && H.place(b, w, i)) continue; box.set(...(WHERE[w] && at ? WHERE[w](i) : SPOT[w].label)).project(cam); const X = (box.x + 1) / 2 * R.W; if (M()) M().fit(b, w, i, cam, R.W, R.H); b.style.transform = `translate(-50%, -50%) translate(${(at ? X : Math.max(46, Math.min(R.W - 46, X))).toFixed(1)}px, ${((1 - box.y) / 2 * R.H).toFixed(1)}px)`; }
   }
 
   /* --- Every image. on: this page is shown. dt: s since the last one --- */
   function draw(on, dt) {
     if (!on) { if (was) { was = false; pageEl = null; if (ready) court(); at = phase = ''; L = null; } return; }
     if (!was) { was = true; view = null; if (ready) court(); hctx.clearRect(0, 0, hctx.canvas.width, hctx.canvas.height); if (!ready && !asked) load(); }
-    if (!ready || !pageEl) return; dt = Math.min(dt || 0, 0.1); t += dt; if (window.innerWidth !== (free && free.W) || window.innerHeight !== free.H) free = null;
-    if (hand && !led() && !rolling() && !given()) drop(); if (key && given()) play('hand', Math.abs(key) * dt * 0.3); if (led()) reins(dt); if (key && rolling()) play('roll', L.roll + Math.max(0, key) * dt * 0.8);
+    if (!ready || !pageEl) return; birds(); dt = Math.min(dt || 0, 0.1); t += dt; if (window.innerWidth !== (free && free.W) || window.innerHeight !== free.H) free = null;
+    if (hand && !led() && !rolling() && !given() && !carving() && !riddling()) drop(); if (key && given()) play('hand', Math.abs(key) * dt * 0.3); if (led()) reins(dt); if (key && rolling()) play('roll', L.roll + Math.max(0, key) * dt * 0.8);
     if (L && phase === 'play' && resumed && !L.done) {
-      const w = L.word && L.word.n, r = L.r; stepLesson(L, dt); if (L.word && L.word.n !== w) { if (fault()) { resumed = false; drop(); Sound.error(); } else if (W.has(at)) W.said(L.word.k); else if (L.word.k === 'burnt') Sound.error(); else if (L.word.k === 'bite') Sound.quest('open'); else if (L.word.k === 'more') Sound.quest('give'); }
+      const w = L.word && L.word.n, r = L.r; stepLesson(L, dt); if (L.word && L.word.n !== w) { if (fault()) { resumed = false; drop(); Sound.error(); } else if (M()) M().said(L.word.k, L); else if (L.word.k === 'burnt') Sound.error(); else if (L.word.k === 'bite') Sound.quest('open'); else if (L.word.k === 'more') Sound.quest('give'); }
       if (L.done) finish();
     }
-    if (sig() !== shown) render(); act3d(dt); frame(dt); pin(); gauges(); renderer.render(S, cam);
+    if (sig() !== shown) render(); if (alone()) alone().act3d(dt, L); else act3d(dt); frame(dt); pin(); gauges(); renderer.render(alone() ? alone().scene() : S, cam);
   }
   /* What moves, lesson by lesson. */
   function act3d(dt) {
@@ -306,7 +320,7 @@ const Uppsala3D = (function () {
     for (const s of bits) { const u = s.userData; u.t += dt; s.visible = u.t < u.d; if (!s.visible) continue; s.position.set(u.x + u.vx * u.t, Math.max(0.03, u.y + u.vy * u.t - 3.4 * u.t * u.t), u.z + u.vz * u.t); s.material.color.set(u.mud ? '#3a2818' : u.dust ? '#8a7350' : '#ffb84a'); s.material.blending = u.dust ? THREE.NormalBlending : THREE.AdditiveBlending; s.scale.setScalar(u.mud ? 0.13 : u.dust ? 0.16 + u.t * 0.7 : 0.07); s.material.opacity = (u.dust && !u.mud ? 0.35 : 1) * (1 - u.t / u.d); }
   }
   function gauges() {
-    if (!L || phase !== 'play' || !resumed) return; const grow = (b, k) => { if (b) b.style.transform = `scaleX(${cl(k).toFixed(3)})`; }, bars = pageEl.querySelectorAll('.mtp-bar b'), says = pageEl.querySelector('.mtp-panel > p'), text = answer(L); if (says && says.textContent !== text) says.textContent = text; if (W.has(at)) { W.gauges(L, pageEl); return; }
+    if (!L || phase !== 'play' || !resumed) return; const grow = (b, k) => { if (b) b.style.transform = `scaleX(${cl(k).toFixed(3)})`; }, bars = pageEl.querySelectorAll('.mtp-bar b'), says = pageEl.querySelector('.mtp-panel > p'), text = answer(L); if (says && says.textContent !== text) says.textContent = text; if (M()) { M().gauges(L, pageEl); return; }
     if (at === 'soufflet') { grow(bars[0], L.h); grow(bars[1], L.t / LESSONS.soufflet.want); bars[0].classList.toggle('is-hot', L.h >= LESSONS.soufflet.hot); } if (at === 'enclume') grow(bars[0], L.good / LESSONS.enclume.want);
     if (at === 'pre') { const n = pageEl.querySelector('.mtu-tally b'), a = pageEl.querySelector('.mtu-aim'), m = Rider3D.mark(L); if (n && n.textContent !== String(L.got)) n.textContent = L.got; if (a) { a.hidden = !m || !L.on || L.down > 0; a.classList.toggle('is-now', !!m && m.now); } const g = LESSONS.pre.turns.filter((v) => L.v >= v).length - 1; pageEl.querySelectorAll('.mtu-pace li').forEach((li, i) => li.classList.toggle('is-on', i === g)); }
   }

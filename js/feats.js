@@ -377,29 +377,35 @@ const FEAT_RULES = {
     /* Nothing but Mjollnir breaks what is his. In flight nobody reaches the oath-bearer ; hardened, he feels neither the blow nor the lightning (they come from nobody). */
     hurt(world, F, target, attacker) { const u = F.who; return target === world.players.right.sanctuaire ? 0 : target !== u ? 1 : F.state === 'ride' || (F.help >= 1 && !attacker) ? 0 : u.bears ? 1 : FEATS.serment.guard; },
   }),
-  /* ODIN. He asks about the battle under way ; a wrong answer, or none, sends his dead back to the fight. */
+  /* ODIN. He asks about the battle under way, harder and harder ; a wrong answer, or none, takes a right one back and sends his dead back to the fight.
+   * F.help: lessons learnt in Uppsala (docs/20 « L'hôte aveugle »): 1: the last fallen stay in sight, 2: a wrong answer is barred (q.barred), 3: more time, 4: asked once about Baldr (F.hush), he falls silent and the question is won. */
   joute: {
-    start(world, F) { Object.assign(F, { right: 0, q: null, next: FEATS.joute.first, fell: [], asked: '' }); },
+    start(world, F, again, help) { Object.assign(F, { help: help || 0, right: 0, q: null, next: FEATS.joute.first, fell: [], asked: '', hush: false }); world.players.left.gold += FEATS.joute.gold * F.help; },
+    time: (F) => FEATS.joute.time + (F.help >= 3 ? FEATS.joute.calm : 0), recall: (F, side) => F.fell.filter((d) => d.side === side).slice(-FEATS.joute.recall),
     step(world, F, dt) {
       const K = FEATS.joute; if (F.q) { F.q.left -= dt; if (F.q.left <= 0) this.answer(world, F, -1); } else if ((F.next -= dt) <= 0) { F.q = this.ask(world, F); if (F.q) F.asked = F.q.k; else F.next = 3; }
       return F.right >= K.want ? 'won' : '';
     },
     /* A question whose answer can only be known by whoever watched. opts: creature ids, ranks, numbers or sides, in the order shown ; good: the right one. */
     ask(world, F) {
-      const his = F.fell.filter((d) => d.side === 'right'), mine = F.fell.filter((d) => d.side === 'left'), names = FACTIONS[world.players.right.faction].lineages.map((l) => l.creatureId), all = [];
-      const among = (k, good, pool) => { const list = featShuffle(world, pool.filter((v) => v !== good)).slice(0, 2); if (list.length === 2) all.push({ k: k, good: good, opts: list.concat([good]) }); };
+      const his = F.fell.filter((d) => d.side === 'right'), mine = F.fell.filter((d) => d.side === 'left'), names = FACTIONS[world.players.right.faction].lineages.map((l) => l.creatureId), all = [], hard = ['second', 'before', 'yoursBefore', 'kind', 'fell'];
+      const among = (k, good, pool, of) => { const list = featShuffle(world, pool.filter((v) => v !== good)).slice(0, 2); if (list.length === 2) all.push({ k: k, good: good, opts: list.concat([good]), of: of }); };
       if (his.length) { among('first', his[0].c, names); among('last', his[his.length - 1].c, names); among('fell', his.length, [his.length + 3 + (his.length >> 1), Math.max(0, his.length - 2 - (his.length >> 2)), his.length + 7 + his.length]); }
       if (mine.length) { among('yours', mine[mine.length - 1].c, names); among('rank', mine[mine.length - 1].r, [1, 2, 3, 4]); }
+      if (his.length > 2) { among('second', his[1].c, names); among('before', his[his.length - 2].c, names); const c = his[Math.floor(world.rng() * his.length)].c, n = his.filter((d) => d.c === c).length; among('kind', n, [n + 1, n + 2, Math.max(0, n - 1)], c); } if (mine.length > 2) among('yoursBefore', mine[mine.length - 2].c, names);
       if (his.length !== mine.length) all.push({ k: 'more', good: his.length > mine.length ? 'right' : 'left', opts: ['right', 'left'] });
-      const list = all.filter((q) => q.k !== F.asked), q = list[Math.floor(world.rng() * list.length)]; if (!q) return null;
-      const opts = featShuffle(world, q.opts); return { k: q.k, opts: opts, good: opts.indexOf(q.good), left: FEATS.joute.time };
+      const fit = all.filter((q) => q.k !== F.asked && hard.includes(q.k) === (F.right >= FEATS.joute.hard)), list = fit.length ? fit : all.filter((q) => q.k !== F.asked), q = list[Math.floor(world.rng() * list.length)]; if (!q) return null;
+      const opts = featShuffle(world, q.opts), good = opts.indexOf(q.good); return { k: q.k, of: q.of, opts: opts, good: good, barred: F.help >= 2 && opts.length > 2 ? opts.findIndex((v, i) => i !== good) : -1, left: this.time(F) };
     },
     answer(world, F, i) {
-      const K = FEATS.joute, q = F.q, ok = i === q.good; F.q = null; F.next = K.every; if (ok) F.right++; featNews(F, ok ? 'right' : 'wrong', { good: q.opts[q.good], q: q.k });
+      const K = FEATS.joute, q = F.q, ok = i === q.good; F.q = null; F.next = K.every; F.right = ok ? F.right + 1 : Math.max(0, F.right - K.loss); featNews(F, ok ? 'right' : 'wrong', { good: q.opts[q.good], q: q.k });
       if (ok) return; const god = world.players.right, dead = F.fell.filter((d) => d.side === 'right').slice(-K.back); if (!dead.length || featPower(world, 'elus')) return;
       addPower(world, god, world.trial.def.power, god.sanctuaire.x - CFG.elus.gate, LANE_Y, 'open', { cap: K.back, souls: dead.length, left: 0.8, roster: dead.map((d) => ({ creatureId: d.c, rankNum: d.r })) });
     },
-    act(world, F, o) { if (o.a !== 'say' || !F.q || !(o.i >= 0 && o.i < F.q.opts.length)) return FEAT_NO(); this.answer(world, F, o.i | 0); return FEAT_OK; },
+    act(world, F, o) {
+      if (o.a === 'baldr') { if (F.help < 4 || F.hush || !F.q) return FEAT_NO(); F.hush = true; F.right++; F.q = null; F.next = FEATS.joute.every; featNews(F, 'hush'); return FEAT_OK; }
+      if (o.a !== 'say' || !F.q || !(o.i >= 0 && o.i < F.q.opts.length) || o.i === F.q.barred) return FEAT_NO(); this.answer(world, F, o.i | 0); return FEAT_OK;
+    },
     died(world, F, u) { if (!u.spectral) F.fell.push({ side: u.side, c: u.creatureId, r: u.rankNum || 1 }); },
   },
   /* TYR. Fenrir roams in the middle of the road, and devours both camps ; nothing wounds him. He has to be bound, as the gods did it: Leyding, then Dromi, that he snaps, then Gleipnir, for which he wants a hand between his teeth.

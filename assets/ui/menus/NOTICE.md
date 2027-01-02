@@ -10,6 +10,7 @@
 - **Prêtre-lecteur d'Héliopolis** (`pretre.jpg`) : image FLUX 3.1 via fal.ai, recadrée.
 - **Doc** (`doc.jpg`), version gratuite seulement : image fournie par le concepteur, recadrée.
 - **La völva d'Uppsala** (`volva.jpg`) , **Loki** (`loki.jpg`) et **Skírnir** (`skirnir.jpg`) : images générées via fal.ai, recadrées.
+- **Gestumblindi** (`../hote/gestumblindi.webp`) et **la halle du roi Heidrek**, vide (`../hote/salle.webp`) et avec les réponses des énigmes (`../hote/enigmes.webp`) : images générées via fal.ai, validées par le concepteur le 2027-01-02.
 - **Salles peintes de Naimisha** (`../naimisha/ciel.webp`, `metres.webp`, `dons.webp`, `place.webp`, `krama.webp`) : images générées pour le projet via fal.ai, réduites. **Figures des boutons** (`../naimisha/figures.webp`) : rendus des modèles 3D du jeu.
 - **Polices** (`fonts/`, sous-ensemble latin de Google Fonts, SIL Open Font License 1.1) : Macondo, Alegreya Sans, Marcellus, Commissioner, et Noto Sans Egyptian Hieroglyphs (`noto-hiero.woff2`, les seuls signes du jeu, refaite par `tools/hiero-font.js`). Texte de la licence : https://openfontlicense.org
 

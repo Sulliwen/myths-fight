@@ -96,6 +96,53 @@ Object.assign(LESSON_RULES, {
     },
   },
 
+  /* THE RAVEN. Muninn flies over the mist, and dives under it where they fight, to see who falls ; a hawk waits for him up there. Back on his stone he is asked what he saw.
+   * L.r: the flight ; L.x: how far along ; L.v: speed ; L.R: { y } across ; L.h: speed across ; L.dive: s since he dived, or -1 ; L.low: 0 over the mist, 1 under it ; L.daze: s he is lost after the hawk.
+   * L.fights: { x, y, of: who falls, by: who stands, down, seen, gone } ; L.hawks: { x, y, k: '' | 'warn' | 'done', hit } ; L.ask: { k, nth, of, opts, good } once he is back, L.asked: how many were asked ; L.told: the truth is being told after a mistake. */
+  corbeau: {
+    start(L, K, rng) { Object.assign(L, { rng: rng, r: 0, tries: 0 }); this.fly(L, K); },
+    fly(L, K) {
+      const r = K.flights[L.r], rn = L.rng, any = (l) => l[Math.floor(rn() * l.length)]; let side = rn() < 0.5 ? 1 : -1;
+      Object.assign(L, { on: false, x: 0, v: 0, h: 0, R: { y: 0 }, C: { turn: 0, gas: 0, to: null, pace: null }, dive: -1, low: 0, daze: 0, ask: null, asked: 0, past: [], told: false, seen: 0 });
+      L.fights = Array.from({ length: r.falls }, (_, i) => { if (rn() < 0.7) side = -side; const of = any(K.kinds); return { x: K.first + i * r.gap, y: side * (0.15 + rn() * (K.side0 - 0.15)), of: of, by: any(K.kinds.filter((k) => k !== of)), down: false, seen: false, gone: false }; });
+      for (let i = 2; i < L.fights.length; i++) if (L.fights[i].of === L.fights[i - 1].of && L.fights[i].of === L.fights[i - 2].of) { L.fights[i].of = L.fights[i].by; L.fights[i].by = L.fights[i - 1].of; }   // never three in a row
+      const gaps = L.fights.slice(1).map((_, i) => i); L.hawks = []; while (L.hawks.length < r.hawks) { const g = gaps.splice(Math.floor(rn() * gaps.length), 1)[0]; L.hawks.push({ x: (L.fights[g].x + L.fights[g + 1].x) / 2 + 1, y: 0, k: '', hit: false }); } L.hawks.sort((a, b) => a.x - b.x);
+      L.long = L.fights[L.fights.length - 1].x + 9;
+    },
+    /* How deep he is, s after he dived. */
+    depth(K, t) { const [a, b, c] = K.dive, e = (k) => k * k * (3 - 2 * k); return t < 0 || t > a + b + c ? 0 : t < a ? e(t / a) : t < a + b ? 1 : 1 - e((t - a - b) / c); },
+    step(L, K, dt) {
+      if (!L.on || L.ask || L.told) return; const r = K.flights[L.r], C = L.C; L.daze = Math.max(0, L.daze - dt); const gas = C.to !== null && C.pace !== null ? C.pace * 2 - 1 : C.gas;
+      L.v += (r.pace * (1 + K.gas * gas) * (L.daze ? 0.75 : 1) - L.v) * (1 - Math.exp(-3 * dt)); const want = L.daze ? 0 : C.to !== null ? clamp((C.to - L.R.y) * K.follow, -K.side, K.side) : C.turn * K.side; L.h += (want - L.h) * (1 - Math.exp(-K.turn * dt));
+      const y = L.R.y + L.h * dt; L.R.y = clamp(y, -1, 1); if (y !== L.R.y) L.h = 0; L.x += L.v * dt; if (L.dive >= 0 && (L.dive += dt) > K.dive[0] + K.dive[1] + K.dive[2]) L.dive = -1; L.low = this.depth(K, L.dive);
+      for (const f of L.fights) {
+        if (f.gone) continue; const d = f.x - L.x; if (!f.down && d < L.v * K.fall) f.down = true;
+        if (!f.seen && f.down && L.low >= K.low && d < K.sight[0] && d > -K.sight[1] && Math.abs(f.y - L.R.y) < K.reach) { f.seen = true; L.seen++; lessonSay(L, 'seen', { of: f.of }); }
+        if (d < -K.sight[1]) { f.gone = true; if (!f.seen) lessonSay(L, 'missed'); }
+      }
+      const H = K.hawk; for (const h of L.hawks) {
+        if (h.k === 'done') continue; const left = (h.x - L.x) / Math.max(1, L.v); if (!h.k) { if (left > H.warn) continue; h.k = 'warn'; lessonSay(L, 'hawk'); } if (left > H.aim) h.y = L.R.y; if (left > 0) continue;
+        h.k = 'done'; if (L.low < 0.5 && Math.abs(h.y - L.R.y) < H.body) { h.hit = true; L.daze = H.daze; L.dive = -1; lessonSay(L, 'hit'); } else lessonSay(L, 'dodged');
+      }
+      if (L.x >= L.long) { this.question(L, K); lessonSay(L, 'back'); }
+    },
+    /* Who fell first, last, in which place, or how many of one kind: never twice the same question. */
+    question(L, K) {
+      const F = L.fights, mix = (l) => { const q = l.slice(); for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(L.rng() * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; } return q; }, all = [{ k: 'first', nth: 0 }, { k: 'last', nth: F.length - 1 }]; for (let i = 1; i < F.length - 1; i++) all.push({ k: 'nth', nth: i }); for (const k of K.kinds) if (F.some((f) => f.of === k)) all.push({ k: 'count', of: k });
+      const left = all.filter((q) => !L.past.includes(q.k + (q.nth || '') + (q.of || ''))), q = left[Math.floor(L.rng() * left.length)]; L.past.push(q.k + (q.nth || '') + (q.of || ''));
+      if (q.k === 'count') { const n = F.filter((f) => f.of === q.of).length, lo = Math.max(0, n - Math.floor(L.rng() * 3)); q.opts = [lo, lo + 1, lo + 2]; q.good = q.opts.indexOf(n); } else { const who = F[q.nth].of; q.opts = mix([who].concat(mix(K.kinds.filter((k) => k !== who)).slice(0, 2))); q.good = q.opts.indexOf(who); } L.ask = q;
+    },
+    act(L, K, what, id) {
+      if (what === 'say') {
+        if (!L.ask || !(+id >= 0 && +id < L.ask.opts.length)) return ''; if (+id !== L.ask.good) { L.ask = null; L.told = true; L.tries++; lessonSay(L, 'wrong'); return 'wrong'; }
+        if (++L.asked < K.flights[L.r].asks) { this.question(L, K); lessonSay(L, 'right'); return 'good'; } L.ask = null; if (++L.r >= K.flights.length) { L.r = K.flights.length - 1; L.done = true; return 'good'; } this.fly(L, K); lessonSay(L, 'more'); return 'more';
+      }
+      if (what === 'next') { if (!L.told) return ''; this.fly(L, K); return 'next'; } if (L.ask || L.told) return '';
+      if (what === 'rein') { const [t, g] = String(id).split(':').map(Number); if (!Number.isFinite(t) || !Number.isFinite(g)) return ''; L.on = true; L.C = { turn: clamp(t, -1, 1), gas: clamp(g, -1, 1), to: null, pace: null }; return 'rein'; }
+      if (what === 'lead') { const [y, p] = String(id).split(':').map(Number); if (!Number.isFinite(y) || Number.isNaN(p)) return ''; L.on = true; L.C = { turn: 0, gas: 0, to: clamp(y, -1, 1), pace: p === undefined ? null : clamp(p, 0, 1) }; return 'lead'; }
+      if (what !== 'hit' || !L.on || L.daze || L.dive >= 0) return ''; L.dive = 0; return 'dive';
+    },
+  },
   /* THE CAT. She crosses the hall from plank to plank, without a sound ; he has to step where she stepped, or a plank creaks and the sleepers stir. Three crossings, longer and quicker.
    * L.path: her steps, [row, col] ; L.show: she is crossing, L.s: s since she left ; L.n: steps he has made. */
   chat: {

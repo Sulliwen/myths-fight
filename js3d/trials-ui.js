@@ -135,6 +135,12 @@ const Trials3D = (function () {
     () => tr('Il tient, pourtant. Mais il faut quelqu\'un pour le nouer, et le loup ne se laisse approcher que contre un gage. Une main, en général.'),
     () => tr('Votre porte-serment a encore levé la corne hier soir. Il a juré de lier Fenrir. La völva l\'attend, elle a déjà soupiré.'),
   ] };
+  SPEECH.hote = { who: () => tr('Gestumblindi'), face: () => 'assets/ui/hote/gestumblindi.webp', lines: [
+    (held) => fill(tr('Ne vous retournez pas. {0} face à Odin, et pas assez de bonnes réponses. Moi, je ne regardais pas : je me cache.'), held),
+    () => tr('Je m\'appelle Gestumblindi. J\'avais un procès avec un roi qui aime les énigmes. J\'ai demandé de l\'aide à Odin. Il a pris mes habits, mon nom, et il y est allé à ma place.'),
+    () => tr('Il ne m\'a rien rendu. Je connais donc ses questions, et je suis libre de mon temps.'),
+    () => tr('Retrouvez-moi à Uppsala, à la pierre gravée. J\'ai quelqu\'un à vous présenter. Il est noir, et il aime le lard.'),
+  ] };
   SPEECH.jugement = { who: () => tr('Athéna'), face: () => 'assets/ui/menus/athena.jpg', lines: [
     (held) => fill(tr('{0} face à Éris. Vos soldats en ont passé la moitié à taper sur la pomme. J\'ai compté.'), held),
     () => tr('Ne leur en voulez pas. Héraclès a fait pareil, autrefois, et sa pomme a fini par boucher la route. Je lui ai dit de la laisser tranquille. Il m\'a écoutée, lui.'),
@@ -158,7 +164,7 @@ const Trials3D = (function () {
   /* One line for the end screens: a piece just found, or how far the quest is. */
   function questLine(w) {
     if (!w.quest || !w.questId) return '';
-    if (QUESTS[w.questId].lessons) { const n = MFQuests.count(w.questId), all = QUESTS[w.questId].pieces.length; return n < all ? fill(w.questId === 'uppsala' || w.questId === 'gleipnir' ? tr('Uppsala, leçons apprises : {0} sur {1}') : w.questId === 'jugement' ? tr('Delphes, leçons apprises : {0} sur {1}') : w.questId === 'egide' ? tr("Égide d'Athéna, leçons apprises : {0} sur {1}") : w.questId === 'porteur' ? tr('Porteur d\'eau, leçons apprises : {0} sur {1}') : w.questId === 'verites' ? tr('Salle des Deux Vérités, leçons apprises : {0} sur {1}') : w.questId === 'brasserie' ? tr('Bière rouge, leçons apprises : {0} sur {1}') : w.questId === 'ecriture' ? tr('Maison de Vie, leçons apprises : {0} sur {1}') : tr("Temple d'Héliopolis, leçons apprises : {0} sur {1}"), n, all) : ''; }
+    if (QUESTS[w.questId].lessons) { const n = MFQuests.count(w.questId), all = QUESTS[w.questId].pieces.length; return n < all ? fill(w.questId === 'uppsala' || w.questId === 'gleipnir' || w.questId === 'hote' ? tr('Uppsala, leçons apprises : {0} sur {1}') : w.questId === 'jugement' ? tr('Delphes, leçons apprises : {0} sur {1}') : w.questId === 'egide' ? tr("Égide d'Athéna, leçons apprises : {0} sur {1}") : w.questId === 'porteur' ? tr('Porteur d\'eau, leçons apprises : {0} sur {1}') : w.questId === 'verites' ? tr('Salle des Deux Vérités, leçons apprises : {0} sur {1}') : w.questId === 'brasserie' ? tr('Bière rouge, leçons apprises : {0} sur {1}') : w.questId === 'ecriture' ? tr('Maison de Vie, leçons apprises : {0} sur {1}') : tr("Temple d'Héliopolis, leçons apprises : {0} sur {1}"), n, all) : ''; }
     if (w.questId === 'rame') { const o = w.oar; return w.quest.length && o && o.again ? tr("Rame d'Ulysse : livrée une fois de plus.") : w.quest.length ? tr("La Rame d'Ulysse est à vous : allez défier Poséidon.") : !o || !o.quest ? '' : o.far > 0 ? fill(tr("Rame d'Ulysse : portée sur {0} % du chemin"), Math.floor(o.far * 100)) : tr("La Rame d'Ulysse attend toujours près de votre Sanctuaire."); }
     return '';
   }
