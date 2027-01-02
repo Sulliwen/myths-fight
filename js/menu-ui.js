@@ -600,7 +600,7 @@ const MFMenu = (function () {
     else if (name === 'codex') { if (game) MFProgress.codexVisited(); ui.codexFrom = 'menu'; ui.mode = 'codex'; }
     else if (name === 'decks') { if (el.classList.contains('mfm-deck')) MFDecks.sky(god); else if (id) MFDecks.sky(id); ui.mode = 'decks'; }
     else if (name === 'reward') { const pw = MFCollection.reward().power != null; MFCollection.rewardSeen(); if (id && pw) MFDeckUI.show('autres'); if (id) { MFDecks.sky(id); ui.mode = 'decks'; } }
-    else if (name === 'athena') { if (Trials3D.say(stage)) Sound.select(); else { const q = MFQuests.waiting(); MFQuests.told(q); JournalUI.open(q, true); ui.mode = 'journal'; } }
+    else if (name === 'athena') { if (Trials3D.say(stage)) Sound.select(); else { const q = MFQuests.waiting(); if (q) { MFQuests.told(q); JournalUI.open(q, true); ui.mode = 'journal'; } } }
     else if (name === 'dare') { const sky = MFProgress.dare(), replay = again; if (!sky) return; again = false; MFProgress.dareOver(); if (id) game.trial(sky, 0); else { Sound.select(); if (replay) game.restart(); } }   // later: on to where the player was going
     else if (name === 'spoils') { MFDeckUI.spoils(); ui.mode = 'lots'; }
     else if (name === 'loss') { MFCollection.lossSeen(); built = ''; if (id) { MFDecks.sky(id); ui.mode = 'decks'; } }

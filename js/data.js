@@ -2150,7 +2150,7 @@ const TRIALS = {
  *   who: the volunteer, bank: from the middle of the river, where he washes ; bath, wait: seconds, to wash and before another one comes ; stain: share of his life lost that soils him.
  * crosse: gates: [place, rank] of each pair ; side: from the middle of the road ; altar, great: from his Sanctuary ; stela: before a pair, where one reads ; far: further back for who cannot ; back, sulk: steps back and seconds after a wrong answer ; read, blank, joke: seconds to say the words, before the great sphinx laughs, before he gives the crook ; riddles: of each pair ;
  *   reach: how close one takes the crook ; home: from the Sanctuary, where it is brought ; wait: seconds on the ground before it goes back to the altar ; stone: share of the blows that hurts a sphinx ; spare: share of theirs that hurts the volunteer ; gold: more at the start for each lesson ; who: the volunteer, like Ra's.
- * biere: want: jars to be drunk ; rise, calm: her anger per second, in % of damage, and what one jar takes off ; dead, r: creatures that must die within r ; dye: lessons learnt from which `few` are enough ; last, drink, every, max: life of a jar, time she drinks, delay between two, jars at once.
+ * biere: want: jars to be drunk ; rise, calm: her anger per second, in % of damage, and what one jar takes off ; dead, r: creatures that must die within r ; learnt: what each lesson of the brewery changes, in their order ; last, drink, every, max: life of a jar, time she drinks, delay between two, jars at once.
  * serments: n among list ; rank, lines, homes, gold: the limits sworn ; scales: lessons learnt from which his Weighing lasts only `short` seconds. No gold for the lessons: it would break an oath.
  * serment: refs: the lineages that swear ; reach: from how close the horn is picked up ; guard: share of the blows the oath-bearer takes ; hp: of the first one, then of each one who takes over ; home: from the Sanctuary, where a Raider comes ; wait: s the horn stays on the ground, or before another Raider comes.
  * marteau: posts: [x, where across the road, -1 to 1], mirrored one time in two ; lane: from the middle of the road to where 1 is ; wide: how far off the hammer still strikes a pillar ; stay: s the hammer stays planted ; dash: how much faster he runs to it, hand: from how close he seizes it ;
@@ -2177,7 +2177,7 @@ const FEATS = {
     wild: { kinds: ['dattes', 'lotus', 'papyrus', 'laitue', 'poisson'], wet: ['lotus', 'papyrus', 'poisson'], first: 4, every: 6, last: 30, max: 5, lo: 120, hi: 400, bank: 90, gap: 26 }, grove: { kinds: ['dattes', 'figues', 'raisin', 'lotus', 'miel'], first: 3, ripe: 20, from: 44, gap: 26 },
     who: { ref: 'khe_bia', home: 50, hp: 500, speed: 22, guard: 0.12, bath: 4, stain: 0.35, wait: 12 } },
   crosse: { gates: [[540, 1], [625, 3], [710, 5]], side: 38, altar: 112, great: 62, stela: 24, far: 90, back: 45, sulk: 6, read: 4, blank: 9, joke: 6, riddles: [0, 1, 2, 3], reach: 16, home: 40, wait: 20, stone: 0.5, spare: 0.5, gold: 100, who: { ref: 'khe_bia', home: 50, hp: 600, speed: 22, guard: 0.2, wait: 12 } },
-  biere: { want: 7, rise: 0.2, calm: 10, dead: 3, dye: 1, few: 2, r: 42, last: 45, drink: 2.5, every: 8, max: 2 },
+  biere: { want: 7, rise: 0.2, calm: 10, dead: 3, r: 42, last: 45, drink: 2.5, every: 8, max: 2, learnt: [{ dead: 2 }, { every: 5 }, { max: 3 }, { want: 6 }] },
   serments: { n: 3, list: ['tour', 'rang', 'lignees', 'demeures', 'or', 'achat'], rank: 3, lines: 2, homes: 4, gold: 300, scales: 1, short: 12 },
   serment: { refs: ['asg_berserker', 'asg_valkyrie'], reach: 26, guard: 0.3, hp: [260, 340, 420, 500], home: 50, wait: 12 },
   marteau: { posts: [[590, -0.65], [690, 0.7], [790, -0.35]], bar: 70, push: 90, lane: 14, wide: 0.17, stay: 6, dash: 3, hand: 12, lift: 0.9, speed: 85, end: 34, bare: 1.6, weak: 0.1, step: 1.5, ease: 6, gust: [1.3, 2.1], last: 0.9, every: [0.2, 0.7],
@@ -2212,8 +2212,8 @@ const QUESTS = {
   porteur: { trial: 'hapy', lessons: true, place: 'temple', pieces: ['tenir', 'marcher', 'encaisser', 'mesurer'].map((id) => ({ id: id, stat: id, n: 1 })) },
   /* « La salle des Deux Vérités » (js/lessons-verites.js), against Anubis, in a painted hall. Three more lessons to come (docs/20) ; what each one brings: FEATS.serments. */
   verites: { trial: 'anubis', lessons: true, place: 'verites', pieces: ['balance'].map((id) => ({ id: id, stat: id, n: 1 })) },
-  /* « La bière rouge » (js/lessons-sekhmet.js), against Sekhmet, in a painted brewery. Three more lessons to come (docs/20) ; what each one brings: FEATS.biere. */
-  brasserie: { trial: 'sekhmet', lessons: true, place: 'brasserie', pieces: ['teinte'].map((id) => ({ id: id, stat: id, n: 1 })) },
+  /* « La bière rouge » (js/lessons-sekhmet.js), against Sekhmet, in a painted brewery. What each lesson brings: FEATS.biere, in this order. */
+  brasserie: { trial: 'sekhmet', lessons: true, place: 'brasserie', pieces: ['teinte', 'messagers', 'plaine', 'derniere'].map((id) => ({ id: id, stat: id, n: 1 })) },
   /* « La Maison de Vie » (js/lessons.js), against Osiris: learn to read. Each lesson opens one more inscription of his guard (FEATS.crosse). */
   ecriture: { trial: 'osiris', lessons: true, place: 'temple', pieces: ['regard', 'sons', 'muets', 'cartouche'].map((id) => ({ id: id, stat: id, n: 1 })) },
   /* « Les trois feux » (js/lessons-svarga.js), against Agni, in the forest of Naimisha. What each lesson brings: FEATS.feux. */
@@ -2281,6 +2281,12 @@ const LESSONS = {
   nourrir: { turn: 2.5, lip: 0.15, deep: 0.5, gain: 3, size: 3, upright: 0.08, scoop: 1.4, lose: 0.6, rounds: [{ hold: 4, band: [0.35, 1.05] }, { hold: 6, band: [0.4, 0.9] }, { hold: 8, band: [0.45, 0.8] }] },
   /* teinte: three rounds of dyeing (js/lessons-sekhmet.js). n: measures of the jar, twice as many for each gesture more ; want: measures of red that may be asked, all odd ; pours: gestures ; jars: how many in a row ; pour: seconds a gesture takes. */
   teinte: { rounds: [{ n: 4, want: [1, 3], pours: 2, jars: 1 }, { n: 8, want: [1, 3, 5], pours: 3, jars: 1 }, { n: 16, want: [3, 5, 7, 9, 11, 13], pours: 4, jars: 2 }], pour: 3.2 },
+  /* messagers: what each messenger burns to cross the ford, one set drawn per try: three of them, then four whose two slowest must cross together, then four whose fastest must lead each of the others. walk: seconds a crossing takes. */
+  messagers: { rounds: [{ sets: [[1, 2, 5], [1, 3, 6], [2, 3, 7]] }, { sets: [[1, 2, 5, 10], [1, 2, 6, 8], [2, 3, 7, 9]] }, { sets: [[1, 4, 5, 6], [1, 5, 6, 8], [2, 5, 6, 9]] }], walk: 1.8 },
+  /* plaine: deep: palms wanted in every field ; rounds: fields across and down, and the walls of stone between two of them ; flow: seconds the beer takes to settle. */
+  plaine: { rounds: [{ w: 4, h: 1, walls: [] }, { w: 4, h: 2, walls: [] }, { w: 4, h: 2, walls: [[0, 1], [1, 2], [2, 3]] }], deep: 3, flow: 1.3 },
+  /* derniere: jars that may be laid, and how many one may take at once ; carry, think: seconds. */
+  derniere: { rounds: [{ jars: [5, 6], max: 2 }, { jars: [7, 8, 10], max: 2 }, { jars: [11, 12, 13, 14], max: 3 }], carry: 1, think: 0.9 },
   /* balance: three puzzles of weighing (js/lessons-verites.js). wax: the weights the lump may have, none of them reached without putting a weight beside it ; n pebbles, tries: weighings, both: the false one may be lighter too ; nag: seconds on this puzzle after which the baboon speaks, the last time to say how hard it is and grant the victory ; letters: answers from the dead, from then on ; swing: degrees per deben, max: at most ; fall: degrees when pebbles are weighed, show: seconds it stays so, before the beam is tied again ; demo: when the baboon plays, seconds before the pebbles are placed, then weighed ; pull, drag: how it comes to rest. */
   balance: { rounds: [{ kind: 'cire', wax: [5, 6, 7], ducks: [1, 3, 9] }, { kind: 'caillou', n: 9, tries: 2 }, { kind: 'caillou', n: 12, tries: 3, both: true, nag: [180, 240, 300, 360], letters: 4 }], swing: 2.2, max: 11, fall: 8, show: 4, demo: [0.9, 2.6], pull: 26, drag: 3.4 },
   jardin: { good: ['raisin', 'miel', 'dattes', 'figues', 'lotus'], wrong: ['laitue', 'poisson', 'ished'], read: 9, again: 4 },

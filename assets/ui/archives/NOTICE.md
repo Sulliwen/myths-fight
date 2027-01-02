@@ -17,6 +17,9 @@ Tous sont dans le domaine public ou en CC0. Réduits en WebP, certains recadrés
 | `service` | Relief from the West Wall of a Chapel of Ramesses I | Metropolitan Museum, 11.155.3b (CC0) |
 | `balance` | Livre des morts de Hounefer, feuille 3 | British Museum, par Wikimedia Commons (domaine public) |
 | `teinte` | Model Bakery and Brewery from the Tomb of Meketre | Metropolitan Museum, 20.3.12 (CC0) |
+| `messagers` | Painter's Palette Inscribed with the Name of Amenhotep III | Metropolitan Museum, 26.7.1294 (CC0) |
+| `plaine` | Sennedjem and Iineferti in the Fields of Iaru, copy by Charles K. Wilkinson | Metropolitan Museum, 30.4.2 (CC0) |
+| `derniere` | Statue of the Goddess Sakhmet | Metropolitan Museum, 15.8.3 (CC0) |
 | `ronde` | Jupiter suckled by the goat Amalthea, Giulio Bonasone | Metropolitan Museum, 49.97.268 (CC0) |
 | `tisser` | Coupe de Douris, Jason et Athéna, Vatican 16545 | Wikimedia Commons, « Douris cup Jason Vatican 16545.jpg » (domaine public) |
 | `meduse` | Terracotta pelike, attribuée à Polygnotos | Metropolitan Museum, 45.11.1 (CC0) |

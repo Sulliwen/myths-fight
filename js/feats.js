@@ -230,20 +230,20 @@ const FEAT_RULES = {
   },
   /* SEKHMET. Her anger grows without end. A jar of beer on the road only looks like blood once creatures have died beside it ; then she drinks it. */
   biere: {
-    start(world, F, again, help) { const K = FEATS.biere; Object.assign(F, { rage: 0, jars: [], drunk: 0, wait: 0, dead: again || help >= K.dye ? K.few : K.dead }); },   // dead: creatures it takes to redden a jar
+    start(world, F, again, help) { const K = FEATS.biere; Object.assign(F, { rage: 0, jars: [], drunk: 0, wait: 0, dead: K.dead, every: K.every, max: K.max, want: K.want }, ...K.learnt.slice(0, again ? K.learnt.length : help || 0)); },   // dead: creatures it takes to redden a jar ; every, max, want: see FEATS.biere, whose values the lessons change
     step(world, F, dt) {
       const K = FEATS.biere, god = world.players.right; F.wait = Math.max(0, F.wait - dt); F.rage += K.rise * dt;
       for (const j of F.jars.slice()) {
         if (j.fed >= F.dead) { j.drink -= dt; if (j.drink > 0) continue; F.drunk++; F.rage = Math.max(0, F.rage - K.calm); featNews(F, 'drunk', { x: j.x }); } else if ((j.left -= dt) > 0) continue; else featNews(F, 'spilt', { x: j.x });
         F.jars.splice(F.jars.indexOf(j), 1);
       }
-      god.fury = F.rage / 4; return F.drunk >= K.want ? 'won' : '';
+      god.fury = F.rage / 4; return F.drunk >= F.want ? 'won' : '';
     },
     act(world, F, o) {
       const K = FEATS.biere, x = +o.x; if (o.a !== 'jar' || !isFinite(x)) return FEAT_NO();
-      if (F.wait > 0) return FEAT_NO('La jarre suivante n\'est pas prête'); if (F.jars.length >= K.max) return FEAT_NO('Deux jarres sont déjà sur la route');
+      if (F.wait > 0) return FEAT_NO('La jarre suivante n\'est pas prête'); if (F.jars.length >= F.max) return F.max > 2 ? FEAT_NO('Trois jarres sont déjà sur la route') : FEAT_NO('Deux jarres sont déjà sur la route');
       const at = clamp(x, 60, MAP_W - 60); if (F.jars.some((j) => Math.abs(j.x - at) < K.r * 1.5)) return FEAT_NO('Trop près de l\'autre jarre');
-      F.jars.push({ x: at, fed: 0, left: K.last, drink: K.drink }); F.wait = K.every; return FEAT_OK;
+      F.jars.push({ x: at, fed: 0, left: K.last, drink: K.drink }); F.wait = F.every; return FEAT_OK;
     },
     hurt(world, F, target, attacker) { return attacker && attacker.creatureId && attacker.side === 'right' ? 1 + F.rage / 100 : 1; },
     died(world, F, u) { const K = FEATS.biere, j = F.jars.filter((q) => q.fed < F.dead && groundDist(u, q.x, LANE_Y) <= K.r)[0]; if (j) { j.fed++; if (j.fed >= F.dead) featNews(F, 'red', { x: j.x }); } },
