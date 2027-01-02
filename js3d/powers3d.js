@@ -569,18 +569,171 @@ const makePowers3D = (from) => {
       for (const e of evs(v, 'heal')) e.b.forEach((u, i) => { const q3 = f(e.t, i * 0.06, 1.2 + i * 0.06); if (q3 <= 0 || q3 >= 1) return; tint(u.o, '#3fe0b0', 0.55 * Math.sin(q3 * Math.PI)); ring(u.x, u.z, 0.7 + 0.5 * q3, 0.12, '#8dffd8', 1 - q3); for (let j = 0; j < 4; j++) { const r = (q3 * 1.6 + j * 0.25) % 1; plus(u.x + (j - 1.5) * 0.35, 0.6 + r * 2, u.z + 0.5, 0.32, '#8dffd8', (1 - r) * (1 - q3)); } });
     } };
 
-  FX3.tandava = { fade: 0.8,
-    event(v, e) { if (e.k === 'beat') { v.from = v.cur || 1.3; v.bt = 0; v.n = (v.n || 0) + 1; addShake(1.5 + v.n * 1.2); } },
+  /* ---- Dance of Shiva. The god is never shown: his ankles ring from print to print, his drum and his flame turn in his hands ; the crescent of his hair is seen only when it strikes.
+   * Every beat is a figure: `lame` the crescent grows and mows the circle, `souffle` his hair comes loose and blows, `talon` his heel breaks the ground, `final` all three and a pillar of fire. */
+  const WIND = '#dff4ff', MOON = '#eaf2ff';
+  /* One sole on the ground. s: { x, z, r, ry, left, t, stay, m, big, n } */
+  function danceStep(s, dt) {
+    s.t += dt; const o = 1 - f(s.t, s.stay, s.stay + 0.6); if (o <= 0) return;
+    const k = out(s.t / 0.16), y = 0.06 + (1 - k) * s.r * 0.9, hot = 1 - f(s.t, 0.1, 0.9), r = s.r * (1.25 - 0.25 * k);
+    prop('shiva_foot', s.x, y, s.z, r, r * 1.5, r * (s.left ? -1 : 1), 0, s.ry, 0, hot > 0.3 ? '#ffd9a0' : '#ffc07a', o * (0.35 + 0.65 * k));
+    if (s.big) { dust(s.x, s.z, s.r * 0.9, s.t - 0.1, 0.7, '#c9b59a', 14, 60 + s.n); return; }
+    dust(s.x, s.z, 1, s.t, 0.3, '#e9dcc4', 4, s.n);
+  }
+  /* An arc of light left by a blade: it ends at the angle a, `len` radians long, thinner and fainter behind. */
+  function slash(x, y, z, r, a, len, w, o) {
+    const n = Math.max(8, Math.round(len * (6 + r * 1.1))); let X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r;
+    for (let i = 1; i <= n; i++) { const b = a - len * i / n, k = 1 - i / n, U = x + Math.cos(b) * r, V = z + Math.sin(b) * r; seg(X, y, Z, U, y, V, w * (0.3 + 1.3 * k), '#5f9bff', 0.38 * o * k, 'add'); seg(X, y, Z, U, y, V, w * (0.1 + 0.5 * k), '#e6f0ff', 0.9 * o * k, 'add'); X = U; Z = V; }
+  }
+  /* A piece of a crack, flat on the ground. */
+  function crack(x0, z0, x1, z1, w) { put('box', '#1a0d07', 1, 'glow', (x0 + x1) / 2, 0.07, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) + w * 0.6, 0.012, w, 0, -Math.atan2(z1 - z0, x1 - x0), 0); }
+  /* The blows of the flurry, one per step. b: { m, t, x, z, mid, r, a: direction of the leap, d: +1 towards the right of the field, n, ids } */
+  const BLOW = {
+    talon(b, o) {   // the heel: the ground jumps
+      const q = b.t / 0.35; if (q < 1) { ring(b.x, b.z, 0.4 + 2.4 * out(q), 0.35 * (1 - q) + 0.05, '#ffd9a0', 1 - q); disc(b.x, b.z, 1.6, '#ffb46a', 0.6 * (1 - q), 'add', 0.2); }
+      for (let i = 0; i < 5; i++) { const a = b.n + i * 1.257, l = 2.3 * out(b.t / 0.1), X = b.x + Math.cos(a) * l * 0.5, Z = b.z + Math.sin(a) * l * 0.5; crack(b.x, b.z, X, Z, 0.13 * o); crack(X, Z, b.x + Math.cos(a + 0.35) * l, b.z + Math.sin(a + 0.35) * l, 0.08 * o); }
+      sparks(b.x, 0.3, b.z, 9, b.t, 0.55, 7, '#7d6550', b.n, 20, 0.28, 'lit'); dust(b.x, b.z, 1.9, b.t, 0.45, '#cdb799', 7, b.n);
+    },
+    lame(b, o) {   // the crescent, thrown round the prey
+      const k = io(b.t / 0.24), a = b.a - 2.4 + 5.2 * k, R = b.r + 1.1, s = 0.95 * o; prop('shiva_moon', b.x + Math.cos(a) * R * 0.75, b.mid, b.z + Math.sin(a) * R * 0.75, s + 0.001, s * 1.5 + 0.001, s + 0.001, 0, -a, 0); slash(b.x, b.mid, b.z, R, a + 0.5, 3.6 * Math.min(1, b.t / 0.1) * o, 0.13, o);
+      const q = (b.t - 0.06) / 0.25, L = b.r * 1.7; if (q > 0 && q < 1) { const s2 = b.n % 2 ? 1 : -1, u = out(q * 2) * 2 - 1; seg(b.x - L * s2, b.mid + L * 0.6, b.z + 0.7, b.x + L * u * s2, b.mid - L * 0.6 * u, b.z + 0.7, 0.07 * (1 - q), '#ffffff', 1, 'glow'); sparks(b.x, b.mid, b.z, 6, q * 0.25, 0.25, 9, MOON, b.n, 10, 0.12); }
+    },
+    pousse(b, o) {   // the palm: walls of air leaving towards their side
+      const dir = b.d > 0 ? 0 : Math.PI;
+      for (let j = 0; j < 3; j++) { const k = (b.t - j * 0.045) / 0.3; if (k <= 0 || k >= 1) continue; const X = b.x + b.d * (-1.6 + 4.2 * out(k)), R = 1.2 + 0.9 * k; let px = null, py, pz; for (let i = 0; i <= 8; i++) { const u = (i / 8 - 0.5) * 2.5, x = X + Math.cos(dir + u) * R - b.d * R, y = b.mid + Math.sin(u * 1.2) * 0.25, z = b.z + Math.sin(dir + u) * R * 1.15; if (px != null) { const e = Math.sin((i - 0.5) / 8 * Math.PI), w = (1 - k) * e; seg(px, py, pz, x, y, z, 0.5 * w, WIND, 0.22 * w, 'add'); seg(px, py, pz, x, y, z, 0.09 * w, '#ffffff', 0.9 * w, 'add'); seg(px, 0.15, pz, x, 0.15, z, 0.2 * w, '#e9dcc4', 0.5 * w, 'add'); } px = x; py = y; pz = z; } }
+      dust(b.x - b.d * 0.4, b.z, 1.7, b.t, 0.4, '#e9dcc4', 8, b.n);
+    },
+    flamme(b, o) {   // the fire of his left hand, thrown along the leap
+      const k = out(b.t / 0.14), q = 1 - f(b.t, 0.18, 0.42);
+      for (let i = 0; i < 7; i++) { const w = i / 6, L = 3.4 * (1 - w) * (1 - f(b.t, 0.08, 0.3)); flame(b.x - Math.cos(b.a) * L, b.z - Math.sin(b.a) * L, (0.9 + 1.5 * w) * k * q, 0.5 + 0.3 * w, i, 0.7 * (1 - w), 0.7, b.a); }
+      for (let i = 0; i < 6; i++) { const a = i * 1.047 + b.n; flame(b.x + Math.cos(a) * b.r * 1.1, b.z + Math.sin(a) * b.r * 1.1, 2.6 * k * q, 0.6, i, 0, 0.45, a); }
+      sparks(b.x, b.mid, b.z, 10, b.t, 0.5, 7, '#ffcf6a', b.n, 6, 0.15);
+    },
+    trident(b, o) {   // his trident, driven down into the prey
+      const k = io(b.t / 0.11), up = 4.6 * (1 - k), sl = 0.5 * b.d, X = b.x - b.d * (0.5 + up * 0.5), y = b.mid + 1.5 + up; if (b.t < 0.14) for (const z of [-0.3, 0, 0.3]) seg(X - b.d * 1.6, y + 3, b.z + z, X, y, b.z + z, 0.07, '#ffe9b0', 0.9, 'add');
+      enter(X, y, b.z + 0.35, Math.PI, 0, sl, 1.9 * o + 0.001); prop('arm_trident', 0, 0, 0); leave();
+      const q = (b.t - 0.1) / 0.25; if (q > 0 && q < 1) { for (let i = 0; i < 6; i++) { const a = i * 1.047 + 0.3, l = (0.6 + 1.9 * out(q)); seg(b.x + Math.cos(a) * l * 0.5, b.mid + Math.sin(a) * l * 0.5, b.z + 0.8, b.x + Math.cos(a) * l, b.mid + Math.sin(a) * l, b.z + 0.8, 0.09 * (1 - q), '#fff3c4', 1, 'glow'); } sparks(b.x, b.mid, b.z, 8, q * 0.25, 0.25, 9, '#ffd35a', b.n, 8, 0.13); }
+    },
+    souffle(b, o) {   // a small whirlwind and its petals
+      const go = out(b.t / 0.32), h = 1 - f(b.t, 0.15, 0.42);
+      for (let i = 0; i < 3; i++) { let X = null, Y, Z; for (let j = 0; j <= 10; j++) { const w = j / 10, r = (0.4 + 1.7 * w) * (0.5 + 0.7 * go), a = i * 2.094 + w * 4 + go * 7, x = b.x + Math.cos(a) * r, y = 0.2 + w * 2.8, z = b.z + Math.sin(a) * r; if (X != null) seg(X, Y, Z, x, y, z, 0.11 * h, WIND, 0.65 * h, 'add'); X = x; Y = y; Z = z; } }
+      for (let i = 0; i < 7; i++) { const a = i * 0.9 + go * 6, r = 0.8 + 2 * go * rnd(i + b.n), s = 0.45 * h; prop('petal', b.x + Math.cos(a) * r, 0.6 + 2 * rnd(i) + go, b.z + Math.sin(a) * r, s, s, s, b.t * 12 + i, -a, i); }
+    },
+  };
+  const SPARK = { talon: '#ffb46a', lame: '#cfe0ff', pousse: '#ffffff', flamme: '#ff6a1c', trident: '#ffe08a', souffle: '#dff4ff' }, LAST_BLOW = 0.5;
+  /* How fast he moves: 0.5 before the first beat, 1 at full speed (CFG.tandava.steps). Smoothed by dancer(). */
+  const pace = (v) => { const s = CFG.tandava.steps; return 0.35 + 0.65 * s[v.p.beat || 0] / s[s.length - 1]; };
+  const size = (v) => (v.p.held ? 1 : 0.4 + 0.6 * CFG.tandava.swell[v.p.beat || 0]);   // the crescendo, for what he holds and for the ring of fire
+  /* All the blows still to be seen, and the flames they left on the bodies. */
+  function flurry(v, dt) {
+    for (const b of v.blows || []) {
+      b.t += dt * b.pace; if (b.t < LAST_BLOW) {
+        enter(b.x, 0, b.z, 0, 0, 0, b.v); BLOW[b.m](Object.assign({}, b, { x: 0, z: 0, mid: b.mid / b.v, r: b.r / Math.min(1, b.v) }), 1 - f(b.t, 0.24, LAST_BLOW)); leave();
+        if (b.m === 'flamme' && b.t < 0.15) lamp(b.x, b.mid + 1.5, b.z + 1.5, '#ff8a3a', 2 * b.v, 9);
+        for (const i of b.ids) { const q = where(i); if (q && b.t < 0.3) tint(q.o, SPARK[b.m], 0.3 * (1 - b.t / 0.3)); } }
+      if (b.m === 'flamme') { const B = CFG.tandava.burn.dur, k = f(b.t, 0.1, 0.3) * (1 - f(b.t, B - 0.3, B)); if (k > 0) for (const i of b.ids) { const q = where(i); if (q) for (let j = 0; j < 4; j++) { const a = j * 1.57 + i; flame(q.x + Math.cos(a) * q.r * 0.55, q.z + Math.sin(a) * q.r * 0.55 + 0.2, (0.9 + 0.5 * rnd(j + i)) * k, 0.34, j, q.mid * (0.3 + 0.35 * j / 3), 0.15, a); } } }
+    }
+    if (v.blows) v.blows = v.blows.filter(b => b.t < (b.m === 'flamme' ? CFG.tandava.burn.dur : LAST_BLOW));
+  }
+  const FIGURE = {
+    /* the crescent, as wide as the circle, mows it once and a half */
+    lame(g, x, z, R) {
+      const last = g.twin ? CFG.tandava.tail - 0.3 : 0.55, k = g.t / 0.55, a = g.a + (g.twin ? 10 * g.t : 9.6 * io(k)), r = R * 0.52, s = R * 0.5, end = 1 - f(g.t, last, last + 0.3);   // two moons for the last beat, turning to the end
+      if (g.t < last + 0.06) for (const b of g.twin ? [0, Math.PI] : [0]) { const A = a + b, y = 1.15 + (b ? 0.7 : 0); prop('shiva_moon', x + Math.cos(A) * r, y, z + Math.sin(A) * r, s * out(k * 4), s * 1.5, s * out(k * 4), 0, -A, 0, '#ffffff', Math.min(1, end)); }
+      if (end > 0) for (const b of g.twin ? [0, Math.PI] : [0]) { slash(x, 1.15 + (b ? 0.7 : 0), z, R * 0.99, a + b + 0.5, 3.4 * Math.min(1, k * 2) * end, 0.17, end); slash(x, 1.15 + (b ? 0.7 : 0), z, R * 0.66, a + b + 0.5, 2.5 * Math.min(1, k * 2) * end, 0.1, 0.7 * end); }
+      for (const h of g.hit) {   // the cut, on each body
+        const c = (h.a - g.a) % PI2, q = (g.t - 0.04 - 0.2 * ((c + PI2) % PI2) / PI2) / 0.32; if (q <= 0 || q >= 1) continue; const L = h.r * 1.6, w = 0.06 * (1 - q), u = (out(q * 2) * 2 - 1) * L;
+        seg(h.x - L * 0.9, h.mid + L * 0.5, h.z + 0.6, h.x + u * 0.9, h.mid - u * 0.5, h.z + 0.6, w, '#ffffff', 1, 'glow'); seg(h.x - L * 0.9, h.mid + L * 0.5, h.z + 0.6, h.x + u * 0.9, h.mid - u * 0.5, h.z + 0.6, w * 2.6, '#5f9bff', 0.5 * (1 - q), 'add'); sparks(h.x, h.mid, h.z, 6, q * 0.32, 0.32, 7, MOON, h.n, 12, 0.13);
+      }
+    },
+    /* his hair whips open: the arms of a whirlwind, petals torn from it, a wall of dust */
+    souffle(g, x, z, R) {
+      const k = g.t / 0.8; if (k >= 1) return; const go = out(k), o = 1 - f(k, 0.45, 1), n = 11;
+      for (let i = 0; i < n; i++) { let X = null, Y, Z; for (let j = 0; j <= 9; j++) { const q = j / 9, r = R * 1.12 * go * (0.12 + 0.88 * q), a = g.a + i / n * PI2 + 2.1 * q * (1.3 - 0.5 * go) + 2.6 * go, y = 0.5 + 1.9 * Math.sin(q * Math.PI) * (1 - 0.5 * k) + (i % 3) * 0.3, U = x + Math.cos(a) * r, V = z + Math.sin(a) * r; if (X != null) seg(X, Y, Z, U, y, V, 0.11 * Math.sin((q - 0.03) * Math.PI) * (1 - 0.5 * k) + 0.02, WIND, (g.twin ? 0.3 : 0.55) * o, 'add'); X = U; Y = y; Z = V; } }
+      wave(x, z, R * 1.15 * go, 1.5, WIND, (g.twin ? 0.3 : 0.5) * o); dust(x, z, R * 0.95, g.t, 0.8, '#efe6d4', 26, 90);
+      for (let i = 0; i < 30; i++) { const a = g.a + rnd(i) * PI2 + 1.9 * go, r = R * (0.15 + (0.75 + 0.45 * rnd(i + 40)) * go), s = 0.55 * o * (0.6 + 0.5 * rnd(i + 9)); prop('petal', x + Math.cos(a) * r, 0.7 + 2.3 * rnd(i + 70) * Math.sin(Math.min(1, k * 1.2) * Math.PI), z + Math.sin(a) * r, s, s, s, g.t * 9 + i, -a, i); }
+    },
+    /* the heel comes down in the middle: the ground breaks in rays, stones jump */
+    talon(g, x, z, R) {
+      const t = g.t - 0.05; if (t < 0) return; const o = 1 - f(t, 1.5, 2.2), q = t / 0.55; if (o <= 0) return;
+      for (let i = 0; i < 9; i++) { const a0 = i / 9 * PI2 + rnd(i) * 0.4, far = R * (0.75 + 0.25 * rnd(i + 5)) * out(t / 0.22); let X = x + Math.cos(a0) * 0.8, Z = z + Math.sin(a0) * 0.8; const n = 11, hot = 1 - f(t, 0.15, 1.2);
+        for (let j = 1; j <= n; j++) { const r = 0.8 + (far - 0.8) * j / n, a = a0 + (rnd(i * 13 + j) - 0.5) * (1.5 / (1 + r * 0.45)), U = x + Math.cos(a) * r, V = z + Math.sin(a) * r, w = 0.15 * (1.1 - j / n) * o; if (far > 0.9) { crack(X, Z, U, V, w * 1.1); if (hot > 0) seg(X, 0.14, Z, U, 0.14, V, w * 1.1, '#ff5a14', 0.85 * hot, 'glow'); } X = U; Z = V; } }
+      if (q < 1) { ring(x, z, R * 1.05 * out(q), 0.9 * (1 - q) + 0.1, '#ffd9a0', 1 - q); ring(x, z, R * 0.7 * out(q), 0.5 * (1 - q) + 0.1, '#ffffff', 0.8 * (1 - q)); }
+      dust(x, z, R * 0.6, t, 0.8, '#bda384', 20, 30);
+      for (let i = 0; i < 34; i++) { const a = rnd(i * 3) * PI2, r = R * (0.15 + 0.8 * rnd(i + 11)), up = 5 + 6 * rnd(i + 21), y = up * t - 11 * t * t; if (y < 0 || t > 1.2) continue; const s = 0.16 + 0.3 * rnd(i + 31); put('ico', i % 2 ? '#8b7058' : '#6b5442', 1, 'lit', x + Math.cos(a) * (r + t * 2), y, z + Math.sin(a) * (r + t * 2), s, s * 0.8, s, t * 7 + i, i, t * 4); }
+    },
+    final(g, x, z, R) {
+      const t = g.t, tail = CFG.tandava.tail; FIGURE.lame(g, x, z, R); if (t < tail) FIGURE.souffle(Object.assign({}, g, { t: t % 0.85 }), x, z, R); FIGURE.talon(g, x, z, R);   // one gust after the other
+      const o = out(t / 0.18) * (1 - 0.3 * f(t, 0.6, 1.1)) * (1 - f(t, tail - 0.2, tail + 0.7)); if (o <= 0) return;   // the end of a world: the fire bursts from the middle and runs to the rim, so that the blows stay in sight
+      const run = out(t / 0.45), burst = out(t / 0.1) * (1 - f(t, 0.12, 0.4)); if (burst > 0) { beam(x, z, R * 0.42, '#ff6a1c', 0.5 * burst, 34); beam(x, z, R * 0.16, '#ffd98a', 0.6 * burst, 36); haze(x, z, R * 1.1, '#ff8a2a', 0.35 * burst); }
+      if (t < 0.6) for (let i = 0; i < 40; i++) { const a = i / 40 * PI2 + 1.2 * run, r = R * mix(0.1, 0.97 + 0.05 * rnd(i + 3), run); flame(x + Math.cos(a) * r, z + Math.sin(a) * r, 3.6 * (0.7 + 0.5 * rnd(i)) * (1 - f(t, 0.35, 0.6)), 0.7, i, 0, 0.5, a); }
+      for (let i = 0; i < 46; i++) { const q = (t * 0.9 + rnd(i)) % 1, a = i * 2.4 + q * 5, r = R * (0.86 + 0.2 * rnd(i + 5)), s = 0.2 * (1 - q) * o; put('oct', i % 3 ? '#ffcf6a' : '#fff6d8', 1, 'glow', x + Math.cos(a) * r, 0.5 + q * 11, z + Math.sin(a) * r, s, s * 1.8, s); }
+      if (t < 0.15) disc(x, z, R * 1.1, '#ffd9a0', 0.45 * (1 - t / 0.15), 'add', 0.3);
+    },
+  };
+  /* The dancer nobody sees: where he is, which way he faces, and the trails of his two hands. */
+  function dancer(v, x, z, R, dt, fade) {
+    const D = v.man || (v.man = { go: pace(v), big: size(v), turn: 0, x: x, z: z, h: 0, feet: [{ x: x, z: z, x0: x, z0: z, t: 9 }, { x: x, z: z, x0: x, z0: z, t: 9 }], trail: [] }), g = v.figs && v.figs[v.figs.length - 1], fast = g ? 1 - f(g.t, 0.25, 0.8) : 0, hop = Math.abs(Math.sin(Math.min(1, D.feet[v.foot || 0].t / 0.26) * Math.PI)) * 0.55;
+    const tx = (D.feet[0].x + D.feet[1].x) / 2, tz = (D.feet[0].z + D.feet[1].z) / 2, e = 1 - Math.exp(-dt * 15 * D.go); D.go += (pace(v) - D.go) * (1 - Math.exp(-dt * 5)); D.big += (size(v) - D.big) * (1 - Math.exp(-dt * 5)); const big1 = D.big; D.turn += dt * D.go; D.x += (tx - D.x) * e; D.z += (tz - D.z) * e; D.h += dt * (1.8 + 4.7 * (D.go - 0.5) * 2 + 9 * fast);
+    const hand = (s, y) => [D.x + Math.cos(D.h + (s > 0 ? 0 : Math.PI)) * (2 + 0.5 * fast), y + hop + 0.5 * Math.sin(T * 5 + s), D.z + Math.sin(D.h + (s > 0 ? 0 : Math.PI)) * (2 + 0.5 * fast)], d = hand(1, 3.5), fl = hand(-1, 3.2);
+    D.feet.forEach((n, i) => { n.t += dt * D.go; const k = io(n.t / 0.15), up = Math.sin(Math.min(1, n.t / 0.15) * Math.PI) * 1.1; prop('nupura', mix(n.x0, n.x, k) - Math.cos(n.ry || 0) * 0.45, 0.62 + up, mix(n.z0, n.z, k) + Math.sin(n.ry || 0) * 0.45, 0.8 * fade + 0.001, 0.8 * fade + 0.001, 0.8 * fade + 0.001, 0.25 * Math.sin(T * 30) * (1 - k), 0, 0.2 * Math.sin(T * 26 + i) * (1 - f(n.t, 0, 0.3))); });
+    if (dt > 0) { D.trail.unshift([d, fl, T]); while (D.trail.length > 34) D.trail.pop(); }
+    for (let i = 1; i < D.trail.length; i++) { const a = D.trail[i - 1], b = D.trail[i], k = 1 - (T - b[2]) / 0.55; if (k <= 0) break; seg(...a[1], ...b[1], 0.34 * k * big1, '#ff6a1c', 0.55 * k * fade, 'add'); seg(...a[1], ...b[1], 0.14 * k * big1, '#ffe2a0', k * fade, 'add'); seg(...a[0], ...b[0], 0.11 * k * big1, '#ffcf5a', 0.8 * k * fade, 'add'); }
+    for (let i = 0; i < 3; i++) flame(fl[0] + (i - 1) * 0.22, fl[2], (1.7 - 0.35 * Math.abs(i - 1)) * fade * big1, 0.42 * big1, i, fl[1] - 0.3);
+    const beat = v.bt == null ? 1 : f(v.bt, 0, 0.22), sw = Math.sin(D.turn * 12) * 0.6; enter(d[0], d[1], d[2], 0, -D.h, 1.25 + sw * 0.4, (0.85 + 0.5 * (1 - beat)) * big1 * fade + 0.001); drum(sw); leave();
+  }
+  function drum(sw) {   // the damaru and its two beads
+    prop('damaru', 0, 0, 0); for (const s of [-1, 1]) { const a = sw * 2.2 + (s > 0 ? 0 : Math.PI), X = Math.cos(a) * 1.05, Z = Math.sin(a) * 1.05; seg(0, 0, 0, X, s * 0.75, Z, 0.035, '#e9d7ae', 1, 'lit'); L('ball', '#f3e2bd', X, s * 0.75, Z, 0.16, 0.16, 0.16); }
+  }
+  /* Where the next foot falls: beside the enemy he strikes (at), or else along a path of the figure in the circle. */
+  function footfall(v, m, R, at) {
+    const n = v.sn = (v.sn || 0) + 1, left = n % 2; v.sa = (v.sa || 2.5) + (m === 'lame' ? 1.15 : m === 'souffle' ? 0.95 : m === 'talon' ? Math.PI * 0.62 : 2.39996);
+    const k = m === 'lame' ? 0.56 : m === 'souffle' ? (left ? 0.3 : 0.7) : m === 'talon' ? 0.4 : 0.35 + 0.4 * rnd(n), rr = Math.max(0.9, R * k); let x = wx(v.p.x) + Math.cos(v.sa) * rr, z = wz(v.p.y) + Math.sin(v.sa) * rr * 0.92;
+    if (at) { const from = v.man || at, a = Math.atan2(at.z - from.z, at.x - from.x), side = left ? 1 : -1; x = at.x - Math.cos(a) * 0.9 - Math.sin(a) * 0.55 * side; z = at.z - Math.sin(a) * 0.9 + Math.cos(a) * 0.55 * side; v.sa = a; }
+    const s = { x: x, z: z, r: m === 'talon' ? 1.3 : 1.05, ry: at ? -v.sa : -v.sa - Math.PI / 2, left: left, t: 0, stay: m === 'final' ? 2.2 : 1.1, n: n, m: m }; (v.steps = v.steps || []).push(s); if (v.steps.length > 24) v.steps.shift();
+    if (v.man) { const q = v.man.feet[left]; q.x0 = q.x; q.z0 = q.z; q.x = x; q.z = z; q.ry = s.ry; q.t = 0; v.foot = left; } return s;
+  }
+  /* What the fire leaves: grey ground, and a burnt line where the flames stood. Shiva wears ash on his body. q: 0 to 1, o: opacity */
+  function ashes(x, z, R, o, t, age) {
+    if (o <= 0.01) return; const n = Math.round(6 + R * 1.6);
+    for (let i = 0; i < n; i++) { const a = i * 2.39996, r = Math.sqrt((i + 0.5) / n) * R * 0.86, S = R * (0.26 + 0.16 * rnd(i + 3)); put('haze', i % 3 ? '#b9b4ac' : '#8f8a84', Math.min(0.98, 0.9 * o), 'fade', x + Math.cos(a) * r, 0.11 + i * 0.0015, z + Math.sin(a) * r, S, 1, S * (0.7 + 0.4 * rnd(i + 9)), 0, a, 0); }
+    const m = Math.round(10 + R * 3), hot = 1 - f(age, 0.6, 2.6);   // the burnt line of the flames, its last embers
+    for (let i = 0; i < m; i++) { const a = i / m * PI2, r = R * (0.97 + 0.06 * rnd(i + 20)), S = 0.75 + 0.5 * rnd(i + 30), X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r; put('haze', '#3a322e', 0.85 * o, 'fade', X, 0.14 + i * 0.0006, Z, S * 0.8, 1, S * 1.3, 0, -a, 0); if (hot > 0 && i % 2) { const e = 0.09 * hot * (0.7 + 0.3 * Math.sin(t * 9 + i)); put('ico', '#ff8a3a', 1, 'glow', X, 0.12, Z, e, e * 0.6, e, 0, i, 0); } }
+    for (let i = 0; i < 12; i++) { const q = (t * 0.22 + rnd(i)) % 1, a = i * 2.4, r = R * 0.8 * Math.sqrt(rnd(i + 5)), S = 0.07 * o; put('oct', '#cfcac2', 1, 'soft', x + Math.cos(a) * r + Math.sin(t * 1.3 + i) * 0.3, 0.1 + (1 - q) * 2.4, z + Math.sin(a) * r, S * 1.6, S * 0.5, S, t + i, i, 0); }
+  }
+  const FLAMES = 1.2, ASH = 5.5;   // seconds the flames take to fall, seconds the ground stays grey
+  FX3.tandava = { fade: ASH,
+    event(v, e) {
+      const R = v.p.r * MAP.sx;
+      if (e.k === 'step') {
+        const a = e.id == null ? null : where(e.id), s = footfall(v, e.m, R, a), b = a || { x: s.x, z: s.z, mid: 1.5, r: 0.9 }; addShake((e.m === 'talon' ? 1 : 0.3) * (e.v || 1));   // nobody there, or hidden by the fog: he dances all the same
+        (v.blows = v.blows || []).push({ m: e.m, t: 0, x: b.x, z: b.z, mid: b.mid, r: b.r, a: v.sa, d: Math.sign(v.d) || 1, n: s.n, ids: a ? e.ids : [], pace: pace(v), v: 0.25 + 0.85 * (e.v || 1) });
+      }
+      else if (e.k === 'beat') {
+        v.from = v.cur || 1.3; v.bt = 0; v.n = (v.n || 0) + 1; addShake(1.5 + v.n * 1.2); if (!e.m) return;   // no figure: led by the challenge of Shiva
+        const x = wx(v.p.x), z = wz(v.p.y), hit = [];
+        for (const u of W.units) if (u.side !== v.p.side && !u.dead) { const a = where(u.id); if (a && Math.hypot(a.x - x, a.z - z) <= R + 0.8) hit.push({ x: a.x, z: a.z, mid: a.mid, r: a.r, a: Math.atan2(a.z - z, a.x - x), n: u.id }); }
+        (v.figs = v.figs || []).push({ m: e.m, t: 0, a: v.sa || 2.5, hit: hit, twin: e.m === 'final' }); addShake((e.m === 'talon' ? 4 : e.m === 'final' ? 7 : 2) * (e.v || 1));
+        const s = footfall(v, e.m, R); if (e.m === 'talon' || e.m === 'final') Object.assign(s, { x: x, z: z, r: Math.max(2, R * 0.42), ry: v.d > 0 ? 0 : Math.PI, big: true, stay: 1.5 });
+      } else if (e.k === 'pin') {
+        const s = v.steps && v.steps[v.steps.length - 1], a = where(e.id); if (!s) return;
+        Object.assign(s, { x: a ? a.x : wx(e.x), z: a ? a.z : wz(e.y), r: Math.max(2.2, a ? a.r * 2.4 : 0), stay: CFG.tandava.pin });
+      }
+    },
     draw(v, p, dt) {
-      const x = wx(p.x), z = wz(p.y), goal = p.r * MAP.sx, fade = v.gone == null ? 1 : 1 - v.gone / 0.8; if (v.bt != null) v.bt += dt; const bt = v.bt == null ? 9 : v.bt;
+      const ground = v.gone == null ? 0 : f(v.gone, 0, FLAMES) * (1 - f(v.gone, ASH - 1.5, ASH)); if (v.gone != null) ashes(wx(p.x), wz(p.y), v.cur || 1, ground, T, v.gone);
+      for (const s of v.steps || []) danceStep(s, dt); flurry(v, dt);
+      let gust = 0, blaze = 0; for (const g of v.figs || []) { g.t += dt; FIGURE[g.m](g, wx(p.x), wz(p.y), p.r * MAP.sx); if (g.m === 'souffle' || g.m === 'final') gust = Math.max(gust, Math.sin(Math.min(1, (g.m === 'final' && g.t < CFG.tandava.tail ? g.t % 0.85 : g.t) / 0.8) * Math.PI)); if (g.m === 'final') blaze = out(g.t / 0.18) * (1 - 0.3 * f(g.t, 0.6, 1.1)) * (1 - f(g.t, CFG.tandava.tail - 0.2, CFG.tandava.tail + 0.8)); }
+      if (v.gone > FLAMES) return;
+      const x = wx(p.x), z = wz(p.y), goal = p.r * MAP.sx, fade = v.gone == null ? 1 : 1 - v.gone / FLAMES; if (v.bt != null) v.bt += dt; const bt = v.bt == null ? 9 : v.bt;
       const R = v.cur = v.bt == null ? goal * out(v.age / 0.55) : mix(v.from, goal, back(bt / 0.3)), pul = 1 + 0.7 * (1 - f(bt, 0, 0.5)), m = Math.round(8 + R * 4.6);
       if (v.gone == null && !p.veiled && p.next != null && p.period) { const k = 1 - cl(p.next / p.period), near = p.next < 0.12; ring(x, z, mix(R + 3.4, R, k), near ? 0.24 : 0.13, '#fff7d8', 0.95, null, 0.3); }
-      for (let i = 0; i < m; i++) { const a = i / m * PI2 + T * 0.55; flame(x + Math.cos(a) * (R + 0.15), z + Math.sin(a) * (R + 0.15), (1.55 + 0.16 * R) * pul * fade * (0.72 + 0.45 * rnd(i)), 0.42 + R * 0.02, i, 0.1, 0.42, a); }
+      for (let i = 0; i < m; i++) { const a = i / m * PI2 + T * 0.55; flame(x + Math.cos(a) * (R + 0.15), z + Math.sin(a) * (R + 0.15), (1.55 + 0.16 * R) * pul * fade * (0.72 + 0.45 * rnd(i)) * (1 + 1.1 * blaze) * (v.man ? v.man.big : size(v)), 0.42 + R * 0.02, i, 0.1, 0.42 + 0.75 * gust, a); }
       { const n = Math.max(10, Math.round(PI2 * R / 1.05)), l = PI2 * R / n; for (let i = 0; i < n; i++) { const a = (i + 0.5) / n * PI2 + T * 0.55; prop('prabha', x + Math.cos(a) * (R - 0.15), 0, z + Math.sin(a) * (R - 0.15), 1.15, 1.15 * fade + 0.01, l, 0, -a, 0); } }   // the golden hoop of the dancing Shiva, flames outside
       ring(x, z, R + 0.25, 0.5, '#ff7a2a', 0.5 * fade, 'add'); disc(x, z, R, '#5a1c12', 0.32 * fade); if (bt < 0.45) { const k = bt / 0.45; disc(x, z, goal, '#ff9a3a', 0.6 * (1 - k), 'add'); ring(x, z, goal * (0.2 + 0.95 * out(k)), 0.7, '#ffe3a0', 1 - k); sparks(x, 1, z, 14, bt, 0.45, 8, '#ffcf6a', 77 + (v.n || 0), 6, 0.17); }
-      lamp(x, 2.5, z + 2.5, '#ff8a3a', (1.4 + 2.2 * (1 - f(bt, 0, 0.5))) * fade, 18);
-      const sw = Math.sin(T * 5.7) * 0.5; enter(x, 5.4 + 0.15 * Math.sin(T * 3), z - 2.2, 0, 0, 1.2 + sw * 0.35, (1.25 + 0.45 * (1 - f(bt, 0, 0.22))) * fade + 0.001); prop('damaru', 0, 0, 0);
-      for (const s of [-1, 1]) { const a = sw * 2.2 + (s > 0 ? 0 : Math.PI), X = Math.cos(a) * 1.05, Z = Math.sin(a) * 1.05; seg(0, 0, 0, X, s * 0.75, Z, 0.035, '#e9d7ae', 1, 'lit'); L('ball', '#f3e2bd', X, s * 0.75, Z, 0.16, 0.16, 0.16); } leave();
+      lamp(x, 2.5 + 2 * blaze, z + 2.5, '#ff8a3a', (1.4 + 2.2 * (1 - f(bt, 0, 0.5)) + 3 * blaze) * fade, 18 + 10 * blaze);
+      if (!p.held) { dancer(v, x, z, R, dt, fade); return; }
+      const sw = Math.sin(T * 5.7) * 0.5; enter(x, 5.4 + 0.15 * Math.sin(T * 3), z - 2.2, 0, 0, 1.2 + sw * 0.35, (1.25 + 0.45 * (1 - f(bt, 0, 0.22))) * fade + 0.001); drum(sw); leave();
     } };
 
   FX3.agni = { fade: 0.9,

@@ -173,6 +173,8 @@ prises par son, choix fait à l'écoute. Même traitement maison (mono, découpe
 - Apparition de « Codex » au menu : `codex_reveal`, choisi parmi neuf prises. Prompt : *Divine reveal: tiny golden sparkles gather faster and faster with a
   quick rising harp glissando for one second, then a short luminous wordless choir chord blooms with a soft bell and fades gently, noble, warm, no drums, no words*.
   Outils et prises : `~/MythFight/sfx-test/decks/` (`gen.js`, `prep.js`, `final.js`).
+- La Danse de Shiva (2027-01-02) : `ta_ta`, `ta_ki`, `ta_dhom`, `ta_talam` (deux prises en alternance), `ta_grelots`, `ta_lame`, `ta_souffle`, `ta_talon`, `ta_pilier`, `ta_flamme`, `ta_pousse` (trois prises), boucle `ta_tanpura` (0,15–6,15 s). Outils et prises :
+  `~/MythFight/danse-sons/` (`gen.js`, `gen-b.js`, `gen-c.js`).
 - Boucles : `mj_plante` (0,3–2,5 s), `ag_feu` (0,4–5,9 s), `cr_monte` (0,4–4,5 s). La fin du corps est fondue avec ce qui
   précède le point de départ (`POWER_LOOPS` dans `js/data.js`).
 - **Remplacent les fichiers CC0 de même nom** du tableau plus haut ; `sanct_destroy`, `sanct_rubble` et les variantes `_4` de

@@ -401,8 +401,13 @@ const CFG = {
   vajra: { coil: 5, fall: 0.33, share: 0.5, heal: 0.25, push: 26, slide: 0.3, pick: 45, half: 80 },
   // Agni's pyre: seconds without an offering, growth per offering, widest (width of the road), seconds between two burns, longest life.
   // Shiva's tandava: radius of the fire after 0 to 4 beats, seconds before the first beat, seconds between beats, tolerance around a beat (wide: streamed games lag),
-  // seconds without a second hit after a good beat, burn per second and its step, seconds of fire after the last beat.
-  tandava: { radii: [24, 38, 52, 66, 80], lead: 1.6, period: 1.1, tol: 0.25, rest: 0.3, dps: 10, tick: 0.25, tail: 1 },
+  // seconds without a second hit after a good beat, burn per second and its step, seconds of fire after the last beat, seconds the strongest enemy is pinned by the last beat.
+  // moves: figure of each beat, on the whole circle (DANCE, js/sim.js) ; push, slide: how far and how long the gust of his hair drives enemies back.
+  // Between the beats, a flurry that quickens while the drum keeps its time: steps per beat after 0 to 4 beats, in the order of `phrase`,
+  // swell: everything grows with it, damage of steps and beats, size of the effects and loudness, after 0 to 4 beats (the four beats average 1) ; each on one enemy and those within reach ; blow: damage of each,
+  // shove: how far a push or a breath sends them, burn: what a flame leaves on them (damage per second, seconds).
+  tandava: { radii: [24, 38, 52, 66, 80], lead: 1.6, period: 1.1, tol: 0.25, rest: 0.3, tick: 0.25, tail: 2.475, pin: 2, moves: ['lame', 'souffle', 'talon', 'final'], push: 10, slide: 0.35,
+    steps: [2, 4, 6, 8, 8], swell: [0.5, 0.7, 0.9, 1.1, 1.3], phrase: ['talon', 'lame', 'pousse', 'flamme', 'trident', 'souffle', 'lame'], blow: 2.5, reach: 9, shove: 3, burn: { dps: 2, dur: 1.5 } },
   agni: { left: 6, grow: 3, max: 40, tick: 0.25, life: 45 },
   // Weighing of the heart: seconds of weighing, seconds before the bite, first rank that is only bitten, share of life it loses, seconds a survivor is shaken in her jaws (no move, no attack), least time between two hearts drawn.
   // The scales are a trap: laid and waiting, they cost nothing ; their cost per second only runs while an enemy stands in the zone, and each prey of Ammit costs `sortie` Favour more.
@@ -643,7 +648,7 @@ const CFG = {
  *   evolve     : rang maximal (1..7) jusqu'où l'IA fait évoluer ses demeures
  *   sanctuary  : améliore-t-elle son Sanctuaire (puissance/cooldown/faveur) ?
  *   cast       : lance-t-elle des pouvoirs divins ? (false → jamais, ex. Débutant)
- *   rhythm     : chances de tenir chaque battement du Tāndava de Shiva
+ *   rhythm     : chances de tenir chaque battement du Danse de Shiva
  *   castMin    : amas minimal d'unités ennemies pour déclencher le pouvoir divin
  *   castWait   : délai de réessai quand aucune cible (s)
  *   castPad    : délai imposé après un lancer de pouvoir (s)
@@ -1441,7 +1446,7 @@ const FACTIONS = {
     altar: 6,   // sa spécialité : un emplacement, une pioche et une carte de pouvoir de plus
     powers: [{ id: 'vajra', nom: "Vajra d'Indra", cost: 80, cooldown: 20, radius: 50, dmg: 33, unlock: 0, behavior: 'vajra', up: { dmgStep: 0.35 }, desc: "Désignez un ennemi. Pendant 5 s, chaque coup qu'il reçoit gonfle les eaux. Puis le vajra tombe : les ennemis proches subissent la moitié de ces dégâts et sont repoussés, vos créatures sont soignées." },
       { id: 'agni', nom: "Brasier d'Agni", cost: 90, cooldown: 35, radius: 22, dmg: 12, unlock: 700, behavior: 'agni', up: { dmgStep: 0.35 }, desc: "Un autel brûle les ennemis sur la route. Chaque créature qui y meurt, des deux camps, l'élargit et le ranime. Après 6 s sans offrande, il s'éteint." },
-      { id: 'tandava', nom: 'Tāndava de Shiva', cost: 110, cooldown: 55, radius: 80, dmg: 15, unlock: 900, behavior: 'tandava', up: { dmgStep: 0.25 }, desc: "Un cercle de flammes s'ouvre au son du tambour. Cliquez quand le cercle clair touche les flammes : à chaque battement réussi, quatre au plus, le feu s'élargit et frappe. Une erreur arrête la danse." },
+      { id: 'tandava', nom: 'Danse de Shiva', cost: 110, cooldown: 55, radius: 80, dmg: 9, unlock: 900, behavior: 'tandava', up: { dmgStep: 0.25 }, desc: "Shiva danse la fin d'un monde, dans un cercle de flammes. Ses coups pleuvent d'un ennemi à l'autre, de plus en plus vite et de plus en plus fort. Battez son tambour : cliquez quand le cercle clair touche les flammes. Chaque battement réussi élargit le feu et frappe tout le cercle. Au quatrième, son pied cloue au sol l'ennemi le plus fort. Une erreur arrête la danse." },
       { id: 'vishnou', nom: 'Trois Pas de Vishnou', cost: 120, cooldown: 60, radius: 40, unlock: 900, behavior: 'vishnou', desc: "Placez trois pas, chacun plus grand et plus loin : les ennemis en sont repoussés. Cliquez ensuite sur une empreinte : chaque demeure y envoie aussitôt sa vague, et les suivantes y arrivent." },
       { id: 'durga', nom: 'Armes de Durga', cost: 110, cooldown: 70, radius: 60, unlock: 900, behavior: 'durga', desc: "Désignez une de vos créatures. Les alliées proches, de son rang ou en dessous, se fondent en elle et lui donnent leur vie et leur force. Elle frappe plus vite, plusieurs ennemis à la fois, avec tous les types d'attaque. Si l'une d'elles tire, elle tire aussi. Ses coups portent les effets de toutes." },
       { id: 'brahma', nom: 'Vœu de Brahma', cost: 100, cooldown: 55, radius: 12, unlock: 1100, behavior: 'brahma', desc: "Une de vos créatures devient invulnérable, sauf à un seul type d'attaque, tiré au hasard et affiché au-dessus d'elle. L'adversaire le voit aussi. Les pouvoirs divins ne la blessent jamais." },
@@ -2513,7 +2518,7 @@ const POWER_ICONS = {
   gleipnir: { icon: 'bolt',   label: 'Gleipnir' },
   vajra:    { icon: 'bolt',   label: "Vajra d'Indra" },
   agni:     { icon: 'sun',    label: "Brasier d'Agni" },
-  tandava:  { icon: 'sun',    label: 'Tāndava de Shiva' },
+  tandava:  { icon: 'sun',    label: 'Danse de Shiva' },
   // Pouvoirs à bascule de Khemet (auras à drain de Faveur). Icônes `sun`/`shield` à dessiner par les
   // deux renderers (nouveaux glyphes) ; repli sûr sur 'bolt' si non encore implémentés (cf. powerIcon).
   ra_burn:     { icon: 'sun',    label: 'Protection de Rê' },
@@ -2618,7 +2623,7 @@ function statusFX(u) {
   if (!hasSt && !constricting && heads == null && form <= 0 && !fury) return null;
   let aegis = false, statue = false, poison = false, choke = false, immob = false, stun = false, root = false, slowed = false, slowStacks = 0;
   if (hasSt) for (const s of st) {
-    if (s.kind === 'emporte' || s.kind === 'priere') continue;                          // porté par la vague de Poséidon : la vague se voit, pas d'icône
+    if (s.kind === 'emporte' || s.kind === 'priere' || s.kind === 'brule') continue;                          // porté par la vague de Poséidon : la vague se voit, pas d'icône
     if (s.kind === 'egide') { aegis = true; continue; }          // sous l'Égide (docs/14 §9.6)
     if (s.dot > 0) poison = true;                                // venin (DoT) — orthogonal au reste
     if (s.kind === 'petrifie' && s.immuneRanged) { statue = true; continue; }   // STATUE (mortel/mythique) ≠ pétrif. partielle légendaire
@@ -3347,7 +3352,8 @@ const TOGGLE_SFX = {
 
 /* Divine powers that live in world.powers (docs/19): what is heard at each step. Read each frame by Sound.powers, for both sides ;
  * the simulation never calls it. start = the power appears ; phase = it enters this phase (a list = together) ; loop = held during
- * this phase ; bySky = one bank per faction of the caster, `<bank>_<faction>` ; hush = the music steps back for this long (s) ; log = for each event: once = only the first one of the power, last = the bank of the final beat.
+ * this phase ; bySky = one bank per faction of the caster, `<bank>_<faction>` ; hush = the music steps back for this long (s) ; log = for each event: once = only the first one of the power, last = the bank of the final beat, row = one bank after the other (place of the step, e.i), over = heard on top, by = on top too, one bank per figure (e.m) ; for a step, only when it strikes somebody (e.id).
+ * A dance led by the challenge of Shiva (held) has neither loop nor hush: one must hear the drum.
  * A bank missing from SFX_BANKS stays silent. */
 const POWER_SFX = {
   thorfall:  { start: 'mj_vol', phase: { stuck: 'thor', rise: 'mj_retour' }, loop: { stuck: 'mj_plante' } },
@@ -3356,7 +3362,10 @@ const POWER_SFX = {
   elus:     { start: 'el_portes', phase: { charge: 'el_charge' }, log: { soul: { bank: 'el_ame', once: true } } },
   gleipnir: { start: 'gl_lien', phase: { pulled: 'gl_serre' }, log: { echo: { bank: 'gl_echo' } } },
   vajra:    { start: 'vj_vritra', phase: { burst: ['vajra', 'vj_eaux'] }, log: { hit: { bank: 'vj_coup' } } },
-  tandava:  { start: 'ta_feu', log: { tick: { bank: 'ta_tambour' }, beat: { bank: 'ta_tambour', last: 'ta_final' } } },
+  // His dance is its own music: a drone, the strokes of a mridangam and the bells of his ankles on every footfall, cymbals and a sound of its own on every figure.
+  tandava:  { start: 'ta_feu', hush: 8, loop: { dance: 'ta_tanpura' }, log: { tick: { bank: 'ta_tambour' }, step: { row: ['ta_dhom', 'ta_ki', 'ta_ta', 'ta_ki', 'ta_dhom', 'ta_ta', 'ta_ki', 'ta_ta'], over: ['ta_grelots'],
+      by: { talon: 'hit_blunt', lame: 'hit_blade', pousse: 'ta_pousse', flamme: 'ta_flamme', trident: 'hit_pierce', souffle: 'ta_pousse' } },
+    beat: { bank: 'ta_tambour', last: 'ta_final', over: ['ta_talam', 'ta_dhom'], by: { lame: 'ta_lame', souffle: 'ta_souffle', talon: 'ta_talon', final: 'ta_pilier' } } } },
   agni:     { start: 'ag_allume', loop: { burn: 'ag_feu' }, log: { feed: { bank: 'ag_offrande' } } },
   pesee:    { start: 'pe_balance', phase: { rise: 'pe_ammit' }, log: { hit: { bank: 'pe_coeur' }, devour: { bank: 'pe_machoire' } } },
   pesee_each: { start: 'pe_balance', phase: { rise: 'pe_ammit' }, log: { devour: { bank: 'pe_machoire' } } },
@@ -3414,7 +3423,7 @@ const Sound = (function () {
     ma_coup: 4, ma_arrache: 3, ma_tombe: 3, ma_vent: 3,   // the mallet on horseback (js3d/rider3d.js, stakes3d.js)
     cri_bebe: 3, cri_chevre: 3, ch_doum: 1, ch_tac: 1, ch_pof: 1,   // the song of Amalthea (js3d/athena3d.js)
     mj_vol: 1, mj_coup: 1, thor: 1, mj_plante: 1, mj_retour: 1, el_portes: 1, el_ame: 1, el_charge: 1, gl_lien: 1, gl_echo: 1, gl_serre: 1,
-    vj_vritra: 1, vj_coup: 1, vajra: 1, vj_eaux: 1, ta_feu: 1, ta_tambour: 1, ta_final: 1, ag_allume: 1, ag_feu: 1, ag_offrande: 1,
+    vj_vritra: 1, vj_coup: 1, vajra: 1, vj_eaux: 1, ta_feu: 1, ta_tambour: 1, ta_final: 1, ta_pilier: 3, ta_grelots: 3, ta_ta: 2, ta_ki: 2, ta_dhom: 2, ta_talam: 2, ta_lame: 3, ta_souffle: 3, ta_talon: 3, ta_flamme: 3, ta_pousse: 3, ta_tanpura: 1, ag_allume: 1, ag_feu: 1, ag_offrande: 1,
     pe_balance: 1, pe_coeur: 1, pe_ammit: 1, pe_machoire: 1, cr_monte: 1, cr_retrait: 1,
     tsunami: 1, ts_arrivee: 1, cri_gorgones: 1, petrify: 1, egide: 1, mur: 1,
     har_tinte_olympe: 1, har_tinte_khemet: 1, har_tinte_asgard: 1, har_tinte_svarga: 1,
@@ -3433,12 +3442,12 @@ const Sound = (function () {
      points (marge de 0,15 s recopiée avant et après le corps de 3,4 s) → couture sans clic. Liés au fichier. */
   const RA_BEAM_LOOP = { start: 0.15, end: 3.55 };
   /* Boucles des pouvoirs divins : le fichier se joue depuis son début, puis tourne entre ces deux points (fondu enchaîné fait hors ligne). */
-  const POWER_LOOPS = { mj_plante: { start: 0.3, end: 2.5 }, ag_feu: { start: 0.4, end: 5.9 }, cr_monte: { start: 0.4, end: 4.5 }, me_grotte: { start: 0.15, end: 12.15 }, me_viperes: { start: 0.15, end: 4.15 } };
+  const POWER_LOOPS = { ta_tanpura: { start: 0.15, end: 6.15 }, mj_plante: { start: 0.3, end: 2.5 }, ag_feu: { start: 0.4, end: 5.9 }, cr_monte: { start: 0.4, end: 4.5 }, me_grotte: { start: 0.15, end: 12.15 }, me_viperes: { start: 0.15, end: 4.15 } };
   const drones = new Map();   // step of a quest → its loop (Sound.drone)
   const POWER_VOL = {   // gain par banque — à équilibrer
     mj_vol: 0.6, mj_coup: 0.45, thor: 0.9, mj_plante: 0.28, mj_retour: 0.65, el_portes: 0.7, el_ame: 0.5, el_charge: 0.75,
     gl_lien: 0.75, gl_echo: 0.6, gl_serre: 0.85, vj_vritra: 0.65, vj_coup: 0.4, vajra: 0.9, vj_eaux: 0.6,
-    ta_feu: 0.6, ta_tambour: 0.8, ta_final: 0.9, ag_allume: 0.75, ag_feu: 0.3, ag_offrande: 0.5,
+    ta_feu: 0.5, ta_tambour: 0.7, ta_final: 0.9, ta_pilier: 1, ta_grelots: 0.3, ta_ta: 0.5, ta_ki: 0.4, ta_dhom: 0.65, ta_talam: 0.4, ta_lame: 0.8, ta_souffle: 0.8, ta_talon: 0.95, ta_flamme: 0.4, ta_pousse: 0.4, hit_blade: 0.3, hit_blunt: 0.35, hit_pierce: 0.3, ta_tanpura: 0.3, ag_allume: 0.75, ag_feu: 0.3, ag_offrande: 0.5,
     pe_balance: 0.7, pe_coeur: 0.7, pe_ammit: 0.6, pe_machoire: 0.9, cr_monte: 0.45, cr_retrait: 0.65,
     tsunami: 0.9, ts_arrivee: 0.9, cri_gorgones: 0.5, petrify: 0.7, egide: 0.5, mur: 0.65,
     har_tinte_olympe: 0.6, har_tinte_khemet: 0.6, har_tinte_asgard: 0.6, har_tinte_svarga: 0.6,
@@ -3656,10 +3665,10 @@ const Sound = (function () {
   /* --- Pouvoirs divins et capacités (POWER_SFX, ABILITY_SFX) --- un pouvoir s'entend toujours, même hors de la vue. */
   let pwWorld = null; const pwSeen = new Map(), pwLoops = new Map(), pwLast = {};   // power id → { phase, n, done } ; "id:phase" → loop
   function powerPlace(x) { const sp = spatial(x); return { pan: sp.pan, gain: Math.max(0.35, sp.gain) }; }
-  function playPower(bank, x, delay, strong) {
+  function playPower(bank, x, delay, strong, swell) {
     if (!SFX_BANKS[bank]) return false;
     const t = now(); if (pwLast[bank] != null && t - pwLast[bank] < powerGap(bank)) return false;
-    const sp = powerPlace(x), end = playBank(bank, { vol: (POWER_VOL[bank] || 0.6) * sp.gain, pan: sp.pan, delay: delay });
+    const sp = powerPlace(x), end = playBank(bank, { vol: (POWER_VOL[bank] || 0.6) * sp.gain * (swell || 1), pan: sp.pan, delay: delay });
     if (end) { pwLast[bank] = t; if (strong) duckCombat(0.8); }
     return end;
   }
@@ -4034,15 +4043,17 @@ const Sound = (function () {
         const S = POWER_SFX[o.kind]; alive.add(o.id); if (!S) continue;
         const x = o.kind === 'crue' ? o.front : o.x;
         let m = pwSeen.get(o.id); const sky = S.bySky ? '_' + world.players[o.side].faction : '';
-        if (!m) { pwSeen.set(o.id, m = { phase: o.phase, n: 0, done: {} }); if (S.start) playPower(S.start + sky, x, 0, true); if (S.hush) hushMusic(S.hush); }
+        if (!m) { pwSeen.set(o.id, m = { phase: o.phase, n: 0, done: {} }); if (S.start) playPower(S.start + sky, x, 0, true); if (S.hush && !o.held) hushMusic(S.hush); }
         if (m.phase !== o.phase) { m.phase = o.phase; [].concat((S.phase && S.phase[o.phase]) || []).forEach(function (b, i) { playPower(b + sky, x, i * 0.05, true); }); }
         const heard = {};   // one start at most per kind of event and per frame
         for (; m.n < o.log.length; m.n++) {
           const e = o.log[m.n], r = S.log && S.log[e.k]; if (!r || heard[e.k] || (r.once && m.done[e.k])) continue;
           heard[e.k] = true; m.done[e.k] = true;
-          playPower(r.last && o.next == null ? r.last : r.bank, e.x == null ? x : e.x, 0, !!r.last);
+          const at = e.x == null ? x : e.x, end = r.last && o.next == null;
+          playPower(r.row ? r.row[e.i % r.row.length] : end ? r.last : r.bank, at, 0, !!r.last, e.v);
+          if (e.m) for (const b of (r.over || []).concat((r.by && !(r.row && e.id == null) && r.by[e.m]) || [])) playPower(b, at, 0, false, e.v);
         }
-        const lb = S.loop && S.loop[o.phase];
+        const lb = !o.held && S.loop && S.loop[o.phase];
         if (lb) { const k = o.id + ':' + o.phase, l = pwLoops.get(k); held.add(k); if (l) movePowerLoop(l, x); else { const nl = startPowerLoop(lb, x); if (nl) pwLoops.set(k, nl); } }
       }
       for (const k of Array.from(pwLoops.keys())) if (!held.has(k)) stopPowerLoop(k);

@@ -1652,7 +1652,7 @@ function powerOff(world, o) { return !!o.closed || !ownerOf(world, o).toggles[o.
 function startDance(world, p, idx, x) {
   if (!payPower(p, idx)) return { ok: false, why: 'Pas assez de Faveur' };
   const T = CFG.tandava;
-  return addPower(world, p, idx, clamp(x, CATAPULT_X_MIN, CATAPULT_X_MAX), LANE_Y, 'dance', { r: T.radii[0], beat: 0, next: T.lead, period: T.lead, rest: T.rest, left: 0, dmg: divineDmgVal(p, idx), t: 0, over: false, rolled: false });
+  return addPower(world, p, idx, clamp(x, CATAPULT_X_MIN, CATAPULT_X_MAX), LANE_Y, 'dance', { r: T.radii[0], beat: 0, next: T.lead, period: T.lead, rest: T.rest, left: 0, dmg: divineDmgVal(p, idx), t: 0, over: false, rolled: false, blow: T.blow * divineDmgVal(p, idx) / powerDef(p, idx).dmg, n: 0, struck: {}, px: clamp(x, CATAPULT_X_MIN, CATAPULT_X_MAX), py: LANE_Y, slides: [] });
 }
 function dancing(o) { return !o.over && o.next != null; }
 function beatDrum(world, p) {
@@ -1661,20 +1661,68 @@ function beatDrum(world, p) {
   if (o.rest > 0) return { ok: true, behavior: 'tandava', next: true, idle: true };   // second hit of a double click: neither good nor bad
   const error = o.next + (world.orderLate || 0);   // where the drum was when the player struck
   if (Math.abs(error) > T.tol) { fxFloat(o.x, o.y - 30, error > 0 ? tr('Trop tôt') : tr('Trop tard'), '#ff9a7a'); o.over = true; return { ok: true, behavior: 'tandava', next: true, missed: true }; }
-  o.beat++; o.r = T.radii[o.beat]; o.rest = T.rest; o.rolled = false;
-  o.log.push({ k: 'beat', r: o.r });
-  for (const u of world.units.slice()) if (inFire(o, u)) damage(world, u, o.dmg, 'magie');
-  if (o.beat >= T.radii.length - 1) { o.next = null; o.left = T.tail; } else { o.next += T.period; o.period = T.period; }
+  o.beat++; o.r = T.radii[o.beat]; o.rest = T.rest; o.rolled = false; o.move = T.moves[o.beat - 1]; o.n++;   // the beat is a step too: the next bar starts one blow further
+  o.log.push({ k: 'beat', r: o.r, m: o.move, v: T.swell[o.beat] });
+  danceStrike(world, danceFoes(world, o), DANCE[o.move], o.dmg * T.swell[o.beat]);
+  if (DANCE[o.move].includes('magie')) driveBack(o, danceFoes(world, o), T.push);
+  if (o.beat >= T.radii.length - 1) { o.next = null; o.left = T.tail; pinStrongest(world, o); } else { o.next += T.period; o.period = T.period; }
   return { ok: true, behavior: 'tandava', next: true, beat: o.beat };
+}
+/* What each movement of the dance strikes with. On a beat: the crescent of his hair cuts, his loosened hair blows, his heel pounds, and the last one does all three.
+ * Between the beats: his heel, his crescent, the flame of his hand, his trident, and two that drive back, the palm and the breath. */
+const DANCE = { lame: ['tranchant'], souffle: ['magie'], talon: ['contondant'], final: ['tranchant', 'magie', 'contondant'], pousse: ['contondant'], flamme: ['magie'], trident: ['perce'] };
+function danceStrike(world, list, how, amount) { for (const a of how) for (const u of list) if (!u.dead) damage(world, u, amount / how.length, a); }
+function danceFoes(world, o) { return world.units.filter(u => inFire(o, u)); }
+function driveBack(o, list, far) {   // always towards their own side, as the waters of the vajra ; one slide at a time for each creature
+  const by = o.side === 'left' ? far : -far, go = list.filter(u => !u.dead && !hasStatus(u, 'immuneRanged'));
+  const rest = new Map();   // what was left of the slide it interrupts
+  for (const s of o.slides) s.list = s.list.filter(m => { if (!go.includes(m.u)) return true; rest.set(m.u, m.dx * (1 - slideEase(s.t, CFG.tandava.slide))); return false; });
+  o.slides.push({ t: 0, list: go.map(u => ({ u: u, x: u.x, y: u.y, dx: clamp(u.x + by + (rest.get(u) || 0), CATAPULT_X_MIN, CATAPULT_X_MAX) - u.x, dy: 0 })) });
+}
+/* Footfalls between two drum beats, `steps` to the beat: n(t) of them are still to come when t seconds are left. */
+function footfalls(t, steps) { return Math.max(0, Math.ceil(t * steps / CFG.tandava.period - 1e-6) - 1); }
+function danceOn(world, o, from, to) {   // from, to: seconds left before the beat (or before the end, once the last is struck)
+  const T = CFG.tandava, n = T.steps[o.beat], end = o.next == null, all = end ? Math.round(T.tail * n / T.period) : n * 9;   // slow at first, twice, three then four times as fast
+  for (let k = footfalls(from, n); k > footfalls(to, n); k--) if (!o.beat || end || k !== n) danceBlow(world, o, (all - k) % n);   // k === n is the beat itself ; after the last one no beat is left, every step is danced
+}
+/* One step of the flurry: he leaps on the enemy of the fire he has struck least, the nearest to him if several, and strikes those around too. */
+function danceBlow(world, o, i) {
+  const T = CFG.tandava, move = T.phrase[o.n++ % T.phrase.length], e = { k: 'step', m: move, i: i, v: T.swell[o.beat] }; o.log.push(e);
+  let prey = null, least = 0, far = 0;
+  for (const u of danceFoes(world, o)) {
+    if (hasStatus(u, 'immuneRanged')) continue;   // a statue
+    const n = o.struck[u.id] || 0, d = groundDist(u, o.px, o.py);
+    if (!prey || n < least || (n === least && (d < far || (d === far && u.id < prey.id)))) { prey = u; least = n; far = d; }
+  }
+  if (!prey) return;
+  const hit = danceFoes(world, o).filter(u => groundDist(u, prey.x, prey.y) <= T.reach);
+  e.id = prey.id; e.ids = hit.map(u => u.id); o.px = prey.x; o.py = prey.y;
+  for (const u of hit) o.struck[u.id] = (o.struck[u.id] || 0) + 1;
+  danceStrike(world, hit, DANCE[move], o.blow * T.swell[o.beat]);
+  if (move === 'pousse' || move === 'souffle') driveBack(o, hit, T.shove);
+  if (move === 'flamme') for (const u of hit) if (!hasStatus(u, 'immuneRanged')) applyStatus(u, { tag: 'danse_feu', kind: 'brule', mode: 'fixed', dot: T.burn.dps, dur: T.burn.dur });
+}
+/* The last step of the dance: the foot of the god on the strongest enemy of the fire, as on the demon Apasmara. Strongest = most health when unhurt ; the nearest to the middle, then the eldest, if equal. */
+function pinStrongest(world, o) {
+  let best = null, far = 0;
+  for (const u of world.units) {
+    if (!inFire(o, u) || hasStatus(u, 'immuneRanged')) continue;   // a statue is already held
+    const d = groundDist(u, o.x, o.y);
+    if (!best || u.maxHp > best.maxHp || (u.maxHp === best.maxHp && (d < far || (d === far && u.id < best.id)))) { best = u; far = d; }
+  }
+  if (!best) return;
+  applyStatus(best, { tag: 'tandava', kind: 'etourdi', rooted: true, disarmed: true, dur: CFG.tandava.pin });
+  o.log.push({ k: 'pin', id: best.id, x: best.x, y: best.y });
 }
 function inFire(o, u) { return !u.dead && u.side !== o.side && groundDist(u, o.x, o.y) <= o.r; }
 function updateDance(world, o, dt) {
   const T = CFG.tandava;
   if (o.over) return true;
-  o.rest -= dt; o.t += dt;
-  while (o.t >= T.tick) { o.t -= T.tick; for (const u of world.units.slice()) if (inFire(o, u)) damage(world, u, T.dps * T.tick, 'magie'); }
-  if (o.next == null) { o.left -= dt; return o.left <= 0; }
-  o.next -= dt;
+  o.rest -= dt;
+  for (const s of o.slides) { s.t += dt; slideUnits(s.list, s.t, T.slide); }
+  o.slides = o.slides.filter(s => s.t < T.slide);
+  if (o.next == null) { o.left -= dt; danceOn(world, o, o.left + dt, o.left); return o.left <= 0; }
+  o.next -= dt; danceOn(world, o, o.next + dt, o.next);
   if (o.next >= -T.tol - (world.duel ? ORDER_LATE / 60 : 0)) return false;   // online, the blow may still be on its way
   fxFloat(o.x, o.y - 30, tr('Trop tard'), '#ff9a7a');
   return true;
@@ -1930,8 +1978,9 @@ function giveBack(world, o, u, from, amount, attack) {
 }
 
 /* Moves a list of { u, x, y, dx, dy } along its way, eased, t seconds after the start. */
+function slideEase(t, dur) { const k = clamp(t / dur, 0, 1); return k * k * (3 - 2 * k); }
 function slideUnits(list, t, dur) {
-  const k = clamp(t / dur, 0, 1), e = k * k * (3 - 2 * k);
+  const e = slideEase(t, dur);
   for (const m of list) if (!m.u.dead) { m.u.x = m.x + m.dx * e; m.u.y = m.y + m.dy * e; }
 }
 /* Everything that reacts to a wound really taken by a creature. */

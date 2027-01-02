@@ -34,7 +34,7 @@ const Archives = (() => {
     baton: [() => tr('Krishna porte la colline sur un doigt. Son frère Balarama l\'étaie de son bâton.'), () => tr('Peinture de Kangra, vers 1780 à 1790. Cleveland Museum of Art.')],
     metres: [() => tr('Un poème de Hemachandra et son commentaire, sur une feuille de palmier. Au milieu, un Jina.'), () => tr('Manuscrit du Gujarat, 1428. Cleveland Museum of Art.')],
     silence: [() => tr('Trois musiciens jouent devant un roi. Le premier bat le tambour.'), () => tr('Peinture du Malwa, vers 1650. Cleveland Museum of Art.')],
-    cercle: [() => tr('Shiva danse dans un cercle de flammes, le tambour dans une main, le feu dans une autre.'), () => tr('Bronze chola du Tamil Nadu, XIe siècle. Cleveland Museum of Art.')],
+    cercle: [() => tr('Shiva danse le tāndava dans un cercle de flammes, le tambour dans une main, le feu dans une autre.'), () => tr('Bronze chola du Tamil Nadu, XIe siècle. Cleveland Museum of Art.')],
     dons: [() => tr('Durga et ses nombreux bras, chacun avec son arme.'), () => tr('Sculpture du Bengale, XIIe siècle. Metropolitan Museum.')],
     formes: [() => tr('L\'asura, sous sa forme de buffle, fait face à Durga sur son char.'), () => tr('Peinture pahari, Inde du Nord, vers 1830. Cleveland Museum of Art.')],
     instant: [() => tr('Dans cette version, l\'asura sort du cou tranché du buffle.'), () => tr('Peinture pahari, Inde du Nord, vers 1700 à 1710. Cleveland Museum of Art.')],
