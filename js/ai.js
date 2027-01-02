@@ -262,10 +262,11 @@ function aiSave(world, p, dt) {
   if (p.ai.purse >= powerDef(p, p.ai.wish).unlock && unlockPower(world, p, p.ai.wish).ok) { p.ai.wish = null; p.ai.purse = 0; p.ai.bought = (p.ai.bought || 0) + 1; }
 }
 /* The Sanctuary (docs/04): the cheapest improvement first, a level of a power she has or one of the two tracks, as soon as she can spare the price. */
-function aiDeepen(world, p) {
-  const list = FACTIONS[p.faction].powers.map((d, i) => i).filter(i => p.unlocked[i] && !powerUpMaxed(p, i)).map(i => ({ cost: powerUpCost(p, i), buy: () => upgradePower(world, p, i) }));
-  if (p.unlocked.some(Boolean)) for (const track of ['faveur', 'cooldown']) if (!divineUpMaxed(p, track)) list.push({ cost: divineUpCost(p, track), buy: () => upgradeDivine(world, p, track) });
-  const best = list.sort((a, b) => a.cost - b.cost)[0];
+function aiDeepen(world, p, strict) {   // strict: only what the next rank of a wonder is waiting for
+  const awaited = i => (p.cards ? p.cards.piles.divin.some(k => wonderOf(p.faction, k.ref) === wonderOf(p.faction, i) && wonderHeld(p, k.ref)) : 0) ? 1 : 0;   // the next rank of this wonder waits for it
+  const list = FACTIONS[p.faction].powers.map((d, i) => i).filter(i => p.unlocked[i] && !powerUpMaxed(p, i)).map(i => ({ cost: powerUpCost(p, i), first: awaited(i), buy: () => upgradePower(world, p, i) }));
+  if (p.unlocked.some(Boolean)) for (const track of ['faveur', 'cooldown', 'regen']) if (!divineUpMaxed(p, track)) list.push({ cost: divineUpCost(p, track), buy: () => upgradeDivine(world, p, track) });
+  const best = list.filter(c => !strict || c.first).sort((a, b) => (b.first || 0) - (a.first || 0) || a.cost - b.cost)[0];
   if (best && p.gold >= best.cost + AI_CARD_RESERVE) best.buy();
 }
 /* The forge of the gods (docs/02): her highest dwellings first, life and attack in turn, then the rest ; only with gold nothing else asks for. */
@@ -339,16 +340,17 @@ function aiPyre(world, p, lvl) {
   let best = null, n = Math.min(3, lvl.castMin) - 1; for (const u of held) { const c = crowd(u); if (c > n) { n = c; best = u; } }
   if (best) aiCast(world, p, idx, lvl, best.x, LANE_Y);
 }
-/* Durga and Brahma: on her strongest creature in the fight ; for Durga, only if it is worth the strength of those who will pray. */
+/* Durga and Brahma: on her strongest creature in the fight ; for Durga, only with enough allies to melt into it, and several enemies within reach of all these weapons. */
 function aiChampion(world, p, lvl) {
   const arms = powerIdx(p, 'durga'), boon = powerIdx(p, 'brahma'), canArm = aiReady(world, p, arms), canBless = aiReady(world, p, boon); if (!canArm && !canBless) return;
   const best = alliesOf(world, p).filter(u => u.faceTgt).sort(byWorth)[0]; if (!best || (best.rankNum || 1) < 3) return;
   if (canBless && best.hp < best.maxHp * 0.6) { aiCast(world, p, boon, lvl, best.x, best.y); return; }
-  if (canArm && giversFor(world, p, best, powerDef(p, arms).radius).filter(u => (u.rankNum || 1) < (best.rankNum || 1)).length >= lvl.castMin) aiCast(world, p, arms, lvl, best.x, best.y);
+  if (canArm && mergersFor(world, p, best, arms).length >= Math.min(lvl.castMin, atLevel(CFG.durga.allies, divinePowerLvl(p, arms))) && visibleFoes(world, p).filter(u => groundDist(u, best.x, best.y) <= 70).length >= 3) aiCast(world, p, arms, lvl, best.x, best.y);
 }
 
 /* Khemet lights and holds. Ra burns whatever comes near the Pyramid (his Favour is only spent while he fires). Further away, with the powers she has bought: the scales on
  * the thickest crowd, the flood under wounded creatures, or the fury of Sekhmet in a large fight ; a second one only with Favour to spare (AI_KHEMET_SPARE), and Ra comes first. */
+const AI_KHEMET_EMPTY = 15;   // seconds without an enemy after which she takes her scales back, to lay them elsewhere
 const AI_KHEMET_SPARE = 0.7;   // share of her reserve from which she holds one power more
 /* The flood and the shield cost more every second (wear, js/sim.js). She puts them out below `low` of her reserve, or after `worn` seconds, and lights them again once the cost is back to `rest` seconds. */
 const AI_KHEMET_TIRED = { low: 0.15, worn: 20, rest: 5 };
@@ -359,14 +361,14 @@ function aiKhemet(world, p, lvl) {
   if (near && !p.toggles[0] && p.faveur >= max * 0.4) toggleDivine(world, p, 0);
   const spare = p.faveur >= max * AI_KHEMET_SPARE, ra = near && !spare;   // Ra needs all of it
   const pes = powerIdx(p, 'pesee'), crue = powerIdx(p, 'crue'), sek = powerIdx(p, 'sekhmet');
-  const S = activePower(world, p.side, 'pesee', p.seat), inScales = o => foes.some(u => onScales(o, u));
-  if (p.toggles[pes] && (ra || (S && S.phase === 'weigh' && !inScales(S)))) toggleDivine(world, p, pes);
+  const S = activePower(world, p.side, 'pesee', p.seat), idle = !!S && scalesIdle(world, p);   // idle: laid and waiting, at no cost
+  if (p.toggles[pes] && (idle ? S.empty > AI_KHEMET_EMPTY && foes.length >= lvl.castMin : ra)) toggleDivine(world, p, pes);
   const hurt = world.units.filter(u => !u.dead && u.side === p.side && u.hp < u.maxHp * 0.7).length;
   const T = AI_KHEMET_TIRED, tired = i => p.faveur < max * T.low || wornOf(p, i) > T.worn, rested = i => powerUnlocked(p, i) && !p.toggles[i] && wornOf(p, i) <= T.rest;
   if (p.toggles[crue] && (ra || !hurt || tired(crue))) toggleDivine(world, p, crue);
   if (p.toggles[osi] && (ra || !fighting || tired(osi))) toggleDivine(world, p, osi);
   if (p.toggles[sek] && (ra || !fighting || p.faveur < max * 0.25)) toggleDivine(world, p, sek);   // put out in time
-  const lit = [pes, crue, sek, osi].filter(i => p.toggles[i]).length;
+  const lit = [pes, crue, sek, osi].filter(i => p.toggles[i] && !(i === pes && idle)).length;
   if (p.ai.castT > 0 || p.faveur < max * 0.6 || ((near || lit) && !spare) || lit > 1) return;
   p.ai.castT = lvl.castWait;
   if (powerUnlocked(p, pes) && !p.toggles[pes] && p.powerCd[pes] <= 0) {
@@ -427,7 +429,7 @@ function updateAI(p, world, dt) {
       if (type) buyBuilding(world, p, type);
     }
     if (lvl.repairs) aiRepair(world, p);
-    if (lvl.sanctuary) { aiDeepen(world, p); aiForge(world, p); }
+    if (lvl.cast || lvl.sanctuary) aiDeepen(world, p, !lvl.sanctuary); if (lvl.sanctuary) aiForge(world, p);
     if (lvl.cast) aiFragment(world, p);   // a beginner leaves both in the Sanctuary
     p.gold += aside;
   }

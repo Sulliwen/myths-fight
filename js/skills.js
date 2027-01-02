@@ -103,9 +103,21 @@ function stagger(world, e) { if (canAttack(e)) return; for (const l of [world.pe
 function wakeUp(e) { if (e.statuses && hasStatus(e, 'sommeil')) e.statuses = e.statuses.filter((s) => s.kind !== 'sommeil'); }
 
 /* Once per step, before any blow. */
+/* Offerings: what the living creatures of each player bring on this road (almsOf, js/sim.js), up to `men` of them on all his roads. */
+function alms(world) {
+  const at = world.road || 0, sums = new Map();
+  for (const u of world.units) {
+    const n = !u.dead && skill(u, 'offering'); if (!n) continue;
+    const p = ownerOf(world, u); let s = sums.get(p); if (!s) { sums.set(p, s = { men: 0, pool: 0, flow: 0 }); s.room = n.men - (p.alms || []).reduce((k, a, i) => k + (a && i !== at ? a.men : 0), 0); }
+    if (s.men >= s.room) continue;
+    s.men++; s.pool += n.pool; s.flow += n.flow; if (ready(world, u, 'offering', 6)) skillFx(world, 'offering', u, 0.7);
+  }
+  for (const p of crewOf(world, 'left').concat(crewOf(world, 'right'))) { const s = sums.get(p); if (s) { if (!p.alms) p.alms = []; while (p.alms.length < at) p.alms.push(null); p.alms[at] = { men: s.men, pool: s.pool, flow: s.flow }; } else if (p.alms && p.alms[at]) p.alms[at] = null; }
+}
 function updateSkills(world, dt) {
   if (world.skillFx) { for (const f of world.skillFx) f.t -= dt; world.skillFx = world.skillFx.filter((f) => f.t > 0); }
   if (!world.skilled) return;   // no creature with a skill was ever born
+  alms(world);
   const herds = [], auras = [];
   for (const u of world.units) {
     u.herd = u.banner = u.tempo = u.balm = 0; if (u.tow) towed(u, dt); if (u.feud && ((u.feudT -= dt) <= 0 || u.feud.dead)) u.feud = null;

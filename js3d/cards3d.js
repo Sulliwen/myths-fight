@@ -18,9 +18,21 @@ const Cards3D = (function () {
   const READ_MS = 450, NOTE_MS = 250;       // a finger resting that long on a card reads it, and does not take it ; the pointer waits that long before the first sheet
   const RATIO = CardFace.RATIO, DRAG_PX = 6, CLICK_PX = 80, DROP_PX = 28, CLICK_MS = 350;            // card height / width (same as assets/ui/menus/card-dos.jpg) ; drag threshold ; a shorter or quicker gesture that ends over the hand is still a click ; from DROP_PX on, a slow one with a place under it is a drop (phone on its side: the road is just above the hand)
   const FACE_K = 1.5;                       // pixels per unit of a card face (256 × 384 units, js3d/card-face.js)
-  const PLATE_W = 3.3, PLATE_D = PLATE_W * RATIO;   // card lying on the ground, in world units (footprint: 4.4 × 4.3)
-  const BASE_SCALE = 0.84;                   // buildings shrink a little so that their card shows around them
+  const PLATE_W = 3.12, PLATE_D = PLATE_W * RATIO;   // card lying on the ground, in world units: as large as its footprint (BUILD_MIN_DX × BUILD_MIN_DY), so that two neighbours touch
+  const BASE_SCALE = 0.84, BODY_MAX = 3.5;   // buildings shrink a little so that their card shows around them ; the widest ones more, so that they do not enter their neighbours: widest side, in world units
+  /* Scale of a building on its card. group: as built (buildBuilding), its model first ; rank: the scale its rank gives it. */
+  function small(group, rank) {
+    let w = group.userData.wide;
+    if (!w) { const keep = [group.rotation.y, group.scale.x]; group.rotation.y = 0; group.scale.setScalar(1); group.updateMatrixWorld(true); const s = new THREE.Box3().setFromObject(group.children[0]).getSize(new THREE.Vector3()); w = group.userData.wide = Math.max(s.x, s.z, 0.1); group.rotation.y = keep[0]; group.scale.setScalar(keep[1]); }
+    return Math.min(BASE_SCALE, BODY_MAX / (w * rank));
+  }
   const RELIC = { x: 0.95, z: 0.5, turn: -0.14 };   // artefact under the card of its dwelling: what shows of it
+  const RELIC_IN = { k: 0.4, x: 0.86, z: 1.25 };   // with a neighbour on that side, it would be covered: laid small on the card itself, in its lower corner
+  const besideOf = (b) => world.buildings.some((o) => o !== b && !o.dead && o.x > b.x && wx(o.x) - wx(b.x) < PLATE_W + RELIC.x && Math.abs(wz(o.y) - wz(b.y)) < PLATE_D);
+  function layRelic(relic, tight) {
+    if (relic.userData.tight === tight) return; relic.userData.tight = tight;
+    relic.position.set(tight ? RELIC_IN.x : RELIC.x, tight ? 0.1 : 0.05, tight ? RELIC_IN.z : RELIC.z); relic.scale.setScalar(tight ? RELIC_IN.k : 1); relic.renderOrder = tight ? 2 : 0;
+  }
   const MAGNET_REACH = 3.2, SNAP_PX = 95;    // magnet: ground (world units), dwelling or Sanctuary (px)
   const BORN_T = 1.15, RANK_T = 0.7, BURN_T = 1.3, GONE_T = 0.7;
 
@@ -277,7 +289,7 @@ const Cards3D = (function () {
     const side = player().side;
     if (kindOf(card).target === 'sol') {
       setGhost(card.ref);
-      if (grab.spot) { showGhost(grab.spot.x, grab.spot.y, true, side, grab.facing); ghostFoot.visible = false; ghostBody.scale.setScalar(card.fan ? 1 : BASE_SCALE); }
+      if (grab.spot) { showGhost(grab.spot.x, grab.spot.y, true, side, grab.facing); ghostFoot.visible = false; ghostBody.scale.setScalar(card.fan ? 1 : small(ghostBody, 1)); }
       else if (grab.ground) showGhost(grab.ground.x, grab.ground.y, false, side, grab.facing);
       else { hideGhost(); if (!cardBlocked(world, player(), card)) { ensureZonePlanes(side, card.ref); for (const m of zonePlanes) m.visible = true; } }
     } else hideGhost();
@@ -335,14 +347,15 @@ const Cards3D = (function () {
         fxBurst(b.x, b.y, bed.born ? '#ffd98a' : gift ? CardFace.KINDS.artefact.hi : RANK_AURA[b.rank], 16, 60);
       }
       if (gift) { bed.relic.material.map = texture(b.artefact); bed.relic.material.needsUpdate = true; bed.relic.visible = true; }
+      if (bed.relic.visible) layRelic(bed.relic, besideOf(b));
       const top = texture(b.cards[b.cards.length - 1]); if (bed.mesh.material.map !== top) { bed.mesh.material.map = top; bed.mesh.material.needsUpdate = true; }
       bed.t = Math.min(bed.dur, bed.t + dt);
       const k = bed.t / bed.dur, fade = 1 - k;
       bed.glow.material.opacity = 0.85 * fade * fade; bed.col.visible = k < 1; bed.col.material.opacity = 0.7 * Math.sin(Math.PI * Math.min(1, k * 1.05)); bed.col.scale.set(1 + k * 0.25, 0.5 + k, 1 + k * 0.25);
       if (o && o.base) {
-        if (!o.cardBase) o.cardBase = o.base.scale.clone();
+        if (!o.cardBase) { small(o.group, 1); o.cardBase = o.base.scale.clone(); }   // measured before it is shrunk
         const rise = bed.born ? easeOutBack(Math.max(0, Math.min(1, (k - 0.12) / 0.88))) : 1 + 0.16 * Math.sin(Math.PI * k), wide = bed.born ? 0.55 + 0.45 * Math.min(1, k * 1.8) : rise;
-        o.base.scale.set(o.cardBase.x * BASE_SCALE * wide, o.cardBase.y * BASE_SCALE * Math.max(0.01, rise), o.cardBase.z * BASE_SCALE * wide);
+        const fit = small(o.group, o.group.scale.x); o.base.scale.set(o.cardBase.x * fit * wide, o.cardBase.y * fit * Math.max(0.01, rise), o.cardBase.z * fit * wide);
       }
     }
   }
@@ -587,5 +600,5 @@ const Cards3D = (function () {
     if (!active() || !layout) return 0; const L = layout, last = CARD_PILES[CARD_PILES.length - 1];
     const set = turnBox(L); return mx <= (cards().decks.length > 1 ? set.x + set.w : pileX(last, L) + L.pw) + 10 && my >= pileTop(L) - 6 ? 2 : cardAt(mx, my) ? 1 : 0;
   }
-  return { stuck, atFoot, MAGNET: MAGNET_REACH, SMALL: BASE_SCALE, RELIC, PLATE: { w: PLATE_W, d: PLATE_D }, active, busy, rect, readKey, read, face, faceOf, preload, choosePile, otherPile, paintDivine, turn, take, down, move, up, tap, hold, holdIndex, place, spot, cancel, leave: () => { cancel(); pos.clear(); hoverUid = 0; }, toss, wheel, updateAim, sync, draw, drawFan, reset, state: () => grab, holds: () => !!gone || (!!grab && !grab.fan && grab.mode !== 'press') };
+  return { stuck, atFoot, MAGNET: MAGNET_REACH, small, RELIC, PLATE: { w: PLATE_W, d: PLATE_D }, active, busy, rect, readKey, read, face, faceOf, preload, choosePile, otherPile, paintDivine, turn, take, down, move, up, tap, hold, holdIndex, place, spot, cancel, leave: () => { cancel(); pos.clear(); hoverUid = 0; }, toss, wheel, updateAim, sync, draw, drawFan, reset, state: () => grab, holds: () => !!gone || (!!grab && !grab.fan && grab.mode !== 'press') };
 })();

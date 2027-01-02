@@ -39,7 +39,7 @@ const ORDERS = (function () {
     toggle: (w, p, o) => { const i = power(p, o.i); return i < 0 ? NO : tried(w, p, i, () => toggleDivine(w, p, i)); },
     unlock: (w, p, o) => { const i = power(p, o.i); return i < 0 ? { ok: false, why: 'Pouvoir verrouillé' } : unlockPower(w, p, i); },
     deepen: (w, p, o) => { const i = power(p, o.i); return i < 0 ? NO : upgradePower(w, p, i); },
-    divine: (w, p, o) => (['cooldown', 'faveur'].indexOf(o.track) >= 0 ? upgradeDivine(w, p, o.track) : NO),
+    divine: (w, p, o) => (['cooldown', 'faveur', 'regen'].indexOf(o.track) >= 0 ? upgradeDivine(w, p, o.track) : NO),
     manual: (w, p) => toggleRaManual(w, p),
     aim: (w, p, o) => { const x = finite(o.x), y = finite(o.y); if (x == null || y == null) return NO; p.raAim = raClampToRange(p, x, y); return { ok: true }; },
     oar: (w, p, o) => { if (!w.oar || w.oar.side !== p.side) return NO; if (o.u != null) return giveOar(w, mine(w.units, p, o.u)); return o.plant ? plantOar(w) : NO; },   // js/oar.js
@@ -58,6 +58,16 @@ function runOrder(world, side, o) {
   world.sight = null;   // what each side sees is remembered for a step, and drawing reads it too: orders look again
   world.orderLate = world.duel ? clamp((world.tick || 0) - (o.at | 0), 0, ORDER_LATE) / 60 : 0;
   return ORDERS[o.k](world, p, o) || { ok: false };
+}
+/* The speed of an online match, by vote (docs/06 « Voter la vitesse »). state: { now: speed, votes: [{ who, v, n: turn of the vote }] } ; voters: the humans still playing ; who = null: only counts again.
+ * More than half must ask for the same speed: both players of a duel. Asking for the present one takes one's vote back ; a vote is forgotten after PACE_VOTE turns. */
+const PACE_VOTE = 300;
+const paceNeed = (humans) => Math.floor(humans / 2) + 1;
+function paceVote(state, who, v, voters, n) {
+  let votes = state.votes.filter((o) => o.who !== who && voters.includes(o.who) && n - o.n < PACE_VOTE);
+  if (who != null && voters.includes(who) && SPEED_STEPS.includes(v) && v !== state.now) votes = votes.concat({ who: who, v: v, n: n });
+  const won = votes.find((o) => votes.filter((k) => k.v === o.v).length >= paceNeed(voters.length));
+  return won ? { now: won.v, votes: [] } : { now: state.now, votes: votes };
 }
 const ORDER_LATE = 18;   // steps of travel an order is forgiven where the rhythm counts (Shiva's drum)
 

@@ -16,7 +16,7 @@ const Skills3D = (() => {
     venom: { c: '#86B04E', at: 'to', from: 4, r: 10 }, chill: { c: '#A9C6E6', at: 'to', from: 11, r: 6 }, frost: { c: '#A9C6E6', at: 'to', from: 5, r: 12 }, sunder: { c: '#FF8A45', at: 'to', from: 10, r: 5 }, daunt: { c: '#7A5BB0', at: 'to', from: 11, r: 6 },
     thud: { c: '#F2C14E', at: 'to', from: 5, r: 11 }, hold: { c: '#DCCDB0', at: 'to', from: 15, r: 8 }, disarm: { c: '#FFFAF0', at: 'to', from: 5, r: 12 }, slumber: { c: '#6F7FD0', at: 'to', from: 15, r: 9 }, rune: { c: '#C8372A', at: 'to', from: 4, r: 14 },
     splash: { c: '#FF8A45', at: 'to', from: 4 }, pierce: { c: '#FFD9A8', at: 'to', from: 4, r: 9 }, bolt: { c: '#FFF6C8', at: 'to', from: 3, r: 16 }, drag: { c: '#C98A4B', at: 'to', from: 18, r: 5 }, curse: { c: '#7A5BB0', at: 'to', from: 18, r: 7 },
-    feast: { c: '#C8372A', from: 16, r: 6 }, plunder: { c: '#F2C14E', at: 'to', from: 4, r: 11 }, devotion: { c: '#A9C6E6', at: 'to', from: 4, r: 11 }, trophy: { c: '#FF8A45', from: 5, r: 15 }, terror: { c: '#7A5BB0', from: 6 },
+    feast: { c: '#C8372A', from: 16, r: 6 }, plunder: { c: '#F2C14E', at: 'to', from: 4, r: 11 }, devotion: { c: '#A9C6E6', at: 'to', from: 4, r: 11 }, offering: { c: '#F2C14E', from: 9, r: 4 }, trophy: { c: '#FF8A45', from: 5, r: 15 }, terror: { c: '#7A5BB0', from: 6 },
     shed: { c: '#CBD9B2', from: 7, r: 14 }, molt: { c: '#CBD9B2', from: 14, r: 5 }, grow: { c: '#CBD9B2', from: 6, r: 14 }, pounce: { c: '#FF8A45', from: 4, r: 12 }, taunt: { c: '#C8372A', from: 6 }, stomp: { c: '#DCCDB0', from: 5 }, gust: { c: '#CFE3EE', from: 6 },
     blaze: { c: '#FF8A45', from: 8 }, pyre: { c: '#FF8A45', from: 4 }, bequest: { c: '#F2C14E', from: 4 }, plague: { c: '#86B04E', from: 4 },
   };

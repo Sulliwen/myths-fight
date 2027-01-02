@@ -5,7 +5,7 @@
  * ===================================================================== */
 const TalksUI = (function () {
   const { esc, fill } = MFMenu, RING = 40000, EVERY = 4000, SHOWN = 6000, ALONE = [45000, 12000];   // ms: a call rings ; between two rings ; a message stays on screen ; alone in a call between two, before an answer and after
-  let view = '', id = '', back = 'list', said = '', bad = false, busy = false, sure = '', title = '', picked = [], older = false, among = false;   // view: '' closed, 'list', 'thread', 'people' or 'new' ; id: of the conversation ; sure: member about to be removed, '*' to leave ; among: during a match, write only to one's friends
+  let view = '', id = '', back = 'list', said = '', bad = false, busy = false, sure = '', title = '', picked = [], older = false, among = false, smile = false;   // smile: the emoji are open ; view: '' closed, 'list', 'thread', 'people' or 'new' ; id: of the conversation ; sure: member about to be removed, '*' to leave ; among: during a match, write only to one's friends
   let panel = null, page = null, dock = null, news = null, rung = 0, chimed = 0, alone = 0, answered = false, focusWas = null;   // news: { id, line, until }
   const drafts = new Map();   // id → what is being written
 
@@ -56,7 +56,7 @@ const TalksUI = (function () {
         if (many(id) && MFTalks.muted(l.by)) continue;
         if (!was || day(was.at) !== day(l.at)) { html += `<h3>${esc(new Date(l.at).toLocaleDateString(lang(), { weekday: 'long', day: 'numeric', month: 'long' }))}</h3>`; was = null; }
         const mine = l.by === me(), next = was && was.by === l.by && !was.friends === !l.friends && !was.call && !l.call && l.at - was.at < 300000;
-        html += l.call ? `<p class="mfy-rang">${PHONE}${esc(words(l))} <time>${esc(hour(l.at))}</time></p>` : `<div class="mfy-line${mine ? ' is-mine' : ''}${next ? ' is-next' : ''}">${mine || next ? '' : MFFaces.img(face(l.by, talk))}<div>${next || !many(id) || (mine && !l.friends) ? '' : `<b>${esc([mine ? '' : l.by, l.friends ? tr('amis seulement') : ''].filter(Boolean).join(' · '))}</b>`}<p>${esc(l.text)}</p><time>${esc(hour(l.at))}</time></div></div>`; was = l;
+        html += l.call ? `<p class="mfy-rang">${PHONE}${esc(words(l))} <time>${esc(hour(l.at))}</time></p>` : `<div class="mfy-line${mine ? ' is-mine' : ''}${next ? ' is-next' : ''}">${mine || next ? '' : MFFaces.img(face(l.by, talk))}<div>${next || !many(id) || (mine && !l.friends) ? '' : `<b>${esc([mine ? '' : l.by, l.friends ? tr('amis seulement') : ''].filter(Boolean).join(' · '))}</b>`}<p${BIG.test(l.text) ? ' class="is-big"' : ''}>${esc(l.text)}</p><time>${esc(hour(l.at))}</time></div></div>`; was = l;
       } return html;
     },
     people: () => {
@@ -67,11 +67,20 @@ const TalksUI = (function () {
     },
     pick: () => (pals().length ? `<ul>${pals().map((f) => `<li><label>${MFFaces.img(face(f.name))}<span><b>${esc(f.name)}</b><small>${esc(there(f.name))}</small></span><input type="checkbox" data-pick="${esc(f.name)}"${picked.indexOf(f.name) >= 0 ? ' checked' : ''}></label></li>`).join('')}</ul>` : `<p>${esc(tr('Ajoutez des amis pour leur écrire et les appeler.'))}</p>`),
   };
+  /* Emoji to put in a message: the ones of the system, in its own drawing. */
+  const EMOJI = '😀 😂 🤣 😅 😊 😉 😍 🥰 😘 😎 🤩 🥳 🤔 🤨 😏 😴 😬 🙄 😮 😱 😢 😭 😤 😡 🤯 🥶 🤡 💀 👻 😈 👍 👎 👏 🙌 🙏 💪 👋 🤝 🤞 👀 ❤️ 💔 🔥 ⚡ ⭐ ✨ 🎉 🏆 👑 ⚔️ 🛡️ 🏹 🔨 🌊 ☀️ 🌙 🐍 🦁 🐘 🐺 🍺 🍷 ⏳ ✅'.split(' ');
+  const BIG = /^(?:\p{Extended_Pictographic}\ufe0f?\s*){1,3}$/u;   // one to three emoji and nothing else: drawn large
+  const SMILE = line('<circle cx="12" cy="12" r="8.700"/><path d="M8.200 14.200c1.900 2.700 5.700 2.700 7.600 0"/><path d="M9 9.400v.7M15 9.400v.7" stroke-width="2.600"/>', 1.9);
+  PARTS.emoji = () => (smile ? EMOJI.map((e) => `<button type="button" data-act="tk-put" data-id="${e}">${e}</button>`).join('') : '');
+  function putIn(e) {
+    const t = panel.querySelector('textarea'); if (!t || t.value.length + e.length > t.maxLength) return; const touch = matchMedia('(pointer: coarse)').matches;
+    t.setRangeText(e, t.selectionStart, t.selectionEnd, 'end'); drafts.set(id, t.value); grow(t); if (!touch) t.focus();   // under a finger, the keyboard would cover them
+  }
   const prompt = () => (!isMatch(id) ? tr('Votre message') : among ? tr('Message à vos amis') : tr('Message à tous'));
   const part = (n, cls) => `<div class="mfy-${n}${cls || ''}" data-tk="${n}"></div>`, field = (label, act, save) => `<form class="mfy-title" data-form="${act}"><input type="text" maxlength="24" autocomplete="off" value="${esc(title)}" placeholder="${esc(label)}" aria-label="${esc(label)}">${save}</form>`;
   const SHELL = {
     list: () => `<header><h2>${esc(tr('Messages'))}</h2>${key('tk-new', '', tr('Créer un groupe'), GROUP)}${key('tk-close', '', tr('Fermer'), CROSS)}</header>${part('said') + part('list', ' mfy-scroll')}`,
-    thread: () => `<header>${key('tk-back', '', tr('Toutes les conversations'), BACK)}${part('head')}${key('tk-close', '', tr('Fermer'), CROSS)}</header><div class="mfy-lines mfy-scroll" data-tk="lines" role="log" tabindex="0"></div>${part('said') + part('hint')}<form class="mfy-write" data-form="say"><textarea rows="1" maxlength="500" placeholder="${esc(prompt())}" aria-label="${esc(prompt())}">${esc(drafts.get(id) || '')}</textarea><button class="mfy-key is-go" title="${esc(tr('Envoyer'))}" aria-label="${esc(tr('Envoyer'))}">${SEND}</button></form>`,
+    thread: () => `<header>${key('tk-back', '', tr('Toutes les conversations'), BACK)}${part('head')}${key('tk-close', '', tr('Fermer'), CROSS)}</header><div class="mfy-lines mfy-scroll" data-tk="lines" role="log" tabindex="0"></div>${part('said') + part('hint') + part('emoji')}<form class="mfy-write" data-form="say"><button type="button" class="mfy-key mfy-smile" data-act="tk-emoji" aria-expanded="false" title="${esc(tr('Emoji'))}" aria-label="${esc(tr('Emoji'))}">${SMILE}</button><textarea rows="1" maxlength="500" placeholder="${esc(prompt())}" aria-label="${esc(prompt())}">${esc(drafts.get(id) || '')}</textarea><button class="mfy-key is-go" title="${esc(tr('Envoyer'))}" aria-label="${esc(tr('Envoyer'))}">${SEND}</button></form>`,
     people: () => `<header>${key('tk-open', id, tr('Retour'), BACK)}<h2>${esc(tr('Membres du groupe'))}</h2>${key('tk-close', '', tr('Fermer'), CROSS)}</header>${field(tr('Nom du groupe'), 'title', `<button class="mfy-key is-go" title="${esc(tr('Renommer'))}" aria-label="${esc(tr('Renommer'))}">${CHECK}</button>`) + part('said') + part('people', ' mfy-scroll')}`,
     new: () => `<header>${key('tk-back', '', tr('Toutes les conversations'), BACK)}<h2>${esc(tr('Nouveau groupe'))}</h2>${key('tk-close', '', tr('Fermer'), CROSS)}</header>${field(tr('Nom du groupe (facultatif)'), 'new', '')}${part('pick', ' mfy-scroll') + part('said')}<button type="button" class="mfy-make" data-act="tk-make">${esc(tr('Créer le groupe'))}</button>`,
   };
@@ -104,6 +113,7 @@ const TalksUI = (function () {
       if (put(e, PARTS[n]()) && log) e.scrollTop = older || !low ? e.scrollHeight - (older ? high : high + (e.scrollHeight - high - e.scrollTop)) : e.scrollHeight;
     }
     const w = view === 'thread' && panel.querySelector('textarea'); if (w && w.placeholder !== prompt()) { w.placeholder = prompt(); w.setAttribute('aria-label', prompt()); }
+    const k = panel.querySelector('.mfy-smile'); if (k) k.setAttribute('aria-expanded', smile);
     if (seen()) MFTalks.read(id);
     dock.hidden = !free(); for (const e of dock.children) put(e, LIVE[e.dataset.dock]()); place(); MeUI.update(); FriendsUI.retitle();
   }
@@ -113,8 +123,9 @@ const TalksUI = (function () {
     if (!dock.querySelector('.mfy-live, .mfy-ring, .mfy-news')) return; const at = HUD3D.under(dock.offsetWidth); dock.style.top = at.top + 'px'; dock.style.right = at.right + 'px';
   }
   const seen = () => view === 'thread' && !document.hidden;
-  function open(v, i) { if (!view) focusWas = document.activeElement; view = v; if (i !== undefined) id = i; said = ''; bad = false; sure = ''; if (v === 'thread') { MFTalks.load(id); if (news && news.id === id) news = null; } draw(); const f = panel.querySelector(v === 'thread' ? 'textarea' : 'header button'); if (f && !matchMedia('(pointer: coarse)').matches) f.focus(); grow(panel.querySelector('textarea')); }
-  function close() { view = ''; draw(); if (focusWas && focusWas.isConnected) focusWas.focus({ preventScroll: true }); focusWas = null; }
+  function open(v, i) { if (!view) focusWas = document.activeElement; smile = false; view = v; if (i !== undefined) id = i; said = ''; bad = false; sure = ''; if (v === 'thread') { MFTalks.load(id); if (news && news.id === id) news = null; } draw(); const f = panel.querySelector(v === 'thread' ? 'textarea' : 'header button'); if (f && !matchMedia('(pointer: coarse)').matches) f.focus(); grow(panel.querySelector('textarea')); }
+  const waiting = (name) => (MFTalks.find('@' + name) || {}).unread || 0;
+  function close() { view = ''; smile = false; draw(); if (focusWas && focusWas.isConnected) focusWas.focus({ preventScroll: true }); focusWas = null; }
   function tell(text, no) { said = text; bad = !!no; draw(); }
   function shout(text) { if (view) tell(text, true); else { toast(text); MFUI.toastT = 4; } }
   function grow(t) { if (!t) return; t.style.height = 'auto'; t.style.height = Math.min(140, t.scrollHeight + 4) + 'px'; }
@@ -148,6 +159,8 @@ const TalksUI = (function () {
     if (name === 'tk-list' || name === 'tk-back') { MeUI.close(); open('list'); }
     else if (name === 'tk-tab') { const m = MFTalks.find(MFTalks.MATCH); if (m && (m.unread || !MFTalks.unread())) open('thread', MFTalks.MATCH); else open('list'); }
     else if (name === 'tk-aim') { among = i === 'friends'; said = ''; draw(); const t = panel.querySelector('textarea'); if (t && !matchMedia('(pointer: coarse)').matches) t.focus(); }
+    else if (name === 'tk-emoji') { smile = !smile; draw(); const b = panel.querySelector('.mfy-emoji button'), e = panel.querySelector('.mfy-lines'); if (b && !matchMedia('(pointer: coarse)').matches) b.focus({ preventScroll: true }); if (e) e.scrollTop = e.scrollHeight; }
+    else if (name === 'tk-put') putIn(i);
     else if (name === 'tk-cmd') command(i);
     else if (name === 'tk-open') { MeUI.close(); open('thread', i); }
     else if (name === 'tk-new') { title = ''; picked = []; open('new'); }
@@ -193,7 +206,7 @@ const TalksUI = (function () {
       for (const e of [panel, dock]) {
         e.addEventListener('click', (ev) => { const b = ev.target.closest('[data-act]'); if (!b) return; ev.stopPropagation(); Sound.resume(); act(b.dataset.act, b.dataset.id); });   // once: the dock may be inside the panel
         for (const k of ['wheel', 'pointerdown', 'mousedown', 'touchstart']) e.addEventListener(k, (ev) => ev.stopPropagation(), { passive: true });   // the game under it stays still
-        e.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && view) { ev.preventDefault(); if (view === 'list' || isMatch(id)) close(); else open('list'); } else if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.target.tagName === 'TEXTAREA') { ev.preventDefault(); say(); } ev.stopPropagation(); });   // isComposing: Enter chooses a Chinese character
+        e.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && view) { ev.preventDefault(); if (smile) { act('tk-emoji'); const t = panel.querySelector('textarea'); if (t) t.focus(); } else if (view === 'list' || isMatch(id)) close(); else open('list'); } else if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.target.tagName === 'TEXTAREA') { ev.preventDefault(); say(); } ev.stopPropagation(); });   // isComposing: Enter chooses a Chinese character
       }
       panel.addEventListener('mousedown', (e) => { if (e.target.closest('header') && !e.target.closest('button')) e.preventDefault(); });   // moved by its head (js3d/panels.js): the message under way keeps the keyboard
       panel.addEventListener('submit', (e) => { e.preventDefault(); submit(e.target.dataset.form); });
@@ -208,10 +221,10 @@ const TalksUI = (function () {
     /* Enter, during an online match: writes to its players. */
     chat: () => { if (!MFTalks.available() || !MFTalks.find(MFTalks.MATCH) || !free()) return false; open('thread', MFTalks.MATCH); return true; },
     /* In a few words, for the portrait of the main menu. */
-    state: () => { const n = MFTalks.available() ? MFTalks.unread() : 0; return { unread: n, text: n ? unreadText(n) : '' }; },
+    state: () => { const n = MFTalks.available() ? MFTalks.unread() : 0; const l = MFTalks.available() ? ringing() : []; return { unread: n, calls: l.length, text: [l.length ? fill(tr('Appel : {0}'), nameOf(l[0])) : '', n ? unreadText(n) : ''].filter(Boolean).join('\n') }; },
     /* For the title of the page, seen from another tab. */
     title: () => { if (!MFTalks.available()) return ''; const l = ringing(), n = MFTalks.unread(); return l.length ? fill(tr('Appel : {0}'), nameOf(l[0])) : n ? unreadText(n) : ''; },
-    keys: (f) => key('tk-open', '@' + f.name, fill(tr('Écrire à {0}'), f.name), TALK, 'mfo-key') + key('tk-call', '@' + f.name, fill(tr('Appeler {0}'), f.name), PHONE, 'mfo-key'),
+    keys: (f) => key('tk-open', '@' + f.name, fill(tr('Écrire à {0}'), f.name) + (waiting(f.name) ? ' · ' + unreadText(waiting(f.name)) : ''), TALK + (waiting(f.name) ? `<em aria-hidden="true">${waiting(f.name) > 99 ? '99+' : waiting(f.name)}</em>` : ''), 'mfo-key') + key('tk-call', '@' + f.name, fill(tr('Appeler {0}'), f.name), PHONE, 'mfo-key'),
     head: () => `<span class="mfo-tools">${key('tk-list', '', tr('Messages'), TALK, 'mfo-key')}${key('tk-new', '', tr('Créer un groupe'), GROUP, 'mfo-key')}</span>`,
   };
 })();

@@ -336,13 +336,15 @@ const CFG = {
   // Repairs (docs/04 « Réparer »): gold as long as they last. A dwelling or a tower gets back `speed` of its life per second ; from nothing to all its life costs `share` of the gold put into it.
   // A Sanctuary: `temple.hp` per second, at `temple.gold` each. Nothing is repaired for `calm` seconds after a blow. « à équilibrer »
   repair: { speed: 0.01, share: 0.3, calm: 10, temple: { hp: 2, gold: 0.75 } },
-  move: { share: 0.04 },                                        // déplacer une demeure (docs/04 « Déplacer ») : part de l'or investi à payer par largeur de carte parcourue « à équilibrer »
+  move: { share: 0.04, unit: [42, 24] },    // unit: distance that costs one share, along the road and across it: the same length on the ground
+                                        // déplacer une demeure (docs/04 « Déplacer ») : part de l'or investi à payer par largeur de carte parcourue « à équilibrer »
   demolishRefund: 0.5,                                          // part de l'or investi rendue au sacrifice d'un bâtiment « à équilibrer »
   bounty: { 1: 2, 2: 3, 3: 4, 4: 6, 5: 8, 6: 11, 7: 15 },   // or gagné en tuant une créature ennemie, par rang, pour une demeure à 100 or ; en proportion du prix de sa demeure (bountyOf, js/sim.js) « à équilibrer »
   // améliorations du Sanctuaire (payées en or) :
   // Prix fixés pour qu'un joueur ait tout au niveau 3 à la 20e minute avec un tiers de son or (docs/04).
   divineUp: { baseCost: 100, growth: 1.5, cdStep: 0.1, minCd: 8, maxCdLvl: 3 },   // recharge, de tous les pouvoirs
   faveurUp: { baseCost: 100, growth: 1.5, step: 40, maxLvl: 3 },                   // +capacité de Faveur
+  regenUp: { baseCost: 100, growth: 1.5, step: 0.15, maxLvl: 3 },                 // régénération de Faveur, part de plus par niveau « à équilibrer »
   powerUp: { baseCost: { 1: 100, 2: 150, 3: 200 }, growth: 1.5, maxLvl: 3 },       // niveaux d'un pouvoir, selon son rang dans son prodige (ou son propre prix, `up.cost`)
   // A god in his own challenge (docs/20) has levels without a ceiling, apart from those of the players: his own damage (else that of his power), damage added by each level, reach of the sunbeam, levels at which he strikes with rank 1, 2, 3.
   god: { dmg: { foudre: 54 }, dmgStep: { foudre: 0.35, thorfall: 0.35, ra_burn: 0.35, vajra: 0.4 }, raRange: 14, ranks: { olympe: [1, 6, 13], asgard: [1, 3, 6] } },
@@ -401,7 +403,10 @@ const CFG = {
   tandava: { radii: [24, 38, 52, 66, 80], lead: 1.6, period: 1.1, tol: 0.25, rest: 0.3, dps: 10, tick: 0.25, tail: 1 },
   agni: { left: 6, grow: 3, max: 40, tick: 0.25, life: 45 },
   // Weighing of the heart: seconds of weighing, seconds before the bite, first rank that is only bitten, share of life it loses, seconds a survivor is shaken in her jaws (no move, no attack), least time between two hearts drawn.
-  pesee: { every: [8, 6.5, 5], rise: 0.58, rankBite: 7, bite: 0.5, shake: 1.45, beat: 0.15 },
+  // The scales are a trap: laid and waiting, they cost nothing ; their cost per second only runs while an enemy stands in the zone, and each prey of Ammit costs `sortie` Favour more.
+  pesee: { sortie: 15, every: [8, 6.5, 5], rise: 0.58, rankBite: 7, bite: 0.5, shake: 1.45, beat: 0.15 },
+  // A creature striking the Sanctuary turns against an enemy creature that hits it: seconds it remembers the blow.
+  riposte: 3,
   // Flood of the Nile: speed forward and back, furthest reach, distance of the source, health per second (water, black earth), seconds of black earth, seconds between two heals, speed kept by enemies.
   crue: { speed: 16, back: 200, reach: 700, gate: 18, heal: [0.03, 0.045, 0.06], siltHeal: 0.01, silt: 15, tick: 0.5, slow: 0.65 },
   // Apple of discord: seconds of flight, of quarrel, reach of the click. The radius of the power = who fights for it.
@@ -411,8 +416,9 @@ const CFG = {
   sekhmet: { rise: 1.5, might: 0.2, mightStep: 0.02, mightMax: 0.5, drink: [0.15, 0.22, 0.3], wrath: 1.5, tick: 0.5, bite: 0.08 },
   // Vishnu's three strides: radius of each step, seconds of fall, to place the next one, of holy ground, longest stride, distance kept from the enemy Sanctuary, seconds to push out, speed of the push at the edge.
   vishnou: { radii: [40, 55, 70], fall: 0.35, wait: 6, last: [10, 11, 12], call: 3, stride: 230, gate: 70, slide: 0.4, push: 200 },
-  // Weapons of Durga: seconds, givers, reach of the click, strength passed on, damage refused per giver.
-  durga: { last: [10, 11, 12], givers: 8, pick: 45, gift: 1.75, guard: 0.08 },
+  // Weapons of Durga: seconds, allies that melt into the champion, reach of the click, seconds of their run to her, attack speed added by each, share of her blow
+  // for the other enemies she strikes at once (one for each ally), how much further than her own reach, share of life left to the allies if she dies.
+  durga: { last: [6, 7, 8], allies: [3, 4, 5], pick: 45, join: 0.45, haste: 0.03, share: 0.2, reach: 22, spare: 0.25 },
   // Boon of Brahma: seconds, reach of the click, possible flaws (attack types), least time between two blows shown as refused.
   brahma: { last: [10, 11, 12], pick: 45, flaws: ['tranchant', 'perce', 'contondant', 'magie', 'siege'], beat: 0.15 },
   // Gleipnir: seconds bound, creatures bound, share of a wound passed on, pull and hold in seconds, spread once pulled, share of the way for giants.
@@ -445,7 +451,8 @@ const CFG = {
   // Bouclier d'Osiris : résistance globale des bâtiments + Sanctuaire (tous types d'attaque). drain 12/s → ~40 s d'autonomie.
   // resist : part retirée aux dégâts des bâtiments et du Sanctuaire au niveau 1, + resistStep par niveau. allies : part retirée aux créatures alliées, par niveau.
   // fire : feu de Rê autour des alliés à partir du niveau `lvl` ; un ennemi au contact de plusieurs alliés ne brûle qu'une fois.
-  osiris: { drain: 12, resist: 0.5, resistStep: 0.1, allies: [0, 0.2, 0.3], fire: { lvl: 3, radius: 16, dps: 8, tick: 0.5 } },
+  // toll: Favour each blow on a protected creature, building or Sanctuary costs ; a blow without an attacker (a power) counts once per `every` seconds on each target.
+  osiris: { drain: 12, toll: 0.4, every: 0.5, resist: 0.5, resistStep: 0.1, allies: [0, 0.2, 0.3], fire: { lvl: 3, radius: 16, dps: 8, tick: 0.5 } },
   // séparation douce des unités (anti-empilement) — voir docs/01. « à équilibrer »
   // radius < portée de mêlée (≈12) : ne pousse que les unités réellement superposées.
   separation: { radius: 7, strength: 0.5, laneHalf: 16,
@@ -892,12 +899,13 @@ const FACTIONS = {
     nom: 'Olympe', accent: '#88d6ff', banner: '#ffd54a', sanctuaire: 'Parthénon',
     specialty: { nom: "Peuple de héros", desc: "Monter une demeure d'un rang coûte {0} % d'or en moins.", evolve: 0.1 },   // docs/05, « à équilibrer »
     powers: [
-      { id: 'foudre', nom: 'Foudre de Zeus', cost: 110, cooldown: 75, radius: 34, dmg: 80, unlock: 0, behavior: 'foudre', whole: true, baseCap: { sanctuary: 0.06, building: 0.25 }, up: { dmgStep: 0.075 } },
+      { id: 'foudre', nom: 'Foudre de Zeus', cost: 110, cooldown: 75, radius: 34, dmg: 80, unlock: 0, behavior: 'foudre', whole: true, baseCap: { sanctuary: 0.06, building: 0.25 }, up: { dmgStep: 0.075, cost: 80 } },
       // baseCap = most one cast may take from the Sanctuary and from each building, as a share of their maximum health (docs/04). « à équilibrer »
       // Prodige de la Foudre (docs/04) : `wonder` = indice du premier rang, `rank` = rang dans le prodige. La carte se pose sur celle du rang précédent, et le remplace.
+      // `needs` = level the rank below must have reached before this one can be laid.
       // `dmg` = dégâts PAR ÉCLAIR.
-      { id: 'orage', nom: 'Orage de Zeus', cost: 150, cooldown: 60, radius: 30, dmg: 75, unlock: 700, wonder: 0, rank: 2, behavior: 'orage', up: { dmgStep: 0.35 }, baseCap: { sanctuary: 0.12, building: 0.35 } },
-      { id: 'tempete', nom: 'Tempête de Zeus', cost: 240, cooldown: 120, radius: 150, dmg: 50, unlock: 900, wonder: 0, rank: 3, behavior: 'tempete', up: { dmgStep: 0.2 }, critChance: 0.2, baseCap: { sanctuary: 0.2, building: 0.5 } },   // radius = zone de dispersion (= réticule) ; 5× l'Orage (30)
+      { id: 'orage', nom: 'Orage de Zeus', cost: 150, cooldown: 60, radius: 30, dmg: 75, unlock: 700, wonder: 0, rank: 2, needs: 3, behavior: 'orage', up: { dmgStep: 0.35, cost: 120 }, baseCap: { sanctuary: 0.12, building: 0.35 } },
+      { id: 'tempete', nom: 'Tempête de Zeus', cost: 240, cooldown: 120, radius: 150, dmg: 50, unlock: 900, wonder: 0, rank: 3, needs: 3, behavior: 'tempete', up: { dmgStep: 0.2 }, critChance: 0.2, baseCap: { sanctuary: 0.2, building: 0.5 } },   // radius = zone de dispersion (= réticule) ; 5× l'Orage (30)
       // Colère de Poséidon : tsunami NON ciblé (part du sanctuaire allié vers l'ennemi) → lancé immédiatement (targeted:false).
       { id: 'poseidon', nom: 'Colère de Poséidon', cost: 120, cooldown: 35, radius: 0, unlock: 700, behavior: 'tsunami', targeted: false, up: { cost: 350 }, desc: "Une vague part de votre Sanctuaire et emporte les ennemis. Le choc inflige 20 dégâts magiques. Quand elle se brise, chacun perd 10 % de sa vie maximale et reste étourdi 1 s." },
       { id: 'discorde', nom: 'Pomme de discorde', cost: 100, cooldown: 120, radius: 45, unlock: 900, behavior: 'discorde', desc: "Un ennemi ramasse la pomme d'or. Ses voisins l'attaquent pour la lui prendre, et il se défend. S'il tombe, le plus proche s'en empare." },
@@ -1296,12 +1304,12 @@ const FACTIONS = {
       //   qui monte sur les 13 niveaux via up.dmgStep (niv 1 = 18/s ; niv 13 = round(18×5.2) = 94/s). divineDmgVal(p,0) = dps du flux continu ;
       //   le DoT applique dps par petits pas de raProtection.dmgTick via accumulateur (cf. raProtection). « à équilibrer »
       // `drain` statique = seuil d'allumage (garde de toggleDivine) ; aligné sur raProtection.drainBase. La source de vérité du drain réel reste raDrain() (drainBase + drainPerLvl×niveau).
-      { id: 're', nom: 'Protection de Rê', cost: 0, cooldown: 0, radius: 0, dmg: 12, unlock: 0, mode: 'toggle', behavior: 'ra_burn', drain: CFG.raProtection.drainBase, up: { dmgStep: 2 } },
+      { id: 're', nom: 'Protection de Rê', cost: 0, cooldown: 0, radius: 0, dmg: 12, unlock: 0, mode: 'toggle', behavior: 'ra_burn', drain: CFG.raProtection.drainBase, rise: 0.2, up: { dmgStep: 2 } },
       // rise: Favour per second added each second it stays lit (p.worn, js/sim.js): without it, a large reserve would pay for ever.
       // Bouclier d'Osiris : réduit tous les dégâts subis par les bâtiments + Sanctuaire du joueur (tous types).
       // resist : la valeur qui fait foi vit dans CFG.osiris.resist (lue par damage()).
       { id: 'osiris', nom: "Bouclier d'Osiris", cost: 0, cooldown: 0, radius: 0, unlock: 700, mode: 'toggle', behavior: 'osiris_ward', drain: CFG.osiris.drain, rise: 0.2, up: { drainStep: 2 } },
-      { id: 'pesee', nom: 'Pesée du cœur', cost: 0, cooldown: 20, radius: 70, unlock: 900, mode: 'toggle', targeted: true, behavior: 'pesee', drain: 14, desc: "Dans la zone choisie, la balance pèse les dégâts de chaque ennemi. Puis Ammit dévore le plus meurtrier, et la pesée recommence. Un rang 7 survit : elle le secoue sans qu'il puisse attaquer, et il perd la moitié de sa vie. Éteinte, la balance doit se recharger avant d'être reposée." },
+      { id: 'pesee', nom: 'Pesée du cœur', cost: 0, cooldown: 20, radius: 70, unlock: 900, mode: 'toggle', targeted: true, behavior: 'pesee', drain: 14, desc: "Un piège. Dès qu'un ennemi entre dans la zone, la balance pèse les dégâts de chacun. Puis Ammit dévore le plus meurtrier, et la pesée recommence. Un rang 7 survit : elle le secoue sans qu'il puisse attaquer, et il perd la moitié de sa vie. Éteinte, la balance doit se recharger avant d'être reposée." },
       { id: 'crue', nom: 'Crue du Nil', cost: 0, cooldown: 0, radius: 0, unlock: 900, mode: 'toggle', behavior: 'crue', drain: 12, rise: 0.2, desc: "L'eau sort de la Pyramide et avance tant que la Faveur est payée. Elle soigne vos créatures et ralentit les ennemis. Éteinte, elle laisse une terre noire qui soigne encore un peu pendant 15 s." },
       { id: 'sekhmet', nom: 'Fureur de Sekhmet', cost: 0, cooldown: 0, radius: 0, unlock: 900, mode: 'toggle', behavior: 'sekhmet', drain: 8, desc: "Vos créatures frappent plus fort et se soignent en tuant. Mais la fureur monte, et son coût avec elle. Éteignez-la à temps : si votre Faveur tombe à zéro, Sekhmet se retourne contre les vôtres." },
     ],
@@ -1415,8 +1423,8 @@ const FACTIONS = {
       { id: 'agni', nom: "Brasier d'Agni", cost: 90, cooldown: 35, radius: 22, dmg: 12, unlock: 700, behavior: 'agni', up: { dmgStep: 0.35 }, desc: "Un autel brûle les ennemis sur la route. Chaque créature qui y meurt, des deux camps, l'élargit et le ranime. Après 6 s sans offrande, il s'éteint." },
       { id: 'tandava', nom: 'Tāndava de Shiva', cost: 110, cooldown: 55, radius: 80, dmg: 15, unlock: 900, behavior: 'tandava', up: { dmgStep: 0.25 }, desc: "Un cercle de flammes s'ouvre au son du tambour. Cliquez quand le cercle clair touche les flammes : à chaque battement réussi, quatre au plus, le feu s'élargit et frappe. Une erreur arrête la danse." },
       { id: 'vishnou', nom: 'Trois Pas de Vishnou', cost: 120, cooldown: 60, radius: 40, unlock: 900, behavior: 'vishnou', desc: "Placez trois pas, chacun plus grand et plus loin : les ennemis en sont repoussés. Cliquez ensuite sur une empreinte : chaque demeure y envoie aussitôt sa vague, et les suivantes y arrivent." },
-      { id: 'durga', nom: 'Armes de Durga', cost: 90, cooldown: 50, radius: 60, unlock: 900, behavior: 'durga', desc: "Désignez une de vos créatures. Jusqu'à huit alliées proches s'arrêtent pour prier et lui donnent leur force. Si l'une d'elles meurt, son don est perdu." },
-      { id: 'brahma', nom: 'Vœu de Brahma', cost: 100, cooldown: 55, radius: 12, unlock: 1100, behavior: 'brahma', desc: "Une de vos créatures devient invulnérable, sauf à un seul type d'attaque, tiré au hasard et affiché au-dessus d'elle. L'adversaire le voit aussi." }],
+      { id: 'durga', nom: 'Armes de Durga', cost: 110, cooldown: 70, radius: 60, unlock: 900, behavior: 'durga', desc: "Désignez une de vos créatures. Les alliées proches, de son rang ou en dessous, se fondent en elle et lui donnent leur vie et leur force. Elle frappe plus vite, plusieurs ennemis à la fois, avec tous les types d'attaque." },
+      { id: 'brahma', nom: 'Vœu de Brahma', cost: 100, cooldown: 55, radius: 12, unlock: 1100, behavior: 'brahma', desc: "Une de vos créatures devient invulnérable, sauf à un seul type d'attaque, tiré au hasard et affiché au-dessus d'elle. L'adversaire le voit aussi. Les pouvoirs divins ne la blessent jamais." }],
     tower: { nom: 'Vajra-stupa', lore: "Stûpa surmonté du vajra (foudre) d'Indra, qui frappe les intrus.", shot: { kind: 'bolt', c: '#35c8ff' } },
     lineages: [
       { id: 'naga', role: 'ranged', base: { hp: 30 }, b: 'Patala', lignee: "Nagas", rankBase: { mortel: { projReleaseFrac: 0.619 }, mythique: { projReleaseFrac: 0.472, projKind: 'venom', projColor: '#a6e04a' }, mythologique: { projReleaseFrac: 0.5, projKind: 'venom', projColor: '#6fbf3a' }, legendaire: { projReleaseFrac: 0.5, projKind: 'breath', projColor: '#3a3440' } },
@@ -1896,10 +1904,10 @@ const Balance = (function () {
  * ci-dessous sont donc calées en unités-MONDE :
  *  - bord intérieur à 36 sim du centre (6,5 u) → un bâtiment (≤ 4,4 u de côté) posé au ras de la zone ne
  *    déborde plus sur la route (route dessinée ±4,2 u = ±laneHalf + corps des unités) ;
- *  - 52 sim de profondeur → 3 rangées de bâtiments (pas BUILD_MIN_DY) ; 218 sim de long → 6 colonnes
- *    (pas BUILD_MIN_DX). 36 emplacements « grille » par camp (l'IA), davantage en placement libre. */
+ *  - 52 sim de profondeur → 3 rangées de bâtiments (pas BUILD_MIN_DY) ; 218 sim de long → 8 colonnes
+ *    (pas BUILD_MIN_DX). 48 emplacements « grille » par camp (l'IA), davantage en placement libre. */
 /* BUILD_ZONE : terrain court (3 rangées), celui des épreuves, de l'introduction, de l'Étau et de la Discorde. WIDE_ZONE : 1v1, 2v2 et 3v3 (demande du concepteur, 2026-12-31),
- * plus profond vers l'extérieur : 5 rangées, 60 emplacements « grille » par camp au lieu de 36. Même longueur : le front, le lac et le pont ne bougent pas. */
+ * plus profond vers l'extérieur : 4 rangées, 64 emplacements « grille » par camp au lieu de 48. Même longueur : le front, le lac et le pont ne bougent pas. */
 const BUILD_ZONE = {
   left:  [ { x0: 34, x1: 252, y0: 92, y1: 144 }, { x0: 34, x1: 252, y0: 216, y1: 268 } ],
   // côté droit : miroir de la gauche autour de MAP_W
@@ -2386,10 +2394,10 @@ const XP = { ai: { win: 100, loss: 40 }, duel: { win: 150, loss: 75 }, after: 36
 /* What an administrator can give at most (docs/21, js/unlocks.js). level: of the profile, which has no end: enough points to fill every card of a deck ; embers. « à équilibrer » */
 const UNLOCK = { level: 500, embers: 10000 };
 /* Espacement minimal entre centres de bâtiments, PAR AXE (rectangle d'emprise, pas un cercle) : deux bâtiments
- * sont trop proches si |dx| < BUILD_MIN_DX ET |dy| < BUILD_MIN_DY. 42 sim × 0,105 = 4,4 u ; 24 × 0,18 = 4,3 u
- * = emprise des plus gros bâtiments → plus aucun chevauchement visuel (l'ancien cercle de 19 sim ne valait que
- * 2 u en X : les bâtiments de ~4 u s'interpénétraient). « à équilibrer ». */
-const BUILD_MIN_DX = 42, BUILD_MIN_DY = 24;
+ * sont trop proches si |dx| < BUILD_MIN_DX ET |dy| < BUILD_MIN_DY. 30 sim × 0,105 = 3,15 u ; 26 × 0,18 = 4,68 u
+ * = la carte posée au sol (PLATE, js3d/cards3d.js) : deux cartes voisines se touchent bord à bord, sans vide ni chevauchement ;
+ * un bâtiment plus large que sa carte est réduit à l'affichage. « à équilibrer ». */
+const BUILD_MIN_DX = 30, BUILD_MIN_DY = 26;
 /* Zones où un type de bâtiment peut se poser : les deux zones pour une demeure ; pour une TOUR, un seul tenant,
  * route comprise, du Sanctuaire au pont (docs/04 « placement »). */
 /* Une tour s'avance jusqu'au début du pont : son emprise le touche. BRIDGE_HALF = demi-longueur du pont, en sim (4,3 u-monde).
@@ -2417,7 +2425,7 @@ function aimAt(ui, x, y) {
   if (Math.hypot(dx, dy) >= AIM_MIN) ui.facing = Math.atan2(dy, dx);
 }
 /* `world.strip` (js/war.js): only the outer side of the road is built on, road included for a tower, and twice as deep: as many places along each road as in a duel.
- * STRIP_DEEP: outer edge, 6 rows (BUILD_MIN_DY) ; the towers that come up to the bridge keep to the usual depth. « à équilibrer » */
+ * STRIP_DEEP: outer edge, 5 rows (BUILD_MIN_DY) ; the towers that come up to the bridge keep to the usual depth. « à équilibrer » */
 const STRIP_ZONE = {}, STRIP_DEEP = 340;
 function buildZonesFor(side, defId, world) {
   const tower = !!BUILDING_DEFS[defId] && BUILDING_DEFS[defId].type === 'tower', all = tower ? towerZones(side, world) : groundOf(world)[side]; if (!world || !world.strip) return all;

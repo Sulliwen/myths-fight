@@ -11,7 +11,7 @@ const Duel = (function () {
   const SERVER = 'wss://myths-fight-duel.myths-fight.workers.dev';   // server/worker.mjs. Empty: no online play on the published site
   const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   const URL_ = local ? 'ws://' + location.host : SERVER;
-  const STEP = 1 / 60, STEPS = 6;          // a turn of the server (TURN_MS) = 6 steps
+  const STEP = 1 / 60, STEPS = 6;          // a turn of the server (TURN_MS) = 6 steps, times the speed the players voted for (match.pace)
   const SUM_EVERY = 50;                    // turns between two checks that both matches are the same
   const LATE = 20, BUDGET = 24;            // beyond LATE turns in hand, plays as fast as it can, BUDGET ms per image
   const SPARE = 0.03, MOST = 0.45, MEMORY = 6;   // seconds of match that must always be left in hand ; that are never worth keeping ; how long, in seconds, the line is judged on
@@ -230,14 +230,25 @@ const Duel = (function () {
     const orders = match.turns.shift(), n = match.turn++; match.left = STEPS;
     if (n % SUM_EVERY === 0 && !match.watch) tell({ t: 'h', n: n, h: sumNow(), k: world.war ? undefined : tiers() });
     for (const e of orders || []) {
+      if (e[1] && e[1].k === 'pace') { votePace(e[0], e[1].v, n); const d = !match.watch && isMe(e[0]) && match.waits.get(e[1].s); if (d) { match.waits.delete(e[1].s); d({ ok: true }); } continue; }   // not an order of the rules: how many steps a turn has
       const word = !!e[1] && e[1].k === 'emote'; if (word) Emotes.heard(e[0], e[1].i, match.turns.length > LATE);   // said to the others, not an order: the rules never see it
       const r = word ? { ok: true } : carry(e), done = !match.watch && isMe(e[0]) && match.waits.get(e[1].s);
       if (done) { match.waits.delete(e[1].s); done(r); }
+      if (e[1] && e[1].k === 'bot' && match.pace) votePace(null, 0, n);   // one voter less, or one more
     }
+    if (match.pace) match.left = Math.round(STEPS * match.pace.now);
   }
+  /* The speed of the game, by vote (docs/06 « Voter la vitesse »): every computer counts the same votes at the same turn (paceVote, js/orders.js). */
+  const voters = () => (world.war ? world.war.seats.filter((s) => !s.base.isAI && !s.out).map((s) => s.i) : ['left', 'right']);
+  function votePace(who, v, n) {
+    const behind = match.turns.length, late = behind > PACE_VOTE / 2, was = match.pace || { now: 1, votes: [] }, r = match.pace = paceVote(was, who, v, voters(), n);
+    if (late) return; if (r.now !== was.now) { Emotes.hush('pace'); Emotes.chose(r.now); }
+    else if (who != null && r.votes.some((o) => o.who === who && o.v === v)) Emotes.asked(who, v, (PACE_VOTE - behind) * 100); else if (!r.votes.length) Emotes.hush('pace');
+  }
+  const speed = () => (match && match.pace ? match.pace.now : 1), stepTime = () => STEP / speed();   // real seconds one step lasts
   /* Every turn kept in hand is time the player waits after a click: only what the line needs is kept (docs/08 « Réserve »). `lows`: the least left in hand
    * lately, as { t, v }, rising. v counts what has been caught up since (`ahead`), so that the same delay is never made up for twice. */
-  const inHand = () => match.turns.length * STEPS * STEP + match.left * STEP - match.acc;
+  const inHand = () => match.turns.length * STEPS * STEP + match.left * stepTime() - match.acc;   // in real seconds: a turn lasts as long at any speed
   function pace() {
     const l = match.lows; while (l.length && l[0].t < match.clock - MEMORY) l.shift();
     return l.length ? 1 + Math.max(-0.05, Math.min(0.25, Math.max(l[0].v - match.ahead - SPARE, inHand() - MOST) * 0.6)) : 1;
@@ -254,21 +265,21 @@ const Duel = (function () {
     if (!match || match.ended) return 0;
     if (!match.ready && modelsReady()) match.ready = match.watch || tell({ t: 'ready' });
     if (match.watch && !match.caught && (match.live || match.verdict || match.next) && match.turns.length <= LATE) match.caught = true;
-    const late = match.turns.length > LATE, budget = behind() === null ? BUDGET : BUDGET * 3, t0 = performance.now(); let n = 0;
+    const late = match.turns.length > LATE, budget = behind() === null ? BUDGET : BUDGET * 3, t0 = performance.now(); let n = 0, spent = 0;
     const was = match.acc; match.acc = late ? Infinity : Math.min(was, 0.1) + Math.min(dt, 0.25) * pace();
     simQuiet = late;
-    while (match.acc >= STEP && world.state === 'playing') {
-      if (!match.left) { if (!match.turns.length) { match.acc = 0; break; } openTurn(); if (!match) break; }
-      if (world.war) War3D.step(STEP, late); else { updateWorld(world, STEP); world.tick++; } match.left--; match.acc -= STEP; n++;
+    while (match.acc >= stepTime() && world.state === 'playing') {
+      if (!match.left) { if (!match.turns.length) { match.acc = 0; break; } openTurn(); if (!match) break; continue; }   // the turn may have changed the speed
+      if (world.war) War3D.step(STEP, late); else { updateWorld(world, STEP); world.tick++; } match.left--; match.acc -= stepTime(); spent += stepTime(); n++;
       if (late && performance.now() - t0 > budget) break;
     }
     simQuiet = false;
     if (!match) return 0;
     if (!isFinite(match.acc)) match.acc = 0;
-    if (match.live) judge(dt, n * STEP + match.acc - was);
+    if (match.live) judge(dt, spent + match.acc - was);
     if (match.verdict && (world.state === 'over' || !match.turns.length)) close(match.verdict);   // the server had already spoken: this computer was behind
     else if (world.state === 'over' && !match.told && !match.watch) { match.told = true; tell(world.war ? { t: 'over', w: world.war.winner } : { t: 'over', w: world.winner, k: tiers() }); }
-    return Math.min(n * STEP, 0.1);
+    return Math.min(n * STEP, 0.1 * Math.max(1, speed()));
   }
   function finish(m) {
     if (m.why === 'over' && world.state === 'playing') { match.verdict = m; return; }   // the last turns are still to be played here
@@ -304,6 +315,8 @@ const Duel = (function () {
     http: () => (MFEssai.on() ? '' : local ? location.origin : SERVER.replace(/^ws/, 'http')),   // the same server keeps the accounts (js/accounts.js)
     on, send, advance, sync, host, join, resume, invited, leave, again, toRoom,
     /* The other computer has not finished loading, or has not started the clock: the match is not shown yet. */
+    /* Voting for the speed: null when there is nobody to ask, or for a watcher. mine: what this player asks for ; count(v), need: votes for a speed, and how many it takes. */
+    pace: () => { if (!match || match.ended || match.watch) return null; const l = voters(), me = l.find(isMe), P = match.pace || { now: 1, votes: [] }, own = P.votes.find((o) => o.who === me); return me == null ? null : { now: P.now, mine: own ? own.v : 0, count: (v) => P.votes.filter((o) => o.v === v).length, need: paceNeed(l.length) }; },
     waiting: () => !!match && !match.live && !match.turn && !match.turns.length, behind: behind,
     watching: watching, spectate: spectate, eyes: () => (room && room.eyes) || 0,
     /* The host lets watchers in, or not, at any time. */

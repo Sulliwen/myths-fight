@@ -7,7 +7,7 @@
  * ===================================================================== */
 const RecruitRim = (function () {
   const PAD = 0.5, FLASH = 0.6, GEM = 0.56, STEP = 0.43;   // room for the glow around the frame ; s the frame shines when a creature is ready ; lozenges, in world units
-  const BARE = { w: 4.4, d: 4.3 };                          // no card under the dwelling (sandbox): its footprint
+  const BARE = { w: 3.15, d: 4.68 };                          // no card under the dwelling (sandbox): its footprint
   let rims = new Map(), gameOf = null, geo = null, gems = null;
 
   /* --- What the frame says (no display here: tested in test/grouper.test.js) --- */

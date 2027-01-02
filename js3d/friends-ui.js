@@ -36,8 +36,8 @@ const FriendsUI = (function () {
 
   /* In a few words, for the portrait of the main menu. `asks`: how many wait for an answer. */
   function state() {
-    const o = MFFriends.get(), n = o.asks.length, on = o.friends.filter((f) => f.on).length;
-    return { asks: n, text: !MFFriends.known() ? '' : n ? (n > 1 ? fill(tr('{0} demandes'), n) : tr('1 demande')) : on ? fill(tr('{0} en ligne'), on) : o.friends.length ? tr('Personne en ligne') : '' };
+    const o = MFFriends.get(), n = o.asks.length, c = Duel.view().room ? [] : o.calls, on = o.friends.filter((f) => f.on).length;
+    return { asks: n + c.length, text: !MFFriends.known() ? '' : c.length ? invites(c[0]) : n ? (n > 1 ? fill(tr('{0} demandes'), n) : tr('1 demande')) : on ? fill(tr('{0} en ligne'), on) : o.friends.length ? tr('Personne en ligne') : '' };
   }
 
   /* --- Pieces drawn again when something changes --- */

@@ -7,7 +7,7 @@
 const SelectRim = (function () {
   const PAD = 1.3, OPEN = 0.16;                     // room around the card for the line and its glow ; s the line takes to close on the card
   const TEMPLE = { w: 15.4, d: 14, r: 7 };          // the square of a Sanctuary (plaza, js3d/terrain3d.js)
-  const BARE = { w: 4.4, d: 4.3, r: 0.2 };          // no card under the building (sandbox): its footprint, as for a click
+  const BARE = { w: 3.15, d: 4.68, r: 0.2 };          // no card under the building (sandbox): its footprint, as for a click
   let rims = new Map(), geo = null;
 
   const VERTEX = 'varying vec2 p; uniform vec2 size; void main() { p = position.xy * size; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 0.0, 1.0); }';

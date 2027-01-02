@@ -114,7 +114,7 @@ const CodexUI = (function () {
       tr("Un pouvoir divin se gagne dans le Défi des dieux, en remportant l'épreuve de son dieu."),
       fill(tr('La pioche divine, à droite, s\'ouvre {0} fois par partie : à {1} minutes. Vous y choisissez une carte, face visible, et vous la posez sur l\'autel, sans payer d\'or.'), CFG.cards.divine.slots, divineTimes('olympe').map((t) => t / 60).join(', ')),
       fill(tr('Svarga, peuple des offrandes, a un emplacement et une pioche de plus, à {0} minutes.'), divineTimes('svarga').pop() / 60),
-      tr('Un prodige est un pouvoir et ses rangs. L\'Orage puis la Tempête se posent sur la Foudre, et prennent sa place.'),
+      tr('Un prodige est un pouvoir et ses rangs. L\'Orage puis la Tempête se posent sur la Foudre, et prennent sa place. Chacun attend que le rang précédent soit au niveau 3.'),
       fill(tr("La Foudre de Zeus blesse autant chaque créature de sa zone. Un éclair de l'Orage ou de la Tempête en frappe {0} de plein fouet ; s'il en touche davantage, sa force se partage entre elles."), CFG.strikeCrowd),
       fill(tr('Les dieux ne gagnent pas seuls : un pouvoir divin laisse au moins {0} % de sa vie au Sanctuaire ennemi et {1} % à chaque bâtiment. À vos créatures de finir.'), pct(CFG.godsSpare.sanctuary), pct(CFG.godsSpare.building)),
       fill(tr('Au Sanctuaire, l\'or monte chaque pouvoir posé jusqu\'au niveau {0}, réduit la recharge de tous et agrandit la réserve de Faveur.'), CFG.powerUp.maxLvl),

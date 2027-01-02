@@ -99,7 +99,7 @@ const HUD3D = (function () {
   function closePace() { const words = Emotes.close(); if (!paceOpen && !words) return false; paceOpen = false; lastRefresh = 0; return true; }
   const timed = () => !world.trial && !world.tutorial;   // a challenge has its own countdown, the introduction its lessons
   const tools = {
-    key: () => (TalksUI.tool() ? 'm' : '') + (Emotes.on() ? 'b' : '') + (Duel.eyes() ? 'e' : '') + (world.duel ? 'd' : 'x') + (timed() ? 'h' : '') + (LineageUI.trees().length ? 't' : ''),
+    key: () => (TalksUI.tool() ? 'm' : '') + (Emotes.on() ? 'b' : '') + (Duel.eyes() ? 'e' : '') + (world.duel ? (Duel.pace() ? 'dv' : 'd') : 'x') + (timed() ? 'h' : '') + (LineageUI.trees().length ? 't' : ''),
     html: () => {
       const cards = style() === 'cartes', other = cards ? tr('Bandeau') : tr('Cartes'), talk = TalksUI.tool();
       return `<button type="button" class="mfh-compass" data-act="level" data-b="compass" aria-label="${esc(tr('Redresser la vue'))}" hidden>${COMPASS}</button>`   // first, as the next one: the others do not move when it comes
@@ -108,14 +108,14 @@ const HUD3D = (function () {
         + (timed() ? `<p class="mfh-time" role="timer" aria-label="${esc(tr('Temps de partie'))}" data-tip="${esc(tr('Temps de partie') + (world.duel ? '' : '\n' + tr('Il suit la vitesse de jeu et s’arrête en pause.')))}">${paintIcon('time')}<span data-b="time"></span></p>` : '')
         + (LineageUI.trees().length ? `<button type="button" class="mfh-leaf" data-act="tree" data-id="" data-b="tree" aria-label="${esc(tr('Arbres de compétences'))}" data-tip="${esc(tr('Arbres de compétences') + '\n' + tr('Voir vos arbres en entier. Le combat continue.'))}">${LineageUI.tree}</button>` : '')
         + `<button type="button" class="mfh-swap" data-act="style" aria-label="${esc(tr('Changer d’interface') + ' : ' + other)}" data-tip="${esc(tr('Changer d’interface') + '\n' + other)}">${cards ? TO_BANNER : TO_CARDS}</button>`
-        + (world.duel ? '' : `<div class="mfh-pace"><button type="button" data-act="speed" data-b="speed" aria-haspopup="true">${paintIcon('pace')}<span data-b="paceNow"></span></button><div role="group" aria-label="${esc(paceTip())}" data-b="paces" hidden>${SPEED_STEPS.map((v, i) => `<button type="button" data-act="pace" data-id="${v}" data-b="pace${i}">${esc(pace(v))}</button>`).join('')}</div></div>`)
+        + (world.duel && !Duel.pace() ? '' : `<div class="mfh-pace"><button type="button" data-act="speed" data-b="speed" aria-haspopup="true">${paintIcon('pace')}<span data-b="paceNow"></span></button><div role="group" aria-label="${esc(paceTip())}" data-b="paces" hidden>${SPEED_STEPS.map((v, i) => `<button type="button" data-act="pace" data-id="${v}" data-b="pace${i}">${esc(pace(v))}${world.duel ? `<em data-b="votes${i}"></em>` : ''}</button>`).join('')}</div></div>`)
         + `<button type="button" data-act="pause" aria-label="${esc(tr('Pause'))}" data-tip="${esc(tr('Pause') + '  ·  ' + tr('Échap'))}">${svg(GLYPH.pause, 'is-bold')}</button>`;
     },
     live: (b) => { if (b.emotes) { put(b.emotes, 'aria-expanded', String(Emotes.opened())); put(b.emotes, 'data-tip', Emotes.opened() ? null : tr('Émotes') + '\n' + tr('Un mot aux autres joueurs, en un clic')); put(b.emoteList, 'hidden', !Emotes.opened()); } const talk = b.talk && TalksUI.tool(); if (talk) { put(b.unread, 'text', talk.count); put(b.talk, 'aria-label', talk.text); put(b.talk, 'data-tip', talk.text); put(b.talk, 'aria-expanded', String(!!TalksUI.shown())); } if (b.eyes) { const n = Duel.eyes(), t = n > 1 ? fill(tr('{0} personnes regardent cette partie'), n) : tr('1 personne regarde cette partie'); put(b.eyes, 'text', String(n)); put(b.eyesBox, 'data-tip', t); put(b.eyesBox, 'aria-label', t); } if (b.time) { const n = knellPhase(world); put(b.time, 'text', clock(world.t)); put(b.time.parentNode, '.is-knell', n > 0); } if (b.speed) livePace(b); if (b.tree) put(b.tree, 'aria-pressed', String(LineageUI.reading())); },
   };
   function livePace(b) {
-    const now = MFSettings.get('gameSpeed') || 1; put(b.paceNow, 'text', pace(now)); put(b.speed, 'aria-label', paceTip() + ' : ' + pace(now)); put(b.speed, 'aria-expanded', String(paceOpen)); put(b.speed, 'data-tip', paceOpen ? null : paceTip());
-    put(b.paces, 'hidden', !paceOpen); SPEED_STEPS.forEach((v, i) => put(b['pace' + i], 'aria-pressed', String(v === now)));
+    const net = world.duel ? Duel.pace() : null, now = net ? net.now : MFSettings.get('gameSpeed') || 1, paceTip = () => tr('Vitesse de jeu') + (net && net.need > 1 ? '\n' + fill(tr('Elle change quand {0} joueurs demandent la même'), net.need) : ''); put(b.paceNow, 'text', pace(now)); put(b.speed, 'aria-label', tr('Vitesse de jeu') + ' : ' + pace(now)); put(b.speed, '.is-asked', !!net && SPEED_STEPS.some((v) => net.count(v))); put(b.speed, 'aria-expanded', String(paceOpen)); put(b.speed, 'data-tip', paceOpen ? null : paceTip());
+    put(b.paces, 'hidden', !paceOpen); SPEED_STEPS.forEach((v, i) => { put(b['pace' + i], 'aria-pressed', String(v === now)); if (net) { const c = net.count(v); put(b['votes' + i], 'text', c ? c + '/' + net.need : ''); put(b['pace' + i], '.is-mine', net.mine === v); } });
   }
   /* A compass, only while the view is turned or tilted: its needle points to the far side of the road, and a click straightens the view (docs/07). */
   const COMPASS = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><circle cx="12" cy="12" r="10.6"/><g><path class="is-far" d="M12 3.6L15.4 12H8.6Z"/><path class="is-near" d="M12 20.4L8.6 12H15.4Z"/></g></svg>';
@@ -202,6 +202,7 @@ const HUD3D = (function () {
     const out = [fill(tr('Bâtiments et Sanctuaire : −{0} % de dégâts'), whole(osirisStoneAt(lvl)))];
     if (osirisAlliesAt(lvl)) out.push(fill(tr('Créatures alliées : −{0} % de dégâts'), whole(osirisAlliesAt(lvl))));
     if (lvl >= CFG.osiris.fire.lvl) out.push(fill(tr('Feu de Rê : {0} dégâts par seconde aux ennemis au contact de vos créatures'), CFG.osiris.fire.dps));
+    out.push(fill(tr('Chaque coup reçu sous le bouclier coûte {0} Faveur.'), num(CFG.osiris.toll, 1)));
     return out;
   }
   function waveText(lvl) {
@@ -218,7 +219,7 @@ const HUD3D = (function () {
     discorde: (l) => [fill(tr('La discorde dure {0} s'), num(atLevel(CFG.discorde.last, l), 1))],
     sekhmet: (l) => [fill(tr('Tuer rend {0} % de la vie'), whole(atLevel(CFG.sekhmet.drink, l)))],
     vishnou: (l) => [fill(tr('Les empreintes restent {0} s'), atLevel(CFG.vishnou.last, l))],
-    durga: (l) => [fill(tr('Son don dure {0} s'), atLevel(CFG.durga.last, l))],
+    durga: (l) => [fill(tr('Jusqu’à {0} alliées se fondent en elle pendant {1} s'), atLevel(CFG.durga.allies, l), atLevel(CFG.durga.last, l))],
     brahma: (l) => [fill(tr('Son vœu dure {0} s'), atLevel(CFG.brahma.last, l))],
   };
   const strikeAt = (pw, l) => Math.round(pw.dmg * (1 + ((pw.up && pw.up.dmgStep) || 0) * (l - 1)));
@@ -240,6 +241,7 @@ const HUD3D = (function () {
         tr('Planté, il foudroie autour de lui') + ' : ' + Math.max(1, Math.round(dmg * CFG.thorchain.sparkFrac)) + ' ' + tr('magique') + ' ' + tr('toutes les 0,2 à 1 s'),
         fill(tr('Cette foudre saute d’ennemi en ennemi, jusqu’à {0} fois'), CFG.thorchain.jumps));
     } else out.push(...strikeText(pw, lvl), ...does, toggle ? tr('Drain') + ' : ' + powerDrain(p, i) + ' ' + tr('Faveur') + '/s' + (pw.cooldown ? '  ·  ' + tr('Recharge') + wait : '') : tr('Recharge') + wait + '  ·  ' + tr('Coût') + ' : ' + favour + ' ' + tr('Faveur'));
+    if (pw.behavior === 'pesee') out.push(tr('Tant qu’aucun ennemi n’est dans la zone, elle ne coûte rien.'), fill(tr('Chaque sortie d’Ammit coûte {0} Faveur de plus.'), num(sortieCost(p, i), 0)));
     if (pw.rise) out.push(fill(tr('Son coût monte de {0} Faveur chaque seconde.'), num(pw.rise * thrift(p, i), 2)));
     if (plain) return out.join('\n');
     if (!powerUnlocked(p, i)) out.push(tr('Verrouillé') + ' : ' + fill(tr('{0} or'), pw.unlock));
@@ -285,10 +287,11 @@ const HUD3D = (function () {
         put(el, '.is-ready', ready && !toggle); put(el, '.is-poor', open && !toggle && !next && cd <= 0 && !ready); put(el, '.is-wait', open && cd > 0 && !next && !armed); put(el, '.is-on', on || armed); put(el, 'aria-disabled', open && !ready && !armed ? 'true' : null);
         if (toggle) put(el, 'aria-pressed', String(on));
         put(el, '--k', open && cd > 0 ? Math.min(1, cd / divineCooldownVal(p, i)).toFixed(3) : '0');
-        const price = toggle ? powerDrain(p, i) + '/s' : '' + divineCost(p, i);
+        const free = on && pw.behavior === 'pesee' && scalesIdle(world, p);   // a trap that waits
+        const price = free ? '0/s' : toggle ? powerDrain(p, i) + '/s' : '' + divineCost(p, i);
         const mid = !open ? fill(tr('{0} or'), pw.unlock) : next ? (next.busy ? next.note || '…' : b['m' + i].offsetParent ? tr('gratuit') : tr(next.label)) : armed ? tr('Annuler') : cd > 0 ? '' + Math.ceil(cd) : '';   // across the card
         const what = mid ? mid + (cd > 0 && open && !next && !armed ? ' s' : '') : price + ' ' + tr('Faveur') + (toggle ? ', ' + (on ? tr('Actif') : tr('Inactif')) : '');
-        put(b['n' + i], 'text', mid ? '' : (on ? '−' : '') + price); put(b['w' + i], open ? 'text' : 'html', open ? mid : cost(num(pw.unlock))); put(b['k' + i], 'text', open && key ? key : '');
+        put(b['n' + i], 'text', mid ? '' : (on && !free ? '−' : '') + price); put(b['w' + i], open ? 'text' : 'html', open ? mid : cost(num(pw.unlock))); put(b['k' + i], 'text', open && key ? key : '');
         put(el, 'data-tip', armed ? null : powerTip(p, i));
         const label = next && next.label ? tr(next.label) : divineName(p, i);
         put(b['m' + i], 'text', label); put(el, 'aria-label', label + ', ' + what);
@@ -309,7 +312,8 @@ const HUD3D = (function () {
     return 'unit';
   }
   const hpText = (e) => { const pool = e.creatureId && !e.type && typeof platoonPool === 'function' ? platoonPool(e) : null; return pool ? num(pool.hp) + ' / ' + num(pool.maxHp) + tr(' (peloton)') : num(Math.max(0, Math.round(e.hp))) + ' / ' + num(e.maxHp); };
-  const statsOf = (e) => (e.type === 'recruit' ? recruitStats(world, e) : { hp: e.maxHp, dmg: e.dmg, atkSpeed: e.atkSpeed, range: e.range, speed: e.speed, vision: e.vision });
+  const arms = (e) => (e.haste > 0 && armedBy(world, e)) || null;   // the weapons of Durga
+  const statsOf = (e) => (e.type === 'recruit' ? recruitStats(world, e) : { hp: e.maxHp, dmg: e.dmg * (arms(e) ? arms(e).might : 1), atkSpeed: arms(e) ? paceOf(e) : e.atkSpeed, range: e.range, speed: e.speed, vision: e.vision });
   const statKeys = (e) => (e.type === 'tower' ? CFG.tower.stats : CFG.statUpgrade.stats);
   const statValue = (k, v) => (k === 'hp' ? num(Math.round(v)) : num(v, k === 'atkSpeed' ? 2 : v < 10 ? 1 : 0));
   const statName = (k) => ({ hp: tr('Points de vie'), dmg: tr('Dégâts'), atkSpeed: tr('Cadence'), range: tr('Portée'), speed: tr('Vitesse'), vision: tr('Vision') })[k];   // read at each call: the language can change
@@ -389,7 +393,7 @@ const HUD3D = (function () {
     razing = null; const l = razed().slice(); for (const e of l) order({ k: 'destroy', id: e.id }, (r) => { if (!r.ok) refuse(tr(r.why || '')); }); setSelection(MFUI, []);
   }
   const hushBtn = (e) => (e.defId === 'oly_gorgone' ? `<button type="button" class="mfh-icon" data-act="hush" data-b="hush"><span class="mfh-off">${paintIcon('voice')}</span><span class="mfh-on">${HUSHED}</span></button>` : '');   // the scream of the Gorgons, sound only (docs/07) ; beside the sheet, with the book: in the row it left no room for the + of the group
-  const TRACKS = ['cooldown', 'faveur'], TRACK_ICONS = { cooldown: paintIcon('recharge'), faveur: paintIcon('favorMax') };
+  const TRACKS = ['cooldown', 'faveur', 'regen'], TRACK_ICONS = { cooldown: paintIcon('recharge'), faveur: paintIcon('favorMax'), regen: paintIcon('favor') };
 
   const VIEW = {
     home: (e) => heading(BUILDING_DEFS[e.defId].nom, [`<span data-b="makes"></span>`, `<span data-b="life"></span>`], picture(e)) + birthBar() + SWAY
@@ -533,14 +537,14 @@ const HUD3D = (function () {
       if (b.muster) { const n = e.musterSize | 0; put(b.muster, 'text', n ? String(n) : ''); put(b.band, 'data-tip', tr('Grouper') + (n ? '  ·  ' + fill(tr('Par {0}'), n) : '') + '\n' + tr('retient les unités produites puis libère le bloc')); put(b.less, 'aria-disabled', n <= 0 ? 'true' : null); put(b.more, 'aria-disabled', n >= CFG.muster.maxSize ? 'true' : null); }
       if (k === 'group') groupInfo(shown()).slice(0, 6).forEach((r, i) => put(b['g' + i], 'text', (r.rang || '') + '  ·  ' + tr('PV') + ' ' + num(r.hp) + '/' + num(r.maxHp)));
       if (k === 'temple') {
-        const label = { cooldown: tr('Recharge') + ' −' + Math.round(CFG.divineUp.cdStep * 100) + '\u00a0%', faveur: tr('Faveur max') + ' +' + CFG.faveurUp.step }, regen = faveurRegenVal(p, CFG.faveurUp.step), now = Math.round(CFG.divineUp.cdStep * 100 * p.divineCdLvl);
-        const tip = { cooldown: tr('Recharge de tous vos pouvoirs') + '\n−' + now + ' %' + (divineUpMaxed(p, 'cooldown') ? '' : ' → −' + (now + Math.round(CFG.divineUp.cdStep * 100)) + ' %'), faveur: tr('Faveur max') + ' ' + faveurMax(p) + (divineUpMaxed(p, 'faveur') ? '' : ' → ' + (faveurMax(p) + CFG.faveurUp.step) + '\n' + tr('régén') + ' ' + num(faveurRegenVal(p), 1) + '/s → ' + num(regen, 1) + '/s') };
-        const lvl = { cooldown: p.divineCdLvl, faveur: p.faveurLvl };
+        const label = { cooldown: tr('Recharge') + ' −' + Math.round(CFG.divineUp.cdStep * 100) + '\u00a0%', faveur: tr('Faveur max') + ' +' + CFG.faveurUp.step, regen: tr('Régénération') + ' +' + Math.round(CFG.regenUp.step * 100) + '\u00a0%' }, regen = faveurRegenVal(p, CFG.faveurUp.step), now = Math.round(CFG.divineUp.cdStep * 100 * p.divineCdLvl);
+        const tip = { cooldown: tr('Recharge de tous vos pouvoirs') + '\n−' + now + ' %' + (divineUpMaxed(p, 'cooldown') ? '' : ' → −' + (now + Math.round(CFG.divineUp.cdStep * 100)) + ' %'), faveur: tr('Faveur max') + ' ' + faveurMax(p) + (divineUpMaxed(p, 'faveur') ? '' : ' → ' + (faveurMax(p) + CFG.faveurUp.step) + '\n' + tr('régén') + ' ' + num(faveurRegenVal(p), 1) + '/s → ' + num(regen, 1) + '/s'),
+          regen: tr('Régénération de la Faveur') + '\n' + num(faveurRegenVal(p), 1) + '/s' + (divineUpMaxed(p, 'regen') ? '' : ' → ' + num(faveurRegenVal(p, 0, 1), 1) + '/s') };
         for (const t of TRACKS) {
           if (!b['up' + t]) continue;
           const max = divineUpMaxed(p, t), c = divineUpCost(p, t);
           put(b['ut' + t], 'text', label[t]); price(b['uc' + t], max ? null : c);
-          put(b['up' + t], 'aria-disabled', max || p.gold < c ? 'true' : null); put(b['up' + t], 'data-tip', tip[t] + '\n' + fill(tr('Achats : {0} sur {1}'), lvl[t], t === 'cooldown' ? CFG.divineUp.maxCdLvl : CFG.faveurUp.maxLvl));
+          put(b['up' + t], 'aria-disabled', max || p.gold < c ? 'true' : null); put(b['up' + t], 'data-tip', tip[t] + '\n' + fill(tr('Achats : {0} sur {1}'), divineUpLvl(p, t), divineUpMost(t)));
         }
         for (const i of heldPowers(p)) {
           const el = b['gr' + i]; if (!el) continue; const max = powerUpMaxed(p, i), c = powerUpCost(p, i);
@@ -666,7 +670,7 @@ const HUD3D = (function () {
     else if (name === 'emotes') { Emotes.toggle(); hideTip(); }
     else if (name === 'emote') Emotes.send(+id);
     else if (name === 'speed') { paceOpen = !paceOpen; hideTip(); }
-    else if (name === 'pace') MFSettings.set('gameSpeed', +id);
+    else if (name === 'pace') { if (world.duel) Duel.send({ k: 'pace', v: +id }, (r) => { if (!r.ok) refuse(tr(r.why)); }); else MFSettings.set('gameSpeed', +id); }
     else if (name === 'level') { hideTip(); levelView(); }
     else if (name === 'pause') MFUI.mode = 'pause';
     else if (name === 'back') backOrCancel();

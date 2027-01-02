@@ -57,7 +57,7 @@ const Move3D = (function () {
     trackAim(); setGhost(b.defId, b.rank);
     const g = MFUI.aim || pickGround(MFUI.nx, MFUI.ny), at = g && snap(b, g.x, g.y), o = B3.get(b.id); if (!g) { hideGhost(); return true; }
     shown = { x: at ? at.x : g.x, y: at ? at.y : g.y, ok: !!at && !dear(b, at) }; showGhost(shown.x, shown.y, shown.ok, b.side, turn(b)); ghostArrow.visible = MFUI.facing != null;
-    ghostBody.scale.setScalar((o ? o.group.scale.x : 1) * (b.cards ? Cards3D.SMALL : 1)); return true;
+    const size = o ? o.group.scale.x : 1; ghostBody.scale.setScalar(size * (b.cards ? Cards3D.small(ghostBody, size) : 1)); return true;
   }
   /* The price, which grows with the distance, on a tag that hangs above the building in hand: seen while it slides, whatever the way it was taken. */
   function marks(g) {

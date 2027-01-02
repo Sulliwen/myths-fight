@@ -677,7 +677,7 @@ function switchAction(o, want, u) {
     next.setLoop(THREE.LoopOnce, 1); next.clampWhenFinished = true; next.timeScale = 1;
   } else {
     next.setLoop(THREE.LoopRepeat, Infinity); next.clampWhenFinished = false;
-    if (want === 'attack') next.timeScale = clamp((next._dur || 1) * u.atkSpeed, 0.7, 3);
+    if (want === 'attack') next.timeScale = clamp((next._dur || 1) * paceOf(u), 0.7, 3);
     else if (want === 'walk' || want === 'shieldWalk') {
       // Cadence de marche ∝ vitesse de déplacement (heuristique globale). `walkRate` (défaut 1, donc
       // AUCUN effet pour la quasi-totalité des créatures) la corrige PAR CRÉATURE/RANG contre le FOOT
@@ -1109,7 +1109,7 @@ function syncScene(world, t, dt) {
   // MORT JOUÉE (docs/10 « Mort jouée en jeu ») : une unité retirée de la sim dont le modèle porte clips.death reste en
   //   scène le temps du clip Death (hors selectables/HUD : elle n'est plus dans world.units), puis s'enfonce et disparaît.
   //   Sans clip death (ou statue pétrifiée) → retrait immédiat (comportement historique). Purement visuel.
-  for (const [id, o] of U3) if (!seen.has(id)) { if (!startDeath(o)) scene.remove(o.group); U3.delete(id); }
+  for (const [id, o] of U3) if (!seen.has(id)) { if (o.group.userData.simRef.away || !startDeath(o)) scene.remove(o.group); U3.delete(id); }
   updateDying(dt); for (const d of DEAD3) d.o.group.visible = !alone;
   // bâtiments
   const seenB = new Set();
@@ -1273,7 +1273,7 @@ function pickEntity(nx, ny) {   // unité, bâtiment ou sanctuaire sous le curse
   return cardUnder(nx, ny);
 }
 /* The building whose card lies under the pointer, frame included: the whole card can be clicked, not only what stands on it. Without a card, its footprint. */
-const CARD_EDGE = 0.3, FOOTPRINT = { w: 4.4, d: 4.3 };
+const CARD_EDGE = 0.3, FOOTPRINT = { w: BUILD_MIN_DX * MAP.sx, d: BUILD_MIN_DY * MAP.sz };
 function cardUnder(nx, ny) {
   const p = pickGround(nx, ny); if (!p) return null; let best = null, bd = Infinity;
   for (const b of world.buildings) {

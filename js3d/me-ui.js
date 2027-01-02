@@ -24,7 +24,7 @@ const MeUI = (function () {
   /* Friends and messages, for a player who has an account: an icon each, its name and its news in the bubble, a number when something waits. */
   function pals() {
     const f = FriendsUI.state(), t = TalksUI.state(), key = (act, sign, name, text, n) => `<button type="button" data-act="${act}" data-tip="${esc(name + (text ? '\n' + text : ''))}" aria-label="${esc(name + (text ? ' · ' + text : ''))}">${sign}${n ? `<em aria-hidden="true">${n > 99 ? '99+' : n}</em>` : ''}</button>`;
-    return !MFAccount.available() || !MFAccount.name() ? '' : key('fr-open', paintIcon('band'), tr('Amis'), f.text, f.asks) + key('tk-list', paintIcon('quest'), tr('Messages'), t.text, t.unread);
+    return !MFAccount.available() || !MFAccount.name() ? '' : key('fr-open', paintIcon('band'), tr('Amis'), f.text, f.asks) + key('tk-list', paintIcon('quest'), tr('Messages'), t.text, t.unread + t.calls);
   }
   /* Their emblems, two painted icons one over the other: the hammer in the fire of Hephaestus, the marble head of Zeus and his lightning. */
   const FORGE = () => `<i class="mfm-emblem is-fire" aria-hidden="true">${paintIcon('skills/flame', 'is-behind')}${paintIcon('skills/hammer', 'is-before')}</i>`;

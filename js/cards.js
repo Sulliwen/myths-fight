@@ -134,6 +134,7 @@ function divineSlots(p, card) {
 /* Why this power card cannot be laid now, or null. */
 function divineBlocked(p, card) {
   if (!divineSlots(p, card).length) return powerRank(powerDef(p, card.ref)) > 1 ? 'Posez d’abord le rang précédent' : 'Aucun emplacement libre';
+  if (wonderHeld(p, card.ref)) return 'Il faut le rang précédent au niveau 3';
   return divineDraws(p) > 0 ? null : 'La pioche divine est fermée';
 }
 /* Draws a power card and lays it in this slot, or in the first that fits. */
@@ -276,20 +277,26 @@ function nextRankCard(world, p, b) {
 }
 
 /* Magnet: the valid spot closest to (x, y), within `reach` (world units), or null. Tries the point itself, then flush
- * against the edges of the zones and of the neighbouring buildings. `sx`/`sy` convert sim units to world units. */
+ * against the edges of the zones and of the neighbouring cards. An edge that touches a neighbour draws from `pull.edge` further, and lining up with it from `pull.row` more:
+ * without it, a card let go close to another one would keep the gap. `sx`/`sy` convert sim units to world units. */
+const SNAP_PULL = { edge: 0.9, row: 0.7 };
 function snapSpot(world, p, type, x, y, facing, reach, sx, sy, self) {   // self: a building being moved
-  const zones = buildZonesFor(p.side, type, world), xs = [x], ys = [y], span = buildingSpan(facing), e = 0.01;
+  const zones = buildZonesFor(p.side, type, world), xs = [x], ys = [y], near = [], span = buildingSpan(facing), e = 0.01;
   for (const z of zones) { xs.push(clamp(x, z.x0, z.x1)); ys.push(clamp(y, z.y0, z.y1)); }
   for (const b of world.buildings) {
     if (b.dead || b === self || b.side !== p.side) continue;
     const k = (span + buildingSpan(b.facing)) / 2, dx = BUILD_MIN_DX * k + e, dy = BUILD_MIN_DY * k + e;
     if (Math.abs(b.x - x) > dx * 2 || Math.abs(b.y - y) > dy * 2) continue;
-    xs.push(b.x - dx, b.x + dx); ys.push(b.y - dy, b.y + dy);
+    xs.push(b.x - dx, b.x, b.x + dx); ys.push(b.y - dy, b.y, b.y + dy); near.push({ x: b.x, y: b.y, dx: dx, dy: dy });
   }
-  let best = null, bestD = reach;
+  const pull = (cx, cy) => near.reduce((best, n) => {
+    const ax = Math.abs(cx - n.x), ay = Math.abs(cy - n.y), side = Math.abs(ax - n.dx) < 1e-6 && ay < n.dy, foot = Math.abs(ay - n.dy) < 1e-6 && ax < n.dx;
+    return Math.max(best, side || foot ? SNAP_PULL.edge + ((side ? ay : ax) < 1e-6 ? SNAP_PULL.row : 0) : 0);
+  }, 0);
+  let best = null, bestD = Infinity;
   for (const cx of xs) for (const cy of ys) {
-    const d = SimMath.hypot((cx - x) * sx, (cy - y) * sy);
-    if (d <= bestD && (!best || d < bestD) && canPlaceBuilding(world, p, type, cx, cy, facing, self).ok) { best = { x: cx, y: cy }; bestD = d; }
+    const d = SimMath.hypot((cx - x) * sx, (cy - y) * sy), score = d - pull(cx, cy);
+    if (d <= reach && score < bestD && canPlaceBuilding(world, p, type, cx, cy, facing, self).ok) { best = { x: cx, y: cy }; bestD = score; }
   }
   return best;
 }

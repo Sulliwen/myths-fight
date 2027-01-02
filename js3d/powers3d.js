@@ -32,6 +32,7 @@ const makePowers3D = (from) => {
     },
   };
   GEO.wave = GEO.wave || (() => { const g = new THREE.RingBufferGeometry(0.5, 1, 128).rotateX(-Math.PI / 2), p = g.attributes.position, a = new Float32Array(p.count); for (let i = 0; i < p.count; i++) a[i] = Math.hypot(p.getX(i), p.getZ(i)) < 0.75 ? 1 : 0; g.setAttribute('aInner', new THREE.BufferAttribute(a, 1)); return g; });   // ring with soft edges
+  GEO.cut = GEO.cut || (() => { const v = [], n = 18, g = new THREE.BufferGeometry(), at = (i, k) => { const a = (i / n - 0.5) * 2.3, w = k * 0.2 * Math.cos((i / n - 0.5) * Math.PI); return [Math.sin(a) * (1 - w), Math.cos(a) * (1 - w) - 0.72, 0]; }; for (let i = 0; i < n; i++) v.push(...at(i, 0), ...at(i, 1), ...at(i + 1, 0), ...at(i + 1, 0), ...at(i, 1), ...at(i + 1, 1)); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return g; });   // thin crescent left by a blade, upright
   const LAYER = { disc: 1, ring: 2 };
   const batches = {}, colors = {}, _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
   const root = new THREE.Group(), stack = [new THREE.Matrix4()]; let depth = 0;
@@ -613,7 +614,8 @@ const makePowers3D = (from) => {
     draw(v, p, dt) {
       const bx = wx(p.x), zz = wz(p.y), bz = wz(LANE_Y) - 5, on = back(v.age / 0.6) * (v.gone == null ? 1 : 1 - f(v.gone, 1.4, 1.9)), R = p.r * MAP.sx;
       v.w = v.w == null ? 0 : v.w + ((v.gone == null ? p.weight : 0) - v.w) * Math.min(1, dt * 6); const w = v.w, tilt = mix(-0.2, 0.3, w) + 0.02 * Math.sin(T * 2);
-      if (v.gone == null) { ring(bx, zz, R * on, 0.14, '#ffcf5a', 0.75); disc(bx, zz, R * on, '#e2ab3a', 0.1); }
+      v.up = cl((v.up || 0) + (p.awake || v.phase === 'rise' ? dt / 0.25 : -dt / 0.5));   // a trap: faint while it waits, bright once it is set off
+      if (v.gone == null) { ring(bx, zz, R * on, 0.14, '#ffcf5a', 0.3 + 0.45 * v.up); disc(bx, zz, R * on, '#e2ab3a', 0.03 + 0.07 * v.up); }
       if (on > 0.02) {
         enter(bx, 0, bz, 0, 0, 0, on * 0.98); prop('scales_post', 0, 0, 0); prop('scales_beam', 0, 4.6, 0, 1, 1, 1, 0, 0, tilt);
         for (const s of [-1, 1]) {
@@ -873,7 +875,7 @@ const makePowers3D = (from) => {
       for (const e of v.ev) if (e.k === 'step') { dust(e.x, Z, e.r, e.t, 0.8, '#d9c9a0', 16, e.n * 9); ring(e.x, Z, e.r * (0.3 + 0.95 * out(e.t / 0.45)), 0.35, '#fff0c0', 1 - f(e.t, 0.1, 0.55)); for (const b of e.b) sparks(b.x, 0.4, b.z, 5, e.t, 0.5, 4, '#ffe08a', b.x, 10, 0.12); }
     } };
 
-  /* ---- Weapons of Durga: one weapon of the gods behind the champion for each creature that prays */
+  /* ---- Weapons of Durga: allies run into the champion, and each becomes a weapon of the gods behind her, that flies to an enemy of its own at every blow */
   const ARMS = [
     () => prop('arm_trident', 0, 0, 0),                                 // trident of Shiva
     () => prop('arm_disc', 0, 0.3, 0, 1, 1, 1, 0, 0, T * 2.4),         // discus of Vishnu
@@ -884,18 +886,39 @@ const makePowers3D = (from) => {
     () => prop('arm_staff', 0, 0, 0),                                   // staff of Yama (Devi Mahatmya, 2 ; Kubera gives a cup, not a weapon)
     () => prop('arm_axe', 0, 0, 0),                                     // axe of Vishvakarman
   ];
+  /* What each weapon leaves on the enemy it strikes, in the same order: a cut, a thrust, the thunderbolt or a heavy blow. The weapons themselves never leave the fan. */
+  const MARKS = ['thrust', 'cut', 'cut', 'thrust', 'thrust', 'bolt', 'blow', 'cut'];
+  function mark(kind, x, y, z, r, t, side, seed) {
+    if (t < 0 || t > 0.42) return; const go = out(t / 0.13), o = 1 - f(t, 0.16, 0.42), a = side * (0.5 + 0.5 * rnd(seed)), lean = -0.55;
+    if (kind === 'cut') for (const [c, pass, w, q] of [['#e0561a', 'fade', 1.45, 0.8], ['#fff0c4', 'fade', 1, 0.97]]) put('cut', c, q * o, pass, x - Math.cos(a) * r * (1 - go) * side, y, z + (w > 1 ? 0 : 0.04), r * 1.15 * go * side, r * 1.15 * w, 1, lean, 0, a);
+    else if (kind === 'thrust') for (const [c, pass, w, q] of [['#e0561a', 'fade', 0.2, 0.8], ['#fff0c4', 'fade', 0.09, 0.97]]) put('oct', c, q * o, pass, x + side * r * (go - 1), y, z + (w > 0.1 ? 0 : 0.04), r * 1.3 * go, r * w * o, 0.02, lean, 0, 0.18 * side);
+    else if (kind === 'bolt') { if (t < 0.26) bolt(x + 0.5 * side, y + 3.4, z - 0.4, x, y, z, seed, 0.07, '#ffb25a', 0.28, 5); }
+    else for (let i = 0; i < 7; i++) { const b = i / 7 * PI2 + seed, d = r * (0.3 + 0.9 * go); put('oct', i % 2 ? '#ff9a3a' : '#fff3cf', 0.95 * o, 'fade', x + Math.cos(b) * d, y + Math.sin(b) * d * 0.8, z, r * 0.42, r * 0.08, 0.02, lean, 0, Math.atan2(Math.sin(b) * 0.8, Math.cos(b))); }
+    sparks(x, y, z, 5, t - 0.05, 0.35, 4, '#ffd86a', seed + 3, 9, 0.1);
+  }
+  const sized = (o, k) => { if (o.ownScale == null) o.ownScale = o.group.scale.x; o.group.scale.setScalar(o.ownScale * k); };   // k times its own size
   FX3.durga = { fade: 0.7,
+    event(v, e) { if (e.k === 'sweep') { e.at = e.to.map((q) => ({ id: q.id, x: wx(q.x), z: wz(q.y) })); v.blow = e; } },
     draw(v, p, dt) {
       const g = v.gone, b = g == null || !v.c ? where(p.champion) : v.c; if (b) v.c = b; if (!v.slots) v.slots = p.ids.map(id => ({ id: id, on: 0 })); const c = v.c; if (!c) return;
-      const k = g == null ? out(v.age / 0.4) : 1 - f(g, 0, 0.6), n = v.slots.length, R = c.r + 1.6, y = c.mid + 1.1;
+      const k = g == null ? out(v.age / 0.4) : 1 - f(g, 0, 0.6), n = v.slots.length, R = c.r + 1.6, y = c.mid + 1.1, join = CFG.durga.join, run = cl(v.age / join), armed = p.phase === 'arms';
+      v.big = cl((v.big || 0) + (armed && g == null ? dt / 0.3 : -dt / 0.3)); if (byId.has(p.champion)) sized(c.o, 1 + 0.04 * p.ids.length * out(v.big));   // she grows with what she carries
       if (g == null) tint(c.o, '#e0701c', 0.22 + 0.06 * Math.sin(T * 5)); ring(c.x, c.z, c.r * 1.25, 0.12, '#ff9a3a', 0.9 * k); ring(c.x, c.z, c.r * 1.45, 0.05, '#ffe08a', 0.8 * k); facing('disc', c.x, y + 0.5, c.z - 0.9, R * 1.05, '#ff8a2e', 0.13 * k, 'add'); lamp(c.x, y + 2, c.z + 2, '#ffb25a', 0.9 * k, 9);
       v.slots.forEach((s, i) => {
-        const alive = g == null && p.ids.includes(s.id), q = where(s.id); s.on = cl(s.on + (alive ? dt / 0.35 : -dt / 0.3)); if (s.on <= 0) return;
+        const held = g == null && p.ids.includes(s.id), q = where(s.id); s.on = cl(s.on + (held && armed ? dt / 0.35 : -dt / 0.3));
+        if (q && g != null) sized(q.o, 0.35 + 0.65 * out(g / 0.35));   // back in its own body
+        if (q && held && !armed) {   // it runs to her, and shrinks into her light
+          sized(q.o, 1 - 0.6 * run * run); tint(q.o, '#ffb25a', 0.2 + 0.6 * run);
+          for (let j = 0; j < 4; j++) { const w = (T * 1.6 + j / 4 + rnd(i)) % 1, S = 0.11 * Math.sin(w * Math.PI); put('oct', '#ffc95a', 1, 'glow', mix(q.x, c.x, w), mix(q.mid, y, w) + Math.sin(w * Math.PI) * 0.9, mix(q.z, c.z, w), S, S, S); }
+        }
+        if (s.on <= 0) return;
         const a = (n > 1 ? mix(-1.2, 1.2, i / (n - 1)) : 0), e = back(s.on), r = R * (0.5 + 0.5 * e) + (g || 0) * 3, X = c.x + Math.sin(a) * r, Y = y + Math.cos(a) * r * 0.95;
         enter(X, Y + 0.06 * Math.sin(T * 2.2 + i), c.z - 0.3, -0.35, 0, -a, 1.3 * e); ARMS[i % ARMS.length](); leave();
-        if (!alive || !q) return;
-        ring(q.x, q.z, q.r * 0.8, 0.07, '#ffb25a', 0.75); put('cone', '#fff0c0', 1, 'glow', q.x, q.mid + q.h * 0.5 + 0.35 + 0.08 * Math.sin(T * 4 + i), q.z, 0.1, 0.3, 0.1);   // a small flame of prayer
-        for (let j = 0; j < 4; j++) { const w = (T * 0.9 + j / 4 + rnd(i)) % 1, S = 0.11 * Math.sin(w * Math.PI); put('oct', '#ffc95a', 1, 'glow', mix(q.x, c.x, w), mix(q.mid, y, w) + Math.sin(w * Math.PI) * 0.9, mix(q.z, c.z, w), S, S, S); }
+        const B = v.blow, lit = B && g == null && i < B.at.length ? 1 - f(B.t, 0.02, 0.3) : 0; if (lit) facing('haze', X + Math.sin(a) * 0.5, Y + 0.6, c.z - 0.5, 1.2 * e, '#ff8a2e', 0.5 * lit, 'add');   // the weapon that strikes lights up, where it stands
+      });
+      if (v.blow) v.blow.at.forEach((q, i) => {   // each enemy struck wears the mark of one weapon, the nearest first
+        const b = where(q.id), x = b ? b.x : q.x, z = b ? b.z : q.z, r = b ? b.r : 0.9, t = v.blow.t - 0.035 * i; if (b) { q.x = x; q.z = z; }
+        mark(MARKS[i % MARKS.length], x, (b ? b.mid : 1) + r * 0.5, z + r * 0.6, r, t, x < c.x ? -1 : 1, i + v.blow.n); if (b && t >= 0) tint(b.o, '#c2410c', 0.35 * (1 - f(t, 0.05, 0.35)));
       });
       if (g != null) sparks(c.x, y + 0.5, c.z, 16, g, 0.7, 5, '#ffd86a', 7, 8, 0.14);
     } };
