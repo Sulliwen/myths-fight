@@ -143,7 +143,7 @@ const WarUI = (function () {
   function lobby(r, bg, title, skies, img) {
     const T = r.table, map = WAR_MAPS[T.kind], fac = (f) => (f && FACTIONS[f] ? `<span class="mfm-pic">${img(f)}</span>` : '<span class="mfm-pic is-any">?</span>');
     const seat = (i) => {
-      const s = T.seats[i], me = i === T.you, state = s.ai ? fill(tr('IA {0}'), AI_LEVELS[s.ai].nom) : !s.on ? tr('Déconnecté') : s.ok ? tr('Prêt') : me && r.faction ? FACTIONS[r.faction].nom : tr('Choisit son peuple…');
+      const s = T.seats[i], me = i === T.you, state = s.ai ? fill(tr('IA · {0}'), AI_LEVELS[s.ai].nom) : !s.on ? tr('Déconnecté') : s.ok ? tr('Prêt') : me && r.faction ? FACTIONS[r.faction].nom : tr('Choisit son peuple…');
       const levels = s.ai && T.host && !r.ok ? `<div class="mfm-seg" role="group" aria-label="${esc(tr('Niveau de l’IA'))}">${Object.keys(AI_LEVELS).map((l) => `<button type="button" data-act="war-ai" data-id="${i}" data-value="${l}" aria-pressed="${l === s.ai}">${esc(AI_LEVELS[l].nom)}</button>`).join('')}</div>` : '';
       const pick = s.ai && T.host && !r.ok ? ` data-act="war-sky" data-id="${i}" aria-label="${esc(tr('Changer le peuple de l’IA'))}" title="${esc(tr('Changer le peuple de l’IA'))}"` : ' disabled', face = MFFaces.img(me ? MFAccount.face() : Duel.face(i));
       return `<article class="mfm-seat${me ? ' is-me' : ''}${s.ok ? ' is-ready' : ''}"><button type="button" class="mfm-face"${pick}>${fac(me ? r.faction : s.faction)}</button>${face}<div><b>${esc(me ? tr('Vous') : s.ai ? (s.faction ? FACTIONS[s.faction].nom : tr('Au hasard')) : s.faction ? FACTIONS[s.faction].nom : tr('Joueur'))}</b><small>${esc(state)}</small>${levels}</div>`

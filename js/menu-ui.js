@@ -56,12 +56,12 @@ const MFMenu = (function () {
   const modes = () => GAME_MODES.filter((m) => MFProgress.inMenu(m.id) && (game || m.id !== 'decks')).sort((a, b) => b.available - a.available);   // finished modes first
   const shut = (id) => !!game && MFProgress.unlocked('ia') && !MFCollection.open(id);   // against the AI, a pantheon must be open (docs/17). 3D only
   const price = () => fill(tr('{0} Braises'), LOTS.faction.toLocaleString(MFI18N.getLang()));
-  const conquest = (sky) => fill(tr("Battez ce peuple {1} fois contre l'IA {2} pour l'ouvrir ({0} / {1})."), MFCollection.beaten(sky), LOTS.conquest.wins, AI_LEVELS[LOTS.conquest.level].nom);   // the other way to a closed pantheon (docs/17)
+  const conquest = (sky) => fill(tr("Battez ce peuple {1} fois au niveau {2} pour l'ouvrir ({0} / {1})."), MFCollection.beaten(sky), LOTS.conquest.wins, AI_LEVELS[LOTS.conquest.level].nom);   // the other way to a closed pantheon (docs/17)
   const unarmed = () => !!game && MFCollection.firstDue();   // no deck yet: the fortune teller gives the first one (docs/17)
   const canPlay = (m) => m.available && MFProgress.unlocked(m.id);   // the others stay face down (docs/06)
   function lockNote(m) {
     if (m.id === 'multi' && !m.available) return tr('Un duel en ligne');
-    if (!MFProgress.unlocked(m.id) && MFProgress.goal(m.id)) return fill(tr("{0} victoires contre l'IA {1} ({2} / {0})"), MFProgress.goal(m.id), AI_LEVELS[MFProgress.HARD_LEVEL].nom, MFProgress.wins(m.id));
+    if (!MFProgress.unlocked(m.id) && MFProgress.goal(m.id)) return fill(tr("{0} victoires au niveau {1} ({2} / {0})"), MFProgress.goal(m.id), AI_LEVELS[MFProgress.HARD_LEVEL].nom, MFProgress.wins(m.id));
     if (!m.available) return tr('Gagné');
     return MFProgress.inMenu('intro') ? tr("Terminez l'introduction") : MFProgress.unlocked('ia') ? tr("Terminez une partie dans L'Arène") : unarmed() ? tr('Recevez votre premier deck') : tr('Suivez la leçon des decks');
   }
@@ -84,7 +84,7 @@ const MFMenu = (function () {
   /* Against the AI: a level is open once the one before is beaten (docs/06). */
   const levels = () => `<div class="mfm-levels" role="group" aria-label="${esc(tr("Niveau de l'IA adverse"))}">`
     + AI_LEVEL_IDS.map((id) => {
-      const shut = !MFProgress.aiOpen(id), note = shut ? fill(tr("Battez l'IA {0}"), AI_LEVELS[MFProgress.aiBefore(id)].nom) : levelNote(id);
+      const shut = !MFProgress.aiOpen(id), note = shut ? fill(tr("Gagnez au niveau {0}"), AI_LEVELS[MFProgress.aiBefore(id)].nom) : levelNote(id);
       return `<button type="button" data-act="level" data-id="${id}"${shut ? ` aria-disabled="true" title="${esc(note)}"` : ''}>${paintIcon(AI_LEVEL_ICONS[id], 'mfm-lvl')}<b>${shut ? PADLOCK : ''}${esc(AI_LEVELS[id].nom)}</b><small><strong>${esc(hardness(id))}</strong> ${esc(note)}</small></button>`;
     }).join('') + '</div>';
 
@@ -167,7 +167,7 @@ const MFMenu = (function () {
     const gods = FACTION_MENU_IDS.map((id) => {
       const F = FACTIONS[id];
       if (factionLocked(id) || !GOD_ART[id]) return `<button type="button" class="mfm-god" disabled><span class="mfm-card is-back">${img('card-dos.jpg')}<span class="mfm-label"><b>${esc(F.nom)}</b><small>${esc(tr('Encore derrière le voile'))}</small></span></span></button>`;
-      if (shut(id)) return `<button type="button" class="mfm-god is-shut" data-act="lot-sky" data-id="${id}" title="${esc(tr('Débloquer ce peuple chez la Cartomancienne'))}"><span class="mfm-card is-back">${img('card-dos.jpg')}<span class="mfm-label"><b>${PADLOCK}${esc(F.nom)}</b><small>${esc(fill(tr('À débloquer : {0}'), price()))}${unarmed() ? '' : `<br>${esc(fill(tr('ou {0} / {1} victoires, IA {2}'), MFCollection.beaten(id), LOTS.conquest.wins, AI_LEVELS[LOTS.conquest.level].nom))}`}</small></span></span></button>`;
+      if (shut(id)) return `<button type="button" class="mfm-god is-shut" data-act="lot-sky" data-id="${id}" title="${esc(tr('Débloquer ce peuple chez la Cartomancienne'))}"><span class="mfm-card is-back">${img('card-dos.jpg')}<span class="mfm-label"><b>${PADLOCK}${esc(F.nom)}</b><small>${esc(fill(tr('À débloquer : {0}'), price()))}${unarmed() ? '' : `<br>${esc(fill(tr('ou {0} / {1} victoires, niveau {2}'), MFCollection.beaten(id), LOTS.conquest.wins, AI_LEVELS[LOTS.conquest.level].nom))}`}</small></span></span></button>`;
       return `<button type="button" class="mfm-god" data-act="god" data-id="${id}"><span class="mfm-card"><span class="mfm-pic">${img(GOD_ART[id])}</span><b>${esc(F.nom)}</b><small>${esc(fill(tr('{0}, {1} lignées'), F.divine.nom, F.lineages.length))}</small></span></button>`;
     }).join('') + (FILL ? `<div class="mfm-god is-soon"><span class="mfm-card is-back">${img('card-dos.jpg')}<span class="mfm-label"><b>${esc(tr('Peuples à venir'))}</b><small>${UPCOMING_SKIES.map((u) => esc(u.nom)).join('<br>')}</small></span></span></div>` : '');
     return `<div class="mfm-bg">${Object.keys(SKY_ART).map((id) => `<img data-sky="${id}" src="${ART + SKY_ART[id]}" alt="" draggable="false">`).join('')}</div><div class="mfm-fade"></div>`
@@ -443,7 +443,7 @@ const MFMenu = (function () {
       const b = rival.firstElementChild, drawn = AI_LEVELS[ui.difficulty].randomFoe; if (drawn) foeOpen = false;   // the choice is kept for the other levels
       b.disabled = !!drawn;
       const known = foe && !drawn; b.innerHTML = known ? img(GOD_ART[foe], 'mfm-rival') : paintIcon('random');
-      name(b, known ? fill(tr('Adversaire : {0}'), FACTIONS[foe].nom) : tr('Adversaire : au hasard'), drawn ? fill(tr("L'IA {0} tire toujours son peuple au hasard."), AI_LEVELS[ui.difficulty].nom) : '');
+      name(b, known ? fill(tr('Adversaire : {0}'), FACTIONS[foe].nom) : tr('Adversaire : au hasard'), drawn ? fill(tr("Au niveau {0}, l'adversaire tire toujours son peuple au hasard."), AI_LEVELS[ui.difficulty].nom) : '');
       const match = root.querySelector('.mfm-match'); if (match) match.textContent = known ? fill(tr('{0} contre {1}'), F.nom, FACTIONS[foe].nom) : fill(tr('{0} contre un peuple au hasard'), F.nom);
       b.setAttribute('aria-expanded', foeOpen); rival.lastElementChild.hidden = !foeOpen;
       rival.querySelectorAll('[data-act="foe-is"]').forEach((o) => o.setAttribute('aria-pressed', o.dataset.id === foe));

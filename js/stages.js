@@ -15,7 +15,7 @@ const MFStages = (function () {
     progress.codex = 3; progress.intro = true; step('decks', () => tr('Introduction terminée'), [], (p) => p.intro);
     progress.decks = 2; progress.arena = true; step('arene', () => tr('Leçon des decks terminée'), ['ia'], (p) => p.arena);
     progress.multi = true; progress.trials = 1; step('defi', () => tr("Première partie d'Arène jouée"), ['defi', 'multi'], (p) => p.trials);
-    for (const level of ['mortelle', 'mythique']) { progress[level] = true; step('ia-' + level, () => MFMenu.fill(tr('IA {0} ouverte'), AI_LEVELS[level].nom), [], (p) => p[level], true); }
+    for (const level of ['mortelle', 'mythique']) { progress[level] = true; step('ia-' + level, () => MFMenu.fill(tr('Niveau {0} ouvert'), AI_LEVELS[level].nom), [], (p) => p[level], true); }
     for (const sky in TRIALS) for (const D of TRIALS[sky]) {
       const god = () => Trials3D.godOf(D.id), quest = Object.keys(QUESTS).find((q) => QUESTS[q].trial === D.id);
       if (quest) {

@@ -641,21 +641,21 @@ const CFG = {
  * ===================================================================== */
 const AI_BUILD_BASE = [2.4, 4.2];   // cadence de construction à 100 % (Mythique) — ai.js la divise par difficulty
 const AI_POWER_FROM = 3, AI_POWER_SHARE = 0.4, AI_POWER_MAX = 2;   // rang de demeure à partir duquel l'IA met de côté pour un pouvoir divin, part de son revenu, achats au plus par partie. « à équilibrer »
-/* The names shown are not the ids, which are written in the saves of the players: 'debutant' is « Satyre », 'mortelle' is « Sphinx », 'mythique' is « Titan ». Since 2027-01-01 they are creatures of legend that no people fields, from the most careless to the strongest, and no longer share the words of the tiers of creatures (Mortel, Mythologique, Divin). */
+/* The names shown are not the ids, which are written in the saves of the players: 'debutant' is « Fable », 'mortelle' is « Aventure », 'mythique' is « Épopée ». Since 2027-01-02 they are the size of the tale, and not someone you fight: write « au niveau Épopée », never « l'IA Épopée ». They belong to no people and no longer share the words of the tiers of creatures (Mortel, Mythologique, Divin). */
 const AI_LEVELS = {
   debutant: {
-    nom: 'Satyre', desc: 'Apprentissage (4 %) : très lent, reste au rang Mortel, pas de pouvoir divin.',
+    nom: 'Fable', desc: 'Apprentissage (4 %) : très lent, reste au rang Mortel, pas de pouvoir divin.',
     lootSkies: 1, difficulty: 0.25, cardPace: 0.04, evolve: 2, sanctuary: false, cast: false, points: 0.5,
     deck: { lines: [[5, 2, 4, 3], [4, 2, 3, 3], [3, 1, 3, 3]], tower: [2, 1, 1] },   // she stays at ranks 1 and 2: more dwellings
   },
   mortelle: {
-    nom: 'Sphinx', desc: "Difficulté moyenne (12 %) : s'arrête au premier rang Mythique, lance des pouvoirs divins.",
+    nom: 'Aventure', desc: "Difficulté moyenne (12 %) : s'arrête au premier rang Mythique, lance des pouvoirs divins.",
     difficulty: 0.35, cardPace: 0.12, evolve: 3, sanctuary: false, repairs: true, points: 0.75,
     cast: true, castMin: 8, castWait: 2.0, castPad: 4.0, rhythm: 0.6,   // a big crowd only: her powers are what makes her hard (docs/18)
     deck: { lines: [[5, 2, 4, 3], [4, 2, 3, 3], [3, 1, 3, 3]], tower: [2, 1, 1], ranks: 1, powers: 1, influence: [1, 1] },
   },
   mythique: {
-    nom: 'Titan', desc: 'Difficulté maximale (100 %) : build soutenu, 1 Légendaire, sorts agressifs.',
+    nom: 'Épopée', desc: 'Difficulté maximale (100 %) : build soutenu, 1 Légendaire, sorts agressifs.',
     randomFoe: true, difficulty: 1.0, evolve: 7, sanctuary: true, repairs: true, points: 1,
     cast: true, castMin: 4, castWait: 1.5, castPad: 4.0, rhythm: 0.85,
     waves: { per: 2, stagger: 15, guard: 40, think: 0.25 },
@@ -2386,7 +2386,7 @@ function cardPortraits(ref) { return CARD_PORTRAITS[ref] || (BUILDING_DEFS[ref].
  * carte du rang suivant, jusqu'au rang 6 ; loot : cartes piochées dans la Terre du vaincu (rangs 1 et 2), pour toute victoire, Sanctuaire intact, ou terres jamais atteintes. */
 const LOTS = { embers: 200, towers: 5, cards: 5, any: 100, chosen: 250, influence: 8, faction: 1100, odds: { any: [40, 25, 18, 10, 5, 2], chosen: [52, 33, 9, 3, 2, 1] }, burn: [5, 5, 10, 10, 20, 30], fuse: 3,
   win: 60, loss: 25, lossAfter: 360, ai: { debutant: 0.5, mortelle: 0.75, mythique: 1 }, loot: [1, 2, 3],
-  first: { level: 'mythique', embers: 200, cards: 15, ranks: [4, 3, 3, 2, 2, 1] },   // gift of the first victory of each people against this level of the AI: these embers, and that many cards of one lineage of the people played ; ranks: weights of ranks 1 to 6 in the draw (giftRanks, js/decks.js) (docs/17 « La première victoire contre le Titan »)
+  first: { level: 'mythique', embers: 200, cards: 15, ranks: [4, 3, 3, 2, 2, 1] },   // gift of the first victory of each people against this level of the AI: these embers, and that many cards of one lineage of the people played ; ranks: weights of ranks 1 to 6 in the draw (giftRanks, js/decks.js) (docs/17 « La première victoire au niveau Épopée »)
   conquest: { level: 'mythique', wins: 3 } };   // a closed pantheon opens for free once its people has been beaten that many times at that level of the AI (docs/17)
 /* Experience of the player (docs/22, js/profile.js). ai: a game against the AI, times LOTS.ai of its level ; duel: online ; after: seconds a lost game must last to count (a duel given up too) ; trial: once its power is won, or lost after `after` s ;
  * intro, power, piece, quest: earned once ; old: per win from before profiles existed ; level: from level 1 to 2, then more for each next one ; embers: given at each level. « à équilibrer » */

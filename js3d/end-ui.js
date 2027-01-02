@@ -46,8 +46,8 @@ const EndUI = (function () {
 
   /* --- What was won, one line each --- */
   /* gift: of a first victory (MFCollection.firstWin), already counted in `won` */
-  const embers = (won, x, gift, ai) => { const n = (won || 0) + (x && x.embers || 0); return n ? { icon: 'ember', title: tr('Braises'), note: [gift ? fill(tr("dont {0} pour avoir vaincu l'IA {1}"), number(gift.embers), ai.nom) : '', x && x.embers ? fill(tr('dont {0} pour le nouveau niveau'), number(x.embers)) : ''].filter(Boolean).join(MFI18N.comma()), value: '+' + number(n) } : null; };
-  const unlocked = (g) => (!g ? null : g.mode === 'niveau' ? { icon: AI_LEVEL_ICONS[g.level], look: 'is-gold', title: fill(tr("L'IA {0} est débloquée !"), AI_LEVELS[g.level].nom) }
+  const embers = (won, x, gift, ai) => { const n = (won || 0) + (x && x.embers || 0); return n ? { icon: 'ember', title: tr('Braises'), note: [gift ? fill(tr("dont {0} pour une victoire au niveau {1}"), number(gift.embers), ai.nom) : '', x && x.embers ? fill(tr('dont {0} pour le nouveau niveau'), number(x.embers)) : ''].filter(Boolean).join(MFI18N.comma()), value: '+' + number(n) } : null; };
+  const unlocked = (g) => (!g ? null : g.mode === 'niveau' ? { icon: AI_LEVEL_ICONS[g.level], look: 'is-gold', title: fill(tr("Niveau {0} débloqué !"), AI_LEVELS[g.level].nom) }
     : g.opened ? { icon: 'arena', look: 'is-gold', title: g.mode === 'editeur' ? tr('Éditeur de cartes gagné ! Il arrivera plus tard.') : tr('Bac à sable débloqué !') }
       : { icon: 'arena', title: fill(g.mode === 'editeur' ? tr('Éditeur de cartes : {0} sur {1} victoires') : tr('Bac à sable : {0} sur {1} victoires'), g.wins, g.goal), bar: { from: Math.max(0, g.wins - 1) / g.goal * 100, to: g.wins / g.goal * 100 } });
   const quest = (w) => { const l = Trials3D.questLine(w); return l ? { icon: 'quest', look: w.quest.length ? 'is-gold' : 'is-quiet', title: l } : null; };   // docs/20
@@ -64,10 +64,10 @@ const EndUI = (function () {
       seen ? { icon: 'toCards', status: true, title: lost.length > 1 ? fill(tr('Votre adversaire va piocher {0} cartes dans votre deck. Vous verrez son choix en direct.'), lost.length) : tr('Votre adversaire va piocher 1 carte dans votre deck. Vous verrez son choix en direct.') } : null,
       net && Duel.settling() ? { icon: 'time', status: true, title: settling(won) } : null,
       n ? { icon: 'toCards', look: 'is-gold', title: n > 1 ? fill(tr('Butin : {0} cartes du deck adverse'), n) : tr('Butin : 1 carte du deck adverse'), note: ['', tr('Votre Sanctuaire est intact.'), tr("L'ennemi n'a jamais atteint vos terres.")][c.tier || 0], backs: n } : null,
-      c.conquest && c.conquest.opened ? { icon: 'gate', look: 'is-gold', title: fill(tr("Peuple débloqué : {0}. Vous l'avez vaincu {1} fois contre l'IA {2}."), name(foe.faction), c.conquest.of, level.nom) } : null,
+      c.conquest && c.conquest.opened ? { icon: 'gate', look: 'is-gold', title: fill(tr("Peuple débloqué : {0}. Vous l'avez vaincu {1} fois au niveau {2}."), name(foe.faction), c.conquest.of, level.nom) } : null,
       w.progress && (w.progress.mode === 'niveau' || w.progress.opened) ? unlocked(w.progress) : null, quest(w), ProfileUI.gain(w.xp), embers(c.embers, w.xp, c.first, level), ...LineageUI.gained(w), w.progress && w.progress.mode !== 'niveau' && !w.progress.opened ? unlocked(w.progress) : null,
       c.shut ? { icon: 'padlock', look: 'is-quiet', note: fill(tr('Aucune carte à piocher : vous n\'avez pas encore débloqué ce peuple ({0}).'), name(c.shut)) + ' ' + K().conquest(c.shut) } : null,
-      c.weaned ? { icon: 'toCards', look: 'is-quiet', note: fill(tr("Aucune carte à piocher : l'IA {0} n'en laisse prendre que tant que vous n'avez débloqué qu'un peuple. Affrontez l'IA {1}."), level.nom, AI_LEVELS[AI_LEVEL_IDS[AI_LEVEL_IDS.indexOf(foe.aiLevel) + 1]].nom) } : null,
+      c.weaned ? { icon: 'toCards', look: 'is-quiet', note: fill(tr("Aucune carte à piocher : au niveau {0}, on n'en gagne que tant qu'on n'a débloqué qu'un peuple. Passez au niveau {1}."), level.nom, AI_LEVELS[AI_LEVEL_IDS[AI_LEVEL_IDS.indexOf(foe.aiLevel) + 1]].nom) } : null,
       idle(w) ? { icon: 'time', look: 'is-quiet', note: idle(w) } : null];
     const gift = c.first && MFCollection.giftSky();   // the next screen (js3d/gift-ui.js), after the cards to draw: a surprise, and the only way on
     const again = room && room.stake && there && room.peer.stake;
@@ -76,7 +76,7 @@ const EndUI = (function () {
       + (gift ? '' : (c.embers && !n ? button('spoils', tr('Cartomancienne'), false, 'ember') : '') + home());
     return page({ of: w, sky: sky, won: won, cards: fallen(won ? foe.faction : me.faction) + stands(K().img(K().PORTRAIT[sky] || 'card-dos.jpg'), name(sky), tr('règne sur cet âge')),
       head: verdict(won, won ? tr('Victoire !') : tr('Défaite'), w.forfeit ? tr("L'adversaire a quitté le duel.") : won ? tr('Le Sanctuaire ennemi est tombé.') : w.gaveUp ? tr('Vous avez abandonné la partie.') : tr('Votre Sanctuaire est tombé.')),
-      sheet: sheet({ title: fill(tr('{0} contre {1}'), name(me.faction), name(foe.faction)), side: net ? tr('En ligne') : w.sandbox ? tr('Bac à sable') : level ? fill(tr('IA {0}'), level.nom) : '', facts: fight(w, me), rows: rows, lost: lost && !seen ? taken(lost, me.faction) : '' }), acts: acts, tall: !!net && there && net.ended && !seen });
+      sheet: sheet({ title: fill(tr('{0} contre {1}'), name(me.faction), name(foe.faction)), side: net ? tr('En ligne') : w.sandbox ? tr('Bac à sable') : level ? fill(tr('IA · {0}'), level.nom) : '', facts: fight(w, me), rows: rows, lost: lost && !seen ? taken(lost, me.faction) : '' }), acts: acts, tall: !!net && there && net.ended && !seen });
   }
   /* A trial of the gods (docs/20). Won: the power itself comes on the next page (reward). */
   function trial(w, me) {
@@ -111,7 +111,7 @@ const EndUI = (function () {
       [tr('Éditeur de cartes'), tr('Sa carte reste face cachée dans le menu.')]];
     return page({ of: w, sky: 'olympe', won: true, cls: 'is-epilogue', head: verdict(true, tr('Victoire !'), tr('La Grande Pyramide est tombée.')),
       sheet: sheet({ rows: [{ icon: 'lesson', note: tr("Vous connaissez maintenant l'essentiel : bâtir, évoluer, foudroyer, et percer jusqu'au Sanctuaire.") }, w.progress && w.progress.opened ? { icon: 'inDeck', look: 'is-gold', title: tr('« Decks » vous attend au menu.') } : null, ProfileUI.gain(w.xp), embers(0, w.xp),
-        { icon: 'arena', look: 'is-quiet', note: fill(tr("Gagnez {0} parties contre l'IA {1} pour ouvrir le Bac à sable. Votre progression est gardée dans ce navigateur."), MFProgress.HARD_WINS, AI_LEVELS[MFProgress.HARD_LEVEL].nom) }] }),
+        { icon: 'arena', look: 'is-quiet', note: fill(tr("Gagnez {0} parties au niveau {1} pour ouvrir le Bac à sable. Votre progression est gardée dans ce navigateur."), MFProgress.HARD_WINS, AI_LEVELS[MFProgress.HARD_LEVEL].nom) }] }),
       acts: button('quit', codex ? tr('Retour au Codex') : tr('Retour au menu'), true, codex ? 'book' : 'home'),
       aside: `<section class="mfm-panel mfe-missing"><h2>${esc(tr('Un jeu en cours de développement'))}</h2><p>${esc(tr("Vous venez de jouer une version de travail. Il lui manque encore des parties importantes :"))}</p><dl>${missing.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl></section>` });
   }
