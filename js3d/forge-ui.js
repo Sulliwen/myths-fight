@@ -75,9 +75,11 @@ const ForgeUI = (function () {
   /* --- Step 2: the models --- */
   const TIER_NAME = () => ({ mortel: tr('Mortel'), mythique: tr('Surnaturel'), mythologique: tr('Mythologique'), legendaire: tr('Divin'), demeure: tr('Demeure') });
   function slotName(s) { const P = cur.pack; if (s.id === 'sanctuaire') return P.people.sanctuaire; if (s.id === 'tour') return P.people.tower.nom; const L = P.lineages.find((l) => l.id === s.line); return s.tier ? L.noms[s.tier] : L.b; }
+  /* The model in hand: the one chosen, or the first that is still missing. */
+  const pick = (all) => { if (!all.some((s) => s.id === slot)) slot = (all.find((s) => !cur.files[s.id]) || all[0] || { id: '' }).id; return all.find((s) => s.id === slot); };
   function modelStep() {
     const P = cur.pack, all = C.slots(P), faults = C.judge(P, game()); if (!all.length || faults.length) return `<p class="mfk-empty">${esc(tr('Terminez d\'abord la fiche : elle dit à l\'IA ce qu\'il faut dessiner.'))}</p><p>${btn('step', 'fiche', tr('Aller à la fiche'), 'mfd-yes')}</p>`;
-    if (!all.some((s) => s.id === slot)) slot = (all.find((s) => !cur.files[s.id]) || all[0]).id; const now = all.find((s) => s.id === slot), here = made && made.slot === slot ? made : null;
+    const now = pick(all), here = made && made.slot === slot ? made : null;
     const tab = (s) => `<button type="button" role="tab" data-act="frg-slot" data-id="${s.id}" aria-selected="${s.id === slot}"${busy ? ' disabled' : ''}>${cur.files[s.id + '.idle'] ? img(url(cur, s.id + '.idle')) : '<i aria-hidden="true"></i>'}<span><small>${esc(s.line ? TIER_NAME()[s.tier || 'demeure'] : s.id === 'tour' ? tr('Tour') : tr('Sanctuaire'))}</small>${esc(slotName(s))}</span></button>`;
     const groups = [...new Set(all.map((s) => s.line || ''))].map((g) => `${P.kind === 'peuple' ? `<h3>${esc(g ? P.lineages.find((l) => l.id === g).lignee : P.people.nom)}</h3>` : ''}${all.filter((s) => (s.line || '') === g).map(tab).join('')}`).join('');
     const ask = mine() ? `<ol class="mfk-ways"><li><b>${esc(tr('Une image'))}</b><span>${esc(tr('Dans une IA qui dessine. Recommencez jusqu\'à ce qu\'elle vous plaise.'))}</span>${btn('ask', 'image', tr('Copier la consigne'), 'mfd-yes mfk-copy')}</li><li><b>${esc(now.place ? tr('Un modèle 3D') : tr('Un modèle 3D animé'))}</b><span>${esc(tr('Dans une IA « image vers 3D », ou dans Blender piloté par une IA.'))}</span>${btn('ask', 'model', tr('Copier la consigne'), 'mfd-yes mfk-copy')}</li>`
@@ -113,7 +115,7 @@ const ForgeUI = (function () {
   }
   /* What was kept, back on the stage. */
   async function bring() {
-    const s = slotOf(); if (!s || !cur.files[s.id] || (made && made.slot === s.id)) return; const id = cur.id, r = await fetch(url(cur, s.id)); if (!r.ok) return; const bytes = new Uint8Array(await r.arrayBuffer()), M = copyOf(cur.pack.models[s.id]); if (!cur || cur.id !== id || slot !== s.id) return;
+    const s = cur && pick(C.slots(cur.pack)); if (!s || !cur.files[s.id] || (made && made.slot === s.id)) return; const id = cur.id, r = await fetch(url(cur, s.id)); if (!r.ok) return; const bytes = new Uint8Array(await r.arrayBuffer()), M = copyOf(cur.pack.models[s.id]); if (!cur || cur.id !== id || slot !== s.id) return;
     const g = GLB.parse(bytes); made = { slot: s.id, bytes: bytes, settings: M, check: GLB.check(g, !!s.place, M.clips, bytes.length), bones: s.place ? [] : GLB.bones(g), kept: true, changed: false }; await onStage(s, bytes, M);
   }
   async function send(name, bytes) { const r = await (await fetch(`${server()}/depot/${cur.id}/${name}`, { method: 'PUT', headers: { Authorization: 'Bearer ' + MFAccount.token() }, body: bytes })).json(); if (r.no) return r; cur.files[name] = r.file; return r; }
@@ -145,7 +147,7 @@ const ForgeUI = (function () {
     return `<main class="mfk" tabindex="0"><nav class="mfk-steps">${STEPS.map(([id, name, ok], i) => `<button type="button" data-act="frg-step" data-id="${id}" aria-current="${step === id ? 'step' : 'false'}"${ok ? ' class="is-ok"' : ''}><i>${ok ? '✓' : i + 1}</i>${esc(name)}</button>`).join('')}</nav><section class="mfm-panel mfd-admin mfk-body">${{ fiche: sheetStep, modeles: modelStep, essai: tryStep, envoi: sendStep }[step]()}${cur.state === S.draft || cur.state === S.redo || cur.state === S.no ? `<p class="mfk-bin">${btn('scrap', '', tr('Supprimer cette contribution'))}</p>` : ''}</section></main>`;
   }
 
-  async function copy(text) { try { await navigator.clipboard.writeText(text); } catch (e) { const t = document.createElement('textarea'); t.value = text; t.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(t); t.select(); const ok = document.execCommand('copy'); t.remove(); if (!ok) { toast(tr('Votre navigateur a refusé la copie.')); return; } } Sound.ui(); toast(tr('Consigne copiée. Collez-la dans votre IA.')); }
+  async function copy(text) { try { await navigator.clipboard.writeText(text); } catch (e) { const t = document.createElement('textarea'); t.value = text; t.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(t); t.select(); const ok = document.execCommand('copy'); t.remove(); if (!ok) { toast(tr('Votre navigateur a refusé la copie.')); return; } } Sound.select(); toast(tr('Consigne copiée. Collez-la dans votre IA.')); }
   function instruction(what) {
     const P = cur.pack, lang = MFI18N.getLang(), like = P.kind === 'lignee' ? FACTIONS[P.sky].lineages[FACTIONS[P.sky].lineages.length - 1].creatureId : 'sva_vanara';
     if (what === 'fix') return C.askFix(bad.length ? bad : C.judge(P, game())); if (what === 'redo') return C.askFix(made.check.bad).replace('ta fiche', 'ton modèle').replace('le bloc JSON complet', 'le fichier .glb'); if (what === 'image') return C.askImage(P, slot); if (what === 'model') return C.askModel(P, slot, GLB.LIMITS);
