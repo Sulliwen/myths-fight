@@ -9,7 +9,7 @@
 .mfh .mfh-power .mfh-pips { position: absolute; left: calc(var(--u) * 7); right: auto; top: auto; bottom: calc(var(--u) * 44); flex-direction: column-reverse; gap: calc(var(--u) * 5); }
 .mfh-unlocks b .mfh-pips { margin-left: calc(var(--u) * 8); vertical-align: .08em; }
 .mfh-unlocks .mfh-pips i { background: rgba(60, 40, 80, .16); box-shadow: 0 0 0 1.5px #8A6AD6; } .mfh-unlocks .mfh-pips .is-on { background: #8A6AD6; box-shadow: 0 0 0 1.5px #4D3592; }
-.mfh .mfh-raaim { position: absolute; z-index: 2; right: calc(var(--u) * -7); top: calc(var(--u) * 28); width: max(26px, calc(var(--u) * 36)); height: max(26px, calc(var(--u) * 36)); display: grid; place-items: center; border-radius: 50%; background: #2A1822; color: #FFE9B8; box-shadow: 0 0 0 calc(var(--u) * 2.5) #8A6AD6, 0 3px 8px rgba(10, 5, 12, .5); } .mfh-raaim .mf-paint { width: 78%; height: 78%; } .mfh .mfh-raaim.is-on { background: #E0A526; color: #2A1822; }
+.mfh .mfh-raaim { position: absolute; z-index: 2; right: calc(var(--u) * -7); top: calc(var(--u) * 28); width: max(26px, calc(var(--u) * 36)); height: max(26px, calc(var(--u) * 36)); display: grid; place-items: center; border-radius: 50%; background: #2A1822; color: #FFE9B8; box-shadow: 0 0 0 calc(var(--u) * 2.5) #8A6AD6, 0 3px 8px rgba(10, 5, 12, .5); } .mfh-raaim .mf-paint { width: 78%; height: 78%; } .mfh .mfh-raaim.is-on { background: #E0A526; color: #2A1822; } .mfh .mfh-raaim.is-perch { right: auto; left: calc(var(--u) * -7); }
 
 /* With the cards of docs/18: carved places, and the ranks piled up in one place */
 .mfh.has-cards .mfh-faith { width: auto; }
@@ -61,7 +61,7 @@
   .mfh .mfh-draw { order: 0; width: 100%; height: 34px; flex-direction: row; justify-content: flex-start; gap: 8px; padding: 0 9px 0 4px; border-radius: 9px; background: #2A1650; box-shadow: 0 0 0 1.5px #8A6AD6; color: #FFF4E2 !important; } .mfh-draw em { inset: 0 auto 0 calc(100% + 8px); font-size: 14px; line-height: 28px; text-shadow: none; } .mfh-draw .mfh-back-card { width: 19px; height: 28px; border-radius: 2px; box-shadow: none; } .mfh-draw b { position: static; min-width: 0; padding: 2px 6px; font-size: 12px; }
   .mfh-beads { margin-left: auto; gap: 6px; } .mfh-beads i { width: 7px; height: 7px; } .mfh .mfh-draw.is-ready { background: #7A5310; box-shadow: 0 0 0 2px #FFE39A, 0 0 14px rgba(255, 205, 100, .8); } .mfh-draw.is-spent { display: none !important; }
   .mfh.has-cards .mfh-power { border-width: 2px; } .mfh.has-cards .mfh-power .mfh-name { display: none; } .mfh.has-cards .mfh-power b { top: auto; bottom: 2px; left: 2px; } .mfh-power .mfh-rk { font-size: 14px; right: 4px; bottom: 3px; } .mfh .mfh-power .mfh-pips { display: inline-flex; flex-direction: row; left: 5px; top: 5px; bottom: auto; gap: 4px; } .mfh .mfh-power .mfh-pips i { width: 5px; height: 5px; } .mfh-power kbd { display: none; }
-  .mfh .mfh-raaim { width: 30px; height: 30px; right: -4px; top: -6px; }
+  .mfh .mfh-raaim { width: 30px; height: 30px; right: -4px; top: -6px; } .mfh .mfh-raaim.is-perch { right: auto; left: -4px; }
   .mfh-choice > .mfh-icon { right: 4px; top: 2px; }
 }
 @media (max-height: 540px) and (min-aspect-ratio: 4/5) {

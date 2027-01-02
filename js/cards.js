@@ -101,13 +101,17 @@ function discardCard(p, card) { p.cards.decks[card.d || 0].discard[cardPile(card
 
 /* Places on the altar of a people: also its number of draws, and of power cards in a deck. One more for Svarga. */
 function divineRoom(faction) { return FACTIONS[faction].altar || CFG.cards.divine.slots; }
+/* How many cards of this rank a deck may hold (1: as many as there is room). */
+function divineMost(faction, rank) { return rank < 2 ? divineRoom(faction) : (CFG.cards.divine.most[rank - 2] || 0) + divineRoom(faction) - CFG.cards.divine.slots; }
+/* Is there room for one more card of this power's rank among those, given as indexes of powers? */
+function rankFits(faction, held, i) { const rank = (k) => powerRank(FACTIONS[faction].powers[k]), r = rank(i); return held.filter((k) => rank(k) === r).length < divineMost(faction, r); }
 function divineTimes(faction) { return CFG.cards.divine.at.slice(0, divineRoom(faction)); }
 /* The powers of a deck as a match takes them: known ones, once each, no rank of a wonder without the one before, with a level that exists. `lend`: ranks of the first wonder everyone has, online and in the introduction. */
 function divineLines(faction, lines, lend) {
   const lv = {}; for (const l of lines || []) if (l.kind === 'pouvoir') lv[l.ref] = Math.max(1, Math.min(PLAYED_CARD.levels.length, l.lv | 0));
   for (const i of wonderRanks(faction, 0).slice(0, lend || 0)) lv[i] = lv[i] || 1;
   const out = [];
-  FACTIONS[faction].powers.forEach((d, i) => { const l = wonderRanks(faction, wonderOf(faction, i)), at = l.indexOf(i); if (lv[i] && out.length < divineRoom(faction) && (!at || out.some((o) => o.ref === l[at - 1]))) out.push({ kind: 'pouvoir', ref: i, rank: undefined, n: 1, lv: lv[i] }); });
+  FACTIONS[faction].powers.forEach((d, i) => { const l = wonderRanks(faction, wonderOf(faction, i)), at = l.indexOf(i); if (lv[i] && out.length < divineRoom(faction) && rankFits(faction, out.map((o) => o.ref), i) && (!at || out.some((o) => o.ref === l[at - 1]))) out.push({ kind: 'pouvoir', ref: i, rank: undefined, n: 1, lv: lv[i] }); });
   return out;
 }
 /* The deck of the introduction (js3d/tutorial.js): the starter one, and the Lightning, only lent. */
@@ -116,11 +120,14 @@ function introLines(faction) { return CARD_DECKS[faction].concat(divineLines(fac
 /* --- The divine draw (docs/18) ---
  * At each time of divineTimes, the player may take one power card of their choice, face up, and lay it at once in a slot of the divine board: no gold.
  * A draw not used waits. A slot holds one wonder (wonderOf, js/sim.js): its next rank goes on top of the one before, and takes its place. slot = { base: index of the first rank, cards: [rank 1, rank 2...] }. */
-function divineDraws(p) { const c = p.cards; return Math.min(c.piles.divin.length, divineTimes(p.faction).filter((t) => c.divine.t >= t).length - c.divine.drawn); }
+const rankOpens = (p, card) => CFG.cards.divine.ranks[powerRank(powerDef(p, card.ref)) - 1] || 0;
+/* The cards the divine pile shows at this moment: a rank II or III only comes late in the match. */
+function divineCards(p, t) { const now = t == null ? p.cards.divine.t : t; return p.cards.piles.divin.filter((k) => now >= rankOpens(p, k)); }
+function divineDraws(p, t) { const c = p.cards, now = t == null ? c.divine.t : t; return Math.min(divineCards(p, now).length, divineTimes(p.faction).filter((s) => now >= s).length - c.divine.drawn); }
 /* Seconds before the next draw opens, or null when there is none left to come. */
 function divineWait(p) {
-  const c = p.cards, at = divineTimes(p.faction), open = at.filter((t) => c.divine.t >= t).length;
-  return open >= at.length || c.piles.divin.length <= open - c.divine.drawn ? null : at[open] - c.divine.t;
+  const now = p.cards.divine.t, n = divineDraws(p), next = divineTimes(p.faction).concat(CFG.cards.divine.ranks).filter((t) => t > now).sort((a, b) => a - b).find((t) => divineDraws(p, t) > n);
+  return next == null ? null : next - now;
 }
 const slotOf = (p, idx) => p.cards.divine.slots.findIndex((s) => s && s.base === wonderOf(p.faction, idx));
 /* The rank of this wonder that is laid on top, as an index of powers ; idx itself when none is. */
@@ -133,6 +140,7 @@ function divineSlots(p, card) {
 }
 /* Why this power card cannot be laid now, or null. */
 function divineBlocked(p, card) {
+  if (p.cards.divine.t < rankOpens(p, card)) return 'Ce rang arrive plus tard dans la partie';
   if (!divineSlots(p, card).length) return powerRank(powerDef(p, card.ref)) > 1 ? 'Posez d’abord le rang précédent' : 'Aucun emplacement libre';
   if (wonderHeld(p, card.ref)) return 'Il faut le rang précédent au niveau 3';
   return divineDraws(p) > 0 ? null : 'La pioche divine est fermée';
@@ -146,7 +154,7 @@ function layPower(world, p, uid, slot) {
   c.piles.divin.splice(c.piles.divin.indexOf(card), 1); c.divine.drawn++;
   if (under) { under.cards.push(card); p.unlocked[was] = false; p.powerCd[card.ref] = Math.min(p.powerCd[was], divineCooldownVal(p, card.ref)); }
   else c.divine.slots[at] = { base: card.ref, cards: [card] };
-  p.unlocked[card.ref] = true; p.powerCards[card.ref] = card.lv || 1; laid(p, card);
+  p.unlocked[card.ref] = true; p.powerCards[card.ref] = card.lv || 1; laid(p, card); if (was >= 0 && p.toggles[was]) relight(world, p, was, card.ref);
   return { ok: true, slot: at, ref: card.ref, rank: powerRank(powerDef(p, card.ref)) };
 }
 

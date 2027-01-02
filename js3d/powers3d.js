@@ -596,6 +596,24 @@ const makePowers3D = (from) => {
     } };
 
   /* ---- Khemet */
+  /* Small scales hung in the air above a head (rank II): the heart sinks as its owner wounds. w: 0 to 1 */
+  function hungScales(x, y, z, w, s, i) {
+    const tilt = mix(-0.16, 0.34, w) + 0.03 * Math.sin(T * 2 + i); enter(x, y, z, 0, 0, 0, s); prop('scales_beam', 0, 0, 0, 1.15, 1.6, 1.6, 0, 0, tilt);
+    for (const d of [-1, 1]) { enter(d * 3.05 * Math.cos(tilt), d * 3.05 * Math.sin(tilt), 0, 0, 0, 0.06 * Math.sin(T * 1.7 + d + i)); prop('scales_pan', 0, 0, 0, 1, 0.8, 1, 0, 0.5, 0); if (d > 0) prop('maat_feather', -0.62, -1.75, 0.1, 0.95, 0.95, 0.95, -0.25, 0.2, -0.8); else { const h = 1.15 + 0.75 * w; prop('heart_jar', 0, -1.95, 0, h, h, h, 0, 0.35, 0); } leave(); }
+    leave();
+  }
+  /* Ranks II and III: what each enemy carries above its head. Rank II, its own scales, from its first blow. Rank III, a heart on every creature of the guilty lineage. Both sides see them. */
+  function drawGuilt(v, p, dt) {
+    v.lean = v.lean || new Map(); const each = p.kind === 'pesee_each', out1 = v.gone == null ? 1 : 1 - f(v.gone, 0, 0.5); if (out1 <= 0) return;
+    for (const u of W.units) {
+      if (u.dead || u.side === p.side || (!each && u.creatureId !== p.line)) continue; const L = platoonLeader(u); if (L && L !== u) continue;
+      const w = each ? heartWeight(W, p, u) : 1, q = v.lean.get(u.id) || { w: 0, k: 0 }; if (!w && !q.k) continue; const b = where(u.id); if (!b) continue;
+      q.w += (w - q.w) * Math.min(1, dt * 7); q.k = cl(q.k + (w > 0 ? dt : -dt) / 0.35); v.lean.set(u.id, q); const k = back(q.k) * out1, y = b.mid + b.h * 0.5;
+      if (each) { hungScales(b.x, y + 1.15 + 0.5 * (u.id % 3) * (1 - q.w) + 0.05 * Math.sin(T * 2.2 + u.id), b.z, q.w, (0.15 + 0.13 * q.w) * k, u.id);   // small at first, in three tiers in a crowd ; the riper, the larger
+        if (q.w > 0.6) tint(b.o, '#ff2a1a', 0.5 * (q.w - 0.6) / 0.4); }
+      else { const t = p.target === u.id, h = (t ? 1.05 + 0.12 * Math.max(0, Math.sin(T * 9)) : 0.7) * k; prop('heart_jar', b.x, y + 0.55 + 0.06 * Math.sin(T * 2.2 + u.id), b.z, h, h, h, 0, 0.35 + 0.3 * Math.sin(T + u.id), 0); }
+    }
+  }
   const REACH = 3.05, TURN = 0.42;   // Ammit: from the pit to her prey, and how much she turns to the camera
   FX3.pesee = { fade: 2.6,
     rest(v) { v.jaw = null; if (v.beast) { freeSkin(v.beast.body); v.beast = null; } if (v.prey) { if (v.keep) showBody(v.prey.id, true); freePrey(v.prey); v.prey = null; } },
@@ -615,7 +633,7 @@ const makePowers3D = (from) => {
       const bx = wx(p.x), zz = wz(p.y), bz = wz(LANE_Y) - 5, on = back(v.age / 0.6) * (v.gone == null ? 1 : 1 - f(v.gone, 1.4, 1.9)), R = p.r * MAP.sx;
       v.w = v.w == null ? 0 : v.w + ((v.gone == null ? p.weight : 0) - v.w) * Math.min(1, dt * 6); const w = v.w, tilt = mix(-0.2, 0.3, w) + 0.02 * Math.sin(T * 2);
       v.up = cl((v.up || 0) + (p.awake || v.phase === 'rise' ? dt / 0.25 : -dt / 0.5));   // a trap: faint while it waits, bright once it is set off
-      if (v.gone == null) { ring(bx, zz, R * on, 0.14, '#ffcf5a', 0.3 + 0.45 * v.up); disc(bx, zz, R * on, '#e2ab3a', 0.03 + 0.07 * v.up); }
+      if (!R) drawGuilt(v, p, dt); else if (v.gone == null) { ring(bx, zz, R * on, 0.14, '#ffcf5a', 0.3 + 0.45 * v.up); disc(bx, zz, R * on, '#e2ab3a', 0.03 + 0.07 * v.up); }
       if (on > 0.02) {
         enter(bx, 0, bz, 0, 0, 0, on * 0.98); prop('scales_post', 0, 0, 0); prop('scales_beam', 0, 4.6, 0, 1, 1, 1, 0, 0, tilt);
         for (const s of [-1, 1]) {
@@ -648,6 +666,8 @@ const makePowers3D = (from) => {
       dust(hx, hz, 2.6, t - 0.02, 0.8, '#d8cdb4', 12, 3); dust(hx, hz, 2.3, t - end + 0.2, 0.7, '#d8cdb4', 8, 7);
       if (v.bit) { dust(v.jx, v.jz, 2.2, t - 0.58, 0.8, '#e6cf9a', 9, 5); sparks(v.jx, 1.6, v.jz, 14, t - 0.58, 0.7, 6, '#ff6a50', 8, 10, 0.15); if (v.keep) dust(v.jx, v.jz, 1.6, t - up + 0.05, 0.6, '#e6cf9a', 7, 9); if (v.prey && (v.keep || v.shake)) for (let i = 0; i < 4; i++) sparks(v.jx, 1.8, v.jz, 4, t - 0.76 - i * 0.16, 0.45, 4, '#e0453f', 30 + i, 9, 0.12); }
     } };
+
+  FX3.pesee_each = FX3.pesee_line = FX3.pesee;
 
   const WN = 104, WM = 12, CW = 0.9, HALF = 4.7, NILE = ['#15666b', '#20827c', '#46a898'];
   let waterMat = null;
@@ -923,26 +943,48 @@ const makePowers3D = (from) => {
       if (g != null) sparks(c.x, y + 0.5, c.z, 16, g, 0.7, 5, '#ffd86a', 7, 8, 0.14);
     } };
 
+  const spark = (v, c, r) => { for (const e of v.ev) if (e.X != null && e.t < 0.5) { ring(c.x, c.z, r * (1 + 0.6 * out(e.t / 0.4)), 0.1, '#ffffff', 0.9 * (1 - e.t / 0.5)); sparks(c.x, c.mid, c.z + c.r * 0.7, 5, e.t, 0.4, 5, '#fff0c0', e.n + 1, 9, 0.11); } };   // a blow that the boon stops
   /* ---- Boon of Brahma: a lotus under the creature, a clear veil around it, and its flaw in red above, for both players */
   FX3.brahma = { fade: 0.8,
     event(v, e) { if (e.k === 'refuse') { e.X = wx(e.x); e.Z = wz(e.y); } },
     draw(v, p) {
       const g = v.gone, b = g == null || !v.c ? where(p.ward) : v.c; if (b) v.c = b; const c = v.c; if (!c) return;
       const k = g == null ? back(v.age / 0.45) : 1 - f(g, 0, 0.5), last = v.ev[v.ev.length - 1], hit = last ? 1 - f(last.t, 0, 0.3) : 0, blink = g == null && p.left < 2 ? 0.65 + 0.35 * Math.sin(T * 14) : 1, r = c.r * 1.3; if (k <= 0) return;
-      { const g2 = g || 0, open = 0.5 + 0.5 * k; lotusRow('petal', c.x, c.z, 11, r * 0.55 * k + g2 * 2, r * 1.35 * k, 0.12 + g2, 0.1, 0.08 + g2 * 0.5); lotusRow('petal', c.x, c.z, 9, r * 0.52 * k + g2 * 1.6, r * 1.15 * k, 0.55 * open + g2, 0.35, 0.1 + g2 * 0.7); lotusRow('petal_light', c.x, c.z, 8, r * 0.5 * k + g2 * 1.2, r * 0.85 * k, 0.95 * open + g2, 0, 0.12 + g2); }
-      put('dome', hit > 0.05 ? '#ffffff' : '#ffe6a8', Math.min(0.97, (0.5 + 0.45 * hit) * k * blink), 'fade', c.x, 0.1, c.z, r, c.h * 1.2, r); ring(c.x, c.z, r, 0.09, '#fff0c0', 0.9 * k);
+      if (v.small) lotusRow('petal', c.x, c.z, 7, r * 0.6 * k + (g || 0) * 2, r * 0.62 * k, 0.2 + (g || 0), 0.1, 0.06);   // one of many
+      else { const g2 = g || 0, open = 0.5 + 0.5 * k; lotusRow('petal', c.x, c.z, 11, r * 0.55 * k + g2 * 2, r * 1.35 * k, 0.12 + g2, 0.1, 0.08 + g2 * 0.5); lotusRow('petal', c.x, c.z, 9, r * 0.52 * k + g2 * 1.6, r * 1.15 * k, 0.55 * open + g2, 0.35, 0.1 + g2 * 0.7); lotusRow('petal_light', c.x, c.z, 8, r * 0.5 * k + g2 * 1.2, r * 0.85 * k, 0.95 * open + g2, 0, 0.12 + g2); }
+      put('dome', hit > 0.05 ? '#ffffff' : '#ffe6a8', Math.min(0.97, ((v.small ? 0.16 : 0.5) + 0.45 * hit) * k * blink), 'fade', c.x, 0.1, c.z, r, c.h * 1.2, r); ring(c.x, c.z, r, 0.09, '#fff0c0', 0.9 * k);
       if (g == null) tint(c.o, '#d9a84a', 0.2 + 0.4 * hit); lamp(c.x, c.mid, c.z + 2.4, '#ffe6a8', (0.3 + 0.8 * hit) * k, 7);
-      const Y = c.mid + c.h * 0.5 + 1.9 + 0.08 * Math.sin(T * 2.5); facing('disc', c.x, Y, c.z - 0.15, 0.95 * k, '#2a1210', 0.7 * k); facing('ring', c.x, Y, c.z - 0.1, 1.02 * k, '#ffd86a', 0.95 * k, 'fade', 0.92); enter(c.x, Y, c.z + 0.25, 0, 0.25 * Math.sin(T * 1.5), 0, 0.85 * k); if (!p.sealed) prop('flaw_' + p.flaw, 0, 0, 0, 0.78, 0.78, 0.78, -0.55); leave();
-      for (const e of v.ev) if (e.X != null && e.t < 0.5) { ring(c.x, c.z, r * (1 + 0.6 * out(e.t / 0.4)), 0.1, '#ffffff', 0.9 * (1 - e.t / 0.5)); sparks(c.x, c.mid, c.z + c.r * 0.7, 5, e.t, 0.4, 5, '#fff0c0', e.n + 1, 9, 0.11); }
+      if (v.small && !v.alone) { spark(v, c, r); return; } const q0 = v.small ? 0.7 : 1, Y = c.mid + c.h * 0.5 + 1.9 * (v.small ? 0.8 : 1) + 0.08 * Math.sin(T * 2.5); facing('disc', c.x, Y, c.z - 0.15, 0.95 * k * q0, '#2a1210', 0.7 * k); facing('ring', c.x, Y, c.z - 0.1, 1.02 * k * q0, '#ffd86a', 0.95 * k, 'fade', 0.92); enter(c.x, Y, c.z + 0.25, 0, 0.25 * Math.sin(T * 1.5), 0, 0.85 * k * q0); if (!p.sealed) prop('flaw_' + p.flaw, 0, 0, 0, 0.78, 0.78, 0.78, -0.55); leave();
+      spark(v, c, r);
     } };
+
+  /* ---- Ranks II and III of this wonder: a great lotus opens under the whole group, then each creature wears a light veil ; one sign shows the flaw of all, over the middle of the group (a creature that strays has its own). Rank III: the staff of Brahma walks with them, and every blow goes back to the one who struck. */
+  FX3.brahma_field = { fade: 0.8,
+    event(v, e) { if (e.X != null) { e.A = where(e.id); e.B = { x: wx(e.X), z: wz(e.Y) }; } },
+    draw(v, p, dt) {
+      const g = v.gone, x = wx(p.x), z = wz(p.y), R = p.r * MAP.sx, k0 = back(v.age / 0.6) * (1 - f(v.age, 1.1, 1.9)), rod = p.kind === 'brahma_rod'; v.subs = v.subs || new Map();
+      if (k0 > 0) { lotusRow('petal', x, z, 16, R * 0.45 * k0, R * 0.6 * k0, 0.16, 0.1, 0.08, '#ffffff'); lotusRow('petal_light', x, z, 12, R * 0.3 * k0, R * 0.45 * k0, 0.4, 0.3, 0.1); disc(x, z, R * k0, '#ffe6a8', 0.25 * k0, 'add'); lamp(x, 2, z, '#ffe6a8', 1.4 * k0, 14); }
+      if (g == null) { let n = 0, X = 0, Z = 0, top = 0; for (const id of p.wards) { const b = where(id); if (b && (v.mx == null || Math.hypot(b.x - v.mx, b.z - v.mz) < R * 1.4)) { n++; X += b.x; Z += b.z; top = Math.max(top, b.mid + b.h * 0.5); } } if (n) { const q = v.mx == null ? 1 : 1 - Math.exp(-dt * 4); v.mx = mix(v.mx == null ? X / n : v.mx, X / n, q); v.mz = mix(v.mz == null ? Z / n : v.mz, Z / n, q); v.top = mix(v.top == null ? top : v.top, top, q); } }
+      const show = g == null ? back(f(v.age, 0.1, 0.6)) : 1 - f(g, 0, 0.5);
+      if (v.mx != null && show > 0) {
+        const mx = v.mx, mz = v.mz - (rod ? R * 0.4 : 0), hot = Math.min(1, v.ev.filter(e => e.B && e.t < 0.3).length * 0.25), len = Math.max(2.1, (v.top + 1.6) / 2.7), head = rod ? len * 2.7 : v.top;
+        if (rod) { enter(mx, len * 1.2 * show - 2 * (1 - show), mz, 0.03 * Math.sin(T * 0.9), T * 0.5, 0.03 * Math.cos(T * 0.7), len * 1.25, len, len * 1.25); prop('arm_staff', 0, 0, 0); leave(); disc(mx, mz, 1.3 * show, '#ffcf6a', 0.3 * show, 'add'); for (let i = 1; i < 5; i++) facing('disc', mx, head - 0.7, mz, (0.5 + 0.35 * i) * (1 + hot * 0.5) * show, '#ffc24a', (0.1 + 0.12 * hot) * show, 'add'); lamp(mx, head, mz + 1.5, '#ffcf6a', (0.8 + 1.4 * hot) * show, 12); }
+        const Y = head + 1.5 + 0.08 * Math.sin(T * 2.5), w = 1.2 * show; facing('disc', mx, Y, mz - 0.15, 0.95 * w, '#2a1210', 0.7 * show); facing('ring', mx, Y, mz - 0.1, 1.02 * w, '#ffd86a', 0.95 * show, 'fade', 0.92); enter(mx, Y, mz + 0.25, 0, 0.25 * Math.sin(T * 1.5), 0, 0.85 * w); prop('flaw_' + p.flaw, 0, 0, 0, 0.78, 0.78, 0.78, -0.55); leave();
+      }
+      for (const id of p.wards) { let s = v.subs.get(id); if (!s) v.subs.set(id, s = { ev: [], age: 0, gone: null, small: true }); s.age = v.age; s.ev = v.ev.filter(e => e.k === 'refuse' && e.id === id); const b = byId.get(id); s.gone = g != null ? g : !b || b.dead ? (s.gone || 0) + dt : null; const at = where(id); s.alone = !!at && v.mx != null && Math.hypot(at.x - v.mx, at.z - v.mz) > R * 1.4; if (s.gone == null || s.gone < 0.8) FX3.brahma.draw(s, { ward: id, left: p.left, flaw: p.flaw }); }
+      for (const e of v.ev) if (e.A && e.B && e.t < 0.45) {   // the blow, on its way back
+        const q = out(cl(e.t / 0.18)), o = 1 - f(e.t, 0.2, 0.45), ax = mix(e.A.x, e.B.x, Math.max(0, q - 0.55)), az = mix(e.A.z, e.B.z, Math.max(0, q - 0.55)); shaft(ax, e.A.mid, az, mix(e.A.x, e.B.x, q), mix(e.A.mid, 1.1, q), mix(e.A.z, e.B.z, q), 0.13, '#ffd86a', 0.9 * o, 'fade'); if (q > 0.95) sparks(e.B.x, 1.1, e.B.z, 6, e.t - 0.16, 0.35, 5, '#ffd86a', e.n + 3, 9, 0.12);
+      }
+    } };
+  FX3.brahma_rod = FX3.brahma_field;
 
   /* ---- Khemet: the two powers that stay on. Read from the player: toggles, raPhase (raCharging / raFiring / raTargetPoint) and osirisActive. */
   const suns = {}, wards = new Map(), veils = {};
   function drawSun(side, dt) {   // Ra: a sun over the pyramid, one shaft of sunlight, a pool of light on the road. Nothing else.
-    const p = W.players[side], active = litPower(p, 'ra_burn') >= 0; let s = suns[side]; if (!active && !s) return;
+    const p = W.players[side], active = raLit(p) >= 0; let s = suns[side]; if (!active && !s) return;
     if (!s) s = suns[side] = { on: 0, fire: 0, x: null, z: 0 };
     s.on = cl(s.on + (active ? dt / 0.5 : -dt / 0.4)); if (!s.on) { delete suns[side]; return; }
-    const c = raCenter(side, p), ax = p.raAt ? { dx: 0, dy: 0, h: 2 } : (SANCTUARY_MODELS.khemet && SANCTUARY_MODELS.khemet.apex) || { dx: 0, dy: 0, h: 5.4 }, R = CFG.raProtection.aoeRadius * MAP.sx;
+    const cap = !p.raAt && caps[side], c = cap ? { x: cap.sx, y: cap.sy } : raCenter(side, p), ax = cap ? { dx: 0, dy: 0, h: cap.y + cap.r * 1.72 } : p.raAt ? { dx: 0, dy: 0, h: 2 } : (SANCTUARY_MODELS.khemet && SANCTUARY_MODELS.khemet.apex) || { dx: 0, dy: 0, h: 5.4 }, R = CFG.raProtection.aoeRadius * MAP.sx;
     const charge = active && raCharging(p) ? raChargeFrac(p) : 0, firing = active && raFiring(p), pt = active ? raTargetPoint(W, p) : null, manual = p.raManual && raManualUnlocked(p);
     s.fire = cl(s.fire + (firing && pt ? dt / 0.12 : -dt / 0.22));
     if (pt) { const x = wx(pt.x), z = wz(pt.y), k = s.x == null || !s.fire && !charge ? 1 : 1 - Math.exp(-dt * 14); s.x = mix(s.x == null ? x : s.x, x, k); s.z = mix(s.x == null ? z : s.z, z, k); } else if (!s.fire) s.x = null;
@@ -958,6 +1000,44 @@ const makePowers3D = (from) => {
     for (let i = 0; i < 9; i++) { const q = (T * 0.8 + rnd(i)) % 1, a = rnd(i + 20) * PI2, d = R * 0.75 * Math.sqrt(rnd(i + 40)), S = 0.085 * (1 - q) * k; put('oct', '#ffe08a', 1, 'glow', x + Math.cos(a) * d, 0.2 + q * 2, z + Math.sin(a) * d, S, S * 1.7, S); }   // golden dust rising in the light
     if (firing && pt) for (const u of W.units) if (u.side !== side && !u.dead && Math.hypot(u.x - pt.x, u.y - pt.y) <= CFG.raProtection.aoeRadius) { const o = bodyOf(u.id); if (o) tint(o, '#e08a1c', 0.42 + 0.08 * Math.sin(T * 9 + u.id)); }
   }
+  /* The capstone once it has left the pyramid (ranks II and III): over a tower, on its way, or high above the road (FX3.ra_zenith moves it). The pyramid is cut where it stood (cutTop). */
+  const caps = {}, CAP = { home: 4.78, r: 0.34, big: 0.95, cut: 4.805, high: 10.5, huge: 1.35 };
+  const roofOf = (o) => { if (!o) return 3; if (o.capTop == null) { const b = new THREE.Box3().setFromObject(o.group); if (!isFinite(b.max.y)) return 3; o.capTop = b.max.y; } return o.capTop; };
+  function cutTop(side, on) {
+    const o = sanc3[side]; if (!o || !!o.cut === on) return; o.cut = on;
+    o.group.traverse((m) => { if (!m.isMesh || !m.material) return; if (on) { m.capOwn = m.material; const own = (q) => { const c = q.clone(); c.onBeforeCompile = q.onBeforeCompile; c.customProgramCacheKey = q.customProgramCacheKey; c.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, -1, 0), CAP.cut)]; return c; }; m.material = Array.isArray(m.material) ? m.material.map(own) : own(m.material); } else if (m.capOwn) { for (const q of [].concat(m.material)) q.dispose(); m.material = m.capOwn; m.capOwn = null; } });
+    if (on) renderer.localClippingEnabled = true;
+  }
+  function drawCap(side, dt) {
+    const p = W.players[side], z = activePower(W, side, 'ra_zenith', p.seat), q = p.perch, out0 = !p.raAt && ((z && (z.phase !== 'back' || z.t < CFG.ra_zenith.back)) || (q && (q.fly || q.b))); let c = caps[side];
+    if (!out0) { if (c) { delete caps[side]; cutTop(side, false); } return; }
+    if (!c) { const h = raHome(p); c = caps[side] = { x: wx(h.x), z: wz(h.y), y: CAP.home, r: CAP.r, turn: 0, spin: 0 }; } cutTop(side, true);
+    let X, Y, Z, r;
+    if (z) { X = wx(z.x); Z = wz(z.y); const up = z.phase === 'rise' ? io(f(z.t, 0, z.up)) : z.phase === 'burn' ? 1 : 1 - io(f(z.t, 0, CFG.ra_zenith.back)); if (c.y0 == null) { c.y0 = c.y; c.r0 = c.r; }
+      if (z.phase === 'back') { const b = q && q.b ? W.buildings.find(e => e.id === q.b) : null, h = b || raHome(p), k = 1 - up; X = mix(X, wx(h.x), k); Z = mix(Z, wz(h.y), k); c.y0 = b ? roofOf(B3.get(b.id)) + 0.7 : CAP.home; c.r0 = b ? CAP.big : CAP.r; }
+      Y = mix(c.y0, CAP.high, up); r = mix(c.r0, CAP.huge, up); c.spin = mix(c.spin, z.phase === 'burn' ? 0.5 : 1.1, cl(dt * 2)); }
+    else { c.y0 = null; X = wx(q.x); Z = wz(q.y); const o = q.b ? B3.get(q.b) : null, top = q.b ? roofOf(o) + 0.7 : CAP.home, size = q.b ? CAP.big : CAP.r;
+      if (q.fly) { const d = Math.hypot(q.to.x - q.x, q.to.y - q.y), k = cl(1 - d / q.way); if (c.way !== q.way) { c.way = q.way; c.ya = c.y; c.ra = c.r; } Y = mix(c.ya, top, io(k)) + Math.sin(k * Math.PI) * 2.2; r = mix(c.ra, size, out(k)); c.spin = 1.6; }
+      else { c.way = null; Y = top + 0.12 * Math.sin(T * 1.3); r = size; c.spin = mix(c.spin, 0.25, cl(dt * 2)); } }
+    c.x = X; c.y = Y; c.z = Z; c.r = r; c.turn += c.spin * dt; c.sx = z ? z.x : q.x; c.sy = z ? z.y : q.y;
+    prop('capstone', X, Y, Z, r, r, r, 0, c.turn, 0); disc(X, Z, r * 1.1, '#1a120c', 0.28); lamp(X, Y + 1.5, Z + 2, '#ffd27a', 0.6, 8);
+  }
+  /* Rank III: sunlight gathers in the capstone, and falls straight under it, with all its strength. */
+  FX3.ra_zenith = { fade: 0.4,
+    phase(v) { if (v.phase === 'burn') v.lit = 0; },
+    draw(v, p, dt) {
+      const c = caps[p.side], g = v.gone; if (!c || g != null) return; const burn = p.phase === 'burn'; v.fire = cl((v.fire || 0) + (burn ? dt / 0.35 : -dt / 0.3)); const k = v.fire, R = p.r * MAP.sx, x = c.x, z = c.z, top = c.y + c.r * 1.72, wake = p.phase === 'rise' ? f(p.t, 0.4 * p.up, p.up) : p.phase === 'burn' ? 1 : k, w = k * (0.97 + 0.03 * Math.sin(T * 19));
+      for (let i = 0; i < 7; i++) { const a = i / 7 * PI2 + T * 0.12, d = 7 * (1 - 0.25 * k); shaft(x + Math.cos(a) * d, top + 9, z + Math.sin(a) * d * 0.6, x, top - 0.3, z, 0.55, '#ffe08a', (0.05 + 0.1 * k) * wake, 'add'); }   // the light of the sun, drawn in
+      const S = (0.55 + 0.6 * k) * out(wake); prop('ra_sun', x, top + 0.75, z, S, S, S, 0.2, T * 0.4, 0); for (let i = 1; i < 7; i++) facing('disc', x, top + 0.75, z, S * (1 + i * 0.3), '#ff9d1f', (0.1 + 0.05 * k) * wake, 'add'); lamp(x, top + 2, z + 2, '#ffc95a', 0.6 + 1.2 * k, 18);
+      if (p.phase === 'rise') { const X = wx(p.to.x), Z = wz(p.to.y); disc(X, Z, R, '#ffb52e', 0.16 * wake, 'add'); ring(X, Z, R, 0.1, '#ffdf85', 0.35 + 0.4 * wake); }   // where it will burn
+      if (!k) return;
+      shaft(x, c.y, z, x, 0.1, z, R * 0.95 * w, '#ffa51e', 0.13 * k, 'add'); shaft(x, c.y, z, x, 0.1, z, R * 0.6 * w, '#ffb838', 0.22 * k, 'add'); shaft(x, c.y, z, x, 0.1, z, R * 0.3 * w, '#fff0b8', 0.85 * k, 'fade');
+      disc(x, z, R, '#ffa826', 0.3 * k, 'add'); disc(x, z, R * 0.6, '#ffe08a', 0.35 * k, 'add', 0.12); ring(x, z, R, 0.14, '#ffe9a6', 0.9 * k); lamp(x, 2.4, z + 1, '#ffc04a', 2 * w, 16);
+      for (let i = 0; i < 26; i++) { const q = (T * 0.9 + rnd(i)) % 1, a = rnd(i + 20) * PI2, d = R * 0.9 * Math.sqrt(rnd(i + 40)), s = 0.12 * (1 - q) * k; put('oct', i % 3 ? '#ffe08a' : '#ff9a2e', 1, 'glow', x + Math.cos(a) * d, 0.2 + q * 3.4, z + Math.sin(a) * d, s, s * 1.8, s); }
+      v.trail = v.trail || []; const last = v.trail[v.trail.length - 1]; if (burn && (!last || Math.hypot(last.x - x, last.z - z) > R * 0.45)) { v.trail.push({ x: x, z: z, t: 0 }); if (v.trail.length > 14) v.trail.shift(); }
+      for (const e of v.trail) { e.t += dt; const q = 1 - f(e.t, 1, 5); if (q > 0) { disc(e.x, e.z, R * 0.8, '#2a1408', 0.34 * q); if (e.t < 2.4) flame(e.x + R * 0.3 * Math.cos(e.x * 9), e.z + R * 0.3 * Math.sin(e.z * 9), 0.9 * (1 - f(e.t, 0.6, 2.4)), 0.2, Math.round(e.x * 7), 0.05); } }   // scorched road behind it
+      if (burn) for (const u of W.units) if (u.side !== p.side && !u.dead && groundDist(u, p.x, p.y) <= p.r) { const o = bodyOf(u.id); if (o) tint(o, '#ff8a1c', 0.5 + 0.1 * Math.sin(T * 11 + u.id)); }
+    } };
   function drawWard(key, side, o, hp, big, dt, on) {   // one guarded building
     let w = wards.get(key); if (!w) { if (!on) return; wards.set(key, w = { on: 0, hit: 9, hp: hp, age: 9, r: 0, h: 0, n: wards.size }); }
     w.seen = true; if (!o) return; if (hp < w.hp - 0.01) w.hit = 0; w.hp = hp; w.hit += dt; w.age += dt; const g = o.group.position;
@@ -987,7 +1067,7 @@ const makePowers3D = (from) => {
   function syncKhemet(dt) {
     for (const w of wards.values()) w.seen = false;
     for (const side of ['left', 'right']) {
-      drawSun(side, dt); drawVeils(side, dt); const on = osirisActive(W, side); if (!on && !wards.size) continue;
+      drawCap(side, dt); drawSun(side, dt); drawVeils(side, dt); const on = osirisActive(W, side); if (!on && !wards.size) continue;
       drawWard('s' + side, side, sanc3[side], W.players[side].sanctuaire.hp, true, dt, on);
       for (const b of W.buildings) if (!b.dead && b.side === side && (b.type === 'recruit' || b.type === 'tower') && !Fog3D.hides(b)) drawWard(b.id, side, B3.get(b.id), b.hp, false, dt, on);
     }
@@ -1103,7 +1183,7 @@ const makePowers3D = (from) => {
     close(v) { for (const e of v.ev) if (e.a && e.a.o.group.parent) e.a.o.group.visible = false; if (v.shells) for (const m of [v.shells.near, v.shells.far, ...v.shells.echoes]) { scene.remove(m); m.material.dispose(); } v.shells = null; } };
 
   function close(v) { const F = FX3[v.kind]; if (F.drop) for (const e of v.ev) F.drop(v, e); if (F.close) F.close(v); }
-  function reset() { for (const v of views.values()) close(v); views.clear(); spectral.clear(); bursts.length = strikes.length = 0; delete suns.left; delete suns.right; delete veils.left; delete veils.right; wards.clear(); api.aim = null; }
+  function reset() { for (const v of views.values()) close(v); views.clear(); spectral.clear(); bursts.length = strikes.length = 0; delete suns.left; delete suns.right; for (const k of ['left', 'right']) { delete caps[k]; cutTop(k, false); } delete veils.left; delete veils.right; wards.clear(); api.aim = null; }
   function read(v, F) {   // phase changes and new events ; also run once after the removal, for a power that ends on an event
     const p = v.p; if (p.phase !== v.phase) { v.phase = p.phase; v.pt = 0; if (F.phase) F.phase(v); }
     const log = p.log; for (; v.seen < log.length; v.seen++) { const e = Object.assign({}, log[v.seen], { t: 0, n: v.seen }); if (F.event) F.event(v, e); v.ev.push(e); }
@@ -1125,10 +1205,10 @@ const makePowers3D = (from) => {
       const F = FX3[v.kind]; v.age += dt; v.pt += dt; for (const e of v.ev) e.t += dt;
       if (!v.here) v.gone = v.gone == null ? 0 : v.gone + dt;
       read(v, F); if (v.gone > F.fade) { close(v); views.delete(id); continue; }
-      F.draw(v, v.p, dt);
+      if (v.kind !== 'ra_zenith') F.draw(v, v.p, dt);   // drawn after its capstone, below
       while (v.ev.length && v.ev[0].t > 2.2) { const e = v.ev.shift(); if (F.drop) F.drop(v, e); }
     }
-    syncSpectral(world, dt); syncZeus(world, dt); syncKhemet(dt); if (api.aim) drawAim(api.aim);
+    syncSpectral(world, dt); syncZeus(world, dt); syncKhemet(dt); for (const v of views.values()) if (v.kind === 'ra_zenith') FX3.ra_zenith.draw(v, v.p, dt); if (api.aim) drawAim(api.aim);
     shapes.T = T; if (api.scenery) api.scenery(shapes, dt);
     if (typeof Harmony3D !== 'undefined') Harmony3D.scene(shapes, dt);
     if (typeof Knell3D !== 'undefined') Knell3D.scene(shapes, dt);

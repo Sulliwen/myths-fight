@@ -57,9 +57,11 @@ function aiDeck(faction, level, rng) {
   const pick = (list) => list.splice(Math.floor(rng() * list.length), 1)[0];
   const main = pick(pool.filter(aiFrontline)); pool.splice(pool.indexOf(main), 1);   // her main lineage holds the line
   D.lines.forEach((copies, i) => homes.push(...rankCards(i ? pick(pool) : main, copies)));
-  const powers = FACTIONS[faction].powers.map((d, i) => i).filter(i => AI_BUYS.includes(FACTIONS[faction].powers[i].behavior));
-  const gods = D.ranks ? wonderRanks(faction, 0).slice(0, D.ranks).map((i) => ({ kind: 'pouvoir', ref: i, n: 1 })) : [];   // her first wonder, as far as her level goes, then others
-  for (let i = 0; i < D.powers && powers.length && gods.length < divineRoom(faction); i++) gods.push({ kind: 'pouvoir', ref: pick(powers), n: 1 });
+  const P = FACTIONS[faction].powers, powers = P.map((d, i) => i).filter(i => powerRank(P[i]) === 1 && AI_BUYS.includes(P[i].behavior)), room = divineRoom(faction);
+  const first = wonderRanks(faction, 0).slice(0, D.ranks || 0), rivals = first.length > 1 ? powers.filter(i => i && wonderRanks(faction, i).length > 1) : [];   // Khemet has two wonders, and a deck holds a single rank III: a draw says which one rises
+  const star = rivals.length ? [0].concat(rivals)[Math.floor(rng() * (rivals.length + 1))] : 0, gods = (star ? first.slice(0, 1) : first).map((i) => ({ kind: 'pouvoir', ref: i, n: 1 })); if (star) powers.splice(powers.indexOf(star), 1);
+  let next = star;   // her first wonder, as far as her level goes, then others
+  for (let left = D.powers + (star ? first.length - 1 : 0); left > 0 && (next || powers.length) && gods.length < room;) for (const i of wonderRanks(faction, next || pick(powers)).slice(0, (next = 0, D.ranks))) if (left > 0 && gods.length < room && rankFits(faction, gods.map((g) => g.ref), i)) { left--; gods.push({ kind: 'pouvoir', ref: i, n: 1 }); }   // a wonder comes with its next ranks, each one a card
   const relics = Object.keys(ARTEFACTS).filter(id => canCarry(id, homes[0].ref)); for (let i = 0; i < (D.artefacts || 0) && relics.length; i++) gods.push({ kind: 'artefact', ref: pick(relics), n: 1 });
   const [copies, lv] = D.influence || [0]; for (const ref of influencesFor(faction)) for (let i = 0; i < copies; i++) {   // each takes the place of the most repeated rank 2 card: as many dwellings as before
     const most = homes.filter(l => l.rank === 2).reduce((a, b) => (b.n > a.n ? b : a)), same = gods.find(l => l.kind === 'influence' && l.ref === ref);
@@ -342,7 +344,14 @@ function aiPyre(world, p, lvl) {
 }
 /* Durga and Brahma: on her strongest creature in the fight ; for Durga, only with enough allies to melt into it, and several enemies within reach of all these weapons. */
 function aiChampion(world, p, lvl) {
-  const arms = powerIdx(p, 'durga'), boon = powerIdx(p, 'brahma'), canArm = aiReady(world, p, arms), canBless = aiReady(world, p, boon); if (!canArm && !canBless) return;
+  const arms = powerIdx(p, 'durga'), boon = powerIdx(p, 'brahma'), canArm = aiReady(world, p, arms), canBless = aiReady(world, p, boon);
+  const grace = ['brahma_rod', 'brahma_field'].map(k => powerIdx(p, k)).find(i => aiReady(world, p, i));
+  if (grace != null) {   // on the thickest crowd of creatures in the fight
+    const R = powerDef(p, grace).radius, all = alliesOf(world, p), held = all.filter(u => u.faceTgt), crowd = u => held.filter(o => groundDist(o, u.x, u.y) <= R).length;
+    let best = null, n = Math.max(3, lvl.castMin) - 1; for (const u of held) { const c = crowd(u); if (c > n) { n = c; best = u; } }
+    if (best) { aiCast(world, p, grace, lvl, best.x, best.y); return; }
+  }
+  if (!canArm && !canBless) return;
   const best = alliesOf(world, p).filter(u => u.faceTgt).sort(byWorth)[0]; if (!best || (best.rankNum || 1) < 3) return;
   if (canBless && best.hp < best.maxHp * 0.6) { aiCast(world, p, boon, lvl, best.x, best.y); return; }
   if (canArm && mergersFor(world, p, best, arms).length >= Math.min(lvl.castMin, atLevel(CFG.durga.allies, divinePowerLvl(p, arms))) && visibleFoes(world, p).filter(u => groundDist(u, best.x, best.y) <= 70).length >= 3) aiCast(world, p, arms, lvl, best.x, best.y);
@@ -356,13 +365,14 @@ const AI_KHEMET_SPARE = 0.7;   // share of her reserve from which she holds one 
 const AI_KHEMET_TIRED = { low: 0.15, worn: 20, rest: 5 };
 function aiKhemet(world, p, lvl) {
   if (world.trial) return;   // a god lights his own power (js/trials.js)
-  const home = raCenter(p.side), foes = visibleFoes(world, p), max = faveurMax(p), near = foes.some(u => SimMath.hypot(u.x - home.x, u.y - home.y) <= raRange(p));
+  if (aiZenith(world, p, lvl)) return;
+  const sun = raIdx(p), home = raCenter(p.side, p), foes = visibleFoes(world, p), max = faveurMax(p); aiPerch(world, p, foes); const near = foes.some(u => SimMath.hypot(u.x - home.x, u.y - home.y) <= raRange(p));
   const osi = powerIdx(p, 'osiris_ward'), fighting = world.units.filter(u => !u.dead && u.side === p.side && u.faceTgt).length;
-  if (near && !p.toggles[0] && p.faveur >= max * 0.4) toggleDivine(world, p, 0);
+  if (near && powerUnlocked(p, sun) && !p.toggles[sun] && p.faveur >= max * 0.4) toggleDivine(world, p, sun);
   const spare = p.faveur >= max * AI_KHEMET_SPARE, ra = near && !spare;   // Ra needs all of it
-  const pes = powerIdx(p, 'pesee'), crue = powerIdx(p, 'crue'), sek = powerIdx(p, 'sekhmet');
-  const S = activePower(world, p.side, 'pesee', p.seat), idle = !!S && scalesIdle(world, p);   // idle: laid and waiting, at no cost
-  if (p.toggles[pes] && (idle ? S.empty > AI_KHEMET_EMPTY && foes.length >= lvl.castMin : ra)) toggleDivine(world, p, pes);
+  const pes = scalesIdx(p), wide = pes >= 0 && !powerDef(p, pes).targeted, crue = powerIdx(p, 'crue'), sek = powerIdx(p, 'sekhmet');
+  const S = scalesOf(world, p), idle = !!S && scalesIdle(world, p);   // idle: laid and waiting, at no cost
+  if (p.toggles[pes] && (idle ? !wide && S.empty > AI_KHEMET_EMPTY && foes.length >= lvl.castMin : ra)) toggleDivine(world, p, pes);
   const hurt = world.units.filter(u => !u.dead && u.side === p.side && u.hp < u.maxHp * 0.7).length;
   const T = AI_KHEMET_TIRED, tired = i => p.faveur < max * T.low || wornOf(p, i) > T.worn, rested = i => powerUnlocked(p, i) && !p.toggles[i] && wornOf(p, i) <= T.rest;
   if (p.toggles[crue] && (ra || !hurt || tired(crue))) toggleDivine(world, p, crue);
@@ -371,7 +381,8 @@ function aiKhemet(world, p, lvl) {
   const lit = [pes, crue, sek, osi].filter(i => p.toggles[i] && !(i === pes && idle)).length;
   if (p.ai.castT > 0 || p.faveur < max * 0.6 || ((near || lit) && !spare) || lit > 1) return;
   p.ai.castT = lvl.castWait;
-  if (powerUnlocked(p, pes) && !p.toggles[pes] && p.powerCd[pes] <= 0) {
+  if (wide && powerUnlocked(p, pes) && !p.toggles[pes] && p.powerCd[pes] <= 0) { if (foes.filter(u => u.faceTgt).length >= lvl.castMin) { toggleDivine(world, p, pes); return; } }   // ranks II and III: the whole road, lit for good
+  else if (powerUnlocked(p, pes) && !p.toggles[pes] && p.powerCd[pes] <= 0) {
     const R = powerDef(p, pes).radius, crowd = u => foes.filter(o => groundDist(o, u.x, LANE_Y) <= R).length;
     let best = null, n = 0; for (const u of foes) { const c = crowd(u); if (c > n) { n = c; best = u; } }
     if (n >= lvl.castMin) { toggleDivine(world, p, pes, best.x, LANE_Y); return; }
@@ -380,6 +391,29 @@ function aiKhemet(world, p, lvl) {
   if (rested(osi) && osirisAlliesAt(divinePowerLvl(p, osi)) && fighting >= lvl.castMin) { toggleDivine(world, p, osi); return; }   // from its second level the shield also covers her creatures
   if (powerUnlocked(p, sek) && !p.toggles[sek] && !p.fury && fighting >= lvl.castMin) { toggleDivine(world, p, sek); return; }
   if (rested(crue) && hurt >= 2) toggleDivine(world, p, crue);   // nothing better to do with this Favour
+}
+
+/* Rank II of Ra: the capstone goes where its beam finds the most enemies, one of her towers or the pyramid. It stays while it has someone to burn. */
+function aiPerch(world, p, foes) {
+  if (!powerUnlocked(p, powerIdx(p, 'ra_perch')) || (p.perch && p.perch.fly)) return;
+  const R = raRange(p), seen = c => foes.filter(u => SimMath.hypot(u.x - c.x, u.y - c.y) <= R).length; if (seen(raCenter(p.side, p))) return;
+  let best = null, n = 0; for (const b of [null].concat(world.buildings.filter(e => !e.dead && e.type === 'tower' && owns(p, e)))) { const c = seen(b || raHome(p)); if (c > n) { n = c; best = b; } }
+  if (n) movePerch(world, p, best);
+}
+/* Rank III: with a full reserve only, on a crowd it can reach before the Favour is gone ; then it follows the nearest enemies, and comes back when nobody is left. True while it holds all of her Favour. */
+const AI_ZENITH = { from: 0.9, first: 420, far: 260, think: 1 };
+function aiZenith(world, p, lvl) {
+  const i = powerIdx(p, 'ra_zenith'), o = activePower(world, p.side, 'ra_zenith', p.seat); if (i < 0 || (!o && !powerUnlocked(p, i))) return false;
+  const foes = visibleFoes(world, p), R = powerDef(p, i).radius, crowd = u => foes.filter(e => groundDist(e, u.x, u.y) <= R).length;
+  if (o) {
+    if (o.phase !== 'burn' || world.t < (p.ai.sunT || 0)) return true; p.ai.sunT = world.t + AI_ZENITH.think;
+    const near = nearestTo(foes, o.x, o.y, AI_ZENITH.far); if (near) moveSun(world, p, near.x, near.y); else lowerSun(world, p);
+    return true;
+  }
+  if (!aiReady(world, p, i) || p.faveur < faveurMax(p) * AI_ZENITH.from) return false;
+  const from = p.perch || raHome(p); let best = null, n = lvl.castMin - 1;
+  for (const u of foes) if (groundDist(u, from.x, from.y) <= AI_ZENITH.first) { const c = crowd(u); if (c > n) { n = c; best = u; } }
+  return !!best && aiCast(world, p, i, lvl, best.x, best.y);
 }
 
 /* What the AI does with the first powers of each faction, by behavior of the very first one. */

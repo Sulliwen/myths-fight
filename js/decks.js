@@ -417,8 +417,9 @@ const MFDecks = (function () {
   /* --- The divine pile (docs/18): the powers of the deck, apart from its 40 cards. One copy each, divineRoom at most, and no rank of a wonder without the one before. --- */
   const divineCards = (faction) => cardsOf(faction).filter((c) => c.kind === 'pouvoir');
   const rankBefore = (faction, c) => { const l = wonderRanks(faction, wonderOf(faction, c.ref)), i = l.indexOf(c.ref); return i > 0 ? 'pouvoir.' + l[i - 1] : ''; };
+  const rankRoom = (d, c) => rankFits(d.faction, divineCards(d.faction).filter((k) => copies(d, k.key)).map((k) => k.ref), c.ref);   // two rank II cards and a single rank III (js/cards.js, divineMost)
   const divineSize = (d) => divineCards(d.faction).filter((c) => d.n[c.key]).length;
-  function tidyDivine(d) { let left = divineRoom(d.faction); for (const c of divineCards(d.faction)) if (d.n[c.key]) { const b = rankBefore(d.faction, c); if (!left || (b && !d.n[b])) delete d.n[c.key]; else left--; } }
+  function tidyDivine(d) { let left = divineRoom(d.faction); const kept = []; for (const c of divineCards(d.faction)) if (d.n[c.key]) { const b = rankBefore(d.faction, c); if (!left || (b && !d.n[b]) || !rankFits(d.faction, kept, c.ref)) delete d.n[c.key]; else { left--; kept.push(c.ref); } } }
   // Whatever the browser gives back, a deck only holds cards of its pantheon, within the limits. Cards not owned stay: see `lacking`.
   function clean(d) {
     if (!d || !CARD_DECKS[d.faction]) return null;
@@ -496,14 +497,14 @@ const MFDecks = (function () {
   function slip(d, key) {
     const c = cardsOf(d.faction).find((k) => k.key === key); if (!c || copies(d, key) >= Math.min(c.max, free(d, key))) return null;
     let out = '';
-    if (c.kind === 'pouvoir') { const b = rankBefore(d.faction, c); if (divineSize(d) >= divineRoom(d.faction) || (b && !copies(d, b))) return null; }
+    if (c.kind === 'pouvoir') { const b = rankBefore(d.faction, c); if (divineSize(d) >= divineRoom(d.faction) || (b && !copies(d, b)) || !rankRoom(d, c)) return null; }
     else if (c.kind === 'influence' ? swaySize(d) >= R.influences : relicSize(d) >= R.artefacts) return null;
     else if (count(d)[c.pile] >= R.pile) { out = spare(d, c.pile); if (!out) return null; d.n[out]--; }
     d.n[key] = copies(d, key) + 1; return { out: out };
   }
   /* Powers, artefacts, boons and banes the player has, which would serve in this deck, and which are not in it. An artefact needs a lineage of the deck to carry it. */
   const waiting = (d) => cardsOf(d.faction).filter((c) => !hasRank(c) && !copies(d, c.key) && free(d, c.key) > 0
-    && (c.kind === 'pouvoir' ? divineSize(d) < divineRoom(d.faction) : c.kind === 'influence' ? swaySize(d) < R.influences && (count(d).terre < R.pile || !!spare(d, 'terre')) : relicSize(d) < R.artefacts && (count(d).ciel < R.pile || spare(d, 'ciel')) && FACTIONS[d.faction].lineages.some((L) => copies(d, L.creatureId + '.1') && canCarry(c.ref, L.creatureId)))).map((c) => c.key);
+    && (c.kind === 'pouvoir' ? divineSize(d) < divineRoom(d.faction) && rankRoom(d, c) : c.kind === 'influence' ? swaySize(d) < R.influences && (count(d).terre < R.pile || !!spare(d, 'terre')) : relicSize(d) < R.artefacts && (count(d).ciel < R.pile || spare(d, 'ciel')) && FACTIONS[d.faction].lineages.some((L) => copies(d, L.creatureId + '.1') && canCarry(c.ref, L.creatureId)))).map((c) => c.key);
 
   /* The deck chosen for a pantheon: its starter when it has none yet, only lent if this pantheon is closed. */
   function chosen(sky) { if (!s.at[sky]) { if (!MFCollection.open(sky)) return starter(sky); s.at[sky] = starter(sky); s.decks.push(s.at[sky]); } return s.at[sky]; }
@@ -624,7 +625,7 @@ const MFDecks = (function () {
     /* Why one more copy is refused, or ''. A pile may go over 20 while the player swaps cards: `ready` decides. */
     refusal: function (key) {
       const d = cur(), c = cardsOf(d.faction).find((k) => k.key === key);
-      if (c && c.kind === 'pouvoir') { const b = rankBefore(d.faction, c); if (!copies(d, key) && b && !copies(d, b)) return 'before'; if (!copies(d, key) && divineSize(d) >= divineRoom(d.faction)) return 'powers'; }
+      if (c && c.kind === 'pouvoir') { const b = rankBefore(d.faction, c); if (!copies(d, key) && b && !copies(d, b)) return 'before'; if (!copies(d, key) && divineSize(d) >= divineRoom(d.faction)) return 'powers'; if (!copies(d, key) && !rankRoom(d, c)) return 'ranks'; }
       if (c && c.kind === 'artefact' && copies(d, key) < Math.min(c.max, free(d, key)) && relicSize(d) >= R.artefacts) return 'relics';
       if (c && c.kind === 'influence' && copies(d, key) < Math.min(c.max, free(d, key)) && swaySize(d) >= R.influences) return 'sways';
       return !c || copies(d, key) >= c.max ? 'max' : c.rank === 7 && divineIn(d) >= R.divine ? 'divine' : copies(d, key) >= MFCollection.owned(key, d.faction) ? 'owned' : copies(d, key) >= free(d, key) ? 'set' : '';

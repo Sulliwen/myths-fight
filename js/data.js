@@ -326,7 +326,9 @@ const CFG = {
     burnRefund: 0.1,                              // carte rendue au destin : part de son prix en or rendue « à équilibrer »
     // Pioche divine : une carte de pouvoir au choix, face visible, à chacune de ces secondes de partie ; posée sur l'un des `slots` emplacements, sans or.
     // Autant de pioches que d'emplacements. Un peuple peut en avoir plus : `altar` dans FACTIONS (Svarga).
-    divine: { at: [60, 240, 420, 600, 780, 960], slots: 5 },
+    // Rangs d'un pouvoir (décision du concepteur, 2027-01-02) : ranks = seconde de partie avant laquelle une carte de rang I, II, III n'apparaît pas ;
+    // most = cartes de rang II et de rang III qu'un deck peut contenir ; un peuple qui a un emplacement de plus en a une de plus à chaque rang.
+    divine: { at: [60, 240, 420, 600, 780, 960], slots: 5, ranks: [0, 360, 780], most: [2, 1] },
     powerLevel: 0.2,                              // par niveau de la carte d'un pouvoir au-dessus du premier : part de Faveur et de recharge en moins
     artefactCost: 200,                            // or pour poser un artefact sur une demeure
     // Bienfaits et Fléaux (INFLUENCES) : prix en or ; ward = secondes pendant lesquelles un bâtiment qui sort d'un Fléau ne peut pas en recevoir un autre ;
@@ -404,7 +406,11 @@ const CFG = {
   agni: { left: 6, grow: 3, max: 40, tick: 0.25, life: 45 },
   // Weighing of the heart: seconds of weighing, seconds before the bite, first rank that is only bitten, share of life it loses, seconds a survivor is shaken in her jaws (no move, no attack), least time between two hearts drawn.
   // The scales are a trap: laid and waiting, they cost nothing ; their cost per second only runs while an enemy stands in the zone, and each prey of Ammit costs `sortie` Favour more.
-  pesee: { sortie: 15, every: [8, 6.5, 5], rise: 0.58, rankBite: 7, bite: 0.5, shake: 1.45, beat: 0.15 },
+  // stand: where the great scales of ranks II and III stand, before the pyramid. Sorties, bite and shake are the same at the three ranks.
+  pesee: { sortie: 15, every: [8, 6.5, 5], rise: 0.58, rankBite: 7, bite: 0.5, shake: 1.45, beat: 0.15, stand: 95 },
+  // Rank II, lives: an enemy is devoured once it has inflicted so many times its own life since the power was lit ; rest: least seconds between two preys. Rank III, every: seconds between two preys of the guilty lineage. « à équilibrer »
+  pesee_each: { lives: [2, 1.75, 1.5], rest: 2.4 },
+  pesee_line: { every: [14, 12, 10] },
   // A creature striking the Sanctuary turns against an enemy creature that hits it: seconds it remembers the blow.
   riposte: 3,
   // Flood of the Nile: speed forward and back, furthest reach, distance of the source, health per second (water, black earth), seconds of black earth, seconds between two heals, speed kept by enemies.
@@ -421,6 +427,9 @@ const CFG = {
   durga: { last: [6, 7, 8], allies: [3, 4, 5], pick: 45, join: 0.45, haste: 0.03, share: 0.2, reach: 22, spare: 0.25 },
   // Boon of Brahma: seconds, reach of the click, possible flaws (attack types), least time between two blows shown as refused.
   brahma: { last: [10, 11, 12], pick: 45, flaws: ['tranchant', 'perce', 'contondant', 'magie', 'siege'], beat: 0.15 },
+  // Ranks II and III of this wonder: every creature of a zone. last: seconds ; back: share of each blow given back to the one who strikes, per level. « à équilibrer »
+  brahma_field: { last: [10, 11, 12] },
+  brahma_rod: { last: 12, back: [1, 1.25, 1.5] },
   // Gleipnir: seconds bound, creatures bound, share of a wound passed on, pull and hold in seconds, spread once pulled, share of the way for giants.
   gleipnir: { bound: 6, max: [6, 8, 10], share: [1 / 3, 0.4, 0.5], pull: 0.5, hold: 2, spread: 7, giant: 0.5 },
   // --- Pouvoirs à BASCULE de Khemet (auras à drain de Faveur continu, voir docs/04). « à équilibrer » ---
@@ -448,6 +457,11 @@ const CFG = {
   // simule l'inertie d'orientation du pyramidion. Taux de rattrapage (1/s) interpolé du déblocage (aimRateBase,
   // lourd) au niveau juste avant l'ultime (aimRateTop, quasi instantané), puis INSTANTANÉ au niveau ultime (maxLvl).
   raProtection: { drainBase: 20, drainPerLvl: 2, chargeDur: 0.5, dmgTick: 0.1, aoeRadius: 34, baseRange: 210, rangePerLvl: 56, manualReqLvl: 2, aimRateBase: 3.5, aimRateTop: 18 },
+  // Ranks II and III of the wonder of Ra. perch: the capstone flies to one of the player's towers (speed: sim units per second) ; its beam is that of raProtection.
+  // zenith: rise: seconds to climb above the road ; last: seconds of fire per level ; speed: how slowly it follows the player ; drain: Favour per second while it burns (more than any reserve but the greatest can pay) ;
+  //   stone: share of its damage on buildings and on the Sanctuary ; tick, beat: seconds between two burns of the creatures, of the stones ; back: seconds to leave the sky ; wide: how far from the middle of the road it may go. « à équilibrer »
+  ra_perch: { speed: 110 },
+  ra_zenith: { rise: 4, last: [16, 22, 28], speed: 38, drain: 30, stone: 0.5, tick: 0.1, beat: 0.5, back: 1.5, wide: 60 },
   // Bouclier d'Osiris : résistance globale des bâtiments + Sanctuaire (tous types d'attaque). drain 12/s → ~40 s d'autonomie.
   // resist : part retirée aux dégâts des bâtiments et du Sanctuaire au niveau 1, + resistStep par niveau. allies : part retirée aux créatures alliées, par niveau.
   // fire : feu de Rê autour des alliés à partir du niveau `lvl` ; un ennemi au contact de plusieurs alliés ne brûle qu'une fois.
@@ -1312,6 +1326,12 @@ const FACTIONS = {
       { id: 'pesee', nom: 'Pesée du cœur', cost: 0, cooldown: 20, radius: 70, unlock: 900, mode: 'toggle', targeted: true, behavior: 'pesee', drain: 14, desc: "Un piège. Dès qu'un ennemi entre dans la zone, la balance pèse les dégâts de chacun. Puis Ammit dévore le plus meurtrier, et la pesée recommence. Un rang 7 survit : elle le secoue sans qu'il puisse attaquer, et il perd la moitié de sa vie. Éteinte, la balance doit se recharger avant d'être reposée." },
       { id: 'crue', nom: 'Crue du Nil', cost: 0, cooldown: 0, radius: 0, unlock: 900, mode: 'toggle', behavior: 'crue', drain: 12, rise: 0.2, desc: "L'eau sort de la Pyramide et avance tant que la Faveur est payée. Elle soigne vos créatures et ralentit les ennemis. Éteinte, elle laisse une terre noire qui soigne encore un peu pendant 15 s." },
       { id: 'sekhmet', nom: 'Fureur de Sekhmet', cost: 0, cooldown: 0, radius: 0, unlock: 900, mode: 'toggle', behavior: 'sekhmet', drain: 8, desc: "Vos créatures frappent plus fort et se soignent en tuant. Mais la fureur monte, et son coût avec elle. Éteignez-la à temps : si votre Faveur tombe à zéro, Sekhmet se retourne contre les vôtres." },
+      // Wonder of Ra: ranks II and III, at the end of the list (decks name a power by its place). Same beam, range and drain as rank I for the second ; the third is cast, and lasts only a while.
+      { id: 're2', nom: 'Pyramidion de Rê', cost: 0, cooldown: 0, radius: 0, dmg: 24, unlock: 700, wonder: 0, rank: 2, needs: 3, mode: 'toggle', behavior: 'ra_perch', drain: CFG.raProtection.drainBase, rise: 0.2, up: { dmgStep: 1 }, desc: "Le pyramidion quitte la pyramide : envoyez-le au-dessus d'une de vos tours. Son rayon part de là. Si la tour tombe, il rentre." },
+      { id: 're3', nom: 'Zénith de Rê', cost: 40, cooldown: 75, radius: 40, dmg: 90, unlock: 900, wonder: 0, rank: 3, needs: 3, behavior: 'ra_zenith', baseCap: { sanctuary: 0.12, building: 0.35 }, desc: "Le pyramidion s'élève jusqu'à surplomber la route, puis son rayon tombe droit sous lui. Cliquez pour le diriger : il se déplace lentement. Il dévore la Faveur, et s'éteint avec elle." },
+      // Wonder of the scales: ranks II and III, on the whole road.
+      { id: 'pesee2', nom: 'Balance de Maât', cost: 0, cooldown: 20, radius: 0, unlock: 900, wonder: 2, rank: 2, needs: 3, mode: 'toggle', behavior: 'pesee_each', drain: 14, desc: "Sur toute la route, une balance se dresse au-dessus de chaque ennemi qui blesse les vôtres, et penche à chaque coup. Quand elle a fini de pencher, Ammit le dévore. L'adversaire la voit aussi." },
+      { id: 'pesee3', nom: "Faim d'Ammit", cost: 0, cooldown: 20, radius: 0, unlock: 900, wonder: 2, rank: 3, needs: 3, mode: 'toggle', behavior: 'pesee_line', drain: 14, desc: "Ammit vise la lignée ennemie qui a fait le plus de dégâts depuis le début de la partie. À intervalle régulier, elle en dévore la créature la plus meurtrière, où qu'elle soit sur la route. L'adversaire voit quelle lignée est visée." },
     ],
     // Tour : le SPHINX (remplace l'Obélisque). 3 stades à corps de lion, fidèles à Karnak.
     // `stages` = nom et fiche par PALIER de rang (1-2, 3-6, 7), cf. towerIdentity ; les stats suivent CFG.tower comme toute tour.
@@ -1423,8 +1443,11 @@ const FACTIONS = {
       { id: 'agni', nom: "Brasier d'Agni", cost: 90, cooldown: 35, radius: 22, dmg: 12, unlock: 700, behavior: 'agni', up: { dmgStep: 0.35 }, desc: "Un autel brûle les ennemis sur la route. Chaque créature qui y meurt, des deux camps, l'élargit et le ranime. Après 6 s sans offrande, il s'éteint." },
       { id: 'tandava', nom: 'Tāndava de Shiva', cost: 110, cooldown: 55, radius: 80, dmg: 15, unlock: 900, behavior: 'tandava', up: { dmgStep: 0.25 }, desc: "Un cercle de flammes s'ouvre au son du tambour. Cliquez quand le cercle clair touche les flammes : à chaque battement réussi, quatre au plus, le feu s'élargit et frappe. Une erreur arrête la danse." },
       { id: 'vishnou', nom: 'Trois Pas de Vishnou', cost: 120, cooldown: 60, radius: 40, unlock: 900, behavior: 'vishnou', desc: "Placez trois pas, chacun plus grand et plus loin : les ennemis en sont repoussés. Cliquez ensuite sur une empreinte : chaque demeure y envoie aussitôt sa vague, et les suivantes y arrivent." },
-      { id: 'durga', nom: 'Armes de Durga', cost: 110, cooldown: 70, radius: 60, unlock: 900, behavior: 'durga', desc: "Désignez une de vos créatures. Les alliées proches, de son rang ou en dessous, se fondent en elle et lui donnent leur vie et leur force. Elle frappe plus vite, plusieurs ennemis à la fois, avec tous les types d'attaque." },
-      { id: 'brahma', nom: 'Vœu de Brahma', cost: 100, cooldown: 55, radius: 12, unlock: 1100, behavior: 'brahma', desc: "Une de vos créatures devient invulnérable, sauf à un seul type d'attaque, tiré au hasard et affiché au-dessus d'elle. L'adversaire le voit aussi. Les pouvoirs divins ne la blessent jamais." }],
+      { id: 'durga', nom: 'Armes de Durga', cost: 110, cooldown: 70, radius: 60, unlock: 900, behavior: 'durga', desc: "Désignez une de vos créatures. Les alliées proches, de son rang ou en dessous, se fondent en elle et lui donnent leur vie et leur force. Elle frappe plus vite, plusieurs ennemis à la fois, avec tous les types d'attaque. Si l'une d'elles tire, elle tire aussi. Ses coups portent les effets de toutes." },
+      { id: 'brahma', nom: 'Vœu de Brahma', cost: 100, cooldown: 55, radius: 12, unlock: 1100, behavior: 'brahma', desc: "Une de vos créatures devient invulnérable, sauf à un seul type d'attaque, tiré au hasard et affiché au-dessus d'elle. L'adversaire le voit aussi. Les pouvoirs divins ne la blessent jamais." },
+      // Wonder of Brahma: ranks II and III, at the end of the list (decks name a power by its place).
+      { id: 'brahma2', nom: 'Grâce de Brahma', cost: 130, cooldown: 70, radius: 45, unlock: 1100, wonder: 5, rank: 2, needs: 3, behavior: 'brahma_field', desc: "Toutes vos créatures de la zone deviennent invulnérables, sauf à un seul type d'attaque, le même pour toutes, tiré au hasard et affiché au-dessus d'elles." },
+      { id: 'brahma3', nom: 'Bâton de Brahma', cost: 160, cooldown: 90, radius: 45, unlock: 1100, wonder: 5, rank: 3, needs: 3, behavior: 'brahma_rod', desc: "Toutes vos créatures de la zone deviennent invulnérables, sauf à un seul type d'attaque, et chaque coup reçu revient à celui qui l'a donné." }],
     tower: { nom: 'Vajra-stupa', lore: "Stûpa surmonté du vajra (foudre) d'Indra, qui frappe les intrus.", shot: { kind: 'bolt', c: '#35c8ff' } },
     lineages: [
       { id: 'naga', role: 'ranged', base: { hp: 30 }, b: 'Patala', lignee: "Nagas", rankBase: { mortel: { projReleaseFrac: 0.619 }, mythique: { projReleaseFrac: 0.472, projKind: 'venom', projColor: '#a6e04a' }, mythologique: { projReleaseFrac: 0.5, projKind: 'venom', projColor: '#6fbf3a' }, legendaire: { projReleaseFrac: 0.5, projKind: 'breath', projColor: '#3a3440' } },
@@ -2496,12 +2519,18 @@ const POWER_ICONS = {
   ra_burn:     { icon: 'sun',    label: 'Protection de Rê' },
   osiris_ward: { icon: 'shield', label: "Bouclier d'Osiris" },
   pesee:       { icon: 'shield', label: 'Pesée du cœur' },
+  pesee_each:  { icon: 'shield', label: 'Balance de Maât' },
+  pesee_line:  { icon: 'shield', label: "Faim d'Ammit" },
   crue:        { icon: 'sun',    label: 'Crue du Nil' },
   discorde:    { icon: 'sun',    label: 'Pomme de discorde' },
   sekhmet:     { icon: 'sun',    label: 'Fureur de Sekhmet' },
   vishnou:     { icon: 'sun',    label: 'Trois Pas de Vishnou' },
   durga:       { icon: 'shield', label: 'Armes de Durga' },
   brahma:      { icon: 'shield', label: 'Vœu de Brahma' },
+  brahma_field: { icon: 'shield', label: 'Grâce de Brahma' },
+  brahma_rod:  { icon: 'shield', label: 'Bâton de Brahma' },
+  ra_perch:    { icon: 'sun',    label: 'Pyramidion de Rê' },
+  ra_zenith:   { icon: 'sun',    label: 'Zénith de Rê' },
 };
 /* Identifiant d'icône d'un pouvoir (data-driven, jamais en dur dans le rendu). */
 function powerIcon(power) {
@@ -3312,6 +3341,7 @@ const TOWER_SFX = {
 const TOGGLE_SFX = {
   osiris_ward: { on: 'osiris_ward', off: 'osiris_off' },
   ra_burn:     { on: 'ra_on',       off: 'ra_off' },
+  ra_perch:    { on: 'ra_on',       off: 'ra_off' },
   ra_aim:      { on: 'ra_aim',      off: 'ra_aim' },   // visée manuelle / automatique du rayon de Rê
 };
 
@@ -3329,6 +3359,8 @@ const POWER_SFX = {
   tandava:  { start: 'ta_feu', log: { tick: { bank: 'ta_tambour' }, beat: { bank: 'ta_tambour', last: 'ta_final' } } },
   agni:     { start: 'ag_allume', loop: { burn: 'ag_feu' }, log: { feed: { bank: 'ag_offrande' } } },
   pesee:    { start: 'pe_balance', phase: { rise: 'pe_ammit' }, log: { hit: { bank: 'pe_coeur' }, devour: { bank: 'pe_machoire' } } },
+  pesee_each: { start: 'pe_balance', phase: { rise: 'pe_ammit' }, log: { devour: { bank: 'pe_machoire' } } },
+  pesee_line: { start: 'pe_balance', phase: { rise: 'pe_ammit' }, log: { devour: { bank: 'pe_machoire' } } },
   crue:     { loop: { rise: 'cr_monte' }, phase: { ebb: 'cr_retrait' } },
   // The five powers of 2026-12-24: borrowed banks, until they get sounds of their own (docs/07).
   discorde: { start: 'mj_vol', log: { grab: { bank: 'gl_echo' } } },
@@ -3336,6 +3368,9 @@ const POWER_SFX = {
   vishnou:  { log: { step: { bank: 'mur' }, arrive: { bank: 'el_ame', once: true } } },
   durga:    { start: 'egide' },
   brahma:   { start: 'el_ame', log: { refuse: { bank: 'gl_echo' } } },
+  brahma_field: { start: 'el_ame', log: { refuse: { bank: 'gl_echo' } } },
+  brahma_rod: { start: 'el_ame', log: { refuse: { bank: 'gl_echo' }, back: { bank: 'vj_coup' } } },
+  ra_zenith: { start: 'ra_on', phase: { back: 'ra_off' } },   // its beam is held by Sound.raBeam, like that of the two ranks below
   harmonie: { bySky: true, hush: 2.6, start: 'har_tinte', phase: { run: 'har_sphere' } },   // harmony of the spheres (docs/01): the fragment trembles, then its sphere
 };
 /* Other powers and creature abilities with their own bank, played by the simulation when the effect lands (Sound.power). */

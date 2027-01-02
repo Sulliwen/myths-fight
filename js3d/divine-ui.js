@@ -22,7 +22,7 @@ const DivineUI = (function () {
     if (!b.draw) return;
     const n = divineDraws(p), wait = divineWait(p), at = divineTimes(p.faction), c = p.cards.divine, next = at.findIndex((t) => c.t < t), left = p.cards.piles.divin.length;
     T.put(b.draw, '.is-ready', n > 0); T.put(b.draw, '.is-spent', !left); T.put(b.draw, 'aria-expanded', String(open));
-    Cards3D.paintDivine(b.pile, n > 0 || wait === null ? 1 : 1 - wait / (at[next] - (at[next - 1] || 0)), left);   // its rim turns gold all around, like the two piles of the left
+    Cards3D.paintDivine(b.pile, n > 0 || wait === null ? 1 : next < 0 ? 0 : Math.max(0, 1 - wait / (at[next] - (at[next - 1] || 0))), left);   // its rim turns gold all around, like the two piles of the left
     T.put(b.drawn, 'text', n > 1 ? '×' + n : ''); T.put(b.wait, 'text', n > 0 || wait === null ? '' : clock(wait));
     [...b.draw.lastElementChild.children].forEach((el, i) => { T.put(el, '.is-done', i < c.drawn); T.put(el, '.is-open', i >= c.drawn && i < c.drawn + n); });
     const say = !left ? tr('Tous vos pouvoirs sont posés') : n > 0 ? tr('Choisir un pouvoir') : T.fill(tr('Prochaine pioche dans {0}'), clock(wait));
@@ -32,10 +32,10 @@ const DivineUI = (function () {
 
   /* --- The cards it offers --- */
   const fan = {
-    key: () => { const p = player(); if (!open || !on(p)) return ''; return p.cards.piles.divin.map((k) => k.uid).join() + '|' + (divineDraws(p) > 0); },
+    key: () => { const p = player(); if (!open || !on(p)) return ''; return divineCards(p).map((k) => k.uid).join() + '|' + (divineDraws(p) > 0); },
     html: () => {
-      const p = player(), list = p.cards.piles.divin.slice().sort((a, b) => a.ref - b.ref);
-      return `<p><b>${T.esc(tr('Pioche divine'))}</b><span data-b="note"></span></p><button type="button" class="mfh-icon" data-act="divine" aria-label="${T.esc(tr('Fermer'))}" data-tip="${T.esc(tr('Fermer'))}">${T.close}</button><div class="mfh-offer" style="--n:${list.length}">`
+      const p = player(), list = divineCards(p).slice().sort((a, b) => a.ref - b.ref);
+      return `<p><b>${T.esc(tr('Pioche divine'))}</b><span data-b="note"></span><small data-b="later"></small></p><button type="button" class="mfh-icon" data-act="divine" aria-label="${T.esc(tr('Fermer'))}" data-tip="${T.esc(tr('Fermer'))}">${T.close}</button><div class="mfh-offer" style="--n:${list.length}">`
         + list.map((k) => { const pw = powerDef(p, k.ref), of = wonderRanks(p.faction, wonderOf(p.faction, k.ref)).length; return CardFace.html({ act: 'take', id: k.uid, css: CardFace.KINDS.pouvoir.css, art: powerArt(pw), name: pw.nom, rank: of > 1 ? powerRank(pw) : 0, more: T.pips(k.lv || 1, tr('Niveau de la carte')) }); }).join('') + '</div>';
     },
     placed: (box) => {   // what each card says, and why it stays closed for now
@@ -47,8 +47,9 @@ const DivineUI = (function () {
       });
     },
     live: (b) => {
-      const p = player(), wait = divineWait(p);
+      const p = player(), wait = divineWait(p), D = CFG.cards.divine, later = [2, 3].filter((r) => p.cards.piles.divin.some((k) => powerRank(powerDef(p, k.ref)) === r) && p.cards.divine.t < D.ranks[r - 1]);   // ranks of the deck that are still to come
       T.put(b.note, 'text', held ? tr('Choisissez un emplacement') : divineDraws(p) > 0 ? tr('Choisissez un pouvoir') : wait === null ? '' : T.fill(tr('Prochaine pioche dans {0}'), clock(wait)));
+      T.put(b.later, 'text', held ? '' : later.map((r) => T.fill(tr('Rang {0} à {1} min'), CardFace.NUMERALS[r], D.ranks[r - 1] / 60)).join('  ·  '));
     },
   };
 

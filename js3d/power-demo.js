@@ -22,6 +22,9 @@ window.PowerDemo = (() => {
   const running = (w, kind) => activePower(w, 'left', kind);
   const every = (S, seconds) => { if (S.t < (S.next || 0)) return false; S.next = S.t + seconds; return true; };
 
+  /* Every `seconds`, the k-th enemy deals some harm to one of ours. */
+  const wound = (w, seconds, harm) => { if (Math.floor(w.t / seconds) === Math.floor((w.t - 1 / 60) / seconds)) return; const mine = w.units.filter(u => u.side === 'left' && !u.dead); w.units.filter(u => u.side === 'right' && !u.dead).forEach((u, k) => { if (mine.length) damage(w, mine[k % mine.length], harm(k), 'magie', u); }); };
+
   /* set(w): the creatures ; at: where the power is cast ; view: [centre, width in metres] ; then(w, p, idx, S): orders given while
    * it runs, S.t = seconds since the cast ; off: seconds before a toggle is switched off */
   const DEFAULT = { set: foes(8, 445), at: 475, view: [470, 46] };
@@ -42,8 +45,16 @@ window.PowerDemo = (() => {
     gleipnir: { set: foes(6, 440, { gap: 14 }), at: 475, view: [470, 40],
       then: (w, p, i, S) => { if (S.t > 1.5 && !S.blow) { S.blow = true; const u = w.units.find(v => v.side === 'right' && !v.dead); if (u) damage(w, u, 200, 'contondant'); } if (S.t > 3.5 && !S.pull) { S.pull = true; castDivine(w, p, i, 0, 0); } } },
     ra_burn:  { set: foes(7, 150, { gap: 14, hp: 6000 }), view: [110, 50], off: 6 },
+    ra_perch: { set: (w) => { const p = w.players.left; p.gold = 9999; const r = buyBuilding(w, p, 'khe_tour'); if (r.ok) r.b.x = 330; foes(8, 400, { gap: 12, hp: 6000 })(w); }, view: [250, 66], off: 9,
+      then: (w, p, i, S) => { const b = w.buildings.find(e => e.side === 'left' && e.type === 'tower'); if (b && !S.sent) S.sent = movePerch(w, p, b).ok; } },
+    ra_zenith: { set: foes(14, 400, { gap: 12, hp: 2500, speed: 2 }), at: 420, view: [400, 66],
+      then: (w, p, i, S) => { const o = running(w, 'ra_zenith'); if (!o || o.phase !== 'burn') return; if (!S.far) { S.far = true; S.from = S.t; castDivine(w, p, i, 560, LANE_Y); } else if (S.t > S.from + 6) lowerSun(w, p); } },
     osiris_ward: { set: (w) => { own(w, 6, 175, { hp: 2500 }); foes(6, 190, { hp: 2500 })(w); }, view: [110, 50], off: 7 },
     pesee:    { set: (w) => { own(w, 6, 450, { hp: 6000 }); foes(6, 465, { hp: 6000 })(w); }, at: 465, view: [460, 40], off: 11 },
+    pesee_each: { set: (w) => { own(w, 6, 450, { hp: 9000 }); foes(6, 465, { hp: 700, gap: 15 })(w); }, at: 0, view: [470, 42], off: 13,   // each enemy wounds at its own pace
+      then: (w) => wound(w, 0.25, (k) => 20 + 26 * k) },
+    pesee_line: { set: (w) => { own(w, 6, 450, { hp: 9000 }); foes(4, 465, { hp: 900, gap: 14 })(w); troop(w, 'right', FACTIONS[w.players.right.faction].lineages[1].creatureId, 3, 472, { hp: 900, gap: 14 }); }, at: 0, view: [460, 46], off: 17,
+      then: (w) => wound(w, 0.25, (k) => 30 + 8 * k) },
     crue:     { set: (w) => { own(w, 6, 110, { hp: 900, wound: 0.4, speed: 6 }); foes(6, 170, { gap: 12 })(w); }, view: [115, 52], off: 8 },
     vajra:    { set: (w) => { own(w, 5, 450, { hp: 2000, wound: 0.5 }); foes(7, 465, { hp: 2500 })(w); }, at: 470, view: [465, 42] },
     agni:     { set: foes(14, 440, { gap: 7, speed: 1 }), at: 475, view: [472, 40],
@@ -57,8 +68,10 @@ window.PowerDemo = (() => {
         if (!o || o.phase !== 'hold' || !every(S, 0.9)) return;   // waves arriving on the last step, then on the first one
         if (S.t > 6 && !S.near) { S.near = true; castDivine(w, p, i, o.steps[0].x, LANE_Y); }
         spawnUnit(w, { type: 'recruit', side: 'left', x: 60, creatureId: OWN.svarga, rankNum: 1 }); } },
-    durga:    { set: (w) => { own(w, 1, 462, { hp: 4000 }); own(w, 8, 440, { gap: 5, hp: 1500 }); foes(9, 476, { hp: 1100 })(w); }, at: 462, view: [462, 42] },
+    durga:    { set: (w) => { own(w, 1, 442, { hp: 4000 }); troop(w, 'left', 'sva_gandharva', 1, 436, { hp: 1500 }); own(w, 7, 428, { gap: 5, hp: 1500 }); foes(9, 486, { hp: 1100, gap: 7, speed: 5 })(w); }, at: 442, view: [462, 42] },   // one of them is an archer: she shoots first, then fights
     brahma:   { set: (w) => { own(w, 1, 462, { hp: 3000, wound: 0.5 }); foes(8, 474, { gap: 6, hp: 2500 })(w); }, at: 462, view: [466, 38] },
+    brahma_field: { set: (w) => { own(w, 7, 462, { gap: 7, hp: 3000, wound: 0.5 }); foes(8, 474, { gap: 6, hp: 2500 })(w); }, at: 445, view: [460, 46] },
+    brahma_rod: { set: (w) => { own(w, 7, 462, { gap: 7, hp: 3000, wound: 0.5 }); foes(9, 474, { gap: 6, hp: 700 })(w); }, at: 445, view: [460, 46] },
   };
 
   /* --- staging: pure simulation, shared with the test --- */

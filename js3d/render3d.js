@@ -1401,6 +1401,7 @@ const _featherMat = {};
 function featherMat(c) { return _featherMat[c] || (_featherMat[c] = new THREE.MeshLambertMaterial({ color: new THREE.Color(c), side: THREE.DoubleSide })); }
 /* Where a shot starts: the hand, the mouth or the eyes of the creature (launchBone, read once, at the instant of the release), the muzzle of a tower, or the chest. */
 function shotOrigin(pr) {
+  if (pr.bow) return _boneWorld.set(wx(pr.x), 3.4, wz(pr.y));   // Durga: from the weapons held above her
   const su = pr.srcId != null ? U3.get(pr.srcId) : null, b = pr.src && pr.src.type === 'tower' ? pr.src : null;
   if (su && su.launchBone) { su.launchBone.updateWorldMatrix(true, false); su.launchBone.getWorldPosition(_boneWorld); _boneWorld.y = Math.max(0.3, _boneWorld.y); return _boneWorld; }
   return b ? towerMuzzle(b, _boneWorld) : _boneWorld.set(wx(pr.x), PROJ_LAUNCH_Y, wz(pr.y));
@@ -1437,7 +1438,7 @@ function buildProjectile(pr) {
       const trail = new THREE.Mesh(traitTrailGeo(), gmat(pr.c, 0.4)); trail.scale.set(0.35, 0.35, 0.9); trail.position.z = -0.3; g.add(trail);
     }
   } else {
-    g.add(Shots3D.arrowOf(pr.src));   // in the colours of who shoots (js3d/shots3d.js)
+    g.add(Shots3D.arrowOf(pr.bow || pr.src));   // in the colours of who shoots (js3d/shots3d.js)
   }
   // spin variée par id (le rocher culbute ; ça désuniformise aussi le rendu d'une volée)
   const spin = ((pr.id * 2654435761) % 1000) / 1000;       // [0,1) déterministe par id

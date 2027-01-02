@@ -89,7 +89,7 @@ function aiSkills(world, p) {
 
 /* --- What the skills do --- */
 /* Something to see: { k: kind, x, y, side, id: of the creature, to: of another one, t: seconds left, life }. The renderer reads them, the rules never do. */
-function skillFx(world, k, u, life, more) { (world.skillFx = world.skillFx || []).push(Object.assign({ k: k, x: u.x, y: u.y, side: u.side, id: u.id, t: life, life: life }, more)); }
+function skillFx(world, k, u, life, more) { (world.skillFx = world.skillFx || []).push(Object.assign({ k: k, x: u.x, y: u.y, side: u.side, id: u.lent != null ? u.lent : u.id, t: life, life: life }, more)); }
 const venomOf = (world, u, tgt, n) => lay(tgt, 'dot', { tag: 'crocs:' + u.side, kind: 'venin', dot: Math.max(1, u.dmg * n.share), mode: 'fixed', dur: n.dur, source: u });   // one venom for all of them: it does not add up
 /* A loss of life that is not a blow: no armour, no draw, no answer. by: the creature it comes from, whose kill it is. */
 function skillHurt(world, u, amount, by) { if (u.dead || u.hp <= 0 || boonHolds(world, u, 'magie') || hasStatus(u, 'immuneRanged')) return; const lost = whole(u, 'pricks', amount, 0); if (!lost) return; applyHpLoss(world, u, lost); u.flash = 0.12; if (u.dead && by && by.skills) skillKill(world, by, u); }

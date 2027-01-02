@@ -12,7 +12,7 @@
  * ===================================================================== */
 const HUD3D = (function () {
   const SCREENS = 'assets/ui/', REFRESH_MS = 60, TIP_MS = 250, HOLD_MS = 450;
-  const POWER_AT = { thorfall: 62, thorchain: 78, thor: 58, elus: 38, gleipnir: 38, foudre: 45, orage: 24, tempete: 22, poseidon: 30, re: 45, osiris: 26, crue: 24, vajra: 40, agni: 34, tandava: 26, discorde: 46, sekhmet: 34, vishnou: 22, durga: 36, brahma: 26 };   // height (%) of the subject in its painting, when the card shows only a part of it
+  const POWER_AT = { thorfall: 62, thorchain: 78, thor: 58, elus: 38, gleipnir: 38, foudre: 45, orage: 24, tempete: 22, poseidon: 30, re: 45, osiris: 26, crue: 24, vajra: 40, agni: 34, tandava: 26, discorde: 46, sekhmet: 34, vishnou: 22, durga: 36, brahma: 26, brahma2: 26, brahma3: 26, re2: 45, re3: 45, pesee2: 58, pesee3: 24 };   // height (%) of the subject in its painting, when the card shows only a part of it
   const GLYPH = {
     pause: 'M8 5V19M16 5V19', close: 'M6 6L18 18M18 6L6 18', back: 'M10 5L4 11L10 17M4 11H15A5 5 0 0 1 15 21H12',
     swap: 'M4 8H19L15 4M20 16H5L9 20', minus: 'M6 12H18', plus: 'M6 12H18M12 6V18', play: 'M8 5L19 12L8 19Z', skip: 'M4 6L11 12L4 18ZM12 6L19 12L12 18Z',
@@ -215,15 +215,21 @@ const HUD3D = (function () {
     elus: (l) => [fill(tr('Recueille jusqu’à {0} morts'), atLevel(CFG.elus.cap, l))],
     gleipnir: (l) => [fill(tr('Lie jusqu’à {0} ennemis ; chacun ressent {1} % des coups portés aux autres'), atLevel(CFG.gleipnir.max, l), whole(atLevel(CFG.gleipnir.share, l)))],
     pesee: (l) => [fill(tr('Une pesée toutes les {0} s'), num(atLevel(CFG.pesee.every, l), 1))],
+    pesee_each: (l) => [fill(tr('Dévore chaque ennemi qui a infligé {0} fois sa propre vie'), num(atLevel(CFG.pesee_each.lives, l), 2))],
+    pesee_line: (l) => [fill(tr('Une proie toutes les {0} s'), atLevel(CFG.pesee_line.every, l))],
     crue: (l) => [fill(tr('Soigne {0} % de la vie par seconde'), whole(atLevel(CFG.crue.heal, l)))],
     discorde: (l) => [fill(tr('La discorde dure {0} s'), num(atLevel(CFG.discorde.last, l), 1))],
     sekhmet: (l) => [fill(tr('Tuer rend {0} % de la vie'), whole(atLevel(CFG.sekhmet.drink, l)))],
     vishnou: (l) => [fill(tr('Les empreintes restent {0} s'), atLevel(CFG.vishnou.last, l))],
     durga: (l) => [fill(tr('Jusqu’à {0} alliées se fondent en elle pendant {1} s'), atLevel(CFG.durga.allies, l), atLevel(CFG.durga.last, l))],
     brahma: (l) => [fill(tr('Son vœu dure {0} s'), atLevel(CFG.brahma.last, l))],
+    brahma_field: (l) => [fill(tr('La grâce dure {0} s'), atLevel(CFG.brahma_field.last, l))],
+    brahma_rod: (l) => [fill(tr('Renvoie {0} % des dégâts pendant {1} s'), whole(atLevel(CFG.brahma_rod.back, l)), CFG.brahma_rod.last)],
+    ra_perch: (l) => [fill(tr('Portée : {0}'), CFG.raProtection.baseRange + (l - 1) * CFG.raProtection.rangePerLvl)],
+    ra_zenith: (l) => [fill(tr('Brûle {0} s au plus'), atLevel(CFG.ra_zenith.last, l))],
   };
   const strikeAt = (pw, l) => Math.round(pw.dmg * (1 + ((pw.up && pw.up.dmgStep) || 0) * (l - 1)));
-  const strikeText = (pw, l) => (pw.dmg ? [fill(pw.behavior === 'agni' || pw.behavior === 'ra_burn' ? tr('{0} dégâts par seconde') : tr('{0} dégâts'), strikeAt(pw, l))] : []);
+  const strikeText = (pw, l) => (pw.dmg ? [fill(pw.behavior === 'agni' || isRa(pw) || pw.behavior === 'ra_zenith' ? tr('{0} dégâts par seconde') : tr('{0} dégâts'), strikeAt(pw, l))] : []);
   function levelText(pw, l) { return strikeText(pw, l).concat(LEVEL_SAYS[pw.behavior] ? LEVEL_SAYS[pw.behavior](l) : []); }
   function ladderText(pw, now) {   // the three levels, the present one marked (now: 0 = none)
     return Array.from({ length: CFG.powerUp.maxLvl }, (_, k) => (!now ? '' : k + 1 === now ? '● ' : k + 1 < now ? '✓ ' : '○ ') + fill(tr('Niveau {0}'), k + 1) + ' : ' + levelText(pw, k + 1).join('. ')).join('\n');
@@ -241,29 +247,34 @@ const HUD3D = (function () {
         tr('Planté, il foudroie autour de lui') + ' : ' + Math.max(1, Math.round(dmg * CFG.thorchain.sparkFrac)) + ' ' + tr('magique') + ' ' + tr('toutes les 0,2 à 1 s'),
         fill(tr('Cette foudre saute d’ennemi en ennemi, jusqu’à {0} fois'), CFG.thorchain.jumps));
     } else out.push(...strikeText(pw, lvl), ...does, toggle ? tr('Drain') + ' : ' + powerDrain(p, i) + ' ' + tr('Faveur') + '/s' + (pw.cooldown ? '  ·  ' + tr('Recharge') + wait : '') : tr('Recharge') + wait + '  ·  ' + tr('Coût') + ' : ' + favour + ' ' + tr('Faveur'));
-    if (pw.behavior === 'pesee') out.push(tr('Tant qu’aucun ennemi n’est dans la zone, elle ne coûte rien.'), fill(tr('Chaque sortie d’Ammit coûte {0} Faveur de plus.'), num(sortieCost(p, i), 0)));
+    if (isScales(pw)) out.push(pw.targeted ? tr('Tant qu’aucun ennemi n’est dans la zone, elle ne coûte rien.') : tr('Tant que personne ne se bat, elle ne coûte rien.'), fill(tr('Chaque sortie d’Ammit coûte {0} Faveur de plus.'), num(sortieCost(p, i), 0)));
+    if (pw.behavior === 'pesee_line' && !plain) { const L = lineageOf(guiltyLine(world, p.side)); if (L) out.push(tr('Lignée coupable') + ' : ' + tr(L.lignee)); }
+    if (pw.behavior === 'ra_zenith') out.push(fill(tr('Dévore {0} Faveur par seconde'), num(sunDrain(p, i), 0)));
     if (pw.rise) out.push(fill(tr('Son coût monte de {0} Faveur chaque seconde.'), num(pw.rise * thrift(p, i), 2)));
     if (plain) return out.join('\n');
     if (!powerUnlocked(p, i)) out.push(tr('Verrouillé') + ' : ' + fill(tr('{0} or'), pw.unlock));
     else {
-      if (pw.behavior === 'ra_burn') out.push(tr('Draine la Faveur seulement en tirant'));
+      if (isRa(pw)) out.push(tr('Draine la Faveur seulement en tirant'));
       if (toggle) out.push(p.toggles[i] ? tr('Actif — cliquer pour éteindre') : tr('Cliquer pour activer'));
       if (key) out.push(tr('Touche') + ' ' + key);
     }
     return out.join('\n');
   }
   const pips = (n, label) => `<small class="mfh-pips" role="img" aria-label="${esc(label + ' : ' + n)}">${[1, 2, 3].map((k) => `<i${k <= n ? ' class="is-on"' : ''}></i>`).join('')}</small>`;
-  const manualRa = (p, i) => i >= 0 && powersOf(p)[i].behavior === 'ra_burn' && powerUnlocked(p, i) && raManualUnlocked(p);
+  const manualRa = (p, i) => i >= 0 && isRa(powersOf(p)[i]) && powerUnlocked(p, i) && raManualUnlocked(p);
+  const perchable = (p, i) => i >= 0 && powersOf(p)[i].behavior === 'ra_perch' && powerUnlocked(p, i);
+  const sunUp = (p, i) => { const o = i >= 0 && powersOf(p)[i].behavior === 'ra_zenith' && activePower(world, p.side, 'ra_zenith', p.seat); return !!o && o.phase !== 'back'; };
   function cellHtml(p, i, n) {
     if (i < 0) return `<div class="mfh-niche"><button type="button" class="mfh-power is-empty" data-act="divine" data-slot="${n}" data-b="e${n}" aria-label="${esc(tr('Emplacement libre'))}"></button></div>`;
     const pw = powersOf(p)[i], open = powerUnlocked(p, i), rank = powerRank(pw), ranked = wonderRanks(p.faction, wonderOf(p.faction, i)).length > 1;
     return `<div class="mfh-niche${DivineUI.on(p) ? ' is-stack' + rank : ''}"><button type="button" class="mfh-power${open ? '' : ' is-locked'}" data-act="power" data-id="${i}" data-slot="${n}" data-b="p${i}" data-art="${powerArt(pw)}" style="--at:${POWER_AT[pw.id] || 50}%">${powerImg(pw)}<i class="mfh-wait"></i><b data-b="n${i}"></b><kbd data-b="k${i}"></kbd>${ranked ? `<u class="mfh-rk">${CardFace.NUMERALS[rank]}</u>` : ''}${open ? pips(divinePowerLvl(p, i), tr('niv')) : ''}<em data-b="w${i}"></em><span class="mfh-name" data-b="m${i}">${esc(divineName(p, i))}</span></button>`
-      + (manualRa(p, i) ? `<button type="button" class="mfh-raaim" data-act="raaim" data-b="aim">${paintIcon('aim')}</button>` : '') + '</div>';
+      + (manualRa(p, i) ? `<button type="button" class="mfh-raaim" data-act="raaim" data-b="aim">${paintIcon('aim')}</button>` : '')
+      + (perchable(p, i) ? `<button type="button" class="mfh-raaim is-perch" data-act="perch" data-b="perch">${paintIcon('tower')}</button>` : '') + (sunUp(p, i) ? `<button type="button" class="mfh-raaim" data-act="sunset" data-tip="${esc(tr('Rappeler le pyramidion') + '\n' + tr('Il s’éteint et garde la Faveur qui reste'))}" aria-label="${esc(tr('Rappeler le pyramidion'))}">${paintIcon('home')}</button>` : '') + '</div>';
   }
   const faith = {
     key: () => {   // a power not won yet is not shown ; without any, no Favour either
       const p = player(), cells = cellsOf(p); if (DivineUI.on(p) ? !DivineUI.size(p) : !cells.length) return '';
-      return p.faction + DivineUI.on(p) + cells.map((i) => i + (i < 0 ? '' : ':' + divinePowerLvl(p, i) + powerUnlocked(p, i) + manualRa(p, i))).join();
+      return p.faction + DivineUI.on(p) + cells.map((i) => i + (i < 0 ? '' : ':' + divinePowerLvl(p, i) + powerUnlocked(p, i) + manualRa(p, i) + sunUp(p, i))).join();
     },
     html: () => {
       const p = player(), cells = cellsOf(p), slots = DivineUI.on(p);
@@ -287,15 +298,16 @@ const HUD3D = (function () {
         put(el, '.is-ready', ready && !toggle); put(el, '.is-poor', open && !toggle && !next && cd <= 0 && !ready); put(el, '.is-wait', open && cd > 0 && !next && !armed); put(el, '.is-on', on || armed); put(el, 'aria-disabled', open && !ready && !armed ? 'true' : null);
         if (toggle) put(el, 'aria-pressed', String(on));
         put(el, '--k', open && cd > 0 ? Math.min(1, cd / divineCooldownVal(p, i)).toFixed(3) : '0');
-        const free = on && pw.behavior === 'pesee' && scalesIdle(world, p);   // a trap that waits
+        const free = on && isScales(pw) && scalesIdle(world, p);   // a trap that waits
         const price = free ? '0/s' : toggle ? powerDrain(p, i) + '/s' : '' + divineCost(p, i);
-        const mid = !open ? fill(tr('{0} or'), pw.unlock) : next ? (next.busy ? next.note || '…' : b['m' + i].offsetParent ? tr('gratuit') : tr(next.label)) : armed ? tr('Annuler') : cd > 0 ? '' + Math.ceil(cd) : '';   // across the card
+        const mid = !open ? fill(tr('{0} or'), pw.unlock) : next ? (next.busy || sunUp(p, i) ? next.note || '…' : b['m' + i].offsetParent ? tr('gratuit') : tr(next.label)) : armed ? tr('Annuler') : cd > 0 ? '' + Math.ceil(cd) : '';   // across the card
         const what = mid ? mid + (cd > 0 && open && !next && !armed ? ' s' : '') : price + ' ' + tr('Faveur') + (toggle ? ', ' + (on ? tr('Actif') : tr('Inactif')) : '');
         put(b['n' + i], 'text', mid ? '' : (on && !free ? '−' : '') + price); put(b['w' + i], open ? 'text' : 'html', open ? mid : cost(num(pw.unlock))); put(b['k' + i], 'text', open && key ? key : '');
         put(el, 'data-tip', armed ? null : powerTip(p, i));
         const label = next && next.label ? tr(next.label) : divineName(p, i);
         put(b['m' + i], 'text', label); put(el, 'aria-label', label + ', ' + what);
       });
+      if (b.perch) { const on = !!MFUI.perching; put(b.perch, 'aria-pressed', String(on)); put(b.perch, '.is-on', on); put(b.perch, 'aria-label', tr('Déplacer le pyramidion')); put(b.perch, 'data-tip', tr('Déplacer le pyramidion') + '\n' + tr('Cliquez ensuite sur une de vos tours, ou sur la pyramide pour qu’il rentre')); }
       if (b.aim) { put(b.aim, 'aria-pressed', String(!!p.raManual)); put(b.aim, '.is-on', !!p.raManual); put(b.aim, 'aria-label', tr('Contrôle manuel')); put(b.aim, 'data-tip', tr('Contrôle manuel') + '  ·  ' + keyLabel(Keybinds.get('raAim')) + '\n' + (p.raManual ? tr('Actif — cliquer pour repasser en auto') : tr('Cliquer pour viser manuellement'))); }
     },
   };
@@ -313,7 +325,7 @@ const HUD3D = (function () {
   }
   const hpText = (e) => { const pool = e.creatureId && !e.type && typeof platoonPool === 'function' ? platoonPool(e) : null; return pool ? num(pool.hp) + ' / ' + num(pool.maxHp) + tr(' (peloton)') : num(Math.max(0, Math.round(e.hp))) + ' / ' + num(e.maxHp); };
   const arms = (e) => (e.haste > 0 && armedBy(world, e)) || null;   // the weapons of Durga
-  const statsOf = (e) => (e.type === 'recruit' ? recruitStats(world, e) : { hp: e.maxHp, dmg: e.dmg * (arms(e) ? arms(e).might : 1), atkSpeed: arms(e) ? paceOf(e) : e.atkSpeed, range: e.range, speed: e.speed, vision: e.vision });
+  const statsOf = (e) => (e.type === 'recruit' ? recruitStats(world, e) : { hp: e.maxHp, dmg: e.dmg * (arms(e) ? arms(e).might : 1), atkSpeed: arms(e) ? paceOf(e) : e.atkSpeed, range: arms(e) && arms(e).bow ? arms(e).bow.range : e.range, speed: e.speed, vision: e.vision });
   const statKeys = (e) => (e.type === 'tower' ? CFG.tower.stats : CFG.statUpgrade.stats);
   const statValue = (k, v) => (k === 'hp' ? num(Math.round(v)) : num(v, k === 'atkSpeed' ? 2 : v < 10 ? 1 : 0));
   const statName = (k) => ({ hp: tr('Points de vie'), dmg: tr('Dégâts'), atkSpeed: tr('Cadence'), range: tr('Portée'), speed: tr('Vitesse'), vision: tr('Vision') })[k];   // read at each call: the language can change
@@ -588,7 +600,7 @@ const HUD3D = (function () {
       if (k !== '') p.live(p.b, p.box);
     }
   }
-  const canCancel = () => !!(WorkshopUI.armed() || DivineUI.holding() || MFUI.placing || MFUI.divineMode !== null || MFUI.abilityMode || (Cards3D.busy() && !Cards3D.read()));
+  const canCancel = () => !!(WorkshopUI.armed() || DivineUI.holding() || MFUI.placing || MFUI.perching || MFUI.divineMode !== null || MFUI.abilityMode || (Cards3D.busy() && !Cards3D.read()));
   function sync() {
     const on = MFUI.mode === 'play';
     if (root.hidden === on) { root.hidden = !on; if (on) lastRefresh = 0; else { hideTip(); MFUI.overHud = false; } }
@@ -692,6 +704,8 @@ const HUD3D = (function () {
     else if (name === 'tree-of') LineageUI.turn(id);
     else if (name === 'tree-look') LineageUI.look(id);
     else if (name === 'tree-close') LineageUI.close();
+    else if (name === 'perch') choosePerch();
+    else if (name === 'sunset') said({ k: 'sunset' }, () => Sound.select());
     else if (name === 'raaim') said({ k: 'manual' }, (r) => Sound.divineToggle('ra_aim', r.manual));
     else if (name === 'lore') { loreOpen = !loreOpen; put(parts.sheet.b.book, 'aria-expanded', String(loreOpen)); }
     else if (name === 'fold') unfolded = !unfolded;

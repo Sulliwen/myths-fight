@@ -244,6 +244,7 @@ function backOrCancel() {
   if (MFUI.abilityMode !== null) { MFUI.abilityMode = null; return true; }
   if (MFUI.pull) { MFUI.pull = null; return true; }   // stretch let go, still aiming
   if (MFUI.mode === 'play' && MFUI.divineMode === null && LineageUI.close()) return true;   // skill trees open over the match
+  if (MFUI.perching) { MFUI.perching = false; return true; }
   if (MFUI.divineMode !== null) { MFUI.divineMode = null; return true; }
   if (MFUI.buildMenu) { MFUI.buildMenu = false; return true; }
   if (MFUI.mode === 'play' && MFUI.selected) { MFUI.selected = null; return true; }
@@ -311,6 +312,7 @@ function handlePrimaryTap(dbl) {
     if (g) order({ k: 'ability', u: a.unit.id, id: a.cap.id, x: g.x, y: g.y }, (r) => { if (r.ok) { Sound.cast(a.cap.behavior); MFUI.abilityMode = null; } else refuse(tr(r.why)); });
     return;
   }
+  if (MFUI.perching) { if (!hitButtons(MFUI.mx, MFUI.my)) { War3D.point(); sendPerch(pickEntity(MFUI.nx, MFUI.ny)); } return; }
   if (MFUI.divineMode !== null) {
     if (hitButtons(MFUI.mx, MFUI.my) || pullMode()) return;
     War3D.point(); const g = pickGround(MFUI.nx, MFUI.ny);
@@ -353,9 +355,22 @@ function endPull() {
 }
 /* Handed to the effects (docs/19): the stretched hammer, the trail on the ground and the landing circle. */
 function syncPull() {
+  if (MFUI.perching && (MFUI.mode !== 'play' || MFUI.divineMode !== null || MFUI.placing || MFUI.abilityMode !== null || Cards3D.busy() || !canPerch(player()))) MFUI.perching = false;
   if (MFUI.pull && !pullMode()) MFUI.pull = null;
   if (MFUI.divineMode !== null) { const run = secondStep(world, player(), MFUI.divineMode); if (player().powerCd[MFUI.divineMode] > 0 || (run && run.aim && (run.busy || (MFUI.placingSteps && !run.placing)))) MFUI.divineMode = null; MFUI.placingSteps = MFUI.divineMode !== null && !!run && run.placing; } else MFUI.placingSteps = false;   // too late for Vishnu's next step
   const aim = pullAim(); Powers3D.aim = aim ? { kind: 'mjolnir', side: player().side, x: aim.x, pull: aim.far } : null;
+}
+/* The capstone of Ra (docs/05, Khemet), rank II: its small button, then a click on one of the player's towers, or on the pyramid. A tower already selected is taken at once. */
+function canPerch(p) { const i = powerIdx(p, 'ra_perch'); return i >= 0 && powerUnlocked(p, i); }
+function perchable(e) { const p = player(); return !!e && !e.dead && (e === p.sanctuaire || (e.type === 'tower' && owns(p, e))); }
+function choosePerch() {
+  if (MFUI.watch) { refuse(tr('Vous regardez cette partie')); return; }
+  const s = MFUI.selected; if (!MFUI.perching && s && s.type === 'tower' && perchable(s) && ((player().perch || {}).b || 0) !== s.id) { sendPerch(s); return; }
+  const on = !MFUI.perching; Cards3D.cancel(); cancelPlacing(); MFUI.divineMode = null; MFUI.abilityMode = null; MFUI.perching = on; Sound.select();
+}
+function sendPerch(e) {
+  if (!perchable(e)) { refuse(tr('Choisissez une de vos tours')); return; }
+  order({ k: 'perch', b: e.kind === 'sanctuaire' ? 0 : e.id }, (r) => { if (r.ok) { MFUI.perching = false; Sound.cast('ra_perch'); Sound.divineToggle('ra_perch', true); } else refuse(tr(r.why)); });
 }
 /* Shiva's tandava: while the player dances, a press anywhere on the field strikes the drum, at once (not on release). */
 function danceIdx() { const p = player(), i = powerIdx(p, 'tandava'); return i >= 0 && secondStep(world, p, i) ? i : -1; }
@@ -433,7 +448,7 @@ hud.addEventListener('mousedown', e => {
   handlePrimaryTap();
 });
 hud.addEventListener('dragstart', e => e.preventDefault());
-hud.addEventListener('contextmenu', e => { e.preventDefault(); if (Marquee3D.pending) { cancelMarquee3D(); return; } if (MFUI.pull) MFUI.pull = null; else if (MFUI.aim) MFUI.aim = null; else if (Move3D.cancel() || Harmony3D.cancel() || Oar3D.stop() || Feats3D.stop() || Pails3D.stop() || Cards3D.cancel()) return; else if (MFUI.placing) cancelPlacing(); else if (MFUI.abilityMode !== null) MFUI.abilityMode = null; else if (MFUI.divineMode !== null) MFUI.divineMode = null; else if (e.button === 2 && e.pointerType !== 'touch') { setMouse(e); Cards3D.toss(); } });   // nothing to cancel: a card of the hand goes back to fate. A long press (touch) only reads it
+hud.addEventListener('contextmenu', e => { e.preventDefault(); if (Marquee3D.pending) { cancelMarquee3D(); return; } if (MFUI.pull) MFUI.pull = null; else if (MFUI.aim) MFUI.aim = null; else if (Move3D.cancel() || Harmony3D.cancel() || Oar3D.stop() || Feats3D.stop() || Pails3D.stop() || Cards3D.cancel()) return; else if (MFUI.placing) cancelPlacing(); else if (MFUI.abilityMode !== null) MFUI.abilityMode = null; else if (MFUI.perching) MFUI.perching = false; else if (MFUI.divineMode !== null) MFUI.divineMode = null; else if (e.button === 2 && e.pointerType !== 'touch') { setMouse(e); Cards3D.toss(); } });   // nothing to cancel: a card of the hand goes back to fate. A long press (touch) only reads it
 hud.addEventListener('wheel', e => {
   e.preventDefault();
   if (Cards3D.wheel(e.deltaY > 0 ? 1 : -1) || Move3D.wheel(e.deltaY > 0 ? 1 : -1)) return;   // carte tenue : la molette oriente la façade
@@ -610,7 +625,7 @@ window.addEventListener('keydown', e => {
   // Visée manuelle de la Protection de Rê (rebindable) : bascule sans cliquer le bouton → le curseur reste sur la cible.
   if (e.code === Keybinds.get('raAim')) {
     const p = player();
-    if (powerIdx(p, 'ra_burn') >= 0) {
+    if (isRa(powerDef(p, raIdx(p)))) {
       order({ k: 'manual' }, (r) => {
         if (r.ok) { Sound.divineToggle('ra_aim', r.manual); toast(r.manual ? tr('Visée manuelle de Rê') : tr('Visée automatique de Rê')); }
         else refuse(tr(r.why));
@@ -639,7 +654,7 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keyup', e => { panKeys.delete(e.code); });
 window.addEventListener('blur', () => { panKeys.clear(); orbiting = false; });   // fenêtre quittée touche enfoncée : le keyup n'arrive jamais
 // Le joueur a-t-il la Protection de Rê active en mode manuel (visée libre) ?
-function raManualActive(p) { return p.raManual && raManualUnlocked(p) && litPower(p, 'ra_burn') >= 0; }
+function raManualActive(p) { return p.raManual && raManualUnlocked(p) && raLit(p) >= 0; }
 // Mode manuel de Rê : projette le curseur au sol ; la cible RATTRAPE ce point avec de la « lourdeur »
 // (inertie du pyramidion) qui s'allège avec le niveau, jusqu'au contrôle instantané au niveau ultime (raAimRate).
 const AIM_EVERY = 0.15, AIM_MOVE = 1.5;   // online: s between two orders of aim, and the least move worth one
@@ -1269,6 +1284,14 @@ function drawHUD(g, W, H) {
   for (const e of selectionOf(MFUI)) drawSelMarker(g, e); if (Move3D.held()) drawSelMarker(g, Move3D.held());
   if (p.cards) Cards3D.draw(g, W, H); else Cards3D.drawFan(g);   // docs/18 : la main remplace le menu de construction
 
+  // the capstone of Ra: where it may go
+  if (MFUI.perching) {
+    for (const e of world.buildings.concat(p.sanctuaire)) if (perchable(e)) {
+      const q = project(e.x, e.y, e === p.sanctuaire ? 7 : 5.5), us = hudScale(), s = 9 + 2 * Math.sin(performance.now() / 160); if (!q.vis) continue;
+      g.fillStyle = '#ffd24a'; g.strokeStyle = '#2a1822'; g.lineWidth = 2; g.beginPath(); g.moveTo(q.x / us - s, q.y / us - s); g.lineTo(q.x / us + s, q.y / us - s); g.lineTo(q.x / us, q.y / us + s * 0.7); g.closePath(); g.fill(); g.stroke();
+    }
+    if (!MFUI.overHud) T(g, tr('Choisissez une de vos tours'), MFUI.mx, MFUI.my - 16, '#ffd24a', 'center', 13);
+  }
   // ciblage du sort
   if (pullMode()) drawPull3D(g);
   else if (MFUI.divineMode !== null && !MFUI.overHud) {
@@ -1572,7 +1595,8 @@ function draw(now) {
   }
   // Boucle SOUTENUE du rayon de Rê pilotée par l'état (joueur humain) : suit raFiring tant qu'on est en jeu,
   // coupée (fondu) hors 'play' (pause/menu/fin) — l'API est idempotente.
-  Sound.raBeam(MFUI.mode === 'play' && raFiring(player()), MFUI.mode !== 'play');   // 2e arg : hors jeu (pause/menu/fin) → coupe sans le son d'extinction
+  const zenith = activePower(world, player().side, 'ra_zenith', player().seat);
+  Sound.raBeam(MFUI.mode === 'play' && (raFiring(player()) || (!!zenith && zenith.phase === 'burn')), MFUI.mode !== 'play');   // 2e arg : hors jeu (pause/menu/fin) → coupe sans le son d'extinction
   Sound.powers(world, MFUI.mode === 'play');   // divine powers under way: each step has its sound (POWER_SFX), loops follow their power
   if (MFUI.mode !== 'pause' || net) updateFX(dt);
   if (MFUI.toastT > 0) MFUI.toastT -= dt;
